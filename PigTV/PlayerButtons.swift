@@ -255,6 +255,8 @@ extension BrowseModel {
 nonisolated struct StartOverRefresh: Equatable, Sendable {
     static let minimumGap: TimeInterval = 60
     private var lastAsked: Date?
+    /// #308: `lastAsked` before the latest ask, for `declined()`.
+    private var askedBefore: Date?
     /// The programme on air when last looked at (its start, ms); nil before the first look.
     private var programmeStart: Double?
     private var looked = false
@@ -280,9 +282,14 @@ nonisolated struct StartOverRefresh: Equatable, Sendable {
         looked = true
         guard boundaryAt != nil || infoOpened else { return nil }
         if let lastAsked, now.timeIntervalSince(lastAsked) < Self.minimumGap { return nil }
+        askedBefore = lastAsked
         lastAsked = now
         return boundaryAt.map { .since($0) } ?? .stale
     }
+
+    /// #308 (Codex sign-off of 410+411): the latest ask started no load (an older one was in flight): it does not use up
+    /// the minute, so the boundary is asked for again at the next look once that load is over, not a minute later.
+    mutating func declined() { lastAsked = askedBefore }
 }
 
 extension PlaybackModel {
@@ -290,13 +297,17 @@ extension PlaybackModel {
     /// (`StartOverRefresh`). Returns the load, for tests.
     @discardableResult
     func refreshStartOverIfDue(browse: BrowseModel?, at now: Date = Date(), infoOpened: Bool) -> Task<Void, Never>? {
-        guard let browse, !browse.isFixture,
+        guard let browse, !browse.isFixture, !ended,
               let ask = startOverRefresh.due(now: now, programmeStart: programme(at: now)?.startTime, infoOpened: infoOpened,
                                              loadBegan: browse.recordingsLoadBegan) else { return nil }
         switch ask {
         case .stale: return Task { await browse.loadRecordingsIfStale(maxAge: StartOverRefresh.minimumGap, quietly: true) }
         // Codex check of 410: the ordinary shared load, or nothing yet (an older one in flight); no task of its own.
-        case .since(let boundary): return browse.loadRecordings(beganSince: boundary)
+        // #308: nothing started: the minute is not used up (the player's clock asks again within a second).
+        case .since(let boundary):
+            let load = browse.loadRecordings(beganSince: boundary)
+            if load == nil { startOverRefresh.declined() }
+            return load
         }
     }
 }

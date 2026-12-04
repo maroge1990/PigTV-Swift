@@ -317,6 +317,59 @@ final class PlayerButtonsTests: XCTestCase {
         }
     }
 
+    /// #308 (Codex sign-off of 410+411): a boundary declined because an older load was in flight used up its minute,
+    /// so Start over could appear up to a minute late. Now the next look after that load asks for the boundary's own.
+    func testADeclinedBoundaryAskDoesNotUseUpTheMinute() {
+        var refresh = StartOverRefresh()
+        let t0 = Date()
+        func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
+        _ = refresh.due(now: t0, programmeStart: 1, infoOpened: true)
+        XCTAssertEqual(refresh.due(now: at(61), programmeStart: 2, infoOpened: false, loadBegan: t0), .since(at(61)))
+        refresh.declined()
+        XCTAssertEqual(refresh.due(now: at(62), programmeStart: 2, infoOpened: false, loadBegan: t0), .since(at(61)),
+                       "asked again at the next look")
+        XCTAssertNil(refresh.due(now: at(63), programmeStart: 2, infoOpened: false, loadBegan: t0), "an ask that started a load keeps its minute")
+    }
+
+    @MainActor
+    func testABoundaryDuringAnOlderLoadIsReadAsSoonAsThatLoadEndsAndNotAfterTheStop() async throws {
+        let t0 = Date()
+        let ms = t0.timeIntervalSince1970 * 1000
+        let first = GuideProgramme(title: "News", description: nil, startTime: ms - 600_000, endTime: ms + 20_000)
+        let second = GuideProgramme(title: "Football", description: nil, startTime: ms + 20_000, endTime: ms + 3_600_000)
+        let row = GuideChannel(rawID: "s1", sourceId: 1, name: "Sport 1", logo: nil, category: nil, programmes: [first, second])
+        let server = try FakePigTVServer(routes: .init { request in
+            guard request.method == "GET" else { return nil }
+            if request.path.hasPrefix("/api/recordings/scheduled") { return .json("[]") }
+            if request.path == "/api/recordings" || request.path.hasPrefix("/api/recordings?") {
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.delay = 0.4
+                return answer
+            }
+            return nil
+        })
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client(), accountID: 1)
+        browse.guide = [row]
+        let playback = PlaybackModel(channel: browse.asChannel(row), client: try server.client(), programmes: row.programmes)
+        func files() -> Int { server.http.requests(path: "/api/recordings", method: "GET").count }
+        _ = playback.refreshStartOverIfDue(browse: browse, at: t0, infoOpened: false) // notes the first programme
+        let older = Task { await browse.loadRecordings() }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(playback.refreshStartOverIfDue(browse: browse, at: t0.addingTimeInterval(61), infoOpened: false),
+                     "an older load in flight: nothing of its own")
+        await older.value
+        let ask = try XCTUnwrap(playback.refreshStartOverIfDue(browse: browse, at: t0.addingTimeInterval(62), infoOpened: false),
+                                "the next look after it, not a minute later")
+        await ask.value
+        XCTAssertEqual(files(), 2, "the boundary's own read")
+        // A later boundary after the play ended asks for nothing.
+        _ = await playback.stop()
+        XCTAssertNil(playback.refreshStartOverIfDue(browse: browse, at: t0.addingTimeInterval(4000), infoOpened: true))
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(files(), 2)
+    }
+
     // MARK: Touch: a finger on a control keeps the controls (Codex review of 406)
 
     func testAHeldControlKeepsTheControlsPastTheIdleDeadline() {

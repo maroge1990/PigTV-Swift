@@ -156,7 +156,8 @@ final class PlaybackModel: ObservableObject, Identifiable {
     private var pendingDeclines = Set<Int>()
     private let client: APIClient
     private var sessionID: String?
-    private var ended = false
+    /// #308: also read by `refreshStartOverIfDue`: an ended play asks for nothing.
+    private(set) var ended = false
     private var resolveTask: Task<Void, Never>?
     private var stopTask: Task<String?, Never>?
     private var observation: NSKeyValueObservation?
