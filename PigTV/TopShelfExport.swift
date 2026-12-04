@@ -144,7 +144,11 @@ extension BrowseModel {
             }
             return TopShelfSnapshot(kind: "favourites", channels: Array(entries), savedAt: now)
         }
-        guard !rows.isEmpty else { return nil }
+        guard !rows.isEmpty else {
+            // #372 (Codex sign-off of 405): every favourite is now a heading and there is no line-up to show instead: an
+            // empty snapshot replaces the one that held it (the Top Shelf shows its static image), rather than none.
+            return favourites.count < self.favourites.count ? TopShelfSnapshot(kind: "favourites", channels: [], savedAt: now) : nil
+        }
         let entries = rows.prefix(TopShelfSnapshot.limit).map { topShelfEntry($0, now: now) }
         return TopShelfSnapshot(kind: "channels", channels: Array(entries), savedAt: now)
     }

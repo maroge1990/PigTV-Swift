@@ -164,4 +164,15 @@ final class GuideHeadingReviewTests: XCTestCase {
         app.beginPlayback(model.asChannel(a), origin: "TV Guide")
         XCTAssertEqual(app.playback?.channel.name, "A", "an ordinary channel still is")
     }
+
+    /// The only favourite became a heading and there is no line-up to show instead: the snapshot that held it is
+    /// replaced by an empty one (the static image), not kept.
+    func testAnOnlyFavouriteThatBecameAHeadingLeavesTheTopShelfWithNoLineUp() throws {
+        let model = try browse([divider("d")])
+        model.favourites = [model.asChannel(model.guide[0])]
+        let snapshot = try XCTUnwrap(model.topShelfSnapshot(now: Date()), "a snapshot replaces the previous one")
+        XCTAssertEqual(snapshot.channels, [], "and holds no channel")
+        model.favourites = []
+        XCTAssertNil(model.topShelfSnapshot(now: Date()), "with no favourites and no line-up, nothing to write as before")
+    }
 }
