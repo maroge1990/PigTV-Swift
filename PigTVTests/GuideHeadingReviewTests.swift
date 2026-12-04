@@ -148,4 +148,20 @@ final class GuideHeadingReviewTests: XCTestCase {
         XCTAssertEqual(target.section, 3, "the channel under the heading, not the heading")
         #endif
     }
+
+    // MARK: 6. Codex sign-off of 405
+
+    /// Watch from the Guide's own Search host, or a channel or programme page it opened, went straight to the play:
+    /// a result already on screen when its row became a heading could still be played. Now no page can play one.
+    func testNoPageCanPlayAChannelTheGuideDrawsAsAHeading() throws {
+        let a = ordinary("a", "A", number: 1)
+        let model = try browse([a, divider("d", number: 2)])
+        let app = AppModel()
+        app.configureClientForTesting(model.client, browse: model)
+        app.beginPlayback(model.asChannel(model.guide[1]), origin: "TV Guide")
+        XCTAssertNil(app.playback, "a heading is never played")
+        XCTAssertFalse(app.playerPresented)
+        app.beginPlayback(model.asChannel(a), origin: "TV Guide")
+        XCTAssertEqual(app.playback?.channel.name, "A", "an ordinary channel still is")
+    }
 }

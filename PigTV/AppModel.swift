@@ -697,6 +697,9 @@ final class AppModel: ChangeSuppressing {
 
     /// `origin`: the tab the play starts from (D-39), sent with the play-start event.
     func beginPlayback(_ channel: Channel, origin: String? = nil) {
+        // #372 (Codex sign-off of 405): never a channel the loaded guide draws as a section heading, whichever page asked
+        // (the Guide's own Search host and its detail pages called this without the check).
+        if browse?.isGuideHeading(id: channel.id) == true { return }
         if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
         guard !playbackBusy, currentPlayback == nil, !sessionEnding, let client else { return }
