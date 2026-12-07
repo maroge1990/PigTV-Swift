@@ -331,6 +331,40 @@ final class PlayerButtonsTests: XCTestCase {
         XCTAssertNil(refresh.due(now: at(63), programmeStart: 2, infoOpened: false, loadBegan: t0), "an ask that started a load keeps its minute")
     }
 
+    /// Codex check of 414: the controls open while a shared load is in flight (the ask reads nothing), then a boundary
+    /// a few seconds later: once that load is over the boundary is read at once, not a minute after the opening.
+    @MainActor
+    func testAnOpeningAskThatReadsNothingDoesNotDelayTheBoundary() async throws {
+        let t0 = Date()
+        let ms = t0.timeIntervalSince1970 * 1000
+        let first = GuideProgramme(title: "News", description: nil, startTime: ms - 600_000, endTime: ms + 5_000)
+        let second = GuideProgramme(title: "Football", description: nil, startTime: ms + 5_000, endTime: ms + 3_600_000)
+        let row = GuideChannel(rawID: "s1", sourceId: 1, name: "Sport 1", logo: nil, category: nil, programmes: [first, second])
+        let server = try FakePigTVServer(routes: .init { request in
+            guard request.method == "GET" else { return nil }
+            if request.path.hasPrefix("/api/recordings/scheduled") { return .json("[]") }
+            if request.path == "/api/recordings" || request.path.hasPrefix("/api/recordings?") {
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.delay = 0.4
+                return answer
+            }
+            return nil
+        })
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client(), accountID: 1)
+        browse.guide = [row]
+        let playback = PlaybackModel(channel: browse.asChannel(row), client: try server.client(), programmes: row.programmes)
+        func files() -> Int { server.http.requests(path: "/api/recordings", method: "GET").count }
+        let older = Task { await browse.loadRecordings() }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(playback.refreshStartOverIfDue(browse: browse, at: t0, infoOpened: true), "the controls opened: a load is in flight")
+        await older.value
+        let ask = try XCTUnwrap(playback.refreshStartOverIfDue(browse: browse, at: t0.addingTimeInterval(6), infoOpened: false),
+                                "the boundary, six seconds after the opening")
+        await ask.value
+        XCTAssertEqual(files(), 2, "the boundary's own read")
+    }
+
     @MainActor
     func testABoundaryDuringAnOlderLoadIsReadAsSoonAsThatLoadEndsAndNotAfterTheStop() async throws {
         let t0 = Date()

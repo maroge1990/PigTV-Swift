@@ -301,7 +301,11 @@ extension PlaybackModel {
               let ask = startOverRefresh.due(now: now, programmeStart: programme(at: now)?.startTime, infoOpened: infoOpened,
                                              loadBegan: browse.recordingsLoadBegan) else { return nil }
         switch ask {
-        case .stale: return Task { await browse.loadRecordingsIfStale(maxAge: StartOverRefresh.minimumGap, quietly: true) }
+        // #308 (Codex check of 414): an ask that would read nothing (a load in flight or under a minute old) does not use
+        // up the minute either, so a boundary just after it is read at once.
+        case .stale:
+            guard browse.recordingsAreStale(maxAge: StartOverRefresh.minimumGap) else { startOverRefresh.declined(); return nil }
+            return Task { await browse.loadRecordingsIfStale(maxAge: StartOverRefresh.minimumGap, quietly: true) }
         // Codex check of 410: the ordinary shared load, or nothing yet (an older one in flight); no task of its own.
         // #308: nothing started: the minute is not used up (the player's clock asks again within a second).
         case .since(let boundary):

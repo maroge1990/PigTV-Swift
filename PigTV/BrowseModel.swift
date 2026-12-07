@@ -609,6 +609,9 @@ final class BrowseModel: ObservableObject {
 
     /// #239: every view that wants recordings current asks through here, so two pages (or a page and the app's minute
     /// loop, AppFreshness) asking within `maxAge` of each other make one request.
+    /// #308 (Codex check of 414): whether `loadRecordingsIfStale(maxAge:)` would ask now (a load in flight counts as fresh).
+    func recordingsAreStale(maxAge: TimeInterval) -> Bool { !isFixture && !isFresh("recordings", maxAge: maxAge) }
+
     func loadRecordingsIfStale(maxAge: TimeInterval = appearMaxAge, quietly: Bool = false) async {
         // The offline fixture has no server: a failed load would only add a
         // "Could not connect" banner (or, on a machine with a server, replace it).
