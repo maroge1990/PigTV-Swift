@@ -85,7 +85,7 @@ nonisolated enum RecordingDownloadRules {
         case 404: "This recording is no longer on the server."
         case 409: "This recording isn’t finished yet."
         case 503: "The recordings folder isn’t responding. Try again later."
-        default: "The download failed (HTTP \(status)). Try again."
+        default: "The server couldn’t send this recording. Try again."
         }
     }
 
@@ -156,14 +156,12 @@ nonisolated struct RecordingDownloadStore: Sendable {
     func load() -> [RecordingDownload] {
         guard let data = try? Data(contentsOf: manifest) else { return [] }
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
         return (try? decoder.decode([RecordingDownload].self, from: data)) ?? []
     }
 
     func save(_ items: [RecordingDownload]) {
         prepare()
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(items) else { return }
         try? data.write(to: manifest, options: .atomic)
     }
@@ -201,9 +199,13 @@ nonisolated struct RecordingDownloadStore: Sendable {
 
     /// Free space for a download the viewer asked for (the "important" figure, which counts what iOS can clear).
     func availableBytes() -> Int64? {
+        #if os(iOS)
         prepare()
         return (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage
+        #else
+        return nil // no downloads on the Apple TV
+        #endif
     }
 }
 

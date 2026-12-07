@@ -134,8 +134,9 @@ final class RecordingPlayerModel: ObservableObject {
         let client = client, id = recording.id
         // #345 (Codex sign-off): only a start that can use the saved position asks for it (never from the start, the live
         // edge, or the beginning: a Sport card's routes).
-        let positionTask = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
-            && savesToServer ? Task { await client.recordingPosition(id: id) } : nil
+        let asksPosition = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
+        // An offline play of a download asks this device only (no request to the server).
+        let positionTask = asksPosition && savesToServer ? Task { await client.recordingPosition(id: id) } : nil
         let download = download
         let watchLive = (fromStart || fromLive) && download == nil
         startupTask = Task { [self] in
@@ -205,11 +206,11 @@ final class RecordingPlayerModel: ObservableObject {
                     await beginPlayback(resumeAt: at > 1 ? at : nil, generation: generation)
                     return
                 }
-                guard let positionTask else { // nothing to resume from (see `asksPosition`)
+                guard asksPosition else { // nothing to resume from (see `asksPosition`)
                     await beginPlayback(resumeAt: nil, generation: generation)
                     return
                 }
-                let server = await positionTask.value
+                let server = await positionTask?.value
                 try Task.checkCancellation()
                 guard !stopped, error == nil else { return }
                 let local = resumeKey.map { UserDefaults.standard.double(forKey: $0) } ?? 0
