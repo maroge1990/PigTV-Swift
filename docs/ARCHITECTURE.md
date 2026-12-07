@@ -304,6 +304,18 @@ controls are not used for live play.
   loads the guide when none is loaded, else brings a stale one up to date (`refreshGuideIfStale`), refreshes favourites
   and exports the Top Shelf, at once and every minute, whichever tab shows; returning to the foreground restarts it, so
   the Top Shelf is current the next day. Tests `ZapListTests`, `PlayOverCoversTests`, `AppFreshnessTests`.
+- **A play from Sport: two lists (#334, #348; Mark, 8 Dec 2026).** A play started from Sport (`AppModel.playerShowsGames`)
+  has two lists in the channel list's place, each its own section (`PlayerListSection`), no longer one list with the
+  game's channels above the games: **Live games** (`PlayerGames.list`, score bugs; a pick plays the game on its
+  preferred channel) and **Other channels** (the game's own channels, `PlayerGames.gameChannels`, only when it is on
+  more than one). `PlayerGames.sections` says which have somewhere to go. TV: Up/Down opens Live games (else Other
+  channels; neither: "No other games live"), the heading (`PlayerSectionTabs`) shows both and Left/Right switches.
+  Touch: each has its own pill in the top bar (Other channels beside Live games, icon-only on iPhone), opening
+  `PlayerSidePanel` on that section. The iPad side panel is progressively transparent like the TV list
+  (`PlayerPanelBackdrop`: blur and media panel full to 55 % of a 680 pt backdrop, then fading to clear past the 420 pt
+  rows; the rows fade out at the list's top and bottom; Reduce Transparency: the solid panel). Tests `PlayerGamesTests`,
+  `PlaceholderFallbackTests`; fixture `player-games` with `PIGTV_UI_TEST_GAME_CHANNELS=1` and
+  `PIGTV_UI_TEST_LIST=other-channels`.
 
 ## Recording player
 

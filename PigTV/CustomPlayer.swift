@@ -23,6 +23,8 @@ import AVKit
 //                     "Last channel" (A1.2) shows when a previous channel is
 //                     remembered and differs from the current one.
 //   Channel list:     Up/Down → move · Select → switch · Back → close
+//                     A play from Sport: two lists, Live games (opens first) and Other channels (the game's own),
+//                     Right → Other channels, Left → Live games
 //   #334: a play started from Sport lists the live games in the channel list's place (Select plays the game on its
 //   preferred channel); with no other game live, Up/Down says so instead of opening it.
 // Overlays hide themselves after a few idle seconds.
@@ -72,10 +74,15 @@ struct CustomPlayerView: View {
     private func playingGame(in games: [PlayerGame]) -> Int? {
         PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: playback.channel.id)
     }
-    /// #348: the game's own channels, the list's first rows in games mode.
+    /// #348: the game's own channels, the Other channels section in games mode.
     private var gameChannels: [Channel] { gamesMode ? app.playerGameChannels : [] }
+    /// Which of a play from Sport's two lists is open (Left/Right switches).
+    @State private var listSection: PlayerListSection = .liveGames
     /// How many rows the open list has.
-    private var listCount: Int { gamesMode ? gameChannels.count + games.count : channels.count }
+    private var listCount: Int {
+        guard gamesMode else { return channels.count }
+        return listSection == .otherChannels ? gameChannels.count : games.count
+    }
     // Channels are reached with Up/Down (the side list), so the row carries no Channels button. #58 option B: Start
     // over (#308) and Go to live (only when behind or paused) on the bar, the rest in the row.
     private func buttons(at now: Date = Date()) -> PlayerButtons {
@@ -194,6 +201,10 @@ struct CustomPlayerView: View {
         case (.channels, .down):
             let count = listCount
             if count > 0 { cursor = (cursor + 1) % count }
+        case (.channels, .left):
+            switchListSection(step: -1)
+        case (.channels, .right):
+            switchListSection(step: 1)
         case (.channels, _):
             break
         case (.tracks, .up):
@@ -223,8 +234,9 @@ struct CustomPlayerView: View {
             run(item)
         case .channels:
             if gamesMode {
-                let gameChannels = self.gameChannels
-                if gameChannels.indices.contains(cursor) {
+                if listSection == .otherChannels {
+                    let gameChannels = self.gameChannels
+                    guard gameChannels.indices.contains(cursor) else { return }
                     // #348: another channel of the game playing (Watch another channel, inside the player).
                     let target = gameChannels[cursor]
                     chrome = .hidden
@@ -232,7 +244,7 @@ struct CustomPlayerView: View {
                     return
                 }
                 let games = self.games
-                let index = cursor - gameChannels.count
+                let index = cursor
                 guard games.indices.contains(index) else { return }
                 chrome = .hidden
                 // #334: the game on its preferred channel, no picker; the list stays the live games.
@@ -258,22 +270,39 @@ struct CustomPlayerView: View {
         if chrome == .hidden { exit() } else { chrome = .hidden }
     }
 
-    /// Opens the side list on the row playing. #334: the live games for a play from Sport; with no other game live the
-    /// list stays closed and the notice says so.
+    /// Opens the side list on the row playing. #334: for a play from Sport, the Live games section (else Other channels,
+    /// when no other game is live); with neither anywhere to go the list stays closed and the notice says so.
     private func openList() {
         if gamesMode {
             let games = self.games
             let playing = playingGame(in: games)
             let gameChannels = self.gameChannels
-            guard PlayerGames.hasOthers(games, playing: playing, gameChannels: gameChannels) else {
+            let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
+            guard let section = PlayerGames.openingSection(available) else {
                 notice = PlayerGames.noOthers
                 return
             }
-            cursor = PlayerGames.openingRow(gameChannels: gameChannels, playingChannel: playback.channel.id, playingGame: playing)
+            listSection = section
+            cursor = PlayerGames.openingRow(section: section, gameChannels: gameChannels, playingChannel: playback.channel.id,
+                                            playingGame: playing)
         } else {
             cursor = channels.firstIndex { $0.id == playback.channel.id } ?? 0
         }
         chrome = .channels
+    }
+
+    /// Left/Right in a play from Sport's list: the section that way in the heading, on its row playing (nothing when there
+    /// is none or it has nowhere to go).
+    private func switchListSection(step: Int) {
+        guard gamesMode else { return }
+        let games = self.games
+        let playing = playingGame(in: games)
+        let gameChannels = self.gameChannels
+        let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
+        guard let next = PlayerGames.neighbour(of: listSection, step: step, in: available) else { return }
+        listSection = next
+        cursor = PlayerGames.openingRow(section: next, gameChannels: gameChannels, playingChannel: playback.channel.id,
+                                        playingGame: playing)
     }
 
     /// The remote's Play/Pause: pauses or plays and shows the info.
@@ -569,48 +598,42 @@ struct CustomPlayerView: View {
 
     private func channelList(now: Date) -> some View {
         HStack {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: PigSpacing.xs) {
-                        if gamesMode, let browse {
-                            // #348: the game's own channels first (best first, the one playing marked).
-                            let gameChannels = self.gameChannels
-                            if !gameChannels.isEmpty {
-                                PlayerListSubheader(text: PlayerGames.gameChannelsHeader)
+            VStack(alignment: .leading, spacing: PigSpacing.m) {
+                if gamesMode, let browse {
+                    PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+                        let playing = playingGame(in: games)
+                        let gameChannels = self.gameChannels
+                        let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
+                        // A play from Sport has two lists (Mark, 8 Dec 2026): the game's other channels (#348) and the
+                        // other live games (#334); the heading says which is open, Left/Right switches.
+                        PlayerSectionTabs(sections: PlayerGames.tabs(open: listSection, available: available),
+                                          current: listSection)
+                            .padding(.top, PigSpacing.tvSafeTop)
+                        listColumn {
+                            if listSection == .otherChannels {
                                 ForEach(Array(gameChannels.enumerated()), id: \.element.id) { index, channel in
                                     channelRow(channel, highlighted: index == cursor, now: now).id(index)
                                 }
-                                PlayerListSubheader(text: PlayerGames.header)
-                            }
-                            // #334: the live games, on the channel rows' panels.
-                            PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
-                                let playing = playingGame(in: games)
-                                let first = gameChannels.count
+                            } else {
                                 ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                                    PlayerGameRow(game: game, client: browse.client, highlighted: first + index == cursor,
-                                                  playing: index == playing).id(first + index)
+                                    PlayerGameRow(game: game, client: browse.client, highlighted: index == cursor,
+                                                  playing: index == playing).id(index)
                                 }
                             }
-                        } else {
-                            ForEach(Array(channels.enumerated()), id: \.element.id) { index, channel in
-                                channelRow(channel, highlighted: index == cursor, now: now).id(index)
-                            }
+                        }
+                        // A new column per section: both number their rows from 0, so without its own identity a
+                        // switched section could keep drawing the other one's rows (T3 of #373).
+                        .id(listSection)
+                    }
+                } else {
+                    listColumn {
+                        ForEach(Array(channels.enumerated()), id: \.element.id) { index, channel in
+                            channelRow(channel, highlighted: index == cursor, now: now).id(index)
                         }
                     }
-                    .padding(.vertical, Self.channelListOverscroll)
-                    .padding(.trailing, PlayerRowPanel.trailingRoom(listWidth: Self.channelListWidth))
-                }
-                .scrollDisabled(true)
-                .scrollIndicators(.hidden)
-                .onAppear { proxy.scrollTo(cursor, anchor: .center) }
-                .onChange(of: cursor) { _, value in
-                    pigWithAnimation(moves: true, momentum: true, reduceMotion: reduceMotion) { proxy.scrollTo(value, anchor: .center) }
                 }
             }
             .frame(width: Self.channelListWidth)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
-                                         .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
             .padding(.leading, PigSpacing.section)
             .background(alignment: .leading) {
                 LinearGradient(colors: [Color.pigMediaCanvas.opacity(reduceTransparency ? 0.95 : 0.82), .clear],
@@ -621,6 +644,27 @@ struct CustomPlayerView: View {
         }
         .foregroundStyle(.white)
         .pigSlide(from: .leading)
+    }
+
+    /// The list's scrolling column: the row under the cursor kept in the middle, the rows fading out at the top and the
+    /// bottom.
+    private func listColumn<Rows: View>(@ViewBuilder _ rows: @escaping () -> Rows) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(spacing: PigSpacing.xs) { rows() }
+                    .padding(.vertical, Self.channelListOverscroll)
+                    .padding(.trailing, PlayerRowPanel.trailingRoom(listWidth: Self.channelListWidth))
+            }
+            .scrollDisabled(true)
+            .scrollIndicators(.hidden)
+            .onAppear { proxy.scrollTo(cursor, anchor: .center) }
+            .onChange(of: cursor) { _, value in
+                pigWithAnimation(moves: true, momentum: true, reduceMotion: reduceMotion) { proxy.scrollTo(value, anchor: .center) }
+            }
+        }
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
+                                     .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
     }
 
     private func channelRow(_ channel: Channel, highlighted: Bool, now: Date) -> some View {

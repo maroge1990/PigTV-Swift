@@ -384,6 +384,8 @@ struct PlayerScreen: View {
     let app: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var showingGuide = false
+    /// A play from Sport: which of its two lists the panel shows (Live games or the game's Other channels).
+    @State private var listSection: PlayerListSection = .liveGames
     /// tvOS: the button that holds focus in the tuning, reconnecting, error and conflict states. Without a claim the
     /// focus engine could stay in the page under the player until the picture took focus (Mark, build 61).
     @FocusState private var stateFocus: Bool
@@ -525,6 +527,8 @@ struct PlayerScreen: View {
         .onAppear {
             // Fixture (PIGTV_UI_TEST_SCREEN=player-channels, #334 player-games): open the panel.
             if ["player-channels", "player-games"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
+                // PIGTV_UI_TEST_LIST=other-channels (with PIGTV_UI_TEST_GAME_CHANNELS=1): the game's Other channels list.
+                if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LIST"] == "other-channels" { listSection = .otherChannels }
                 showingGuide = true
             }
         }
@@ -590,7 +594,7 @@ struct PlayerScreen: View {
             if chromeVisible, playback.hasPlayed, let browse = app.browse {
                 TouchPlayerChrome(playback: playback, app: app, browse: browse, pip: pip,
                                   close: { dismiss() },
-                                  openChannels: { showingGuide = true; lastInput = Date() },
+                                  openChannels: { section in listSection = section; showingGuide = true; lastInput = Date() },
                                   enterNumber: { enteringNumber = true; lastInput = Date() },
                                   touch: { lastInput = Date() })
                     .transition(.opacity)
@@ -599,10 +603,10 @@ struct PlayerScreen: View {
             // (compact width) the same see-through panel from the bottom edge (it was the opaque system sheet).
             if showingGuide {
                 if sizeClass == .regular {
-                    PlayerSidePanel(app: app) { showingGuide = false; lastInput = Date() }
+                    PlayerSidePanel(app: app, section: listSection) { showingGuide = false; lastInput = Date() }
                         .pigSlide(from: .leading)
                 } else {
-                    PlayerSidePanel(app: app, bottom: true) { showingGuide = false; lastInput = Date() }
+                    PlayerSidePanel(app: app, section: listSection, bottom: true) { showingGuide = false; lastInput = Date() }
                         .pigSlide(from: .bottom)
                 }
             }

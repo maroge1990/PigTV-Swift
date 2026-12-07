@@ -17,14 +17,18 @@ import AVFoundation
 // - `PlayerChannelPanel`: the TV's side channel list, as a translucent side
 //   panel on iPad (regular width) or the same panel from the bottom edge on
 //   iPhone (#334), opened from Channels; tap a row to switch (switchPlayback,
-//   which releases the old stream first). A play from Sport lists the live
-//   games there instead (#334).
+//   which releases the old stream first). A play from Sport has two lists
+//   there instead, each from its own pill (Mark, 8 Dec 2026): Live games
+//   (#334) and the game's Other channels (#348).
 
 /// The channel list: current channel highlighted and scrolled to. #334: for a play from Sport, the live games instead
-/// (selecting one plays it on its preferred channel), on the same rows' panels.
+/// (selecting one plays it on its preferred channel), on the same rows' panels; or (#348, `section`) the other channels
+/// of the game playing.
 struct PlayerChannelPanel: View {
     let app: AppModel
+    var section: PlayerListSection = .liveGames
     let close: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         if app.playerShowsGames, let browse = app.browse {
@@ -42,10 +46,9 @@ struct PlayerChannelPanel: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: PigSpacing.s) {
-                        // #348: the game's own channels first (best first, the one playing marked): Watch another
-                        // channel inside the player.
-                        if !gameChannels.isEmpty {
-                            PlayerListSubheader(text: PlayerGames.gameChannelsHeader)
+                        if section == .otherChannels {
+                            // #348: the game's own channels (best first, the one playing marked): Watch another channel
+                            // inside the player.
                             ForEach(gameChannels) { channel in
                                 let isPlaying = channel.id == current
                                 Button {
@@ -59,27 +62,28 @@ struct PlayerChannelPanel: View {
                                 .buttonStyle(PlayerRowPressStyle())
                                 .id(channel.id)
                             }
-                            PlayerListSubheader(text: PlayerGames.header)
-                        }
-                        ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                            let isPlaying = index == playing
-                            Button {
-                                if !isPlaying { app.playSportGame(game) }
-                                close()
-                            } label: {
-                                PlayerGameRow(game: game, client: browse.client, highlighted: isPlaying, playing: isPlaying)
-                                    .contentShape(Rectangle())
+                        } else {
+                            ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
+                                let isPlaying = index == playing
+                                Button {
+                                    if !isPlaying { app.playSportGame(game) }
+                                    close()
+                                } label: {
+                                    PlayerGameRow(game: game, client: browse.client, highlighted: isPlaying, playing: isPlaying)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PlayerRowPressStyle())
+                                .id(game.id)
                             }
-                            .buttonStyle(PlayerRowPressStyle())
-                            .id(game.id)
                         }
                     }
                     .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
                 }
                 .scrollIndicators(.hidden)
+                .playerListEdgeFade(!reduceTransparency)
                 .onAppear {
-                    if let current, gameChannels.contains(where: { $0.id == current }) {
-                        proxy.scrollTo(current, anchor: .center)
+                    if section == .otherChannels {
+                        if let current { proxy.scrollTo(current, anchor: .center) }
                     } else if let playing, games.indices.contains(playing) {
                         proxy.scrollTo(games[playing].id, anchor: .center)
                     }
@@ -114,6 +118,7 @@ struct PlayerChannelPanel: View {
                     .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
                 }
                 .scrollIndicators(.hidden)
+                .playerListEdgeFade(!reduceTransparency)
                 .onAppear {
                     if let current { proxy.scrollTo(current, anchor: .center) }
                 }
@@ -125,15 +130,19 @@ struct PlayerChannelPanel: View {
 
 /// iPad: the panel slides in from the leading edge over the picture (like
 /// the TV's), with a header and close button; a tap beside it closes it.
+/// Its backdrop is progressively transparent, as the TV's list is (Mark, 8 Dec 2026): dark and blurred at the screen's
+/// edge, fading into the picture past the rows (`PlayerPanelBackdrop`); the rows fade out at the list's top and bottom.
 /// #334: on iPhone (`bottom`) the same see-through panel rises from the bottom edge, in place of the opaque system sheet.
 struct PlayerSidePanel: View {
     let app: AppModel
+    /// A play from Sport: which of its two lists this is (Live games or the game's Other channels).
+    var section: PlayerListSection = .liveGames
     var bottom = false
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    /// "Live games" for a play from Sport (#334), else "Channels".
-    private var title: String { app.playerShowsGames ? PlayerGames.header : PlayerGames.channelsHeader }
+    /// The section's title for a play from Sport ("Live games", #334; "Other channels", #348), else "Channels".
+    private var title: String { app.playerShowsGames ? PlayerGames.title(section) : PlayerGames.channelsHeader }
 
     var body: some View {
         ZStack(alignment: bottom ? .bottom : .leading) {
@@ -149,28 +158,90 @@ struct PlayerSidePanel: View {
                         .accessibilityLabel("Close \(title.lowercased())")
                 }
                 .padding(.horizontal, bottom ? PigSpacing.l : PigSpacing.xl).padding(.top, PigSpacing.l).padding(.bottom, PigSpacing.xs)
-                PlayerChannelPanel(app: app, close: close)
+                PlayerChannelPanel(app: app, section: section, close: close)
             }
             .foregroundStyle(.white)
-            .frame(width: bottom ? nil : 420)
+            .frame(width: bottom ? nil : Self.rowsWidth)
             .frame(maxWidth: bottom ? .infinity : nil, maxHeight: .infinity)
             .modifier(PhonePanelHeight(active: bottom))
-            .background {
-                // iPhone: the panel's top corners are rounded; the iPad's side panel is square.
-                let shape = UnevenRoundedRectangle(topLeadingRadius: bottom ? PigRadius.hero : 0,
-                                                   topTrailingRadius: bottom ? PigRadius.hero : 0, style: .continuous)
-                Group {
-                    if reduceTransparency { shape.fill(Color.pigMediaSolidPanel) }
-                    else {
-                        ZStack {
-                            shape.fill(.ultraThinMaterial)
-                            shape.fill(Color.pigMediaPanel)
+            .background(alignment: .leading) {
+                if bottom {
+                    // iPhone: the panel's top corners are rounded.
+                    let shape = UnevenRoundedRectangle(topLeadingRadius: PigRadius.hero, topTrailingRadius: PigRadius.hero,
+                                                       style: .continuous)
+                    Group {
+                        if reduceTransparency { shape.fill(Color.pigMediaSolidPanel) }
+                        else {
+                            ZStack {
+                                shape.fill(.ultraThinMaterial)
+                                shape.fill(Color.pigMediaPanel)
+                            }
                         }
                     }
+                    .ignoresSafeArea()
+                } else {
+                    PlayerPanelBackdrop(width: Self.backdropWidth, solidTo: Self.solidTo, reduceTransparency: reduceTransparency)
                 }
-                .ignoresSafeArea()
             }
             .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+extension PlayerSidePanel {
+    /// The iPad panel's width (its rows and header).
+    static let rowsWidth: CGFloat = 420
+    /// Its backdrop runs on past the rows and fades into the picture.
+    static let backdropWidth: CGFloat = 680
+    /// How far across the backdrop (0–1) it stays full before it starts to fade: most of the rows' width, so their text
+    /// sits on at least ~85 % of the panel.
+    static let solidTo: Double = 0.55
+}
+
+/// The iPad side panel's progressively transparent backdrop, as the TV's list has (`CustomPlayerView.channelList`): the
+/// blur and the media panel full behind the rows' text at the leading edge, then fading to nothing towards the trailing
+/// edge, so the picture shows through beside the rows. Reduce Transparency: the solid media panel, the rows' width only
+/// (an opaque fallback, DESIGN.md).
+struct PlayerPanelBackdrop: View {
+    let width: CGFloat
+    let solidTo: Double
+    let reduceTransparency: Bool
+
+    /// The mask: opaque up to `solidTo` of the width, then a linear fade to clear at the trailing edge.
+    static func fade(solidTo: Double) -> Gradient {
+        Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: solidTo),
+                         .init(color: .clear, location: 1)])
+    }
+
+    var body: some View {
+        Group {
+            if reduceTransparency {
+                Rectangle().fill(Color.pigMediaSolidPanel).frame(width: PlayerSidePanel.rowsWidth)
+            } else {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Rectangle().fill(Color.pigMediaPanel)
+                }
+                .frame(width: width)
+                .mask(LinearGradient(gradient: Self.fade(solidTo: solidTo), startPoint: .leading, endPoint: .trailing))
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    /// The rows fade out at the list's top and bottom edges instead of being cut off there (progressive transparency).
+    /// Off under Reduce Transparency (Codex review of #373): the first and last rows are never left dimmed.
+    @ViewBuilder func playerListEdgeFade(_ active: Bool) -> some View {
+        if active {
+            mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                                        .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
+                                startPoint: .top, endPoint: .bottom))
+        } else {
+            self
         }
     }
 }
@@ -207,7 +278,8 @@ struct TouchPlayerChrome: View {
     let pip: PiPHandle?
     private let library: LibraryStore
     let close: () -> Void
-    let openChannels: () -> Void
+    /// Opens the list: the channels, or for a play from Sport one of its two sections.
+    let openChannels: (PlayerListSection) -> Void
     let enterNumber: () -> Void
     /// Any interaction (keeps the controls up).
     let touch: () -> Void
@@ -222,7 +294,7 @@ struct TouchPlayerChrome: View {
     @AppStorage(Labs.syncMarker) private var syncMarker = false
 
     init(playback: PlaybackModel, app: AppModel, browse: BrowseModel, pip: PiPHandle? = nil, close: @escaping () -> Void,
-         openChannels: @escaping () -> Void, enterNumber: @escaping () -> Void,
+         openChannels: @escaping (PlayerListSection) -> Void, enterNumber: @escaping () -> Void,
          touch: @escaping () -> Void) {
         self.playback = playback
         self.app = app
@@ -294,14 +366,24 @@ struct TouchPlayerChrome: View {
                     }
                     .accessibilityIdentifier("player.syncMarker")
                 }
+                // #348 (Mark, 8 Dec 2026: its own list, no longer above the live games): the game's other channels,
+                // when it is on more than one.
+                if app.playerShowsGames, !app.playerGameChannels.isEmpty {
+                    PlayerPillButton(title: PlayerGames.gameChannelsHeader, icon: "tv", compactLabel: true) {
+                        touch()
+                        openChannels(.otherChannels)
+                    }
+                    .accessibilityIdentifier("player.otherChannels")
+                }
                 // #334: "Live games" for a play from Sport; with no other game live it says so instead of opening.
                 PlayerPillButton(title: app.playerShowsGames ? PlayerGames.header : PlayerGames.channelsHeader,
                                  icon: "list.bullet.rectangle", prominent: true) {
                     touch()
-                    if app.playerShowsGames, !PlayerGames.hasOthers(liveGames, playing: playingGame(liveGames), gameChannels: app.playerGameChannels) {
+                    if app.playerShowsGames, !PlayerGames.sections(liveGames, playing: playingGame(liveGames), gameChannels: [])
+                        .contains(.liveGames) {
                         notice = PlayerGames.noOthers
                     } else {
-                        openChannels()
+                        openChannels(.liveGames)
                     }
                 }
                 .accessibilityIdentifier("player.channels")

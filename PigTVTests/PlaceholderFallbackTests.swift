@@ -176,20 +176,27 @@ final class PlaceholderFallbackTests: XCTestCase {
         server.http.stop()
     }
 
-    // MARK: The player's list: the game's own channels
+    // MARK: The player's lists: the game's own channels, apart from the live games
 
-    func testTheGamesChannelsHeadTheListForAPlayFromSport() {
+    func testTheGamesChannelsAreTheirOwnListForAPlayFromSport() {
         let channels = [channel("a", "Best"), channel("b", "Second"), channel("c", "Third")]
         let play = SportPlay(eventID: "e")
         XCTAssertEqual(PlayerGames.gameChannels(sportPlay: play, zapList: channels), channels, "best first, as C-I sends them")
         XCTAssertEqual(PlayerGames.gameChannels(sportPlay: nil, zapList: channels), [], "not a play from Sport")
         XCTAssertEqual(PlayerGames.gameChannels(sportPlay: play, zapList: [channels[0]]), [], "nothing else to watch it on")
-        XCTAssertTrue(PlayerGames.hasOthers([], playing: nil, gameChannels: channels), "another channel is somewhere to go")
-        XCTAssertFalse(PlayerGames.hasOthers([], playing: nil, gameChannels: []))
-        XCTAssertEqual(PlayerGames.openingRow(gameChannels: channels, playingChannel: "1:b", playingGame: 0), 1,
-                       "opens on the channel playing")
-        XCTAssertEqual(PlayerGames.openingRow(gameChannels: [], playingChannel: "1:b", playingGame: 2), 2)
-        XCTAssertEqual(PlayerGames.openingRow(gameChannels: channels, playingChannel: "1:z", playingGame: 1), 4,
-                       "else the game playing, after the channel rows")
+        // Mark, 8 Dec 2026: Other channels is a section of its own, not rows above the live games.
+        XCTAssertEqual(PlayerGames.sections([], playing: nil, gameChannels: channels), [.otherChannels],
+                       "another channel is somewhere to go")
+        XCTAssertEqual(PlayerGames.sections([], playing: nil, gameChannels: []), [])
+        XCTAssertEqual(PlayerGames.openingRow(section: .otherChannels, gameChannels: channels, playingChannel: "1:b",
+                                              playingGame: 0), 1, "opens on the channel playing")
+        XCTAssertEqual(PlayerGames.openingRow(section: .otherChannels, gameChannels: channels, playingChannel: "1:z",
+                                              playingGame: 2), 0, "else on the first channel")
+        XCTAssertEqual(PlayerGames.openingRow(section: .liveGames, gameChannels: channels, playingChannel: "1:b",
+                                              playingGame: 2), 2, "the live games count from their own first row")
+        XCTAssertEqual(PlayerGames.openingRow(section: .liveGames, gameChannels: [], playingChannel: "1:b",
+                                              playingGame: nil), 0)
+        XCTAssertEqual(PlayerGames.title(.otherChannels), "Other channels")
+        XCTAssertEqual(PlayerGames.title(.liveGames), "Live games")
     }
 }

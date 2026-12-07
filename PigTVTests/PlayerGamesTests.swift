@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import PigTV
 
 /// #334 (D-67): a live play started from Sport lists the other live games in the player (not the channels). The list is
@@ -147,14 +148,67 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(PlayerGames.playing(rows, eventID: "gone", channelID: "1:y"), 1, "else the game on the channel")
         XCTAssertEqual(PlayerGames.playing(rows, eventID: nil, channelID: "1:ch-a"), 0)
         XCTAssertNil(PlayerGames.playing(rows, eventID: nil, channelID: "1:z"))
-        XCTAssertTrue(PlayerGames.hasOthers(rows, playing: 0))
+        XCTAssertEqual(PlayerGames.sections(rows, playing: 0, gameChannels: []), [.liveGames])
         let alone = PlayerGames.list(try Self.front([Self.game("a")]), hidden: false)
-        XCTAssertFalse(PlayerGames.hasOthers(alone, playing: 0), "only this game live: no list")
-        XCTAssertFalse(PlayerGames.hasOthers([], playing: nil))
-        XCTAssertTrue(PlayerGames.hasOthers(alone, playing: nil), "a live game that is not the one playing")
+        XCTAssertEqual(PlayerGames.sections(alone, playing: 0, gameChannels: []), [], "only this game live: no list")
+        XCTAssertEqual(PlayerGames.sections([], playing: nil, gameChannels: []), [])
+        XCTAssertEqual(PlayerGames.sections(alone, playing: nil, gameChannels: []), [.liveGames],
+                       "a live game that is not the one playing")
         XCTAssertEqual(PlayerGames.noOthers, "No other games live")
         XCTAssertEqual(PlayerGames.header, "Live games")
     }
+
+    /// Mark, 8 Dec 2026: the live games and the game's other channels are two lists, no longer one list with the channels
+    /// on top. Each is a section only when it has somewhere to go; the TV opens on Live games (else Other channels), and
+    /// Left/Right goes to the other one only when it has somewhere to go.
+    func testTheLiveGamesAndTheGamesOtherChannelsAreSeparateLists() throws {
+        let rows = PlayerGames.list(try Self.front([Self.game("a"), Self.game("b")]), hidden: false)
+        let alone = Array(rows.prefix(1))
+        let two = [Channel(rawID: "x", sourceId: 1, name: "X", logo: nil, category: nil, now: nil, next: nil),
+                   Channel(rawID: "y", sourceId: 1, name: "Y", logo: nil, category: nil, now: nil, next: nil)]
+
+        let both = PlayerGames.sections(rows, playing: 0, gameChannels: two)
+        XCTAssertEqual(both, [.liveGames, .otherChannels], "two lists, Live games on the left")
+        XCTAssertEqual(PlayerGames.openingSection(both), .liveGames, "the TV opens on the live games")
+        XCTAssertEqual(PlayerGames.openingSection(both, preferred: .otherChannels), .otherChannels)
+        XCTAssertEqual(PlayerGames.neighbour(of: .liveGames, step: 1, in: both), .otherChannels, "Right: Other channels")
+        XCTAssertNil(PlayerGames.neighbour(of: .liveGames, step: -1, in: both), "Left from the first tab stays put")
+        XCTAssertEqual(PlayerGames.neighbour(of: .otherChannels, step: -1, in: both), .liveGames, "Left: Live games")
+        XCTAssertNil(PlayerGames.neighbour(of: .otherChannels, step: 1, in: both))
+
+        let channelsOnly = PlayerGames.sections(alone, playing: 0, gameChannels: two)
+        XCTAssertEqual(channelsOnly, [.otherChannels], "no other game live: only the game's channels")
+        XCTAssertEqual(PlayerGames.openingSection(channelsOnly), .otherChannels)
+        XCTAssertNil(PlayerGames.neighbour(of: .otherChannels, step: -1, in: channelsOnly), "Left/Right stays put")
+
+        let gamesOnly = PlayerGames.sections(rows, playing: 0, gameChannels: [])
+        XCTAssertEqual(gamesOnly, [.liveGames], "a game on one channel has no Other channels list")
+        XCTAssertNil(PlayerGames.neighbour(of: .liveGames, step: 1, in: gamesOnly))
+
+        XCTAssertNil(PlayerGames.openingSection(PlayerGames.sections(alone, playing: 0, gameChannels: [])),
+                     "nowhere to go: the list stays closed (noOthers)")
+
+        // Codex review of #373: the last other game ends while Live games is open: the heading still shows it (it is
+        // what is drawn) and Other channels beside it, which Right still reaches.
+        XCTAssertEqual(PlayerGames.tabs(open: .liveGames, available: channelsOnly), [.liveGames, .otherChannels])
+        XCTAssertEqual(PlayerGames.neighbour(of: .liveGames, step: 1, in: channelsOnly), .otherChannels)
+        XCTAssertEqual(PlayerGames.tabs(open: .otherChannels, available: []), [.otherChannels])
+    }
+
+    #if os(iOS)
+    /// Mark, 8 Dec 2026: the iPad's side panel is progressively transparent, as the TV's list is: full behind the rows'
+    /// text, then fading to clear past them; Reduce Transparency keeps the solid panel.
+    func testTheIPadPanelFadesIntoThePicture() {
+        let stops = PlayerPanelBackdrop.fade(solidTo: PlayerSidePanel.solidTo).stops
+        XCTAssertEqual(stops.first?.location, 0)
+        XCTAssertEqual(stops.last?.location, 1)
+        XCTAssertEqual(stops.last?.color, .clear, "the trailing edge is clear")
+        XCTAssertGreaterThan(PlayerSidePanel.backdropWidth, PlayerSidePanel.rowsWidth, "the fade runs on past the rows")
+        let solidWidth = PlayerSidePanel.backdropWidth * PlayerSidePanel.solidTo
+        let atRowsEnd = 1 - (PlayerSidePanel.rowsWidth - solidWidth) / (PlayerSidePanel.backdropWidth - solidWidth)
+        XCTAssertGreaterThanOrEqual(atRowsEnd, 0.82, "the rows' trailing edge sits on at least 82 % of the panel (§7)")
+    }
+    #endif
 
     /// Selecting a game plays its preferred channel (the first) with no picker, and the player stays in games mode; a play
     /// from the TV Guide, and the end of the play, list channels again.

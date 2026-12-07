@@ -416,47 +416,117 @@ nonisolated enum PlayerGames {
             ?? games.firstIndex { $0.game.channels.contains { $0.id == channelID } }
     }
 
-    /// Whether there is another game to go to: with only the one playing (or none), the list does not open and the player
-    /// says `noOthers`. #348: or another channel of the game playing (`gameChannels`).
-    @MainActor
-    static func hasOthers(_ games: [PlayerGame], playing: Int?, gameChannels: [Channel] = []) -> Bool {
-        gameChannels.count > 1 || games.indices.contains { $0 != playing }
-    }
-
-    /// #348: the list's sub-header over the game's own channels ("Watch another channel" inside the player).
-    static let gameChannelsHeader = "This game’s channels"
+    /// The section that lists the channels of the game playing ("Watch another channel" inside the player, #348).
+    static let gameChannelsHeader = "Other channels"
 
     /// #348: the channels of the game playing, as its C-I event lists them (best first), when it has more than one: the
-    /// list's first rows, above the live games. A play not from Sport, or a game on one channel, has none.
+    /// Other channels section. A play not from Sport, or a game on one channel, has none.
     @MainActor
     static func gameChannels(sportPlay: SportPlay?, zapList: [Channel]) -> [Channel] {
         guard sportPlay != nil, zapList.count > 1 else { return [] }
         return zapList
     }
 
-    /// #348: the row the list opens on: the playing channel among the game's channels, else the game playing (after the
-    /// channel rows), else the first.
+    /// The sections a play from Sport has somewhere to go in, in the order they are drawn (Mark, 8 Dec 2026: the game's
+    /// other channels and the other live games are separate lists, no longer one list under two sub-headers): Other
+    /// channels when the game is on more than one, Live games when a game other than the one playing is live.
     @MainActor
-    static func openingRow(gameChannels: [Channel], playingChannel: String, playingGame: Int?) -> Int {
-        if let index = gameChannels.firstIndex(where: { $0.id == playingChannel }) { return index }
-        return gameChannels.count + (playingGame ?? 0)
+    static func sections(_ games: [PlayerGame], playing: Int?, gameChannels: [Channel]) -> [PlayerListSection] {
+        var result: [PlayerListSection] = []
+        if games.indices.contains(where: { $0 != playing }) { result.append(.liveGames) }
+        if gameChannels.count > 1 { result.append(.otherChannels) }
+        return result
+    }
+
+    /// The section a list opens on: the one asked for when it has somewhere to go, else the other one; nil when
+    /// neither has (the list stays closed and the player says `noOthers`).
+    static func openingSection(_ available: [PlayerListSection],
+                               preferred: PlayerListSection = .liveGames) -> PlayerListSection? {
+        available.contains(preferred) ? preferred : available.first
+    }
+
+    /// The TV's Left/Right in the open list: the section beside the open one in the heading's order (Live games, then
+    /// Other channels), in the direction pressed, when it has somewhere to go; nil at the end or with nowhere to go.
+    static func neighbour(of current: PlayerListSection, step: Int,
+                          in available: [PlayerListSection]) -> PlayerListSection? {
+        let order = PlayerListSection.order
+        guard let index = order.firstIndex(of: current) else { return nil }
+        var next = index + step
+        while order.indices.contains(next) {
+            if available.contains(order[next]) { return order[next] }
+            next += step
+        }
+        return nil
+    }
+
+    /// The TV heading's tabs: the sections with somewhere to go, and the open one even if it has emptied since it opened
+    /// (Codex review of #373: the heading never hides the section shown or the one Left/Right still reaches).
+    static func tabs(open: PlayerListSection, available: [PlayerListSection]) -> [PlayerListSection] {
+        PlayerListSection.order.filter { $0 == open || available.contains($0) }
+    }
+
+    /// The row a section opens on: Other channels on the channel playing, Live games on the game playing, else the first.
+    @MainActor
+    static func openingRow(section: PlayerListSection, gameChannels: [Channel], playingChannel: String,
+                           playingGame: Int?) -> Int {
+        switch section {
+        case .otherChannels: gameChannels.firstIndex { $0.id == playingChannel } ?? 0
+        case .liveGames: playingGame ?? 0
+        }
+    }
+
+    /// The section's title (the panel's and the TV list's heading, the touch player's pill).
+    static func title(_ section: PlayerListSection) -> String {
+        switch section {
+        case .otherChannels: gameChannelsHeader
+        case .liveGames: header
+        }
     }
 }
 
-/// #348: a sub-header in the player's list (the game's channels, then the live games): not a row, never selected.
-struct PlayerListSubheader: View {
-    let text: String
+/// The player's two lists for a play from Sport (Mark, 8 Dec 2026): the other channels of the game playing (alternative
+/// coverage, #348), and the other live games with their scores (#334). Each is its own list: the touch player opens
+/// each from its own pill, the TV's list switches between them with Left/Right.
+nonisolated enum PlayerListSection: Hashable, Sendable {
+    case liveGames, otherChannels
+
+    /// The heading's order, left to right.
+    static let order: [PlayerListSection] = [.liveGames, .otherChannels]
+}
+
+/// The TV list's heading for a play from Sport: the sections side by side, the one shown bright and underlined, the
+/// other dimmed (Left/Right switches); a single section is its title alone.
+struct PlayerSectionTabs: View {
+    let sections: [PlayerListSection]
+    let current: PlayerListSection
+
     var body: some View {
-        Text(text)
-            #if os(tvOS)
-            .font(.system(size: PigType.caption, weight: .semibold))
-            #else
-            .font(.footnote.weight(.semibold))
-            #endif
-            .foregroundStyle(.white.opacity(0.7))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, PigSpacing.s)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: PigSpacing.l) {
+            ForEach(sections, id: \.self) { section in
+                let selected = section == current
+                Text(PlayerGames.title(section))
+                    #if os(tvOS)
+                    .font(.system(size: PigType.cardTitle, weight: .semibold))
+                    #else
+                    .font(.headline)
+                    #endif
+                    .foregroundStyle(.white.opacity(selected ? 1 : 0.55))
+                    .padding(.bottom, PigSpacing.xs)
+                    .overlay(alignment: .bottom) {
+                        if selected { Capsule().fill(Color.pigMediaAccent).frame(height: 4) }
+                    }
+                    .accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
+            }
+            if sections.count > 1 {
+                Image(systemName: "arrow.left.and.right")
+                    #if os(tvOS)
+                    .font(.system(size: PigType.caption, weight: .semibold))
+                    #endif
+                    .foregroundStyle(.white.opacity(0.55))
+                    .accessibilityHidden(true)
+            }
+        }
+        .lineLimit(1)
     }
 }
 
