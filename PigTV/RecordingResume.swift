@@ -14,6 +14,16 @@ nonisolated struct RecordingPosition: Decodable, Equatable, Sendable {
 nonisolated enum RecordingResume {
     /// The position and watched flag to consider: the server's answer when it
     /// answered, else the local key (never watched).
+    /// #374 (Codex review of 412, M6): a position saved by an offline play of a download (`offlineKey` set) has not reached
+    /// the server: it wins over the server's answer on the next signed-in play, which then sends it.
+    static func source(server: RecordingPosition?, local: Double, offlinePending: Bool) -> (position: Double, watched: Bool) {
+        if offlinePending, local > 0 { return (local, false) }
+        return source(server: server, local: local)
+    }
+
+    /// The flag beside a recording's local position: it was saved offline and is not on the server yet.
+    static func offlineKey(_ resumeKey: String) -> String { "\(resumeKey).offline" }
+
     static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }
         return (local, false)

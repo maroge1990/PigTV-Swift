@@ -93,7 +93,12 @@ final class RecordingPlayerModel: ObservableObject {
 
     /// A1: scoped to this server and account (nil: nothing local is read or saved).
     private var resumeKey: String? { client.localResumeKey(recording.id) }
-    private func saveLocal(_ seconds: Double) { if let resumeKey { UserDefaults.standard.set(seconds, forKey: resumeKey) } }
+    private func saveLocal(_ seconds: Double) {
+        guard let resumeKey else { return }
+        UserDefaults.standard.set(seconds, forKey: resumeKey)
+        // An offline play's position is sent by the next signed-in play (`RecordingResume.source(…offlinePending:)`).
+        if !savesToServer { UserDefaults.standard.set(true, forKey: RecordingResume.offlineKey(resumeKey)) }
+    }
 
     #if DEBUG
     func showReviewStatus(_ state: String) {
@@ -214,7 +219,12 @@ final class RecordingPlayerModel: ObservableObject {
                 try Task.checkCancellation()
                 guard !stopped, error == nil else { return }
                 let local = resumeKey.map { UserDefaults.standard.double(forKey: $0) } ?? 0
-                let known = RecordingResume.source(server: server, local: local)
+                let pending = savesToServer && resumeKey.map { UserDefaults.standard.bool(forKey: RecordingResume.offlineKey($0)) } == true
+                let known = RecordingResume.source(server: server, local: local, offlinePending: pending)
+                if pending, let resumeKey {
+                    UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(resumeKey))
+                    if RecordingResume.shouldSave(local) { Task { await client.saveRecordingPosition(id: id, seconds: local) } }
+                }
                 if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
                     resumePrompt = at
                     ready = true

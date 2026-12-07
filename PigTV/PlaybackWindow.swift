@@ -65,8 +65,8 @@ final class PigTVAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == RecordingDownloads.sessionIdentifier else { return completionHandler() }
-        RecordingDownloads.shared.backgroundCompletion = completionHandler
         RecordingDownloads.shared.activate()
+        RecordingDownloads.shared.handleBackgroundEvents(completionHandler)
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

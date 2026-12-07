@@ -139,6 +139,9 @@ final class AppModel: ChangeSuppressing {
             self.browse = BrowseModel(client: authenticated, accountID: user.id)
             self.browse?.presenter = presenter
             self.user = user
+            #if os(iOS)
+            RecordingDownloads.shared.signedIn(authenticated) // only this account's downloads, offline too
+            #endif
             canRestore = false
             unreachable = nil
             signInError = nil // review of 205 (M3): a note about an earlier attempt never outlives this sign-in
@@ -248,6 +251,9 @@ final class AppModel: ChangeSuppressing {
         self.browse = BrowseModel(client: candidate, accountID: resolvedUser.id)
         self.browse?.presenter = presenter
         self.user = resolvedUser
+        #if os(iOS)
+        RecordingDownloads.shared.signedIn(candidate) // a different account's downloads go
+        #endif
         password = ""
         pairing = nil
         canRestore = false

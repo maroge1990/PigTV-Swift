@@ -538,7 +538,27 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/position").isEmpty, "never asked or saved")
         XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/playback").isEmpty)
         XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/markers").isEmpty)
+        // Codex review of 412 (M6): the offline position waits for the next signed-in play, which offers it over the
+        // server's (100) and sends it.
+        let offlineFlag = RecordingResume.offlineKey(key)
+        defer { UserDefaults.standard.removeObject(forKey: offlineFlag) }
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: offlineFlag), "kept for the server")
+        UserDefaults.standard.set(40.0, forKey: key) // as if watched offline for 40 s
+        let online = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
+                                          download: RecordingOfflineMedia(file: file, markers: []))
+        online.start()
+        try await waitFor("the resume question online", timeout: 8) { online.resumePrompt != nil }
+        XCTAssertEqual(online.resumePrompt, 40, "the offline position, not the server's older one")
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: offlineFlag), "sent once")
+        try await waitFor("the offline position sent to the server", timeout: 8) {
+            !self.server(server, putsTo: "/api/recordings/4242/position").isEmpty
+        }
+        await online.stop()
         server.http.stop()
+    }
+
+    private func server(_ server: FakePigTVServer, putsTo path: String) -> [LocalHTTPServer.Request] {
+        server.http.requests(path: path, method: "PUT")
     }
 
     // MARK: C-L watch a recording from its start while it records (server 0218)

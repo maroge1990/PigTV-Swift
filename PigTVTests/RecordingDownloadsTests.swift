@@ -34,14 +34,43 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertFalse(RecordingDownloadRules.scope(scope, isOn: try ServerAddress("http://pigtv.local:3001")))
     }
 
-    func testTheFileNameCarriesNothingOfTheServerOrAccount() {
+    func testTheFileNameCarriesNothingOfTheServerOrAccountAndIsOnePerAttempt() {
         let key = RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 7), id: 42)
-        let name = RecordingDownloadRules.fileName(key: key)
+        let name = RecordingDownloadRules.fileName(key: key, attempt: "a")
         XCTAssertTrue(name.hasSuffix(".mp4"))
         XCTAssertFalse(name.contains("pigtv"))
         XCTAssertFalse(name.contains("42"))
-        XCTAssertEqual(name, RecordingDownloadRules.fileName(key: key), "stable")
-        XCTAssertNotEqual(name, RecordingDownloadRules.fileName(key: key + "1"))
+        XCTAssertEqual(name, RecordingDownloadRules.fileName(key: key, attempt: "a"), "stable")
+        XCTAssertNotEqual(name, RecordingDownloadRules.fileName(key: key, attempt: "b"), "another attempt never shares it")
+        XCTAssertNotEqual(name, RecordingDownloadRules.fileName(key: key + "1", attempt: "a"))
+    }
+
+    func testATaskSaysWhichDownloadAndAttemptItIs() {
+        let key = RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 7), id: 42)
+        let description = RecordingDownloadRules.taskDescription(key: key, attempt: "A1")
+        let parsed = RecordingDownloadRules.parse(taskDescription: description)
+        XCTAssertEqual(parsed?.key, key)
+        XCTAssertEqual(parsed?.attempt, "A1")
+        XCTAssertNil(RecordingDownloadRules.parse(taskDescription: key), "an older task's description (no attempt)")
+        XCTAssertNil(RecordingDownloadRules.parse(taskDescription: nil))
+    }
+
+    /// Codex review of 412 (M5): only the recording asked for is kept, never a proxy's page after a redirect.
+    func testOnlyTheRecordingAskedForIsKept() throws {
+        let asked = URL(string: "http://pigtv.local:3000/api/recordings/5/media.mp4")
+        let mp4 = Data([0, 0, 0, 0x20]) + Data("ftypisom".utf8)
+        XCTAssertTrue(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "video/mp4", answered: asked, requested: asked, header: mp4))
+        XCTAssertTrue(RecordingDownloadRules.acceptsAnswer(status: 206, mimeType: nil, answered: asked, requested: asked, header: mp4))
+        let html = Data("<!doctype html>".utf8)
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "text/html", answered: asked, requested: asked, header: html))
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "video/mp4", answered: asked, requested: asked, header: html),
+                       "an MP4 by its first box, not only its type")
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "text/html", answered: asked, requested: asked, header: mp4))
+        let login = URL(string: "http://pigtv.local:3000/login")
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "video/mp4", answered: login, requested: asked, header: mp4))
+        let elsewhere = URL(string: "http://proxy.example/api/recordings/5/media.mp4")
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 200, mimeType: "video/mp4", answered: elsewhere, requested: asked, header: mp4))
+        XCTAssertFalse(RecordingDownloadRules.acceptsAnswer(status: 302, mimeType: "video/mp4", answered: asked, requested: asked, header: mp4))
     }
 
     func testOnlyAFinishedRecordingCanBeDownloaded() throws {
@@ -116,6 +145,11 @@ final class RecordingDownloadsTests: XCTestCase {
         var done = base
         done.state = .done
         XCTAssertEqual(RecordingDownloadRules.reconciled(done, hasTask: false, hasResumeData: false), done)
+        // Codex review of 412 (M3): the attempt's file was moved into place but the manifest not saved: it finished.
+        let landed = RecordingDownloadRules.reconciled(base, hasTask: false, hasResumeData: false, fileSize: 4096)
+        XCTAssertEqual(landed.state, .done)
+        XCTAssertEqual(landed.fileName, RecordingDownloadRules.fileName(key: base.id, attempt: base.attempt))
+        XCTAssertEqual(landed.received, 4096)
     }
 
     // MARK: On disk
@@ -142,14 +176,15 @@ final class RecordingDownloadsTests: XCTestCase {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("tmp-\(UUID().uuidString)")
         try Data(repeating: 7, count: 4096).write(to: source)
         let key = RecordingDownloadRules.key(scope: "s|1", id: 9)
-        let (name, size) = try store.adopt(source, key: key)
+        var item = RecordingDownload(recording: try recording(9), scope: "s|1", state: .done)
+        let name = RecordingDownloadRules.fileName(key: key, attempt: item.attempt)
+        let size = try store.adopt(source, name: name)
         XCTAssertEqual(size, 4096)
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path))
         store.saveResumeData(Data([1, 2, 3]), key: key)
         XCTAssertEqual(store.resumeData(key: key), Data([1, 2, 3]))
 
-        var item = RecordingDownload(recording: try recording(9), scope: "s|1", state: .done)
         item.fileName = name
         store.remove(item)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path))
@@ -165,15 +200,19 @@ final class RecordingDownloadsTests: XCTestCase {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("tmp-\(UUID().uuidString)")
         try Data(repeating: 1, count: 10).write(to: source)
         var kept = RecordingDownload(recording: try recording(1), scope: mine, state: .done)
-        kept.fileName = try store.adopt(source, key: kept.id).name
+        let keptName = RecordingDownloadRules.fileName(key: kept.id, attempt: kept.attempt)
+        _ = try store.adopt(source, name: keptName)
+        kept.fileName = keptName
         var gone = RecordingDownload(recording: try recording(2), scope: mine, state: .done)
         gone.fileName = "missing.mp4"
         let elsewhere = RecordingDownload(recording: try recording(3), scope: other, state: .failed)
         store.save([kept, gone, elsewhere])
 
-        let model = RecordingDownloads(store: store)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(mine, forKey: RecordingDownloads.ownerKey)
+        let model = RecordingDownloads(store: store, defaults: defaults)
         XCTAssertEqual(Set(model.list(scope: mine).map(\.recording.id)), [1, 2])
-        XCTAssertEqual(Set(model.list(server: address).map(\.recording.id)), [1, 2])
+        XCTAssertEqual(Set(model.list(server: address).map(\.recording.id)), [1, 2], "the owner's, offline")
         XCTAssertEqual(model.list(scope: other).map(\.recording.id), [3])
 
         let client = APIClient(address: address, token: "t", accountID: 1)
@@ -187,9 +226,101 @@ final class RecordingDownloadsTests: XCTestCase {
 
         model.remove(kept)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(kept.fileName!).path))
-        XCTAssertEqual(Set(RecordingDownloads(store: store).list(scope: mine).map(\.recording.id)), [2], "saved")
+        XCTAssertEqual(Set(RecordingDownloads(store: store, defaults: defaults).list(scope: mine).map(\.recording.id)), [2], "saved")
+        // Codex review of 412 (M4): Sign out deletes every file in the folder, named in the manifest or not, and the owner.
+        try Data([1]).write(to: store.file("stray.mp4"))
         model.removeAll()
-        XCTAssertTrue(RecordingDownloads(store: store).items.isEmpty)
+        XCTAssertTrue(RecordingDownloads(store: store, defaults: defaults).items.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file("stray.mp4").path))
+        XCTAssertNil(model.owner)
+        XCTAssertNil(defaults.string(forKey: RecordingDownloads.ownerKey))
+    }
+
+    /// Codex review of 412 (H2): the Offline screen shows only the account signed in last; a different account signing in
+    /// on the same server removes the other's downloads.
+    func testOnlyTheSignedInAccountsDownloadsAreShownAndKept() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let first = RecordingDownloadRules.scope(address: address, accountID: 1)
+        let second = RecordingDownloadRules.scope(address: address, accountID: 2)
+        store.save([RecordingDownload(recording: try recording(1), scope: first, state: .failed),
+                    RecordingDownload(recording: try recording(2), scope: second, state: .failed)])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        XCTAssertTrue(model.list(server: address).isEmpty, "no owner known: nothing offline")
+        model.signedIn(APIClient(address: address, token: "t", accountID: 1))
+        XCTAssertEqual(model.list(server: address).map(\.recording.id), [1])
+        XCTAssertTrue(model.list(server: try ServerAddress("http://elsewhere:3000")).isEmpty)
+        model.signedIn(APIClient(address: address, token: "t", accountID: 2))
+        XCTAssertEqual(model.items.values.map(\.recording.id), [2], "account 1's removed")
+        XCTAssertEqual(model.list(server: address).map(\.recording.id), [2])
+        XCTAssertEqual(defaults.string(forKey: RecordingDownloads.ownerKey), second)
+    }
+
+    /// Codex review of 412 (H1): a late callback of an attempt that is no longer current changes nothing, and its file goes.
+    func testALateCallbackNeverTakesOverTheCurrentAttempt() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading, expected: 100)
+        item.attempt = "new"
+        store.save([item])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        store.saveResumeData(Data([9]), key: item.id)
+
+        let oldName = RecordingDownloadRules.fileName(key: item.id, attempt: "old")
+        store.prepare()
+        try Data([1]).write(to: store.file(oldName))
+        model.finished(item.id, attempt: "old", name: oldName, size: 1)
+        XCTAssertEqual(model.items[item.id]?.state, .downloading, "the old attempt's finish is not the new one's")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(oldName).path), "its file goes")
+        XCTAssertEqual(store.resumeData(key: item.id), Data([9]), "the current attempt's resume data is kept")
+        model.stopped(item.id, attempt: "old", error: URLError(.networkConnectionLost), resumeData: nil)
+        model.refused(item.id, attempt: "old", status: 404)
+        model.progressed(item.id, attempt: "old", received: 99, expected: 100)
+        XCTAssertEqual(model.items[item.id]?.state, .downloading)
+        XCTAssertEqual(model.items[item.id]?.received, 0)
+
+        let newName = RecordingDownloadRules.fileName(key: item.id, attempt: "new")
+        try Data([2, 2]).write(to: store.file(newName))
+        model.finished(item.id, attempt: "new", name: newName, size: 2)
+        XCTAssertEqual(model.items[item.id]?.state, .done)
+        XCTAssertEqual(model.items[item.id]?.fileName, newName)
+        XCTAssertNil(store.resumeData(key: item.id))
+
+        // Removed (or signed out) before the finish arrives: the file goes, nothing comes back.
+        model.removeAll()
+        let lateName = RecordingDownloadRules.fileName(key: item.id, attempt: "late")
+        store.prepare()
+        try Data([3]).write(to: store.file(lateName))
+        model.finished(item.id, attempt: "late", name: lateName, size: 1)
+        XCTAssertNil(model.items[item.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(lateName).path))
+    }
+
+    /// Codex review of 412 (M3): the session can finish delivering before iOS hands over its completion handler (it is
+    /// reconnected at launch): the handler is then called as soon as it comes, else once the events are handled.
+    func testBackgroundCompletionIsCalledOnceTheEventsAreHandled() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: RecordingDownloadStore(folder: folder), defaults: defaults)
+        var calls = 0
+        model.eventsFinished()
+        model.handleBackgroundEvents { calls += 1 }
+        XCTAssertEqual(calls, 1, "already drained: at once")
+        model.handleBackgroundEvents { calls += 1 }
+        XCTAssertEqual(calls, 1, "not before its events are handled")
+        model.eventsFinished()
+        XCTAssertEqual(calls, 2)
+        model.eventsFinished()
+        XCTAssertEqual(calls, 2, "once")
+    }
+
+    /// Codex review of 412 (M6): a position saved offline wins over the server's on the next signed-in play.
+    func testAnOfflinePositionWinsOnceOverTheServers() {
+        let server = RecordingPosition(position_sec: 100, watched: false)
+        XCTAssertEqual(RecordingResume.source(server: server, local: 30, offlinePending: true).position, 30)
+        XCTAssertEqual(RecordingResume.source(server: server, local: 30, offlinePending: false).position, 100)
+        XCTAssertEqual(RecordingResume.source(server: server, local: 0, offlinePending: true).position, 100, "nothing saved offline")
+        XCTAssertEqual(RecordingResume.offlineKey("pigtv.resume.ab.5"), "pigtv.resume.ab.5.offline")
     }
 
     /// The download request stays on the server, under its recordings, with the token as a header and never in the URL.
