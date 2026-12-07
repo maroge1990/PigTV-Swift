@@ -63,6 +63,8 @@ enum RecordingsRoute: Hashable {
     case rules
     case attention
     case recording(Int)
+    /// iPad and iPhone: the recordings downloaded to this device.
+    case downloads
 }
 
 /// A recording to play: resumed (the player asks), or the one being made from its start (C-L).
@@ -137,6 +139,12 @@ struct RecordingsView: View {
                 case .rules, .attention: ScheduledSubpage(model: model, presenter: presenter, route: route)
                 case .recording(let id):
                     if let item = model.recordings.first(where: { $0.id == id }) { RecordingView(model: model, presenter: presenter, original: item) }
+                case .downloads:
+                    #if os(iOS)
+                    RecordingDownloadsPage(client: model.client)
+                    #else
+                    EmptyView()
+                    #endif
                 }
             }
             // Build 31: only when older than a minute. The tvOS remote has no pull-to-refresh, so there it reloads on
@@ -157,12 +165,24 @@ struct RecordingsView: View {
                 }
             }
             .fullScreenCover(item: $playing) { play in
-                RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive) {
+                RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive,
+                                  download: play.fromStart || play.fromLive ? nil : RecordingDownloads.shared.media(for: play.recording, client: model.client)) {
                     Task { await model.loadRecordings() }
                 }
             }
             .closesForOutsidePlay { playing = nil } // #179
         }
+    }
+
+    /// iPad and iPhone: Downloads in the header once anything is downloaded (or downloading) on this device.
+    @ViewBuilder
+    private var downloadsButton: some View {
+        #if os(iOS)
+        if let scope = RecordingDownloads.scope(model.client), !RecordingDownloads.shared.list(scope: scope).isEmpty {
+            Button { path.append(.downloads) } label: { Label("Downloads", systemImage: "arrow.down.circle") }
+                .accessibilityIdentifier("recordings.downloads")
+        }
+        #endif
     }
 
     /// Apple 121: View recording is a page on the tab's stack.
@@ -196,7 +216,7 @@ struct RecordingsView: View {
 
     private var wide: some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
-            PigPageHeader(title: "Recordings")
+            PigPageHeader(title: "Recordings") { downloadsButton }
             status
             ScrollView {
                 VStack(alignment: .leading, spacing: RecordingsMetrics.gap) {
@@ -294,6 +314,7 @@ struct RecordingsView: View {
         #if os(iOS)
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             PigPageHeader(title: "Recordings") {
+                downloadsButton
                 if all.count > 1 {
                     Text("\((all.firstIndex { $0.id == page } ?? 0) + 1) of \(all.count)")
                         .font(.subheadline).pigFigures().foregroundStyle(.secondary)

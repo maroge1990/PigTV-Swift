@@ -479,6 +479,68 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    // MARK: iPad offline downloads
+
+    /// The fixture's init segment and media segments, end to end: a fragmented MP4 file, as a downloaded recording is.
+    private func downloadedFile() throws -> URL {
+        let parts = ["fixture-init.mp4", "fixture-seg0.m4s", "fixture-seg1.m4s", "fixture-seg2.m4s"]
+        let data = parts.compactMap { HLSFixture.contents[$0] }.reduce(Data(), +)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("download-\(UUID().uuidString).mp4")
+        try data.write(to: file)
+        return file
+    }
+
+    /// A downloaded recording plays its file on this device: nothing is prepared or fetched from the server, the saved
+    /// markers are its breaks, and its position is still asked for and saved (signed in, online).
+    func testADownloadedRecordingPlaysItsFileWithItsSavedBreaks() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer(markers: .init(status: 500, contentType: "application/json", body: Data("{}".utf8)))
+        let file = try downloadedFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
+        let markers = try JSONDecoder().decode([CommercialBreak].self, from: Data(#"[{"id":9,"startMs":1000,"endMs":2000,"type":"ad"}]"#.utf8))
+        let playback = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
+                                            download: RecordingOfflineMedia(file: file, markers: markers))
+        playback.autoSkip = false
+        playback.start()
+        try await waitFor("the downloaded file to play") { playback.hasPlayed && playback.player.timeControlStatus == .playing }
+        XCTAssertEqual((playback.player.currentItem?.asset as? AVURLAsset)?.url, file)
+        XCTAssertEqual(playback.breaks.map(\.id), [9], "the saved breaks, not the server's")
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/playback").isEmpty, "nothing prepared on the server")
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/markers").isEmpty)
+        XCTAssertEqual(server.http.requests(path: "/api/recordings/4242/position", method: "GET").count, 1)
+        XCTAssertNil(playback.error)
+        await playback.stop()
+        server.http.stop()
+    }
+
+    /// From the Offline screen: the file plays with this device's saved position offered, and the server is never asked
+    /// anything (no position, no saves).
+    func testAnOfflinePlayAsksTheServerNothing() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer(position: .init(status: 200, contentType: "application/json",
+                                                         body: Data(#"{"position_sec":100,"watched":false}"#.utf8)))
+        let file = try downloadedFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let key = Self.resumeKey(server, 4242)
+        UserDefaults.standard.set(30.0, forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let playback = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
+                                            download: RecordingOfflineMedia(file: file, markers: [], offline: true))
+        playback.start()
+        try await waitFor("the resume question", timeout: 8) { playback.resumePrompt != nil }
+        XCTAssertEqual(playback.resumePrompt, 30, "this device's position, not the server's")
+        playback.chooseResume(false)
+        try await waitFor("the offline file to play") { playback.hasPlayed }
+        try await Task.sleep(for: .seconds(1.5))
+        await playback.stop()
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/position").isEmpty, "never asked or saved")
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/playback").isEmpty)
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/markers").isEmpty)
+        server.http.stop()
+    }
+
     // MARK: C-L watch a recording from its start while it records (server 0218)
 
     private static let liveWatch = #"{"url":"/api/recordings/4243/master.m3u8","container":"hls","recording":true,"videoRange":"SDR","fps":"25/1","durationSec":6}"#

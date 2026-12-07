@@ -505,6 +505,20 @@ final class APIClient {
         !sessionID.isEmpty && sessionID.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
     }
 
+    /// iPad offline downloads: the request for a recording's file (the `recordings/{id}/playback` answer's URL), on this
+    /// server only, under `/api/recordings/`, with the token as a Bearer header (never in the URL: a background download's
+    /// URL can be logged by the system). Its account scopes where the file is kept (`RecordingDownloads`).
+    func recordingDownloadRequest(_ relative: String) throws -> URLRequest {
+        guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
+              address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
+              !url.path.contains("..") else {
+            throw PigTVError.message("The server returned a download address outside its recordings.")
+        }
+        var request = URLRequest(url: url)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
     func playbackURL(_ relative: String) throws -> URL {
         guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil,

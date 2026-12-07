@@ -54,7 +54,19 @@ final class PigTVAppDelegate: NSObject, UIApplicationDelegate {
         // made - before playback would set the category. Setting the category
         // (not activating the session) leaves other apps' audio alone.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        // Offline downloads: reconnect the background session, so a download that went on while the app was not running
+        // reports in (and one that finished is moved into place).
+        RecordingDownloads.shared.activate()
         return true
+    }
+
+    /// Offline downloads: iOS woke (or relaunched) the app because the downloads session has news; the session's delegate
+    /// calls `completionHandler` once it has handled it all.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == RecordingDownloads.sessionIdentifier else { return completionHandler() }
+        RecordingDownloads.shared.backgroundCompletion = completionHandler
+        RecordingDownloads.shared.activate()
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {

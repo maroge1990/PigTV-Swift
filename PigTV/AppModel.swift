@@ -341,6 +341,9 @@ final class AppModel: ChangeSuppressing {
         guard !playbackBusy else { return }
         do {
             if let client { try keychain.remove(for: client.address) }
+            #if os(iOS)
+            RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
+            #endif
             clearSession()
             if chooseServer { signInAtServer = true }
         } catch { self.error = UserMessage.text(for: error) }

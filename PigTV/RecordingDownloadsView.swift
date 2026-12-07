@@ -1,0 +1,169 @@
+import SwiftUI
+
+#if os(iOS)
+/// A downloaded recording to play from this device.
+struct RecordingDownloadPlay: Identifiable {
+    let recording: Recording
+    let media: RecordingOfflineMedia
+    let client: APIClient
+    var id: Int { recording.id }
+}
+
+/// iPad offline downloads: the downloaded and downloading recordings, newest first. From Recordings (signed in: this
+/// account's) and from the Offline screen (`offline`: the saved server's, played with nothing asked of the server).
+struct RecordingDownloadsPage: View {
+    let client: APIClient
+    var offline = false
+    /// Shown as Done in the bar when the page is presented on its own (the Offline screen).
+    var close: (() -> Void)? = nil
+    @State private var playing: RecordingDownloadPlay?
+    private var downloads: RecordingDownloads { .shared }
+
+    init(client: APIClient, offline: Bool = false, close: (() -> Void)? = nil) {
+        self.client = client
+        self.offline = offline
+        self.close = close
+    }
+
+    private var rows: [RecordingDownload] {
+        offline ? downloads.list(server: client.address) : RecordingDownloads.scope(client).map { downloads.list(scope: $0) } ?? []
+    }
+
+    var body: some View {
+        List {
+            if rows.isEmpty {
+                ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
+                                       description: Text("Download a finished recording from its page to watch it without Wi-Fi."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(rows) { item in
+                        row(item)
+                            .swipeActions {
+                                Button(role: .destructive) { downloads.remove(item) } label: { Label("Remove", systemImage: "trash") }
+                            }
+                    }
+                } footer: {
+                    Text(RecordingDownloadsText.footer(rows))
+                }
+            }
+        }
+        .navigationTitle("Downloads")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let close {
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: close).accessibilityIdentifier("downloads.done") }
+            }
+        }
+        .accessibilityIdentifier("downloads.page")
+        .fullScreenCover(item: $playing) { play in
+            RecordingPlayerScreen(recording: play.recording, client: play.client, download: play.media)
+        }
+    }
+
+    private func row(_ item: RecordingDownload) -> some View {
+        Button { open(item) } label: {
+            HStack(spacing: PigSpacing.m) {
+                Image(systemName: RecordingDownloadsText.symbol(item))
+                    .font(.title2)
+                    .foregroundStyle(item.state == .failed ? Color.pigDanger : Color.accentColor)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                    Text(item.recording.title).font(.headline).lineLimit(2)
+                    let eyebrow = RecordingFacts.eyebrow(item.recording)
+                    if !eyebrow.isEmpty { Text(eyebrow).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    Text(RecordingDownloadRules.status(item)).font(.subheadline).pigFigures()
+                        .foregroundStyle(item.state == .failed ? Color.pigDanger : Color.secondary)
+                    if item.state == .downloading, let fraction = item.fraction {
+                        PigProgressBar(fraction: fraction, height: 4).frame(maxWidth: 360)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("downloads.row.\(item.recording.id)")
+    }
+
+    private func open(_ item: RecordingDownload) {
+        switch item.state {
+        case .done:
+            guard let media = downloads.media(item, offline: offline) else { return }
+            // Offline: a client for this account's saved positions only (no token: it asks the server nothing).
+            let player = offline
+                ? APIClient(address: client.address, token: nil, accountID: RecordingDownloadRules.accountID(scope: item.scope))
+                : client
+            playing = RecordingDownloadPlay(recording: item.recording, media: media, client: player)
+        case .failed where !offline:
+            downloads.download(item.recording, client: client)
+        default: break
+        }
+    }
+}
+
+/// The download control on a recording's page (iPad and iPhone): Download, its progress (tap to stop), Downloaded (a menu
+/// to remove it), or Try again.
+struct RecordingDownloadButton: View {
+    let recording: Recording
+    let client: APIClient
+    var fills = false
+    private var downloads: RecordingDownloads { .shared }
+
+    var body: some View {
+        if RecordingDownloadRules.canDownload(recording) {
+            let item = downloads.item(recording, client: client)
+            Group {
+                switch item?.state {
+                case nil:
+                    Button { downloads.download(recording, client: client) } label: {
+                        Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: fills ? .infinity : nil)
+                    }
+                    .accessibilityIdentifier("recording.download")
+                case .preparing, .downloading:
+                    Button { if let item { downloads.remove(item) } } label: {
+                        Label(RecordingDownloadsText.progress(item), systemImage: "stop.circle").pigFigures()
+                            .frame(maxWidth: fills ? .infinity : nil)
+                    }
+                    .accessibilityLabel("Stop downloading")
+                    .accessibilityIdentifier("recording.download.stop")
+                case .failed:
+                    Button { downloads.download(recording, client: client) } label: {
+                        Label(item?.resumable == true ? "Resume download" : "Download again", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: fills ? .infinity : nil)
+                    }
+                    .accessibilityIdentifier("recording.download.retry")
+                case .done:
+                    Menu {
+                        Button("Remove download", systemImage: "trash", role: .destructive) { if let item { downloads.remove(item) } }
+                    } label: {
+                        Label("Downloaded", systemImage: "checkmark.circle.fill").frame(maxWidth: fills ? .infinity : nil)
+                    }
+                    .accessibilityIdentifier("recording.download.done")
+                }
+            }
+        }
+    }
+}
+
+/// Words and symbols for the downloads (pure, `RecordingDownloadsTests`).
+nonisolated enum RecordingDownloadsText {
+    static func progress(_ item: RecordingDownload?) -> String {
+        guard let item, item.state == .downloading, let fraction = item.fraction else { return "Preparing…" }
+        return "Downloading \(Int((fraction * 100).rounded(.down)))%"
+    }
+
+    static func symbol(_ item: RecordingDownload) -> String {
+        switch item.state {
+        case .done: "checkmark.circle.fill"
+        case .failed: "exclamationmark.circle"
+        case .preparing, .downloading: "arrow.down.circle"
+        }
+    }
+
+    static func footer(_ items: [RecordingDownload]) -> String {
+        let total = items.filter { $0.state == .done }.reduce(Int64(0)) { $0 + $1.received }
+        return "Downloads use Wi-Fi only and carry on in the background. \(RecordingDownloadRules.bytes(total)) on this device."
+    }
+}
+#endif

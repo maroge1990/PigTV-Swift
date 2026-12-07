@@ -225,6 +225,10 @@ struct UnreachableView: View {
     @State private var showSignIn = false
     /// When the countdown to the next attempt began (the last attempt, or this screen opening).
     @State private var started = Date()
+    /// iPad offline downloads: the Downloads page is open (the automatic retry waits, so a sign-in landing never closes
+    /// a recording being watched).
+    @State private var downloadsOpen = false
+    @State private var offlineClient: APIClient?
 
     var body: some View {
         if showSignIn {
@@ -258,7 +262,7 @@ struct UnreachableView: View {
             .task(id: started) {
                 // The automatic retry, 20 s after the last attempt; each attempt starts the ring again.
                 do { try await Task.sleep(for: .seconds(RetryCountdown.period)) } catch { return }
-                await attempt()
+                if downloadsOpen { started = Date() } else { await attempt() }
             }
         }
     }
@@ -275,13 +279,35 @@ struct UnreachableView: View {
         }
         .accessibilityIdentifier("offline.otherServer")
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            VStack(spacing: PigSpacing.m) {
-                tryNow.frame(maxWidth: .infinity)
-                other.pigSecondaryButton().frame(maxWidth: .infinity)
+        let address = try? ServerAddress(model.serverText)
+        let hasDownloads = address.map { !RecordingDownloads.shared.list(server: $0).isEmpty } ?? false
+        let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
+            guard let address else { return }
+            offlineClient = APIClient(address: address) // no token: the offline page asks the server nothing
+            downloadsOpen = true
+        }
+            .accessibilityIdentifier("offline.downloads")
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                VStack(spacing: PigSpacing.m) {
+                    tryNow.frame(maxWidth: .infinity)
+                    if hasDownloads { watch.pigSecondaryButton().frame(maxWidth: .infinity) }
+                    other.pigSecondaryButton().frame(maxWidth: .infinity)
+                }
+            } else {
+                HStack(spacing: PigSpacing.m) {
+                    tryNow
+                    if hasDownloads { watch.pigSecondaryButton() }
+                    other.pigSecondaryButton()
+                }
             }
-        } else {
-            HStack(spacing: PigSpacing.m) { tryNow; other.pigSecondaryButton() }
+        }
+        .fullScreenCover(isPresented: $downloadsOpen) {
+            if let offlineClient {
+                NavigationStack {
+                    RecordingDownloadsPage(client: offlineClient, offline: true) { downloadsOpen = false }
+                }
+            }
         }
         #else
         DetailActions { tryNow; other }
