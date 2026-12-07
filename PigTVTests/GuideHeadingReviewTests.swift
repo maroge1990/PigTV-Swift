@@ -165,6 +165,20 @@ final class GuideHeadingReviewTests: XCTestCase {
         XCTAssertEqual(app.playback?.channel.name, "A", "an ordinary channel still is")
     }
 
+    /// Codex check of 412: a switch from an active player (a Top Shelf link, Last channel) to a heading is refused and
+    /// leaves the current play running.
+    func testASwitchFromAnActivePlayerToAHeadingLeavesThePlayRunning() throws {
+        let a = ordinary("a", "A", number: 1)
+        let model = try browse([a, divider("d", number: 2)])
+        let app = AppModel()
+        app.configureClientForTesting(model.client, browse: model)
+        app.beginPlayback(model.asChannel(a), origin: "TV Guide")
+        let playing = try XCTUnwrap(app.playback)
+        app.switchPlayback(to: model.asChannel(model.guide[1]), origin: "Top Shelf")
+        XCTAssertTrue(app.playback === playing, "the current play goes on")
+        XCTAssertNil(app.previousChannel, "Last channel unchanged")
+    }
+
     /// The only favourite became a heading and there is no line-up to show instead: the snapshot that held it is
     /// replaced by an empty one (the static image), not kept.
     func testAnOnlyFavouriteThatBecameAHeadingLeavesTheTopShelfWithNoLineUp() throws {

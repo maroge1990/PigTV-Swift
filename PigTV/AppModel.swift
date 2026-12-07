@@ -736,6 +736,9 @@ final class AppModel: ChangeSuppressing {
     // Change channel without leaving the player. The old session is released
     // first (the provider allows one stream), then the new one resolves.
     func switchPlayback(to channel: Channel, origin: String? = nil) {
+        // #372 (Codex check of 412): a switch from an active player (a Top Shelf link, Last channel) refuses a heading too,
+        // before anything changes: the current play goes on.
+        if browse?.isGuideHeading(id: channel.id) == true { return }
         // Codex sign-off of 408: a switch waiting for a Start over's release keeps what a switch keeps: the channel it
         // leaves (Last channel), the zap list and the Sport play (its event id), put back only if it still owns the
         // hand-off when it runs (endPlayback clears them).
