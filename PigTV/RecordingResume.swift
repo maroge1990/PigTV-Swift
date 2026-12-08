@@ -51,7 +51,8 @@ nonisolated enum RecordingResume {
             let work = Task { let answer = await lookup(); if once.claim() { done.resume(returning: answer) } }
             Task {
                 try? await Task.sleep(for: budget)
-                if once.claim() { work.cancel(); done.resume(returning: nil) }
+                // The answer first: a cancellation handler can run inside cancel() and must not hold the play (Codex sign-off).
+                if once.claim() { done.resume(returning: nil); work.cancel() }
             }
         }
     }

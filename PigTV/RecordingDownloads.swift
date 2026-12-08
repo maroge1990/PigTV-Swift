@@ -427,6 +427,9 @@ final class RecordingDownloads {
     /// (`adopt`), and becomes the download only if that attempt is still the current one; any other is swept.
     func retryManifest() {
         guard manifestUnreadable, loadManifest() else { return }
+        // Another account signed in while the list could not be read (Codex sign-off of round 10): its sign-in removed
+        // nothing then, so the recovered entries that are not this account's go now, before anything is matched to them.
+        if let owner { for item in Array(items.values) where item.scope != owner { remove(item) } }
         guard activated, let session else { return } // activate() matches them once it runs
         session.getAllTasks { [weak self] all in
             guard let self else { return }
@@ -495,6 +498,9 @@ final class RecordingDownloads {
     func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
         guard !manifestUnreadable else { return } // its transfers, files and outcomes are left as they are
         for (key, attempt, task) in running {
+            // A transfer whose file was already kept under its attempt's name (it finished while the list could not be
+            // read: Codex sign-off of round 10) is done, whatever the session's snapshot still says: the reconcile below.
+            if store.size(RecordingDownloadRules.fileName(key: key, attempt: attempt)) ?? 0 > 0 { continue }
             if let item = items[key], item.attempt == attempt, item.state == .downloading || item.state == .preparing {
                 tasks[key] = task
                 items[key]?.state = .downloading

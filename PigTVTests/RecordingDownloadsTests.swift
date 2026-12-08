@@ -621,12 +621,39 @@ final class RecordingDownloadsTests: XCTestCase {
         try good.write(to: manifest) // the manifest recovers
         model.retryManifest()
         XCTAssertFalse(model.manifestUnreadable)
-        model.reattach([]) // the session's tasks matched again: the finished one is no longer running
+        // The session's snapshot can still list the finishing transfer (Codex sign-off of round 10): its kept file wins.
+        let finishing = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/media.mp4")))
+        model.reattach([(item.id, "now", finishing)])
         XCTAssertEqual(model.items[item.id]?.state, .done)
         XCTAssertEqual(model.items[item.id]?.received, 3)
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "gone")).path),
                        "an attempt that is not current goes")
+    }
+
+    /// Codex sign-off of round 10 of #374: another account signed in while the list could not be read; once it reads, the
+    /// other account's entries and their kept files go, never come back as downloads.
+    func testARecoveredListKeepsNothingOfAnotherAccount() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let good = try Data(contentsOf: manifest)
+        try Data("{not json".utf8).write(to: manifest)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 2), forKey: RecordingDownloads.ownerKey) // signed in since
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        let landed = FileManager.default.temporaryDirectory.appendingPathComponent("landed-\(UUID().uuidString)")
+        try Data([2, 2, 2]).write(to: landed)
+        model.adopt(landed, key: item.id, attempt: "now")
+        try good.write(to: manifest)
+        model.retryManifest()
+        model.reattach([])
+        XCTAssertNil(model.items[item.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "now")).path))
+        XCTAssertTrue(store.load().isEmpty)
     }
 
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
@@ -725,6 +752,23 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNil(answer)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the held send")
         await held.value
+    }
+
+    /// Codex sign-off of round 10 of #374: a lookup whose cancellation handler stalls still gives way at the deadline.
+    func testAPositionLookupWithAStalledCancelHandlerStillGivesUpAtItsDeadline() async {
+        let started = Date()
+        let answer = await RecordingResume.within(.milliseconds(200)) {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { c.resume() }
+                }
+                return RecordingPosition(position_sec: 9, watched: false)
+            } onCancel: {
+                Thread.sleep(forTimeInterval: 2) // a handler that holds whoever cancels
+            }
+        }
+        XCTAssertNil(answer)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the cancel handler")
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
