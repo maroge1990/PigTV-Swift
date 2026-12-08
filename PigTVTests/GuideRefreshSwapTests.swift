@@ -75,6 +75,8 @@ final class GuideRefreshSwapTests: XCTestCase {
         XCTAssertEqual(SwapServer.guideRequests, 6, "three pages for the load, three for the refresh")
         XCTAssertEqual(seenDuringRequests.count, 3)
         XCTAssertTrue(seenDuringRequests.allSatisfy { $0 >= before }, "rows on screen while the refresh's pages came: \(seenDuringRequests)")
+        // The swap's change can be counted a moment after paging ends (Xcode Cloud's tvOS simulator saw none yet, 422)
+        try await eventually { !changes().isEmpty }
         XCTAssertEqual(changes(), [1250], "the new guide reaches the Guide once, whole")
         XCTAssertGreaterThan(m.guideProgrammesVersion, versionBefore, "told as a programme change: the rows keep their count")
         // It is the new day's guide, as a load from scratch would leave it.
@@ -110,6 +112,7 @@ final class GuideRefreshSwapTests: XCTestCase {
         await m.retryGuide()
         try await eventually { !m.guidePagingActive && !m.guideHasMore }
         XCTAssertNil(m.guideError)
+        try await eventually { !changes().isEmpty }
         XCTAssertEqual(changes(), [1250])
         XCTAssertEqual(SwapServer.guideRequests, 3 + 2 + 2, "the refresh's page 2 failed, Try again asked it again, then page 3")
         let window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
