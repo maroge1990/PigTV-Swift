@@ -72,26 +72,26 @@ final class SportPhoneFrontUITests: XCTestCase {
         XCTAssertEqual(scored.count, 0, "no score anywhere: \(scored.allElementsBoundByIndex.map(\.label))")
     }
 
-    /// D-44 (Apple 142, R5-*-iPhone, #177): a sport's page on the iPhone is the front page's pattern (the league's
-    /// carousel, its games grouped as fixture rows), and the league's rounds and standings are a page of their own.
-    /// Before Apple 142 the iPhone drew the Apple TV page squeezed (no carousel, no league page).
+    /// B2 (8 Dec 2026): a sport's page on the iPhone is "‹ Sport", the title, the league chips, then the league's own page
+    /// inline (the AFL's round as rows in one column, its table under them); no carousel. Before B2 (D-44, Apple 142,
+    /// #177) the page led with a carousel of the league's games and pushed the rounds and standings as a page of their own.
     @MainActor
-    func testASportPageIsTheCarouselAndRowsWithItsStandingsOnAPageOfTheirOwn() throws {
+    func testASportPageShowsItsLeaguesRoundAndTableInline() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         let header = app.buttons["sport.rail.header.Australian football"]
         XCTAssertTrue(header.waitForExistence(timeout: 15))
         header.tap()
         XCTAssertTrue(any["sport.page.Australian football"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.page.phone.carousel"].waitForExistence(timeout: 5), "the league's carousel")
-        XCTAssertTrue(any["sport.page.group.Live"].exists, "the live games as rows")
-        XCTAssertTrue(any["sport.page.game.espn:australian-football/afl:5"].exists)
-        let more = app.buttons["sport.page.more"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
-        more.tap()
-        XCTAssertTrue(any["sport.page.more.AFL"].waitForExistence(timeout: 5), "the league's own page")
+        XCTAssertFalse(any["sport.page.phone.carousel"].exists, "no carousel")
+        XCTAssertFalse(app.buttons["sport.page.more"].exists, "no page of its own to push")
+        let grid = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 10), "the round inline")
+        let table = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
+        XCTAssertTrue(table.exists, "the table inline")
+        XCTAssertGreaterThan(table.frame.minY, grid.frame.maxY - 1, "under the round's games")
         app.buttons["sport.page.back"].firstMatch.tap()
-        XCTAssertTrue(any["sport.page.phone.carousel"].waitForExistence(timeout: 5), "back on the sport's page")
+        XCTAssertTrue(waitUntil(5) { !any["sport.page.Australian football"].exists }, "back on the front page")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

@@ -1,7 +1,8 @@
 import XCTest
 
 #if os(tvOS)
-// D-43 (Apple 99): every sport page's content under the banner, on PigTVTests/Fixtures/sport-pages-d43.json (the server's
+// D-43 (Apple 99), laid out as B2 (8 Dec 2026: the sport's title and league pills, no banner): every sport page's
+// content, on PigTVTests/Fixtures/sport-pages-d43.json (the server's
 // golden answers trimmed and extended; read from the source tree, its times moved to the real clock): Motorsport (F1,
 // NASCAR), Australian football (AFL, a C-T league), Cricket (two leagues), Combat (UFC), Tennis (WTA Tour) and Golf (PGA
 // Tour), with followed names in each. No server. Screenshots go to the attachments and, with
@@ -83,26 +84,25 @@ final class SportPagesUITests: XCTestCase {
         return app
     }
 
-    /// Focus onto banner item `index`, then select it.
+    /// Focus onto league pill `index` (B2), then select it.
     private func selectLeague(_ app: XCUIApplication, _ index: Int) {
-        let target = "sport.banner.item.\(index)"
-        let banner = app.descendants(matching: .any)["sport.banner"]
+        let target = "sport.page.pill.\(index)"
+        let pill = app.descendants(matching: .any)[target]
+        XCTAssertTrue(pill.waitForExistence(timeout: 5), target)
         for _ in 0..<14 where focused(app).identifier != target {
             let id = focused(app).identifier
-            if id.hasPrefix("sport.banner.item."), let current = Int(id.dropFirst("sport.banner.item.".count)) {
-                XCUIRemote.shared.press(current < index ? .down : .up)
-            } else if id.hasPrefix("sport.banner.") {
-                XCUIRemote.shared.press(.right)
+            if id.hasPrefix("sport.page.pill."), let current = Int(id.dropFirst("sport.page.pill.".count)) {
+                XCUIRemote.shared.press(current < index ? .right : .left)
             } else {
-                // Above the banner (the tab bar): down into it; below it: up.
-                XCUIRemote.shared.press(focused(app).frame.maxY < banner.frame.minY ? .down : .up)
+                // Above the pills (the tab bar): down; below them: up.
+                XCUIRemote.shared.press(focused(app).frame.maxY < pill.frame.minY ? .down : .up)
             }
         }
         XCTAssertEqual(focused(app).identifier, target)
         XCUIRemote.shared.press(.select)
     }
 
-    /// Down from the banner until `identifier` has focus (or `presses` run out).
+    /// Down from the pills until `identifier` has focus (or `presses` run out).
     private func moveDown(_ app: XCUIApplication, to identifier: String, presses: Int = 10) {
         for _ in 0..<presses where !focused(app).identifier.hasPrefix(identifier) { XCUIRemote.shared.press(.down) }
     }
@@ -112,7 +112,9 @@ final class SportPagesUITests: XCTestCase {
         let app = try launch(sport: "Motorsport", f1: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.page.league.F1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.banner.item.0"].label.hasPrefix("Formula 1"), "the catalogue's label: \(any["sport.banner.item.0"].label)")
+        XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("Formula 1"), "the catalogue's label: \(any["sport.page.pill.0"].label)")
+        XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
+        XCTAssertTrue(any["f1.weekend"].exists, "the weekend's name heads its sessions")
         XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 5), "the session tiles")
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'f1.session.'")).count, 5)
         XCTAssertTrue(any["f1.circuit"].exists)
@@ -206,7 +208,7 @@ final class SportPagesUITests: XCTestCase {
         let app = try launch(sport: "Cricket")
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.page.league.Cricket"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.banner.item.0"].label.hasPrefix("International (men)"), any["sport.banner.item.0"].label)
+        XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("International (men)"), any["sport.page.pill.0"].label)
         XCTAssertTrue(any["cricket.lead.1525661"].waitForExistence(timeout: 5), "the Test leads the internationals")
         attach(app, "d43-cricket-international")
         selectLeague(app, 1)
@@ -223,7 +225,6 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.fight.main"].waitForExistence(timeout: 5))
         XCTAssertTrue(any["sport.fight.prelims"].exists)
         XCTAssertEqual(any["sport.bout.401914101.line"].label, "Szabová · R3 3:20")
-        XCTAssertTrue(any["sport.banner.hero.kicker"].label.hasSuffix("YOUR FIGHTER"), any["sport.banner.hero.kicker"].label)
         attach(app, "d43-ufc")
     }
 

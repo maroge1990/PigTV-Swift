@@ -357,7 +357,7 @@ struct SportEventsContent: View {
             eventHeader(event, now: now, hidden: hidden, detail: event.round.map { "Round \($0)" })
             SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
                 leaderboard(layout, event: event, hidden: hidden).frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: SportPageMetrics.gap) {
+                VStack(alignment: .leading, spacing: PigSpacing.xl) {
                     if !layout.yourPlayers.isEmpty {
                         VStack(alignment: .leading, spacing: PigSpacing.s) {
                             Text("Your players").font(SportPageMetrics.cardTitle).accessibilityAddTraits(.isHeader)

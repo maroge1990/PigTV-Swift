@@ -67,9 +67,7 @@ struct SportFrontView: View {
                     if let league = route.league {
                         SportPhoneLeaguePage(app: app, browse: browse, sport: route.sport, league: league)
                     } else {
-                        SportPhonePage(app: app, browse: browse, sport: route.sport) { league in
-                            navigation.path.append(SportRoute(sport: route.sport, league: league))
-                        }
+                        SportPhonePage(app: app, browse: browse, sport: route.sport)
                     }
                 } else {
                     SportPageView(app: app, browse: browse, sport: route.sport)

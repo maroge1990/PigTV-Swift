@@ -3,7 +3,7 @@ import XCTest
 #if os(tvOS)
 // C-S (#21, Apple 90): the Cricket page on the server's own answer (PigTVTests/Fixtures/cricket-page-0387-live.json, read
 // from the source tree: simulator runs are on the Mac) with no server, opened from the Sport front page's Cricket rail
-// header (PigTVTests/Fixtures/sport-front-0381.json; D-43: Cricket's sport page, its one league's page under the banner). The lead's best channel is moved to air now, so "Watch live" is offered
+// chip (PigTVTests/Fixtures/sport-front-0381.json; Cricket's sport page, B2: its one league's page under the title). The lead's best channel is moved to air now, so "Watch live" is offered
 // and focused; pressing it reaches the player, which tunes (its resolve goes to a TEST-NET address). Screenshots are
 // attached for review against the mock-up (T3).
 final class CricketPageUITests: XCTestCase {
@@ -55,18 +55,19 @@ final class CricketPageUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Cricket")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Cricket"].waitForExistence(timeout: 10), "Cricket's sport page")
-        XCTAssertFalse(any["sport.banner.list"].exists, "one league: a full-width banner")
+        XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
+        XCTAssertFalse(any["sport.page.pill.0"].exists, "one league: no pills")
 
         XCTAssertTrue(any["sport.page.league.Cricket"].waitForExistence(timeout: 10), "the Cricket page did not open")
         let title = any["cricket.lead.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        // D-43 (Apple 99): under the banner the lead is headed by the match and its place; the teams are the banner's title.
+        // D-43 (Apple 99), B2: under the pills the lead is headed by the match and its place.
         XCTAssertTrue(title.label.hasPrefix("3rd Test"), title.label)
         XCTAssertTrue(any["cricket.lead.pill"].exists, "the state beside it")
         let innings = any["cricket.lead.score.0"]
         XCTAssertTrue(innings.label.contains("329") && innings.label.contains("294/5"), "South Africa's innings, by column: \(innings.label)")
         XCTAssertTrue(app.staticTexts["Rickelton 101* · Mulder 115*"].exists, "the crease")
-        XCTAssertFalse(any["cricket.following"].exists, "under the banner: no header of its own (D-43)")
+        XCTAssertFalse(any["cricket.following"].exists, "on the sport page: no header of its own (D-43)")
         XCTAssertTrue(any["cricket.day.4.live"].exists && any["cricket.day.5.next"].exists, "the day chips")
         XCTAssertTrue(any["cricket.series.1525661"].exists, "the series, the current match")
         let watch = app.buttons["cricket.action.watch"]

@@ -1,8 +1,10 @@
 import XCTest
 
 #if os(tvOS)
-// D-43 (1 Nov): the sport pages, opened from the Apple TV front page's sport chips (sport-followed-redesign, 8 Dec
-// 2026: the front page's D-43 banner list and rail headers are gone, and their tests with them), on PigTVTests/Fixtures/sport-front-0427.json (read from the source tree: simulator runs are on the Mac) with its times
+// D-43 (1 Nov) and B2 (8 Dec 2026): the sport pages, opened from the Apple TV front page's sport chips
+// (sport-followed-redesign: the front page's D-43 banner list and rail headers are gone; B2: the sport pages' banner is
+// gone too, a title and league pills in its place, and its tests with it), on PigTVTests/Fixtures/sport-front-0427.json
+// (read from the source tree: simulator runs are on the Mac) with its times
 // moved to the real clock: Football (EPL with the followed Liverpool live, Champions League), Motorsport (F1 only),
 // Basketball (NBA, NBL, nothing on for the account), Tennis (nothing in 72 hours); seven follows. No server.
 // Screenshots go to the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (T3).
@@ -68,7 +70,7 @@ final class SportBannerUITests: XCTestCase {
     }
 
     @MainActor
-    func testASportChipOpensTheSportPageWhoseBannerListsItsLeagues() throws {
+    func testASportChipOpensTheSportPageWithItsLeaguePills() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         toChip(app, "Football")
@@ -76,27 +78,27 @@ final class SportBannerUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         let page = any["sport.page.Football"]
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Football's sport page")
-        XCTAssertTrue(any["sport.banner.list"].exists, "two leagues: the list")
-        XCTAssertEqual(any["sport.banner.item.0"].label.hasPrefix("EPL"), true, any["sport.banner.item.0"].label)
-        XCTAssertTrue(any["sport.banner.item.1"].label.hasPrefix("Champions League"))
-        XCTAssertFalse(any["sport.banner.item.2"].exists)
-        XCTAssertEqual(any["sport.banner.hero.title"].label, "Liverpool v Man City", "a follow live in this sport")
-        XCTAssertTrue(any["sport.page.league.EPL"].waitForExistence(timeout: 5), "opens on the hero's league")
-        attach(app, "d43-sport-two-leagues")
+        // B2 (8 Dec 2026): no banner; the sport's title with its leagues as pills, in the order sent.
+        XCTAssertFalse(any["sport.banner"].exists, "no banner")
+        XCTAssertEqual(any["sport.page.title"].label, "Football")
+        XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("EPL"), any["sport.page.pill.0"].label)
+        XCTAssertTrue(any["sport.page.pill.0"].label.hasSuffix("live"), "a league playing now: \(any["sport.page.pill.0"].label)")
+        XCTAssertTrue(any["sport.page.pill.1"].label.hasPrefix("Champions League"))
+        XCTAssertFalse(any["sport.page.pill.2"].exists)
+        XCTAssertTrue(any["sport.page.league.EPL"].waitForExistence(timeout: 5), "opens on the league of the follow live")
+        XCTAssertEqual(focused(app).identifier, "sport.page.pill.0", "focus on the selected pill")
+        attach(app, "b2-sport-two-leagues")
 
-        // The other league flips the content below.
-        for _ in 0..<10 where focused(app).identifier != "sport.banner.item.1" {
-            let id = focused(app).identifier
-            XCUIRemote.shared.press(id.hasPrefix("sport.banner.item.") ? .down : id.hasPrefix("sport.banner.") ? .right : .up)
-        }
-        XCTAssertEqual(focused(app).identifier, "sport.banner.item.1")
+        // The other pill flips the content below.
+        XCUIRemote.shared.press(.right)
+        XCTAssertEqual(focused(app).identifier, "sport.page.pill.1")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.league.Champions League"].waitForExistence(timeout: 5), "the league flipped")
         XCTAssertFalse(any["sport.page.league.EPL"].exists)
         XCTAssertTrue(any["sport.front.game.espn:soccer/uefa.champions:1"].exists, "its games as cards")
-        attach(app, "d43-sport-league-flipped")
+        attach(app, "b2-sport-league-flipped")
 
-        // Back to the front page, focus on the header it left from.
+        // Back to the front page, focus on the chip it left from.
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !page.exists }, "back on the front page")
         XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.chip.Football" },
@@ -104,42 +106,34 @@ final class SportBannerUITests: XCTestCase {
     }
 
     @MainActor
-    func testAOneLeagueSportHasAFullWidthBanner() throws {
+    func testAOneLeagueSportHasItsTitleAndNoPills() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         toChip(app, "Motorsport")
         XCTAssertEqual(focused(app).identifier, "sport.chip.Motorsport")
-        let width = any["sport.front.banners"].frame.width
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Motorsport"].waitForExistence(timeout: 10), "Motorsport's sport page")
-        let banner = any["sport.banner"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 5))
-        XCTAssertFalse(any["sport.banner.list"].exists, "no list and no line")
-        XCTAssertEqual(banner.frame.width, width, accuracy: 4, "the front page's banner width")
-        let title = any["sport.banner.hero.title"]
-        XCTAssertGreaterThan(banner.frame.maxX - title.frame.maxX, 0)
-        XCTAssertTrue(app.buttons["sport.banner.back"].exists, "back")
-        XCTAssertEqual(any["sport.banner.hero.title"].label, "Mexico City Grand Prix", "Piastri's next race")
-        XCTAssertTrue(any["sport.page.league.F1"].exists, "the F1 page under the banner")
+        XCTAssertEqual(any["sport.page.title"].label, "Motorsport")
+        XCTAssertFalse(any["sport.page.pill.0"].exists, "one league: no pills")
+        XCTAssertFalse(any["sport.banner"].exists, "no banner")
+        XCTAssertTrue(any["sport.page.league.F1"].exists, "the F1 page under the title")
         XCTAssertTrue(any["f1.standings.drivers"].waitForExistence(timeout: 5), "the F1 page's standings (D-43: drivers and constructors apart)")
+        XCTAssertTrue(any["f1.weekend"].exists, "the weekend's name heads its sessions")
         XCTAssertFalse(any["f1.following"].exists, "without its own header")
-        XCTAssertFalse(any["f1.weekend"].exists, "and without its own hero")
-        attach(app, "d43-sport-one-league")
+        attach(app, "b2-sport-one-league")
     }
 
     @MainActor
-    func testAQuietSportShowsTheLeaguesNextGameAndANothingSportItsWords() throws {
+    func testAQuietSportShowsItsGamesAndANothingSportTheOffSeasonWords() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         toChip(app, "Basketball")
         XCTAssertEqual(focused(app).identifier, "sport.chip.Basketball")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Basketball"].waitForExistence(timeout: 10))
-        XCTAssertEqual(any["sport.banner.hero.title"].label, "Warriors v Suns", "the league's next game")
-        XCTAssertTrue(any["sport.banner.hero.kicker"].label.hasPrefix("NEXT"), any["sport.banner.hero.kicker"].label)
-        XCTAssertFalse(app.buttons["sport.banner.hero.remind"].exists, "#345: Remind me is in the hold menu only")
-        XCTAssertTrue(app.buttons["sport.banner.hero.record"].exists, "Record")
-        attach(app, "d43-sport-quiet")
+        XCTAssertTrue(any["sport.page.league.NBA"].waitForExistence(timeout: 5), "opens on the league with the next game")
+        XCTAssertTrue(any["sport.front.game.espn:basketball/nba:2"].exists, "the league's next game, as a card")
+        attach(app, "b2-sport-quiet")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !any["sport.page.Basketball"].exists })
 
@@ -147,8 +141,15 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Tennis")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its chip too")
-        XCTAssertEqual(any["sport.banner.hero.line"].label, "Nothing in the next three days", "never an empty banner")
-        attach(app, "d43-sport-nothing")
+        // B2 (off-season): what belongs here, and one way on.
+        XCTAssertTrue(any["sport.league.empty"].waitForExistence(timeout: 5), "the off-season words")
+        XCTAssertGreaterThan(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' games on right now'")).count, 0)
+        let all = app.buttons["sport.league.empty.action"]
+        XCTAssertEqual(all.label, "See all sports")
+        attach(app, "b2-sport-off-season")
+        for _ in 0..<6 where !all.hasFocus { XCUIRemote.shared.press(.down) }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { !any["sport.page.Tennis"].exists }, "back on the front page")
     }
 }
 #endif
