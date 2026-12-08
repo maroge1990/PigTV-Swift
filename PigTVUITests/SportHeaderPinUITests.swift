@@ -5,9 +5,7 @@ import XCTest
 // page's ScrollView; on the Apple TV and the iPad the ScrollView drew its rails outside its own frame
 // (`.scrollClipDisabled()`), over the header. Scrolling the page must leave the header where it was and nothing drawn
 // over it: its frame is unchanged and the screen's pixels across the header's row are the same before and after.
-// #264 (option B): on the iPhone, once the page has scrolled past the banner, the strip it shrinks to is pinned under
-// the header (`sport.front.strip`); at the top there is none, and a tap on it goes back to the full hero. The Apple TV
-// and iPad page (sport-followed-redesign) has no strip.
+// #264's strip (the iPhone banner shrunk under the header) went with the redesign (D-84): no page shows it.
 // Runs on tvOS, iPad and iPhone (portrait) on the offline fixtures.
 final class SportHeaderPinUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -100,17 +98,8 @@ final class SportHeaderPinUITests: XCTestCase {
         XCTAssertNotNil(pixels)
         XCTAssertEqual(band(app, row), pixels, "something was drawn over the header's row as the page scrolled")
 
-        #if os(iOS)
-        // #264: the iPhone's banner shows as the strip once it has scrolled under (sport-followed-redesign, 8 Dec 2026:
-        // the Apple TV and iPad page has no strip; its banner simply scrolls away under the header).
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            XCTAssertTrue(strip.waitForExistence(timeout: 5), "#264: the banner shows as the strip once it has scrolled under")
-            XCTAssertGreaterThanOrEqual(strip.frame.minY, after.maxY, "the strip sits under the header")
-            strip.tap()
-            XCTAssertTrue(waitUntil(5) { !strip.exists }, "a tap on the strip goes back to the full hero")
-        }
-        #else
-        XCTAssertFalse(strip.exists, "the Apple TV page has no strip")
-        #endif
+        // sport-followed-redesign (D-84, Apple 421): no page has the #264 strip any more; the iPhone's follow cards
+        // scroll away under the header like the rest of the page
+        XCTAssertFalse(strip.exists, "no strip")
     }
 }
