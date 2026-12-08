@@ -303,15 +303,34 @@ nonisolated enum SportFrontBannerRules {
         return (0..<count).contains(next) ? next : nil
     }
 
-    /// The recording Resume plays: the event's own (`watch.recordingId`) when the list has it, else the game's finished
-    /// recording (`SportCardRules`); nil for one still recording (that plays from its start) or none.
-    static func resumeRecording(gameId: String, recordingId: Int?, in recordings: [Recording]) -> Recording? {
+    /// How a banner's Resume or From start plays its recording.
+    enum Play: Equatable, Sendable {
+        /// A finished recording, in the ordinary player: from this login's position (Resume) or its start.
+        case finished(Recording, fromBeginning: Bool)
+        /// One still recording (finishing late), in the recording player from its start, never near its live edge (the
+        /// coverage after the game is a spoiler).
+        case recording(Recording)
+    }
+
+    /// The recording a banner's Resume and From start both play (Codex round 1, medium: they could open different ones):
+    /// the event's own (`watch.recordingId`) when the list has it, else the game's (`SportCardRules`); nil for none.
+    static func bannerRecording(gameId: String, recordingId: Int?, in recordings: [Recording]) -> Recording? {
         if let recordingId,
            let byId = recordings.first(where: { $0.id == recordingId && ($0.gameId == nil || $0.gameId == gameId) }) {
             return byId
         }
-        guard let found = SportCardRules.recording(ofGameId: gameId, in: recordings), !found.live else { return nil }
-        return found.recording
+        return SportCardRules.recording(ofGameId: gameId, in: recordings)?.recording
+    }
+
+    /// Resume or From start, decided from a fresh recordings list: that one recording, in the player its status calls
+    /// for (finished: the ordinary player; still recording: the recording player from its start); nil for any other
+    /// action, no recording, or one that cannot play yet.
+    static func play(_ action: Action, gameId: String, recordingId: Int?, in recordings: [Recording]) -> Play? {
+        guard action == .resume || action == .fromStart,
+              let recording = bannerRecording(gameId: gameId, recordingId: recordingId, in: recordings) else { return nil }
+        if recording.playLabel != nil { return .finished(recording, fromBeginning: action == .fromStart) }
+        if recording.canWatchFromStart { return .recording(recording) }
+        return nil
     }
 
     // MARK: Without C-Z

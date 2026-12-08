@@ -659,22 +659,27 @@ extension SportGamePress {
             } else {
                 select(game, app: app, presenter: presenter)
             }
-        case .fromStart:
-            playFinished(gameId: id, app: app)
-        case .resume:
-            resume(gameId: id, recordingId: recordingId, app: app)
+        case .fromStart, .resume:
+            playRecording(action, gameId: id, recordingId: recordingId, app: app)
         }
     }
 
-    /// A finished game's recording from where this login left it (Resume), chosen from a fresh recordings list.
+    /// Resume and From start: the one recording both resolve to (`SportFrontBannerRules.play`), chosen from a fresh
+    /// recordings list (none: nothing is played from a stale list), dropped when the session changed meanwhile.
     @discardableResult
-    static func resume(gameId: String, recordingId: Int?, app: AppModel) -> Task<Void, Never>? {
+    static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
+                              app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
             guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge), app.browse === browse,
-                  let recording = SportFrontBannerRules.resumeRecording(gameId: gameId, recordingId: recordingId, in: fresh)
+                  let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId, in: fresh)
             else { return }
-            app.presenter.present(.playRecording(recording, fromBeginning: false))
+            switch play {
+            case .finished(let recording, let fromBeginning):
+                app.presenter.present(.playRecording(recording, fromBeginning: fromBeginning))
+            case .recording(let recording):
+                app.presenter.present(.recordingPlayer(recording, noLive: true))
+            }
         }
     }
 }

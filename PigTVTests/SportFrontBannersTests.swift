@@ -274,18 +274,42 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(takes(built.banners[0], fallback: true), "Record")
     }
 
-    func testResumePlaysTheEventsOwnRecording() {
-        func recording(_ id: Int, game: String?) throws -> Recording {
-            var json: [String: Any] = ["id": id, "title": "Game", "status": "completed", "duration_sec": 3600, "is_partial": 0]
+    /// Codex round 1 (medium): Resume and From start resolve to the same recording (the event's `watch.recordingId`
+    /// when the list has it, else the game's), and its status picks the player. Before the fix From start went by the
+    /// game alone (`SportCardRules`: here the longer recording 33, not the event's 31), and Resume played a recording
+    /// still in progress in the finished-file player.
+    func testResumeAndFromStartPlayTheSameRecordingInThePlayerItsStatusCallsFor() throws {
+        func recording(_ id: Int, game: String?, status: String = "completed", duration: Double = 3600,
+                       watchLive: Bool? = nil) throws -> Recording {
+            var json: [String: Any] = ["id": id, "title": "Game", "status": status, "duration_sec": duration, "is_partial": 0]
             if let game { json["gameId"] = game }
+            if let watchLive { json["watch_live"] = watchLive }
             return try JSONDecoder().decode(Recording.self, from: JSONSerialization.data(withJSONObject: json))
         }
-        guard let mine = try? recording(31, game: "g"), let other = try? recording(32, game: "h") else {
-            return XCTFail("a recording did not decode")
-        }
-        XCTAssertEqual(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: 31, in: [other, mine])?.id, 31)
-        XCTAssertNil(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: 32, in: [other]), "another game's")
-        XCTAssertNil(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: nil, in: []))
+        typealias R = SportFrontBannerRules
+        let mine = try recording(31, game: "g")
+        let longer = try recording(33, game: "g", duration: 7200)
+        let other = try recording(32, game: "h")
+        let list = [other, longer, mine]
+        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: 31, in: list), .finished(mine, fromBeginning: false))
+        XCTAssertEqual(R.play(.fromStart, gameId: "g", recordingId: 31, in: list), .finished(mine, fromBeginning: true),
+                       "the event's own recording, as Resume")
+        XCTAssertEqual(R.play(.fromStart, gameId: "g", recordingId: nil, in: list), .finished(longer, fromBeginning: true),
+                       "no id: the game's")
+        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: nil, in: list), .finished(longer, fromBeginning: false))
+        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: 32, in: list), .finished(longer, fromBeginning: false),
+                       "another game's id: the game's own")
+        XCTAssertNil(R.play(.resume, gameId: "g", recordingId: nil, in: []))
+        XCTAssertNil(R.play(.watchLive, gameId: "g", recordingId: 31, in: list))
+
+        // Still recording (finishing late): both open the recording player from its start.
+        let going = try recording(34, game: "k", status: "recording", watchLive: true)
+        XCTAssertEqual(R.play(.resume, gameId: "k", recordingId: 34, in: [going]), .recording(going))
+        XCTAssertEqual(R.play(.fromStart, gameId: "k", recordingId: 34, in: [going]), .recording(going))
+        XCTAssertEqual(R.play(.fromStart, gameId: "k", recordingId: nil, in: [going]), .recording(going))
+        // One that cannot play yet: nothing.
+        let failed = try recording(35, game: "m", status: "failed")
+        XCTAssertNil(R.play(.resume, gameId: "m", recordingId: 35, in: [failed]))
     }
 
     // MARK: Without C-Z
