@@ -34,27 +34,6 @@ struct SportBannerPlaceholder: View {
     }
 }
 
-/// A sport's rail on the front page: its header, then a row of game cards. In a fixed horizontal scroll view, as the real
-/// rail is (`SportFrontTVPage.sectionView`): the cards past the edge are cut off, never widening the page (review of 207:
-/// four 260 pt cards made an iPad in portrait 1 100 pt wide).
-struct SportRailPlaceholder: View {
-    var cards: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            PigPlaceholderTitle()
-            PigPlaceholderRail {
-                HStack(alignment: .top, spacing: SportCardMetrics.spacing) {
-                    ForEach(0..<cards, id: \.self) { _ in
-                        PigPlaceholderCard(width: SportCardMetrics.width, height: SportCardMetrics.height)
-                    }
-                }
-                .padding(.vertical, PigSpacing.xs)
-            }
-        }
-    }
-}
-
 /// A row that scrolls sideways in the real page (a rail, Formula 1's session tiles): fixed, so its shapes past the edge
 /// are cut off and the row is only as wide as the page gives it.
 struct PigPlaceholderRail<Content: View>: View {
@@ -66,14 +45,44 @@ struct PigPlaceholderRail<Content: View>: View {
     }
 }
 
-/// The Sport front page on Apple TV and iPad (`SportFrontTVPage`): the banner, then two rails.
+/// The Sport front page on Apple TV and iPad (`SportFrontTVPage`): the banner panel, the live row and the chips.
 struct SportFrontPlaceholder: View {
     var body: some View {
         PigLoadingPage(identifier: "sport.front.loading") {
-            VStack(alignment: .leading, spacing: PigSpacing.m) {
-                SportBannerPlaceholder()
-                SportRailPlaceholder(cards: 3)
-                SportRailPlaceholder(cards: 4)
+            VStack(alignment: .leading, spacing: PigSpacing.xl) {
+                // The banner panel: its words and button over the bar's ladder and tiles.
+                PigPlaceholderBlock(height: SportFrontMetrics.panelHeight, radius: PigRadius.hero) {
+                    VStack(alignment: .leading, spacing: PigSpacing.s) {
+                        PigPlaceholderBar(width: 320)
+                        PigPlaceholderBar(width: 620, height: PigPlaceholderMetrics.title)
+                        PigPlaceholderBar(width: 420)
+                        PigPlaceholderChip(width: 220).padding(.top, PigSpacing.s)
+                        Spacer(minLength: 0)
+                        PigPlaceholderRail {
+                            HStack(spacing: PigSpacing.m) {
+                                PigPlaceholderRows(count: 3, badge: false).frame(width: SportFrontMetrics.ladderWidth)
+                                ForEach(0..<6, id: \.self) { _ in
+                                    PigPlaceholderBlock(width: SportFrontMetrics.tile, height: SportFrontMetrics.tile)
+                                }
+                            }
+                        }
+                    }
+                }
+                // Live and starting soon, then the sport chips.
+                PigPlaceholderRail {
+                    HStack(spacing: PigSpacing.s) {
+                        ForEach(0..<8, id: \.self) { _ in
+                            PigPlaceholderBlock(width: SportFrontMetrics.miniWidth, height: SportFrontMetrics.miniHeight)
+                        }
+                    }
+                }
+                PigPlaceholderRail {
+                    HStack(spacing: PigSpacing.l) {
+                        ForEach(0..<6, id: \.self) { _ in
+                            PigPlaceholderBlock(width: SportFrontMetrics.chip.width, height: SportFrontMetrics.chip.height)
+                        }
+                    }
+                }
             }
         }
     }
