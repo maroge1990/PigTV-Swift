@@ -190,13 +190,13 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `SportPhoneFrontUITests` (Apple 139, iPhone only; the tvOS tiers skip it): the iPhone front page on
   `sport-pages-d43.json`: the carousel, a card per sport with fixture rows, a header opens its page, spoiler-free draws no
   score. Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`).
-  Since Apple 142 it also opens a sport's page (the league's carousel and rows, its rounds and standings on a page of
-  their own) and, on the iPad Pro 13-inch simulator, checks that portrait stacks the AFL standings inside the page
+  It also opens a sport's page (B2: the league's round and table inline, no carousel) and, on the iPad Pro 13-inch simulator, checks that portrait stacks the AFL standings inside the page
   (`testAnIPadInPortraitStacksTheStandingsInsideThePage`). `SportPhonePageTests` (unit): the iPhone sport page's chips,
   carousel, groups, spoiler-free and league-page headers.
-- `SportBannerUITests` (D-43, build 97; `front` on `sport-front-0427.json`, times moved to the clock): no tiles, the
-  banner's list scrolls in place, a rail header opens a sport page whose banner lists its leagues and flips the content,
-  Menu restores focus, a one-league sport is full width, the quiet and nothing-in-72-hours banners.
+- `SportBannerUITests` (D-43, build 97; B2 8 Dec 2026; `front` on `sport-front-0427.json`, times moved to the clock): a
+  sport chip opens a sport page with its title and league pills (no banner), a pill flips the content, Menu restores
+  focus, a one-league sport has no pills, a quiet sport shows its games and a sport with nothing on the off-season
+  words with See all sports.
 - `TopShelfCardsUITests`: renders the Top Shelf cards through the real export, then focuses PigTV on the Home Screen.
 
 ## Offline fixtures (DEBUG builds only)
