@@ -547,8 +547,13 @@ struct SportGameCard: View {
             }
             Spacer(minLength: 6)
             if game.competitors.count == 2 {
-                Text(SportFrontText.channelLine(game))
-                    .font(SportCardMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
+                // Whole words where they fit, else the short ones; a long channel name is cut as a last resort
+                ViewThatFits(in: .horizontal) {
+                    Text(SportFrontText.channelLine(game)).fixedSize()
+                    Text(SportFrontText.shortChannelLine(game)).fixedSize()
+                    Text(SportFrontText.shortChannelLine(game)).lineLimit(1)
+                }
+                .font(SportCardMetrics.detail).foregroundStyle(.secondary)
             } else {
                 Text(SportFrontText.actionLabel(game, now: now)).font(SportCardMetrics.small.weight(.bold))
                     .foregroundStyle(Color.pigAccentText).lineLimit(1).fixedSize().layoutPriority(2)

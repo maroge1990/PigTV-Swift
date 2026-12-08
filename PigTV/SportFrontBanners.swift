@@ -651,7 +651,8 @@ struct SportBannerCarousel: View {
                 if ahead && !open { shape.strokeBorder(Color.pigBorder, lineWidth: 2) }
             }
             .overlay(alignment: .bottomLeading) {
-                if let chip { SportBannerChip(text: chip).offset(x: -PigSpacing.xs, y: PigSpacing.xs) }
+                // hangs off the corner, except on the focused tile, where the focus ring would cross it ("LIVE" was cut)
+                if let chip { SportBannerChip(text: chip).offset(x: open ? 0 : -PigSpacing.xs, y: open ? 0 : PigSpacing.xs) }
             }
             .overlay(alignment: .topTrailing) {
                 SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording))

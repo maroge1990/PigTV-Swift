@@ -43,6 +43,33 @@ nonisolated enum SportMotorText {
         var liveWord: String = "LIVE"
     }
 
+    /// A session's name short enough to sit beside its LIVE or NEXT pill on a narrow tile: "Practice 1" → "FP1",
+    /// "Qualifying" → "Quali", "Sprint Qualifying" / "Sprint Shootout" → "Sprint Quali"; others as they are.
+    static func shortTitle(_ name: String) -> String {
+        let lower = name.lowercased()
+        if lower.hasPrefix("practice "), let n = lower.split(separator: " ").last, n.count == 1 { return "FP\(n)" }
+        if lower.hasPrefix("free practice "), let n = lower.split(separator: " ").last, n.count == 1 { return "FP\(n)" }
+        if lower == "sprint qualifying" || lower == "sprint shootout" { return "Sprint Quali" }
+        if lower == "qualifying" { return "Quali" }
+        return name
+    }
+
+    /// A session's start on two lines, so a narrow tile never cuts it: "Thu 10 Dec" and "2:40 pm".
+    static func whenLines(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> (day: String, time: String) {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
+        let day = formatter.string(from: date).replacingOccurrences(of: ",", with: "")
+        let time = DateFormatter()
+        time.locale = locale
+        time.calendar = calendar
+        time.timeZone = calendar.timeZone
+        time.setLocalizedDateFormatFromTemplate("jmm")
+        return (day, time.string(from: date))
+    }
+
     /// The weekend's sessions as tiles, in order (five on a weekend; six on a sprint weekend's older shape).
     static func tiles(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [Tile] {
         weekend.sessions.map { session in

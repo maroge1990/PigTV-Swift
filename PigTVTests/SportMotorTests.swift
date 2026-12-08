@@ -77,4 +77,22 @@ final class SportMotorTests: XCTestCase {
         XCTAssertEqual(SportMotorText.weekendNote(weekend(round: 3, rounds: nil, city: nil, circuit: "Albert Park")), "Albert Park · round 3")
         XCTAssertEqual(SportMotorText.weekendNote(weekend(round: nil, rounds: nil, city: nil, circuit: nil)), "")
     }
+
+    /// Cosmetic pass (Mark, 8 Dec): a narrow session tile never cuts its name or start. The name shortens to sit beside
+    /// its pill; the start is two lines. Before, "Practic…" sat beside NEXT and "Thu 10 Dec · 2:40 p…" was cut.
+    func testANarrowTileHasAShortNameAndATwoLineStart() throws {
+        XCTAssertEqual(SportMotorText.shortTitle("Practice 1"), "FP1")
+        XCTAssertEqual(SportMotorText.shortTitle("Free Practice 3"), "FP3")
+        XCTAssertEqual(SportMotorText.shortTitle("Qualifying"), "Quali")
+        XCTAssertEqual(SportMotorText.shortTitle("Sprint Qualifying"), "Sprint Quali")
+        XCTAssertEqual(SportMotorText.shortTitle("Sprint Shootout"), "Sprint Quali")
+        XCTAssertEqual(SportMotorText.shortTitle("Race"), "Race")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Australia/Sydney"))
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 14, minute: 40)))
+        let lines = SportMotorText.whenLines(date, calendar: calendar, locale: Locale(identifier: "en_AU"))
+        XCTAssertEqual(lines.day, "Thu 10 Dec")
+        XCTAssertTrue(lines.time.hasPrefix("2:40"), lines.time)
+        XCTAssertFalse(lines.time.contains("Dec"))
+    }
 }
