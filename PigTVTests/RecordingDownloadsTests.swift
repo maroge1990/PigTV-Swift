@@ -424,6 +424,55 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertEqual(stuckCalls, 1, "after the last try")
     }
 
+    /// Codex round 4 of #374: while the manifest stays unwritable, a retry writes the outcome's own file once that can be.
+    func testARetryWritesTheOutcomeFileWhileTheManifestStaysBlocked() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.commitRetryDelay = .milliseconds(200)
+        let saved = try blockManifest(folder)
+        try Data([1]).write(to: store.outcomesFolder) // the outcome folder's name taken by a file
+        var calls = 0
+        model.handleBackgroundEvents { calls += 1 }
+        model.refused(item.id, attempt: "now", status: 403)
+        model.eventsFinished()
+        XCTAssertEqual(calls, 0, "nothing on disk yet")
+        try FileManager.default.removeItem(at: store.outcomesFolder) // room for the small file; the manifest stays blocked
+        for _ in 0..<250 where calls == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(calls, 1, "told once the outcome's own file held")
+        XCTAssertEqual(store.outcomes().first?.problem, RecordingDownloadRules.problem(status: 403))
+        try unblockManifest(folder, saved)
+        let relaunched = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        XCTAssertEqual(relaunched.items[item.id]?.problem, RecordingDownloadRules.problem(status: 403))
+    }
+
+    /// Codex round 4 of #374: a finished download removed while the manifest cannot be written stays removed after a
+    /// relaunch (its finish was kept in an outcome file, and the old manifest still names that attempt).
+    func testARemovalWhileTheManifestIsBlockedStaysRemoved() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        let saved = try blockManifest(folder)
+        let landed = FileManager.default.temporaryDirectory.appendingPathComponent("landed-\(UUID().uuidString)")
+        try Data([2, 2, 2]).write(to: landed)
+        model.adopt(landed, key: item.id, attempt: "now")
+        XCTAssertEqual(store.outcomes().first?.state, .done, "the finish is in its own file")
+        let done = try XCTUnwrap(model.items[item.id])
+        let media = store.file(try XCTUnwrap(done.fileName))
+        model.remove(done)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: media.path), "the file went")
+        try unblockManifest(folder, saved)
+        let relaunched = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        XCTAssertNil(relaunched.items[item.id], "not brought back")
+        XCTAssertTrue(store.load().isEmpty, "and the manifest says so")
+    }
+
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
     private func blockManifest(_ folder: URL) throws -> URL {
         let manifest = folder.appendingPathComponent("manifest.json")
@@ -465,6 +514,25 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertEqual(RecordingResume.source(server: server, local: 30, pending: nil).position, 100)
         XCTAssertEqual(RecordingResume.source(server: server, local: 30, pending: 0).position, 100, "nothing saved offline")
         XCTAssertEqual(RecordingResume.offlineKey("pigtv.resume.ab.5"), "pigtv.resume.ab.5.offline")
+    }
+
+    /// Codex round 4 of #374: a queued offline send whose position a newer save settled meanwhile sends nothing.
+    func testAQueuedOfflineSendSettledMeanwhileSendsNothing() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let key = "pigtv.resume.ab.6"
+        RecordingResume.setPending(40, resumeKey: key, defaults: defaults)
+        let queued = try XCTUnwrap(RecordingResume.pending(key, defaults: defaults))
+        RecordingResume.clearPending(key, revision: queued.revision, defaults: defaults) // a newer save landed first
+        var sent: [Double] = []
+        await RecordingResume.replay(queued, resumeKey: key, defaults: defaults) { sent.append($0); return true }
+        XCTAssertEqual(sent, [], "settled: not sent")
+        RecordingResume.setPending(50, resumeKey: key, defaults: defaults)
+        let waiting = try XCTUnwrap(RecordingResume.pending(key, defaults: defaults))
+        await RecordingResume.replay(waiting, resumeKey: key, defaults: defaults) { sent.append($0); return false }
+        XCTAssertEqual(sent, [50])
+        XCTAssertNotNil(RecordingResume.pending(key, defaults: defaults), "refused: kept")
+        await RecordingResume.replay(waiting, resumeKey: key, defaults: defaults) { sent.append($0); return true }
+        XCTAssertNil(RecordingResume.pending(key, defaults: defaults), "taken: cleared")
     }
 
     /// Codex final check of 419 (M6): the offline position is its own record with a revision; a send clears only the

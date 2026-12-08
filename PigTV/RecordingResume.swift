@@ -41,6 +41,14 @@ nonisolated enum RecordingResume {
         defaults.set(["position": seconds, "revision": UUID().uuidString], forKey: offlineKey(resumeKey))
     }
 
+    /// Sends an offline position that was queued behind other sends (Codex round 4 of #374): only if it is still the one
+    /// waiting (a newer save may have settled it meanwhile), and clears it once the server takes it.
+    static func replay(_ pending: OfflinePending, resumeKey: String, defaults: UserDefaults = .standard,
+                       send: (Double) async -> Bool) async {
+        guard Self.pending(resumeKey, defaults: defaults)?.revision == pending.revision, await send(pending.position) else { return }
+        clearPending(resumeKey, revision: pending.revision, defaults: defaults)
+    }
+
     /// The server took `revision` (or a newer position saved after it was read): it goes, unless an offline play has
     /// saved a newer one since.
     static func clearPending(_ resumeKey: String, revision: String, defaults: UserDefaults = .standard) {

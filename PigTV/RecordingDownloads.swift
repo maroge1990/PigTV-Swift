@@ -279,12 +279,33 @@ nonisolated struct RecordingDownloadStore: Sendable {
 
     func outcomes() -> [RecordingDownload] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: outcomesFolder.path)) ?? []
-        return names.compactMap { name in
+        return names.filter { $0.hasSuffix(".json") }.compactMap { name in
             (try? Data(contentsOf: outcomesFolder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(RecordingDownload.self, from: $0) }
         }
     }
 
     func clearOutcomes() { try? FileManager.default.removeItem(at: outcomesFolder) }
+
+    /// A removal the manifest missed (Codex round 4 of #374): so a relaunch never brings back an attempt that was removed.
+    private struct Removal: Codable { let key: String; let attempt: String }
+
+    func saveRemoval(key: String, attempt: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(Removal(key: key, attempt: attempt)) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: outcomesFolder, withIntermediateDirectories: true)
+            let name = RecordingDownloadRules.fileName(key: key, attempt: attempt, ext: "removed")
+            try data.write(to: outcomesFolder.appendingPathComponent(name), options: .atomic)
+            return true
+        } catch { return false }
+    }
+
+    func removals() -> [(key: String, attempt: String)] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: outcomesFolder.path)) ?? []
+        return names.filter { $0.hasSuffix(".removed") }.compactMap { name in
+            (try? Data(contentsOf: outcomesFolder.appendingPathComponent(name)))
+                .flatMap { try? JSONDecoder().decode(Removal.self, from: $0) }.map { ($0.key, $0.attempt) }
+        }
+    }
     func clearResumeData(key: String) { try? FileManager.default.removeItem(at: resumeDataURL(key: key)) }
 
     /// Free space for a download the viewer asked for (the "important" figure, which counts what iOS can clear).
@@ -325,7 +346,9 @@ final class RecordingDownloads {
     @ObservationIgnored private var eventsDrained = false
     /// An outcome that neither the manifest nor the defaults took: iOS is not told the events are handled until a save
     /// holds it, or a few tries later (iOS suspends an app that never answers).
-    @ObservationIgnored private var uncommitted = false
+    private var uncommitted: Bool { !unwritten.isEmpty }
+    /// Outcomes neither write held yet, by key: their attempt (each is written again on the next try).
+    @ObservationIgnored private var unwritten: [String: String] = [:]
     /// Outcome files written since the last manifest save.
     @ObservationIgnored private var outcomesKept = false
     @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
@@ -342,7 +365,12 @@ final class RecordingDownloads {
         // check of 419, M3): each applies only to the attempt it belongs to, and they go once a manifest save holds them.
         let missed = store.outcomes()
         for outcome in missed where items[outcome.id]?.attempt == outcome.attempt { items[outcome.id] = outcome }
-        if !missed.isEmpty {
+        let removed = store.removals()
+        for (key, attempt) in removed where items[key]?.attempt == attempt {
+            if let item = items[key] { store.remove(item) }
+            items[key] = nil
+        }
+        if !missed.isEmpty || !removed.isEmpty {
             outcomesKept = true
             save()
         }
@@ -530,9 +558,13 @@ final class RecordingDownloads {
     func remove(_ item: RecordingDownload) {
         preparing.removeValue(forKey: item.id)?.cancel()
         tasks.removeValue(forKey: item.id)?.cancel()
-        store.remove(items[item.id] ?? item)
+        let current = items[item.id] ?? item
         items[item.id] = nil
-        save()
+        unwritten[item.id] = nil
+        // The removal is on disk before the file goes (Codex round 4 of #374): in the manifest, else in its own record, so a
+        // relaunch never shows a download whose file is gone.
+        if !save(), store.saveRemoval(key: current.id, attempt: current.attempt) { outcomesKept = true }
+        store.remove(current)
     }
 
     /// Sign out: every download goes, and every file in the folder with them; the owner is forgotten.
@@ -542,6 +574,7 @@ final class RecordingDownloads {
         preparing = [:]
         tasks = [:]
         items = [:]
+        unwritten = [:]
         store.removeEverything()
         save()
         owner = nil
@@ -562,10 +595,23 @@ final class RecordingDownloads {
     /// only when neither write succeeded.
     @discardableResult
     private func commit(_ key: String) -> Bool {
-        if save() { uncommitted = false; return true }
-        guard let item = items[key], store.saveOutcome(item) else { uncommitted = true; return false }
+        if save() { unwritten = [:]; return true }
+        guard let item = items[key], store.saveOutcome(item) else {
+            if let attempt = items[key]?.attempt { unwritten[key] = attempt }
+            return false
+        }
+        unwritten[key] = nil
         outcomesKept = true
         return true
+    }
+
+    /// One more try for every outcome not yet on disk: the manifest, else each one's own file (Codex round 4 of #374).
+    private func writeAgain() {
+        if save() { unwritten = [:]; return }
+        for (key, attempt) in unwritten {
+            guard let item = items[key], item.attempt == attempt else { unwritten[key] = nil; continue }
+            if store.saveOutcome(item) { unwritten[key] = nil; outcomesKept = true }
+        }
     }
 
     private func fail(_ key: String, _ problem: String, resumable: Bool = false) {
@@ -644,7 +690,7 @@ final class RecordingDownloads {
 
     func eventsFinished(tries: Int = 5) {
         // Each outcome was committed as it came (manifest or defaults); one more manifest save folds any kept in the defaults.
-        if (uncommitted || outcomesKept) && save() { uncommitted = false }
+        if uncommitted { writeAgain() } else if outcomesKept { save() }
         if uncommitted && tries > 0 {
             let delay = commitRetryDelay
             Task { @MainActor [weak self] in

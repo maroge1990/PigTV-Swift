@@ -251,8 +251,7 @@ final class RecordingPlayerModel: ObservableObject {
                 if let pending, let resumeKey {
                     // It goes only once the server has taken this very revision (a later offline save keeps it).
                     enqueue {
-                        guard await client.sendRecordingPosition(id: id, seconds: pending.position) else { return }
-                        RecordingResume.clearPending(resumeKey, revision: pending.revision)
+                        await RecordingResume.replay(pending, resumeKey: resumeKey) { await client.sendRecordingPosition(id: id, seconds: $0) }
                     }
                 }
                 if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
