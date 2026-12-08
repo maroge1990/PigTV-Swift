@@ -643,6 +643,49 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertNotNil(taken.banners[0].ladder, "the new answer's ladder")
     }
 
+    /// Codex sign-off round 3 (medium): a Top Shelf game asked for before the banners that hold it is shown when a refresh
+    /// brings them, even though C-R's read failed (its previous answer stays). Before the fix only a C-R answer resolved
+    /// the request: the game was never shown, until C-R answered again.
+    func testAPendingRevealIsFoundInFreshBannersWhenTheFrontRefreshFails() async throws {
+        BannerRoutes.reset()
+        defer { BannerRoutes.reset() }
+        BannerRoutes.routes["/api/sports/front"] = (200, try Fixture.data("sport-front-0381.json"))
+        BannerRoutes.routes["/api/sports/front/banners"] = (500, Data(#"{"error":"down"}"#.utf8))
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFrontBanners":true}}"#.utf8))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BannerRoutes.self]
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                               session: URLSession(configuration: configuration), info: info)
+        let model = SportFrontModel(client: client)
+        model.bannersWanted = true
+        await model.load()
+        XCTAssertNotNil(model.front)
+        XCTAssertNil(model.banners, "C-Z failed: no banners yet")
+
+        model.requestHero("espn:soccer/uefa.champions:12")
+        XCTAssertNil(model.reveal, "neither the answer nor its built banners have it")
+
+        // C-R fails, and C-Z answers with nothing holding it: the request is kept
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-banners.json")) as? [String: Any])
+        var list = try XCTUnwrap(json["banners"] as? [[String: Any]])
+        var events = try XCTUnwrap(list[1]["events"] as? [[String: Any]])
+        events.remove(at: 2)
+        list[1]["events"] = events
+        json["banners"] = list
+        BannerRoutes.routes["/api/sports/front"] = (500, Data(#"{"error":"down"}"#.utf8))
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, try JSONSerialization.data(withJSONObject: json))
+        await model.load()
+        XCTAssertTrue(model.stale)
+        XCTAssertNil(model.reveal, "not in these banners")
+
+        // C-R fails again, C-Z answers with it: shown
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, try Fixture.data("sport-front-banners.json"))
+        await model.load()
+        XCTAssertTrue(model.stale)
+        let answer = try banners()
+        XCTAssertEqual(model.reveal, .banner(answer.banners[1].id, event: 2, session: nil))
+    }
+
     /// The fixture, changed as JSON first.
     private func front(_ change: (inout [String: Any]) -> Void) throws -> SportFront {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json")) as? [String: Any])

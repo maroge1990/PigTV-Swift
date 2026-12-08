@@ -188,6 +188,9 @@ final class SportFrontModel: ObservableObject {
                 let refreshed = try? await askedBanners.value
                 let next = Self.banners(previous: self.banners, refreshed: refreshed)
                 if next != self.banners { self.banners = next }
+                // Codex sign-off round 3 (medium): C-R failed and its previous answer stays on screen: a game asked for
+                // (Top Shelf) is looked for in the fresh banners; not found, the request is kept for the next answer.
+                if case .failure(let error) = outcome, !UserMessage.isCancellation(error) { self.resolveReveal(final: false) }
             }
             do {
                 let answer = try outcome.get()
