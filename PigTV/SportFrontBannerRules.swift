@@ -109,21 +109,25 @@ nonisolated enum SportFrontBannerRules {
 
     /// The banner's top for `event` of `banner`, or for one of its sessions (an F1 weekend's, a Test's day).
     /// `hidden`: the page's scores-hidden decision (the score leaves the meta line).
+    /// `progress` (the iPhone's and iPad portrait's follow card): a partly watched recording says how far in it is
+    /// ("34 of 112 min") in place of "partly watched".
     static func top(event: SportBanners.Event, session: SportBanners.Session? = nil, kind: SportBanners.Kind,
-                    hidden: Bool, now: Date, calendar: Calendar = .current) -> Top {
+                    hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false) -> Top {
         if let session {
             let state = stateWords(status: session.status, watch: session.watch, recording: nil)
+            let words = progress && session.status == .finished ? progressWords(session.watch) ?? state.words : state.words
             let meta = metaLine(venue: event.venue, score: nil, start: session.start, channel: event.channel,
                                 duration: session.watch.durationSec, now: now, calendar: calendar)
-            return Top(kicker: kicker(prefix: session.name, words: state.words), tone: state.tone, title: event.name,
+            return Top(kicker: kicker(prefix: session.name, words: words), tone: state.tone, title: event.name,
                        meta: meta,
                        buttons: buttons(status: session.status, watch: session.watch, recording: nil, noun: noun(session.name)))
         }
         let state = stateWords(status: event.status, watch: event.watch, recording: event.recording)
+        let words = progress && event.status == .finished ? progressWords(event.watch) ?? state.words : state.words
         let prefix = event.competition ?? (kind == .driver ? "Race" : nil)
         let meta = metaLine(venue: event.venue, score: hidden ? nil : event.score, start: event.start,
                             channel: event.channel, duration: event.watch.durationSec, now: now, calendar: calendar)
-        return Top(kicker: kicker(prefix: prefix, words: state.words), tone: state.tone, title: event.name, meta: meta,
+        return Top(kicker: kicker(prefix: prefix, words: words), tone: state.tone, title: event.name, meta: meta,
                    buttons: buttons(status: event.status, watch: event.watch, recording: event.recording,
                                     noun: kind == .driver ? "race" : nil))
     }
@@ -148,6 +152,16 @@ nonisolated enum SportFrontBannerRules {
     static func shortDate(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if abs(date.timeIntervalSince(now)) < 6 * 86_400 { return SportFrontText.when(date, now: now, calendar: calendar) }
         return date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// How far into a partly watched recording this login is: "34 of 112 min"; nil for any other state, or without a
+    /// position and a length (the kicker then says "partly watched").
+    static func progressWords(_ watch: SportBanners.Watch) -> String? {
+        guard watch.state == .partial, let position = watch.positionSec, let duration = watch.durationSec,
+              position > 0, duration >= 60 else { return nil }
+        let total = Int((duration / 60).rounded())
+        let done = min(Int(position / 60), total)
+        return "\(done) of \(total) min"
     }
 
     /// "1 h 38 m", "52 m"; nil for nothing.
@@ -218,6 +232,45 @@ nonisolated enum SportFrontBannerRules {
         if let live = banner.events.firstIndex(where: { $0.status == .live }) { return live }
         if let next = banner.events.firstIndex(where: { $0.status == .scheduled }) { return next }
         return banner.events.indices.last
+    }
+
+    /// What a banner (an Apple TV panel, an iPhone card) shows: the chosen event (else its default), the chosen session
+    /// on it (else none: the event's own words), the top's words and the buttons the page can act on.
+    struct Shown: Equatable, Sendable {
+        let event: SportBanners.Event?
+        let eventIndex: Int?
+        let session: SportBanners.Session?
+        /// The session tile marked: the chosen one, else `defaultSession`.
+        let markedSession: Int?
+        let top: Top?
+        let buttons: [Button]
+        /// The id the buttons act on: the chosen session's, else the event's.
+        let actsOn: String?
+        let recordingId: Int?
+
+        static let nothing = Shown(event: nil, eventIndex: nil, session: nil, markedSession: nil, top: nil, buttons: [],
+                                   actsOn: nil, recordingId: nil)
+    }
+
+    /// The key a chosen session is kept under: the follow and the event.
+    static func sessionKey(_ banner: SportBanners.Banner, _ event: SportBanners.Event) -> String { "\(banner.id)|\(event.id)" }
+
+    /// `chosenEvent`: the event picked on this banner (nil or out of range: its default); `chosenSessions`: the sessions
+    /// picked, by `sessionKey`. `hidden`: scores hidden or the scores feed off. `progress`: as `top`.
+    static func shown(_ banner: SportBanners.Banner, chosenEvent: Int?, chosenSessions: [String: Int], front: SportFront,
+                      hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false) -> Shown {
+        guard let index = chosenEvent.flatMap({ banner.events.indices.contains($0) ? $0 : nil }) ?? defaultEvent(banner)
+        else { return .nothing }
+        let event = banner.events[index]
+        let chosen = chosenSessions[sessionKey(banner, event)].flatMap { event.sessions.indices.contains($0) ? $0 : nil }
+        let session = chosen.map { event.sessions[$0] }
+        let words = Self.top(event: event, session: session, kind: banner.follow.kind, hidden: hidden, now: now,
+                             calendar: calendar, progress: progress)
+        let id = session?.id ?? event.id
+        return Shown(event: event, eventIndex: index, session: session,
+                     markedSession: chosen ?? defaultSession(event.sessions), top: words,
+                     buttons: usable(words.buttons, hasCard: front.game(id) != nil), actsOn: id,
+                     recordingId: (session?.watch ?? event.watch).recordingId)
     }
 
     /// The ladder is drawn only when the answer has one, scores are shown, and the scores feed is on.
@@ -353,6 +406,75 @@ nonisolated enum SportFrontBannerRules {
         }
     }
 
+    // MARK: The iPhone and iPad portrait page
+
+    /// How the Sport front page is laid out: the iPhone's (compact width), the iPhone's widened (an iPad taller than it
+    /// is wide, AgreedIPadP), or the Apple TV's (an iPad in landscape, AgreedIPadL; the Apple TV itself).
+    enum Layout: Equatable, Sendable { case phone, padPortrait, tv }
+
+    static func layout(regular: Bool, width: Double, height: Double) -> Layout {
+        guard regular else { return .phone }
+        return height > width ? .padPortrait : .tv
+    }
+
+    /// How many event boxes a follow card shows.
+    static let phoneBoxes = 5
+
+    /// The events a follow card shows as boxes (indices, oldest first): the latest `phoneBoxes`, ending with the first
+    /// game to come after the live or last finished one, more games played when fewer are to come, and always the
+    /// `chosen` one (the window moves to hold it).
+    static func phoneWindow(_ events: [SportBanners.Event], chosen: Int?, count: Int = phoneBoxes) -> [Int] {
+        guard !events.isEmpty, count > 0 else { return [] }
+        let played = events.lastIndex { $0.status == .finished || $0.status == .live }
+        let end = played.map { min($0 + 1, events.count - 1) } ?? 0
+        var lower = max(0, end - count + 1)
+        var upper = min(events.count - 1, lower + count - 1)
+        if let chosen, events.indices.contains(chosen) {
+            if chosen < lower { lower = chosen; upper = min(events.count - 1, lower + count - 1) }
+            if chosen > upper { upper = chosen; lower = max(0, upper - count + 1) }
+        }
+        return Array(lower...upper)
+    }
+
+    /// One sport's part of the page: its games (live first, then soonest; at most `phoneRows`) and how many are live.
+    struct Section: Equatable, Sendable, Identifiable {
+        let sport: String
+        let live: Int
+        let games: [SportsGame]
+        var id: String { sport }
+    }
+
+    /// How many games a sport's part shows.
+    static let phoneRows = 3
+
+    /// The sports with a game live or starting in the next three days (the row's games, `liveRow`), each once: the
+    /// sports with most live first, then the soonest; in each, its live games, then its games to come, at most `rows`.
+    static func sections(_ front: SportFront, rows: Int = phoneRows) -> [Section] {
+        var order: [String] = []
+        var games: [String: [SportsGame]] = [:]
+        var live: [String: Int] = [:]
+        for group in liveRow(front) {
+            if games[group.sport] == nil { order.append(group.sport) }
+            games[group.sport, default: []] += group.games
+            if group.live { live[group.sport, default: 0] += group.games.count }
+        }
+        return order.map { Section(sport: $0, live: live[$0] ?? 0, games: Array((games[$0] ?? []).prefix(max(0, rows)))) }
+    }
+
+    /// "More sports": the followed sports (C-R's order) with nothing live or in the next three days.
+    static func moreSports(_ front: SportFront, sections: [Section]) -> [String] {
+        let shown = Set(sections.map(\.sport))
+        return SportFrontLayout.sports(front).filter { !shown.contains($0) }
+    }
+
+    /// A game row's right-hand words: the short status ("62'", "Day 3 · S2", "7:35 pm"), else LIVE for a live game the
+    /// scores feed says nothing about; then the competition's code ("EPL").
+    static func rowStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date,
+                          calendar: Calendar = .current) -> (status: String, code: String) {
+        let status = miniStatus(game, in: front, hidden: hidden, now: now, calendar: calendar)
+        return (status.isEmpty && SportFrontText.showsLive(game) ? "LIVE" : status, game.league)
+    }
+
     // MARK: Words
 
     static let noFollowsTitle = "Follow a team, driver or player"
@@ -363,6 +485,7 @@ nonisolated enum SportFrontBannerRules {
     static let noScoresTitle = "No scores right now"
     static let noScoresText = "Games still play and record."
     static let rowTitle = "Live and starting soon"
+    static let moreSportsTitle = "More sports"
 
     static func capitalisedFirst(_ text: String) -> String {
         guard let first = text.first else { return text }

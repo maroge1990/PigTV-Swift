@@ -276,37 +276,11 @@ struct SportBannerCarousel: View {
 
     // MARK: State
 
-    private struct Shown {
-        let event: SportBanners.Event?
-        let eventIndex: Int?
-        let session: SportBanners.Session?
-        let markedSession: Int?
-        let top: SportFrontBannerRules.Top?
-        let buttons: [SportFrontBannerRules.Button]
-        /// The id the buttons act on: the chosen session's, else the event's.
-        let actsOn: String?
-        let recordingId: Int?
-    }
-
-    private func sessionKey(_ banner: SportBanners.Banner, _ event: SportBanners.Event) -> String { "\(banner.id)|\(event.id)" }
+    private typealias Shown = SportFrontBannerRules.Shown
 
     private func shown(_ banner: SportBanners.Banner) -> Shown {
-        let index = chosenEvent[banner.id].flatMap { banner.events.indices.contains($0) ? $0 : nil }
-            ?? SportFrontBannerRules.defaultEvent(banner)
-        guard let index else {
-            return Shown(event: nil, eventIndex: nil, session: nil, markedSession: nil, top: nil, buttons: [], actsOn: nil,
-                         recordingId: nil)
-        }
-        let event = banner.events[index]
-        let chosen = chosenSession[sessionKey(banner, event)].flatMap { event.sessions.indices.contains($0) ? $0 : nil }
-        let session = chosen.map { event.sessions[$0] }
-        let top = SportFrontBannerRules.top(event: event, session: session, kind: banner.follow.kind,
-                                            hidden: hidden || scoresUnavailable, now: now)
-        let id = session?.id ?? event.id
-        let buttons = SportFrontBannerRules.usable(top.buttons, hasCard: front.game(id) != nil)
-        return Shown(event: event, eventIndex: index, session: session,
-                     markedSession: chosen ?? SportFrontBannerRules.defaultSession(event.sessions), top: top,
-                     buttons: buttons, actsOn: id, recordingId: (session?.watch ?? event.watch).recordingId)
+        SportFrontBannerRules.shown(banner, chosenEvent: chosenEvent[banner.id], chosenSessions: chosenSession, front: front,
+                                    hidden: hidden || scoresUnavailable, now: now)
     }
 
     private func chose(_ value: SportBannerFocus?) {
@@ -316,7 +290,7 @@ struct SportBannerCarousel: View {
         case .event(let index)?:
             if chosenEvent[banner.id] != index { chosenEvent[banner.id] = index }
         case .session(let index)?:
-            if let event = shown(banner).event { chosenSession[sessionKey(banner, event)] = index }
+            if let event = shown(banner).event { chosenSession[SportFrontBannerRules.sessionKey(banner, event)] = index }
         default:
             break
         }
@@ -339,21 +313,8 @@ struct SportBannerCarousel: View {
 
     /// A button or a tile pressed: decided again from the answer (C-R's card for Watch live and Record).
     private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
-        switch action {
-        case .watchLive:
-            if let game = front.game(id) { SportGamePress.select(game, app: app, presenter: presenter) }
-        case .record:
-            guard let game = front.game(id) else { return }
-            if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
-                flow.record(event, game: game, team: team)
-            } else {
-                SportGamePress.select(game, app: app, presenter: presenter)
-            }
-        case .fromStart:
-            SportGamePress.playFinished(gameId: id, app: app)
-        case .resume:
-            SportGamePress.resume(gameId: id, recordingId: recordingId, app: app)
-        }
+        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, app: app,
+                              presenter: presenter, flow: flow)
     }
 
     /// The long press on a tile: the one hold menu (D-44, #345) for C-R's card of the event.
@@ -635,6 +596,27 @@ struct SportBannerCarousel: View {
 
 @MainActor
 extension SportGamePress {
+    /// A banner's button or tile pressed (Apple TV panel, iPhone card): decided again from the answer (C-R's card for
+    /// Watch live and Record).
+    static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
+                       app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow) {
+        switch action {
+        case .watchLive:
+            if let game = front.game(id) { select(game, app: app, presenter: presenter) }
+        case .record:
+            guard let game = front.game(id) else { return }
+            if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
+                flow.record(event, game: game, team: team)
+            } else {
+                select(game, app: app, presenter: presenter)
+            }
+        case .fromStart:
+            playFinished(gameId: id, app: app)
+        case .resume:
+            resume(gameId: id, recordingId: recordingId, app: app)
+        }
+    }
+
     /// A finished game's recording from where this login left it (Resume), chosen from a fresh recordings list.
     @discardableResult
     static func resume(gameId: String, recordingId: Int?, app: AppModel) -> Task<Void, Never>? {
