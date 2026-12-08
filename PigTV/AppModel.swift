@@ -139,6 +139,9 @@ final class AppModel: ChangeSuppressing {
             self.browse = BrowseModel(client: authenticated, accountID: user.id)
             self.browse?.presenter = presenter
             self.user = user
+            #if os(iOS)
+            RecordingDownloads.shared.signedIn(authenticated) // only this account's downloads, offline too
+            #endif
             canRestore = false
             unreachable = nil
             signInError = nil // review of 205 (M3): a note about an earlier attempt never outlives this sign-in
@@ -248,6 +251,9 @@ final class AppModel: ChangeSuppressing {
         self.browse = BrowseModel(client: candidate, accountID: resolvedUser.id)
         self.browse?.presenter = presenter
         self.user = resolvedUser
+        #if os(iOS)
+        RecordingDownloads.shared.signedIn(candidate) // a different account's downloads go
+        #endif
         password = ""
         pairing = nil
         canRestore = false
@@ -336,11 +342,21 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
+    /// #374: the saved sign-in for the server in `serverText`, as a fingerprint (never the token): the Offline screen shows
+    /// downloads only while it is the one their owner signed in with.
+    func savedCredentialFingerprint() -> String? {
+        guard let address = try? ServerAddress(serverText), let token = try? keychain.token(for: address) else { return nil }
+        return APIClient.fingerprint(token: token)
+    }
+
     func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
         guard !playbackBusy else { return }
         do {
             if let client { try keychain.remove(for: client.address) }
+            #if os(iOS)
+            RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
+            #endif
             clearSession()
             if chooseServer { signInAtServer = true }
         } catch { self.error = UserMessage.text(for: error) }

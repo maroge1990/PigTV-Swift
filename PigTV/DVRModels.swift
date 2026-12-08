@@ -258,7 +258,7 @@ nonisolated struct GuideCache: Codable, Sendable {
     var version: String? = nil
 }
 
-nonisolated struct Recording: Decodable, Identifiable, Equatable, Sendable {
+nonisolated struct Recording: Codable, Identifiable, Equatable, Sendable {
     let id: Int
     let title: String
     let channel_name: String?
@@ -305,7 +305,7 @@ nonisolated struct RecordingMarkers: Decodable, Sendable {
     let markers: [CommercialBreak]
 }
 
-nonisolated struct CommercialBreak: Decodable, Identifiable, Sendable {
+nonisolated struct CommercialBreak: Codable, Equatable, Identifiable, Sendable {
     let id: Int
     let startMs: Double
     let endMs: Double

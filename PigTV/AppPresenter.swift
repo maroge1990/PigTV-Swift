@@ -227,7 +227,8 @@ extension View {
                         Task { await browse.loadRecordings() }
                     }
                 } else if let browse, case .playRecording(let recording, let fromBeginning) = item {
-                    RecordingPlayerScreen(recording: recording, client: browse.client, fromBeginning: fromBeginning) {
+                    RecordingPlayerScreen(recording: recording, client: browse.client, fromBeginning: fromBeginning,
+                                          download: RecordingDownloads.shared.media(for: recording, client: browse.client)) {
                         Task { await browse.loadRecordings() }
                     }
                 }

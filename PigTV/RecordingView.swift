@@ -127,7 +127,8 @@ struct RecordingView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recording.view")
         .fullScreenCover(item: $playing) { play in
-            RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive) {
+            RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive,
+                                  download: play.fromStart || play.fromLive ? nil : RecordingDownloads.shared.media(for: play.recording, client: model.client)) {
                 Task { await model.loadRecordings() }
             }
         }
@@ -263,6 +264,9 @@ struct RecordingView: View {
 
     @ViewBuilder
     private var secondary: some View {
+        #if os(iOS)
+        RecordingDownloadButton(recording: item, client: model.client, fills: compact)
+        #endif
         if item.status == "completed" {
             Button { Task { await model.detectAds(item) } } label: {
                 Text("Find breaks").frame(maxWidth: compact ? .infinity : nil)
@@ -285,6 +289,12 @@ struct RecordingView: View {
 
     @ViewBuilder
     private var messages: some View {
+        #if os(iOS)
+        if let download = RecordingDownloads.shared.item(item, client: model.client), download.state == .failed {
+            Text(RecordingDownloadRules.status(download)).font(ViewMetrics.detail).foregroundStyle(Color.pigDanger)
+                .accessibilityIdentifier("recording.download.problem")
+        }
+        #endif
         if let error = model.actionError {
             Text(error).font(ViewMetrics.detail).foregroundStyle(Color.pigDanger)
         } else if let message = model.actionMessage {
