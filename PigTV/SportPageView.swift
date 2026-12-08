@@ -151,6 +151,8 @@ struct SportPageView: View {
     @State private var league: String?
     /// B2: the page opens with focus on the selected league's pill.
     @FocusState private var pillFocus: String?
+    /// The opening focus on the selected pill was given (once per opening, never again on a refresh).
+    @State private var openedFocus = false
 
     init(app: AppModel, browse: BrowseModel, sport: String) {
         self.app = app
@@ -229,6 +231,14 @@ struct SportPageView: View {
         }
         .scrollClipDisabled()
         .defaultFocus($pillFocus, shownLeague, priority: .userInitiated)
+        // tvOS does not always honour defaultFocus on a pushed page (the first game card took focus): once the pills are
+        // drawn, focus moves to the selected one, once per opening.
+        .task(id: shownLeague == nil) {
+            guard let shownLeague, !openedFocus else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            openedFocus = true
+            pillFocus = shownLeague
+        }
     }
 
     private func header(pills: [SportPageRules.Pill], shown: String?) -> some View {

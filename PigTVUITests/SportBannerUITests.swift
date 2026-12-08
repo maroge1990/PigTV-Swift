@@ -124,7 +124,7 @@ final class SportBannerUITests: XCTestCase {
     }
 
     @MainActor
-    func testAQuietSportShowsItsGamesAndANothingSportTheOffSeasonWords() throws {
+    func testAQuietSportShowsItsGamesAndATennisPageItsOwnContent() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         toChip(app, "Basketball")
@@ -141,14 +141,12 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Tennis")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its chip too")
-        // B2 (off-season): what belongs here, and one way on.
-        XCTAssertTrue(any["sport.league.empty"].waitForExistence(timeout: 5), "the off-season words")
-        XCTAssertGreaterThan(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' games on right now'")).count, 0)
-        let all = app.buttons["sport.league.empty.action"]
-        XCTAssertEqual(all.label, "See all sports")
-        attach(app, "b2-sport-off-season")
-        for _ in 0..<6 where !all.hasFocus { XCUIRemote.shared.press(.down) }
-        XCUIRemote.shared.press(.select)
+        // A whole-event sport (tennis) draws its own page from its feed (C-V), not the off-season words: its tournaments
+        // run whatever the front page's three days hold. The off-season words are SportPageTests' (unit).
+        XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.events.'")).firstMatch.waitForExistence(timeout: 5),
+                      "the tennis page's own content")
+        attach(app, "b2-sport-events")
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !any["sport.page.Tennis"].exists }, "back on the front page")
     }
 }
