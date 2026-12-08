@@ -60,40 +60,61 @@ struct SportFrontTVPage: View {
         }
     }
 
+    @ViewBuilder
     private func page(now: Date) -> some View {
+        #if os(tvOS)
+        // The Apple TV page fits one screen (Mark, 8 Dec): no scroll view, so focus reaching the sport chips cannot move
+        // the page (a scroll view scrolled it ~58 pt to keep the focused chip off the screen's edge, sliding the banner
+        // under the header). Only with the stale notice above it, which may not fit, does the page scroll.
+        if model.state.isStale {
+            scrolling(now: now)
+        } else {
+            stack(now: now)
+                .padding(.top, SportPageTopMask.clearance)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        #else
+        scrolling(now: now)
+        #endif
+    }
+
+    private func scrolling(now: Date) -> some View {
         ScrollView(.vertical) {
-            // #280: the four states (PageState): placeholders shaped like the page, the error with its retry ring, the
-            // page with the empty banner (nothing followed), or the content (with the slim notice when its refresh failed).
-            VStack(alignment: .leading, spacing: PigSpacing.xl) {
-                switch model.state {
-                case .loading:
-                    SportFrontPlaceholder()
-                case .failed(let failure):
-                    PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.front.error", schedule: model.schedule)
-                        .pigStateFillsPage()
-                case .empty, .emptyStale, .content, .stale:
-                    if model.state.isStale {
-                        PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.front.stale")
-                    }
-                    if let front = model.front { sections(front, now: now) }
-                }
-            }
-            // tvOS: the page fits one screen (Mark, 8 Dec), so only a focused chip's lift below the chips: a taller page
-            // scrolled when the chips took focus and slid the banner under the header
-            #if os(tvOS)
-            .padding(.bottom, PigSpacing.m)
-            #else
-            .padding(.bottom, PigSpacing.empty)
-            .padding(.horizontal, PigSpacing.xl)
-            #endif
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("sport.front")
+            stack(now: now)
         }
         // #339: the first row rests clear of the header's fade, and a focused card's lift fits under it.
         .contentMargins(.top, SportPageTopMask.clearance, for: .scrollContent)
         // Focused cards and the neighbouring banners draw outside the scroll's frame, except at its top (#263).
         .scrollClipDisabled()
         .mask(alignment: .top) { SportPageTopMask(overdraw: SportFrontTVPage.overdraw) }
+    }
+
+    private func stack(now: Date) -> some View {
+        // #280: the four states (PageState): placeholders shaped like the page, the error with its retry ring, the
+        // page with the empty banner (nothing followed), or the content (with the slim notice when its refresh failed).
+        VStack(alignment: .leading, spacing: PigSpacing.xl) {
+            switch model.state {
+            case .loading:
+                SportFrontPlaceholder()
+            case .failed(let failure):
+                PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.front.error", schedule: model.schedule)
+                    .pigStateFillsPage()
+            case .empty, .emptyStale, .content, .stale:
+                if model.state.isStale {
+                    PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.front.stale")
+                }
+                if let front = model.front { sections(front, now: now) }
+            }
+        }
+        // tvOS: the page fits one screen, so only a focused chip's lift below the chips
+        #if os(tvOS)
+        .padding(.bottom, PigSpacing.m)
+        #else
+        .padding(.bottom, PigSpacing.empty)
+        .padding(.horizontal, PigSpacing.xl)
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.front")
     }
 
     @ViewBuilder
