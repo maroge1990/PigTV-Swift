@@ -66,7 +66,7 @@ struct SportFrontPhonePage: View {
     }
 
     /// #278: the same inputs as the Apple TV page.
-    private var hidden: Bool { SportFrontTVPage.scoresHidden(preference: f1.hidesSpoilers, front: model.front) }
+    private var hidden: Bool { SportSpoilers.hidden(preference: f1.hidesSpoilers, answer: model.front?.spoilerFree, page: false) }
 
     private var edge: CGFloat { wide ? PigSpacing.xl : SportPhoneMetrics.edge }
 

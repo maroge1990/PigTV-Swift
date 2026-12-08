@@ -305,9 +305,8 @@ struct SportFollowCards: View {
                 .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box)
                 .background(selected ? Color.pigSelection : ahead ? Color.clear : Color.pigSurface, in: shape)
                 .overlay {
-                    if selected {
-                        shape.strokeBorder(Color.pigAccent, lineWidth: 2)
-                    } else if ahead {
+                    // #344: the chosen box is shaded (pigSelection), never outlined
+                    if !selected && ahead {
                         shape.strokeBorder(Color.pigBorder, lineWidth: 2)
                     }
                 }
