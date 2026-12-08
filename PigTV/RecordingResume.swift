@@ -14,6 +14,79 @@ nonisolated struct RecordingPosition: Decodable, Equatable, Sendable {
 nonisolated enum RecordingResume {
     /// The position and watched flag to consider: the server's answer when it
     /// answered, else the local key (never watched).
+    /// #374 (Codex review of 412, M6): a position saved by an offline play of a download (`pending`) has not reached the
+    /// server: it wins over the server's answer on the next signed-in play, which then sends it.
+    static func source(server: RecordingPosition?, local: Double, pending: Double?) -> (position: Double, watched: Bool) {
+        if let pending, pending > 0 { return (pending, false) }
+        return source(server: server, local: local)
+    }
+
+    /// An offline play's position, kept apart from the ordinary local key until the server takes it (Codex final check of
+    /// 419, M6: an online play's own saves overwrite that key, so a failed send must not lose the offline one). Each
+    /// offline save is a new revision; a send clears it only while it is still the revision sent.
+    struct OfflinePending: Equatable, Sendable {
+        let position: Double
+        let revision: String
+    }
+
+    static func offlineKey(_ resumeKey: String) -> String { "\(resumeKey).offline" }
+
+    static func pending(_ resumeKey: String, defaults: UserDefaults = .standard) -> OfflinePending? {
+        guard let saved = defaults.dictionary(forKey: offlineKey(resumeKey)),
+              let position = saved["position"] as? Double, let revision = saved["revision"] as? String else { return nil }
+        return OfflinePending(position: position, revision: revision)
+    }
+
+    static func setPending(_ seconds: Double, resumeKey: String, defaults: UserDefaults = .standard) {
+        defaults.set(["position": seconds, "revision": UUID().uuidString], forKey: offlineKey(resumeKey))
+    }
+
+    /// `lookup`'s answer, or nil once `budget` has passed (no budget: however long it takes). Codex round 10 of #374: the
+    /// deadline never waits for the lookup to stop (a task group would: a lookup queued behind a stalled send does not
+    /// end when cancelled). The lookup goes on in its own task, cancelled, and its late answer is dropped.
+    static func within(_ budget: Duration?, _ lookup: @escaping @Sendable () async -> RecordingPosition?) async -> RecordingPosition? {
+        guard let budget else { return await lookup() }
+        let once = FirstAnswer()
+        return await withCheckedContinuation { (done: CheckedContinuation<RecordingPosition?, Never>) in
+            let work = Task { let answer = await lookup(); if once.claim() { done.resume(returning: answer) } }
+            Task {
+                try? await Task.sleep(for: budget)
+                // The answer first: a cancellation handler can run inside cancel() and must not hold the play (Codex sign-off).
+                if once.claim() { done.resume(returning: nil); work.cancel() }
+            }
+        }
+    }
+
+    /// The first of two callers to claim it wins (`within`'s answer or its deadline).
+    private final class FirstAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var claimed = false
+        func claim() -> Bool { lock.withLock { defer { claimed = true }; return !claimed } }
+    }
+
+    /// Sends an offline position that was queued behind other sends (Codex round 4 of #374): only if it is still the one
+    /// waiting (a newer save may have settled it meanwhile), and clears it once the server takes it.
+    static func replay(_ pending: OfflinePending, resumeKey: String, defaults: UserDefaults = .standard,
+                       send: (Double) async -> Bool) async {
+        guard Self.pending(resumeKey, defaults: defaults)?.revision == pending.revision, await send(pending.position) else { return }
+        clearPending(resumeKey, revision: pending.revision, defaults: defaults)
+    }
+
+    /// A position send of a downloaded recording's play (Codex round 6 of #374): its own revision, made when the send is
+    /// queued (`keep`: a download, whose position waits for the server), else the offline one waiting then. The send
+    /// clears only that revision, so an older send can never settle a newer position.
+    static func beginSend(_ seconds: Double, resumeKey: String, keep: Bool, defaults: UserDefaults = .standard) -> String? {
+        if keep { setPending(seconds, resumeKey: resumeKey, defaults: defaults) }
+        return pending(resumeKey, defaults: defaults)?.revision
+    }
+
+    /// The server took `revision` (or a newer position saved after it was read): it goes, unless an offline play has
+    /// saved a newer one since.
+    static func clearPending(_ resumeKey: String, revision: String, defaults: UserDefaults = .standard) {
+        guard pending(resumeKey, defaults: defaults)?.revision == revision else { return }
+        defaults.removeObject(forKey: offlineKey(resumeKey))
+    }
+
     static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }
         return (local, false)
@@ -59,6 +132,14 @@ extension APIClient {
     func recordingPosition(id: Int) async -> RecordingPosition? {
         guard let reply = try? await response("recordings/\(id)/position", timeout: 5) else { return nil }
         return try? JSONDecoder().decode(RecordingPosition.self, from: reply.data)
+    }
+
+    /// #374 (Codex sign-off of 412, M6): the same save, saying whether the server took it (2xx).
+    func sendRecordingPosition(id: Int, seconds: Double) async -> Bool {
+        guard RecordingResume.shouldSave(seconds),
+              let reply = try? await response("recordings/\(id)/position", method: "PUT", body: PositionBody(position_sec: seconds), timeout: 8)
+        else { return false }
+        return (200..<300).contains(reply.status)
     }
 
     /// Fire-and-forget by design: failures are ignored, the server decides `watched`.

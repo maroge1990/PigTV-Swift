@@ -71,10 +71,17 @@ final class RecordingPlayerModel: ObservableObject {
     private var liveRestarts = 0
     private var liveEndObserver: NSObjectProtocol?
     static let maxLiveRestarts = 3
+    /// iPad offline downloads: the recording's file on this device. It plays without asking the server to prepare it,
+    /// with the break markers saved beside it; `offline` (opened from the Offline screen) asks the server nothing at
+    /// all, the saved position is this device's.
+    private let download: RecordingOfflineMedia?
+    /// Positions go to the server unless this is an offline play.
+    private var savesToServer: Bool { download?.offline != true }
 
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
-         fromBeginning: Bool = false) {
+         fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil) {
         self.fromBeginning = fromBeginning
+        self.download = download
         self.recording = recording
         self.client = client
         self.fromStart = fromStart
@@ -86,7 +93,34 @@ final class RecordingPlayerModel: ObservableObject {
 
     /// A1: scoped to this server and account (nil: nothing local is read or saved).
     private var resumeKey: String? { client.localResumeKey(recording.id) }
-    private func saveLocal(_ seconds: Double) { if let resumeKey { UserDefaults.standard.set(seconds, forKey: resumeKey) } }
+    private func saveLocal(_ seconds: Double) {
+        guard let resumeKey else { return }
+        UserDefaults.standard.set(seconds, forKey: resumeKey)
+        // A downloaded recording's position is kept apart from this key until the server takes it (`RecordingResume
+        // .source(…pending:)`): an offline play's always, and a signed-in one's too, whose sends can fail while it plays
+        // from the file with no connection (Codex round 5 of #374). A send the server takes clears it.
+        if download != nil { RecordingResume.setPending(seconds, resumeKey: resumeKey) }
+    }
+
+    /// A position to the server. Once it takes one, an offline position read before it was sent is settled (this play's
+    /// position is newer); one saved offline since is kept (Codex final check of 419, M6).
+    @discardableResult
+    private func sendPosition(_ seconds: Double) -> Task<Void, Never> {
+        // The revision is this send's own, taken now (Codex round 6 of #374): never one a later save made.
+        let revision = resumeKey.flatMap { RecordingResume.beginSend(seconds, resumeKey: $0, keep: download != nil) }
+        return enqueue { [client, id = recording.id, resumeKey] in
+            guard await client.sendRecordingPosition(id: id, seconds: seconds), let resumeKey, let revision else { return }
+            RecordingResume.clearPending(resumeKey, revision: revision)
+        }
+    }
+
+    /// This recording's position sends, one at a time in the order they were made, across players (Codex sign-off of the
+    /// #374 fixes, round 7): the offline position goes first, and a closed player's last position lands before the next
+    /// player's, so the newest always lands last (the server keeps the last). Playback never waits for them.
+    @discardableResult
+    private func enqueue(_ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        PositionSends.enqueue(resumeKey ?? "recording-\(recording.id)", send)
+    }
 
     #if DEBUG
     func showReviewStatus(_ state: String) {
@@ -127,13 +161,25 @@ final class RecordingPlayerModel: ObservableObject {
         let client = client, id = recording.id
         // #345 (Codex sign-off): only a start that can use the saved position asks for it (never from the start, the live
         // edge, or the beginning: a Sport card's routes).
-        let positionTask = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
-            ? Task { await client.recordingPosition(id: id) } : nil
-        let watchLive = fromStart || fromLive
+        let asksPosition = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
+        // An offline play of a download asks this device only (no request to the server).
+        // Asked once this recording's queued position sends have landed (Codex round 8 of #374: a closed player's last one).
+        let sendsKey = resumeKey ?? "recording-\(id)"
+        // A downloaded recording plays from the file whatever the connection: its server position gets a few seconds at
+        // most (Codex round 9 of #374), else this device's (and any position waiting for the server) is used.
+        let lookupBudget: Duration? = download != nil ? .seconds(3) : nil
+        let positionTask = asksPosition && savesToServer ? Task {
+            await RecordingResume.within(lookupBudget) {
+                await PositionSends.settled(sendsKey)
+                return await client.recordingPosition(id: id)
+            }
+        } : nil
+        let download = download
+        let watchLive = (fromStart || fromLive) && download == nil
         startupTask = Task { [self] in
             defer { preparing = false; startupTask = nil }
             do {
-                loadMarkers(generation: generation)
+                if let download { breaks = RecordingDownloadRules.adBreaks(download.markers) } else { loadMarkers(generation: generation) }
                 if watchLive {
                     // C-L: the live playlist while it is being recorded; once it
                     // has finished, the file below (from the start, or where
@@ -146,11 +192,16 @@ final class RecordingPlayerModel: ObservableObject {
                     }
                     continueAt = continueAt ?? 0
                 }
-                PigTVSignpost.event("RecordingPlaybackRequest")
-                let playback = try await client.recordingPlayback(id: recording.id, preparing: { self.preparing = true })
-                try Task.checkCancellation()
-                guard !stopped else { return }
-                let url = try client.playbackURL(playback.url)
+                let url: URL
+                if let download {
+                    url = download.file // downloaded: nothing to prepare or fetch
+                } else {
+                    PigTVSignpost.event("RecordingPlaybackRequest")
+                    let playback = try await client.recordingPlayback(id: recording.id, preparing: { self.preparing = true })
+                    try Task.checkCancellation()
+                    guard !stopped else { return }
+                    url = try client.playbackURL(playback.url)
+                }
                 try await Task.detached(priority: .userInitiated) {
                     try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
                     try AVAudioSession.sharedInstance().setActive(true)
@@ -192,15 +243,22 @@ final class RecordingPlayerModel: ObservableObject {
                     await beginPlayback(resumeAt: at > 1 ? at : nil, generation: generation)
                     return
                 }
-                guard let positionTask else { // nothing to resume from (see `asksPosition`)
+                guard asksPosition else { // nothing to resume from (see `asksPosition`)
                     await beginPlayback(resumeAt: nil, generation: generation)
                     return
                 }
-                let server = await positionTask.value
+                let server = await positionTask?.value
                 try Task.checkCancellation()
                 guard !stopped, error == nil else { return }
                 let local = resumeKey.map { UserDefaults.standard.double(forKey: $0) } ?? 0
-                let known = RecordingResume.source(server: server, local: local)
+                let pending = savesToServer ? resumeKey.flatMap { RecordingResume.pending($0) } : nil
+                let known = RecordingResume.source(server: server, local: local, pending: pending?.position)
+                if let pending, let resumeKey {
+                    // It goes only once the server has taken this very revision (a later offline save keeps it).
+                    enqueue {
+                        await RecordingResume.replay(pending, resumeKey: resumeKey) { await client.sendRecordingPosition(id: id, seconds: $0) }
+                    }
+                }
                 if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
                     resumePrompt = at
                     ready = true
@@ -340,8 +398,8 @@ final class RecordingPlayerModel: ObservableObject {
         guard let seconds = player.currentItem?.currentTime().seconds, RecordingResume.shouldSave(seconds) else { return }
         saveLocal(seconds)
         lastServerSave = seconds
-        let client = client, id = recording.id
-        Task { await client.saveRecordingPosition(id: id, seconds: seconds) }
+        guard savesToServer else { return }
+        sendPosition(seconds)
     }
 
     /// Markers load beside the playback request and never delay it: a hung
@@ -367,9 +425,8 @@ final class RecordingPlayerModel: ObservableObject {
         guard canRetry, !stopped, startupTask == nil else { return }
         liveRestarts = 0
         watchingLive = false
-        if let final = clearPlayer() {
-            let client = client, id = recording.id
-            Task { await client.saveRecordingPosition(id: id, seconds: final) }
+        if let final = clearPlayer(), savesToServer {
+            sendPosition(final)
         }
         started = false
         lastSkipped = nil
@@ -379,10 +436,9 @@ final class RecordingPlayerModel: ObservableObject {
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
         if Int(seconds) % 5 == 0 { saveLocal(seconds) }
-        if RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
+        if savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
             lastServerSave = seconds
-            let client = client, id = recording.id
-            Task { await client.saveRecordingPosition(id: id, seconds: seconds) }
+            sendPosition(seconds)
         }
         let milliseconds = seconds * 1000
         let current = breaks.first { $0.startMs <= milliseconds && milliseconds < $0.endMs }
@@ -513,8 +569,10 @@ final class RecordingPlayerModel: ObservableObject {
         let pending = startupTask
         pending?.cancel()
         let final = clearPlayer()
+        // Queued before anything is awaited (Codex round 7 of #374): a player opened next queues behind it.
+        let send = savesToServer ? final.map { sendPosition($0) } : nil
         await pending?.value
-        if let final { await client.saveRecordingPosition(id: recording.id, seconds: final) }
+        await send?.value
         await Task.detached(priority: .utility) {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }.value
@@ -533,9 +591,10 @@ struct RecordingPlayerScreen: View {
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
-         fromBeginning: Bool = false, onClose: (() -> Void)? = nil) {
+         fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil, onClose: (() -> Void)? = nil) {
         _model = StateObject(wrappedValue: RecordingPlayerModel(recording: recording, client: client, fromStart: fromStart,
-                                                                fromLive: fromLive, noLive: noLive, fromBeginning: fromBeginning))
+                                                                fromLive: fromLive, noLive: noLive, fromBeginning: fromBeginning,
+                                                                download: download))
         self.onClose = onClose
     }
 
@@ -613,5 +672,32 @@ struct RecordingPlayerScreen: View {
         // While playing, the player handles Back itself (hide chrome first).
         .onExitCommand(perform: model.ready && model.error == nil && model.resumePrompt == nil ? nil : { dismiss() })
         #endif
+    }
+}
+
+/// #374 (Codex round 7): position sends, one queue per recording (its local resume key: server, account, recording),
+/// shared by every player of it.
+@MainActor
+enum PositionSends {
+    private static var last: [String: Task<Void, Never>] = [:]
+
+    /// Once every send queued for `key` so far has landed.
+    static func settled(_ key: String) async {
+        await last[key]?.value
+    }
+
+    @discardableResult
+    static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = last[key]
+        let next = Task { @MainActor in
+            await previous?.value
+            await send()
+        }
+        last[key] = next
+        Task { @MainActor in // forgotten once it is the last and done
+            await next.value
+            if last[key] == next { last[key] = nil }
+        }
+        return next
     }
 }

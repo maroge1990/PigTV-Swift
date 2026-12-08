@@ -10,6 +10,9 @@ struct ContentView: View {
     @State private var splash: SplashHandoff
     /// Links that arrive while the scene is not active (or its background clean-up still runs) wait (`LinkGate`).
     @State private var links = LinkGate()
+    /// iPad offline downloads opened from the Offline screen: presented from here, above whichever screen is showing, so a
+    /// sign-in that lands meanwhile never closes them or a recording playing in them (Codex round 9 of #374).
+    @State private var offlineDownloads: OfflineDownloadsSession?
 
     init() {
         let step = LaunchStep.current()
@@ -67,7 +70,9 @@ struct ContentView: View {
             Group {
                 if !initialRestoreFinished { Color.clear }
                 else if model.loggedIn { LibraryView(model: model) }
-                else if let notice = model.unreachable { UnreachableView(model: model, notice: notice).tint(Color("AccentColor")) }
+                else if let notice = model.unreachable {
+                    UnreachableView(model: model, notice: notice, offlineDownloads: $offlineDownloads).tint(Color("AccentColor"))
+                }
                 else { OnboardingView(model: model).tint(Color("AccentColor")) }
             }
             // #342: under the splash until it hands over, then it fades in and its tabs glide 18 pt into place (fades only,
@@ -84,6 +89,13 @@ struct ContentView: View {
         .modifier(SplashFocusHandoff(shown: splash.homeInteractive))
         .environment(splash)
         .modifier(AppRootCover(model: model))
+        #if os(iOS)
+        .fullScreenCover(item: $offlineDownloads) { session in
+            NavigationStack {
+                RecordingDownloadsPage(client: session.client, offline: true, credential: session.credential) { offlineDownloads = nil }
+            }
+        }
+        #endif
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
         #endif
@@ -218,6 +230,13 @@ nonisolated enum RetryCountdown {
 
 /// Offline (D-44 batch 6, R5-Offline-*): the pig inside a ring that empties over the 20 seconds to the next automatic
 /// retry, the server's address, Try now (the rose primary) and Use a different server.
+/// The Downloads page opened from the Offline screen (iPad and iPhone).
+struct OfflineDownloadsSession: Identifiable {
+    let id = UUID()
+    let client: APIClient
+    let credential: String?
+}
+
 struct UnreachableView: View {
     let model: AppModel
     /// The title and sentence (the server could not be reached, or it answered that it could not sign in yet).
@@ -225,6 +244,9 @@ struct UnreachableView: View {
     @State private var showSignIn = false
     /// When the countdown to the next attempt began (the last attempt, or this screen opening).
     @State private var started = Date()
+    /// iPad offline downloads, presented by `ContentView` (the automatic retry waits while they are open).
+    @Binding var offlineDownloads: OfflineDownloadsSession?
+    private var downloadsOpen: Bool { offlineDownloads != nil }
 
     var body: some View {
         if showSignIn {
@@ -258,7 +280,7 @@ struct UnreachableView: View {
             .task(id: started) {
                 // The automatic retry, 20 s after the last attempt; each attempt starts the ring again.
                 do { try await Task.sleep(for: .seconds(RetryCountdown.period)) } catch { return }
-                await attempt()
+                if downloadsOpen { started = Date() } else { await attempt() }
             }
         }
     }
@@ -275,13 +297,30 @@ struct UnreachableView: View {
         }
         .accessibilityIdentifier("offline.otherServer")
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            VStack(spacing: PigSpacing.m) {
-                tryNow.frame(maxWidth: .infinity)
-                other.pigSecondaryButton().frame(maxWidth: .infinity)
+        let address = try? ServerAddress(model.serverText)
+        let credential = model.savedCredentialFingerprint()
+        let hasDownloads = RecordingDownloads.shared.manifestUnreadable
+            || (address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false)
+        let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
+            guard let address else { return }
+            // No token: the offline page asks the server nothing.
+            offlineDownloads = OfflineDownloadsSession(client: APIClient(address: address), credential: model.savedCredentialFingerprint())
+        }
+            .accessibilityIdentifier("offline.downloads")
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                VStack(spacing: PigSpacing.m) {
+                    tryNow.frame(maxWidth: .infinity)
+                    if hasDownloads { watch.pigSecondaryButton().frame(maxWidth: .infinity) }
+                    other.pigSecondaryButton().frame(maxWidth: .infinity)
+                }
+            } else {
+                HStack(spacing: PigSpacing.m) {
+                    tryNow
+                    if hasDownloads { watch.pigSecondaryButton() }
+                    other.pigSecondaryButton()
+                }
             }
-        } else {
-            HStack(spacing: PigSpacing.m) { tryNow; other.pigSecondaryButton() }
         }
         #else
         DetailActions { tryNow; other }

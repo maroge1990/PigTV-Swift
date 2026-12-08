@@ -505,6 +505,46 @@ final class APIClient {
         !sessionID.isEmpty && sessionID.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
     }
 
+    /// iPad offline downloads: the request for a recording's file (the `recordings/{id}/playback` answer's URL), on this
+    /// server only, under `/api/recordings/`, with the token as a Bearer header (never in the URL: a background download's
+    /// URL can be logged by the system). Its account scopes where the file is kept (`RecordingDownloads`).
+    func recordingDownloadRequest(_ relative: String) throws -> URLRequest {
+        guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
+              address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
+              !url.path.contains("..") else {
+            throw PigTVError.message("The server returned a download address outside its recordings.")
+        }
+        var request = URLRequest(url: url)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    /// #374 (Codex rounds 5 to 7): the server answers this download address itself, a redirect refused (a background
+    /// transfer would follow one without asking), and says how big the file is. A HEAD request, so no body is ever read
+    /// (a proxy that drops Range cannot send the whole recording into memory): its size from `Content-Length` (0 when it
+    /// does not say), or nil when it was not a 200 from this very URL.
+    func answersDirectly(_ download: URLRequest) async -> Int64? {
+        var probe = download
+        probe.httpMethod = "HEAD"
+        probe.timeoutInterval = 15
+        guard let (_, response) = try? await session.data(for: probe), let http = response as? HTTPURLResponse,
+              http.statusCode == 200, http.url == download.url else { return nil }
+        return max(0, http.expectedContentLength)
+    }
+
+    /// "bytes 0-0/12345" → 12345.
+    nonisolated static func totalSize(contentRange: String?) -> Int64? {
+        guard let contentRange, let slash = contentRange.lastIndex(of: "/") else { return nil }
+        return Int64(contentRange[contentRange.index(after: slash)...].trimmingCharacters(in: .whitespaces))
+    }
+
+    /// #374: which saved credential this client signs in with (a hash, never the token): the offline downloads are shown
+    /// only while the saved sign-in is still the one their owner was recorded with (Codex sign-off of 412, H2).
+    var credentialFingerprint: String? { token.map(Self.fingerprint(token:)) }
+    nonisolated static func fingerprint(token: String) -> String {
+        SHA256.hash(data: Data("pigtv-credential|\(token)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
     func playbackURL(_ relative: String) throws -> URL {
         guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil,
