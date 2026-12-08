@@ -274,6 +274,52 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(takes(built.banners[0], fallback: true), "Record")
     }
 
+    /// Codex round 1 (medium): qualifying live on Saturday with the race on Sunday. The panel shows and acts on the live
+    /// session (its C-R card) until another is chosen. Before the fix the event's own words were shown: Record (or, with
+    /// the event marked live, Watch live) on the race's card, a game still to come.
+    func testALiveSessionIsWhatThePanelShowsAndActsOn() throws {
+        let front = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            var qualifying = games.first { $0["id"] as? String == "espn:racing/f1:1" } ?? [:]
+            qualifying["id"] = "espn:racing/f1:q"
+            qualifying["status"] = "live"
+            games.append(qualifying)
+            json["games"] = games
+        }
+        XCTAssertNotNil(front.game("espn:racing/f1:q"), "the qualifying card")
+        let start = Self.now.timeIntervalSince1970 * 1000
+        for status in [SportBanners.Status.scheduled, .live] {
+            let weekend = SportBanners.Event(id: "espn:racing/f1:1", name: "Mexico City Grand Prix", start: start + 86_400_000,
+                                             status: status, sessions: [
+                SportBanners.Session(id: "espn:racing/f1:fp3", name: "FP3", start: start - 7_200_000, status: .finished),
+                SportBanners.Session(id: "espn:racing/f1:q", name: "Qualifying", start: start - 600_000, status: .live),
+                SportBanners.Session(id: "espn:racing/f1:1", name: "Race", start: start + 86_400_000, status: .scheduled)])
+            let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Oscar Piastri", league: "F1", kind: .driver),
+                                             featured: 0, events: [weekend])
+            let shown = SportFrontBannerRules.shown(banner, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false,
+                                                    now: Self.now)
+            XCTAssertEqual(shown.session?.id, "espn:racing/f1:q", "event \(status): the live session")
+            XCTAssertEqual(shown.markedSession, 1)
+            XCTAssertEqual(shown.actsOn, "espn:racing/f1:q", "Watch live tunes qualifying's card, not the race's")
+            XCTAssertEqual(shown.buttons.map(\.action), [.watchLive])
+            XCTAssertEqual(shown.top?.kicker, "Qualifying · live now")
+            // A session the viewer chose still wins.
+            let race = SportFrontBannerRules.shown(banner, chosenEvent: nil,
+                                                   chosenSessions: [SportFrontBannerRules.sessionKey(banner, weekend): 2],
+                                                   front: front, hidden: false, now: Self.now)
+            XCTAssertEqual(race.actsOn, "espn:racing/f1:1")
+            XCTAssertEqual(race.buttons.map(\.action), [.record])
+        }
+        // No session live: the event's own words, as before.
+        let quiet = SportBanners.Event(id: "espn:racing/f1:1", name: "Mexico City Grand Prix", start: start + 86_400_000,
+                                       sessions: [SportBanners.Session(id: "espn:racing/f1:1", name: "Race", start: start + 86_400_000)])
+        let shown = SportFrontBannerRules.shown(SportBanners.Banner(follow: SportBanners.Follow(name: "Oscar Piastri", league: "F1"),
+                                                                    featured: 0, events: [quiet]),
+                                                chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now)
+        XCTAssertNil(shown.session)
+        XCTAssertEqual(shown.markedSession, 0)
+    }
+
     /// Codex round 1 (medium): Resume and From start resolve to the same recording (the event's `watch.recordingId`
     /// when the list has it, else the game's), and its status picks the player. Before the fix From start went by the
     /// game alone (`SportCardRules`: here the longer recording 33, not the event's 31), and Resume played a recording

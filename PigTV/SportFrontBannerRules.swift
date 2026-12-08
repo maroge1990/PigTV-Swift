@@ -252,7 +252,8 @@ nonisolated enum SportFrontBannerRules {
         let markedSession: Int?
         let top: Top?
         let buttons: [Button]
-        /// The id the buttons act on: the chosen session's, else the event's.
+        /// The id the buttons act on: the chosen (or live) session's, a C-R card id where the server has one; else the
+        /// event's.
         let actsOn: String?
         let recordingId: Int?
 
@@ -264,13 +265,16 @@ nonisolated enum SportFrontBannerRules {
     static func sessionKey(_ banner: SportBanners.Banner, _ event: SportBanners.Event) -> String { "\(banner.id)|\(event.id)" }
 
     /// `chosenEvent`: the event picked on this banner (nil or out of range: its default); `chosenSessions`: the sessions
-    /// picked, by `sessionKey`. `hidden`: scores hidden or the scores feed off. `progress`: as `top`.
+    /// picked, by `sessionKey` (none picked: a live session, else the event's own words). `hidden`: scores hidden or the scores feed off. `progress`: as `top`.
     static func shown(_ banner: SportBanners.Banner, chosenEvent: Int?, chosenSessions: [String: Int], front: SportFront,
                       hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false) -> Shown {
         guard let index = chosenEvent.flatMap({ banner.events.indices.contains($0) ? $0 : nil }) ?? defaultEvent(banner)
         else { return .nothing }
         let event = banner.events[index]
+        // Codex round 1 (medium): a live session (qualifying on Saturday, the race on Sunday) is the one shown and acted on
+        // until another is chosen: the event's own words would offer Watch live on the race card, a game still to come.
         let chosen = chosenSessions[sessionKey(banner, event)].flatMap { event.sessions.indices.contains($0) ? $0 : nil }
+            ?? event.sessions.firstIndex { $0.status == .live }
         let session = chosen.map { event.sessions[$0] }
         let words = Self.top(event: event, session: session, kind: banner.follow.kind, hidden: hidden, now: now,
                              calendar: calendar, progress: progress)
