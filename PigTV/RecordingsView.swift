@@ -178,7 +178,9 @@ struct RecordingsView: View {
     @ViewBuilder
     private var downloadsButton: some View {
         #if os(iOS)
-        if let scope = RecordingDownloads.scope(model.client), !RecordingDownloads.shared.list(scope: scope).isEmpty {
+        // Also when the downloads list could not be read (Codex round 8 of #374): its page says why.
+        if let scope = RecordingDownloads.scope(model.client),
+           RecordingDownloads.shared.manifestUnreadable || !RecordingDownloads.shared.list(scope: scope).isEmpty {
             Button { path.append(.downloads) } label: { Label("Downloads", systemImage: "arrow.down.circle") }
                 .accessibilityIdentifier("recordings.downloads")
         }

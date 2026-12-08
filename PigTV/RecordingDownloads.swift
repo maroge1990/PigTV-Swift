@@ -89,6 +89,18 @@ nonisolated enum RecordingDownloadRules {
         return available - max(0, expected) >= reserveBytes
     }
 
+    /// A paused download carrying on: a new attempt, counted from zero until the transfer reports where it carried on, so
+    /// the whole file stays reserved meanwhile (Codex round 8 of #374: the server may start it again from the beginning).
+    static func resumed(_ item: RecordingDownload) -> RecordingDownload {
+        var item = item
+        item.attempt = UUID().uuidString
+        item.state = .downloading
+        item.received = 0
+        item.problem = nil
+        item.resumable = false
+        return item
+    }
+
     /// The bytes the other downloads still to land will take (Codex round 5 of #374): what is being prepared or
     /// downloaded, less what has arrived. A new or resumed download needs room for these too.
     static func committed(_ items: [RecordingDownload], excluding key: String) -> Int64 {
@@ -507,6 +519,8 @@ final class RecordingDownloads {
 
     /// Starts (or restarts) a download: the server prepares the file, then the transfer runs in the background.
     func download(_ recording: Recording, client: APIClient) {
+        // An unreadable list takes no new download: nothing could be saved, so nothing is asked of the server either.
+        guard !manifestUnreadable else { return }
         activate()
         guard RecordingDownloadRules.canDownload(recording), let scope = Self.scope(client), let session else { return }
         if owner != scope || ownerCredential != client.credentialFingerprint { signedIn(client) }
@@ -520,11 +534,7 @@ final class RecordingDownloads {
                 return
             }
             store.clearResumeData(key: key)
-            var item = existing
-            item.attempt = UUID().uuidString
-            item.state = .downloading
-            item.problem = nil
-            item.resumable = false
+            let item = RecordingDownloadRules.resumed(existing)
             items[key] = item
             guard save() else {
                 store.saveResumeData(data, key: key)

@@ -163,7 +163,12 @@ final class RecordingPlayerModel: ObservableObject {
         // edge, or the beginning: a Sport card's routes).
         let asksPosition = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
         // An offline play of a download asks this device only (no request to the server).
-        let positionTask = asksPosition && savesToServer ? Task { await client.recordingPosition(id: id) } : nil
+        // Asked once this recording's queued position sends have landed (Codex round 8 of #374: a closed player's last one).
+        let sendsKey = resumeKey ?? "recording-\(id)"
+        let positionTask = asksPosition && savesToServer ? Task {
+            await PositionSends.settled(sendsKey)
+            return await client.recordingPosition(id: id)
+        } : nil
         let download = download
         let watchLive = (fromStart || fromLive) && download == nil
         startupTask = Task { [self] in
@@ -670,6 +675,11 @@ struct RecordingPlayerScreen: View {
 @MainActor
 enum PositionSends {
     private static var last: [String: Task<Void, Never>] = [:]
+
+    /// Once every send queued for `key` so far has landed.
+    static func settled(_ key: String) async {
+        await last[key]?.value
+    }
 
     @discardableResult
     static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {

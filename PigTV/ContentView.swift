@@ -281,7 +281,8 @@ struct UnreachableView: View {
         #if os(iOS)
         let address = try? ServerAddress(model.serverText)
         let credential = model.savedCredentialFingerprint()
-        let hasDownloads = address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false
+        let hasDownloads = RecordingDownloads.shared.manifestUnreadable
+            || (address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false)
         let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
             guard let address else { return }
             offlineClient = APIClient(address: address) // no token: the offline page asks the server nothing

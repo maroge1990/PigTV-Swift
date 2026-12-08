@@ -594,6 +594,46 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNil(store.read())
     }
 
+    /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
+    func testAResumedDownloadReservesTheWholeFile() throws {
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var paused = RecordingDownload(recording: try recording(1), scope: scope, state: .failed, expected: 4_000_000_000)
+        paused.received = 3_000_000_000
+        paused.resumable = true
+        paused.problem = "Paused"
+        let resumed = RecordingDownloadRules.resumed(paused)
+        XCTAssertNotEqual(resumed.attempt, paused.attempt)
+        XCTAssertEqual(resumed.state, .downloading)
+        XCTAssertNil(resumed.problem)
+        XCTAssertEqual(RecordingDownloadRules.committed([resumed], excluding: "other"), 4_000_000_000)
+    }
+
+    /// Codex round 8 of #374: an unreadable list takes no new download (nothing is asked of the server).
+    func testAnUnreadableListTakesNoNewDownload() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        try Data("{not json".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        model.download(try recording(1), client: try server.client())
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/1/playback").isEmpty, "nothing asked of the server")
+    }
+
+    /// Codex round 8 of #374: a new player asks the server for the position only once the sends queued before it landed.
+    func testThePositionIsAskedOnlyAfterTheQueuedSendsLanded() async throws {
+        let key = "pigtv.resume.test.\(UUID().uuidString)"
+        let order = Locked<[String]>([])
+        PositionSends.enqueue(key) {
+            try? await Task.sleep(for: .milliseconds(200))
+            order.value.append("final PUT")
+        }
+        await PositionSends.settled(key)
+        order.value.append("GET")
+        XCTAssertEqual(order.value, ["final PUT", "GET"])
+    }
+
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
     private func blockManifest(_ folder: URL) throws -> URL {
         let manifest = folder.appendingPathComponent("manifest.json")

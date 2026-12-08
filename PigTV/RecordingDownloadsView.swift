@@ -127,6 +127,7 @@ struct RecordingDownloadButton: View {
                         Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityIdentifier("recording.download")
+                    .disabled(downloads.manifestUnreadable) // its list could not be read: nothing new is saved
                 case .preparing, .downloading:
                     Button { if let item { downloads.remove(item) } } label: {
                         Label(RecordingDownloadsText.progress(item), systemImage: "stop.circle").pigFigures()
