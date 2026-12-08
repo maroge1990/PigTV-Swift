@@ -274,10 +274,19 @@ nonisolated struct RecordingDownloadStore: Sendable {
         return size(name) ?? 0
     }
 
-    func remove(_ item: RecordingDownload) {
-        if let name = item.fileName { try? FileManager.default.removeItem(at: file(name)) }
-        try? FileManager.default.removeItem(at: file(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt)))
-        try? FileManager.default.removeItem(at: resumeDataURL(key: item.id))
+    /// Deletes a download's files; true once none is left (Codex round 13 of #374: a deletion that fails is tried again).
+    /// `keepResumeData`: a newer attempt of the same recording owns the resume data now.
+    @discardableResult
+    func remove(_ item: RecordingDownload, keepResumeData: Bool = false) -> Bool {
+        var urls = [file(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt))]
+        if let name = item.fileName { urls.append(file(name)) }
+        if !keepResumeData { urls.append(resumeDataURL(key: item.id)) }
+        var gone = true
+        for url in urls {
+            try? FileManager.default.removeItem(at: url)
+            if FileManager.default.fileExists(atPath: url.path) { gone = false }
+        }
+        return gone
     }
 
     /// Sign out (Codex review of 412, M4): every file in the folder goes, the manifest too, whether it names them or not.
@@ -455,10 +464,26 @@ final class RecordingDownloads {
     @discardableResult
     func purgeOthers() -> Bool {
         var all = true
-        for item in Array(items.values) where !ours(item) { if !remove(item) { all = false } }
+        for item in Array(items.values) where !ours(item) {
+            // Its transfer stops at once, whether or not the removal can be saved yet (Codex round 13 of #374): it ran on
+            // the other account's sign-in.
+            preparing.removeValue(forKey: item.id)?.cancel()
+            tasks.removeValue(forKey: item.id)?.cancel()
+            if !remove(item) { all = false }
+        }
         return all
     }
 
+    /// Files of removed downloads that could not be deleted yet, by key and attempt (Codex round 13 of #374).
+    @ObservationIgnored private var leftovers: [String: RecordingDownload] = [:]
+
+    /// Deletes the leftovers' files again; true once none is left.
+    private func cleanUp() -> Bool {
+        for (slot, item) in leftovers where store.remove(item, keepResumeData: items[item.id] != nil) { leftovers[slot] = nil }
+        return leftovers.isEmpty
+    }
+
+    /// Tries again, until it holds, to remove other accounts' entries and to delete removed downloads' files.
     private func purgeOthersLater() {
         guard !purging else { return }
         purging = true
@@ -467,7 +492,7 @@ final class RecordingDownloads {
                 guard let delay = self?.manifestRetryDelay else { return }
                 try? await Task.sleep(for: delay)
                 guard let model = self else { return }
-                if model.purgeOthers() { model.purging = false; return }
+                if model.purgeOthers() && model.cleanUp() { model.purging = false; return }
             }
         }
     }
@@ -654,7 +679,8 @@ final class RecordingDownloads {
                     throw PigTVError.message("The server sent this download somewhere else, so it wasn’t started.")
                 }
                 try Task.checkCancellation()
-                guard let self, self.items[key]?.attempt == attempt, self.items[key]?.state == .preparing,
+                // Still this account's (Codex round 13 of #374: an account switch during the preparation stops it).
+                guard let self, self.current(key, attempt), self.items[key]?.state == .preparing,
                       let session = self.session else { return }
                 // The real size, from the server's answer (Codex round 6 of #374): room for it and for the other downloads
                 // still to land, checked before the transfer starts (iOS may run all of it while the app is suspended).
@@ -708,7 +734,10 @@ final class RecordingDownloads {
         preparing.removeValue(forKey: item.id)?.cancel()
         tasks.removeValue(forKey: item.id)?.cancel()
         unwritten[item.id] = nil
-        store.remove(current)
+        if !store.remove(current) { // removed, but a file is still there: deleted again until it goes
+            leftovers["\(current.id)#\(current.attempt)"] = current
+            purgeOthersLater()
+        }
         return true
     }
 

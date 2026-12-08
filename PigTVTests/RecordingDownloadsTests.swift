@@ -721,6 +721,53 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    /// Codex round 13 of #374: another account signs in while nothing can be written; the old account's transfer stops at
+    /// once all the same (it ran on that account's sign-in), and its entry stays inert until the removal holds.
+    func testAnAccountSwitchStopsTheOtherAccountsTransferEvenWhenNothingCanBeWritten() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 1), forKey: RecordingDownloads.ownerKey)
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        let running = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/media.mp4")))
+        model.reattach([(item.id, "now", running)])
+        XCTAssertEqual(model.items[item.id]?.state, .downloading)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        try Data([1]).write(to: store.outcomesFolder) // neither the manifest nor a removal record can be written
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        model.signedIn(APIClient(address: address, token: "t", accountID: 2))
+        XCTAssertNotEqual(running.state, .suspended, "the old account's transfer was cancelled")
+        XCTAssertNotEqual(running.state, .running)
+        XCTAssertNotNil(model.items[item.id], "kept (inert) until its removal can be saved")
+    }
+
+    /// Codex round 13 of #374: a removal saved in its own record while the download's file cannot be deleted yet; the file
+    /// is deleted once it can be, without a relaunch.
+    func testARemovedDownloadsFileIsDeletedOnceItCanBeWithoutARelaunch() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .done)
+        item.attempt = "now"
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: "now")
+        item.fileName = name
+        try Data([2, 2, 2]).write(to: store.file(name))
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.manifestRetryDelay = .milliseconds(100)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path) // the sibling stays writable
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        XCTAssertTrue(model.remove(try XCTUnwrap(model.items[item.id])), "the removal is saved in its own record")
+        XCTAssertNil(model.items[item.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path), "the file could not be deleted yet")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
+    }
+
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
     func testAResumedDownloadReservesTheWholeFile() throws {
         let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
