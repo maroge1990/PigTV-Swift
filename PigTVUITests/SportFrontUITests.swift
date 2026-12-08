@@ -65,6 +65,16 @@ final class SportFrontUITests: XCTestCase {
         attach(app, "sport-front-next-follow")
         XCUIRemote.shared.press(.left)
         XCTAssertTrue(waitUntil(5) { title.label == "Mexico City Grand Prix" }, "back to the first: \(title.label)")
+
+        // The page fits one screen: down to the chips, the banner stays where it was (no scroll). Before the fix the
+        // page's bottom padding made it taller than the screen, and the banner's title slid under the header.
+        let top = title.frame.minY
+        let chip = app.buttons["sport.chip.F1"]
+        for _ in 0..<8 where !focused(app).identifier.hasPrefix("sport.chip.") { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.chip."), "focus: \(focused(app).identifier)")
+        sleep(1)
+        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "the page did not scroll")
+        XCTAssertLessThanOrEqual(chip.frame.maxY, app.frame.maxY, "the chips on the screen")
     }
 
     /// Codex round 1 (high): a panel with nothing to act on (here built from C-R, its follow with no game) is left with

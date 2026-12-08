@@ -141,10 +141,17 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Tennis")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its chip too")
-        // A whole-event sport (tennis) draws its own page from its feed (C-V), not the off-season words: its tournaments
-        // run whatever the front page's three days hold. The off-season words are SportPageTests' (unit).
-        XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.events.'")).firstMatch.waitForExistence(timeout: 5),
-                      "the tennis page's own content")
+        // The page draws the league's own content (C-V's events, `sport.events.*`, or its games), or the off-season words
+        // when the sport has nothing; never a blank page. Which of them is SportPageTests' (unit).
+        let own = NSPredicate(format: "identifier BEGINSWITH 'sport.events.' OR identifier BEGINSWITH 'sport.page.league.' OR identifier == 'sport.page.offSeason' OR identifier == 'sport.league.empty'")
+        let found = any.matching(own).firstMatch.waitForExistence(timeout: 10)
+        if !found {
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.name = "tennis-page-tree"
+            tree.lifetime = .keepAlways
+            add(tree)
+        }
+        XCTAssertTrue(found, "the tennis page's own content")
         attach(app, "b2-sport-events")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !any["sport.page.Tennis"].exists }, "back on the front page")

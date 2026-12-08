@@ -78,8 +78,12 @@ struct SportFrontTVPage: View {
                     if let front = model.front { sections(front, now: now) }
                 }
             }
+            // tvOS: the page fits one screen (Mark, 8 Dec), so only a focused chip's lift below the chips: a taller page
+            // scrolled when the chips took focus and slid the banner under the header
+            #if os(tvOS)
+            .padding(.bottom, PigSpacing.m)
+            #else
             .padding(.bottom, PigSpacing.empty)
-            #if os(iOS)
             .padding(.horizontal, PigSpacing.xl)
             #endif
             .accessibilityElement(children: .contain)

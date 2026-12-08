@@ -74,8 +74,15 @@ final class SportRedesignShotsUITests: XCTestCase {
         shot(app, "tv-front-down3")
         remote.press(.down); sleep(1)
         shot(app, "tv-front-down4")
-        for _ in 0..<3 { remote.press(.up); usleep(400_000) }
-        remote.press(.right); sleep(1)
+        // Back up to the banner's first button (never past it into the tab bar), then right past its last button or
+        // session: the next follow.
+        let first = any["sport.front.banner.button.0"]
+        for _ in 0..<6 where !first.hasFocus { remote.press(.up); usleep(400_000) }
+        XCTAssertTrue(first.hasFocus, "the banner's first button")
+        let title = any["sport.front.banner.title"].firstMatch.label
+        for _ in 0..<10 where any["sport.front.banner.title"].firstMatch.label == title { remote.press(.right); usleep(500_000) }
+        sleep(1)
+        XCTAssertNotEqual(any["sport.front.banner.title"].firstMatch.label, title, "the next follow's banner")
         shot(app, "tv-front-next-follow")
         let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).firstMatch
         if chip.waitForExistence(timeout: 5) {
