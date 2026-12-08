@@ -749,6 +749,7 @@ final class RecordingDownloadsTests: XCTestCase {
     /// is deleted once it can be, without a relaunch.
     func testARemovedDownloadsFileIsDeletedOnceItCanBeWithoutARelaunch() async throws {
         let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
         let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
         var item = RecordingDownload(recording: try recording(1), scope: scope, state: .done)
         item.attempt = "now"
@@ -766,6 +767,65 @@ final class RecordingDownloadsTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
+    }
+
+    /// Codex round 14 of #374: with the list unreadable, another account's transfer is still stopped (its key names it).
+    func testAnotherAccountsTransferStopsEvenWhileTheListCannotBeRead() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        try Data("{not json".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 2), forKey: RecordingDownloads.ownerKey)
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        XCTAssertTrue(model.manifestUnreadable)
+        let theirs = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/a.mp4")))
+        let mine = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/b.mp4")))
+        model.reattach([(RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 1), id: 1), "a", theirs),
+                        (RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 2), id: 1), "b", mine)])
+        XCTAssertNotEqual(theirs.state, .suspended, "the other account's transfer was cancelled")
+        XCTAssertEqual(mine.state, .suspended, "this account's is left as it is while the list cannot be read")
+    }
+
+    /// Codex round 14 of #374: a removal replayed at launch whose files cannot be deleted yet deletes them once it can.
+    func testAReplayedRemovalDeletesItsFilesOnceItCan() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .done)
+        item.attempt = "now"
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: "now")
+        item.fileName = name
+        try Data([2, 2, 2]).write(to: store.file(name))
+        XCTAssertTrue(store.save([item]))
+        XCTAssertTrue(store.saveRemoval(key: item.id, attempt: "now")) // saved before the app was killed
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.manifestRetryDelay = .milliseconds(100)
+        XCTAssertNil(model.items[item.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
+    }
+
+    /// Codex round 14 of #374: a download being prepared when another account signed in, kept because nothing could be
+    /// written, can be downloaded again once its own account is back (it no longer waits for the cancelled preparation).
+    func testAPreparationStoppedByAnAccountSwitchCanBeDownloadedAgain() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .preparing)
+        XCTAssertTrue(store.save([item]))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 1), forKey: RecordingDownloads.ownerKey)
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        try Data([1]).write(to: store.outcomesFolder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        model.signedIn(APIClient(address: address, token: "t", accountID: 2))
+        XCTAssertNotNil(model.items[item.id], "kept: its removal could not be saved")
+        model.signedIn(APIClient(address: address, token: "t", accountID: 1))
+        XCTAssertEqual(model.items[item.id]?.state, .failed, "not stuck in Preparing: it can be downloaded again")
     }
 
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.

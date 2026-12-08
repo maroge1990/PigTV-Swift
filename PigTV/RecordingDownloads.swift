@@ -62,6 +62,8 @@ nonisolated enum RecordingDownloadRules {
     /// A server and account: the same text whatever spelling of the address was typed (`ServerAddress` is canonical).
     static func scope(address: ServerAddress, accountID: Int) -> String { "\(address.url.absoluteString)|\(accountID)" }
     static func key(scope: String, id: Int) -> String { "\(scope)#\(id)" }
+    /// The account scope a key names (everything before its last "#").
+    static func scope(key: String) -> String? { key.lastIndex(of: "#").map { String(key[..<$0]) } }
     /// The account a scope names (the Offline screen's player keeps that account's saved positions).
     static func accountID(scope: String) -> Int? { scope.split(separator: "|").last.flatMap { Int($0) } }
     /// Is `scope` one of this server's accounts?
@@ -421,7 +423,7 @@ final class RecordingDownloads {
         for outcome in missed where items[outcome.id]?.attempt == outcome.attempt { items[outcome.id] = outcome }
         let removed = store.removals()
         for (key, attempt) in removed where items[key]?.attempt == attempt {
-            if let item = items[key] { store.remove(item) }
+            if let item = items[key], !store.remove(item) { leftovers["\(item.id)#\(item.attempt)"] = item } // tried again
             items[key] = nil
         }
         if !missed.isEmpty || !removed.isEmpty {
@@ -429,8 +431,8 @@ final class RecordingDownloads {
             save()
         }
         // Another account's entries go after every load (Codex round 12 of #374: a retry kept only in memory dies with the
-        // app); one whose removal cannot be saved yet is inert and tried again.
-        if !purgeOthers() { purgeOthersLater() }
+        // app); one whose removal cannot be saved yet is inert and tried again, as are files a replayed removal left.
+        if !purgeOthers() || !leftovers.isEmpty { purgeOthersLater() }
         return true
     }
 
@@ -467,9 +469,18 @@ final class RecordingDownloads {
         for item in Array(items.values) where !ours(item) {
             // Its transfer stops at once, whether or not the removal can be saved yet (Codex round 13 of #374): it ran on
             // the other account's sign-in.
-            preparing.removeValue(forKey: item.id)?.cancel()
-            tasks.removeValue(forKey: item.id)?.cancel()
-            if !remove(item) { all = false }
+            let preparation = preparing.removeValue(forKey: item.id)
+            preparation?.cancel()
+            let transfer = tasks.removeValue(forKey: item.id)
+            transfer?.cancel()
+            if preparation != nil || transfer != nil || item.state == .preparing || item.state == .downloading {
+                // Kept (removal not saved) it must not wait for a task that is gone: if its account signs in again, it can
+                // be downloaded again (Codex round 14 of #374).
+                items[item.id]?.state = .failed
+                items[item.id]?.resumable = false
+                items[item.id]?.problem = "The download was interrupted. Try again."
+            }
+            if !remove(items[item.id] ?? item) { all = false }
         }
         return all
     }
@@ -492,7 +503,10 @@ final class RecordingDownloads {
                 guard let delay = self?.manifestRetryDelay else { return }
                 try? await Task.sleep(for: delay)
                 guard let model = self else { return }
-                if model.purgeOthers() && model.cleanUp() { model.purging = false; return }
+                // Both every time (Codex round 14 of #374): deleting a leftover can free the room a removal needs.
+                let purged = model.purgeOthers()
+                let cleaned = model.cleanUp()
+                if purged && cleaned { model.purging = false; return }
             }
         }
     }
@@ -549,8 +563,12 @@ final class RecordingDownloads {
     }
 
     func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
+        // Another account's transfer stops whatever the list says, even while it cannot be read (Codex round 14 of #374):
+        // its key names its account, and it ran on that account's sign-in.
+        let theirs = { (key: String) in self.owner != nil && RecordingDownloadRules.scope(key: key) != self.owner }
+        for (key, _, task) in running where theirs(key) { task.cancel() }
         guard !manifestUnreadable else { return } // its transfers, files and outcomes are left as they are
-        for (key, attempt, task) in running {
+        for (key, attempt, task) in running where !theirs(key) {
             // A transfer whose file was already kept under its attempt's name (it finished while the list could not be
             // read: Codex sign-off of round 10) is done, whatever the session's snapshot still says: the reconcile below.
             if store.size(RecordingDownloadRules.fileName(key: key, attempt: attempt)) ?? 0 > 0 { continue }
@@ -622,6 +640,20 @@ final class RecordingDownloads {
         defaults.set(scope, forKey: Self.ownerKey)
         defaults.set(ownerCredential, forKey: Self.ownerCredentialKey)
         if !purgeOthers() { purgeOthersLater() }
+        cancelOthersTransfers()
+    }
+
+    /// Cancels every transfer of the session that names another account (Codex round 14 of #374: with the list unreadable
+    /// no entry names them, but their descriptions do).
+    private func cancelOthersTransfers() {
+        guard let session, let owner else { return }
+        session.getAllTasks { all in
+            for task in all {
+                guard let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription),
+                      RecordingDownloadRules.scope(key: parsed.key) != owner else { continue }
+                task.cancel()
+            }
+        }
     }
 
     /// Starts (or restarts) a download: the server prepares the file, then the transfer runs in the background.
