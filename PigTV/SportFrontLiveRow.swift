@@ -53,7 +53,8 @@ struct SportFrontLiveRow: View {
                                 .padding(.bottom, PigSpacing.s)
                                 .accessibilityHidden(true)
                         }
-                        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        // Cosmetic pass (8 Dec): clear of a focused tile's lift and ring (they crossed the label at xs)
+                        VStack(alignment: .leading, spacing: PigSpacing.m) {
                             Text(group.sport).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
                             HStack(spacing: PigSpacing.s) {
                                 ForEach(group.games) { game in tile(game) }
@@ -63,7 +64,8 @@ struct SportFrontLiveRow: View {
                         .accessibilityIdentifier("sport.front.row.\(group.id)")
                     }
                 }
-                .padding(.vertical, PigSpacing.s)
+                .padding(.top, PigSpacing.xs)
+                .padding(.bottom, PigSpacing.s)
                 .pigAnimation(value: focus, moves: true)
             }
             .scrollIndicators(.hidden)
@@ -111,7 +113,8 @@ struct SportFrontLiveRow: View {
             .frame(width: open ? SportFrontMetrics.miniOpenWidth : SportFrontMetrics.miniWidth,
                    height: SportFrontMetrics.miniHeight, alignment: .leading)
             .overlay {
-                if followed { shape.strokeBorder(Color.pigAccent, lineWidth: 2).accessibilityHidden(true) }
+                // the focus ring takes the outline's place on the open tile (two pink outlines showed)
+                if followed && !open { shape.strokeBorder(Color.pigAccent, lineWidth: 2).accessibilityHidden(true) }
             }
             .overlay(alignment: .bottomTrailing) {
                 if followed && !open { star.padding(PigSpacing.xs) }

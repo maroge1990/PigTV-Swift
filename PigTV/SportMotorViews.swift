@@ -11,14 +11,16 @@ enum SportMotorMetrics {
     static let tileWidth: CGFloat = 262
     /// #298: a session tile gives way to this when the row has less room (the Apple TV's page is narrower than five
     /// 262 pt tiles and the circuit).
-    static let tileMinWidth: CGFloat = 220
-    static let circuitWidth: CGFloat = 400
+    static let tileMinWidth: CGFloat = 208
+    /// Wide enough for "Lap record" and "1:17.774" beside the map (they were cut at 400); five 208 pt tiles and this
+    /// still take the 1,590 pt the row had.
+    static let circuitWidth: CGFloat = 460
     static let map = CGSize(width: 150, height: 96)
     #else
     static let tileWidth: CGFloat = 190
     /// #298: an 11-inch iPad in landscape gives the row about 1,146 pt, where five 190 pt tiles and the circuit need 1,330.
-    static let tileMinWidth: CGFloat = 150
-    static let circuitWidth: CGFloat = 300
+    static let tileMinWidth: CGFloat = 146
+    static let circuitWidth: CGFloat = 320
     static let map = CGSize(width: 110, height: 70)
     #endif
     static var tileSpacing: CGFloat { PigSpacing.m }
@@ -315,19 +317,15 @@ struct F1TileRow: View {
             select(session, event)
         } label: {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                HStack(spacing: PigSpacing.s) {
-                    Text(tile.title).font(SportPageMetrics.tileTitle).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if tile.state == .live {
-                        Text(tile.liveWord).font(SportPageMetrics.kicker).foregroundStyle(Color.pigOnAccent)
-                            .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs).background(Color.pigDanger, in: Capsule())
-                    } else if tile.state == .next {
-                        Text("NEXT").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText)
-                            .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
-                            .overlay(Capsule().strokeBorder(Color.pigAccent, lineWidth: 2))
-                    }
+                // The full name beside the pill when it fits, else the short one ("FP1"), never cut
+                ViewThatFits(in: .horizontal) {
+                    titleRow(tile, title: tile.title)
+                    titleRow(tile, title: SportMotorText.shortTitle(tile.title))
+                    titleStack(tile)
                 }
-                Text(F1PageText.when(tile.when)).font(SportPageMetrics.tileDetail).foregroundStyle(.secondary).lineLimit(1)
+                let when = SportMotorText.whenLines(tile.when)
+                Text(when.day).font(SportPageMetrics.tileDetail).foregroundStyle(.secondary).lineLimit(1)
+                Text(when.time).font(SportPageMetrics.tileDetail).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
                 if let line = tile.line {
                     Text(line).font(SportPageMetrics.tileDetail.weight(.bold))
@@ -355,15 +353,43 @@ struct F1TileRow: View {
         .accessibilityIdentifier("f1.session.\(tile.id)")
     }
 
+    private func titleRow(_ tile: SportMotorText.Tile, title: String) -> some View {
+        HStack(spacing: PigSpacing.s) {
+            Text(title).font(SportPageMetrics.tileTitle).lineLimit(1).fixedSize()
+            Spacer(minLength: 4)
+            pill(tile)
+        }
+    }
+
+    /// The pill on its own line under the name, when even the short name and the pill do not fit side by side.
+    private func titleStack(_ tile: SportMotorText.Tile) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            Text(SportMotorText.shortTitle(tile.title)).font(SportPageMetrics.tileTitle).lineLimit(1)
+            pill(tile)
+        }
+    }
+
+    @ViewBuilder
+    private func pill(_ tile: SportMotorText.Tile) -> some View {
+        if tile.state == .live {
+            Text(tile.liveWord).font(SportPageMetrics.kicker).foregroundStyle(Color.pigOnAccent).fixedSize()
+                .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs).background(Color.pigDanger, in: Capsule())
+        } else if tile.state == .next {
+            Text("NEXT").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText).fixedSize()
+                .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
+                .overlay(Capsule().strokeBorder(Color.pigAccent, lineWidth: 2))
+        }
+    }
+
     private var circuit: some View {
         let path = scheme == .dark ? (weekend.info?.mapDark ?? weekend.info?.map) : weekend.info?.map
         return HStack(alignment: .top, spacing: PigSpacing.m) {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(Array(F1PageText.stats(weekend.info).enumerated()), id: \.offset) { _, stat in
                     HStack(spacing: PigSpacing.s) {
-                        Text(stat.label).font(SportPageMetrics.note).foregroundStyle(.secondary).lineLimit(1)
+                        Text(stat.label).font(SportPageMetrics.note).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         Spacer(minLength: 6)
-                        Text(stat.value).font(SportPageMetrics.rowDetail.weight(.bold)).lineLimit(1)
+                        Text(stat.value).font(SportPageMetrics.rowDetail.weight(.bold)).lineLimit(1).fixedSize()
                     }
                     .accessibilityElement(children: .combine)
                 }

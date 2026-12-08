@@ -267,6 +267,13 @@ nonisolated enum SportFrontText {
         return game.channels.first?.name ?? (game.terminal ? "" : "No TV listing found")
     }
 
+    /// `channelLine` for a card too narrow for it (cosmetic pass, 8 Dec: "No TV listin…"): "No listing" for a game to
+    /// come without a channel; a channel's name as it is.
+    static func shortChannelLine(_ game: SportsGame) -> String {
+        let line = channelLine(game)
+        return line == "No TV listing found" ? "No listing" : line
+    }
+
     /// The hero's kicker word.
     static func kicker(_ game: SportsGame) -> String {
         switch game.status {
