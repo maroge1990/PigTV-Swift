@@ -67,6 +67,53 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(broken.spoilerFree)
     }
 
+    /// Codex round 1 (high): a finite number outside Int's range (1e20) or a time no clock reaches must not trap. Before
+    /// the fix `Int(number)` in the decoder trapped on the ladder's `pos` and an event's numeric `id`, and the progress and
+    /// length words trapped on a huge `positionSec` or `durationSec`: this test crashed the test host.
+    func testNumbersOutsideIntsRangeDecodeAndShowWithoutTrapping() throws {
+        let json = """
+        {"now": 1e300, "spoilerFree": false, "scores": "fresh", "banners": [{
+          "follow": {"name": "Arsenal", "league": "EPL"},
+          "featured": 1e20,
+          "ladder": {"rows": [{"pos": 1e20, "name": "Arsenal", "value": -1e20}, {"pos": 2, "name": "City", "value": 200.5}]},
+          "events": [
+            {"id": 1e20, "name": "Dropped: an id outside Int", "start": 1793410062253},
+            {"id": 7, "name": "Arsenal v Fulham", "start": 1793410062253, "end": 1e300, "status": "finished",
+             "watch": {"state": "partial", "recordingId": 1e20, "positionSec": 1e20, "durationSec": 1e21}},
+            {"id": "x", "name": "Dropped: a start no clock reaches", "start": 1e300},
+            {"id": "y", "name": "Dropped: a negative start", "start": -1e20},
+            {"id": "z", "name": "Fulham v Arsenal", "start": 1793410062253,
+             "sessions": [{"id": "s1", "name": "Day 1", "start": 1e300}, {"id": "s2", "name": "Day 2", "start": 1793410062253}]}
+          ]}]}
+        """
+        let answer = try JSONDecoder().decode(SportBanners.self, from: Data(json.utf8))
+        XCTAssertLessThan(answer.now, 1e300, "a time no clock reaches is replaced by the device's")
+        let banner = try XCTUnwrap(answer.banners.first)
+        XCTAssertNil(banner.featuredIndex)
+        XCTAssertEqual(banner.ladder?.rows.map(\.pos), ["", "2"], "a position outside Int is left out")
+        XCTAssertEqual(banner.ladder?.rows.map(\.value), [nil, "200.5"])
+        XCTAssertEqual(banner.events.map(\.id), ["7", "z"], "an id outside Int, and starts no clock reaches, are dropped")
+        let played = banner.events[0]
+        XCTAssertNil(played.end)
+        XCTAssertEqual(played.watch, SportBanners.Watch(state: .partial), "the out-of-range id, position and length are left out")
+        XCTAssertEqual(banner.events[1].sessions.map(\.id), ["s2"])
+
+        // The words, given such values directly (an answer decoded before the fix, or built on the device).
+        typealias R = SportFrontBannerRules
+        XCTAssertNil(R.progressWords(SportBanners.Watch(state: .partial, positionSec: 1e20, durationSec: 1e21)))
+        XCTAssertNil(R.progressWords(SportBanners.Watch(state: .partial, positionSec: 60, durationSec: 1e300)))
+        XCTAssertNil(R.duration(1e20))
+        XCTAssertNil(R.duration(.infinity))
+        XCTAssertEqual(R.progressWords(SportBanners.Watch(state: .partial, positionSec: 34 * 60, durationSec: 112 * 60)), "34 of 112 min")
+        XCTAssertFalse(R.metaLine(venue: "Emirates", score: nil, start: 1e300, channel: nil, duration: 1e20, now: Self.now)
+                        .contains("·"), "no date and no length from values out of range")
+        let top = R.top(event: SportBanners.Event(id: "e", name: "Arsenal v Fulham", start: 1e300, status: .finished,
+                                                  watch: SportBanners.Watch(state: .partial, positionSec: 1e20, durationSec: 1e21)),
+                        kind: .team, hidden: false, now: Self.now, progress: true)
+        XCTAssertEqual(top.kicker, "Partly watched")
+        XCTAssertEqual(top.meta, "")
+    }
+
     // MARK: Dots and buttons
 
     func testTheCornerDotFollowsTheWatchState() {

@@ -65,8 +65,8 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
             state = c.bannerText(.state).flatMap(WatchState.init(rawValue:)) ?? .none
             recordingId = (try? c.decodeIfPresent(Int.self, forKey: .recordingId)) ?? nil
-            positionSec = (try? c.decodeIfPresent(Double.self, forKey: .positionSec)) ?? nil
-            durationSec = (try? c.decodeIfPresent(Double.self, forKey: .durationSec)) ?? nil
+            positionSec = c.bannerSeconds(.positionSec)
+            durationSec = c.bannerSeconds(.durationSec)
         }
     }
 
@@ -89,8 +89,8 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.bannerID(.id)
             name = try c.decode(String.self, forKey: .name)
-            start = try c.decode(Double.self, forKey: .start)
-            end = (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? nil
+            start = try c.bannerTime(.start)
+            end = c.bannerOptionalTime(.end)
             status = c.bannerText(.status).flatMap(Status.init(rawValue:)) ?? .unknown
             watch = ((try? c.decodeIfPresent(Watch.self, forKey: .watch)) ?? nil) ?? .none
         }
@@ -141,8 +141,8 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             name = try c.decode(String.self, forKey: .name)
             short = c.bannerText(.short)
             logo = c.bannerText(.logo)
-            start = try c.decode(Double.self, forKey: .start)
-            end = (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? nil
+            start = try c.bannerTime(.start)
+            end = c.bannerOptionalTime(.end)
             status = c.bannerText(.status).flatMap(Status.init(rawValue:)) ?? .unknown
             competition = c.bannerText(.competition)
             venue = c.bannerText(.venue)
@@ -235,7 +235,7 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        now = ((try? c.decodeIfPresent(Double.self, forKey: .now)) ?? nil) ?? Date().timeIntervalSince1970 * 1000
+        now = c.bannerOptionalTime(.now) ?? Date().timeIntervalSince1970 * 1000
         spoilerFree = ((try? c.decodeIfPresent(Bool.self, forKey: .spoilerFree)) ?? nil) ?? false
         scores = ((try? c.decodeIfPresent(String.self, forKey: .scores)) ?? nil) ?? "unavailable"
         banners = ((try? c.decodeIfPresent(LossyList<Banner>.self, forKey: .banners)) ?? nil)?.items ?? []
@@ -243,6 +243,12 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
     }
 
     var scoresUnavailable: Bool { scores == "unavailable" }
+
+    /// Codex round 1 (high): the times the answer may carry, in ms since 1970 (to the year 2286): a finite number outside
+    /// this (1e20, -1e300) is not a time, and formatting or converting one can trap.
+    static let times: ClosedRange<Double> = 0...10_000_000_000_000
+    /// A recording's position or length in seconds (to about 115 days); anything else is left out.
+    static let seconds: ClosedRange<Double> = 0...10_000_000
 
     /// Only cached same-server logos (a logo-cache path, as C-R's badges).
     static func cached(_ logo: String?) -> String? {
@@ -256,14 +262,35 @@ private extension KeyedDecodingContainer {
         ((try? decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// A string that may arrive as a number ("7", 7, 200.5); nil when absent or of another type.
+    /// A string that may arrive as a number ("7", 7, 200.5); nil when absent, of another type, or a whole number outside
+    /// Int's range (Codex round 1, high: `Int(1e20)` traps; the checked conversion drops it).
     nonisolated func bannerNumberText(_ key: Key) -> String? {
         if let text = bannerText(key) { return text }
         if let number = (try? decodeIfPresent(Int.self, forKey: key)) ?? nil { return String(number) }
-        if let number = (try? decodeIfPresent(Double.self, forKey: key)) ?? nil {
-            return number.rounded() == number ? String(Int(number)) : String(number)
+        if let number = (try? decodeIfPresent(Double.self, forKey: key)) ?? nil, number.isFinite {
+            if let whole = Int(exactly: number) { return String(whole) }
+            return number.rounded() == number ? nil : String(number)
         }
         return nil
+    }
+
+    /// A time in ms within `SportBanners.times`; throws otherwise (the item is dropped).
+    nonisolated func bannerTime(_ key: Key) throws -> Double {
+        let value = try decode(Double.self, forKey: key)
+        guard SportBanners.times.contains(value) else {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "not a time")
+        }
+        return value
+    }
+
+    /// A time in ms within `SportBanners.times`, else nil.
+    nonisolated func bannerOptionalTime(_ key: Key) -> Double? {
+        ((try? decodeIfPresent(Double.self, forKey: key)) ?? nil).flatMap { SportBanners.times.contains($0) ? $0 : nil }
+    }
+
+    /// Seconds within `SportBanners.seconds`, else nil.
+    nonisolated func bannerSeconds(_ key: Key) -> Double? {
+        ((try? decodeIfPresent(Double.self, forKey: key)) ?? nil).flatMap { SportBanners.seconds.contains($0) ? $0 : nil }
     }
 
     /// An id: a string, or a number as a string; throws when absent (the item is dropped).

@@ -133,9 +133,11 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// "Sakhir · Mon 2:00 am · Kayo · 1 h 38 m": venue, the score (only as the answer sent it), when, channel, length.
+    /// A start outside `SportBanners.times` (an event made on the device) leaves the date out.
     static func metaLine(venue: String?, score: String?, start: Double, channel: String?, duration: Double?, now: Date,
                          calendar: Calendar = .current) -> String {
-        let parts: [String?] = [venue, score, dateLine(SportFrontText.date(start), now: now, calendar: calendar), channel,
+        let when = SportBanners.times.contains(start) ? dateLine(SportFrontText.date(start), now: now, calendar: calendar) : nil
+        let parts: [String?] = [venue, score, when, channel,
                                 duration.flatMap(Self.duration)]
         return parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -156,19 +158,25 @@ nonisolated enum SportFrontBannerRules {
 
     /// How far into a partly watched recording this login is: "34 of 112 min"; nil for any other state, or without a
     /// position and a length (the kicker then says "partly watched").
+    /// Codex round 1 (high): a position or length outside `SportBanners.seconds` says nothing (never a trapping
+    /// conversion).
     static func progressWords(_ watch: SportBanners.Watch) -> String? {
         guard watch.state == .partial, let position = watch.positionSec, let duration = watch.durationSec,
-              position > 0, duration >= 60 else { return nil }
-        let total = Int((duration / 60).rounded())
-        let done = min(Int(position / 60), total)
-        return "\(done) of \(total) min"
+              position > 0, duration >= 60, let total = minutes(duration, .toNearestOrAwayFromZero),
+              let played = minutes(position, .down) else { return nil }
+        return "\(min(played, total)) of \(total) min"
     }
 
-    /// "1 h 38 m", "52 m"; nil for nothing.
+    /// "1 h 38 m", "52 m"; nil for nothing, or for a length outside `SportBanners.seconds`.
     static func duration(_ seconds: Double) -> String? {
-        guard seconds >= 60 else { return nil }
-        let minutes = Int((seconds / 60).rounded())
+        guard seconds >= 60, let minutes = minutes(seconds, .toNearestOrAwayFromZero) else { return nil }
         return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) m" : "\(minutes) m"
+    }
+
+    /// Whole minutes in `seconds`, by a checked conversion; nil outside `SportBanners.seconds`.
+    static func minutes(_ seconds: Double, _ rule: FloatingPointRoundingRule) -> Int? {
+        guard SportBanners.seconds.contains(seconds) else { return nil }
+        return Int(exactly: (seconds / 60).rounded(rule))
     }
 
     // MARK: Event tiles
