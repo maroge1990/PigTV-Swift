@@ -41,15 +41,18 @@ final class CricketPageUITests: XCTestCase {
     }
 
     @MainActor
-    func testTheCricketRailHeaderOpensThePageAndWatchLivePlays() throws {
+    func testTheCricketChipOpensThePageAndWatchLivePlays() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the app did not open on the Sport front page")
-        let header = any["sport.rail.header.Cricket"]
-        XCTAssertTrue(header.waitForExistence(timeout: 5), "the Cricket rail's header")
-        // From the tab bar down the page, header by header, to Cricket's (the last rail).
-        for _ in 0..<16 where focused(app).identifier != "sport.rail.header.Cricket" { XCUIRemote.shared.press(.down) }
-        XCTAssertEqual(focused(app).identifier, "sport.rail.header.Cricket")
+        // sport-followed-redesign: the Cricket chip, under the banners and the live row.
+        let chip = app.buttons["sport.chip.Cricket"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the Cricket chip")
+        for _ in 0..<12 where !focused(app).identifier.hasPrefix("sport.chip.") { XCUIRemote.shared.press(.down) }
+        for _ in 0..<12 where focused(app).identifier != "sport.chip.Cricket" {
+            XCUIRemote.shared.press(focused(app).frame.midX < chip.frame.midX ? .right : .left)
+        }
+        XCTAssertEqual(focused(app).identifier, "sport.chip.Cricket")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Cricket"].waitForExistence(timeout: 10), "Cricket's sport page")
         XCTAssertFalse(any["sport.banner.list"].exists, "one league: a full-width banner")

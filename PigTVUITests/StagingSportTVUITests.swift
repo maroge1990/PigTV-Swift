@@ -2,8 +2,8 @@ import XCTest
 
 #if os(tvOS)
 // T3 against the Unraid staging server (fake providers, ESPN's free feeds): signs in with the remote, then attaches
-// screenshots of the Sport front page (its banner, then its follows list scrolled), each sport page opened from its
-// rail header (or its "Also in your sports" button), the second league where a sport has two, and Settings › Sport.
+// screenshots of the Sport front page (its banners, moving along them), each sport page opened from its chip, the
+// second league where a sport has two, and Settings › Sport.
 // Read-only: no follow, switch or recording is changed. Skipped unless the test runner is given the staging address and
 // its throwaway login (TEST_RUNNER_PIGTV_STAGING_URL, …_USER, …_PASS); never a real server.
 final class StagingSportTVUITests: XCTestCase {
@@ -146,11 +146,9 @@ final class StagingSportTVUITests: XCTestCase {
         return true
     }
 
-    /// From the front page, opens `sport` by its rail header (else its "Also in your sports" button); its page, or nil.
+    /// From the front page, opens `sport` by its chip; its page, or nil.
     private func open(_ app: XCUIApplication, sport: String) -> Bool {
-        let header = app.buttons["sport.rail.header.\(sport)"]
-        let also = app.buttons["sport.also.\(sport)"]
-        let target = header.exists ? header : also
+        let target = app.buttons["sport.chip.\(sport)"]
         guard target.exists, focus(app, on: target) else { return false }
         press(.select)
         return app.descendants(matching: .any)["sport.page.\(sport)"].waitForExistence(timeout: 15)
@@ -201,34 +199,27 @@ final class StagingSportTVUITests: XCTestCase {
             XCTAssertTrue(focus(app, on: sportTab, presses: 10)); press(.select)
         }
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 30), "the front page did not open")
-        let hero = any["sport.banner.hero.title"]
-        XCTAssertTrue(hero.waitForExistence(timeout: 30), "no banner: \(any["sport.front.empty"].exists ? "empty state" : "unavailable")")
-        _ = waitForAny(app, ["sport.front.rail."], timeout: 20)
+        let banners = any["sport.front.banners"]
+        XCTAssertTrue(banners.waitForExistence(timeout: 30), "no banners")
         Thread.sleep(forTimeInterval: 3)
-        let headers = identifiers(app, "sport.rail.header.").map { String($0.dropFirst("sport.rail.header.".count)) }
-        let also = identifiers(app, "sport.also.").map { String($0.dropFirst("sport.also.".count)) }
-        let follows = identifiers(app, "sport.banner.item.").count
-        log.append("front: hero \"\(hero.label)\", \(follows) follows, rails \(identifiers(app, "sport.front.rail."))"
-                   + ", headers \(headers), also \(also), stale \(any["sport.front.stale"].exists)"
-                   + ", scoresUnavailable \(any["sport.front.scoresUnavailable"].exists)")
+        let title = any["sport.front.banner.title"]
+        let chips = identifiers(app, "sport.chip.").map { String($0.dropFirst("sport.chip.".count)) }
+        log.append("front: banner \"\(title.exists ? title.label : "none")\", empty \(any["sport.front.empty"].exists)"
+                   + ", row \(any["sport.front.row"].exists), quiet \(any["sport.front.quiet"].exists), chips \(chips)"
+                   + ", stale \(any["sport.front.stale"].exists), scoresUnavailable \(any["sport.front.scoresUnavailable"].exists)")
         attach(app, "front")
 
-        // 2. The banner's list scrolled: focus down through every follow.
-        let first = any["sport.banner.item.0"]
-        // The hero's buttons sit under the list's first rows: right across to the list, then up to its first row.
-        for _ in 0..<6 where !focused(app).identifier.hasPrefix("sport.banner.item.") {
-            press(focused(app).identifier.hasPrefix("sport.banner.") ? .right : .down)
-        }
-        if follows > 0, focus(app, on: first, presses: 15) {
-            for _ in 1..<max(follows, 2) { press(.down) }
+        // 2. The carousel: into the banner, then right along its tiles to the next follows.
+        for _ in 0..<4 where !focused(app).identifier.hasPrefix("sport.front.banner.") { press(.down) }
+        for index in 0..<3 {
+            let before = title.exists ? title.label : ""
+            for _ in 0..<10 where (title.exists ? title.label : "") == before { press(.right) }
             Thread.sleep(forTimeInterval: 1)
-            log.append("banner list scrolled to \(focused(app).identifier), more line \"\(any["sport.banner.more"].label)\"")
-            attach(app, "front-banner-list-scrolled")
-        } else {
-            log.append("banner list: could not focus it (\(focused(app).identifier))")
+            log.append("banner \(index + 1): \"\(title.exists ? title.label : "none")\", focus \(focused(app).identifier)")
+            attach(app, "front-banner-\(index + 1)")
         }
 
-        // 3. Each sport page from its rail header.
+        // 3. Each sport page from its chip.
         let pages: [(sport: String, name: String, then: [(title: String, name: String)])] = [
             ("Motorsport", "motorsport", [("NASCAR", "motorsport-nascar")]),
             ("American football", "american-football-nfl", []),
