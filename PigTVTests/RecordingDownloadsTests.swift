@@ -846,6 +846,12 @@ final class RecordingDownloadsTests: XCTestCase {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
         do { _ = RecordingDownloads(store: store, defaults: defaults) } // replayed, file still there, then killed
+        // The manifest save held (it no longer names the download, and the removal record went): only the leftover record
+        // knows the file is still to delete.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        XCTAssertTrue(store.save([]))
+        store.clearOutcomes()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         let relaunched = RecordingDownloads(store: store, defaults: defaults)
         relaunched.manifestRetryDelay = .milliseconds(100)
         relaunched.reattach([]) // its one sweep cannot delete it either
