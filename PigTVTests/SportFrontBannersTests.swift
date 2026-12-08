@@ -521,6 +521,55 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontModel.banners(previous: fresh, refreshed: nil), fresh.withoutResults)
     }
 
+    /// Codex sign-off (high): C-Z's outcome is handled when C-R's read fails too. Both failing leaves the banners without
+    /// results, scores or ladders; C-Z answering (here withholding the Arsenal win's result and score) is taken. Before
+    /// the fix a failed C-R read skipped C-Z altogether: the "W", the "2–0" and the ladder stayed in both cases.
+    func testAFailedFrontRefreshStillHandlesTheBannersOutcome() async throws {
+        BannerRoutes.reset()
+        defer { BannerRoutes.reset() }
+        BannerRoutes.routes["/api/sports/front"] = (200, try Fixture.data("sport-front-0381.json"))
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, try Fixture.data("sport-front-banners.json"))
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFrontBanners":true}}"#.utf8))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BannerRoutes.self]
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                               session: URLSession(configuration: configuration), info: info)
+        let model = SportFrontModel(client: client)
+        model.bannersWanted = true
+        await model.load()
+        XCTAssertEqual(model.banners?.banners[1].events[0].result, "W", "the first answer, as sent")
+        XCTAssertNotNil(model.banners?.banners[0].ladder)
+
+        // Both fail: the previous C-R answer stays (stale), the banners lose their results.
+        BannerRoutes.routes["/api/sports/front"] = (500, Data(#"{"error":"down"}"#.utf8))
+        BannerRoutes.routes["/api/sports/front/banners"] = (500, Data(#"{"error":"down"}"#.utf8))
+        await model.load()
+        XCTAssertNotNil(model.front)
+        XCTAssertTrue(model.stale, "C-R's refresh failed")
+        let stripped = try XCTUnwrap(model.banners, "the banners stay")
+        XCTAssertEqual(stripped.banners.map(\.follow.name), ["Oscar Piastri", "Arsenal"])
+        XCTAssertTrue(stripped.banners.allSatisfy { $0.ladder == nil }, "no ladder")
+        XCTAssertTrue(stripped.banners.flatMap(\.events).allSatisfy { $0.result == nil && $0.score == nil },
+                      "no result or score")
+
+        // C-R fails, C-Z answers without the win's result: the new answer is taken.
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-banners.json")) as? [String: Any])
+        var list = try XCTUnwrap(json["banners"] as? [[String: Any]])
+        var events = try XCTUnwrap(list[1]["events"] as? [[String: Any]])
+        events[0]["result"] = NSNull()
+        events[0]["score"] = NSNull()
+        list[1]["events"] = events
+        json["banners"] = list
+        let withheld = try JSONSerialization.data(withJSONObject: json)
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, withheld)
+        await model.load()
+        XCTAssertTrue(model.stale, "C-R's refresh failed again")
+        let taken = try XCTUnwrap(model.banners)
+        XCTAssertEqual(taken, try JSONDecoder().decode(SportBanners.self, from: withheld), "C-Z's answer, as sent")
+        XCTAssertNil(taken.banners[1].events[0].result)
+        XCTAssertNotNil(taken.banners[0].ladder, "the new answer's ladder")
+    }
+
     /// The fixture, changed as JSON first.
     private func front(_ change: (inout [String: Any]) -> Void) throws -> SportFront {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json")) as? [String: Any])
