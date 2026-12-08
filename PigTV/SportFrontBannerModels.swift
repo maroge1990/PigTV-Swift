@@ -244,6 +244,24 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
 
     var scoresUnavailable: Bool { scores == "unavailable" }
 
+    /// Codex round 1 (high): these banners with every result, score and ladder taken out. A refresh whose C-Z read failed
+    /// keeps the banners it had but not what they gave away: since they came, a game may have become one this login has
+    /// not watched, which the server would now null (`SportFrontModel.banners(previous:refreshed:)`).
+    var withoutResults: SportBanners {
+        let stripped = banners.map { banner -> Banner in
+            var banner = banner
+            banner.ladder = nil
+            banner.events = banner.events.map { event -> Event in
+                var event = event
+                event.result = nil
+                event.score = nil
+                return event
+            }
+            return banner
+        }
+        return SportBanners(now: now, spoilerFree: spoilerFree, scores: scores, banners: stripped, fallback: fallback)
+    }
+
     /// Codex round 1 (high): the times the answer may carry, in ms since 1970 (to the year 2286): a finite number outside
     /// this (1e20, -1e300) is not a time, and formatting or converting one can trap.
     static let times: ClosedRange<Double> = 0...10_000_000_000_000

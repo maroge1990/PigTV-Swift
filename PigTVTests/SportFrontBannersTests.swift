@@ -342,10 +342,66 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(model.banners?.banners.count, 2)
     }
 
+    /// Codex round 1 (high): a refresh whose C-R read succeeds and whose C-Z read fails keeps the banners, but without a
+    /// result, a score or a ladder (since they came, a game may have become one not yet watched, which the server would
+    /// now hide). Before the fix the previous banners stayed as they were: the Arsenal win's "W" and "2–0" and Piastri's
+    /// ladder were still there after the failed read.
+    func testAFailedBannersRefreshKeepsTheBannersWithoutResults() async throws {
+        BannerRoutes.reset()
+        defer { BannerRoutes.reset() }
+        BannerRoutes.routes["/api/sports/front"] = (200, try Fixture.data("sport-front-0381.json"))
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, try Fixture.data("sport-front-banners.json"))
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFrontBanners":true}}"#.utf8))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BannerRoutes.self]
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                               session: URLSession(configuration: configuration), info: info)
+        let model = SportFrontModel(client: client)
+        model.bannersWanted = true
+        await model.load()
+        XCTAssertEqual(model.banners?.banners[1].events[0].result, "W", "the first answer, as sent")
+        XCTAssertEqual(model.banners?.banners[1].events[0].score, "2–0")
+        XCTAssertNotNil(model.banners?.banners[0].ladder)
+
+        BannerRoutes.routes["/api/sports/front/banners"] = (500, Data(#"{"error":"down"}"#.utf8))
+        await model.load()
+        XCTAssertNotNil(model.front)
+        XCTAssertFalse(model.stale, "C-R's refresh succeeded")
+        let kept = try XCTUnwrap(model.banners, "the banners stay")
+        XCTAssertEqual(kept.banners.map(\.follow.name), ["Oscar Piastri", "Arsenal"])
+        XCTAssertEqual(kept.banners[1].events.map(\.id), try banners().banners[1].events.map(\.id), "the events stay")
+        XCTAssertTrue(kept.banners.allSatisfy { $0.ladder == nil }, "no ladder")
+        XCTAssertTrue(kept.banners.flatMap(\.events).allSatisfy { $0.result == nil && $0.score == nil }, "no result or score")
+
+        // The rule, pure: a new answer is taken as sent; none before a first answer.
+        let fresh = try banners()
+        XCTAssertEqual(SportFrontModel.banners(previous: kept, refreshed: fresh), fresh)
+        XCTAssertNil(SportFrontModel.banners(previous: nil, refreshed: nil))
+        XCTAssertEqual(SportFrontModel.banners(previous: fresh, refreshed: nil), fresh.withoutResults)
+    }
+
     /// The fixture, changed as JSON first.
     private func front(_ change: (inout [String: Any]) -> Void) throws -> SportFront {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json")) as? [String: Any])
         change(&json)
         return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
     }
+}
+
+/// C-R and C-Z for the model test: each path's status and body, set by the test.
+private final class BannerRoutes: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var routes: [String: (status: Int, body: Data)] = [:]
+
+    static func reset() { routes = [:] }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let route = Self.routes[request.url?.path ?? ""] ?? (404, Data(#"{"error":"not found"}"#.utf8))
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: route.status, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: route.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

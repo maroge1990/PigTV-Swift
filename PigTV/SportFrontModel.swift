@@ -11,8 +11,9 @@ final class SportFrontModel: ObservableObject {
 
     @Published private(set) var front: SportFront?
     /// C-Z (#21): the banner carousel's answer, asked with `front` while the Apple TV page (or the iPad's) is on screen
-    /// and the server has `sportFrontBanners`. A failed read keeps the last answer (or none: the page builds its banners
-    /// from C-R's follows); it never fails the page.
+    /// and the server has `sportFrontBanners`. A failed read keeps the last answer without its results, scores and
+    /// ladders (Codex round 1, high: `banners(previous:refreshed:)`), or none (the page builds its banners from C-R's
+    /// follows); it never fails the page.
     @Published private(set) var banners: SportBanners?
     /// The page that draws the carousel is on screen (`SportFrontTVPage`); the iPhone's page does not ask for it.
     var bannersWanted = false
@@ -97,6 +98,13 @@ final class SportFrontModel: ObservableObject {
         if hero != heroID { heroID = hero }
     }
 
+    /// Codex round 1 (high): the banners after a refresh whose C-R read succeeded: C-Z's new answer, else (its read failed)
+    /// the previous banners with every result, score and ladder removed (they may give away a game this login has since
+    /// come to have unwatched, which the server would now hide); none before a first answer.
+    nonisolated static func banners(previous: SportBanners?, refreshed: SportBanners?) -> SportBanners? {
+        refreshed ?? previous?.withoutResults
+    }
+
     /// The viewer flipped the hero to a follow (its live or next game).
     func select(follow index: Int) {
         guard let front, front.follows.indices.contains(index) else { return }
@@ -150,7 +158,11 @@ final class SportFrontModel: ObservableObject {
             guard let self else { asked.cancel(); askedBanners?.cancel(); return }
             do {
                 let answer = try await asked.value
-                if let askedBanners, let banners = try? await askedBanners.value, banners != self.banners { self.banners = banners }
+                if let askedBanners {
+                    let refreshed = try? await askedBanners.value
+                    let next = Self.banners(previous: self.banners, refreshed: refreshed)
+                    if next != self.banners { self.banners = next }
+                }
                 self.apply(answer)
                 self.error = nil
                 self.stale = false
