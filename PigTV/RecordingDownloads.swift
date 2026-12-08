@@ -132,6 +132,8 @@ nonisolated enum RecordingDownloadRules {
 
     /// The line under a download's title.
     static func status(_ item: RecordingDownload) -> String {
+        // A change that could not be saved (a removal: Codex round 6 of #374) says so, whatever the state.
+        if item.state != .failed, let problem = item.problem { return problem }
         switch item.state {
         case .preparing: return "Preparing on the server…"
         case .downloading:
@@ -499,7 +501,8 @@ final class RecordingDownloads {
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
         if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
-            let left = max(0, existing.expected - existing.received) + RecordingDownloadRules.committed(Array(items.values), excluding: key)
+            // Room for the whole file (Codex round 6 of #374): a resume the server cannot honour starts again from zero.
+            let left = max(0, existing.expected) + RecordingDownloadRules.committed(Array(items.values), excluding: key)
             guard RecordingDownloadRules.hasRoom(expected: left, available: store.availableBytes()) else {
                 fail(key, "Not enough space on this device to carry on. Free some space, then try again.", resumable: true)
                 return
@@ -543,12 +546,22 @@ final class RecordingDownloads {
                 let request = try client.recordingDownloadRequest(playback.url)
                 // A background transfer follows redirects without asking (Codex round 5 of #374): the server must answer
                 // the download address itself, checked first by a request that never follows one.
-                guard await client.answersDirectly(request) else {
+                guard let size = await client.answersDirectly(request) else {
                     throw PigTVError.message("The server sent this download somewhere else, so it wasn’t started.")
                 }
                 try Task.checkCancellation()
                 guard let self, self.items[key]?.attempt == attempt, self.items[key]?.state == .preparing,
                       let session = self.session else { return }
+                // The real size, from the server's answer (Codex round 6 of #374): room for it and for the other downloads
+                // still to land, checked before the transfer starts (iOS may run all of it while the app is suspended).
+                let total = size > 0 ? size : expected
+                let others = RecordingDownloadRules.committed(Array(self.items.values), excluding: key)
+                guard RecordingDownloadRules.hasRoom(expected: total + others, available: self.store.availableBytes()) else {
+                    self.preparing[key] = nil
+                    self.fail(key, "Not enough space on this device: it needs \(RecordingDownloadRules.bytes(total + others + RecordingDownloadRules.reserveBytes)) free.")
+                    return
+                }
+                self.items[key]?.expected = total
                 self.preparing[key] = nil
                 self.items[key]?.markers = RecordingDownloadRules.adBreaks(markers?.markers ?? [])
                 self.items[key]?.state = .downloading
@@ -556,7 +569,7 @@ final class RecordingDownloads {
                     self.fail(key, "This device couldn’t save the download. Free some space, then try again.")
                     return
                 }
-                self.start(session.downloadTask(with: request), key: key, attempt: attempt, expected: expected)
+                self.start(session.downloadTask(with: request), key: key, attempt: attempt, expected: total)
             } catch {
                 guard let self, !Task.isCancelled, self.items[key]?.attempt == attempt, self.items[key]?.state == .preparing else { return }
                 self.preparing[key] = nil

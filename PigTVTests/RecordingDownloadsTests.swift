@@ -119,6 +119,7 @@ final class RecordingDownloadsTests: XCTestCase {
         item.problem = "No Wi-Fi"
         XCTAssertEqual(RecordingDownloadRules.status(item), "No Wi-Fi")
         item.state = .done
+        item.problem = nil
         XCTAssertTrue(RecordingDownloadRules.status(item).hasPrefix("Downloaded"))
     }
 
@@ -522,12 +523,45 @@ final class RecordingDownloadsTests: XCTestCase {
         let client = try server.client()
         let request = try client.recordingDownloadRequest("/api/recordings/5/media.mp4")
         let refused = await client.answersDirectly(request)
-        XCTAssertFalse(refused, "a redirect: not started")
+        XCTAssertNil(refused, "a redirect: not started")
         answer.value = .init(status: 206, contentType: "video/mp4", body: Data([0]))
         let answered = await client.answersDirectly(request)
-        XCTAssertTrue(answered)
+        XCTAssertEqual(answered, 0, "answered, its size not said")
+        XCTAssertEqual(APIClient.totalSize(contentRange: "bytes 0-0/4000000000"), 4_000_000_000, "the real size, from Content-Range")
+        XCTAssertNil(APIClient.totalSize(contentRange: "bytes 0-0/*"))
         let probes = server.http.requests(path: "/api/recordings/5/media.mp4")
         XCTAssertEqual(probes.last?.headers.first { $0.key.lowercased() == "range" }?.value, "bytes=0-0", "one byte asked for")
+    }
+
+    /// Codex round 6 of #374: each send settles only its own revision: an older send that lands after a newer save never
+    /// clears it, and a newer send that fails leaves it waiting.
+    func testAnOlderSendNeverSettlesANewerPosition() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let key = "pigtv.resume.ab.7"
+        let b = try XCTUnwrap(RecordingResume.beginSend(10, resumeKey: key, keep: true, defaults: defaults))
+        let c = try XCTUnwrap(RecordingResume.beginSend(20, resumeKey: key, keep: true, defaults: defaults))
+        RecordingResume.clearPending(key, revision: b, defaults: defaults) // B taken
+        XCTAssertEqual(RecordingResume.pending(key, defaults: defaults)?.position, 20, "C still waits")
+        // C fails: nothing clears it; the next play sends 20.
+        XCTAssertEqual(RecordingResume.source(server: RecordingPosition(position_sec: 10, watched: false), local: 0,
+                                              pending: RecordingResume.pending(key, defaults: defaults)?.position).position, 20)
+        RecordingResume.clearPending(key, revision: c, defaults: defaults)
+        XCTAssertNil(RecordingResume.pending(key, defaults: defaults))
+        // Not a download: a send keeps nothing of its own, and settles an offline position waiting when it was queued.
+        RecordingResume.setPending(30, resumeKey: key, defaults: defaults)
+        let offline = try XCTUnwrap(RecordingResume.beginSend(5, resumeKey: key, keep: false, defaults: defaults))
+        XCTAssertEqual(RecordingResume.pending(key, defaults: defaults)?.position, 30)
+        RecordingResume.clearPending(key, revision: offline, defaults: defaults)
+        XCTAssertNil(RecordingResume.pending(key, defaults: defaults))
+    }
+
+    /// Codex round 6 of #374: a removal that could not be saved shows why on the row.
+    func testARowSaysWhenItsRemovalCouldNotBeSaved() throws {
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1), state: .done)
+        item.received = 10
+        XCTAssertTrue(RecordingDownloadRules.status(item).hasPrefix("Downloaded"))
+        item.problem = "This device couldn’t save the change. Free some space, then try again."
+        XCTAssertEqual(RecordingDownloadRules.status(item), item.problem)
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.

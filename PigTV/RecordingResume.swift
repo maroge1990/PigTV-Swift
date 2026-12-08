@@ -49,6 +49,14 @@ nonisolated enum RecordingResume {
         clearPending(resumeKey, revision: pending.revision, defaults: defaults)
     }
 
+    /// A position send of a downloaded recording's play (Codex round 6 of #374): its own revision, made when the send is
+    /// queued (`keep`: a download, whose position waits for the server), else the offline one waiting then. The send
+    /// clears only that revision, so an older send can never settle a newer position.
+    static func beginSend(_ seconds: Double, resumeKey: String, keep: Bool, defaults: UserDefaults = .standard) -> String? {
+        if keep { setPending(seconds, resumeKey: resumeKey, defaults: defaults) }
+        return pending(resumeKey, defaults: defaults)?.revision
+    }
+
     /// The server took `revision` (or a newer position saved after it was read): it goes, unless an offline play has
     /// saved a newer one since.
     static func clearPending(_ resumeKey: String, revision: String, defaults: UserDefaults = .standard) {

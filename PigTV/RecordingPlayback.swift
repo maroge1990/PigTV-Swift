@@ -106,8 +106,9 @@ final class RecordingPlayerModel: ObservableObject {
     /// position is newer); one saved offline since is kept (Codex final check of 419, M6).
     @discardableResult
     private func sendPosition(_ seconds: Double) -> Task<Void, Never> {
-        enqueue { [client, id = recording.id, resumeKey] in
-            let revision = resumeKey.flatMap { RecordingResume.pending($0)?.revision }
+        // The revision is this send's own, taken now (Codex round 6 of #374): never one a later save made.
+        let revision = resumeKey.flatMap { RecordingResume.beginSend(seconds, resumeKey: $0, keep: download != nil) }
+        return enqueue { [client, id = recording.id, resumeKey] in
             guard await client.sendRecordingPosition(id: id, seconds: seconds), let resumeKey, let revision else { return }
             RecordingResume.clearPending(resumeKey, revision: revision)
         }
