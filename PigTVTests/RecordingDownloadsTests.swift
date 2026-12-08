@@ -249,10 +249,11 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(model.list(server: address).isEmpty, "no owner known: nothing offline")
         model.signedIn(APIClient(address: address, token: "t", accountID: 1))
         XCTAssertEqual(model.list(server: address).map(\.recording.id), [1])
+        XCTAssertEqual(model.items.values.map(\.recording.id), [1], "account 2's removed when account 1 signed in")
         XCTAssertTrue(model.list(server: try ServerAddress("http://elsewhere:3000")).isEmpty)
         model.signedIn(APIClient(address: address, token: "t", accountID: 2))
-        XCTAssertEqual(model.items.values.map(\.recording.id), [2], "account 1's removed")
-        XCTAssertEqual(model.list(server: address).map(\.recording.id), [2])
+        XCTAssertTrue(model.items.isEmpty, "account 1's removed when account 2 signed in")
+        XCTAssertTrue(model.list(server: address).isEmpty)
         XCTAssertEqual(defaults.string(forKey: RecordingDownloads.ownerKey), second)
     }
 
