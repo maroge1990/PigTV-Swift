@@ -296,6 +296,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names { try? FileManager.default.removeItem(at: file(name)) }
         clearOutcomes()
+        try? FileManager.default.removeItem(at: leftoversFolder)
     }
 
     func saveResumeData(_ data: Data, key: String) {
@@ -327,6 +328,28 @@ nonisolated struct RecordingDownloadStore: Sendable {
     }
 
     func clearOutcomes() { try? FileManager.default.removeItem(at: outcomesFolder) }
+
+    /// Files of a removed download still to delete (Codex round 15 of #374): one record each, beside the downloads folder
+    /// (not cleared with the outcomes), until the files are gone, so a relaunch carries on deleting them.
+    var leftoversFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).leftovers", isDirectory: true) }
+    private func leftoverURL(_ item: RecordingDownload) -> URL {
+        leftoversFolder.appendingPathComponent(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt, ext: "leftover"))
+    }
+
+    func saveLeftover(_ item: RecordingDownload) {
+        guard let data = try? JSONEncoder().encode(item) else { return }
+        try? FileManager.default.createDirectory(at: leftoversFolder, withIntermediateDirectories: true)
+        try? data.write(to: leftoverURL(item), options: .atomic)
+    }
+
+    func clearLeftover(_ item: RecordingDownload) { try? FileManager.default.removeItem(at: leftoverURL(item)) }
+
+    func savedLeftovers() -> [RecordingDownload] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: leftoversFolder.path)) ?? []
+        return names.filter { $0.hasSuffix(".leftover") }.compactMap { name in
+            (try? Data(contentsOf: leftoversFolder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(RecordingDownload.self, from: $0) }
+        }
+    }
 
     /// A removal the manifest missed (Codex round 4 of #374): so a relaunch never brings back an attempt that was removed.
     private struct Removal: Codable { let key: String; let attempt: String }
@@ -417,13 +440,14 @@ final class RecordingDownloads {
         }
         manifestUnreadable = false
         for item in loaded { items[item.id] = item }
+        for item in store.savedLeftovers() { leftovers["\(item.id)#\(item.attempt)"] = item } // an earlier launch's
         // Outcomes the manifest missed (a finished, refused or stopped transfer whose manifest save failed: Codex final
         // check of 419, M3): each applies only to the attempt it belongs to, and they go once a manifest save holds them.
         let missed = store.outcomes()
         for outcome in missed where items[outcome.id]?.attempt == outcome.attempt { items[outcome.id] = outcome }
         let removed = store.removals()
         for (key, attempt) in removed where items[key]?.attempt == attempt {
-            if let item = items[key], !store.remove(item) { leftovers["\(item.id)#\(item.attempt)"] = item } // tried again
+            if let item = items[key], !store.remove(item) { keepLeftover(item) } // tried again, after a relaunch too
             items[key] = nil
         }
         if !missed.isEmpty || !removed.isEmpty {
@@ -488,9 +512,18 @@ final class RecordingDownloads {
     /// Files of removed downloads that could not be deleted yet, by key and attempt (Codex round 13 of #374).
     @ObservationIgnored private var leftovers: [String: RecordingDownload] = [:]
 
+    /// A removed download's files that are still there: kept in memory and on disk, deleted again until they go.
+    private func keepLeftover(_ item: RecordingDownload) {
+        leftovers["\(item.id)#\(item.attempt)"] = item
+        store.saveLeftover(item)
+    }
+
     /// Deletes the leftovers' files again; true once none is left.
     private func cleanUp() -> Bool {
-        for (slot, item) in leftovers where store.remove(item, keepResumeData: items[item.id] != nil) { leftovers[slot] = nil }
+        for (slot, item) in leftovers where store.remove(item, keepResumeData: items[item.id] != nil) {
+            leftovers[slot] = nil
+            store.clearLeftover(item)
+        }
         return leftovers.isEmpty
     }
 
@@ -646,13 +679,20 @@ final class RecordingDownloads {
     /// Cancels every transfer of the session that names another account (Codex round 14 of #374: with the list unreadable
     /// no entry names them, but their descriptions do).
     private func cancelOthersTransfers() {
-        guard let session, let owner else { return }
-        session.getAllTasks { all in
-            for task in all {
-                guard let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription),
-                      RecordingDownloadRules.scope(key: parsed.key) != owner else { continue }
-                task.cancel()
-            }
+        guard let session else { return }
+        session.getAllTasks { [weak self] all in
+            Task { @MainActor in self?.cancelTheirs(all) }
+        }
+    }
+
+    /// Cancels the tasks that name another account than the one signed in now (Codex round 15 of #374: read when the scan
+    /// is applied, so an older scan never cancels a newer account's download).
+    func cancelTheirs(_ all: [URLSessionTask]) {
+        guard let owner else { return }
+        for task in all {
+            guard let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription),
+                  RecordingDownloadRules.scope(key: parsed.key) != owner else { continue }
+            task.cancel()
         }
     }
 
@@ -767,7 +807,7 @@ final class RecordingDownloads {
         tasks.removeValue(forKey: item.id)?.cancel()
         unwritten[item.id] = nil
         if !store.remove(current) { // removed, but a file is still there: deleted again until it goes
-            leftovers["\(current.id)#\(current.attempt)"] = current
+            keepLeftover(current)
             purgeOthersLater()
         }
         return true

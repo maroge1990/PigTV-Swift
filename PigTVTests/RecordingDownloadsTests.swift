@@ -222,7 +222,8 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "other")).isEmpty,
                       "another saved sign-in (Codex sign-off of 412, H2: replaced before the owner was)")
         XCTAssertTrue(model.list(server: address, credential: nil).isEmpty, "no saved sign-in")
-        XCTAssertEqual(model.list(scope: other).map(\.recording.id), [3])
+        // Another owner's entry (here another server's) goes at launch, as a sign-in would have removed it (Codex round 12).
+        XCTAssertTrue(model.list(scope: other).isEmpty)
 
         let client = APIClient(address: address, token: "t", accountID: 1)
         XCTAssertEqual(model.item(try recording(1), client: client)?.state, .done)
@@ -826,6 +827,51 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNotNil(model.items[item.id], "kept: its removal could not be saved")
         model.signedIn(APIClient(address: address, token: "t", accountID: 1))
         XCTAssertEqual(model.items[item.id]?.state, .failed, "not stuck in Preparing: it can be downloaded again")
+    }
+
+    /// Codex round 15 of #374: a removed download's file that cannot be deleted, across a relaunch while it still cannot
+    /// be, is deleted once it can, without another launch.
+    func testALeftoverFileIsDeletedAfterARelaunchWhileStillBlocked() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .done)
+        item.attempt = "now"
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: "now")
+        item.fileName = name
+        try Data([2, 2, 2]).write(to: store.file(name))
+        XCTAssertTrue(store.save([item]))
+        XCTAssertTrue(store.saveRemoval(key: item.id, attempt: "now"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        do { _ = RecordingDownloads(store: store, defaults: defaults) } // replayed, file still there, then killed
+        let relaunched = RecordingDownloads(store: store, defaults: defaults)
+        relaunched.manifestRetryDelay = .milliseconds(100)
+        relaunched.reattach([]) // its one sweep cannot delete it either
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
+        XCTAssertTrue(store.savedLeftovers().isEmpty, "its record goes with it")
+    }
+
+    /// Codex round 15 of #374: a scan of the session's tasks applied after a newer sign-in cancels only what is not that
+    /// newer account's.
+    func testAnOlderTaskScanNeverCancelsTheNewAccountsDownload() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: RecordingDownloadStore(folder: folder), defaults: defaults)
+        model.signedIn(APIClient(address: address, token: "t", accountID: 1))
+        model.signedIn(APIClient(address: address, token: "t", accountID: 2)) // the newer sign-in
+        let theirs = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/a.mp4")))
+        theirs.taskDescription = RecordingDownloadRules.taskDescription(
+            key: RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 1), id: 1), attempt: "a")
+        let mine = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/b.mp4")))
+        mine.taskDescription = RecordingDownloadRules.taskDescription(
+            key: RecordingDownloadRules.key(scope: RecordingDownloadRules.scope(address: address, accountID: 2), id: 1), attempt: "b")
+        model.cancelTheirs([theirs, mine]) // a scan made before the newer sign-in, applied after it
+        XCTAssertNotEqual(theirs.state, .suspended)
+        XCTAssertEqual(mine.state, .suspended, "the new account's download is left running")
     }
 
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
