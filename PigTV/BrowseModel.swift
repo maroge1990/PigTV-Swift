@@ -609,8 +609,13 @@ final class BrowseModel: ObservableObject {
 
     /// #239: every view that wants recordings current asks through here, so two pages (or a page and the app's minute
     /// loop, AppFreshness) asking within `maxAge` of each other make one request.
-    /// #308 (Codex check of 414): whether `loadRecordingsIfStale(maxAge:)` would ask now (a load in flight counts as fresh).
-    func recordingsAreStale(maxAge: TimeInterval) -> Bool { !isFixture && !isFresh("recordings", maxAge: maxAge) }
+    /// #308 (Codex checks of 414 and 416): a new shared recordings load, started now (synchronously, on the main actor), when
+    /// none is in flight and none began within `maxAge`; else nil, and nothing is asked. Only a caller that gets a task
+    /// started a read.
+    func startRecordingsLoadIfStale(maxAge: TimeInterval) -> Task<Void, Never>? {
+        guard !isFixture, !isRetired, recordingsInFlight == nil, !isFresh("recordings", maxAge: maxAge) else { return nil }
+        return beginRecordingsLoad(quietly: true).task
+    }
 
     func loadRecordingsIfStale(maxAge: TimeInterval = appearMaxAge, quietly: Bool = false) async {
         // The offline fixture has no server: a failed load would only add a

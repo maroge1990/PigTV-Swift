@@ -365,6 +365,33 @@ final class PlayerButtonsTests: XCTestCase {
         XCTAssertEqual(files(), 2, "the boundary's own read")
     }
 
+    /// Codex check of 416: an opening ask while a shared load has been in flight for over a minute only joined it (the
+    /// cache looked stale) and still used up the minute. Now it starts nothing, so it is refunded.
+    @MainActor
+    func testAnOpeningAskDuringALongLoadStartsNothingAndIsRefunded() async throws {
+        let server = try FakePigTVServer(routes: .init { request in
+            guard request.method == "GET" else { return nil }
+            if request.path.hasPrefix("/api/recordings/scheduled") { return .json("[]") }
+            if request.path == "/api/recordings" || request.path.hasPrefix("/api/recordings?") {
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.delay = 0.3
+                return answer
+            }
+            return nil
+        })
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client(), accountID: 1)
+        let older = Task { await browse.loadRecordings() }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(browse.startRecordingsLoadIfStale(maxAge: 0), "a load in flight, however old: nothing new is started")
+        await older.value
+        XCTAssertNil(browse.startRecordingsLoadIfStale(maxAge: 60), "a fresh answer: nothing")
+        let load = try XCTUnwrap(browse.startRecordingsLoadIfStale(maxAge: 0), "stale, none in flight: started now")
+        XCTAssertNil(browse.startRecordingsLoadIfStale(maxAge: 0), "and it is in flight at once, before any await")
+        await load.value
+        XCTAssertEqual(server.http.requests(path: "/api/recordings", method: "GET").count, 2)
+    }
+
     @MainActor
     func testABoundaryDuringAnOlderLoadIsReadAsSoonAsThatLoadEndsAndNotAfterTheStop() async throws {
         let t0 = Date()
