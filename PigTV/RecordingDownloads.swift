@@ -92,12 +92,13 @@ nonisolated enum RecordingDownloadRules {
     /// Only a whole file (200) or the rest of one (206) is kept.
     static func accepts(status: Int) -> Bool { status == 200 || status == 206 }
 
-    /// The answer is the recording asked for (Codex review of 412, M5): a 200/206 from the very URL requested (redirects are
+    /// The answer is the recording asked for (Codex review of 412, M5): a 200/206 from the very URL requested, query and all (redirects are
     /// refused; this checks again), an MP4 by its type, and an MP4 by its first box (`ftyp`). A proxy's sign-in page is not.
     static func acceptsAnswer(status: Int, mimeType: String?, answered: URL?, requested: URL?, header: Data) -> Bool {
         guard accepts(status: status), let answered, let requested,
               answered.scheme == requested.scheme, answered.host == requested.host, answered.port == requested.port,
-              answered.path == requested.path else { return false }
+              answered.path == requested.path, answered.query == requested.query, answered.user == requested.user
+        else { return false } // the whole URL, query too: a redirect to another file at the same path is not this one (Codex final check of 419, M5)
         if let mimeType, !["video/mp4", "application/octet-stream"].contains(mimeType.lowercased()) { return false }
         return header.count >= 8 && header.subdata(in: 4..<8) == Data("ftyp".utf8)
     }
@@ -298,8 +299,16 @@ final class RecordingDownloads {
     /// The session finished delivering before iOS handed over its completion handler (the session is reconnected at
     /// launch, before the app delegate is told): the handler is called as soon as it comes.
     @ObservationIgnored private var eventsDrained = false
+    /// An outcome that neither the manifest nor the defaults took: iOS is not told the events are handled until a save
+    /// holds it, or a few tries later (iOS suspends an app that never answers).
+    @ObservationIgnored private var uncommitted = false
+    @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
     static let ownerKey = "pigtv.downloads.owner"
     static let ownerCredentialKey = "pigtv.downloads.owner.credential"
+    /// A finished, refused or stopped transfer whose manifest save failed (Codex final check of 419, M3): kept here, by
+    /// key, until a manifest save holds it, so a relaunch still shows what happened (the refusal's own words, the resume
+    /// data) and iOS is told the events are handled only once each one is on disk somewhere.
+    static let outcomesKey = "pigtv.downloads.outcomes"
 
     init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
         self.store = store
@@ -307,6 +316,15 @@ final class RecordingDownloads {
         owner = defaults.string(forKey: Self.ownerKey)
         ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
         for item in store.load() { items[item.id] = item }
+        // Outcomes the manifest missed: each applies only to the attempt it belongs to.
+        if let saved = defaults.dictionary(forKey: Self.outcomesKey) as? [String: Data] {
+            for (key, data) in saved {
+                guard let outcome = try? JSONDecoder().decode(RecordingDownload.self, from: data),
+                      items[key]?.attempt == outcome.attempt else { continue }
+                items[key] = outcome
+            }
+            save()
+        }
     }
 
     /// Reconnects the background session and its running tasks (at launch, and when iOS wakes the app for it).
@@ -509,17 +527,37 @@ final class RecordingDownloads {
         ownerCredential = nil
         defaults.removeObject(forKey: Self.ownerKey)
         defaults.removeObject(forKey: Self.ownerCredentialKey)
+        defaults.removeObject(forKey: Self.outcomesKey)
     }
 
+    /// The manifest saved; once it is, every outcome kept in the defaults is in it, and they go.
     @discardableResult
-    private func save() -> Bool { store.save(Array(items.values)) }
+    private func save() -> Bool {
+        guard store.save(Array(items.values)) else { return false }
+        if defaults.object(forKey: Self.outcomesKey) != nil { defaults.removeObject(forKey: Self.outcomesKey) }
+        return true
+    }
+
+    /// A transfer's outcome on disk: in the manifest, else in the defaults (Codex final check of 419, M3). False only when
+    /// neither holds it.
+    @discardableResult
+    private func commit(_ key: String) -> Bool {
+        if save() { uncommitted = false; return true }
+        guard let item = items[key], let data = try? JSONEncoder().encode(item) else { return false }
+        var saved = defaults.dictionary(forKey: Self.outcomesKey) as? [String: Data] ?? [:]
+        saved[key] = data
+        defaults.set(saved, forKey: Self.outcomesKey)
+        let kept = defaults.dictionary(forKey: Self.outcomesKey)?[key] as? Data == data
+        if !kept { uncommitted = true }
+        return kept
+    }
 
     private func fail(_ key: String, _ problem: String, resumable: Bool = false) {
         guard items[key] != nil else { return }
         items[key]?.state = .failed
         items[key]?.problem = problem
         items[key]?.resumable = resumable
-        save()
+        commit(key)
     }
 
     /// Is this callback the current attempt's?
@@ -567,7 +605,7 @@ final class RecordingDownloads {
         item.resumable = false
         item.finished = Date()
         items[key] = item
-        save()
+        commit(key)
     }
 
     func refused(_ key: String, attempt: String, status: Int) {
@@ -588,7 +626,17 @@ final class RecordingDownloads {
         }
     }
 
-    func eventsFinished() {
+    func eventsFinished(tries: Int = 5) {
+        // Each outcome was committed as it came (manifest or defaults); one more manifest save folds any kept in the defaults.
+        if (uncommitted || defaults.object(forKey: Self.outcomesKey) != nil) && save() { uncommitted = false }
+        if uncommitted && tries > 0 {
+            let delay = commitRetryDelay
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: delay)
+                self?.eventsFinished(tries: tries - 1)
+            }
+            return
+        }
         if let handler = backgroundCompletion {
             backgroundCompletion = nil
             handler()

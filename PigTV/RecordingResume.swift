@@ -14,15 +14,39 @@ nonisolated struct RecordingPosition: Decodable, Equatable, Sendable {
 nonisolated enum RecordingResume {
     /// The position and watched flag to consider: the server's answer when it
     /// answered, else the local key (never watched).
-    /// #374 (Codex review of 412, M6): a position saved by an offline play of a download (`offlineKey` set) has not reached
-    /// the server: it wins over the server's answer on the next signed-in play, which then sends it.
-    static func source(server: RecordingPosition?, local: Double, offlinePending: Bool) -> (position: Double, watched: Bool) {
-        if offlinePending, local > 0 { return (local, false) }
+    /// #374 (Codex review of 412, M6): a position saved by an offline play of a download (`pending`) has not reached the
+    /// server: it wins over the server's answer on the next signed-in play, which then sends it.
+    static func source(server: RecordingPosition?, local: Double, pending: Double?) -> (position: Double, watched: Bool) {
+        if let pending, pending > 0 { return (pending, false) }
         return source(server: server, local: local)
     }
 
-    /// The flag beside a recording's local position: it was saved offline and is not on the server yet.
+    /// An offline play's position, kept apart from the ordinary local key until the server takes it (Codex final check of
+    /// 419, M6: an online play's own saves overwrite that key, so a failed send must not lose the offline one). Each
+    /// offline save is a new revision; a send clears it only while it is still the revision sent.
+    struct OfflinePending: Equatable, Sendable {
+        let position: Double
+        let revision: String
+    }
+
     static func offlineKey(_ resumeKey: String) -> String { "\(resumeKey).offline" }
+
+    static func pending(_ resumeKey: String, defaults: UserDefaults = .standard) -> OfflinePending? {
+        guard let saved = defaults.dictionary(forKey: offlineKey(resumeKey)),
+              let position = saved["position"] as? Double, let revision = saved["revision"] as? String else { return nil }
+        return OfflinePending(position: position, revision: revision)
+    }
+
+    static func setPending(_ seconds: Double, resumeKey: String, defaults: UserDefaults = .standard) {
+        defaults.set(["position": seconds, "revision": UUID().uuidString], forKey: offlineKey(resumeKey))
+    }
+
+    /// The server took `revision` (or a newer position saved after it was read): it goes, unless an offline play has
+    /// saved a newer one since.
+    static func clearPending(_ resumeKey: String, revision: String, defaults: UserDefaults = .standard) {
+        guard pending(resumeKey, defaults: defaults)?.revision == revision else { return }
+        defaults.removeObject(forKey: offlineKey(resumeKey))
+    }
 
     static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }

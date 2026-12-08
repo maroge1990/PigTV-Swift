@@ -96,8 +96,18 @@ final class RecordingPlayerModel: ObservableObject {
     private func saveLocal(_ seconds: Double) {
         guard let resumeKey else { return }
         UserDefaults.standard.set(seconds, forKey: resumeKey)
-        // An offline play's position is sent by the next signed-in play (`RecordingResume.source(…offlinePending:)`).
-        if !savesToServer { UserDefaults.standard.set(true, forKey: RecordingResume.offlineKey(resumeKey)) }
+        // An offline play's position is sent by the next signed-in play (`RecordingResume.source(…pending:)`), kept apart
+        // from this key, which that play's own saves overwrite.
+        if !savesToServer { RecordingResume.setPending(seconds, resumeKey: resumeKey) }
+    }
+
+    /// A position to the server. Once it takes one, an offline position read before it was sent is settled (this play's
+    /// position is newer); one saved offline since is kept (Codex final check of 419, M6).
+    private func sendPosition(_ seconds: Double) async {
+        let resumeKey = resumeKey
+        let revision = resumeKey.flatMap { RecordingResume.pending($0)?.revision }
+        guard await client.sendRecordingPosition(id: recording.id, seconds: seconds), let resumeKey, let revision else { return }
+        RecordingResume.clearPending(resumeKey, revision: revision)
     }
 
     #if DEBUG
@@ -219,14 +229,13 @@ final class RecordingPlayerModel: ObservableObject {
                 try Task.checkCancellation()
                 guard !stopped, error == nil else { return }
                 let local = resumeKey.map { UserDefaults.standard.double(forKey: $0) } ?? 0
-                let pending = savesToServer && resumeKey.map { UserDefaults.standard.bool(forKey: RecordingResume.offlineKey($0)) } == true
-                let known = RecordingResume.source(server: server, local: local, offlinePending: pending)
-                if pending, let resumeKey {
-                    // The flag goes only once the server has taken this very position (a later offline save keeps it).
+                let pending = savesToServer ? resumeKey.flatMap { RecordingResume.pending($0) } : nil
+                let known = RecordingResume.source(server: server, local: local, pending: pending?.position)
+                if let pending, let resumeKey {
+                    // It goes only once the server has taken this very revision (a later offline save keeps it).
                     Task {
-                        guard await client.sendRecordingPosition(id: id, seconds: local),
-                              UserDefaults.standard.double(forKey: resumeKey) == local else { return }
-                        UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(resumeKey))
+                        guard await client.sendRecordingPosition(id: id, seconds: pending.position) else { return }
+                        RecordingResume.clearPending(resumeKey, revision: pending.revision)
                     }
                 }
                 if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
@@ -369,8 +378,7 @@ final class RecordingPlayerModel: ObservableObject {
         saveLocal(seconds)
         lastServerSave = seconds
         guard savesToServer else { return }
-        let client = client, id = recording.id
-        Task { await client.saveRecordingPosition(id: id, seconds: seconds) }
+        Task { await sendPosition(seconds) }
     }
 
     /// Markers load beside the playback request and never delay it: a hung
@@ -397,8 +405,7 @@ final class RecordingPlayerModel: ObservableObject {
         liveRestarts = 0
         watchingLive = false
         if let final = clearPlayer(), savesToServer {
-            let client = client, id = recording.id
-            Task { await client.saveRecordingPosition(id: id, seconds: final) }
+            Task { await sendPosition(final) }
         }
         started = false
         lastSkipped = nil
@@ -410,8 +417,7 @@ final class RecordingPlayerModel: ObservableObject {
         if Int(seconds) % 5 == 0 { saveLocal(seconds) }
         if savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
             lastServerSave = seconds
-            let client = client, id = recording.id
-            Task { await client.saveRecordingPosition(id: id, seconds: seconds) }
+            Task { await sendPosition(seconds) }
         }
         let milliseconds = seconds * 1000
         let current = breaks.first { $0.startMs <= milliseconds && milliseconds < $0.endMs }
@@ -543,7 +549,7 @@ final class RecordingPlayerModel: ObservableObject {
         pending?.cancel()
         let final = clearPlayer()
         await pending?.value
-        if let final, savesToServer { await client.saveRecordingPosition(id: recording.id, seconds: final) }
+        if let final, savesToServer { await sendPosition(final) }
         await Task.detached(priority: .utility) {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }.value

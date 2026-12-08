@@ -321,7 +321,10 @@ controls are not used for live play.
   Sport card) plays the file (`RecordingOfflineMedia`): no preparation, the saved breaks, positions still to the server.
   **Downloads** in the Recordings header lists them (`RecordingDownloadsPage`). The Offline screen offers **Watch
   downloads** when the saved server has any; that play asks the server nothing (this device's saved position only), and
-  the automatic retry waits while the page is open. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
+  the automatic retry waits while the page is open. An offline play's position is kept apart from the ordinary local key
+  (`RecordingResume.pending`, with a revision) until the server takes it on the next signed-in play. A finished, refused or
+  stopped transfer is saved to the manifest, or (when that write fails) to the defaults until a manifest save holds it,
+  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
   plays with its saved breaks; an offline play sends nothing).
 
 ## Labs and stream info
