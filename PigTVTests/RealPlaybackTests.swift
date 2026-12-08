@@ -571,14 +571,14 @@ final class RealPlaybackTests: XCTestCase {
 
         // The next signed-in play, with the server answering: the offline 40 is offered and sent, then settled.
         failPuts.value = false
-        let sentBefore = server(server, putsTo: "/api/recordings/4242/position").count
+        let sentBefore = self.server(server, putsTo: "/api/recordings/4242/position").count
         let online = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
                                           download: RecordingOfflineMedia(file: file, markers: []))
         online.start()
         try await waitFor("the resume question again", timeout: 8) { online.resumePrompt != nil }
         XCTAssertEqual(online.resumePrompt, 40, "still the offline position")
         try await waitFor("the offline position taken by the server", timeout: 8) { RecordingResume.pending(key) == nil }
-        let sent = server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore)
+        let sent = self.server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore)
         XCTAssertTrue(sent.contains { String(decoding: $0.body, as: UTF8.self).contains(#""position_sec":40}"#) }, "40 s sent")
         await online.stop()
         server.http.stop()
