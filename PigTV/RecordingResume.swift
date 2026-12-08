@@ -41,16 +41,26 @@ nonisolated enum RecordingResume {
         defaults.set(["position": seconds, "revision": UUID().uuidString], forKey: offlineKey(resumeKey))
     }
 
-    /// `lookup`'s answer, or nil once `budget` has passed (no budget: however long it takes).
+    /// `lookup`'s answer, or nil once `budget` has passed (no budget: however long it takes). Codex round 10 of #374: the
+    /// deadline never waits for the lookup to stop (a task group would: a lookup queued behind a stalled send does not
+    /// end when cancelled). The lookup goes on in its own task, cancelled, and its late answer is dropped.
     static func within(_ budget: Duration?, _ lookup: @escaping @Sendable () async -> RecordingPosition?) async -> RecordingPosition? {
         guard let budget else { return await lookup() }
-        return await withTaskGroup(of: RecordingPosition??.self) { group in
-            group.addTask { .some(await lookup()) }
-            group.addTask { try? await Task.sleep(for: budget); return .none }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first ?? nil
+        let once = FirstAnswer()
+        return await withCheckedContinuation { (done: CheckedContinuation<RecordingPosition?, Never>) in
+            let work = Task { let answer = await lookup(); if once.claim() { done.resume(returning: answer) } }
+            Task {
+                try? await Task.sleep(for: budget)
+                if once.claim() { work.cancel(); done.resume(returning: nil) }
+            }
         }
+    }
+
+    /// The first of two callers to claim it wins (`within`'s answer or its deadline).
+    private final class FirstAnswer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var claimed = false
+        func claim() -> Bool { lock.withLock { defer { claimed = true }; return !claimed } }
     }
 
     /// Sends an offline position that was queued behind other sends (Codex round 4 of #374): only if it is still the one

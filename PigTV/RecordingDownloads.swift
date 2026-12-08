@@ -393,10 +393,18 @@ final class RecordingDownloads {
         self.defaults = defaults
         owner = defaults.string(forKey: Self.ownerKey)
         ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
+        if !loadManifest() { retryManifestLater() }
+    }
+
+    /// Reads the manifest into `items`, with the outcomes it missed. False (and `manifestUnreadable`) when it is there but
+    /// cannot be read: kept as it is, no outcome applied, nothing saved or swept.
+    @discardableResult
+    private func loadManifest() -> Bool {
         guard let loaded = store.read() else {
-            manifestUnreadable = true // kept as it is: no outcome applied, nothing saved or swept
-            return
+            manifestUnreadable = true
+            return false
         }
+        manifestUnreadable = false
         for item in loaded { items[item.id] = item }
         // Outcomes the manifest missed (a finished, refused or stopped transfer whose manifest save failed: Codex final
         // check of 419, M3): each applies only to the attempt it belongs to, and they go once a manifest save holds them.
@@ -410,6 +418,41 @@ final class RecordingDownloads {
         if !missed.isEmpty || !removed.isEmpty {
             outcomesKept = true
             save()
+        }
+        return true
+    }
+
+    /// Codex round 10 of #374: an unreadable manifest is read again while the app runs. Once it reads, the session's tasks
+    /// are matched to it again (reattach): a transfer that finished meanwhile was kept under its attempt's own name
+    /// (`adopt`), and becomes the download only if that attempt is still the current one; any other is swept.
+    func retryManifest() {
+        guard manifestUnreadable, loadManifest() else { return }
+        guard activated, let session else { return } // activate() matches them once it runs
+        session.getAllTasks { [weak self] all in
+            guard let self else { return }
+            let running = all.compactMap { task -> (String, String, URLSessionDownloadTask)? in
+                guard let task = task as? URLSessionDownloadTask,
+                      let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription) else { return nil }
+                return (parsed.key, parsed.attempt, task)
+            }
+            Task { @MainActor in self.reattach(running) }
+        }
+    }
+
+    @ObservationIgnored var manifestRetryDelay: Duration = .seconds(5)
+    @ObservationIgnored private var manifestRetrying = false
+
+    private func retryManifestLater() {
+        guard manifestUnreadable, !manifestRetrying else { return }
+        manifestRetrying = true
+        Task { @MainActor [weak self] in
+            while true {
+                guard let delay = self?.manifestRetryDelay else { return }
+                try? await Task.sleep(for: delay)
+                guard let model = self else { return }
+                model.retryManifest()
+                if !model.manifestUnreadable { model.manifestRetrying = false; return }
+            }
         }
     }
 
@@ -718,6 +761,14 @@ final class RecordingDownloads {
     /// never moved after Sign out or a removal (Codex sign-off of 412, M4); one no longer current is left for the system to
     /// delete. Synchronous: the system deletes `location` when the delegate returns.
     func adopt(_ location: URL, key: String, attempt: String) {
+        // Codex round 10 of #374: the manifest could not be read, so no attempt can be told current yet. The checked file is
+        // kept under its attempt's own name (the system would delete it); the next read of the manifest decides.
+        if manifestUnreadable {
+            _ = try? store.adopt(location, name: RecordingDownloadRules.fileName(key: key, attempt: attempt))
+            retryManifest()
+            retryManifestLater()
+            return
+        }
         guard current(key, attempt), items[key]?.state == .downloading else { return }
         let name = RecordingDownloadRules.fileName(key: key, attempt: attempt)
         do {

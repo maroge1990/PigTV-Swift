@@ -594,6 +594,41 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNil(store.read())
     }
 
+    /// Codex round 10 of #374: a transfer that finishes while the manifest cannot be read is kept under its attempt's own
+    /// name; once the manifest reads again it becomes the download if that attempt is still current, and any other goes.
+    func testATransferFinishedWhileTheManifestIsUnreadableIsKeptUntilItReadsAgain() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let good = try Data(contentsOf: manifest)
+        try Data("{not json".utf8).write(to: manifest) // a read fails once
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        XCTAssertTrue(model.manifestUnreadable)
+        let tmp = FileManager.default.temporaryDirectory
+        let landed = tmp.appendingPathComponent("landed-\(UUID().uuidString)")
+        try Data([2, 2, 2]).write(to: landed)
+        model.adopt(landed, key: item.id, attempt: "now")
+        let stale = tmp.appendingPathComponent("stale-\(UUID().uuidString)")
+        try Data([7]).write(to: stale)
+        model.adopt(stale, key: item.id, attempt: "gone")
+        let kept = store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "now"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "kept before the system deletes it")
+        XCTAssertTrue(model.items.isEmpty, "nothing decided while the manifest cannot be read")
+
+        try good.write(to: manifest) // the manifest recovers
+        model.retryManifest()
+        XCTAssertFalse(model.manifestUnreadable)
+        model.reattach([]) // the session's tasks matched again: the finished one is no longer running
+        XCTAssertEqual(model.items[item.id]?.state, .done)
+        XCTAssertEqual(model.items[item.id]?.received, 3)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "gone")).path),
+                       "an attempt that is not current goes")
+    }
+
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
     func testAResumedDownloadReservesTheWholeFile() throws {
         let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
@@ -670,6 +705,26 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertEqual(quick?.position_sec, 9)
         let unbounded = await RecordingResume.within(nil) { RecordingPosition(position_sec: 4, watched: false) }
         XCTAssertEqual(unbounded?.position_sec, 4)
+    }
+
+    /// Codex round 10 of #374: a lookup waiting for an earlier position send that is held (it ignores cancellation) must
+    /// not hold the play past the deadline; the held send still lands, in order, and the late answer is dropped.
+    @MainActor
+    func testAPositionLookupBehindAHeldSendStillGivesUpAtItsDeadline() async {
+        let key = "test.held.\(UUID().uuidString)"
+        let held = PositionSends.enqueue(key) {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2) { c.resume() } // a PUT that stalls, deaf to cancel
+            }
+        }
+        let started = Date()
+        let answer = await RecordingResume.within(.milliseconds(200)) {
+            await PositionSends.settled(key)
+            return RecordingPosition(position_sec: 9, watched: false)
+        }
+        XCTAssertNil(answer)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the held send")
+        await held.value
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
