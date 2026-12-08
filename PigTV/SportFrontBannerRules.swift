@@ -385,7 +385,27 @@ nonisolated enum SportFrontBannerRules {
             if front.scoresUnavailable { return "" }
             return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
         }
-        return SportFrontText.startLine(game, now: now, calendar: calendar)
+        return compactStart(game, now: now, calendar: calendar)
+    }
+
+    /// Mark (8 Dec, AgreedTV): short times on the row's tiles: "7:15 pm", "Thu 7 am", "Wed 12:30 am" (no ":00").
+    static func compactStart(_ game: SportsGame, now: Date, calendar: Calendar = .current) -> String {
+        guard !SportFrontText.isNextRound(game) else { return SportFrontText.startLine(game, now: now, calendar: calendar) }
+        return compactWhen(SportFrontText.date(game.start), now: now, calendar: calendar)
+    }
+
+    static func compactWhen(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let minute = calendar.component(.minute, from: date)
+        var style = Date.FormatStyle(date: .omitted, time: .omitted, timeZone: calendar.timeZone)
+            .hour(.defaultDigits(amPM: .abbreviated))
+        if minute != 0 { style = style.minute(.twoDigits) }
+        let time = date.formatted(style)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        return "\(formatter.string(from: date)) \(time)"
     }
 
     /// A side's short name: its code, else its name.

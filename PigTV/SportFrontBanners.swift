@@ -12,10 +12,10 @@ import SwiftUI
 
 enum SportFrontMetrics {
     #if os(tvOS)
-    static let panelHeight: CGFloat = 525
-    static let barHeight: CGFloat = 165
+    static let panelHeight: CGFloat = 470
+    static let barHeight: CGFloat = 150
     static let peekGap: CGFloat = PigSpacing.l
-    static let topInset = EdgeInsets(top: 40, leading: 56, bottom: 26, trailing: 56)
+    static let topInset = EdgeInsets(top: 30, leading: 56, bottom: 22, trailing: 56)
     static let barInset: CGFloat = 44
     static let ladderWidth: CGFloat = 360
     static let ladderRow: CGFloat = 36
@@ -31,9 +31,9 @@ enum SportFrontMetrics {
     static let todayLine = CGSize(width: 4, height: 72)
     static let rowTodayLine = CGSize(width: 4, height: 106)
     static let backdrop: CGFloat = 340
-    static let miniWidth: CGFloat = 170
+    static let miniWidth: CGFloat = 196
     static let miniOpenWidth: CGFloat = 580
-    static let miniHeight: CGFloat = 130
+    static let miniHeight: CGFloat = 120
     static let miniBadge: CGFloat = 34
     static let miniNames: CGFloat = 270
     static let chip = CGSize(width: 236, height: 72)
@@ -70,7 +70,7 @@ enum SportFrontMetrics {
     static let todayLine = CGSize(width: 3, height: 50)
     static let rowTodayLine = CGSize(width: 3, height: 72)
     static let backdrop: CGFloat = 220
-    static let miniWidth: CGFloat = 116
+    static let miniWidth: CGFloat = 132
     static let miniOpenWidth: CGFloat = 390
     static let miniHeight: CGFloat = 88
     static let miniBadge: CGFloat = 24
@@ -371,6 +371,10 @@ struct SportBannerCarousel: View {
         }
         .background(Color.pigRaised)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        // AgreedTVMotion: coming into the panel (Down from the tabs) lands on its primary button, wherever it sits; the
+        // bar's own rule (the selected tile) applies when moving down inside the panel.
+        .defaultFocus($focus, SportBannerFocus.button(0), priority: .userInitiated)
+        .tvFocusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.banner.panel.\(banner.follow.name)")
     }

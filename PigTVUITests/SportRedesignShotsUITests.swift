@@ -74,7 +74,7 @@ final class SportRedesignShotsUITests: XCTestCase {
         shot(app, "tv-front-down3")
         remote.press(.down); sleep(1)
         shot(app, "tv-front-down4")
-        for _ in 0..<4 { remote.press(.up); usleep(400_000) }
+        for _ in 0..<3 { remote.press(.up); usleep(400_000) }
         remote.press(.right); sleep(1)
         shot(app, "tv-front-next-follow")
         let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).firstMatch

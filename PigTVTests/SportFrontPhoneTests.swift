@@ -160,12 +160,26 @@ final class SportFrontPhoneTests: XCTestCase {
         let f1 = try XCTUnwrap(front.game("espn:racing/f1:1"))
         let words = SportFrontBannerRules.rowStatus(f1, in: front, hidden: false, now: Self.now)
         XCTAssertEqual(words.code, "F1")
-        XCTAssertEqual(words.status, SportFrontText.startLine(f1, now: Self.now))
+        XCTAssertEqual(words.status, SportFrontBannerRules.compactStart(f1, now: Self.now))
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json")) as? [String: Any])
         json["scores"] = "unavailable"
         let off = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
         let nba = try XCTUnwrap(off.game("espn:basketball/nba:1"))
         XCTAssertEqual(SportFrontBannerRules.rowStatus(nba, in: off, hidden: false, now: Self.now).status, "LIVE",
                        "without the scores feed a live game says LIVE")
+    }
+
+    /// Mark (8 Dec, AgreedTV): the row's short times drop ":00" and say the weekday only when it is not today.
+    func testCompactTimes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 15, minute: 40))!
+        let tonight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 19, minute: 15))!
+        let thursday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 7))!
+        let today = SportFrontBannerRules.compactWhen(tonight, now: now, calendar: calendar)
+        let later = SportFrontBannerRules.compactWhen(thursday, now: now, calendar: calendar)
+        XCTAssertTrue(today.hasPrefix("7:15"), today)
+        XCTAssertFalse(later.contains(":00"), later)
+        XCTAssertTrue(later.hasPrefix("Thu 7"), later)
     }
 }

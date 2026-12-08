@@ -73,6 +73,11 @@ struct SportFrontLiveRow: View {
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
             HStack(spacing: PigSpacing.m) {
                 sides(game, scores: scores, open: open, live: live, status: status)
+                // A followed (or scoreless) live game shows its status where the scores would be (ExC: status only).
+                if live && !open && scores == nil && !status.isEmpty {
+                    Text(status).font(SportFrontMetrics.label).pigFigures().lineLimit(2)
+                        .pigMinimumScale(0.85, size: PigType.caption)
+                }
                 if open {
                     Rectangle().fill(Color.pigBorder).frame(width: 1).padding(.vertical, PigSpacing.s).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: PigSpacing.xs) {
