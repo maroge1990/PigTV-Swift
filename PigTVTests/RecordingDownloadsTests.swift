@@ -656,6 +656,42 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    /// Codex round 11 of #374: the list reads again while the disk is still too full to save the other account's removal.
+    /// That entry stays inert (no finish, no reconcile) and its removal is tried again until it holds.
+    func testAnotherAccountsEntryWhoseRemovalCannotBeSavedStaysInertUntilItGoes() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let good = try Data(contentsOf: manifest)
+        try Data("{not json".utf8).write(to: manifest)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 2), forKey: RecordingDownloads.ownerKey)
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        model.manifestRetryDelay = .milliseconds(100)
+        let landed = FileManager.default.temporaryDirectory.appendingPathComponent("landed-\(UUID().uuidString)")
+        try Data([2, 2, 2]).write(to: landed)
+        model.adopt(landed, key: item.id, attempt: "now")
+        let kept = store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "now"))
+
+        try good.write(to: manifest) // readable again, but nothing can be written yet
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        try Data([1]).write(to: store.outcomesFolder) // the removal record's folder name taken by a file
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        model.retryManifest()
+        model.reattach([])
+        XCTAssertNotEqual(model.items[item.id]?.state, .done, "another account's transfer never becomes a download")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        try FileManager.default.removeItem(at: store.outcomesFolder) // the disk recovers
+        for _ in 0..<150 where model.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(model.items[item.id], "removed once it can be saved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
     func testAResumedDownloadReservesTheWholeFile() throws {
         let scope = RecordingDownloadRules.scope(address: address, accountID: 1)

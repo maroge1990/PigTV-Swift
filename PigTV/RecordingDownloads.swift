@@ -429,7 +429,9 @@ final class RecordingDownloads {
         guard manifestUnreadable, loadManifest() else { return }
         // Another account signed in while the list could not be read (Codex sign-off of round 10): its sign-in removed
         // nothing then, so the recovered entries that are not this account's go now, before anything is matched to them.
-        if let owner { for item in Array(items.values) where item.scope != owner { remove(item) } }
+        // A removal that cannot be saved yet (the disk still full) is tried again; until then such an entry is not this
+        // account's, so no task, finish or reconcile is matched to it (Codex round 11 of #374).
+        if !purgeOthers() { purgeOthersLater() }
         guard activated, let session else { return } // activate() matches them once it runs
         session.getAllTasks { [weak self] all in
             guard let self else { return }
@@ -443,6 +445,31 @@ final class RecordingDownloads {
     }
 
     @ObservationIgnored var manifestRetryDelay: Duration = .seconds(5)
+    @ObservationIgnored private var purging = false
+
+    /// Is this entry the signed-in account's (or nobody signed in yet)?
+    private func ours(_ item: RecordingDownload) -> Bool { owner == nil || item.scope == owner }
+
+    /// Removes every entry of another account; false while any removal could not be saved.
+    @discardableResult
+    func purgeOthers() -> Bool {
+        var all = true
+        for item in Array(items.values) where !ours(item) { if !remove(item) { all = false } }
+        return all
+    }
+
+    private func purgeOthersLater() {
+        guard !purging else { return }
+        purging = true
+        Task { @MainActor [weak self] in
+            while true {
+                guard let delay = self?.manifestRetryDelay else { return }
+                try? await Task.sleep(for: delay)
+                guard let model = self else { return }
+                if model.purgeOthers() { model.purging = false; return }
+            }
+        }
+    }
     @ObservationIgnored private var manifestRetrying = false
 
     private func retryManifestLater() {
@@ -501,7 +528,7 @@ final class RecordingDownloads {
             // A transfer whose file was already kept under its attempt's name (it finished while the list could not be
             // read: Codex sign-off of round 10) is done, whatever the session's snapshot still says: the reconcile below.
             if store.size(RecordingDownloadRules.fileName(key: key, attempt: attempt)) ?? 0 > 0 { continue }
-            if let item = items[key], item.attempt == attempt, item.state == .downloading || item.state == .preparing {
+            if let item = items[key], ours(item), item.attempt == attempt, item.state == .downloading || item.state == .preparing {
                 tasks[key] = task
                 items[key]?.state = .downloading
             } else {
@@ -509,7 +536,7 @@ final class RecordingDownloads {
             }
         }
         // A download started since launch (still being prepared, or its task just made) is left alone.
-        for (key, item) in items where tasks[key] == nil && preparing[key] == nil {
+        for (key, item) in items where tasks[key] == nil && preparing[key] == nil && ours(item) {
             items[key] = RecordingDownloadRules.reconciled(
                 item, hasTask: false, hasResumeData: store.resumeData(key: key) != nil,
                 fileSize: store.size(RecordingDownloadRules.fileName(key: key, attempt: item.attempt)))
@@ -741,7 +768,10 @@ final class RecordingDownloads {
     }
 
     /// Is this callback the current attempt's?
-    private func current(_ key: String, _ attempt: String) -> Bool { items[key]?.attempt == attempt }
+    private func current(_ key: String, _ attempt: String) -> Bool {
+        guard let item = items[key] else { return false }
+        return item.attempt == attempt && ours(item)
+    }
 
     // MARK: The session's delegate (on the main actor)
 
