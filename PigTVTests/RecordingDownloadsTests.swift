@@ -353,9 +353,9 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertEqual(calls, 2, "once")
     }
 
-    /// Codex final check of 419 (M3): a refusal whose manifest save fails is still on disk (in the defaults) before iOS is
-    /// told the events are handled, and a relaunch shows the refusal's own words, whichever order the end of the events
-    /// and the handler come in.
+    /// Codex final check of 419 (M3) and its sign-off: a refusal whose manifest save fails is written to its own outcome
+    /// file before iOS is told the events are handled, and a relaunch (a new model and new defaults: nothing in memory)
+    /// shows the refusal's own words, whichever order the end of the events and the handler come in.
     func testARefusalWhoseManifestSaveFailsIsKeptForTheRelaunch() throws {
         for handlerFirst in [true, false] {
             let folder = self.folder.appendingPathComponent(handlerFirst ? "a" : "b", isDirectory: true)
@@ -364,34 +364,80 @@ final class RecordingDownloadsTests: XCTestCase {
             var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading, expected: 100)
             item.attempt = "now"
             XCTAssertTrue(store.save([item]))
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
-            let model = RecordingDownloads(store: store, defaults: defaults)
+            let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
             model.commitRetryDelay = .milliseconds(1)
-
-            // The manifest can no longer be written: its name is taken by a folder that is not empty.
-            let manifest = folder.appendingPathComponent("manifest.json")
-            let saved = folder.appendingPathComponent("manifest.saved")
-            try FileManager.default.moveItem(at: manifest, to: saved)
-            try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: true)
-            try Data([1]).write(to: manifest.appendingPathComponent("x"))
+            let saved = try blockManifest(folder)
 
             var calls = 0
             if handlerFirst { model.handleBackgroundEvents { calls += 1 } }
             model.refused(item.id, attempt: "now", status: 403)
             model.eventsFinished()
             if !handlerFirst { model.handleBackgroundEvents { calls += 1 } }
-            XCTAssertEqual(calls, 1, "told once the outcome is kept (handler first: \(handlerFirst))")
-            XCTAssertNotNil(defaults.dictionary(forKey: RecordingDownloads.outcomesKey)?[item.id], "kept in the defaults")
+            XCTAssertEqual(calls, 1, "told once the outcome is on disk (handler first: \(handlerFirst))")
+            XCTAssertEqual(store.outcomes().first?.problem, RecordingDownloadRules.problem(status: 403), "its own file")
 
             // Relaunch: the old manifest (still "downloading") is back; the refusal's words win, then the manifest has them.
-            try FileManager.default.removeItem(at: manifest)
-            try FileManager.default.moveItem(at: saved, to: manifest)
-            let relaunched = RecordingDownloads(store: store, defaults: defaults)
+            try unblockManifest(folder, saved)
+            let relaunched = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
             XCTAssertEqual(relaunched.items[item.id]?.state, .failed)
             XCTAssertEqual(relaunched.items[item.id]?.problem, RecordingDownloadRules.problem(status: 403))
             XCTAssertEqual(store.load().first?.problem, RecordingDownloadRules.problem(status: 403), "folded into the manifest")
-            XCTAssertNil(defaults.object(forKey: RecordingDownloads.outcomesKey), "and gone from the defaults")
+            XCTAssertTrue(store.outcomes().isEmpty, "and its file gone")
         }
+    }
+
+    /// Codex sign-off of the #374 fixes: when neither the manifest nor the outcome file can be written, iOS is not told at
+    /// once; the save is tried again, and the handler comes as soon as one holds (or after the last try).
+    func testNoWriteHeldMeansTheHandlerWaitsForARetry() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.commitRetryDelay = .milliseconds(200)
+        let saved = try blockManifest(folder)
+        try Data([1]).write(to: store.outcomesFolder) // the outcome folder's name taken by a file
+        var calls = 0
+        model.handleBackgroundEvents { calls += 1 }
+        model.refused(item.id, attempt: "now", status: 403)
+        model.eventsFinished()
+        XCTAssertEqual(calls, 0, "nothing on disk yet")
+        try unblockManifest(folder, saved) // the disk recovers before the next try
+        for _ in 0..<250 where calls == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(calls, 1, "told once a save held")
+        XCTAssertEqual(store.load().first?.problem, RecordingDownloadRules.problem(status: 403))
+
+        // Never recovering: the handler still comes after the last try (iOS suspends an app that never answers).
+        var second = item
+        second.attempt = "two"
+        second.state = .downloading
+        XCTAssertTrue(store.save([second]))
+        let stuck = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        stuck.commitRetryDelay = .milliseconds(1)
+        _ = try blockManifest(folder)
+        var stuckCalls = 0
+        stuck.handleBackgroundEvents { stuckCalls += 1 }
+        stuck.refused(second.id, attempt: "two", status: 403)
+        stuck.eventsFinished()
+        for _ in 0..<250 where stuckCalls == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(stuckCalls, 1, "after the last try")
+    }
+
+    /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
+    private func blockManifest(_ folder: URL) throws -> URL {
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let saved = folder.appendingPathComponent("manifest.saved-\(UUID().uuidString)")
+        try FileManager.default.moveItem(at: manifest, to: saved)
+        try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: true)
+        try Data([1]).write(to: manifest.appendingPathComponent("x"))
+        return saved
+    }
+
+    private func unblockManifest(_ folder: URL, _ saved: URL) throws {
+        let manifest = folder.appendingPathComponent("manifest.json")
+        try FileManager.default.removeItem(at: manifest)
+        try FileManager.default.moveItem(at: saved, to: manifest)
     }
 
     /// An outcome kept for an attempt that is no longer the download's is not applied.
@@ -405,11 +451,11 @@ final class RecordingDownloadsTests: XCTestCase {
         old.attempt = "old"
         old.state = .failed
         old.problem = "old"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
-        defaults.set([item.id: try JSONEncoder().encode(old)], forKey: RecordingDownloads.outcomesKey)
-        let model = RecordingDownloads(store: store, defaults: defaults)
+        XCTAssertTrue(store.saveOutcome(old))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
         XCTAssertEqual(model.items[item.id]?.attempt, "new")
         XCTAssertNil(model.items[item.id]?.problem)
+        XCTAssertTrue(store.outcomes().isEmpty, "cleared once the manifest is saved")
     }
 
     /// Codex review of 412 (M6): a position saved offline wins over the server's on the next signed-in play.

@@ -253,6 +253,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
     func removeEverything() {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names { try? FileManager.default.removeItem(at: file(name)) }
+        clearOutcomes()
     }
 
     func saveResumeData(_ data: Data, key: String) {
@@ -261,6 +262,29 @@ nonisolated struct RecordingDownloadStore: Sendable {
     }
 
     func resumeData(key: String) -> Data? { try? Data(contentsOf: resumeDataURL(key: key)) }
+
+    /// Outcomes the manifest missed (Codex sign-off of the #374 fixes, M3): one small file each, beside the downloads
+    /// folder (not in it, so a sweep keeps them), written atomically so a true answer means it is on disk.
+    var outcomesFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).outcomes", isDirectory: true) }
+
+    func saveOutcome(_ item: RecordingDownload) -> Bool {
+        guard let data = try? JSONEncoder().encode(item) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: outcomesFolder, withIntermediateDirectories: true)
+            let name = RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt, ext: "json")
+            try data.write(to: outcomesFolder.appendingPathComponent(name), options: .atomic)
+            return true
+        } catch { return false }
+    }
+
+    func outcomes() -> [RecordingDownload] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: outcomesFolder.path)) ?? []
+        return names.compactMap { name in
+            (try? Data(contentsOf: outcomesFolder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(RecordingDownload.self, from: $0) }
+        }
+    }
+
+    func clearOutcomes() { try? FileManager.default.removeItem(at: outcomesFolder) }
     func clearResumeData(key: String) { try? FileManager.default.removeItem(at: resumeDataURL(key: key)) }
 
     /// Free space for a download the viewer asked for (the "important" figure, which counts what iOS can clear).
@@ -302,13 +326,11 @@ final class RecordingDownloads {
     /// An outcome that neither the manifest nor the defaults took: iOS is not told the events are handled until a save
     /// holds it, or a few tries later (iOS suspends an app that never answers).
     @ObservationIgnored private var uncommitted = false
+    /// Outcome files written since the last manifest save.
+    @ObservationIgnored private var outcomesKept = false
     @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
     static let ownerKey = "pigtv.downloads.owner"
     static let ownerCredentialKey = "pigtv.downloads.owner.credential"
-    /// A finished, refused or stopped transfer whose manifest save failed (Codex final check of 419, M3): kept here, by
-    /// key, until a manifest save holds it, so a relaunch still shows what happened (the refusal's own words, the resume
-    /// data) and iOS is told the events are handled only once each one is on disk somewhere.
-    static let outcomesKey = "pigtv.downloads.outcomes"
 
     init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
         self.store = store
@@ -316,13 +338,12 @@ final class RecordingDownloads {
         owner = defaults.string(forKey: Self.ownerKey)
         ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
         for item in store.load() { items[item.id] = item }
-        // Outcomes the manifest missed: each applies only to the attempt it belongs to.
-        if let saved = defaults.dictionary(forKey: Self.outcomesKey) as? [String: Data] {
-            for (key, data) in saved {
-                guard let outcome = try? JSONDecoder().decode(RecordingDownload.self, from: data),
-                      items[key]?.attempt == outcome.attempt else { continue }
-                items[key] = outcome
-            }
+        // Outcomes the manifest missed (a finished, refused or stopped transfer whose manifest save failed: Codex final
+        // check of 419, M3): each applies only to the attempt it belongs to, and they go once a manifest save holds them.
+        let missed = store.outcomes()
+        for outcome in missed where items[outcome.id]?.attempt == outcome.attempt { items[outcome.id] = outcome }
+        if !missed.isEmpty {
+            outcomesKept = true
             save()
         }
     }
@@ -527,29 +548,24 @@ final class RecordingDownloads {
         ownerCredential = nil
         defaults.removeObject(forKey: Self.ownerKey)
         defaults.removeObject(forKey: Self.ownerCredentialKey)
-        defaults.removeObject(forKey: Self.outcomesKey)
     }
 
-    /// The manifest saved; once it is, every outcome kept in the defaults is in it, and they go.
+    /// The manifest saved; once it is, every outcome kept beside it is in it, and they go.
     @discardableResult
     private func save() -> Bool {
         guard store.save(Array(items.values)) else { return false }
-        if defaults.object(forKey: Self.outcomesKey) != nil { defaults.removeObject(forKey: Self.outcomesKey) }
+        if outcomesKept { store.clearOutcomes(); outcomesKept = false }
         return true
     }
 
-    /// A transfer's outcome on disk: in the manifest, else in the defaults (Codex final check of 419, M3). False only when
-    /// neither holds it.
+    /// A transfer's outcome on disk: in the manifest, else in its own outcome file (Codex final check of 419, M3). False
+    /// only when neither write succeeded.
     @discardableResult
     private func commit(_ key: String) -> Bool {
         if save() { uncommitted = false; return true }
-        guard let item = items[key], let data = try? JSONEncoder().encode(item) else { return false }
-        var saved = defaults.dictionary(forKey: Self.outcomesKey) as? [String: Data] ?? [:]
-        saved[key] = data
-        defaults.set(saved, forKey: Self.outcomesKey)
-        let kept = defaults.dictionary(forKey: Self.outcomesKey)?[key] as? Data == data
-        if !kept { uncommitted = true }
-        return kept
+        guard let item = items[key], store.saveOutcome(item) else { uncommitted = true; return false }
+        outcomesKept = true
+        return true
     }
 
     private func fail(_ key: String, _ problem: String, resumable: Bool = false) {
@@ -628,7 +644,7 @@ final class RecordingDownloads {
 
     func eventsFinished(tries: Int = 5) {
         // Each outcome was committed as it came (manifest or defaults); one more manifest save folds any kept in the defaults.
-        if (uncommitted || defaults.object(forKey: Self.outcomesKey) != nil) && save() { uncommitted = false }
+        if (uncommitted || outcomesKept) && save() { uncommitted = false }
         if uncommitted && tries > 0 {
             let delay = commitRetryDelay
             Task { @MainActor [weak self] in

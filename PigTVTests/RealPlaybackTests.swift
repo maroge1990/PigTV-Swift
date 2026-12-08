@@ -579,8 +579,51 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertEqual(online.resumePrompt, 40, "still the offline position")
         try await waitFor("the offline position taken by the server", timeout: 8) { RecordingResume.pending(key) == nil }
         let sent = server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore)
-        XCTAssertTrue(sent.contains { String(decoding: $0.body, as: UTF8.self).contains("40") }, "40 s sent")
+        XCTAssertTrue(sent.contains { String(decoding: $0.body, as: UTF8.self).contains(#""position_sec":40}"#) }, "40 s sent")
         await online.stop()
+        server.http.stop()
+    }
+
+    /// Codex sign-off of the #374 fixes: the offline position's send and this play's own sends go one at a time, the
+    /// offline one first, so a slow offline send can never land after (and undo) a newer position of this play.
+    func testASlowOfflineSendNeverLandsAfterThePlaysOwnPosition() async throws {
+        try requireFixture()
+        let arrivals = Locked<[(body: String, at: Date)]>([])
+        let server = try FakePigTVServer(
+            position: .init(status: 200, contentType: "application/json", body: Data(#"{"position_sec":100,"watched":false}"#.utf8)),
+            routes: .init(answer: { request in
+                guard request.method == "PUT", request.path == "/api/recordings/4242/position" else { return nil }
+                let body = String(decoding: request.body, as: UTF8.self)
+                arrivals.value.append((body, Date()))
+                var answer = LocalHTTPServer.Response.json("{}")
+                if body.contains(#""position_sec":40}"#) { answer.delay = 2 } // the offline send is slow
+                return answer
+            }))
+        let file = try downloadedFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let key = Self.resumeKey(server, 4242)
+        UserDefaults.standard.set(40.0, forKey: key)
+        RecordingResume.setPending(40, resumeKey: key)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(key))
+        }
+        let online = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
+                                          download: RecordingOfflineMedia(file: file, markers: []))
+        online.start()
+        try await waitFor("the resume question", timeout: 8) { online.resumePrompt != nil }
+        online.chooseResume(false) // Start over: this play's own positions are newer than the offline 40
+        try await waitFor("the file to play") { online.hasPlayed }
+        try await Task.sleep(for: .seconds(1.5))
+        await online.stop()
+        let puts = arrivals.value
+        let offline = try XCTUnwrap(puts.firstIndex { $0.body.contains(#""position_sec":40}"#) }, "the offline position sent")
+        XCTAssertEqual(offline, 0, "the offline position goes first")
+        XCTAssertGreaterThan(puts.count, 1, "this play's own position sent too")
+        for later in puts.dropFirst() {
+            XCTAssertGreaterThanOrEqual(later.at.timeIntervalSince(puts[0].at), 1.9, "sent only once the offline send was answered")
+        }
+        XCTAssertFalse(puts.last?.body.contains(#""position_sec":40}"#) ?? true, "the last position the server took is this play's")
         server.http.stop()
     }
 
