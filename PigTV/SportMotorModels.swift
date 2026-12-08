@@ -8,6 +8,12 @@ import Foundation
 // last winner and the next race; no standings and no running order. Pure (tests `SportMotorTests`).
 
 nonisolated enum SportMotorText {
+    /// B2: the line after the weekend's name: its city (else circuit) and the round ("Sakhir · round 24 of 24").
+    static func weekendNote(_ weekend: F1Weekend) -> String {
+        let round: String? = weekend.round.map { round in weekend.rounds.map { "round \(round) of \($0)" } ?? "round \(round)" }
+        return [weekend.city ?? weekend.circuit, round].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// #345 review: an F1 session is over (`F1PageText.finished`: the server's live wins, its done is over, a scheduled
     /// one past its end); its tile then plays only its recording, never a channel still airing the coverage after it.
     static func finished(_ session: F1Session, now: Date) -> Bool { F1PageText.finished(session, now: now) }

@@ -10,6 +10,15 @@ final class SportFrontModel: ObservableObject {
     static let liveRefreshInterval: Duration = .seconds(20)
 
     @Published private(set) var front: SportFront?
+    /// C-Z (#21): the banner carousel's answer, asked with `front` while the Apple TV page (or the iPad's) is on screen
+    /// and the server has `sportFrontBanners`. A failed read keeps the last answer without its results, scores and
+    /// ladders (Codex round 1, high: `banners(previous:refreshed:)`), or none (the page builds its banners from C-R's
+    /// follows); it never fails the page. C-Z's outcome is applied whatever C-R's read did (Codex sign-off, high).
+    @Published private(set) var banners: SportBanners?
+    /// The page that draws the carousel is on screen (`SportFrontTVPage`); the iPhone's page does not ask for it.
+    var bannersWanted = false
+    /// The server has C-Z (`features.sportFrontBanners`).
+    var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
     @Published private(set) var loaded = false
     @Published private(set) var error: String?
     /// The last refresh failed: what is shown is an older answer (`updatedAt`).
@@ -28,6 +37,11 @@ final class SportFrontModel: ObservableObject {
         guard let selectedFollowKey else { return nil }
         return front?.follows.firstIndex { $0.key == selectedFollowKey }
     }
+    /// Codex round 1 (medium): where the Sport front page shows a game the Top Shelf asked for (`requestHero`): a banner's
+    /// event or a tile in the row. The page clears it once shown (`revealed()`).
+    @Published private(set) var reveal: SportFrontBannerRules.Reveal?
+    /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
+    private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
     @Published private(set) var pinned: SportsGame.ID?
     /// D-43: the catalogue's league labels ("EPL" → "Premier League"), read once per session with `sportFollows`.
@@ -87,6 +101,14 @@ final class SportFrontModel: ObservableObject {
                                           selectedFollow: selected, pinned: pinned)
         if answer != front { front = answer }
         if hero != heroID { heroID = hero }
+        resolveReveal(final: true)
+    }
+
+    /// Codex round 1 (high): the banners after a refresh whose C-R read succeeded: C-Z's new answer, else (its read failed)
+    /// the previous banners with every result, score and ladder removed (they may give away a game this login has since
+    /// come to have unwatched, which the server would now hide); none before a first answer.
+    nonisolated static func banners(previous: SportBanners?, refreshed: SportBanners?) -> SportBanners? {
+        refreshed ?? previous?.withoutResults
     }
 
     /// The viewer flipped the hero to a follow (its live or next game).
@@ -109,6 +131,23 @@ final class SportFrontModel: ObservableObject {
         } else {
             requestedHero = id
         }
+        revealPending = id
+        resolveReveal(final: false)
+    }
+
+    /// Where the page shows the game asked for, from the answer on screen and its banners (C-Z's, else built from C-R).
+    /// `final`: a new answer came; a game it does not have either is dropped.
+    private func resolveReveal(final: Bool) {
+        guard let id = revealPending, let front else { return }
+        let found = SportFrontBannerRules.reveal(id, banners: SportFrontBannerRules.banners(answer: banners, front: front),
+                                                 front: front)
+        if found != nil || final { revealPending = nil }
+        if let found { reveal = found }
+    }
+
+    /// The page showed the game asked for.
+    func revealed() {
+        if reveal != nil { reveal = nil }
     }
 
     /// Long press "Make this the hero".
@@ -134,10 +173,27 @@ final class SportFrontModel: ObservableObject {
         let client = client
         let task = Task { [weak self] in
             let asked = Task { () async throws -> SportFront in try await client.decodedOffMain("sports/front") }
+            // C-Z: the banners at the same time as the front answer, published with it.
+            let wantsBanners = self?.bannersWanted == true && self?.bannersEnabled == true
+            let askedBanners = wantsBanners
+                ? Task { () async throws -> SportBanners in try await client.decodedOffMain("sports/front/banners") } : nil
             await preferences?.revalidatePreferences()
-            guard let self else { asked.cancel(); return }
+            guard let self else { asked.cancel(); askedBanners?.cancel(); return }
+            // Codex sign-off (high): C-Z's outcome is handled whatever C-R's is. A new C-Z answer is taken (one that now
+            // withholds a result too); a failed one leaves the banners without results, scores or ladders, also when
+            // C-R failed and the page goes on showing the previous answer.
+            let outcome: Result<SportFront, any Error>
+            do { outcome = .success(try await asked.value) } catch { outcome = .failure(error) }
+            if let askedBanners {
+                let refreshed = try? await askedBanners.value
+                let next = Self.banners(previous: self.banners, refreshed: refreshed)
+                if next != self.banners { self.banners = next }
+                // Codex sign-off round 3 (medium): C-R failed and its previous answer stays on screen: a game asked for
+                // (Top Shelf) is looked for in the fresh banners; not found, the request is kept for the next answer.
+                if case .failure(let error) = outcome, !UserMessage.isCancellation(error) { self.resolveReveal(final: false) }
+            }
             do {
-                let answer = try await asked.value
+                let answer = try outcome.get()
                 self.apply(answer)
                 self.error = nil
                 self.stale = false
@@ -205,6 +261,9 @@ final class SportFrontModel: ObservableObject {
     private var holdsLoading = false
 
     func setLabels(_ labels: [String: String]) { self.labels = labels }
+
+    /// C-Z for the simulator and UI tests (`PIGTV_UI_TEST_BANNERS_JSON`) and the unit tests.
+    func setFixtureBanners(_ banners: SportBanners?) { self.banners = banners }
 
     /// #280 (`PIGTV_UI_TEST_SPORT_STATE`): the page in one of its states for the simulator and UI tests: `loading` (no
     /// answer, and none comes), `failed` (the first load failed), `empty` (nothing followed), `stale` (`front` on screen,

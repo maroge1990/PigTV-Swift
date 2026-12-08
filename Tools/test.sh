@@ -30,7 +30,7 @@ DEST="${PIGTV_TEST_DESTINATION:-platform=tvOS Simulator,name=Apple TV 4K (3rd ge
 
 # Screenshot/appearance suites. Every other UI suite is a regression test and runs before a push, so a new suite
 # is in the push tier unless it is added here.
-VISUAL="GuideScreensUITests BrandDepthUITests TabFlashUITests BrandSplashUITests TopShelfCardsUITests PigTVUITests PigTVUITestsLaunchTests"
+VISUAL="SportRedesignShotsUITests GuideScreensUITests BrandDepthUITests TabFlashUITests BrandSplashUITests TopShelfCardsUITests PigTVUITests PigTVUITestsLaunchTests"
 # Speed suites (#362): minutes long and a record, not a gate; only the perf tier runs them.
 PERF="GuidePerfUITests"
 

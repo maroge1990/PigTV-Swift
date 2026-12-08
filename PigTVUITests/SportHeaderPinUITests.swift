@@ -5,8 +5,9 @@ import XCTest
 // page's ScrollView; on the Apple TV and the iPad the ScrollView drew its rails outside its own frame
 // (`.scrollClipDisabled()`), over the header. Scrolling the page must leave the header where it was and nothing drawn
 // over it: its frame is unchanged and the screen's pixels across the header's row are the same before and after.
-// #264 (option B): once the page has scrolled past the banner, the strip it shrinks to is pinned under the header
-// (`sport.front.strip`); at the top there is none. On iPad and iPhone a tap on the strip goes back to the full hero.
+// #264 (option B): on the iPhone, once the page has scrolled past the banner, the strip it shrinks to is pinned under
+// the header (`sport.front.strip`); at the top there is none, and a tap on it goes back to the full hero. The Apple TV
+// and iPad page (sport-followed-redesign) has no strip.
 // Runs on tvOS, iPad and iPhone (portrait) on the offline fixtures.
 final class SportHeaderPinUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -99,75 +100,17 @@ final class SportHeaderPinUITests: XCTestCase {
         XCTAssertNotNil(pixels)
         XCTAssertEqual(band(app, row), pixels, "something was drawn over the header's row as the page scrolled")
 
-        XCTAssertTrue(strip.waitForExistence(timeout: 5), "#264: the banner shows as the strip once it has scrolled under")
-        XCTAssertGreaterThanOrEqual(strip.frame.minY, after.maxY, "the strip sits under the header")
         #if os(iOS)
-        strip.tap()
-        XCTAssertTrue(waitUntil(5) { !strip.exists }, "a tap on the strip goes back to the full hero")
-        #else
-        // Codex (Apple 190 round 1, medium): back up the rails, every focused control sits below the strip while it
-        // shows, never beneath it; at the top the full hero is back.
-        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-        for step in 0..<12 {
-            XCUIRemote.shared.press(.up)
-            Thread.sleep(forTimeInterval: 0.6)
-            if strip.exists, focused.exists {
-                XCTAssertGreaterThanOrEqual(focused.frame.minY, strip.frame.maxY - 0.5,
-                                            "step \(step): \(focused.identifier) is beneath the strip")
-            }
-            if !strip.exists { break }
+        // #264: the iPhone's banner shows as the strip once it has scrolled under (sport-followed-redesign, 8 Dec 2026:
+        // the Apple TV and iPad page has no strip; its banner simply scrolls away under the header).
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(strip.waitForExistence(timeout: 5), "#264: the banner shows as the strip once it has scrolled under")
+            XCTAssertGreaterThanOrEqual(strip.frame.minY, after.maxY, "the strip sits under the header")
+            strip.tap()
+            XCTAssertTrue(waitUntil(5) { !strip.exists }, "a tap on the strip goes back to the full hero")
         }
-        XCTAssertFalse(strip.exists, "up from the rails comes back to the full hero")
+        #else
+        XCTAssertFalse(strip.exists, "the Apple TV page has no strip")
         #endif
     }
-
-    #if os(tvOS)
-    /// #312 (Mark, 14 Nov 2026): moving down the page, as the hero turned into the strip the focused row shifted up. The
-    /// strip took its own room above the ScrollView, so the page's frame shrank the moment it showed and tvOS scrolled the
-    /// focused card again. Down from the hero through the rails: the page's frame never changes, a focused card does not
-    /// move once its own move has settled, and it is never beneath the strip.
-    @MainActor
-    func testTheFocusedCardHoldsStillWhenTheStripShows() throws {
-        let app = try launch()
-        let page = app.scrollViews.containing(.any, identifier: "sport.front").firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 15), "the page")
-        let strip = app.descendants(matching: .any)["sport.front.strip"]
-        let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-        XCUIRemote.shared.press(.down) // off the tab bar, onto the hero
-        Thread.sleep(forTimeInterval: 1.5)
-        let frame = page.frame
-        var sawStrip = false
-        for step in 0..<8 {
-            let wasShowing = strip.exists
-            XCUIRemote.shared.press(.down)
-            // A timeline of the move: the focused control's top, every few tenths of a second.
-            var trace: [String] = []
-            var settled: CGRect = .null
-            var id = ""
-            let start = Date()
-            while Date().timeIntervalSince(start) < 2.4 {
-                if focused.exists {
-                    id = focused.identifier
-                    settled = focused.frame
-                    trace.append(String(format: "%.1fs y %.1f%@", Date().timeIntervalSince(start), settled.minY, strip.exists ? " strip" : ""))
-                }
-                Thread.sleep(forTimeInterval: 0.15)
-            }
-            print("FOCUS312 step \(step) \(id): " + trace.joined(separator: ", "))
-            if strip.exists && !wasShowing { attach(app, "312-strip-shows-step-\(step)") }
-            sawStrip = sawStrip || strip.exists
-            XCTAssertEqual(page.frame.minY, frame.minY, accuracy: 0.5, "step \(step): the page moved as the strip came or went")
-            XCTAssertEqual(page.frame.height, frame.height, accuracy: 0.5, "step \(step): the page changed height")
-            // Settled: the focused control holds still for another second.
-            Thread.sleep(forTimeInterval: 1.0)
-            if focused.exists, focused.identifier == id {
-                XCTAssertEqual(focused.frame.minY, settled.minY, accuracy: 0.5, "step \(step): \(id) moved after its move had settled")
-            }
-            if strip.exists, focused.exists {
-                XCTAssertGreaterThanOrEqual(focused.frame.minY, strip.frame.maxY - 0.5, "step \(step): \(id) is beneath the strip")
-            }
-        }
-        XCTAssertTrue(sawStrip, "the page scrolled far enough for the strip to show")
-    }
-    #endif
 }

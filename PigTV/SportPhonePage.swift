@@ -1,11 +1,11 @@
 import SwiftUI
 
-// D-44 (R5-League/Cricket/Motor/Golf/Tennis/UFC-iPhone, #177, #186): a sport's page on the iPhone, the front page's
-// pattern (SportFrontPhonePage): "‹ Sport", the sport and whether scores show; the sport's leagues as chips; a
-// carousel of the selected league's games (yours, then live); its games as fixture rows under Live, Later today, Coming
-// up and Earlier; then the league's own page (rounds and standings, Formula 1's weekend, the cricket scoreboard, a
-// leaderboard or fight card) behind its header, pushed (#177: pages for the extra content, not one long scroll). Words:
-// `SportPhonePageLayout` (pure). The Apple TV and the iPad draw `SportPageView`.
+// D-44 (R5-League/Cricket/Motor/Golf/Tennis/UFC-iPhone, #177, #186) laid out as B2 (8 Dec 2026): a sport's page on the
+// iPhone: "‹ Sport", the sport's title (large) and whether scores show; the sport's leagues as chips; then the selected
+// league's own page inline (rounds and table, Formula 1's weekend, the cricket scoreboard, a leaderboard or fight card),
+// or, for a league without one, its games as fixture rows (short status and competition) under Live, Later today, Coming
+// up and Earlier. No carousel (B2 has no hero). Words: `SportPhonePageLayout` (pure). The Apple TV and the iPad draw
+// `SportPageView`.
 
 #if os(iOS)
 /// The carousel shared by the front page (the follows) and a sport's page (the league's games): 212 pt cards swiped
@@ -211,7 +211,6 @@ struct SportPhoneRowsCard: View {
                     .pigPressable()
                     .contextMenu { SportCardMenu(flow: flow, game: game) }
                     .accessibilityIdentifier("\(identifier).\(game.id)")
-                    .modifier(SportBandGuard()) // the front page's strip band (#352); nothing elsewhere
                 }
             }
         }
@@ -257,19 +256,16 @@ struct SportPhonePage: View {
     let app: AppModel
     let browse: BrowseModel
     let sport: String
-    /// Pushes the league's own page (#177).
-    let more: (String) -> Void
     @ObservedObject private var model: SportFrontModel
     /// The preferences every sport page shares: unknown counts as spoiler-free (#192).
     @ObservedObject private var f1: F1PageModel
     @StateObject private var flow = SportRecordFlow()
     @State private var chosen: String?
 
-    init(app: AppModel, browse: BrowseModel, sport: String, more: @escaping (String) -> Void) {
+    init(app: AppModel, browse: BrowseModel, sport: String) {
         self.app = app
         self.browse = browse
         self.sport = sport
-        self.more = more
         _model = ObservedObject(wrappedValue: browse.sportFront)
         _f1 = ObservedObject(wrappedValue: browse.f1Page)
     }
@@ -332,8 +328,10 @@ struct SportPhonePage: View {
                     ForEach(leagues, id: \.self) { league in
                         let on = league == selected
                         Button { chosen = league } label: {
-                            Text(SportLabels.label(league, in: model.labels)).font(.subheadline.weight(.bold))
-                                .foregroundStyle(on ? Color.pigAccentText : Color.secondary)
+                            // B2: the selected league tinted and bolder, the others quiet; no bar.
+                            Text(SportLabels.label(league, in: model.labels))
+                                .font(on ? SportB2Metrics.pillSelected : SportB2Metrics.pill)
+                                .foregroundStyle(on ? Color.pigText : Color.secondary)
                                 .padding(.horizontal, PigSpacing.l).frame(height: 34)
                                 .background(on ? Color.pigSelection : Color.pigRaised, in: Capsule())
                         }
@@ -348,52 +346,43 @@ struct SportPhonePage: View {
         }
     }
 
+    /// B2: no carousel. A league with a page of its own shows it inline (the round and its table, Formula 1's weekend, the
+    /// scoreboard and tour, the leaderboard or fight card), one column; a league without one, its games as rows under
+    /// Live, Later today, Coming up and Earlier; nothing at all, the off-season words.
     @ViewBuilder
     private func page(_ league: String, front: SportFront, now: Date) -> some View {
-        let cards = SportPhonePageLayout.cards(league: league, in: front, hidden: hidden, now: now, labels: model.labels)
-        let groups = SportPhonePageLayout.groups(league: league, in: front, hidden: hidden, now: now)
-        SportPhoneCarousel(app: app, browse: browse, flow: flow, front: front, now: now, cards: cards,
-                           position: SportPhonePageLayout.position, identifier: "sport.page.phone", open: { _ in })
-            .id(league)
-        if groups.isEmpty && cards.isEmpty {
-            // #280 (E1): the league's one action, Open the TV Guide (SportLeagueEmpty).
-            SportLeagueEmpty(app: app, title: PageWords.nothingSoonTitle,
-                             text: PageWords.nothingSoonText(SportLabels.label(league, in: model.labels)),
-                             identifier: "sport.league.empty")
-        }
-        ForEach(groups) { group in
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                Text(group.title).font(.title3.weight(.heavy)).padding(.horizontal, PigSpacing.xs).accessibilityAddTraits(.isHeader)
-                SportPhoneRowsCard(app: app, browse: browse, flow: flow, front: front, rows: group.rows,
-                                   identifier: "sport.page.game")
-            }
-            .padding(.horizontal, SportPhoneMetrics.edge)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("sport.page.group.\(group.title)")
-        }
         let content = SportPageRules.content(league: league, sport: sport, f1: browse.sportPagesEnabled,
                                              nfl: browse.nflPageEnabled, cricket: browse.cricketPageEnabled,
                                              leagues: browse.leaguePageLeagues, events: browse.eventPagesEnabled)
-        if let title = SportPhonePageLayout.moreTitle(content, sport: sport) {
-            Button { more(league) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
-                    Text(title).font(.title3.weight(.heavy))
-                    Text("›").font(.title3.weight(.heavy)).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(SportLabels.label(league, in: model.labels)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.s)
-                .contentShape(Rectangle())
+        if SportPhonePageLayout.moreTitle(content, sport: sport) != nil {
+            SportLeagueContent(app: app, browse: browse, sport: sport, league: league, front: front, labels: model.labels,
+                               hidden: hidden, now: now, flow: flow)
+                .environment(\.sportNarrow, true)
+                .padding(.horizontal, SportPhoneMetrics.edge)
+                .padding(.top, PigSpacing.m)
+        } else {
+            let groups = SportPhonePageLayout.groups(league: league, in: front, hidden: hidden, now: now)
+            if groups.isEmpty {
+                SportOffSeason(browse: browse, label: SportLabels.label(league, in: model.labels),
+                               next: SportPageRules.nextStart(league, in: front), now: now, identifier: "sport.league.empty")
+                    .padding(.horizontal, SportPhoneMetrics.edge)
             }
-            .pigPressable()
-            .padding(.horizontal, SportPhoneMetrics.edge)
-            .accessibilityLabel("\(title), \(SportLabels.label(league, in: model.labels)), open its page")
-            .accessibilityIdentifier("sport.page.more")
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: PigSpacing.s) {
+                    Text(group.title).font(.title3.weight(.heavy)).padding(.horizontal, PigSpacing.xs).accessibilityAddTraits(.isHeader)
+                    SportPhoneRowsCard(app: app, browse: browse, flow: flow, front: front, rows: group.rows,
+                                       identifier: "sport.page.game")
+                }
+                .padding(.horizontal, SportPhoneMetrics.edge)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("sport.page.group.\(group.title)")
+            }
         }
     }
 }
 
-/// A league's own page on the iPhone (#177): what the Apple TV shows below its banner, on a page of its own.
+/// A league's own page on the iPhone (#177): what the Apple TV shows under its pills, on a page of its own. B2 shows it
+/// inline on the sport's page; this page stays for a pushed `SportRoute` with a league (the UI tests' PIGTV_UI_TEST_OPEN_LEAGUE).
 struct SportPhoneLeaguePage: View {
     let app: AppModel
     let browse: BrowseModel

@@ -1,15 +1,16 @@
 import SwiftUI
 import Combine
 
-// D-43 (1 Nov, DESIGN.md › Apple TV sport pages): a sport's page, reached from the front page's rail header ("Football ›"),
-// its "Also in your sports" buttons or a follow. The banner: the hero (a follow live in this sport, else the sport's
-// league live, else your next game in it, C-R's order within the sport; with nothing live or next, the league's next
-// game with Remind me; never an empty banner) and the sport's followed leagues (C-R `sports[]` entries of that `sport`,
-// in the order sent). Selecting a league shows its page below the banner, D-43's per-sport layouts: Formula 1's weekend
-// (SportMotorViews), a fixture league's rounds and standings (the NFL and C-T, SportFixtureView), the selected cricket
-// league (CricketPageView with its scope), a C-V league's events (SportEventsViews), MotoGP's and Supercars' cards;
-// without a page's server flag the league's games from C-R as cards. One league: the banner runs full width. Data: the front page's own answer (`SportFrontModel`); rules
-// `SportPageRules` (tests `SportPageTests`).
+// D-43 (1 Nov) and B2 (8 Dec 2026, Mark's agreed sport pages): a sport's page, reached from the front page's sport chips,
+// a live game's sport or a follow. No banner (B2): the sport's title with its followed leagues as pills beside it (C-R
+// `sports[]` entries of that `sport`, in the order sent; the selected one tinted, no bar), 48 pt of room, then the
+// selected league's D-43 module laid out with more room: Formula 1's weekend (SportMotorViews), a fixture league's round
+// in two columns of rows and its table (the NFL and C-T, SportFixtureView), the selected cricket league's scoreboard,
+// tour and Also today (CricketPageView with its scope), a C-V league's events (SportEventsViews), MotoGP's and
+// Supercars' cards; without a page's server flag the league's games from C-R as cards. A league with nothing in the
+// answer says so (off-season) with See all sports. The page opens on the league of the game D-43's hero picked (a follow
+// live, a league game live, your next game, the league's next). Data: the front page's own answer (`SportFrontModel`);
+// rules `SportPageRules` (tests `SportPageTests`).
 
 /// A sport page in the front page's navigation stack.
 struct SportRoute: Hashable, Sendable {
@@ -105,17 +106,23 @@ nonisolated enum SportPageRules {
         return leagues.first
     }
 
-    /// The banner's list: the sport's leagues, each "2 live", its next start, or "Nothing scheduled".
-    /// The rows are titled with the catalogue's labels ("Premier League"), else the league's code.
-    static func leagueItems(_ sport: String, in front: SportFront, now: Date, labels: [String: String] = [:],
-                            calendar: Calendar = .current) -> [SportBannerItem] {
+    /// B2: a league pill: its league, the catalogue's label ("Premier League", else the league's code), playing now.
+    struct Pill: Equatable, Sendable {
+        let league: String
+        let title: String
+        let live: Bool
+    }
+
+    /// The header's pills: the sport's leagues in the order sent.
+    static func pills(_ sport: String, in front: SportFront, labels: [String: String] = [:]) -> [Pill] {
         leagues(sport, in: front).map { entry in
-            let live = entry.live > 0 || entry.line == "live"
-            let trailing = live ? "\(max(entry.live, 1)) live"
-                : entry.next.map { SportFrontText.when(SportFrontText.date($0.start), now: now, calendar: calendar) }
-                ?? "Nothing scheduled"
-            return SportBannerItem(id: entry.league, title: SportLabels.label(entry.league, in: labels), trailing: trailing, live: live)
+            Pill(league: entry.league, title: SportLabels.label(entry.league, in: labels), live: entry.live > 0 || entry.line == "live")
         }
+    }
+
+    /// The next start the answer knows for a league (ms), for its off-season words.
+    static func nextStart(_ league: String, in front: SportFront) -> Double? {
+        front.sports.first { $0.league == league }?.next?.start
     }
 
     /// Each page only with its server flag (`leagues`: `sportPageLeagues`' list; `events`: `sportPageEvents`); without it
@@ -131,10 +138,6 @@ nonisolated enum SportPageRules {
         return .games
     }
 
-    /// The banner when the sport has nothing at all in the answer (no game in the next 72 hours).
-    static func quietHero(_ sport: String) -> SportBannerHero {
-        SportBannerHero(kicker: sport.uppercased(), live: false, title: sport, line: "Nothing in the next three days")
-    }
 }
 
 struct SportPageView: View {
@@ -144,10 +147,12 @@ struct SportPageView: View {
     @ObservedObject private var model: SportFrontModel
     @ObservedObject private var f1: F1PageModel
     @StateObject private var flow = SportRecordFlow()
-    /// The league shown below the banner (nil: the opening league).
+    /// The league shown under the pills (nil: the opening league).
     @State private var league: String?
-    /// The page opens with focus on the hero's first button (else the back button).
-    @FocusState private var heroFocused: Bool
+    /// B2: the page opens with focus on the selected league's pill.
+    @FocusState private var pillFocus: String?
+    /// The opening focus on the selected pill was given (once per opening, never again on a refresh).
+    @State private var openedFocus = false
 
     init(app: AppModel, browse: BrowseModel, sport: String) {
         self.app = app
@@ -167,11 +172,6 @@ struct SportPageView: View {
         #endif
         .whileVisible { await model.keepFresh(preferences: f1) }
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
-        .task(id: heroGame?.league == "F1") {
-            // A race hero's backdrop is its circuit map: the F1 page's data, fetched once when such a hero shows.
-            guard heroGame?.league == "F1", browse.sportPagesEnabled, f1.page == nil else { return }
-            await f1.load()
-        }
         .sportRecordFlow(flow, app: app)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.page.\(sport)")
@@ -180,36 +180,47 @@ struct SportPageView: View {
     /// #192: the account's preference (unknown counts as on) or the answer's own spoiler-free (Apple 143).
     private var hidesSpoilers: Bool { SportSpoilers.hidden(preference: f1.hidesSpoilers, answer: model.front?.spoilerFree, page: false) }
 
-    private var heroGame: SportsGame? {
-        guard let front = model.front else { return nil }
-        return front.game(SportPageRules.hero(sport, in: front).gameId)
+    /// The league shown: the one chosen while it is still the sport's, else the opening league.
+    private func shown(in front: SportFront) -> String? {
+        let leagues = SportPageRules.leagues(sport, in: front)
+        return league.flatMap { l in leagues.contains { $0.league == l } ? l : nil }
+            ?? SportPageRules.openingLeague(sport, in: front, hero: SportPageRules.hero(sport, in: front))
     }
 
     @ViewBuilder
     private func content(now: Date) -> some View {
+        let shownLeague = model.front.flatMap { shown(in: $0) }
         ScrollView(.vertical) {
-            // #280: the sport's page shares the front page's answer, and so its states (PageState): the banner and games
-            // as placeholders, the pig in the retry ring (before, a first load that failed spun for ever), or the page.
-            VStack(alignment: .leading, spacing: PigSpacing.l) {
+            // #280: the sport's page shares the front page's answer, and so its states (PageState): placeholders, the pig
+            // in the retry ring, or the page.
+            VStack(alignment: .leading, spacing: 0) {
+                #if os(iOS)
+                SportPageBack()
+                #endif
                 switch model.state {
                 case .loading:
                     SportPagePlaceholder()
                 case .failed(let failure):
-                    SportPageBack()
+                    header(pills: [], shown: nil)
                     PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.page.error", schedule: model.schedule)
+                        .padding(.top, SportB2Metrics.belowHeader)
                 case .content, .stale, .empty, .emptyStale:
                     if let front = model.front {
+                        header(pills: SportPageRules.pills(sport, in: front, labels: model.labels), shown: shownLeague)
                         if model.state.isStale {
                             PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.page.stale")
+                                .padding(.top, PigSpacing.m)
                         }
-                        let hero = SportPageRules.hero(sport, in: front)
-                        let leagues = SportPageRules.leagues(sport, in: front)
-                        let shown = league.flatMap { l in leagues.contains { $0.league == l } ? l : nil }
-                            ?? SportPageRules.openingLeague(sport, in: front, hero: hero)
-                        banner(front, hero: hero, leagues: leagues, shown: shown, now: now)
-                        if let shown {
-                            leagueContent(shown, front: front, now: now)
+                        Group {
+                            if let shownLeague {
+                                SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
+                                                   labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow)
+                            } else {
+                                // Nothing at all for the sport in the answer.
+                                SportOffSeason(browse: browse, label: sport, now: now)
+                            }
                         }
+                        .padding(.top, SportB2Metrics.belowHeader)
                     }
                 }
             }
@@ -219,41 +230,25 @@ struct SportPageView: View {
             #endif
         }
         .scrollClipDisabled()
-        .defaultFocus($heroFocused, true, priority: .userInitiated)
-    }
-
-    private func banner(_ front: SportFront, hero: SportPageRules.Hero, leagues: [SportFront.Sport], shown: String?,
-                        now: Date) -> some View {
-        let game = front.game(hero.gameId)
-        let words = game.map { SportFrontLayout.hero($0, in: front, hidden: hidesSpoilers, now: now, labels: model.labels) }
-            ?? SportPageRules.quietHero(sport)
-        let items = SportPageRules.leagueItems(sport, in: front, now: now, labels: model.labels)
-        return SportBanner(hero: words, items: items, listTitle: "\(sport.uppercased()) · YOUR LEAGUES",
-                           selected: shown.flatMap { s in leagues.firstIndex { $0.league == s } },
-                           backdrop: game.flatMap { backdrop($0, follow: hero.followIndex, front: front) },
-                           client: browse.client, showsBack: true,
-                           onSelect: { index in if leagues.indices.contains(index) { league = leagues[index].league } }) {
-            SportHeroButtons(game: game, now: now, app: app, flow: flow, focus: $heroFocused)
+        .defaultFocus($pillFocus, shownLeague, priority: .userInitiated)
+        // tvOS does not always honour defaultFocus on a pushed page (the first game card took focus): once the pills are
+        // drawn, focus moves to the selected one, once per opening.
+        .task(id: shownLeague == nil) {
+            guard let shownLeague, !openedFocus else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            openedFocus = true
+            pillFocus = shownLeague
         }
     }
 
-    /// The circuit map for a race (dark when there is one), else the hero team's badge.
-    private func backdrop(_ game: SportsGame, follow: Int?, front: SportFront) -> SportBannerBackdrop? {
-        if game.league == "F1" {
-            guard let map = f1.page?.weekend?.info?.map else { return nil }
-            return .map(light: map, dark: f1.page?.weekend?.info?.mapDark)
+    private func header(pills: [SportPageRules.Pill], shown: String?) -> some View {
+        SportPageHeader(title: sport, pills: pills, selected: shown, focus: $pillFocus) { chosen in
+            league = chosen
         }
-        if let follow, front.follows.indices.contains(follow), let logo = front.follows[follow].cachedLogo { return .badge(logo) }
-        return game.competitors.lazy.compactMap(\.cachedLogo).first.map { .badge($0) }
-    }
-
-    private func leagueContent(_ league: String, front: SportFront, now: Date) -> some View {
-        SportLeagueContent(app: app, browse: browse, sport: sport, league: league, front: front, labels: model.labels,
-                           hidden: hidesSpoilers, now: now, flow: flow)
     }
 }
 
-/// What a league shows below the banner (`SportPageRules.content`); on the iPhone, the league's own page (#177).
+/// What a league shows under the pills (`SportPageRules.content`); on the iPhone, inline on the sport's page (B2).
 struct SportLeagueContent: View {
     let app: AppModel
     let browse: BrowseModel
@@ -300,13 +295,13 @@ struct SportLeagueContent: View {
     @ViewBuilder
     private func games(_ league: String) -> some View {
         let games = SportPageRules.games(league: league, in: front)
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Text(SportLabels.label(league, in: labels)).font(SportSectionMetrics.sectionTitle).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
             if games.isEmpty {
-                // #280 (E1): the league's one action, Open the TV Guide (SportLeagueEmpty).
-                SportLeagueEmpty(app: app, title: PageWords.nothingSoonTitle,
-                                 text: PageWords.nothingSoonText(SportLabels.label(league, in: labels)), identifier: "sport.league.empty")
+                // B2 (off-season): what belongs here, when it returns, and See all sports.
+                SportOffSeason(browse: browse, label: SportLabels.label(league, in: labels),
+                               next: SportPageRules.nextStart(league, in: front), now: now, identifier: "sport.league.empty")
             } else {
+                SportModuleTitle(title: SportLabels.label(league, in: labels))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: SportCardMetrics.width, maximum: SportCardMetrics.width),
                                              spacing: SportCardMetrics.spacing, alignment: .topLeading)],
                           alignment: .leading, spacing: SportCardMetrics.spacing) {
@@ -321,18 +316,19 @@ struct SportLeagueContent: View {
     }
 }
 
-/// #280: a sport's page with no banner to hold its back button (its first load failed): the banner's own back button,
-/// alone above the state.
+#if os(iOS)
+/// B2, iPad: "‹ Sport" above the title (the navigation bar is hidden; the Apple TV goes back with Menu).
 struct SportPageBack: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Button { dismiss() } label: {
-            Image(systemName: "chevron.left").font(.system(size: PigType.body, weight: .bold))
-                .frame(width: SportBannerMetrics.back, height: SportBannerMetrics.back)
+            Text("‹ Sport").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
+                .pigTouchTarget(alignment: .leading)
         }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        .pigPressable()
         .accessibilityLabel("Back to Sport")
         .accessibilityIdentifier("sport.page.back")
     }
 }
+#endif

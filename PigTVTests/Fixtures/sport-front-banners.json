@@ -1,0 +1,53 @@
+{
+  "now": 1793410062253,
+  "spoilerFree": false,
+  "scores": "fresh",
+  "banners": [
+    {
+      "follow": { "name": "Oscar Piastri", "league": "F1", "sport": "Motorsport", "kind": "driver", "logo": null },
+      "featured": 1,
+      "ladder": { "rows": [
+        { "pos": 6, "name": "Hamilton", "value": 214, "followed": false },
+        { "pos": "7", "name": "Piastri", "value": "200", "followed": true },
+        { "pos": 8, "name": "Russell", "value": null, "followed": false }
+      ] },
+      "events": [
+        { "id": "espn:racing/f1:0", "name": "Abu Dhabi Grand Prix", "short": "Abu Dhabi", "logo": "/api/logo/circuit-abu",
+          "start": 1792800000000, "end": 1792806000000, "status": "finished", "competition": null, "venue": "Yas Marina",
+          "channel": "Kayo", "result": "DNF", "score": null,
+          "watch": { "state": "none", "recordingId": null, "positionSec": null, "durationSec": null }, "sessions": [] },
+        { "id": "espn:racing/f1:1", "name": "Bahrain Grand Prix", "short": "Bahrain", "logo": "https://elsewhere.example/map.png",
+          "start": 1793390000000, "end": 1793396000000, "status": "finished", "venue": "Sakhir", "channel": "Kayo",
+          "result": null, "score": null,
+          "watch": { "state": "unwatched", "recordingId": 41, "positionSec": null, "durationSec": 5880 },
+          "sessions": [
+            { "id": "espn:racing/f1:1:fp3", "name": "FP3", "start": 1793300000000, "end": 1793303600000, "status": "finished",
+              "watch": { "state": "partial", "recordingId": 40, "positionSec": 600, "durationSec": 3600 } },
+            { "id": "espn:racing/f1:1:race", "name": "Race", "start": 1793390000000, "status": "finished",
+              "watch": { "state": "unwatched", "recordingId": 41 } },
+            { "name": "No id, dropped", "start": 1 }
+          ] },
+        { "id": "espn:racing/f1:2", "name": "Saudi Arabian Grand Prix", "logo": null, "start": 1793900000000, "status": "scheduled",
+          "recording": { "scheduleId": 7, "status": "scheduled" }, "sessions": [] },
+        { "id": "espn:racing/f1:3", "name": "Australian Grand Prix", "start": 1794500000000, "status": "postponed-ish" },
+        { "id": "espn:racing/f1:4", "start": 1795000000000, "status": "scheduled" }
+      ]
+    },
+    {
+      "follow": { "name": "Arsenal", "league": "EPL", "sport": "Football", "kind": "club", "logo": "/api/logo/espn-ars" },
+      "featured": 9,
+      "ladder": null,
+      "events": [
+        { "id": "espn:soccer/eng.1:10", "name": "Arsenal v Fulham", "short": "FUL", "logo": "/api/logo/espn-ful",
+          "start": 1792000000000, "status": "finished", "competition": "Premier League", "result": "W", "score": "2–0",
+          "watch": { "state": "watched", "recordingId": 30 }, "sessions": [] },
+        { "id": "espn:soccer/eng.1:11", "name": "Arsenal v Brentford", "short": "BRE", "start": 1793300000000,
+          "status": "finished", "competition": "Premier League", "result": null, "score": null,
+          "watch": { "state": "partial", "recordingId": 31, "positionSec": 2040, "durationSec": 6720 } },
+        { "id": "espn:soccer/uefa.champions:12", "name": "Arsenal v Real Madrid", "start": 1793500000000, "status": "live",
+          "competition": "Champions League", "score": "1–1", "watch": { "state": "nonsense" } }
+      ]
+    },
+    { "follow": { "league": "NBA" }, "events": [] }
+  ]
+}

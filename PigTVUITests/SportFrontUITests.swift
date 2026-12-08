@@ -5,7 +5,8 @@ import XCTest
 // read from the source tree: simulator runs are on the Mac), inside the app's tab bar with no server. The app opens on
 // Sport; the tab bar reads Sport · TV Guide · Recordings · Settings (#216, D-44: no TV tab); the page shows the banner (the hero and the
 // follows, D-43) and a rail per followed sport; selecting the other follow flips the hero. Screenshots are attached for
-// review (T3).
+// review (T3). sport-followed-redesign (8 Dec 2026): the page is the banner carousel, the live row and the sport chips;
+// the hero's Record test went with the hero (the record page's channel list is the long press's More options… below).
 final class SportFrontUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -33,7 +34,7 @@ final class SportFrontUITests: XCTestCase {
     }
 
     @MainActor
-    func testTheAppOpensOnTheFrontPageAndAFollowFlipsTheHero() throws {
+    func testTheAppOpensOnTheFrontPageAndMovesBetweenFollows() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the app did not open on the Sport front page")
@@ -42,84 +43,58 @@ final class SportFrontUITests: XCTestCase {
         // does not always report isSelected, so focus counts too.
         let sportTab = app.tabBars.buttons["Sport"]
         XCTAssertTrue(waitUntil(5) { sportTab.isSelected || sportTab.hasFocus }, "Sport is the selected tab")
-        XCTAssertTrue(any["sport.banner.hero"].exists)
-        XCTAssertTrue(any["sport.banner.item.0"].exists && any["sport.banner.item.1"].exists, "both follows")
-        for league in ["F1", "NFL", "NBA", "Cricket"] {
-            XCTAssertTrue(any["sport.front.rail.\(league)"].exists, "the \(league) rail")
+        // sport-followed-redesign: the banners (built from C-R's follows: this fixture has no C-Z), the live row with the
+        // two live games first, and a chip per followed sport.
+        XCTAssertTrue(any["sport.front.banners"].waitForExistence(timeout: 5), "the banners")
+        XCTAssertTrue(any["sport.front.row"].exists, "Live and starting soon")
+        XCTAssertTrue(app.buttons["sport.front.game.espn:football/nfl:401"].exists, "the Packers, live")
+        XCTAssertTrue(app.buttons["sport.front.game.espn:basketball/nba:1"].exists, "the NBA game, live")
+        for sport in ["F1", "NFL", "NBA", "Cricket"] {
+            XCTAssertTrue(app.buttons["sport.chip.\(sport)"].exists, "the \(sport) chip")
         }
-        let title = any["sport.banner.hero.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "the hero's title")
-        XCTAssertTrue(waitUntil(5) { title.label == "Packers v Bears" }, "the server's hero, the followed Packers live: \(title.label)")
+        let title = any["sport.front.banner.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the banner's title")
+        XCTAssertEqual(title.label, "Mexico City Grand Prix", "the first follow (Oscar Piastri): his next race")
         attach(app, "sport-front")
 
-        // Into the banner and over to the follows on the right (the fixture's live game has no channel: the hero offers
-        // only its sport's page). Then onto the other follow (Oscar Piastri) and select it.
-        for _ in 0..<14 where !focused(app).identifier.hasPrefix("sport.banner.item.") {
-            let id = focused(app).identifier
-            let button: XCUIRemote.Button
-            if id.hasPrefix("sport.banner.") { button = .right }
-            else if id.hasPrefix("sport.front.game.") || id.hasPrefix("sport.rail.header.") { button = .up }
-            else { button = .down }
-            XCUIRemote.shared.press(button)
-        }
-        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.banner.item."), "focus: \(focused(app).identifier)")
-        for _ in 0..<3 where focused(app).identifier != "sport.banner.item.0" { XCUIRemote.shared.press(.up) }
-        XCTAssertEqual(focused(app).identifier, "sport.banner.item.0")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { title.label == "Mexico City Grand Prix" }, "the hero flipped: \(title.label)")
-        attach(app, "sport-front-flipped")
+        // Into the banner (its Record button), then right past it: the next follow, the Packers, live.
+        for _ in 0..<4 where !focused(app).identifier.hasPrefix("sport.front.banner.") { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.banner."), "focus: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil(5) { title.label == "Packers v Bears" }, "the next follow: \(title.label)")
+        attach(app, "sport-front-next-follow")
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil(5) { title.label == "Mexico City Grand Prix" }, "back to the first: \(title.label)")
+
+        // The page fits one screen: down to the chips, the banner stays where it was (no scroll). Before the fix the
+        // page's bottom padding made it taller than the screen, and the banner's title slid under the header.
+        let top = title.frame.minY
+        let chip = app.buttons["sport.chip.F1"]
+        for _ in 0..<8 where !focused(app).identifier.hasPrefix("sport.chip.") { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.chip."), "focus: \(focused(app).identifier)")
+        sleep(1)
+        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "the page did not scroll")
+        XCTAssertLessThanOrEqual(chip.frame.maxY, app.frame.maxY, "the chips on the screen")
     }
 
-    /// #204 (maroge1990/PigTV#204), Apple 114: Record in the hero opens the record page, whose Record on lists every
-    /// channel carrying the game, best first, each with its own times; choosing the second selects it (no channel
-    /// dialog). The game's card id goes with it, so When it stops is the game's end (ESPN). The Packers game gets two channels whose
-    /// airings are placed around the real clock (the fixture's own times are in the past by the time this runs).
+    /// Codex round 1 (high): a panel with nothing to act on (here built from C-R, its follow with no game) is left with
+    /// Right: its title area takes focus. Before the fix focus could not enter it, or stayed there.
     @MainActor
-    func testRecordOffersEveryChannelBestFirst() throws {
-        let now = Date().timeIntervalSince1970 * 1000
+    func testAPanelWithNothingToActOnCanBeLeft() throws {
         let app = try launch { json in
-            var games = json["games"] as? [[String: Any]] ?? []
-            for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:401" {
-                games[index]["channels"] = [
-                    ["sourceId": 1, "id": "espn-hd", "name": "ESPN HD", "start": now - 600_000, "end": now + 3 * 3_600_000],
-                    ["sourceId": 2, "id": "fox-footy", "name": "Fox Footy", "start": now + 3_600_000, "end": now + 4 * 3_600_000],
-                ]
-            }
-            json["games"] = games
+            var follows = json["follows"] as? [[String: Any]] ?? []
+            if !follows.isEmpty { follows[0]["gameId"] = NSNull() }
+            json["follows"] = follows
         }
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the Sport front page")
-        XCTAssertTrue(app.buttons["sport.banner.hero.record"].waitForExistence(timeout: 5), "the hero's Record")
-        for _ in 0..<8 where !focused(app).identifier.hasPrefix("sport.banner.hero.") {
-            XCUIRemote.shared.press(focused(app).identifier.hasPrefix("sport.banner.item.") ? .left : .down)
-        }
-        for _ in 0..<3 where focused(app).identifier != "sport.banner.hero.watch" { XCUIRemote.shared.press(.left) }
-        for _ in 0..<3 where focused(app).identifier != "sport.banner.hero.record" { XCUIRemote.shared.press(.right) }
-        XCTAssertEqual(focused(app).identifier, "sport.banner.hero.record")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5), "the record page")
-        XCTAssertFalse(app.staticTexts["Record on which channel?"].exists, "no channel dialog")
-        // #358: the Channel row names the best channel; its page lists them, best first.
-        let channelRow = app.buttons["record.row.channel"]
-        XCTAssertTrue(channelRow.waitForExistence(timeout: 5), "the Channel row")
-        XCTAssertTrue(channelRow.label.hasPrefix("Channel, ESPN HD"), channelRow.label)
-        XCTAssertTrue(app.buttons["record.row.extra"].label.hasSuffix("Usual"), "the card's game: Finish late at ESPN's end")
-        XCTAssertTrue(waitUntil { self.focused(app).identifier == "record.schedule" }, "focus on Record game: \(focused(app).identifier)")
-        attach(app, "sport-front-record-page")
-        for _ in 0..<12 where !channelRow.hasFocus { XCUIRemote.shared.press(.up) }
-        XCTAssertTrue(channelRow.hasFocus, "Channel: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        let best = app.buttons["record.on.0"], other = app.buttons["record.on.1"]
-        XCTAssertTrue(best.waitForExistence(timeout: 5), "the Channel page lists the best channel")
-        XCTAssertTrue(best.label.hasPrefix("ESPN HD, "), best.label)
-        XCTAssertTrue(other.label.hasPrefix("Fox Footy"), other.label)
-        XCTAssertLessThan(best.frame.minY, other.frame.minY, "best first")
-        XCTAssertTrue(best.isSelected, "the best channel is chosen to start with")
-        for _ in 0..<4 where !other.hasFocus { XCUIRemote.shared.press(.down) }
-        XCTAssertTrue(other.hasFocus, "Fox Footy: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil { channelRow.exists && channelRow.label.hasPrefix("Channel, Fox Footy") }, "Fox Footy is chosen")
-        attach(app, "sport-front-record-page-second-channel")
+        XCTAssertTrue(any["sport.front.banners"].waitForExistence(timeout: 15), "the banners")
+        for _ in 0..<4 where focused(app).identifier != "sport.front.banner.focus" { XCUIRemote.shared.press(.down) }
+        XCTAssertEqual(focused(app).identifier, "sport.front.banner.focus", "the first panel's title area takes focus")
+        XCUIRemote.shared.press(.right)
+        let title = any["sport.front.banner.title"]
+        XCTAssertTrue(waitUntil(5) { title.exists && title.label == "Packers v Bears" }, "the next follow")
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil(5) { focused(app).identifier == "sport.front.banner.focus" }, "back to the first")
     }
 
     /// Apple 115 (D-44 point 4): a long press on a Sport card offers the one menu's RECORD section first (Record this

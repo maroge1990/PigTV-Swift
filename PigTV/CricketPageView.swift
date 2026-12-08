@@ -195,13 +195,18 @@ struct CricketPageView: View {
         let label = SportLabels.label(scope.league, in: scope.labels)
         if let lead = page.lead {
             SportColumns.layout(narrow: !wide, spacing: CricketMetrics.columnGap).callAsFunction {
-                VStack(alignment: .leading, spacing: PigSpacing.s) {
+                VStack(alignment: .leading, spacing: PigSpacing.m) {
+                    // B2: "1st Test · Perth" with the series line quieter after it ("NZ lead by 31 · 7 wickets left").
                     // #211: the whole line (it wraps to a second line rather than cutting the series words).
                     HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
-                        Text([lead.label ?? lead.competition ?? label, lead.venue, spoilerFree ? nil : lead.seriesLine]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(CricketMetrics.cardTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Text([lead.label ?? lead.competition ?? label, lead.venue].compactMap { $0 }.joined(separator: " · "))
+                            .font(SportB2Metrics.moduleTitle).lineLimit(1).layoutPriority(1)
+                            .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("cricket.lead.title")
+                        if !spoilerFree, let series = lead.seriesLine {
+                            Text(series).font(SportB2Metrics.moduleNote).foregroundStyle(.secondary)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
                         pill(lead, now: now).fixedSize()
                     }
                     scoreboard(lead, spoilerFree: spoilerFree)
@@ -217,20 +222,60 @@ struct CricketPageView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("cricket.lead.\(lead.id)")
         }
-        if !page.mine.isEmpty { matches(page.lead == nil ? label : "More \(label)", page.mine, now: now) }
+        if !page.mine.isEmpty {
+            // B2: the league's other matches as rows, 52 pt below the scoreboard and tour.
+            alsoToday(page.lead == nil ? label : "Also today", page.mine, now: now)
+                .padding(.top, page.lead == nil ? 0 : SportB2Metrics.sectionGap - CricketMetrics.spacing)
+        }
         if page.isEmpty {
             if let fallback { fallback } else { nothingOn }
         }
     }
 
-    private func matches(_ title: String, _ list: [CricketOther], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            Text(title).font(CricketMetrics.cardTitle).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: CricketMetrics.otherWidth), spacing: PigSpacing.m, alignment: .top)], alignment: .leading, spacing: PigSpacing.m) {
-                ForEach(list) { other in otherCard(other, now: now) }
+    /// B2: the matches as two-line rows (teams and scores, then the status and channel), three cards across on the
+    /// television, two on an iPad, one on the iPhone.
+    private func alsoToday(_ title: String, _ list: [CricketOther], now: Date) -> some View {
+        let columns = SportPageLayout.split(list, columns: compact ? 1 : wide ? 3 : 2)
+        return VStack(alignment: .leading, spacing: PigSpacing.m) {
+            SportModuleTitle(title: title, note: competitions(list))
+            HStack(alignment: .top, spacing: SportB2Metrics.rowGap) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                    SportRowsCard {
+                        ForEach(Array(column.enumerated()), id: \.element.id) { offset, other in
+                            if offset > 0 { Divider().overlay(Color.pigBorder) }
+                            otherRow(other, now: now)
+                        }
+                    }
+                }
+                // Fewer matches than columns: the cards keep their width.
+                ForEach(0..<max(0, (compact ? 1 : wide ? 3 : 2) - columns.count), id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
+                }
             }
             .tvFocusSection()
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("cricket.alsoToday")
+    }
+
+    private func otherRow(_ other: CricketOther, now: Date) -> some View {
+        let event = CricketPageText.event(other)
+        let live = other.status == .live
+        let sides = other.teams.enumerated().map { index, team in
+            SportRowSide(name: team.name, logo: team.logo, score: index < other.scores.count ? other.scores[index] : nil,
+                         followed: isFollowed(team.name))
+        }
+        let status = SportRowStatus(text: live ? (other.line ?? CricketPageText.otherStatus(other, now: now))
+                                        : CricketPageText.otherStatus(other, now: now),
+                                    live: live, dim: other.status == .done,
+                                    detail: event.best?.name ?? (other.status == .done ? nil : "Not in guide yet"))
+        return Button { select(other) } label: {
+            SportGameRowLabel(sides: sides, league: "Cricket", status: status, client: browse.client)
+        }
+        .sportRowButton()
+        // #345: the game cards' hold menu (Watch another channel, RECORD, Remind me), while it is not over.
+        .contextMenu { if other.status != .done { SportCardMenu(flow: flow, game: nil, event: event, card: other.card) } }
+        .accessibilityIdentifier("cricket.other.\(other.id)")
     }
 
     /// The lead's teams with their innings in columns and the open innings' overs (V2-Cricket-1); spoiler-free: the teams.
@@ -449,9 +494,9 @@ struct CricketPageView: View {
         layout {
             // #347: a finished match plays its recording (by its `card`), when there is one; never its channels.
             if CricketPageText.playsRecording(card: lead.card, finished: lead.status == .done, recordings: recordingStore.recordings) {
-                Button(CricketPageText.playRecording, systemImage: "play.fill") { SportGamePress.playFinished(gameId: lead.card, app: app) }
-                    .pigPrimaryButton().focused($focus, equals: .primary)
-                    .accessibilityIdentifier("cricket.action.playRecording")
+                let recording = Button(CricketPageText.playRecording, systemImage: "play.fill") { SportGamePress.playFinished(gameId: lead.card, app: app) }
+                if embedded { recording.pigSecondaryButton().focused($focus, equals: .primary).accessibilityIdentifier("cricket.action.playRecording") }
+                else { recording.pigPrimaryButton().focused($focus, equals: .primary).accessibilityIdentifier("cricket.action.playRecording") }
             }
             ForEach(Array(offered.enumerated()), id: \.offset) { index, action in
                 actionButton(action, lead: lead, event: event, primary: index == 0)
@@ -481,8 +526,11 @@ struct CricketPageView: View {
         // surface): Watch another channel, RECORD and Remind me, as every game card's.
         .contextMenu { SportCardMenu(flow: flow, game: nil, event: event, card: lead.card) }
         .accessibilityIdentifier("cricket.action.\(identifier(action))")
-        if primary {
+        if primary && !embedded {
             button.pigPrimaryButton().focused($focus, equals: .primary)
+        } else if primary {
+            // B2: no rose primary on a sport page (Mark, 8 Dec: fine for now); the first action keeps the focus.
+            button.pigSecondaryButton().focused($focus, equals: .primary)
         } else {
             button
         }
@@ -569,7 +617,8 @@ struct CricketPageView: View {
                             .multilineTextAlignment(.trailing).lineLimit(2)
                     }
                 }
-                .padding(.vertical, PigSpacing.s).padding(.horizontal, PigSpacing.xs)
+                .padding(.vertical, PigSpacing.xs).padding(.horizontal, PigSpacing.xs)
+                .frame(minHeight: SportB2Metrics.tourRow) // B2: 60 pt tour rows on the television
                 .background(match.current ? Color.pigDanger.opacity(0.08) : .clear)
                 .overlay(alignment: .bottom) { Rectangle().fill(Color.pigBorder).frame(height: 1) }
                 .accessibilityElement(children: .combine)

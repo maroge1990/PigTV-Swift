@@ -22,7 +22,7 @@ final class SportFixtureTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(room, 120)
         let card = (1194 - 2 * 32 - 24 - table.width - 14) / 2
         XCTAssertGreaterThanOrEqual(card, 300, "each game card \(card) pt")
-        XCTAssertEqual(SportFixtureMetrics.tvTable.width, 680, "Apple TV unchanged")
+        XCTAssertEqual(SportFixtureMetrics.tvTable.width, 570, "Apple TV: B2's table beside two columns of games")
     }
 
     private func nfl() throws -> NFLPage { try JSONDecoder().decode(NFLPage.self, from: try NFLPageTests.fixture()) }
@@ -157,5 +157,26 @@ extension SportFrontLayoutTests {
         XCTAssertEqual(SportFrontText.cardClock(try XCTUnwrap(afl.game("espn:soccer/eng.1:1")), in: afl, hidden: false), "Q3 12:01")
         let epl = try Self.front()
         XCTAssertEqual(SportFrontText.cardClock(try XCTUnwrap(epl.game("espn:soccer/eng.1:1")), in: epl, hidden: false), "67'")
+    }
+
+    // B2: a game row's short status: the live clock with the situation (else the channel) under it, "FT" once over,
+    // the time with the channel before; never a score.
+    func testAGameRowsShortStatus() {
+        let side = FixtureLeague.Side(id: "1", abbr: "ARS", name: "Arsenal", logo: nil, color: nil, record: nil, score: nil, followed: false)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func game(_ status: String, detail: String? = nil, situation: String? = nil) -> FixtureLeague.Game {
+            FixtureLeague.Game(id: "g", start: start.timeIntervalSince1970 * 1000, status: status, detail: detail, situation: situation,
+                               home: side, away: side, channels: [])
+        }
+        let live = SportFixtureRowText.status(game("live", detail: "62′"), now: start, channel: "Optus Sport 1")
+        XCTAssertEqual(live, SportRowStatus(text: "62′", live: true, detail: "Optus Sport 1"))
+        XCTAssertEqual(SportFixtureRowText.status(game("live", detail: "Q3 4:12", situation: "3rd & 4"), now: start, channel: "Fox").detail,
+                       "3rd & 4")
+        XCTAssertEqual(SportFixtureRowText.status(game("break"), now: start, channel: nil).text, "Live")
+        XCTAssertEqual(SportFixtureRowText.status(game("done", detail: "FT"), now: start, channel: "Fox"), SportRowStatus(text: "FT", dim: true))
+        XCTAssertEqual(SportFixtureRowText.status(game("done"), now: start, channel: nil).text, "Final")
+        let later = SportFixtureRowText.status(game("scheduled"), now: start.addingTimeInterval(-3_600), channel: nil)
+        XCTAssertFalse(later.live)
+        XCTAssertEqual(later.detail, "Not in guide yet")
     }
 }

@@ -214,6 +214,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
+        "SportBannerCardStyle",
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
@@ -224,6 +225,7 @@ final class BrandRulesTests: XCTestCase {
     /// Focus styles that keep their own fill under focus, each with its reason.
     private static let focusFillExempt: [String: String] = [
         "PigPrimaryButtonStyle": "the one primary action keeps its accent fill (§6)",
+        "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
     ]
 
     func testEachFocusStylePassesItsRealFocusStateAndTakesTheFill() throws {
@@ -682,7 +684,7 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
         ("SportFrontPhonePage.swift", "Text(score)", 1), ("SportPhonePage.swift", "Text(score)", 1),
-        ("CricketPageView.swift", "Text(score)", 1), ("SportFixtureView.swift", "Text(score)", 1),
+        ("CricketPageView.swift", "Text(score)", 1), ("SportPageParts.swift", "Text(score)", 1),
         ("SportEventsViews.swift", "Text(games)", 1), ("SportEventsViews.swift", "Text(toPar)", 1),
         ("SportMotorViews.swift", "Text(points)", 1), ("SportMotorViews.swift", "Text(String(row.pos))", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),

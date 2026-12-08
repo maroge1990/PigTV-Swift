@@ -1,10 +1,10 @@
 import XCTest
 
 #if os(iOS)
-// D-44 (R5-Front-iPhone, Apple 139): the iPhone Sport front page on PigTVTests/Fixtures/sport-pages-d43.json (times moved
-// to the clock): the follows' carousel, one card per sport of fixture rows, a sport's header opens its page, and
-// spoiler-free says so and draws no score. Run on an iPhone simulator (the tvOS tiers skip it); before Apple 139 the
-// iPhone drew the tiles-and-hero-band page (no carousel).
+// sport-followed-redesign (8 Dec 2026, AgreedPhone): the iPhone Sport front page on PigTVTests/Fixtures/sport-pages-d43.json
+// (times moved to the clock): the follow cards, one part per sport with its games, a sport's header opens its page, and
+// spoiler-free says so and draws no score; with the server's banners (sport-front-banners.json), a game box puts its game
+// at the top of the card. Run on an iPhone simulator (the tvOS tiers skip it).
 final class SportPhoneFrontUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -72,26 +72,26 @@ final class SportPhoneFrontUITests: XCTestCase {
         XCTAssertEqual(scored.count, 0, "no score anywhere: \(scored.allElementsBoundByIndex.map(\.label))")
     }
 
-    /// D-44 (Apple 142, R5-*-iPhone, #177): a sport's page on the iPhone is the front page's pattern (the league's
-    /// carousel, its games grouped as fixture rows), and the league's rounds and standings are a page of their own.
-    /// Before Apple 142 the iPhone drew the Apple TV page squeezed (no carousel, no league page).
+    /// B2 (8 Dec 2026): a sport's page on the iPhone is "‹ Sport", the title, the league chips, then the league's own page
+    /// inline (the AFL's round as rows in one column, its table under them); no carousel. Before B2 (D-44, Apple 142,
+    /// #177) the page led with a carousel of the league's games and pushed the rounds and standings as a page of their own.
     @MainActor
-    func testASportPageIsTheCarouselAndRowsWithItsStandingsOnAPageOfTheirOwn() throws {
+    func testASportPageShowsItsLeaguesRoundAndTableInline() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         let header = app.buttons["sport.rail.header.Australian football"]
         XCTAssertTrue(header.waitForExistence(timeout: 15))
         header.tap()
         XCTAssertTrue(any["sport.page.Australian football"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.page.phone.carousel"].waitForExistence(timeout: 5), "the league's carousel")
-        XCTAssertTrue(any["sport.page.group.Live"].exists, "the live games as rows")
-        XCTAssertTrue(any["sport.page.game.espn:australian-football/afl:5"].exists)
-        let more = app.buttons["sport.page.more"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5))
-        more.tap()
-        XCTAssertTrue(any["sport.page.more.AFL"].waitForExistence(timeout: 5), "the league's own page")
+        XCTAssertFalse(any["sport.page.phone.carousel"].exists, "no carousel")
+        XCTAssertFalse(app.buttons["sport.page.more"].exists, "no page of its own to push")
+        let grid = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 10), "the round inline")
+        let table = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
+        XCTAssertTrue(table.exists, "the table inline")
+        XCTAssertGreaterThan(table.frame.minY, grid.frame.maxY - 1, "under the round's games")
         app.buttons["sport.page.back"].firstMatch.tap()
-        XCTAssertTrue(any["sport.page.phone.carousel"].waitForExistence(timeout: 5), "back on the sport's page")
+        XCTAssertTrue(waitUntil(5) { !any["sport.page.Australian football"].exists }, "back on the front page")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
@@ -127,23 +127,63 @@ final class SportPhoneFrontUITests: XCTestCase {
         XCTAssertEqual(sport.height, guide.height, accuracy: 0.5, "title size")
     }
 
-    /// #225 (Mark, 4 Nov 2026): a card's two buttons are Watch and Record (#345: Remind me is in the hold menu), the same width and height. Run on
-    /// an iPhone simulator. Before Apple 144 the second read "Record every … game" in a smaller bordered style.
+    /// Every time in a fixture moved by the same amount, so its "now" is the real clock.
+    private static func moved(_ value: Any, by delta: Double) -> Any {
+        if var dict = value as? [String: Any] {
+            for (key, inner) in dict {
+                if ["now", "start", "end", "observedAt"].contains(key), let number = inner as? Double {
+                    dict[key] = number + delta
+                } else {
+                    dict[key] = moved(inner, by: delta)
+                }
+            }
+            return dict
+        }
+        if let list = value as? [Any] { return list.map { moved($0, by: delta) } }
+        return value
+    }
+
+    /// sport-followed-redesign (8 Dec 2026, AgreedPhone): the follow cards come from the server's banners (C-Z). On
+    /// Arsenal's card (the second, a swipe away) tapping the Brentford box puts that game at the top: its kicker says how
+    /// far into the recording this login is, and Resume and From start sit side by side, the same size. Before, the
+    /// iPhone's cards showed each follow's next game with Watch and Record.
     @MainActor
-    func testACardsTwoButtonsAreTheSameSizeAndTheSecondSaysRecord() throws {
-        let app = try launch()
-        XCTAssertTrue(app.descendants(matching: .any)["sport.front.carousel"].waitForExistence(timeout: 15))
-        let record = app.buttons.matching(identifier: "sport.front.card.record").firstMatch
-        XCTAssertTrue(record.waitForExistence(timeout: 5), "a card's Record")
-        XCTAssertEqual(record.label, "Record")
-        XCTAssertFalse(app.buttons["sport.front.card.remind"].exists, "#345: Remind me is in the hold menu only")
-        let primaries = app.buttons.matching(identifier: "sport.front.card.watch")
-        let primary = try XCTUnwrap(primaries.allElementsBoundByIndex.first {
-            abs($0.frame.midY - record.frame.midY) < 2 && $0.frame.maxX <= record.frame.minX + 1
-        }, "a Watch beside it")
-        XCTAssertEqual(primary.frame.width, record.frame.width, accuracy: 1, "\(primary.frame) and \(record.frame)")
-        XCTAssertEqual(primary.frame.height, record.frame.height, accuracy: 1, "\(primary.frame) and \(record.frame)")
-        shot(app, "225-iphone-card-buttons")
+    func testTappingAGameBoxPutsItAtTheTopOfTheCard() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
+        XCUIDevice.shared.orientation = .portrait
+        let read = { (name: String) throws -> [String: Any] in
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: UIFixture.url(name))) as? [String: Any])
+        }
+        let front = try read("sport-front-0427.json")
+        let banners = try read("sport-front-banners.json")
+        let clock = Date().timeIntervalSince1970 * 1000
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(
+            withJSONObject: Self.moved(front, by: clock - (front["now"] as? Double ?? 0))).base64EncodedString()
+        app.launchEnvironment["PIGTV_UI_TEST_BANNERS_JSON"] = try JSONSerialization.data(
+            withJSONObject: Self.moved(banners, by: clock - (banners["now"] as? Double ?? 0))).base64EncodedString()
+        app.launch()
+        let any = app.descendants(matching: .any)
+        let title = any["sport.front.banner.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "the first follow's card")
+        XCTAssertEqual(title.label, "Bahrain Grand Prix", "Oscar Piastri's featured race")
+        title.swipeLeft()
+        XCTAssertTrue(waitUntil(5) { any["sport.front.banner.title"].label == "Arsenal v Real Madrid" },
+                      "Arsenal's card opens on its live game: \(any["sport.front.banner.title"].label)")
+        let box = app.buttons["sport.front.banner.event.1"]
+        XCTAssertTrue(box.waitForExistence(timeout: 5), "the Brentford box")
+        box.tap()
+        XCTAssertTrue(waitUntil(5) { any["sport.front.banner.title"].label == "Arsenal v Brentford" }, "the box's game on top")
+        XCTAssertEqual(any["sport.front.banner.kicker"].label, "Premier League · 34 of 112 min")
+        let resume = app.buttons["sport.front.banner.button.0"]
+        let fromStart = app.buttons["sport.front.banner.button.1"]
+        XCTAssertEqual(resume.label, "Resume")
+        XCTAssertEqual(fromStart.label, "From start")
+        XCTAssertEqual(resume.frame.width, fromStart.frame.width, accuracy: 1, "\(resume.frame) and \(fromStart.frame)")
+        XCTAssertEqual(resume.frame.midY, fromStart.frame.midY, accuracy: 2, "side by side")
+        shot(app, "phone-front-follow-card")
     }
 
     /// maroge1990/PigTV#310 (iPad): a game card with a record mark is the same size as the card without one: the mark is an

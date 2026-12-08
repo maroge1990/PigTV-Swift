@@ -1,7 +1,8 @@
 import SwiftUI
 
-// C-R (#21, D-39): the Sport tab. The Apple TV and the iPad draw `SportFrontTVPage` (D-43, D-44: the iPad follows the
-// TV), the iPhone `SportFrontPhonePage` (D-44, R5-Front-iPhone); a sport's page is pushed on the tab's stack
+// C-R (#21, D-39): the Sport tab. The Apple TV and an iPad in landscape draw `SportFrontTVPage` (D-43, D-44: the iPad
+// follows the TV), the iPhone and an iPad in portrait `SportFrontPhonePage` (sport-followed-redesign, 8 Dec 2026); a
+// sport's page is pushed on the tab's stack
 // (`SportRoute`). Every play started here is recorded with origin "sport-front".
 
 struct SportFrontView: View {
@@ -29,24 +30,29 @@ struct SportFrontView: View {
         // D-44 (Apple 142): the sport pages stack their panels on a screen narrower than `SportColumns.narrowBelow`
         // (an iPad in portrait); the width is the tab's, never the content's.
         GeometryReader { proxy in
-            stack.environment(\.sportNarrow, proxy.size.width < SportColumns.narrowBelow)
+            stack(layout: SportFrontBannerRules.layout(regular: sizeClass == .regular, width: proxy.size.width,
+                                                       height: proxy.size.height))
+                .environment(\.sportNarrow, proxy.size.width < SportColumns.narrowBelow)
         }
         #else
-        stack
+        stack(layout: .tv)
         #endif
     }
 
-    private var stack: some View {
+    private func stack(layout: SportFrontBannerRules.Layout) -> some View {
         NavigationStack(path: $navigation.path) {
             Group {
                 #if os(tvOS)
                 SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
                 #else
-                // D-44: the iPad follows the Apple TV page; the iPhone has its own (R5-Front-iPhone).
-                if sizeClass == .regular {
+                // sport-followed-redesign (8 Dec 2026): an iPad in landscape draws the Apple TV page (AgreedIPadL); the
+                // iPhone its own, and an iPad in portrait the iPhone's widened (AgreedPhone, AgreedIPadP).
+                if layout == .tv {
                     SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
                 } else {
-                    SportFrontPhonePage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+                    SportFrontPhonePage(app: app, browse: browse, wide: layout == .padPortrait) { sport in
+                        navigation.path.append(SportRoute(sport: sport))
+                    }
                 }
                 #endif
             }
@@ -61,9 +67,7 @@ struct SportFrontView: View {
                     if let league = route.league {
                         SportPhoneLeaguePage(app: app, browse: browse, sport: route.sport, league: league)
                     } else {
-                        SportPhonePage(app: app, browse: browse, sport: route.sport) { league in
-                            navigation.path.append(SportRoute(sport: route.sport, league: league))
-                        }
+                        SportPhonePage(app: app, browse: browse, sport: route.sport)
                     }
                 } else {
                     SportPageView(app: app, browse: browse, sport: route.sport)

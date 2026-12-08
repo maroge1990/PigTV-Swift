@@ -1,7 +1,7 @@
 import XCTest
 @testable import PigTV
 
-// D-43 (1 Nov): a sport page's banner and what shows below it, from C-R (`sport-front-0427.json`: Football with the
+// D-43 (1 Nov) and B2 (8 Dec 2026): a sport page's league pills, the league it opens on and what shows below, from C-R (`sport-front-0427.json`: Football with the
 // followed Liverpool live, Motorsport with F1 only and Piastri next, Basketball with nothing for the account, Tennis with
 // nothing in 72 hours). Before Apple 97 there are no sport pages: none of these types exist.
 final class SportPageTests: XCTestCase {
@@ -26,9 +26,6 @@ final class SportPageTests: XCTestCase {
         XCTAssertEqual(SportPageRules.leagues("Football", in: f).map(\.league), ["EPL", "Champions League"])
         XCTAssertEqual(SportPageRules.leagues("Basketball", in: f).map(\.league), ["NBA", "NBL"])
         XCTAssertEqual(SportPageRules.leagues("Motorsport", in: f).map(\.league), ["F1"])
-        XCTAssertTrue(SportBannerLayout.fullWidth(itemCount: SportPageRules.leagues("Motorsport", in: f).count),
-                      "one league: a full-width banner")
-        XCTAssertFalse(SportBannerLayout.fullWidth(itemCount: SportPageRules.leagues("Football", in: f).count))
         // The server moved a league with a game on to the top: kept as sent.
         let moved = try front { json in
             var sports = json["sports"] as? [[String: Any]] ?? []
@@ -36,11 +33,12 @@ final class SportPageTests: XCTestCase {
             json["sports"] = sports
         }
         XCTAssertEqual(SportPageRules.leagues("Basketball", in: moved).map(\.league), ["NBL", "NBA"])
-        let now = Date(timeIntervalSince1970: f.now / 1000)
-        let items = SportPageRules.leagueItems("Football", in: f, now: now)
-        XCTAssertEqual(items.map(\.trailing).first, "2 live")
-        XCTAssertTrue(items[0].live)
-        XCTAssertEqual(SportPageRules.leagueItems("Tennis", in: f, now: now).map(\.trailing), ["Nothing scheduled"])
+        // B2: the pills, titled with the catalogue's labels, a league playing now marked live.
+        let pills = SportPageRules.pills("Football", in: f, labels: ["EPL": "Premier League"])
+        XCTAssertEqual(pills.map(\.title), ["Premier League", "Champions League"])
+        XCTAssertEqual(pills.map(\.league), ["EPL", "Champions League"])
+        XCTAssertTrue(pills[0].live)
+        XCTAssertEqual(SportPageRules.pills("Tennis", in: f).map(\.live), [false])
         // An older server: no `sport`, the league is its own sport.
         let old = try JSONDecoder().decode(SportFront.self, from: SportFrontTests.fixture())
         XCTAssertEqual(SportPageRules.leagues("Cricket", in: old).map(\.league), ["Cricket"])
@@ -70,9 +68,8 @@ final class SportPageTests: XCTestCase {
         let quiet = SportPageRules.hero("Basketball", in: f)
         XCTAssertEqual(quiet, .init(gameId: "espn:basketball/nba:2", reason: .leagueNext), "the soonest scheduled game")
         XCTAssertEqual(SportFrontText.action(try XCTUnwrap(f.game(quiet.gameId)), now: Date(timeIntervalSince1970: f.now / 1000)), .remind)
-        // Nothing at all in the next 72 hours: the sport's own quiet words.
+        // Nothing at all in the next 72 hours.
         XCTAssertEqual(SportPageRules.hero("Tennis", in: f).reason, .none)
-        XCTAssertEqual(SportPageRules.quietHero("Tennis").line, "Nothing in the next three days")
     }
 
     func testTheServersOwnLivePickWinsInsideTheSport() throws {
@@ -98,5 +95,38 @@ final class SportPageTests: XCTestCase {
         XCTAssertEqual(SportPageRules.content(league: "NFL", sport: "American football", f1: true, nfl: true, cricket: true), .nfl)
         XCTAssertEqual(SportPageRules.content(league: "BBL", sport: "Cricket", f1: true, nfl: true, cricket: true), .cricket("BBL"))
         XCTAssertEqual(SportPageRules.content(league: "EPL", sport: "Football", f1: true, nfl: true, cricket: true), .games)
+    }
+
+    // B2: the round's games split into two columns (the first takes the extra), one column as it is.
+    func testGameRowsSplitIntoColumnsTopToBottom() {
+        XCTAssertEqual(SportPageLayout.split(Array(1...10), columns: 2), [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]])
+        XCTAssertEqual(SportPageLayout.split(Array(1...9), columns: 2), [[1, 2, 3, 4, 5], [6, 7, 8, 9]])
+        XCTAssertEqual(SportPageLayout.split(Array(1...5), columns: 3), [[1, 2], [3, 4], [5]])
+        XCTAssertEqual(SportPageLayout.split(Array(1...4), columns: 1), [[1, 2, 3, 4]])
+        XCTAssertEqual(SportPageLayout.split([1], columns: 2), [[1]])
+        XCTAssertEqual(SportPageLayout.split([Int](), columns: 2), [])
+    }
+
+    // B2: a table shows its top ten, and a followed team further down after them with its own place.
+    func testTheTableShowsTheTopTenAndAFollowedTeamBelowThem() {
+        func row(_ n: Int, followed: Bool = false) -> FixtureLeague.Row {
+            FixtureLeague.Row(id: "\(n)", rank: n, abbr: "T\(n)", name: "Team \(n)", logo: nil, values: ["\(n)"], followed: followed)
+        }
+        let rows = (1...18).map { row($0, followed: $0 == 14) }
+        let top = SportPageLayout.topRows(rows)
+        XCTAssertEqual(top.map { $0.place }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14])
+        XCTAssertEqual(SportPageLayout.topRows((1...18).map { row($0) }).count, 10)
+        XCTAssertEqual(SportPageLayout.topRows((1...4).map { row($0) }).map { $0.place }, [1, 2, 3, 4], "a division of four")
+    }
+
+    // B2 (off-season): what belongs here and when it returns, with the next start when the answer knows one.
+    func testTheOffSeasonWords() throws {
+        XCTAssertEqual(PageWords.offSeasonTitle("AFL"), "No AFL games on right now")
+        XCTAssertEqual(PageWords.offSeasonText(next: nil), "Games show up here as soon as they’re in the guide.")
+        XCTAssertEqual(PageWords.offSeasonText(next: "Thu 5 Mar"), "The next game is Thu 5 Mar. Games show up here as soon as they’re in the guide.")
+        XCTAssertEqual(PageWords.seeAllSports, "See all sports")
+        let f = try front()
+        XCTAssertNil(SportPageRules.nextStart("ATP Tour", in: f), "nothing in the next 72 hours")
+        XCTAssertEqual(SportPageRules.nextStart("Champions League", in: f), 1793554062253)
     }
 }

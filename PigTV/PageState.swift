@@ -231,6 +231,13 @@ nonisolated enum PageWords {
     static let nothingSoonTitle = "Nothing in the next three days"
     static func nothingSoonText(_ name: String) -> String { "\(name) has no games in the next three days." }
 
+    /// B2: a league with nothing in the guide (an off-season league): what belongs here, when it returns, one way on.
+    static func offSeasonTitle(_ label: String) -> String { "No \(label) games on right now" }
+    static func offSeasonText(next: String?) -> String {
+        (next.map { "The next game is \($0). " } ?? "") + "Games show up here as soon as they’re in the guide."
+    }
+    static let seeAllSports = "See all sports"
+
     /// A fixture league with no rounds.
     static func noRoundsTitle(_ label: String) -> String { "No \(label) games listed" }
     static func noRoundsText(_ label: String) -> String { "The scores feed has no rounds for \(label) at the moment." }

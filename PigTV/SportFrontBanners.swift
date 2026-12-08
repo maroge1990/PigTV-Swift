@@ -1,0 +1,711 @@
+import SwiftUI
+
+// sport-followed-redesign (Mark, 8 Dec 2026; agreed board "AgreedTV", motion "AgreedTVMotion"): the Apple TV Sport front
+// page's banner carousel (C-Z), one panel per follow in C-R's order; the current one full width with its neighbours
+// peeking at the edges. Its top: the kicker, the event's name, the meta line, one rose button (and a second where
+// needed), an F1 weekend's sessions or a Test's days, and the follow's logo faded on the right. Its bar: the ladder slice
+// (or "No scores right now") and the event tiles, logo or circuit only, with a result chip, a corner dot for a recording
+// and the "today" line; the selected tile is open (name and competition, or the date of a game to come), and moving across
+// the tiles changes which event the top shows. Left of the first button, or right of the last session or tile, moves to
+// the previous or next follow. What everything says is pure (`SportFrontBannerRules`). The iPad draws this page too;
+// its peeks are tapped to move.
+
+enum SportFrontMetrics {
+    #if os(tvOS)
+    static let panelHeight: CGFloat = 470
+    static let barHeight: CGFloat = 150
+    static let peekGap: CGFloat = PigSpacing.l
+    static let topInset = EdgeInsets(top: 30, leading: 56, bottom: 22, trailing: 56)
+    static let barInset: CGFloat = 44
+    static let ladderWidth: CGFloat = 360
+    static let ladderRow: CGFloat = 36
+    static let ladderPos: CGFloat = 40
+    static let divider: CGFloat = 110
+    static let tile: CGFloat = 92
+    static let openTile: CGFloat = 446
+    static let tileLogo: CGFloat = 52
+    static let dot: CGFloat = 24
+    static let ring: CGFloat = 14
+    static let sessionWidth: CGFloat = 176
+    static let sessionHeight: CGFloat = 128
+    static let todayLine = CGSize(width: 4, height: 72)
+    static let rowTodayLine = CGSize(width: 4, height: 106)
+    static let backdrop: CGFloat = 340
+    static let miniWidth: CGFloat = 196
+    static let miniOpenWidth: CGFloat = 580
+    static let miniHeight: CGFloat = 120
+    static let miniBadge: CGFloat = 34
+    static let miniNames: CGFloat = 270
+    static let chip = CGSize(width: 236, height: 72)
+    static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
+    static let title: Font = .system(size: PigType.hero, weight: .heavy)
+    static let meta: Font = .system(size: PigType.cardTitle)
+    static let session: Font = .system(size: PigType.cardTitle, weight: .bold)
+    static let small: Font = .system(size: PigType.caption)
+    static let ladder: Font = .system(size: PigType.body, weight: .semibold)
+    static let tileTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let chipText: Font = .system(size: PigType.caption, weight: .heavy)
+    static let label: Font = .system(size: PigType.caption, weight: .bold)
+    static let score: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let name: Font = .system(size: PigType.secondary, weight: .bold)
+    static let sport: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let noteTitle: Font = .system(size: PigType.body, weight: .bold)
+    #else
+    static let panelHeight: CGFloat = 360
+    static let barHeight: CGFloat = 112
+    static let peekGap: CGFloat = PigSpacing.l
+    static let topInset = EdgeInsets(top: 24, leading: 32, bottom: 16, trailing: 32)
+    static let barInset: CGFloat = 28
+    static let ladderWidth: CGFloat = 220
+    static let ladderRow: CGFloat = 24
+    static let ladderPos: CGFloat = 26
+    static let divider: CGFloat = 76
+    static let tile: CGFloat = 64
+    static let openTile: CGFloat = 300
+    static let tileLogo: CGFloat = 36
+    static let dot: CGFloat = 16
+    static let ring: CGFloat = 10
+    static let sessionWidth: CGFloat = 116
+    static let sessionHeight: CGFloat = 84
+    static let todayLine = CGSize(width: 3, height: 50)
+    static let rowTodayLine = CGSize(width: 3, height: 72)
+    static let backdrop: CGFloat = 220
+    static let miniWidth: CGFloat = 132
+    static let miniOpenWidth: CGFloat = 390
+    static let miniHeight: CGFloat = 88
+    static let miniBadge: CGFloat = 24
+    static let miniNames: CGFloat = 180
+    static let chip = CGSize(width: 160, height: 52)
+    static let kicker: Font = .caption.weight(.bold)
+    static let title: Font = .largeTitle.weight(.heavy)
+    static let meta: Font = .subheadline
+    static let session: Font = .subheadline.weight(.bold)
+    static let small: Font = .caption
+    static let ladder: Font = .subheadline.weight(.semibold)
+    static let tileTitle: Font = .subheadline.weight(.heavy)
+    static let chipText: Font = .caption.weight(.heavy)
+    static let label: Font = .caption.weight(.bold)
+    static let score: Font = .headline.weight(.heavy)
+    static let name: Font = .subheadline.weight(.bold)
+    static let sport: Font = .headline.weight(.heavy)
+    static let noteTitle: Font = .subheadline.weight(.bold)
+    #endif
+    /// How faint the follow's logo is behind the panel.
+    static let backdropOpacity = 0.08
+}
+
+/// Where focus is inside the current banner panel.
+enum SportBannerFocus: Hashable {
+    case button(Int), session(Int), event(Int)
+    /// The title area of a panel with nothing else to focus (`SportFrontBannerRules.titleTakesFocus`).
+    case title
+}
+
+/// Mark, 8 Dec 2026 (sport-followed-redesign): a banner card (an event tile, a session tile) focuses with the shared lift
+/// and the rose ring but without the focus fill: its own selection tint stays visible under focus.
+struct SportBannerCardStyle: ButtonStyle {
+    var cornerRadius: CGFloat = PigRadius.card
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if os(tvOS)
+        configuration.label
+            .pigTarget()
+            .foregroundStyle(Color.pigText)
+            .pigFocus(focused, in: shape, lift: .card)
+        #else
+        configuration.label
+            .foregroundStyle(Color.pigText)
+            .contentShape(shape)
+            .opacity(PigPress.opacity(pressed: configuration.isPressed))
+        #endif
+    }
+}
+
+/// A move to the previous or next panel from the edge of the current one (tvOS: a press left or right where nothing is
+/// focusable that way).
+private struct SportCarouselEdges: ViewModifier {
+    var left: (() -> Void)? = nil
+    var right: (() -> Void)? = nil
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.onMoveCommand { direction in
+            switch direction {
+            case .left: left?()
+            case .right: right?()
+            default: break
+            }
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+/// An event's logo (an opponent's badge, a circuit map): nothing while it loads, without one, or when it fails (never a
+/// monogram).
+struct SportBannerLogo: View {
+    let logo: String?
+    let client: APIClient?
+    let size: CGFloat
+    @State private var decoded: DecodedLogo?
+
+    var body: some View {
+        ZStack {
+            if let decoded { Image(uiImage: decoded.image).resizable().scaledToFit() }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: logo) {
+            decoded = nil
+            guard let logo, let client, let key = client.artworkKey(logo) else { return }
+            let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
+            guard !Task.isCancelled else { return }
+            decoded = result
+        }
+    }
+}
+
+/// A tile's corner dot: full rose (recorded, not watched), half (partly watched), a small red ring (set to record).
+struct SportBannerDotView: View {
+    let dot: SportFrontBannerRules.Dot
+
+    var body: some View {
+        switch dot {
+        case .none:
+            EmptyView()
+        case .unwatched:
+            Circle().fill(Color.pigAccent)
+                .overlay { Circle().strokeBorder(Color.pigSurface, lineWidth: 3) }
+                .frame(width: SportFrontMetrics.dot, height: SportFrontMetrics.dot)
+                .accessibilityLabel("Recorded, not watched")
+        case .partial:
+            Circle().fill(Color.pigSurface)
+                .overlay(alignment: .leading) {
+                    Circle().fill(Color.pigAccent).mask(alignment: .leading) {
+                        Rectangle().frame(width: SportFrontMetrics.dot / 2)
+                    }
+                }
+                .overlay { Circle().strokeBorder(Color.pigAccent, lineWidth: 2) }
+                .frame(width: SportFrontMetrics.dot, height: SportFrontMetrics.dot)
+                .accessibilityLabel("Partly watched")
+        case .scheduled:
+            Circle().strokeBorder(Color.pigDanger, lineWidth: 3)
+                .background(Circle().fill(Color.pigSurface))
+                .frame(width: SportFrontMetrics.ring, height: SportFrontMetrics.ring)
+                .accessibilityLabel("Set to record")
+        }
+    }
+}
+
+/// A result or LIVE chip at a tile's bottom-left.
+struct SportBannerChip: View {
+    let text: String
+
+    var body: some View {
+        let tone = SportFrontBannerRules.chipTone(text)
+        Text(text).font(SportFrontMetrics.chipText).pigFigures()
+            .foregroundStyle(tone == .plain || tone == .draw ? Color.pigText : Color.pigOnStatus)
+            .padding(.horizontal, PigSpacing.xs)
+            .background(fill(tone), in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+    }
+
+    private func fill(_ tone: SportFrontBannerRules.ChipTone) -> Color {
+        switch tone {
+        case .win: Color.pigSuccess
+        case .loss, .live: Color.pigDanger
+        case .draw: Color.pigBorder
+        case .plain: Color.pigRaised
+        }
+    }
+}
+
+struct SportBannerCarousel: View {
+    let banners: SportBanners
+    let front: SportFront
+    /// Scores hidden (the page's decision, or the banners' own `spoilerFree`).
+    let hidden: Bool
+    let now: Date
+    let app: AppModel
+    let client: APIClient?
+    let flow: SportRecordFlow
+    /// The server has per-account follows (C-U): the empty banner offers Choose teams.
+    let settings: Bool
+    /// A game asked for from outside the page (the Top Shelf, `SportFrontModel.reveal`), and what to call once shown.
+    var reveal: SportFrontBannerRules.Reveal? = nil
+    var revealed: () -> Void = {}
+    @Environment(\.sportPresenter) private var presenter
+    /// The panel shown, by its follow (a list reordered by the next answer keeps it).
+    @State private var currentKey: String?
+    /// The event each panel shows, by follow; absent: its default (the server's featured).
+    @State private var chosenEvent: [String: Int] = [:]
+    /// The session chosen on an event, by "<follow>|<event>"; absent: the event's own words.
+    @State private var chosenSession: [String: Int] = [:]
+    @FocusState private var focus: SportBannerFocus?
+
+    private var current: Int {
+        currentKey.flatMap { key in banners.banners.firstIndex { $0.id == key } } ?? 0
+    }
+
+    private var scoresUnavailable: Bool { banners.scoresUnavailable || front.scoresUnavailable }
+
+    var body: some View {
+        Group {
+            if banners.banners.isEmpty {
+                empty
+            } else {
+                GeometryReader { proxy in
+                    let width = proxy.size.width
+                    ZStack(alignment: .topLeading) {
+                        ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
+                            if abs(index - current) <= 1 {
+                                Group {
+                                    if index == current { panel(banner) } else { peek(banner, step: index - current) }
+                                }
+                                .frame(width: width, height: SportFrontMetrics.panelHeight)
+                                .offset(x: CGFloat(index - current) * (width + SportFrontMetrics.peekGap))
+                            }
+                        }
+                    }
+                }
+                .frame(height: SportFrontMetrics.panelHeight)
+                .pigAnimation(value: current, moves: true, momentum: true)
+            }
+        }
+        .onChange(of: focus) { _, value in chose(value) }
+        .onChange(of: reveal, initial: true) { _, value in show(value) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.front.banners")
+    }
+
+    /// Codex round 1 (medium): a Top Shelf game link moves to the banner with that event and selects it (its session,
+    /// when the link named one).
+    private func show(_ reveal: SportFrontBannerRules.Reveal?) {
+        guard case .banner(let key, let index, let session)? = reveal,
+              let banner = banners.banners.first(where: { $0.id == key }), banner.events.indices.contains(index) else { return }
+        currentKey = key
+        chosenEvent[key] = index
+        let event = banner.events[index]
+        // Codex sign-off (medium): the revealed session (or, for the event itself, none) replaces an earlier choice.
+        let sessions = SportFrontBannerRules.revealedSessions(chosenSession, banner: banner, event: event, session: session)
+        if sessions != chosenSession { chosenSession = sessions }
+        let target: SportBannerFocus?
+        if let session, event.sessions.indices.contains(session) {
+            target = .session(session)
+        } else if !banners.fallback {
+            target = .event(index)
+        } else {
+            target = nil
+        }
+        if let target { Task { focus = target } }
+        revealed()
+    }
+
+    // MARK: State
+
+    private typealias Shown = SportFrontBannerRules.Shown
+
+    private func shown(_ banner: SportBanners.Banner) -> Shown {
+        SportFrontBannerRules.shown(banner, chosenEvent: chosenEvent[banner.id], chosenSessions: chosenSession, front: front,
+                                    hidden: hidden || scoresUnavailable, now: now)
+    }
+
+    private func titleTakesFocus(_ banner: SportBanners.Banner, _ state: Shown) -> Bool {
+        SportFrontBannerRules.titleTakesFocus(banner, state, fallback: banners.fallback, count: banners.banners.count)
+    }
+
+    private func chose(_ value: SportBannerFocus?) {
+        guard banners.banners.indices.contains(current) else { return }
+        let banner = banners.banners[current]
+        switch value {
+        case .event(let index)?:
+            if chosenEvent[banner.id] != index { chosenEvent[banner.id] = index }
+        case .session(let index)?:
+            if let event = shown(banner).event { chosenSession[SportFrontBannerRules.sessionKey(banner, event)] = index }
+        default:
+            break
+        }
+    }
+
+    /// The previous (-1) or next (1) follow: it opens on its featured event, focus on its first button.
+    private func go(_ step: Int) {
+        guard let next = SportFrontBannerRules.step(from: current, by: step, count: banners.banners.count) else { return }
+        let banner = banners.banners[next]
+        currentKey = banner.id
+        chosenEvent[banner.id] = nil
+        let state = shown(banner)
+        let target: SportBannerFocus?
+        if !state.buttons.isEmpty {
+            target = .button(0)
+        } else if state.event.map({ !$0.sessions.isEmpty }) == true {
+            target = .session(0)
+        } else if !banners.fallback, let index = state.eventIndex {
+            target = .event(index)
+        } else if titleTakesFocus(banner, state) {
+            target = .title
+        } else {
+            target = nil
+        }
+        Task { focus = target }
+    }
+
+    // MARK: Actions
+
+    /// A button or a tile pressed: decided again from the answer (C-R's card for Watch live and Record).
+    private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
+        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, app: app,
+                              presenter: presenter, flow: flow)
+    }
+
+    /// The long press on a tile: the one hold menu (D-44, #345) for C-R's card of the event.
+    @ViewBuilder
+    private func menu(_ id: String, team: String) -> some View {
+        if let game = front.game(id) { SportCardMenu(flow: flow, game: game, team: team) }
+    }
+
+    // MARK: The empty banner
+
+    private var empty: some View {
+        PigEmptyState(title: SportFrontBannerRules.noFollowsTitle, text: SportFrontBannerRules.noFollowsText,
+                      action: settings ? PigStateAction(label: SportFrontBannerRules.chooseTeams) { app.openSettings(.sport) } : nil,
+                      identifier: "sport.front.empty")
+            .frame(maxWidth: .infinity, minHeight: SportFrontMetrics.panelHeight)
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+    }
+
+    // MARK: A neighbour
+
+    @ViewBuilder
+    private func peek(_ banner: SportBanners.Banner, step: Int) -> some View {
+        let face = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous).fill(Color.pigRaised)
+            .opacity(0.6)
+            .accessibilityHidden(true)
+        #if os(tvOS)
+        face
+        #else
+        Button { go(step) } label: { face }
+            .buttonStyle(.plain)
+            .accessibilityLabel(banner.follow.name)
+            .accessibilityIdentifier("sport.front.banner.peek.\(step < 0 ? "previous" : "next")")
+        #endif
+    }
+
+    // MARK: The current panel
+
+    private func panel(_ banner: SportBanners.Banner) -> some View {
+        let state = shown(banner)
+        return VStack(spacing: 0) {
+            top(banner, state)
+            if !banners.fallback { bar(banner, state) }
+        }
+        .background(alignment: .trailing) {
+            // The follow's logo, faded, at the right of the top.
+            if let logo = banner.follow.cachedLogo, let client {
+                ChannelArtwork(logo: logo, client: client, fill: true)
+                    .frame(width: SportFrontMetrics.backdrop, height: SportFrontMetrics.backdrop)
+                    .opacity(SportFrontMetrics.backdropOpacity)
+                    .padding(.trailing, SportFrontMetrics.barInset)
+                    .frame(maxHeight: .infinity, alignment: banners.fallback ? .center : .top)
+                    .accessibilityHidden(true)
+            }
+        }
+        .background(Color.pigRaised)
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        // AgreedTVMotion: coming into the panel (Down from the tabs) lands on its primary button, wherever it sits; the
+        // bar's own rule (the selected tile) applies when moving down inside the panel.
+        .defaultFocus($focus, state.buttons.isEmpty && titleTakesFocus(banner, state) ? SportBannerFocus.title : .button(0),
+                      priority: .userInitiated)
+        .tvFocusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.front.banner.panel.\(banner.follow.name)")
+    }
+
+    private func top(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        let sessions = state.event?.sessions ?? []
+        return HStack(alignment: .bottom, spacing: PigSpacing.l) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                heading(banner, state)
+                Spacer(minLength: PigSpacing.s)
+                buttons(banner, state, last: sessions.isEmpty)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !sessions.isEmpty { sessionTiles(banner, state, sessions) }
+        }
+        .padding(SportFrontMetrics.topInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The kicker, title and meta line. Codex round 1 (high): on Apple TV, a panel with nothing else to focus makes them
+    /// one focusable card that moves to the neighbouring panels (`SportFrontBannerRules.titleTakesFocus`).
+    @ViewBuilder
+    private func heading(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        #if os(tvOS)
+        if titleTakesFocus(banner, state) {
+            Button {} label: {
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) { words(banner, state) }
+                    .padding(PigSpacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(SportBannerCardStyle())
+            .focused($focus, equals: .title)
+            .modifier(SportCarouselEdges(left: { go(-1) }, right: { go(1) }))
+            .accessibilityIdentifier("sport.front.banner.focus")
+        } else {
+            words(banner, state)
+        }
+        #else
+        words(banner, state)
+        #endif
+    }
+
+    @ViewBuilder
+    private func words(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        if let top = state.top {
+            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1)
+                .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
+                .accessibilityIdentifier("sport.front.banner.kicker")
+            Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("sport.front.banner.title")
+            if !top.meta.isEmpty {
+                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    .accessibilityIdentifier("sport.front.banner.meta")
+            }
+        } else {
+            Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("sport.front.banner.title")
+            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigSecondary)
+                .accessibilityIdentifier("sport.front.banner.meta")
+        }
+    }
+
+    private func buttons(_ banner: SportBanners.Banner, _ state: Shown, last: Bool) -> some View {
+        HStack(spacing: PigSpacing.l) {
+            ForEach(Array(state.buttons.enumerated()), id: \.offset) { index, button in
+                let edges = SportCarouselEdges(left: index == 0 ? { go(-1) } : nil,
+                                               right: last && index == state.buttons.count - 1 ? { go(1) } : nil)
+                let press = Button(button.label) {
+                    if let id = state.actsOn {
+                        perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name)
+                    }
+                }
+                Group {
+                    if index == 0 { press.pigPrimaryButton() } else { press.pigSecondaryButton() }
+                }
+                .lineLimit(1)
+                .focused($focus, equals: .button(index))
+                .modifier(edges)
+                .accessibilityIdentifier("sport.front.banner.button.\(index)")
+            }
+        }
+        .frame(minHeight: PigFocus.minTarget)
+    }
+
+    private func sessionTiles(_ banner: SportBanners.Banner, _ state: Shown, _ sessions: [SportBanners.Session]) -> some View {
+        HStack(spacing: PigSpacing.s) {
+            ForEach(Array(sessions.enumerated()), id: \.offset) { index, session in
+                let marked = state.markedSession == index
+                let dim = session.status == .scheduled && session.watch.state == .none
+                let action = SportFrontBannerRules.usable(
+                    SportFrontBannerRules.buttons(status: session.status, watch: session.watch, recording: nil,
+                                                  noun: SportFrontBannerRules.noun(session.name)),
+                    hasCard: front.game(session.id) != nil).first
+                Button {
+                    if let action {
+                        perform(action.action, id: session.id, recordingId: session.watch.recordingId, team: banner.follow.name)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        HStack(spacing: PigSpacing.xs) {
+                            Text(session.name).font(SportFrontMetrics.session.weight(marked ? .heavy : .bold)).lineLimit(1)
+                                .pigMinimumScale(0.85, size: PigType.cardTitle)
+                            if session.status == .live { SportBannerChip(text: "LIVE") }
+                        }
+                        .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
+                        Spacer(minLength: 0)
+                        Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
+                            .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    }
+                    .padding(PigSpacing.m)
+                    .frame(width: SportFrontMetrics.sessionWidth, height: SportFrontMetrics.sessionHeight, alignment: .topLeading)
+                    .background(marked ? Color.pigSelection : Color.pigSurface,
+                                in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        SportBannerDotView(dot: SportFrontBannerRules.dot(watch: session.watch, status: session.status, recording: nil))
+                            .offset(x: PigSpacing.xs, y: -PigSpacing.xs)
+                    }
+                }
+                .buttonStyle(SportBannerCardStyle())
+                .focused($focus, equals: .session(index))
+                .modifier(SportCarouselEdges(left: index == 0 && state.buttons.isEmpty ? { go(-1) } : nil,
+                                             right: index == sessions.count - 1 ? { go(1) } : nil))
+                .contextMenu { menu(session.id, team: banner.follow.name) }
+                .accessibilityLabel("\(session.name), \(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))")
+                .accessibilityValue(marked ? "Selected" : "")
+                .accessibilityIdentifier("sport.front.banner.session.\(index)")
+            }
+        }
+    }
+
+    // MARK: The bar
+
+    private func bar(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        HStack(spacing: PigSpacing.l) {
+            ladder(banner)
+                .frame(width: SportFrontMetrics.ladderWidth, alignment: .leading)
+            Rectangle().fill(Color.pigBorder).frame(width: 1, height: SportFrontMetrics.divider).accessibilityHidden(true)
+            tiles(banner, state)
+        }
+        .padding(.horizontal, SportFrontMetrics.barInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: SportFrontMetrics.barHeight)
+        .background(Color.pigSurface)
+        .defaultFocus($focus, state.eventIndex.map { SportBannerFocus.event($0) }, priority: .userInitiated)
+        .tvFocusSection()
+    }
+
+    @ViewBuilder
+    private func ladder(_ banner: SportBanners.Banner) -> some View {
+        if scoresUnavailable {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text(SportFrontBannerRules.noScoresTitle).font(SportFrontMetrics.noteTitle)
+                Text(SportFrontBannerRules.noScoresText).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("sport.front.scoresUnavailable")
+        } else if let ladder = SportFrontBannerRules.showsLadder(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                ForEach(Array(ladder.rows.prefix(3).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: PigSpacing.s) {
+                        Text(row.pos).foregroundStyle(Color.pigSecondary)
+                            .frame(width: SportFrontMetrics.ladderPos, alignment: .leading)
+                        Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
+                        Spacer(minLength: PigSpacing.s)
+                        Text(row.value ?? "").fontWeight(.heavy)
+                    }
+                    .font(SportFrontMetrics.ladder).pigFigures()
+                    .padding(.horizontal, PigSpacing.s)
+                    .frame(height: SportFrontMetrics.ladderRow)
+                    .background(row.followed ? Color.pigSelection : Color.clear,
+                                in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("sport.front.banner.ladder")
+        }
+    }
+
+    private func tiles(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        let today = SportFrontBannerRules.todayLineAfter(banner.events)
+        return ScrollView(.horizontal) {
+            HStack(spacing: PigSpacing.m) {
+                ForEach(Array(banner.events.enumerated()), id: \.offset) { index, event in
+                    tile(banner, event, index: index, open: state.eventIndex == index)
+                    if today == index {
+                        Capsule().fill(Color.pigText)
+                            .frame(width: SportFrontMetrics.todayLine.width, height: SportFrontMetrics.todayLine.height)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .padding(.vertical, PigSpacing.m)
+            .pigAnimation(value: state.eventIndex, moves: true)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    private func tile(_ banner: SportBanners.Banner, _ event: SportBanners.Event, index: Int, open: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+        let lines = SportFrontBannerRules.tileLines(event, now: now)
+        let ahead = event.status == .scheduled || event.status == .unknown
+        // Codex sign-off (medium): what the panel's primary would do for this event (a live session's card).
+        let action = SportFrontBannerRules.tileAction(banner, event: index, chosenSessions: chosenSession, front: front,
+                                                      hidden: hidden || scoresUnavailable, now: now)
+        let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
+        return Button {
+            if let action {
+                perform(action.action, id: action.id, recordingId: action.recordingId, team: banner.follow.name)
+            }
+        } label: {
+            HStack(spacing: PigSpacing.m) {
+                SportBannerLogo(logo: event.cachedLogo, client: client, size: SportFrontMetrics.tileLogo)
+                if open {
+                    VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                        Text(lines.title).font(SportFrontMetrics.tileTitle).lineLimit(1)
+                        if let detail = lines.detail {
+                            Text(detail).font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, open ? PigSpacing.m : 0)
+            .frame(width: open ? SportFrontMetrics.openTile : SportFrontMetrics.tile, height: SportFrontMetrics.tile,
+                   alignment: open ? .leading : .center)
+            .background(open ? Color.pigSelection : ahead ? Color.clear : Color.pigRaised, in: shape)
+            .overlay {
+                if ahead && !open { shape.strokeBorder(Color.pigBorder, lineWidth: 2) }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if let chip { SportBannerChip(text: chip).offset(x: -PigSpacing.xs, y: PigSpacing.xs) }
+            }
+            .overlay(alignment: .topTrailing) {
+                SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording))
+                    .offset(x: PigSpacing.xs, y: -PigSpacing.xs)
+            }
+        }
+        .buttonStyle(SportBannerCardStyle())
+        .focused($focus, equals: .event(index))
+        .modifier(SportCarouselEdges(left: index == 0 ? { go(-1) } : nil,
+                                     right: index == banner.events.count - 1 ? { go(1) } : nil))
+        .contextMenu { menu(event.id, team: banner.follow.name) }
+        .accessibilityLabel([lines.title, lines.detail, chip].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(open ? "Selected" : "")
+        .accessibilityIdentifier("sport.front.banner.event.\(index)")
+    }
+}
+
+@MainActor
+extension SportGamePress {
+    /// A banner's button or tile pressed (Apple TV panel, iPhone card): decided again from the answer (C-R's card for
+    /// Watch live and Record).
+    static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
+                       app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow) {
+        switch action {
+        case .watchLive:
+            if let game = front.game(id) { select(game, app: app, presenter: presenter) }
+        case .record:
+            guard let game = front.game(id) else { return }
+            if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
+                flow.record(event, game: game, team: team)
+            } else {
+                select(game, app: app, presenter: presenter)
+            }
+        case .fromStart, .resume:
+            playRecording(action, gameId: id, recordingId: recordingId, app: app)
+        }
+    }
+
+    /// Resume and From start: the one recording both resolve to (`SportFrontBannerRules.play`), chosen from a fresh
+    /// recordings list (none: nothing is played from a stale list), dropped when the session changed meanwhile.
+    @discardableResult
+    static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
+                              app: AppModel) -> Task<Void, Never>? {
+        guard let browse = app.browse else { return nil }
+        return Task {
+            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge), app.browse === browse,
+                  let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId, in: fresh)
+            else { return }
+            switch play {
+            case .finished(let recording, let fromBeginning):
+                app.presenter.present(.playRecording(recording, fromBeginning: fromBeginning))
+            case .recording(let recording):
+                app.presenter.present(.recordingPlayer(recording, noLive: true))
+            }
+        }
+    }
+}

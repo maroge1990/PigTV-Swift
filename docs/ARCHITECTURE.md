@@ -429,7 +429,7 @@ controls are not used for live play.
   NFL and F1 cases in `SportPagesUITests`, and `StagingF1UITests` (iPad against the Unraid staging server; skipped
   unless `TEST_RUNNER_PIGTV_STAGING_URL`, `_USER`, `_PASS` are given).
 
-### Apple TV front page and sport pages (C-R, D-43, build 97)
+### Sport front page and sport pages (C-R, C-Z; D-43, D-84)
 
 - **One banner** (`SportBanner.swift`; pure parts `SportBannerModels.swift`): 250 pt under the tabs, the hero on the left
   (kicker, title, one line, `SportHeroButtons`: Watch, Record, and on the front page "Open <sport>") over the
@@ -437,28 +437,25 @@ controls are not used for live play.
   four rows in a fixed-height scroll view, then "N more · …" (`SportBannerWindow`: focus moving past the window scrolls
   it one row, the banner never grows). One item or none: full width, no list (`SportBannerLayout.fullWidth`). Rows are
   drawn in the order sent (C-R since 0427: playing now first); the client never re-sorts.
-- **Front page (tvOS, `SportFrontTVPage`)**: no tiles. The banner's list is `follows[]`, selecting one flips the hero
-  (`SportFrontModel.select`, the C-R hero rule unchanged; a long press on a row offers its sport's page). Below, a section
-  per sport (`SportFrontLayout.sections`: rails grouped by C-U's `sport`, in the rails' order) with a header button
-  ("Football ›", `sport.rail.header.<sport>`) and its leagues' rails of `SportGameCard`s (334 × 132; a followed team is
-  marked by its star alone on the television and by the pink outline and star on touch, brand 1.8). Sports with no rail: "Also in your sports" buttons
-  (`sport.also.<sport>`). The iPad (regular width) draws this page too (D-44).
-- **iPhone front page (`SportFrontPhonePage`, D-44, R5-Front-iPhone, Apple 139)**: the header (pig, "Sport", a "Scores
-  shown / hidden" chip), a 212 pt carousel of `follows[]` in the order sent (#215: playing now, then soonest; one card
-  each with the teams' 48 pt badges, the score, the clock and channel, Watch (on now) and Record; dots and
-  "1 of 7 follows"), then one card per sport (`SportFrontLayout.sections`) under its "Football ›" header (opens the sport
-  page) with its first three games as `SportFixtureRow`s: logo · Team v Team · logo, the score on the right, the state
-  (red while live), time and channel beneath; a session's row has its league's square badge. Words: `SportPhoneLayout`
-  (pure, tests `SportPhoneLayoutTests`), spoiler-free applied (unknown counts as on, #192; nothing hidden is read out).
-- **iPhone sport pages (`SportPhonePage`, D-44, R5-*-iPhone, #177, #186, Apple 142)**: the front page's pattern. "‹ Sport",
-  the sport and the scores chip; the sport's leagues as chips (only with more than one); a 212 pt carousel of the
-  selected league's games (`SportPhoneCarousel`, shared with the front page: the league's follows in the order sent, each
-  recording its own team, #49, then its other live games; with neither, the next to start; "1 of 4");
-  its games as `SportFixtureRow`s under Live, Later today, Coming up and Earlier. The league's own content (what the
-  Apple TV shows under its banner: rounds and standings, Formula 1's weekend, the cricket scoreboard and tour, a
-  leaderboard, order of play or fight card) is a page of its own behind that header (`SportRoute(sport:league:)`,
-  `SportPhoneLeaguePage` around `SportLeagueContent`, #177). Words: `SportPhonePageLayout` (pure, tests
-  `SportPhonePageTests`). A league with no server page has no such header.
+- **Front page, followed teams (D-84, Apple 421)**: `SportFrontTVPage` (tvOS, and the iPad in regular width at touch
+  size) opens with `SportBannerCarousel`: one banner card per follow from C-Z (`SportBanners`,
+  `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
+  `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
+  buttons, watched dots, result chips, ladder slice, live row grouping, chips, Top Shelf reveal. The model asks C-Z beside
+  C-R (`SportFrontModel.load`); a failed C-Z refresh keeps the banners without results, scores or ladders
+  (`banners(previous:refreshed:)`), whatever C-R's outcome. The cards' focus is `SportBannerCardStyle` (lift and ring, no
+  fill, exempt in `BrandRulesTests`). Below: `SportFrontLiveRow` (live and starting soon by competition, then sport
+  chips). Sizes: `SportFrontMetrics`.
+- **iPhone front page (`SportFrontPhonePage`, D-84)**: the follow cards stacked and swiped (`SportFrontPhoneCards`:
+  featured game, five equal boxes to pick from), then one section per sport (three games each) and More sports.
+- **iPhone sport pages (`SportPhonePage`, D-44, B2 8 Dec 2026)**: "‹ Sport", the sport's title (large) and the scores
+  chip; the sport's leagues as chips (only with more than one; the selected one tinted and bolder); then the selected
+  league's own content inline, one column (`SportLeagueContent` with `sportNarrow`: the round's games as rows and the
+  table under them, Formula 1's weekend, the cricket scoreboard and tour, a leaderboard, order of play or fight card).
+  A league with no server page lists its games as `SportFixtureRow`s under Live, Later today, Coming up and Earlier
+  (`SportPhonePageLayout.groups`). No carousel (B2 has no hero). `SportPhoneLeaguePage` stays for a pushed
+  `SportRoute(sport:league:)` (the UI tests' `PIGTV_UI_TEST_OPEN_LEAGUE`). Words: `SportPhonePageLayout` (pure, tests
+  `SportPhonePageTests`).
 - **Narrow sport pages (Apple 142)**: below 1100 pt (an iPad in portrait; the iPhone's league page) the environment's
   `sportNarrow` (set from the Sport tab's width, never the content's) stacks a league's panels (`SportColumns`): the
   standings under the round, F1's lists one under another and its session tiles scrolling sideways, golf's side column
@@ -483,13 +480,23 @@ controls are not used for live play.
   (`cardClock`: "Q4 0:17", "OT1 10:00", #211), the down and distance stay in the banner; C-T's `%` is one decimal
   (`FixtureText.standingValue`); standings values are never cut. Cricket files a match under C-S's own `league` first
   (#210); Follow a driver lists C-P's whole grid (`drivers`, #202).
-- **Sport page (`SportPageView`, pushed in the front page's `NavigationStack` by `SportRoute`)**: the banner with the
-  sport's leagues (`sports[]` of that `sport`, as sent) and a back button; hero by `SportPageRules.hero` (a follow live →
-  the sport's league live → a follow's soonest next → the league's soonest scheduled game, Remind me → the sport's quiet
-  words). The selected league's content below: F1, NFL and cricket embed their pages (`embedded: true`: no header, no F1
-  weekend hero, no scroll view of their own); any other league its C-R games as cards. Fixture: `PIGTV_UI_TEST_SCREEN=front`
+- **Sport page (`SportPageView`, pushed in the front page's `NavigationStack` by `SportRoute`; B2, 8 Dec 2026)**: no
+  banner. The sport's title with its leagues as pills beside it (`SportPageHeader`, `SportPageRules.pills`: `sports[]`
+  of that `sport`, as sent; the selected pill tinted and bolder through `GuideFilterStyle`, no bar; a league playing now
+  has the live dot; one league: no pills), focus opening on the selected pill; the Apple TV goes back with Menu, the
+  iPad with "‹ Sport". The page opens on the league of `SportPageRules.hero`'s game (a follow live → the sport's league
+  live → a follow's soonest next → the league's soonest scheduled game). 48 pt below the pills, the league's D-43 module
+  with more room (`SportB2Metrics`: 64 pt between columns, game rows 98 pt, table rows 48, tour rows 60 on the
+  television): a fixture league's round as two-line rows in two columns (`SportGameRowLabel` in `SportRowsCard`s:
+  badge, name, score; the short status and channel after a thin line) with "‹ Matchweek 14" beside its title and the
+  table on the right (`SportTableCard`: column heads, the top ten and a followed team further down,
+  `SportPageLayout.topRows`); F1's weekend headed by its name; the cricket scoreboard, tour and Also today (rows, three
+  cards across); tennis, golf and UFC as before. A followed team's row: a light tint and a small star. No rose primary on
+  these pages (Mark, 8 Dec). A league with nothing in the answer (off-season, a fixture league with no rounds) shows
+  `SportOffSeason` ("No AFL games on right now", the next start when known, See all sports back to the front page).
+  `SportBanner` is no longer drawn on the sport pages (the event page still uses it). Fixture: `PIGTV_UI_TEST_SCREEN=front`
   with `PigTVTests/Fixtures/sport-front-0427.json` (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests
-  `SportBannerTests`, `SportFrontLayoutTests`, `SportPageTests`, `SportBannerUITests`.
+  `SportPageTests`, `SportFixtureTests`, `SportBannerUITests` (the sport page's pills and off-season), `SportPagesUITests`.
 
 ### Settings, Sign in and Offline (D-44 batch 6, Apple 129–133, R5-Settings/SetSport/Account/SignIn/Offline)
 
