@@ -188,8 +188,10 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
 - `SportPhoneFrontUITests` (Apple 139, iPhone only; the tvOS tiers skip it): the iPhone front page on
-  `sport-pages-d43.json`: the carousel, a card per sport with fixture rows, a header opens its page, spoiler-free draws no
-  score. Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`).
+  `sport-pages-d43.json`: the follow cards, a part per sport with its games, a header opens its page, spoiler-free draws no
+  score; with `sport-front-banners.json` (C-Z) a game box puts its game at the top of the card (Resume and From start,
+  the same size). Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`). Unit:
+  `SportFrontPhoneTests` (the page's layout by size, the card's progress words and boxes, the sports and More sports).
   Since Apple 142 it also opens a sport's page (the league's carousel and rows, its rounds and standings on a page of
   their own) and, on the iPad Pro 13-inch simulator, checks that portrait stacks the AFL standings inside the page
   (`testAnIPadInPortraitStacksTheStandingsInsideThePage`). `SportPhonePageTests` (unit): the iPhone sport page's chips,

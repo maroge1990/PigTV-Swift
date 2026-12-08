@@ -1,8 +1,8 @@
 import SwiftUI
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed boards "AgreedTV" and "AgreedSt*"): the Apple TV Sport front page,
-// which the iPad draws too (D-44); the iPhone has its own (`SportFrontPhonePage`). Under the tabs: the banner carousel, a
-// panel per follow (C-Z, `SportBannerCarousel`; built from C-R's follows on a server without it), then "Live and starting
+// which an iPad in landscape draws too (D-44); the iPhone and an iPad in portrait draw `SportFrontPhonePage`. Under the
+// tabs: the banner carousel, a panel per follow (C-Z, `SportBannerCarousel`; built from C-R's follows on a server without it), then "Live and starting
 // soon" (`SportFrontLiveRow`) and the sport chips, each opening its sport's page. Scores hidden (the account's choice or
 // the answer's) hide scores, results and the ladder; without the scores feed the page says so once. Before this, the
 // D-43 page (1 Nov) drew a hero with the follows as a list and a rail per sport.
