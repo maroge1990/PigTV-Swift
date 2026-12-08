@@ -125,21 +125,17 @@ final class StagingSportTVUITests: XCTestCase {
         press(.select)
     }
 
-    /// Focus onto the banner row whose label starts with `title` and select it; false when there is none.
+    /// Focus onto the league pill (B2) whose label starts with `title` and select it; false when there is none.
     private func selectLeague(_ app: XCUIApplication, _ title: String) -> Bool {
-        let row = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.banner.item.' AND label BEGINSWITH %@", title)).firstMatch
-        guard row.waitForExistence(timeout: 10) else {
-            note("no-row-\(title)", app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.banner.item.'"))
+        let pill = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.page.pill.' AND label BEGINSWITH %@", title)).firstMatch
+        guard pill.waitForExistence(timeout: 10) else {
+            note("no-pill-\(title)", app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.page.pill.'"))
                 .allElementsBoundByIndex.map { "\($0.identifier) \($0.label)" }.joined(separator: "\n"))
             return false
         }
-        // The list sits right of the banner's back button and starts above it: steering by frames would press Up into
-        // the tab bar, so go through the back button and Right.
-        let back = app.buttons["sport.banner.back"]
-        if !row.hasFocus, back.exists, focus(app, on: back, presses: 12) { press(.right) }
-        guard focus(app, on: row, presses: 20) else {
-            note("no-focus-\(title)", "focus stayed on \(focused(app).identifier); target \(row.frame)\n" + trace.joined(separator: "\n"))
+        guard focus(app, on: pill, presses: 20) else {
+            note("no-focus-\(title)", "focus stayed on \(focused(app).identifier); target \(pill.frame)\n" + trace.joined(separator: "\n"))
             return false
         }
         press(.select)
@@ -171,9 +167,7 @@ final class StagingSportTVUITests: XCTestCase {
         let league = waitForAny(app, ["sport.page.league."], timeout: 15) ?? "no league"
         let marker = waitForAny(app, Self.markers, timeout: 25) ?? "NO CONTENT MARKER"
         Thread.sleep(forTimeInterval: 3) // badges and the circuit map load after the answer
-        let hero = app.descendants(matching: .any)["sport.banner.hero.title"]
-        log.append("\(name): \(league), first marker \(marker), hero \"\(hero.exists ? hero.label : "none")\", "
-                   + "leagues \(identifiers(app, "sport.banner.item.").count)")
+        log.append("\(name): \(league), first marker \(marker), leagues \(identifiers(app, "sport.page.pill.").count)")
         attach(app, name)
     }
 
@@ -241,7 +235,7 @@ final class StagingSportTVUITests: XCTestCase {
                     capture(app, league.name, log: &log)
                 } else {
                     XCTFail("\(page.sport): no banner row \(league.title)")
-                    log.append("\(league.name): NO ROW (rows \(identifiers(app, "sport.banner.item.").map { any[$0].label }))")
+                    log.append("\(league.name): NO PILL (pills \(identifiers(app, "sport.page.pill.").map { any[$0].label }))")
                 }
             }
             back(app, from: page.sport)

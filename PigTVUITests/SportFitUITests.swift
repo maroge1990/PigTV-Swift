@@ -73,13 +73,14 @@ final class SportFitUITests: XCTestCase {
             attach(app, "298-f1-tv")
             #endif
             let window = app.windows.firstMatch.frame
-            let back = any["sport.banner.back"]
+            // B2: the back control (iPad) and the sport's title in the window (no banner).
+            let back = any["sport.page.back"]
             if back.exists {
                 XCTAssertGreaterThanOrEqual(back.frame.minX, window.minX - 0.5, "\(name): the back button is off the left: \(back.frame)")
             }
-            let banner = any["sport.banner"].frame
-            XCTAssertGreaterThanOrEqual(banner.minX, window.minX - 0.5, "\(name): the banner starts off screen: \(banner)")
-            XCTAssertLessThanOrEqual(banner.maxX, window.maxX + 0.5, "\(name): the banner ends off screen: \(banner)")
+            let title = any["sport.page.title"].frame
+            XCTAssertGreaterThanOrEqual(title.minX, window.minX - 0.5, "\(name): the title starts off screen: \(title)")
+            XCTAssertLessThanOrEqual(title.maxX, window.maxX + 0.5, "\(name): the title ends off screen: \(title)")
             // In portrait, and on an iPad mini in landscape (1,085 pt: less than five tiles at their narrowest and the
             // circuit), the row keeps its full tiles and scrolls sideways; elsewhere it fits the page.
             #if os(iOS)
