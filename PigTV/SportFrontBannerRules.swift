@@ -366,18 +366,35 @@ nonisolated enum SportFrontBannerRules {
         case row(SportsGame.ID)
     }
 
-    /// The banner with an event (or a session) of that id, else the row's game with that id, else nil.
+    /// The banner with an event (or a session) of that id, else the row's game with that id, else nil. Codex sign-off
+    /// (medium): within an event a session of that id wins over the event's own (C-Z gives an F1 weekend and its race
+    /// session the same card id), so a race link selects the race.
     static func reveal(_ id: String, banners: SportBanners?, front: SportFront) -> Reveal? {
         for banner in banners?.banners ?? [] {
             for (index, event) in banner.events.enumerated() {
-                if event.id == id { return .banner(banner.id, event: index, session: nil) }
                 if let session = event.sessions.firstIndex(where: { $0.id == id }) {
                     return .banner(banner.id, event: index, session: session)
                 }
+                if event.id == id { return .banner(banner.id, event: index, session: nil) }
             }
         }
         if liveRow(front).contains(where: { group in group.games.contains { $0.id == id } }) { return .row(id) }
         return nil
+    }
+
+    /// The sessions chosen once `reveal` is shown on `banner`'s `event` (Codex sign-off, medium): the revealed session
+    /// replaces any chosen before on that event; a link to the event itself clears that choice, so the event's own
+    /// state (or its live session) shows, not a session picked earlier.
+    static func revealedSessions(_ chosen: [String: Int], banner: SportBanners.Banner, event: SportBanners.Event,
+                                 session: Int?) -> [String: Int] {
+        var next = chosen
+        let key = sessionKey(banner, event)
+        if let session, event.sessions.indices.contains(session) {
+            next[key] = session
+        } else {
+            next[key] = nil
+        }
+        return next
     }
 
     // MARK: Without C-Z

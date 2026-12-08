@@ -524,6 +524,38 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertNil(model.reveal, "the next answer has it nowhere either: dropped")
     }
 
+    /// Codex sign-off (medium): a Top Shelf race link with qualifying already chosen shows the race. C-Z gives the weekend
+    /// and its race session the same card id; the session wins, and replaces the earlier choice. Before the fix the link
+    /// matched the weekend (no session) and the chosen qualifying stayed selected and acted on.
+    func testARaceLinkSelectsTheRaceOverAnEarlierSessionChoice() throws {
+        typealias R = SportFrontBannerRules
+        let front = try self.front()
+        let start = Self.now.timeIntervalSince1970 * 1000
+        let weekend = SportBanners.Event(id: "espn:racing/f1:1", name: "Mexico City Grand Prix", start: start + 86_400_000,
+                                         status: .scheduled, sessions: [
+            SportBanners.Session(id: "espn:racing/f1:fp3", name: "FP3", start: start - 7_200_000, status: .finished),
+            SportBanners.Session(id: "espn:racing/f1:q", name: "Qualifying", start: start - 600_000, status: .finished),
+            SportBanners.Session(id: "espn:racing/f1:1", name: "Race", start: start + 86_400_000, status: .scheduled)])
+        let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Oscar Piastri", league: "F1", kind: .driver),
+                                         featured: 0, events: [weekend])
+        let answer = SportBanners(now: start, spoilerFree: false, scores: "fresh", banners: [banner])
+        let reveal = R.reveal("espn:racing/f1:1", banners: answer, front: front)
+        XCTAssertEqual(reveal, .banner(banner.id, event: 0, session: 2), "the race session, not the weekend")
+
+        let key = R.sessionKey(banner, weekend)
+        let qualifying = [key: 1, "other|event": 0]
+        let chosen = R.revealedSessions(qualifying, banner: banner, event: weekend, session: 2)
+        XCTAssertEqual(chosen, [key: 2, "other|event": 0], "the race replaces qualifying; other choices stay")
+        let shown = R.shown(banner, chosenEvent: 0, chosenSessions: chosen, front: front, hidden: false, now: Self.now)
+        XCTAssertEqual(shown.session?.name, "Race")
+        XCTAssertEqual(shown.actsOn, "espn:racing/f1:1")
+
+        // A link to an event with no session of that id clears the earlier choice: the event's own state shows.
+        let cleared = R.revealedSessions(qualifying, banner: banner, event: weekend, session: nil)
+        XCTAssertEqual(cleared, ["other|event": 0])
+        XCTAssertNil(R.shown(banner, chosenEvent: 0, chosenSessions: cleared, front: front, hidden: false, now: Self.now).session)
+    }
+
     /// Codex round 1 (high): a refresh whose C-R read succeeds and whose C-Z read fails keeps the banners, but without a
     /// result, a score or a ladder (since they came, a game may have become one not yet watched, which the server would
     /// now hide). Before the fix the previous banners stayed as they were: the Arsenal win's "W" and "2–0" and Piastri's

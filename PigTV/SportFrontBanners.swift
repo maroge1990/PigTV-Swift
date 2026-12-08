@@ -288,9 +288,9 @@ struct SportBannerCarousel: View {
         currentKey = key
         chosenEvent[key] = index
         let event = banner.events[index]
-        if let session, event.sessions.indices.contains(session) {
-            chosenSession[SportFrontBannerRules.sessionKey(banner, event)] = session
-        }
+        // Codex sign-off (medium): the revealed session (or, for the event itself, none) replaces an earlier choice.
+        let sessions = SportFrontBannerRules.revealedSessions(chosenSession, banner: banner, event: event, session: session)
+        if sessions != chosenSession { chosenSession = sessions }
         let target: SportBannerFocus?
         if let session, event.sessions.indices.contains(session) {
             target = .session(session)
