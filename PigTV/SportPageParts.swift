@@ -16,9 +16,10 @@ enum SportPageMetrics {
     static let tileDetail: Font = .system(size: PigType.caption)
     static let score: Font = .system(size: PigType.body, weight: .heavy)
     static let spacing: CGFloat = PigSpacing.l
-    static let gap: CGFloat = 24
+    /// B2 (8 Dec): 64 pt between a page's columns ("more room").
+    static let gap: CGFloat = 64
     static let radius: CGFloat = 20
-    static let row: CGFloat = 34
+    static let row: CGFloat = 40
     static let badge: CGFloat = 28
     static let padding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
     static let tileHeight: CGFloat = 150
@@ -33,7 +34,7 @@ enum SportPageMetrics {
     static let tileDetail: Font = .caption
     static let score: Font = .headline.weight(.heavy)
     static let spacing: CGFloat = PigSpacing.l
-    static let gap: CGFloat = 16
+    static let gap: CGFloat = 32
     static let radius: CGFloat = 16
     static let row: CGFloat = 30
     static let badge: CGFloat = 22
@@ -211,5 +212,304 @@ extension EnvironmentValues {
     var sportHidesSpoilers: Bool {
         get { self[SportHidesSpoilersKey.self] }
         set { self[SportHidesSpoilersKey.self] = newValue }
+    }
+}
+
+// MARK: B2 (8 Dec 2026, Mark's agreed sport pages)
+
+// B2: no banner. A sport page opens with the sport's title and its leagues as pills beside it (the selected one tinted,
+// bolder; no selection bar), 48 pt of room, then the selected league's D-43 module laid out with more room: games as
+// two-line rows (98 pt on the television) in a card of rows, tables of 48 pt rows, a cricket tour of 60 pt rows, 64 pt
+// between columns. A followed team's row: a light tint and a small star. One screen on the television and an iPad in
+// landscape; an iPad in portrait stacks the columns; the iPhone scrolls.
+
+enum SportB2Metrics {
+    #if os(tvOS)
+    static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
+    static let pill: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    static let pillSelected: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let moduleTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let moduleNote: Font = .system(size: PigType.caption)
+    static let rowName: Font = .system(size: PigType.body, weight: .semibold)
+    static let rowScore: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    static let status: Font = .system(size: PigType.caption, weight: .bold)
+    static let statusDetail: Font = .system(size: PigType.caption)
+    static let tableHead: Font = .system(size: PigType.caption)
+    /// Between the title and the first pill.
+    static let titleGap: CGFloat = PigSpacing.xl
+    /// 48 pt between the league pills and the module.
+    static let belowHeader: CGFloat = PigSpacing.section
+    /// 52 pt above a module's second section (cricket's Also today).
+    static let sectionGap: CGFloat = 52
+    static let gameRow: CGFloat = 98
+    static let tableRow: CGFloat = 48
+    static let tourRow: CGFloat = 60
+    /// One side's line in a game row.
+    static let line: CGFloat = 32
+    static let badge: CGFloat = 30
+    static let statusWidth: CGFloat = 150
+    /// Between the two columns of game rows.
+    static let rowGap: CGFloat = PigSpacing.m
+    static let liveDot: CGFloat = 10
+    #else
+    static let title: Font = .largeTitle.weight(.heavy)
+    static let pill: Font = .subheadline.weight(.semibold)
+    static let pillSelected: Font = .subheadline.weight(.heavy)
+    static let moduleTitle: Font = .title3.weight(.heavy)
+    static let moduleNote: Font = .footnote
+    static let rowName: Font = .callout.weight(.semibold)
+    static let rowScore: Font = .callout.weight(.heavy)
+    static let status: Font = .footnote.weight(.bold)
+    static let statusDetail: Font = .footnote
+    static let tableHead: Font = .caption
+    static let titleGap: CGFloat = PigSpacing.l
+    static let belowHeader: CGFloat = PigSpacing.xl
+    static let sectionGap: CGFloat = PigSpacing.section
+    static let gameRow: CGFloat = 60
+    static let tableRow: CGFloat = 34
+    static let tourRow: CGFloat = 44
+    static let line: CGFloat = 24
+    static let badge: CGFloat = 22
+    static let statusWidth: CGFloat = 96
+    static let rowGap: CGFloat = PigSpacing.m
+    static let liveDot: CGFloat = 8
+    #endif
+    /// The light tint on a followed team's row.
+    static let followedTint: Double = 0.10
+}
+
+/// The page's layout choices. Pure (tests `SportPageTests`).
+nonisolated enum SportPageLayout {
+    /// Game rows split into `columns` columns, top to bottom then the next column (the first columns take the extra).
+    static func split<T>(_ items: [T], columns: Int) -> [[T]] {
+        guard columns > 1, items.count > 1 else { return items.isEmpty ? [] : [items] }
+        let per = (items.count + columns - 1) / columns
+        return stride(from: 0, to: items.count, by: per).map { Array(items[$0..<min($0 + per, items.count)]) }
+    }
+
+    /// A table's first `limit` rows and, when a followed team is further down, its row after them, each with its place.
+    static func topRows(_ rows: [FixtureLeague.Row], limit: Int = 10) -> [(place: Int, row: FixtureLeague.Row)] {
+        let placed = rows.enumerated().map { (place: $0.element.rank ?? $0.offset + 1, row: $0.element) }
+        return Array(placed.prefix(limit)) + placed.dropFirst(limit).filter { $0.row.followed }
+    }
+}
+
+/// B2: the sport's title and its leagues as pills (Apple TV and iPad: beside the title; iPhone: under it, scrolling
+/// sideways). The selected pill is tinted and bolder; a league playing now has the live dot.
+struct SportPageHeader: View {
+    let title: String
+    let pills: [SportPageRules.Pill]
+    let selected: String?
+    var focus: FocusState<String?>.Binding
+    let onSelect: (String) -> Void
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var stacked: Bool { sizeClass == .compact }
+    #else
+    private let stacked = false
+    #endif
+
+    var body: some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: PigSpacing.m))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: SportB2Metrics.titleGap))
+        layout {
+            Text(title).font(SportB2Metrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.pageTitle)
+                .fixedSize(horizontal: !stacked, vertical: false)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("sport.page.title")
+            if pills.count > 1 {
+                ScrollView(.horizontal) {
+                    HStack(spacing: PigSpacing.s) {
+                        ForEach(Array(pills.enumerated()), id: \.element.league) { index, pill in
+                            pillButton(pill, index: index)
+                        }
+                    }
+                    .padding(.vertical, PigSpacing.xs)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .tvFocusSection()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func pillButton(_ pill: SportPageRules.Pill, index: Int) -> some View {
+        let on = pill.league == selected
+        return Button { onSelect(pill.league) } label: {
+            HStack(spacing: PigSpacing.s) {
+                Text(pill.title).font(on ? SportB2Metrics.pillSelected : SportB2Metrics.pill).lineLimit(1)
+                    .foregroundStyle(on ? Color.pigText : Color.secondary)
+                if pill.live {
+                    Circle().fill(Color.pigDanger).frame(width: SportB2Metrics.liveDot, height: SportB2Metrics.liveDot)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, PigSpacing.s)
+        }
+        .buttonStyle(GuideFilterStyle(selected: on))
+        .focused(focus, equals: pill.league)
+        .accessibilityLabel(pill.live ? "\(pill.title), live" : pill.title)
+        .accessibilityValue(on ? "Selected" : "")
+        .accessibilityIdentifier("sport.page.pill.\(index)")
+    }
+}
+
+/// B2: a module's title, with a quiet note after it ("Matchweek 15", "New Zealand tour  3 Tests · 3 ODIs").
+struct SportModuleTitle: View {
+    let title: String
+    var note: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
+            Text(title).font(SportB2Metrics.moduleTitle).lineLimit(1).accessibilityAddTraits(.isHeader)
+            if let note, !note.isEmpty {
+                Text(note).font(SportB2Metrics.moduleNote).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// One side of a game row.
+struct SportRowSide {
+    var name: String
+    var logo: String?
+    /// Nil before the start or when scores are hidden (the caller's rule).
+    var score: String?
+    var followed: Bool
+    /// The team's record ("5-3"), when the page has one.
+    var record: String? = nil
+    /// A page's own fallback disc (the NFL's colour and abbreviation).
+    var disc: (text: String, color: String?)? = nil
+}
+
+/// A game row's short status: "FT", "62′" (live), "11:30 pm", with a second line (the channel, the competition's code).
+nonisolated struct SportRowStatus: Equatable, Sendable {
+    var text: String
+    var live = false
+    /// Over: drawn quieter.
+    var dim = false
+    var detail: String? = nil
+}
+
+/// B2: a game as a row: its two sides on two lines (badge, name, score), a thin line, then the short status. A followed
+/// team's row has the light tint and the star after its name.
+struct SportGameRowLabel: View {
+    let sides: [SportRowSide]
+    let league: String
+    let status: SportRowStatus
+    let client: APIClient?
+
+    var body: some View {
+        let followed = sides.contains { $0.followed }
+        HStack(spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
+                    HStack(spacing: PigSpacing.s) {
+                        SportBadge(name: side.name, logo: side.logo, league: league, client: client, size: SportB2Metrics.badge,
+                                   disc: side.disc)
+                        Text(side.name).font(SportB2Metrics.rowName).lineLimit(1).pigMinimumScale(0.85, size: PigType.body)
+                        SportFollowStar(followed: side.followed)
+                        if let record = side.record {
+                            Text(record).font(SportB2Metrics.statusDetail).foregroundStyle(.secondary).lineLimit(1)
+                                .layoutPriority(-1)
+                        }
+                        Spacer(minLength: PigSpacing.xs)
+                        // #228: a score is always drawn whole; the name gives way.
+                        if let score = side.score {
+                            Text(score).font(SportB2Metrics.rowScore).pigFigures().fixedSize().layoutPriority(1)
+                        }
+                    }
+                    .frame(minHeight: SportB2Metrics.line)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    if status.live {
+                        Circle().fill(Color.pigDanger).frame(width: SportB2Metrics.liveDot, height: SportB2Metrics.liveDot)
+                            .accessibilityHidden(true)
+                    }
+                    Text(status.text).font(SportB2Metrics.status).pigFigures().lineLimit(1)
+                        .foregroundStyle(status.dim ? Color.secondary : Color.pigText)
+                }
+                if let detail = status.detail, !detail.isEmpty {
+                    Text(detail).font(SportB2Metrics.statusDetail).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(.leading, PigSpacing.m)
+            .frame(width: SportB2Metrics.statusWidth, alignment: .leading)
+            .overlay(alignment: .leading) { Rectangle().fill(Color.pigBorder).frame(width: 1).accessibilityHidden(true) }
+        }
+        .padding(.horizontal, PigSpacing.l)
+        .frame(maxWidth: .infinity, minHeight: SportB2Metrics.gameRow, alignment: .leading)
+        .background(followed ? Color.pigAccent.opacity(SportB2Metrics.followedTint) : .clear,
+                    in: RoundedRectangle(cornerRadius: SportPageMetrics.radius, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityValue(followed ? "Following" : "")
+    }
+}
+
+/// B2: a card of rows (the rows draw their own dividers).
+struct SportRowsCard<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content() }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: SportPageMetrics.radius, style: .continuous))
+    }
+}
+
+/// B2: a table: its title above, then a card of its column heads and rows. On tvOS the card is one focus stop (as
+/// `SportListCard`), so a table below the others is still reached.
+struct SportTableCard<Content: View>: View {
+    let title: String
+    var note: String? = nil
+    let identifier: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            SportModuleTitle(title: title, note: note)
+            Button {} label: {
+                VStack(alignment: .leading, spacing: 0) { content() }
+                    .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: SportPageMetrics.radius, style: .continuous))
+            }
+            .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportPageMetrics.radius))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+extension View {
+    /// B2: a row inside a card of rows: nothing at rest; focused, the shared lift, ring and fill (tvOS); pressed (touch).
+    @ViewBuilder func sportRowButton() -> some View {
+        #if os(tvOS)
+        buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportPageMetrics.radius, lift: .row))
+        #else
+        pigPressable()
+        #endif
+    }
+}
+
+/// B2 (off-season): a league with nothing in the guide says what belongs here and when it returns, with one way on:
+/// See all sports, back to the Sport front page. No last season's results (Mark: no how-a-season-ended context).
+struct SportOffSeason: View {
+    let browse: BrowseModel
+    let label: String
+    /// The next game's start (ms), when the answer knows it.
+    var next: Double? = nil
+    let now: Date
+    var identifier = "sport.page.offSeason"
+
+    var body: some View {
+        PigEmptyState(title: PageWords.offSeasonTitle(label),
+                      text: PageWords.offSeasonText(next: next.map { SportFrontText.when(SportFrontText.date($0), now: now) }),
+                      action: PigStateAction(label: PageWords.seeAllSports, prominent: false) { browse.sportNavigation.showFront() },
+                      identifier: identifier)
     }
 }

@@ -684,7 +684,7 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
         ("SportFrontPhonePage.swift", "Text(score)", 1), ("SportPhonePage.swift", "Text(score)", 1),
-        ("CricketPageView.swift", "Text(score)", 1), ("SportFixtureView.swift", "Text(score)", 1),
+        ("CricketPageView.swift", "Text(score)", 1), ("SportPageParts.swift", "Text(score)", 1),
         ("SportEventsViews.swift", "Text(games)", 1), ("SportEventsViews.swift", "Text(toPar)", 1),
         ("SportMotorViews.swift", "Text(points)", 1), ("SportMotorViews.swift", "Text(String(row.pos))", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),

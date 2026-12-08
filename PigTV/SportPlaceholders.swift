@@ -88,13 +88,18 @@ struct SportFrontPlaceholder: View {
     }
 }
 
-/// A sport's page on Apple TV and iPad (`SportPageView`): the banner with its leagues, then the league's games.
+/// A sport's page on Apple TV and iPad (`SportPageView`, B2): the title and its league pills, then the league's rows.
 struct SportPagePlaceholder: View {
     var body: some View {
         PigLoadingPage(identifier: "sport.page.loading") {
-            VStack(alignment: .leading, spacing: PigSpacing.l) {
-                SportBannerPlaceholder()
-                SportLeaguePlaceholder.Layout(kind: .games)
+            VStack(alignment: .leading, spacing: SportB2Metrics.belowHeader) {
+                HStack(spacing: SportB2Metrics.titleGap) {
+                    PigPlaceholderBar(width: 200, height: PigPlaceholderMetrics.title)
+                    HStack(spacing: PigSpacing.s) {
+                        ForEach(0..<3, id: \.self) { _ in PigPlaceholderChip(width: 140) }
+                    }
+                }
+                SportLeaguePlaceholder.Layout(kind: .fixture)
             }
         }
     }
@@ -145,17 +150,13 @@ struct SportLeaguePlaceholder: View {
             }
         }
 
-        /// The round chips and the round's grid, the standings beside (stacked when narrow).
+        /// B2: the round's title, its games as rows in two columns, the table beside (stacked when narrow).
         private var fixture: some View {
-            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap + PigSpacing.s).callAsFunction {
+            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
                 VStack(alignment: .leading, spacing: PigSpacing.m) {
-                    HStack(spacing: PigSpacing.s) {
-                        PigPlaceholderChip(width: 160)
-                        PigPlaceholderChip(width: 160)
-                    }
-                    // The real grid's columns (`SportFixtureContent`): at least 300 pt each, sharing the row, when narrow.
-                    PigPlaceholderGrid(count: 6, cardWidth: nil, cardHeight: SportFixtureMetrics.cardHeight,
-                                       columns: narrow ? nil : SportFixtureMetrics.columns, minimum: 300, gap: PigSpacing.m)
+                    PigPlaceholderTitle(width: 260)
+                    PigPlaceholderGrid(count: 6, cardWidth: nil, cardHeight: SportB2Metrics.gameRow,
+                                       columns: SportFixtureMetrics.columns, minimum: 300, gap: SportB2Metrics.rowGap)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 PigPlaceholderBlock {

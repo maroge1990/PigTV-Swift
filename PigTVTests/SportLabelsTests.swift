@@ -24,12 +24,13 @@ final class SportLabelsTests: XCTestCase {
         XCTAssertEqual(SportLabels.label("EPL", in: [:]), "EPL", "no catalogue yet (or no sportFollows): the code")
     }
 
-    func testTheSportPagesRowsAndTheHerosKickerSayTheLabel() throws {
+    func testTheSportPagesPillsAndTheHerosKickerSayTheLabel() throws {
         let front = try SportFrontLayoutTests.front()
         let now = Date(timeIntervalSince1970: front.now / 1000)
-        let items = SportPageRules.leagueItems("Football", in: front, now: now, labels: try labels())
-        XCTAssertEqual(items.map(\.title), ["Premier League", "Champions League"])
-        XCTAssertEqual(items.map(\.id), ["EPL", "Champions League"], "the row's id stays the league's code")
+        // B2: the league pills (were the banner's rows).
+        let pills = SportPageRules.pills("Football", in: front, labels: try labels())
+        XCTAssertEqual(pills.map(\.title), ["Premier League", "Champions League"])
+        XCTAssertEqual(pills.map(\.league), ["EPL", "Champions League"], "the pill's league stays the league's code")
         let game = try XCTUnwrap(front.game("espn:soccer/eng.1:1"))
         let hero = SportFrontLayout.hero(game, in: front, hidden: false, now: now, labels: try labels())
         XCTAssertEqual(hero.kicker, "LIVE · FOOTBALL · PREMIER LEAGUE · YOUR TEAM")

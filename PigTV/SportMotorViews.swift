@@ -1,7 +1,7 @@
 import SwiftUI
 import ImageIO
 
-// D-43 (1 Nov, mock-ups V2-Motor-1, V2-Motor-4): the Motorsport page's content under the banner (rules in
+// D-43 (1 Nov, mock-ups V2-Motor-1, V2-Motor-4; B2 8 Dec: under the pills, its weekend's name first): the Motorsport page's content (rules in
 // SportMotorModels.swift). Formula 1: five session tiles and a circuit-stats tile with the map, then the starting grid
 // (or the last race), the drivers' and the constructors' standings side by side, ten each. MotoGP and Supercars: their
 // C-R cards in the tile row. IndyCar and NASCAR: the entry list, the last winner and the next race (C-V `race`).
@@ -78,6 +78,9 @@ struct SportF1Content: View {
                     if case .stale(let since) = state {
                         PigStaleNotice(since: since, retry: { await model.load() }, identifier: "f1.stale")
                     }
+                    // B2: with no banner, the weekend's name heads its sessions ("Bahrain Grand Prix  Sakhir · round 24 of 24").
+                    SportModuleTitle(title: weekend.name, note: SportMotorText.weekendNote(weekend))
+                        .accessibilityIdentifier("f1.weekend")
                     F1TileRow(tiles: SportMotorText.tiles(weekend, now: now, spoilerFree: spoilerFree), weekend: weekend,
                               client: browse.client, flow: flow) { session, event in
                         // #345: the game cards' one rule (`SportCardRules`): live plays the best of its channels on

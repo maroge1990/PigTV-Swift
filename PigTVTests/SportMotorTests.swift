@@ -65,4 +65,16 @@ final class SportMotorTests: XCTestCase {
         XCTAssertEqual(tiles.map(\.start), tiles.map(\.start).sorted())
         XCTAssertLessThanOrEqual(tiles.count, 6)
     }
+
+    // B2: with no banner the weekend's name heads its sessions, with its city and round after it.
+    func testTheWeekendsLine() {
+        func weekend(round: Int?, rounds: Int?, city: String?, circuit: String?) -> F1Weekend {
+            F1Weekend(round: round, rounds: rounds, name: "Bahrain Grand Prix", circuit: circuit, city: city, country: nil,
+                      phase: .before, info: nil, sessions: [])
+        }
+        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: 24, rounds: 24, city: "Sakhir", circuit: "Bahrain International Circuit")),
+                       "Sakhir · round 24 of 24")
+        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: 3, rounds: nil, city: nil, circuit: "Albert Park")), "Albert Park · round 3")
+        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: nil, rounds: nil, city: nil, circuit: nil)), "")
+    }
 }
