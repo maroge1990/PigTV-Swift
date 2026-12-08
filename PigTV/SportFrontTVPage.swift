@@ -69,9 +69,12 @@ struct SportFrontTVPage: View {
         if model.state.isStale {
             scrolling(now: now)
         } else {
-            stack(now: now)
-                .padding(.top, SportPageTopMask.clearance)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // Laid over the space the header leaves, from its top: a page a few points taller than that must not push
+            // the header up (a plain stack is centred, which moved the pig and title 11 pt off where every tab draws them)
+            Color.clear.overlay(alignment: .topLeading) {
+                stack(now: now)
+                    .padding(.top, SportPageTopMask.clearance)
+            }
         }
         #else
         scrolling(now: now)
