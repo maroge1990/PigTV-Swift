@@ -41,6 +41,18 @@ nonisolated enum RecordingResume {
         defaults.set(["position": seconds, "revision": UUID().uuidString], forKey: offlineKey(resumeKey))
     }
 
+    /// `lookup`'s answer, or nil once `budget` has passed (no budget: however long it takes).
+    static func within(_ budget: Duration?, _ lookup: @escaping @Sendable () async -> RecordingPosition?) async -> RecordingPosition? {
+        guard let budget else { return await lookup() }
+        return await withTaskGroup(of: RecordingPosition??.self) { group in
+            group.addTask { .some(await lookup()) }
+            group.addTask { try? await Task.sleep(for: budget); return .none }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? nil
+        }
+    }
+
     /// Sends an offline position that was queued behind other sends (Codex round 4 of #374): only if it is still the one
     /// waiting (a newer save may have settled it meanwhile), and clears it once the server takes it.
     static func replay(_ pending: OfflinePending, resumeKey: String, defaults: UserDefaults = .standard,

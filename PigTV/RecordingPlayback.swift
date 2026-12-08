@@ -165,9 +165,14 @@ final class RecordingPlayerModel: ObservableObject {
         // An offline play of a download asks this device only (no request to the server).
         // Asked once this recording's queued position sends have landed (Codex round 8 of #374: a closed player's last one).
         let sendsKey = resumeKey ?? "recording-\(id)"
+        // A downloaded recording plays from the file whatever the connection: its server position gets a few seconds at
+        // most (Codex round 9 of #374), else this device's (and any position waiting for the server) is used.
+        let lookupBudget: Duration? = download != nil ? .seconds(3) : nil
         let positionTask = asksPosition && savesToServer ? Task {
-            await PositionSends.settled(sendsKey)
-            return await client.recordingPosition(id: id)
+            await RecordingResume.within(lookupBudget) {
+                await PositionSends.settled(sendsKey)
+                return await client.recordingPosition(id: id)
+            }
         } : nil
         let download = download
         let watchLive = (fromStart || fromLive) && download == nil

@@ -215,8 +215,13 @@ nonisolated struct RecordingDownloadStore: Sendable {
     /// The manifest: empty when there is none yet, nil when it is there but cannot be read (Codex round 7 of #374: then
     /// nothing may be reconciled, saved over or swept, or one bad read would delete every download).
     func read() -> [RecordingDownload]? {
-        guard FileManager.default.fileExists(atPath: manifest.path) else { return [] }
-        guard let data = try? Data(contentsOf: manifest) else { return nil }
+        let data: Data
+        do { data = try Data(contentsOf: manifest) } catch {
+            // Only a manifest that is surely not there is an empty list (Codex round 9 of #374): any other failure to read
+            // it (no access yet, an I/O error) is an unreadable one, which nothing may save over or sweep.
+            let code = (error as? CocoaError)?.code
+            return code == .fileReadNoSuchFile || code == .fileNoSuchFile ? [] : nil
+        }
         return try? JSONDecoder().decode([RecordingDownload].self, from: data)
     }
 
@@ -533,15 +538,15 @@ final class RecordingDownloads {
                 fail(key, "Not enough space on this device to carry on. Free some space, then try again.", resumable: true)
                 return
             }
-            store.clearResumeData(key: key)
             let item = RecordingDownloadRules.resumed(existing)
             items[key] = item
+            // The resume data stays until the new attempt is saved and started (Codex round 9 of #374).
             guard save() else {
-                store.saveResumeData(data, key: key)
                 fail(key, "This device couldn’t save the download. Free some space, then try again.", resumable: true)
                 return
             }
             start(session.downloadTask(withResumeData: data), key: key, attempt: item.attempt, expected: item.expected)
+            store.clearResumeData(key: key)
             return
         }
         if let existing = items[key] { store.remove(existing) } // a failed attempt's leftovers
@@ -830,8 +835,8 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
         guard let error, let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription) else { return }
         let key = parsed.key, attempt = parsed.attempt
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled,
-           nsError.userInfo[NSURLSessionDownloadTaskResumeData] == nil { return } // removed by the viewer
+        // A cancel too (Codex round 9 of #374): one the system made stops the download where it is; one the app made (a
+        // removal, a newer attempt, no room) is no longer the current attempt's, or already failed, and is ignored there.
         let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         onMain { $0.stopped(key, attempt: attempt, error: error, resumeData: resumeData) }
     }

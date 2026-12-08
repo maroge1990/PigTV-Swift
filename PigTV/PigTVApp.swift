@@ -495,7 +495,7 @@ private struct DesignTestScreen: View {
                 SportChannelPicker(event: event, app: app, browse: browse, clock: now, play: { $0() })
             }
         case "unreachable":
-            UnreachableView(model: app, notice: .unreachable)
+            UnreachableView(model: app, notice: .unreachable, offlineDownloads: .constant(nil))
         default:
             OnboardingView(model: app)
         }

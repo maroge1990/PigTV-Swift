@@ -634,6 +634,44 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertEqual(order.value, ["final PUT", "GET"])
     }
 
+    /// Codex round 9 of #374: only a manifest that is surely not there is an empty list; one that cannot be read is not.
+    func testOnlyAMissingManifestIsAnEmptyList() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        XCTAssertEqual(store.read()?.count, 0, "none yet")
+        store.prepare()
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("manifest.json"), withIntermediateDirectories: true)
+        XCTAssertNil(store.read(), "there, but not readable")
+    }
+
+    /// Codex round 9 of #374: a transfer the system cancelled stops the download (failed, its room given back), never
+    /// left "downloading".
+    func testASystemCancelStopsTheDownload() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading, expected: 4_000_000_000)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.stopped(item.id, attempt: "now", error: URLError(.cancelled), resumeData: nil)
+        XCTAssertEqual(model.items[item.id]?.state, .failed)
+        XCTAssertEqual(RecordingDownloadRules.committed(Array(model.items.values), excluding: "other"), 0, "its room given back")
+    }
+
+    /// Codex round 9 of #374: a downloaded recording's server position gets a few seconds at most.
+    func testAPositionLookupGivesUpAfterItsBudget() async {
+        let started = Date()
+        let slow = await RecordingResume.within(.milliseconds(200)) {
+            try? await Task.sleep(for: .seconds(5))
+            return RecordingPosition(position_sec: 9, watched: false)
+        }
+        XCTAssertNil(slow)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        let quick = await RecordingResume.within(.seconds(2)) { RecordingPosition(position_sec: 9, watched: false) }
+        XCTAssertEqual(quick?.position_sec, 9)
+        let unbounded = await RecordingResume.within(nil) { RecordingPosition(position_sec: 4, watched: false) }
+        XCTAssertEqual(unbounded?.position_sec, 4)
+    }
+
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
     private func blockManifest(_ folder: URL) throws -> URL {
         let manifest = folder.appendingPathComponent("manifest.json")
