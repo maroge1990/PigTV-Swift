@@ -45,6 +45,8 @@ struct ServerInfo: Decodable {
         var sportPageLeagues: FeatureList? = nil
         // C-V (server 0428, #197, D-43): `GET sports/pages/events?league=` (tennis, golf, UFC, IndyCar, NASCAR).
         var sportPageEvents: Bool? = nil
+        // C-Z (#21): `GET sports/front/banners`, the Sport front page's banner carousel (a banner per follow).
+        var sportFrontBanners: Bool? = nil
         // C-J: `providers` = resolve carries a `provider` object.
         var providers: Bool? = nil
     }

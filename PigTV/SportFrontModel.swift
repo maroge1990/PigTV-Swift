@@ -10,6 +10,14 @@ final class SportFrontModel: ObservableObject {
     static let liveRefreshInterval: Duration = .seconds(20)
 
     @Published private(set) var front: SportFront?
+    /// C-Z (#21): the banner carousel's answer, asked with `front` while the Apple TV page (or the iPad's) is on screen
+    /// and the server has `sportFrontBanners`. A failed read keeps the last answer (or none: the page builds its banners
+    /// from C-R's follows); it never fails the page.
+    @Published private(set) var banners: SportBanners?
+    /// The page that draws the carousel is on screen (`SportFrontTVPage`); the iPhone's page does not ask for it.
+    var bannersWanted = false
+    /// The server has C-Z (`features.sportFrontBanners`).
+    var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
     @Published private(set) var loaded = false
     @Published private(set) var error: String?
     /// The last refresh failed: what is shown is an older answer (`updatedAt`).
@@ -134,10 +142,15 @@ final class SportFrontModel: ObservableObject {
         let client = client
         let task = Task { [weak self] in
             let asked = Task { () async throws -> SportFront in try await client.decodedOffMain("sports/front") }
+            // C-Z: the banners at the same time as the front answer, published with it.
+            let wantsBanners = self?.bannersWanted == true && self?.bannersEnabled == true
+            let askedBanners = wantsBanners
+                ? Task { () async throws -> SportBanners in try await client.decodedOffMain("sports/front/banners") } : nil
             await preferences?.revalidatePreferences()
-            guard let self else { asked.cancel(); return }
+            guard let self else { asked.cancel(); askedBanners?.cancel(); return }
             do {
                 let answer = try await asked.value
+                if let askedBanners, let banners = try? await askedBanners.value, banners != self.banners { self.banners = banners }
                 self.apply(answer)
                 self.error = nil
                 self.stale = false
@@ -205,6 +218,9 @@ final class SportFrontModel: ObservableObject {
     private var holdsLoading = false
 
     func setLabels(_ labels: [String: String]) { self.labels = labels }
+
+    /// C-Z for the simulator and UI tests (`PIGTV_UI_TEST_BANNERS_JSON`) and the unit tests.
+    func setFixtureBanners(_ banners: SportBanners?) { self.banners = banners }
 
     /// #280 (`PIGTV_UI_TEST_SPORT_STATE`): the page in one of its states for the simulator and UI tests: `loading` (no
     /// answer, and none comes), `failed` (the first load failed), `empty` (nothing followed), `stale` (`front` on screen,

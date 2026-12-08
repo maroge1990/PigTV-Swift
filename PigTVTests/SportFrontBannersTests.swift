@@ -1,0 +1,304 @@
+import XCTest
+@testable import PigTV
+
+// sport-followed-redesign (8 Dec 2026): the Apple TV Sport front page's banners (C-Z) and the rows under them.
+// `sport-front-banners.json` is shaped as the server's `GET /api/sports/front/banners` (C-Z): Oscar Piastri (a driver,
+// the Bahrain race recorded and not watched with its sessions, a ladder whose positions come as numbers and strings, a
+// race to come set to record, one event of an unknown status and one with no name), Arsenal (a kind the client does not
+// know, a featured index out of range, a result watched, one partly watched, one live with a watch state it does not
+// know) and a follow with no name. Before this there was no C-Z: none of these types exist.
+@MainActor
+final class SportFrontBannersTests: XCTestCase {
+    private static let now = Date(timeIntervalSince1970: 1_793_410_062.253)
+
+    private func banners() throws -> SportBanners {
+        try JSONDecoder().decode(SportBanners.self, from: Fixture.data("sport-front-banners.json"))
+    }
+
+    private func front(_ name: String = "sport-front-0381.json") throws -> SportFront {
+        try JSONDecoder().decode(SportFront.self, from: Fixture.data(name))
+    }
+
+    // MARK: Decoding
+
+    func testTheAnswerDecodesTolerantly() throws {
+        let answer = try banners()
+        XCTAssertFalse(answer.spoilerFree)
+        XCTAssertEqual(answer.scores, "fresh")
+        XCTAssertFalse(answer.fallback)
+        XCTAssertEqual(answer.banners.map(\.follow.name), ["Oscar Piastri", "Arsenal"], "a follow with no name is dropped")
+
+        let piastri = answer.banners[0]
+        XCTAssertEqual(piastri.follow.kind, .driver)
+        XCTAssertNil(piastri.follow.logo)
+        XCTAssertEqual(piastri.featuredIndex, 1)
+        XCTAssertEqual(piastri.ladder?.rows.map(\.pos), ["6", "7", "8"], "positions as numbers or strings")
+        XCTAssertEqual(piastri.ladder?.rows.map(\.value), ["214", "200", nil])
+        XCTAssertEqual(piastri.ladder?.rows.map(\.followed), [false, true, false])
+        XCTAssertEqual(piastri.events.map(\.id), ["espn:racing/f1:0", "espn:racing/f1:1", "espn:racing/f1:2", "espn:racing/f1:3"],
+                       "an event with no name is dropped")
+        let race = piastri.events[1]
+        XCTAssertEqual(race.status, .finished)
+        XCTAssertEqual(race.watch, SportBanners.Watch(state: .unwatched, recordingId: 41, positionSec: nil, durationSec: 5880))
+        XCTAssertNil(race.cachedLogo, "only a logo-cache path is drawn")
+        XCTAssertNil(race.competition, "a missing optional key is nil")
+        XCTAssertEqual(race.sessions.map(\.name), ["FP3", "Race"], "a session with no id is dropped")
+        XCTAssertEqual(race.sessions[0].watch.state, .partial)
+        XCTAssertEqual(piastri.events[0].cachedLogo, "/api/logo/circuit-abu")
+        XCTAssertEqual(piastri.events[0].result, "DNF")
+        XCTAssertEqual(piastri.events[2].recording?.scheduleId, 7)
+        XCTAssertEqual(piastri.events[3].status, .unknown, "an unknown status decodes to its fallback")
+        XCTAssertEqual(piastri.events[3].sessions, [], "absent sessions are none")
+
+        let arsenal = answer.banners[1]
+        XCTAssertEqual(arsenal.follow.kind, .team, "an unknown kind reads as a team")
+        XCTAssertNil(arsenal.featuredIndex, "a featured index out of range points at nothing")
+        XCTAssertNil(arsenal.ladder)
+        XCTAssertEqual(arsenal.events[2].watch.state, .none, "an unknown watch state is none")
+        XCTAssertEqual(arsenal.events[2].status, .live)
+    }
+
+    func testAnEmptyOrBrokenAnswerIsNoBanners() throws {
+        let empty = try JSONDecoder().decode(SportBanners.self, from: Data("{}".utf8))
+        XCTAssertEqual(empty.banners, [])
+        XCTAssertTrue(empty.scoresUnavailable, "no scores word reads as unavailable")
+        let broken = try JSONDecoder().decode(SportBanners.self, from: Data(#"{"banners": 3, "spoilerFree": "yes"}"#.utf8))
+        XCTAssertEqual(broken.banners, [])
+        XCTAssertFalse(broken.spoilerFree)
+    }
+
+    // MARK: Dots and buttons
+
+    func testTheCornerDotFollowsTheWatchState() {
+        typealias R = SportFrontBannerRules
+        let set = SportsGame.RecordingMark(scheduleId: 1, status: "scheduled")
+        XCTAssertEqual(R.dot(watch: .init(state: .unwatched), status: .finished, recording: nil), .unwatched)
+        XCTAssertEqual(R.dot(watch: .init(state: .partial), status: .finished, recording: nil), .partial)
+        XCTAssertEqual(R.dot(watch: .init(state: .watched), status: .finished, recording: nil), .none)
+        XCTAssertEqual(R.dot(watch: .none, status: .finished, recording: nil), .none)
+        XCTAssertEqual(R.dot(watch: .none, status: .scheduled, recording: set), .scheduled, "a recording set for a game to come")
+        XCTAssertEqual(R.dot(watch: .none, status: .scheduled, recording: SportsGame.RecordingMark()), .none, "an unusable mark")
+        XCTAssertEqual(R.dot(watch: .none, status: .finished, recording: set), .none)
+    }
+
+    func testWhichButtonsAnEventOffers() {
+        typealias R = SportFrontBannerRules
+        func labels(_ status: SportBanners.Status, _ state: SportBanners.WatchState, recording: Bool = false,
+                    noun: String? = nil) -> [String] {
+            R.buttons(status: status, watch: .init(state: state),
+                      recording: recording ? SportsGame.RecordingMark(scheduleId: 1, status: "scheduled") : nil, noun: noun).map(\.label)
+        }
+        XCTAssertEqual(labels(.live, .none), ["Watch live"])
+        XCTAssertEqual(labels(.finished, .unwatched), ["Watch"])
+        XCTAssertEqual(labels(.finished, .unwatched, noun: "race"), ["Watch race"])
+        XCTAssertEqual(labels(.finished, .partial), ["Resume", "From start"])
+        XCTAssertEqual(labels(.finished, .partial, noun: "FP3"), ["Resume FP3", "From start"])
+        XCTAssertEqual(labels(.finished, .watched), ["Watch again"])
+        XCTAssertEqual(labels(.finished, .none), [], "not recorded: nothing to play")
+        XCTAssertEqual(labels(.scheduled, .none), ["Record"])
+        XCTAssertEqual(labels(.scheduled, .none, recording: true), ["Record options"])
+        XCTAssertEqual(labels(.unknown, .none), [])
+        XCTAssertEqual(R.buttons(status: .finished, watch: .init(state: .partial), recording: nil, noun: nil).map(\.action),
+                       [.resume, .fromStart])
+        XCTAssertEqual(R.noun("Race"), "race")
+        XCTAssertEqual(R.noun("Day 3"), "day 3")
+        XCTAssertEqual(R.noun("FP3"), "FP3")
+        // Watch live and Record need C-R's card; a recording plays by the event's id.
+        let all = [R.Button(label: "Watch live", action: .watchLive), R.Button(label: "Record", action: .record),
+                   R.Button(label: "Resume", action: .resume), R.Button(label: "From start", action: .fromStart)]
+        XCTAssertEqual(R.usable(all, hasCard: false).map(\.action), [.resume, .fromStart])
+        XCTAssertEqual(R.usable(all, hasCard: true).count, 4)
+    }
+
+    func testThePanelTopForTheFeaturedRaceAndASession() throws {
+        let piastri = try banners().banners[0]
+        let race = piastri.events[1]
+        let top = SportFrontBannerRules.top(event: race, kind: .driver, hidden: false, now: Self.now)
+        XCTAssertEqual(top.kicker, "Race · recorded, not watched")
+        XCTAssertEqual(top.tone, .accent)
+        XCTAssertEqual(top.title, "Bahrain Grand Prix")
+        XCTAssertTrue(top.meta.hasPrefix("Sakhir · "), top.meta)
+        XCTAssertTrue(top.meta.hasSuffix(" · Kayo · 1 h 38 m"), top.meta)
+        XCTAssertEqual(top.buttons.map(\.label), ["Watch race"])
+
+        let fp3 = SportFrontBannerRules.top(event: race, session: race.sessions[0], kind: .driver, hidden: false, now: Self.now)
+        XCTAssertEqual(fp3.kicker, "FP3 · partly watched")
+        XCTAssertEqual(fp3.buttons.map(\.label), ["Resume FP3", "From start"])
+
+        let next = SportFrontBannerRules.top(event: piastri.events[2], kind: .driver, hidden: false, now: Self.now)
+        XCTAssertEqual(next.kicker, "Race · will record")
+        XCTAssertEqual(next.buttons.map(\.label), ["Record options"])
+    }
+
+    func testAScoreIsShownOnlyAsSentAndNeverWhileHidden() throws {
+        let arsenal = try banners().banners[1]
+        let won = arsenal.events[0]
+        XCTAssertTrue(SportFrontBannerRules.top(event: won, kind: .team, hidden: false, now: Self.now).meta.contains("2–0"))
+        XCTAssertFalse(SportFrontBannerRules.top(event: won, kind: .team, hidden: true, now: Self.now).meta.contains("2–0"))
+        XCTAssertEqual(SportFrontBannerRules.chip(won, hidden: false, scoresUnavailable: false), "W")
+        XCTAssertNil(SportFrontBannerRules.chip(won, hidden: true, scoresUnavailable: false))
+        XCTAssertNil(SportFrontBannerRules.chip(won, hidden: false, scoresUnavailable: true))
+        // The server nulled the partly watched game's result: nothing is drawn, whatever the page decides.
+        XCTAssertNil(SportFrontBannerRules.chip(arsenal.events[1], hidden: false, scoresUnavailable: false))
+        XCTAssertEqual(SportFrontBannerRules.chip(arsenal.events[2], hidden: true, scoresUnavailable: false), "LIVE")
+        XCTAssertEqual(SportFrontBannerRules.chipTone("L"), .loss)
+        XCTAssertEqual(SportFrontBannerRules.chipTone("3"), .plain)
+        let piastri = try banners().banners[0]
+        XCTAssertNotNil(SportFrontBannerRules.showsLadder(piastri, hidden: false, scoresUnavailable: false))
+        XCTAssertNil(SportFrontBannerRules.showsLadder(piastri, hidden: true, scoresUnavailable: false))
+        XCTAssertNil(SportFrontBannerRules.showsLadder(piastri, hidden: false, scoresUnavailable: true))
+    }
+
+    func testTheKickerForEachState() {
+        typealias R = SportFrontBannerRules
+        XCTAssertEqual(R.kicker(prefix: "Premier League", words: R.stateWords(status: .live, watch: .none, recording: nil).words),
+                       "Premier League · live now")
+        XCTAssertEqual(R.kicker(prefix: nil, words: "will record"), "Will record")
+        XCTAssertEqual(R.kicker(prefix: nil, words: nil), "")
+        XCTAssertEqual(R.stateWords(status: .live, watch: .none, recording: nil).tone, .live)
+        XCTAssertEqual(R.stateWords(status: .finished, watch: .init(state: .watched), recording: nil).words, "watched")
+        XCTAssertEqual(R.duration(5880), "1 h 38 m")
+        XCTAssertEqual(R.duration(52 * 60), "52 m")
+        XCTAssertNil(R.duration(20))
+    }
+
+    // MARK: Tiles
+
+    func testAnOpenedTileShowsTheNameAndCompetitionOrTheDate() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let arsenal = try banners().banners[1]
+        let played = SportFrontBannerRules.tileLines(arsenal.events[0], now: Self.now, calendar: calendar)
+        XCTAssertEqual(played.title, "Arsenal v Fulham")
+        XCTAssertEqual(played.detail, "Premier League")
+        let race = try banners().banners[0].events[1]
+        XCTAssertNil(SportFrontBannerRules.tileLines(race, now: Self.now, calendar: calendar).detail, "no competition: one line")
+        let ahead = SportBanners.Event(id: "x", name: "Arsenal v Bournemouth", start: (Self.now.timeIntervalSince1970 + 20 * 86_400) * 1000)
+        let lines = SportFrontBannerRules.tileLines(ahead, now: Self.now, calendar: calendar)
+        let expected = Date(timeIntervalSince1970: ahead.start / 1000)
+            .formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+        XCTAssertEqual(lines.detail, expected, "a game to come shows its date")
+    }
+
+    func testTheTodayLineAndTheDefaults() throws {
+        let answer = try banners()
+        XCTAssertEqual(SportFrontBannerRules.todayLineAfter(answer.banners[0].events), 1, "after the last finished race")
+        XCTAssertNil(SportFrontBannerRules.todayLineAfter(answer.banners[1].events), "the live game is last: no line")
+        XCTAssertEqual(SportFrontBannerRules.defaultEvent(answer.banners[0]), 1, "the featured race")
+        XCTAssertEqual(SportFrontBannerRules.defaultEvent(answer.banners[1]), 2, "no featured: the live game")
+        XCTAssertEqual(SportFrontBannerRules.defaultSession(answer.banners[0].events[1].sessions), 1, "the last finished: the race")
+        XCTAssertNil(SportFrontBannerRules.defaultSession([]))
+        XCTAssertEqual(SportFrontBannerRules.step(from: 0, by: -1, count: 2), nil)
+        XCTAssertEqual(SportFrontBannerRules.step(from: 0, by: 1, count: 2), 1)
+        XCTAssertEqual(SportFrontBannerRules.step(from: 1, by: 1, count: 2), nil)
+    }
+
+    func testResumePlaysTheEventsOwnRecording() {
+        func recording(_ id: Int, game: String?) throws -> Recording {
+            var json: [String: Any] = ["id": id, "title": "Game", "status": "completed", "duration_sec": 3600, "is_partial": 0]
+            if let game { json["gameId"] = game }
+            return try JSONDecoder().decode(Recording.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        guard let mine = try? recording(31, game: "g"), let other = try? recording(32, game: "h") else {
+            return XCTFail("a recording did not decode")
+        }
+        XCTAssertEqual(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: 31, in: [other, mine])?.id, 31)
+        XCTAssertNil(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: 32, in: [other]), "another game's")
+        XCTAssertNil(SportFrontBannerRules.resumeRecording(gameId: "g", recordingId: nil, in: []))
+    }
+
+    // MARK: Without C-Z
+
+    func testWithoutTheFlagTheBannersComeFromTheFollows() throws {
+        let front = try self.front()
+        let built = SportFrontBannerRules.fallback(front)
+        XCTAssertTrue(built.fallback)
+        XCTAssertEqual(built.banners.map(\.follow.name), ["Oscar Piastri", "Green Bay Packers"])
+        XCTAssertEqual(built.banners[0].follow.kind, .team, "0381 sends no sport: a team")
+        XCTAssertEqual(built.banners[1].events.map(\.id), ["espn:football/nfl:401"], "the follow's game only")
+        XCTAssertEqual(built.banners[1].events[0].status, .live)
+        XCTAssertEqual(built.banners[1].featuredIndex, 0)
+        XCTAssertNil(built.banners[1].ladder)
+        XCTAssertNil(built.banners[1].events[0].result)
+        XCTAssertNil(built.banners[1].events[0].score, "C-R's score never reaches the banner")
+        XCTAssertEqual(SportFrontBannerRules.top(event: built.banners[1].events[0], kind: .team, hidden: false, now: Self.now)
+                        .buttons.map(\.label), ["Watch live"])
+        // With the server's banners, those are used.
+        let answer = try banners()
+        XCTAssertEqual(SportFrontBannerRules.banners(answer: answer, front: front), answer)
+        XCTAssertEqual(SportFrontBannerRules.banners(answer: nil, front: front), built)
+        XCTAssertNil(SportFrontBannerRules.banners(answer: nil, front: nil))
+        XCTAssertEqual(SportFrontBannerRules.kind(sport: "Motorsport"), .driver)
+        XCTAssertEqual(SportFrontBannerRules.kind(sport: "Tennis"), .player)
+    }
+
+    // MARK: Live and starting soon
+
+    func testTheRowPutsLiveFirstGroupedBySportThenWhatStartsSoon() throws {
+        let front = try self.front()
+        let groups = SportFrontBannerRules.liveRow(front)
+        XCTAssertEqual(groups.map(\.id), ["live.NFL", "live.NBA", "soon.Cricket", "soon.NFL", "soon.F1"])
+        XCTAssertEqual(groups[0].games.map(\.id), ["espn:football/nfl:401"])
+        XCTAssertFalse(groups.flatMap(\.games).contains { $0.id == "espn:football/nfl:405" }, "a result is not in the row")
+    }
+
+    func testTheSportWithMostLiveComesFirst() throws {
+        let front = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:406" { games[index]["status"] = "live" }
+            json["games"] = games
+        }
+        XCTAssertEqual(SportFrontBannerRules.liveRow(front).filter(\.live).map(\.sport), ["NFL", "NBA"])
+        let nbaFirst = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            var extra = games.first { $0["id"] as? String == "espn:basketball/nba:1" } ?? [:]
+            extra["id"] = "espn:basketball/nba:2"
+            games.append(extra)
+            json["games"] = games
+        }
+        XCTAssertEqual(SportFrontBannerRules.liveRow(nbaFirst).filter(\.live).map(\.sport), ["NBA", "NFL"], "two live beat one")
+    }
+
+    func testAFollowedGameShowsNoScoreAndHiddenScoresShowNone() throws {
+        let front = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices where games[index]["id"] as? String != nil {
+                games[index]["scores"] = ["21", "17"]
+                games[index]["freshness"] = "fresh"
+            }
+            json["games"] = games
+            json["scores"] = "fresh"
+        }
+        let packers = try XCTUnwrap(front.game("espn:football/nfl:401"))
+        let nba = try XCTUnwrap(front.game("espn:basketball/nba:1"))
+        XCTAssertEqual(packers.followed, true)
+        XCTAssertNil(SportFrontBannerRules.miniScores(packers, in: front, hidden: false), "followed: status only")
+        XCTAssertEqual(SportFrontBannerRules.miniScores(nba, in: front, hidden: false), ["21", "17"])
+        XCTAssertNil(SportFrontBannerRules.miniScores(nba, in: front, hidden: true), "scores hidden")
+        let off = try self.front { json in json["scores"] = "unavailable" }
+        XCTAssertNil(SportFrontBannerRules.miniScores(try XCTUnwrap(off.game("espn:basketball/nba:1")), in: off, hidden: false))
+        XCTAssertEqual(SportFrontBannerRules.miniStatus(try XCTUnwrap(off.game("espn:basketball/nba:1")), in: off, hidden: false,
+                                                        now: Self.now), "", "without the scores feed only the LIVE badge")
+    }
+
+    func testTheChipsCountWhatIsLive() throws {
+        let chips = SportFrontBannerRules.chips(try front())
+        XCTAssertEqual(chips.map(\.sport), ["F1", "NFL", "NBA", "Cricket"])
+        XCTAssertEqual(chips.map(\.live), [0, 1, 1, 0])
+    }
+
+    func testTheModelAsksForTheBannersOnlyWithTheFlagAndThePage() throws {
+        let model = SportFrontModel(client: APIClient(address: try ServerAddress("http://192.0.2.1:3000"), token: "t", info: nil))
+        XCTAssertFalse(model.bannersWanted, "the iPhone's page does not ask")
+        XCTAssertFalse(model.bannersEnabled, "an older server: no flag")
+        model.setFixtureBanners(try banners())
+        XCTAssertEqual(model.banners?.banners.count, 2)
+    }
+
+    /// The fixture, changed as JSON first.
+    private func front(_ change: (inout [String: Any]) -> Void) throws -> SportFront {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json")) as? [String: Any])
+        change(&json)
+        return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+}

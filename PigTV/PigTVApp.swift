@@ -158,6 +158,11 @@ private struct SportFrontTestScreen: View {
                       let data = Data(base64Encoded: base64),
                       let front = try? JSONDecoder().decode(SportFront.self, from: data) else { return }
                 browse.sportFront.setFixture(front)
+                // C-Z: PIGTV_UI_TEST_BANNERS_JSON gives the front page the server's banners (else they are built from C-R).
+                if let banners = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_BANNERS_JSON"].flatMap({ Data(base64Encoded: $0) })
+                    .flatMap({ try? JSONDecoder().decode(SportBanners.self, from: $0) }) {
+                    browse.sportFront.setFixtureBanners(banners)
+                }
                 // D-43: PIGTV_UI_TEST_FRONT_F1=1 gives the Motorsport page the F1 fixture's weekend to embed.
                 browse.f1Page.setFixture(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FRONT_F1"] == "1"
                                          ? F1PageFixtures.page(live: false, guide: browse.guide) : F1Page(available: false))
