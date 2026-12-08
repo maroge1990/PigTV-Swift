@@ -692,6 +692,35 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    /// Codex round 12 of #374: another account's entry whose removal could not be saved is removed after a relaunch too,
+    /// with no new sign-in, once the disk can take it (the retry is not kept only in memory).
+    func testAnotherAccountsEntryGoesAfterARelaunchOnceTheDiskRecovers() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        var item = RecordingDownload(recording: try recording(1), scope: RecordingDownloadRules.scope(address: address, accountID: 1),
+                                     state: .downloading)
+        item.attempt = "now"
+        XCTAssertTrue(store.save([item]))
+        let kept = store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "now"))
+        try Data([2, 2, 2]).write(to: kept)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        defaults.set(RecordingDownloadRules.scope(address: address, accountID: 2), forKey: RecordingDownloads.ownerKey)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path) // nothing can be written
+        try Data([1]).write(to: store.outcomesFolder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        do { _ = RecordingDownloads(store: store, defaults: defaults) } // the app is killed before its retry holds
+
+        let relaunched = RecordingDownloads(store: store, defaults: defaults)
+        relaunched.manifestRetryDelay = .milliseconds(100)
+        relaunched.reattach([])
+        XCTAssertNotEqual(relaunched.items[item.id]?.state, .done, "inert meanwhile")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        try FileManager.default.removeItem(at: store.outcomesFolder) // the disk recovers; nobody signs in
+        for _ in 0..<150 where relaunched.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(relaunched.items[item.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
     /// Codex round 8 of #374: a resumed download keeps the whole file reserved until the transfer says where it carried on.
     func testAResumedDownloadReservesTheWholeFile() throws {
         let scope = RecordingDownloadRules.scope(address: address, accountID: 1)

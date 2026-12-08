@@ -419,6 +419,9 @@ final class RecordingDownloads {
             outcomesKept = true
             save()
         }
+        // Another account's entries go after every load (Codex round 12 of #374: a retry kept only in memory dies with the
+        // app); one whose removal cannot be saved yet is inert and tried again.
+        if !purgeOthers() { purgeOthersLater() }
         return true
     }
 
@@ -429,9 +432,7 @@ final class RecordingDownloads {
         guard manifestUnreadable, loadManifest() else { return }
         // Another account signed in while the list could not be read (Codex sign-off of round 10): its sign-in removed
         // nothing then, so the recovered entries that are not this account's go now, before anything is matched to them.
-        // A removal that cannot be saved yet (the disk still full) is tried again; until then such an entry is not this
-        // account's, so no task, finish or reconcile is matched to it (Codex round 11 of #374).
-        if !purgeOthers() { purgeOthersLater() }
+        // (loadManifest removed the other account's entries, or keeps trying: they are inert meanwhile, Codex round 11.)
         guard activated, let session else { return } // activate() matches them once it runs
         session.getAllTasks { [weak self] all in
             guard let self else { return }
@@ -595,7 +596,7 @@ final class RecordingDownloads {
         ownerCredential = client.credentialFingerprint
         defaults.set(scope, forKey: Self.ownerKey)
         defaults.set(ownerCredential, forKey: Self.ownerCredentialKey)
-        for item in Array(items.values) where item.scope != scope { remove(item) }
+        if !purgeOthers() { purgeOthersLater() }
     }
 
     /// Starts (or restarts) a download: the server prepares the file, then the transfer runs in the background.
