@@ -622,14 +622,13 @@ struct SportBannerCarousel: View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let lines = SportFrontBannerRules.tileLines(event, now: now)
         let ahead = event.status == .scheduled || event.status == .unknown
-        let action = SportFrontBannerRules.usable(
-            SportFrontBannerRules.buttons(status: event.status, watch: event.watch, recording: event.recording,
-                                          noun: nil),
-            hasCard: front.game(event.id) != nil).first
+        // Codex sign-off (medium): what the panel's primary would do for this event (a live session's card).
+        let action = SportFrontBannerRules.tileAction(banner, event: index, chosenSessions: chosenSession, front: front,
+                                                      hidden: hidden || scoresUnavailable, now: now)
         let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
         return Button {
             if let action {
-                perform(action.action, id: event.id, recordingId: event.watch.recordingId, team: banner.follow.name)
+                perform(action.action, id: action.id, recordingId: action.recordingId, team: banner.follow.name)
             }
         } label: {
             HStack(spacing: PigSpacing.m) {

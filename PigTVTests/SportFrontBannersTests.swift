@@ -320,6 +320,47 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(shown.markedSession, 0)
     }
 
+    /// Codex sign-off (medium): the F1 weekend's tile acts as the panel's primary does: during live qualifying, Watch live
+    /// on qualifying's card with its recording. Before the fix the tile went by the event's own state: Record (Watch live
+    /// with the event marked live) on the race's card, with the race's recording.
+    func testTheWeekendTileActsOnTheLiveSessionAsThePanelDoes() throws {
+        let front = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            var qualifying = games.first { $0["id"] as? String == "espn:racing/f1:1" } ?? [:]
+            qualifying["id"] = "espn:racing/f1:q"
+            qualifying["status"] = "live"
+            games.append(qualifying)
+            json["games"] = games
+        }
+        let start = Self.now.timeIntervalSince1970 * 1000
+        for status in [SportBanners.Status.scheduled, .live] {
+            let weekend = SportBanners.Event(id: "espn:racing/f1:1", name: "Mexico City Grand Prix", start: start + 86_400_000,
+                                             status: status, watch: SportBanners.Watch(recordingId: 41), sessions: [
+                SportBanners.Session(id: "espn:racing/f1:fp3", name: "FP3", start: start - 7_200_000, status: .finished),
+                SportBanners.Session(id: "espn:racing/f1:q", name: "Qualifying", start: start - 600_000, status: .live,
+                                     watch: SportBanners.Watch(recordingId: 77)),
+                SportBanners.Session(id: "espn:racing/f1:1", name: "Race", start: start + 86_400_000, status: .scheduled)])
+            let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Oscar Piastri", league: "F1", kind: .driver),
+                                             featured: 0, events: [weekend])
+            let tile = SportFrontBannerRules.tileAction(banner, event: 0, chosenSessions: [:], front: front, hidden: false,
+                                                        now: Self.now)
+            XCTAssertEqual(tile, SportFrontBannerRules.TileAction(action: .watchLive, id: "espn:racing/f1:q", recordingId: 77),
+                           "event \(status): qualifying, as the panel's primary")
+            let panel = SportFrontBannerRules.shown(banner, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false,
+                                                    now: Self.now)
+            XCTAssertEqual(tile?.action, panel.buttons.first?.action)
+            XCTAssertEqual(tile?.id, panel.actsOn)
+            // The race chosen on the panel: the tile records the race, as the panel's primary does.
+            let race = SportFrontBannerRules.tileAction(banner, event: 0,
+                                                        chosenSessions: [SportFrontBannerRules.sessionKey(banner, weekend): 2],
+                                                        front: front, hidden: false, now: Self.now)
+            XCTAssertEqual(race?.action, .record)
+            XCTAssertEqual(race?.id, "espn:racing/f1:1")
+            XCTAssertNil(SportFrontBannerRules.tileAction(banner, event: 1, chosenSessions: [:], front: front, hidden: false,
+                                                          now: Self.now), "no such tile")
+        }
+    }
+
     /// Codex round 1 (medium): Resume and From start resolve to the same recording (the event's `watch.recordingId`
     /// when the list has it, else the game's), and its status picks the player. Before the fix From start went by the
     /// game alone (`SportCardRules`: here the longer recording 33, not the event's 31), and Resume played a recording

@@ -285,6 +285,24 @@ nonisolated enum SportFrontBannerRules {
                      recordingId: (session?.watch ?? event.watch).recordingId)
     }
 
+    /// What an event tile does when pressed: the action, id and recording that event's panel primary would act on.
+    struct TileAction: Equatable, Sendable {
+        let action: Action
+        let id: String
+        let recordingId: Int?
+    }
+
+    /// The event tile at `index` acts as its panel's primary button would (Codex sign-off, medium): during a live session
+    /// (qualifying on the F1 weekend) on that session's card, not the race's; a session chosen on it wins as on the
+    /// panel. Nil when the panel would have no button (or `index` is out of range).
+    static func tileAction(_ banner: SportBanners.Banner, event index: Int, chosenSessions: [String: Int], front: SportFront,
+                           hidden: Bool, now: Date) -> TileAction? {
+        guard banner.events.indices.contains(index) else { return nil }
+        let state = shown(banner, chosenEvent: index, chosenSessions: chosenSessions, front: front, hidden: hidden, now: now)
+        guard let id = state.actsOn, let first = state.buttons.first else { return nil }
+        return TileAction(action: first.action, id: id, recordingId: state.recordingId)
+    }
+
     /// The ladder is drawn only when the answer has one, scores are shown, and the scores feed is on.
     static func showsLadder(_ banner: SportBanners.Banner, hidden: Bool, scoresUnavailable: Bool) -> SportBanners.Ladder? {
         guard !hidden, !scoresUnavailable, let ladder = banner.ladder, !ladder.rows.isEmpty else { return nil }
