@@ -97,6 +97,8 @@ enum SportFrontMetrics {
 /// Where focus is inside the current banner panel.
 enum SportBannerFocus: Hashable {
     case button(Int), session(Int), event(Int)
+    /// The title area of a panel with nothing else to focus (`SportFrontBannerRules.titleTakesFocus`).
+    case title
 }
 
 /// Mark, 8 Dec 2026 (sport-followed-redesign): a banner card (an event tile, a session tile) focuses with the shared lift
@@ -283,6 +285,10 @@ struct SportBannerCarousel: View {
                                     hidden: hidden || scoresUnavailable, now: now)
     }
 
+    private func titleTakesFocus(_ banner: SportBanners.Banner, _ state: Shown) -> Bool {
+        SportFrontBannerRules.titleTakesFocus(banner, state, fallback: banners.fallback, count: banners.banners.count)
+    }
+
     private func chose(_ value: SportBannerFocus?) {
         guard banners.banners.indices.contains(current) else { return }
         let banner = banners.banners[current]
@@ -303,9 +309,18 @@ struct SportBannerCarousel: View {
         currentKey = banner.id
         chosenEvent[banner.id] = nil
         let state = shown(banner)
-        let target: SportBannerFocus? = !state.buttons.isEmpty ? .button(0)
-            : state.event.map { $0.sessions.isEmpty } == false ? .session(0)
-            : state.eventIndex.map { SportBannerFocus.event($0) }
+        let target: SportBannerFocus?
+        if !state.buttons.isEmpty {
+            target = .button(0)
+        } else if state.event.map({ !$0.sessions.isEmpty }) == true {
+            target = .session(0)
+        } else if !banners.fallback, let index = state.eventIndex {
+            target = .event(index)
+        } else if titleTakesFocus(banner, state) {
+            target = .title
+        } else {
+            target = nil
+        }
         Task { focus = target }
     }
 
@@ -373,7 +388,8 @@ struct SportBannerCarousel: View {
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         // AgreedTVMotion: coming into the panel (Down from the tabs) lands on its primary button, wherever it sits; the
         // bar's own rule (the selected tile) applies when moving down inside the panel.
-        .defaultFocus($focus, SportBannerFocus.button(0), priority: .userInitiated)
+        .defaultFocus($focus, state.buttons.isEmpty && titleTakesFocus(banner, state) ? SportBannerFocus.title : .button(0),
+                      priority: .userInitiated)
         .tvFocusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.banner.panel.\(banner.follow.name)")
@@ -383,24 +399,7 @@ struct SportBannerCarousel: View {
         let sessions = state.event?.sessions ?? []
         return HStack(alignment: .bottom, spacing: PigSpacing.l) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                if let top = state.top {
-                    Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1)
-                        .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
-                        .accessibilityIdentifier("sport.front.banner.kicker")
-                    Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("sport.front.banner.title")
-                    if !top.meta.isEmpty {
-                        Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
-                            .accessibilityIdentifier("sport.front.banner.meta")
-                    }
-                } else {
-                    Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("sport.front.banner.title")
-                    Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigSecondary)
-                        .accessibilityIdentifier("sport.front.banner.meta")
-                }
+                heading(banner, state)
                 Spacer(minLength: PigSpacing.s)
                 buttons(banner, state, last: sessions.isEmpty)
             }
@@ -409,6 +408,51 @@ struct SportBannerCarousel: View {
         }
         .padding(SportFrontMetrics.topInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The kicker, title and meta line. Codex round 1 (high): on Apple TV, a panel with nothing else to focus makes them
+    /// one focusable card that moves to the neighbouring panels (`SportFrontBannerRules.titleTakesFocus`).
+    @ViewBuilder
+    private func heading(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        #if os(tvOS)
+        if titleTakesFocus(banner, state) {
+            Button {} label: {
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) { words(banner, state) }
+                    .padding(PigSpacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(SportBannerCardStyle())
+            .focused($focus, equals: .title)
+            .modifier(SportCarouselEdges(left: { go(-1) }, right: { go(1) }))
+            .accessibilityIdentifier("sport.front.banner.focus")
+        } else {
+            words(banner, state)
+        }
+        #else
+        words(banner, state)
+        #endif
+    }
+
+    @ViewBuilder
+    private func words(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
+        if let top = state.top {
+            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1)
+                .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
+                .accessibilityIdentifier("sport.front.banner.kicker")
+            Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("sport.front.banner.title")
+            if !top.meta.isEmpty {
+                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    .accessibilityIdentifier("sport.front.banner.meta")
+            }
+        } else {
+            Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("sport.front.banner.title")
+            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigSecondary)
+                .accessibilityIdentifier("sport.front.banner.meta")
+        }
     }
 
     private func buttons(_ banner: SportBanners.Banner, _ state: Shown, last: Bool) -> some View {
@@ -469,7 +513,8 @@ struct SportBannerCarousel: View {
                 }
                 .buttonStyle(SportBannerCardStyle())
                 .focused($focus, equals: .session(index))
-                .modifier(SportCarouselEdges(right: index == sessions.count - 1 ? { go(1) } : nil))
+                .modifier(SportCarouselEdges(left: index == 0 && state.buttons.isEmpty ? { go(-1) } : nil,
+                                             right: index == sessions.count - 1 ? { go(1) } : nil))
                 .contextMenu { menu(session.id, team: banner.follow.name) }
                 .accessibilityLabel("\(session.name), \(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))")
                 .accessibilityValue(marked ? "Selected" : "")

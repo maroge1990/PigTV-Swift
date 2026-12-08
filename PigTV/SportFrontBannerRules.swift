@@ -287,6 +287,16 @@ nonisolated enum SportFrontBannerRules {
         return ladder
     }
 
+    /// Codex round 1 (high), Apple TV: a panel with no button, no session and no event tile (a follow with nothing to
+    /// act on, or one built from C-R with no game) has nothing to focus, and Left and Right live on those controls: the
+    /// carousel could not be left. With a neighbour to move to, the panel's title area takes focus and moves instead.
+    /// `fallback`: the banners were built from C-R (no tiles are drawn); `count`: how many panels there are.
+    static func titleTakesFocus(_ banner: SportBanners.Banner, _ shown: Shown, fallback: Bool, count: Int) -> Bool {
+        let sessions = shown.event?.sessions.count ?? 0
+        let tiles = fallback ? 0 : banner.events.count
+        return count > 1 && shown.buttons.isEmpty && sessions == 0 && tiles == 0
+    }
+
     /// The carousel's next panel from `index` by `step` (-1 or 1); nil past either end.
     static func step(from index: Int, by step: Int, count: Int) -> Int? {
         let next = index + step

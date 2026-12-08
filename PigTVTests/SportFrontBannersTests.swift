@@ -240,6 +240,40 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.step(from: 1, by: 1, count: 2), nil)
     }
 
+    /// Codex round 1 (high): on Apple TV, Left and Right live on a panel's buttons, sessions and tiles; a panel with none
+    /// of them (a follow with nothing to act on, or one built from C-R with no game) could not be left. Its title area
+    /// takes focus then, when there is a panel to move to. Before the fix the rule did not exist.
+    func testAPanelWithNothingToFocusLetsItsTitleTakeFocus() throws {
+        typealias R = SportFrontBannerRules
+        let front = try self.front()
+        let follow = SportBanners.Follow(name: "Arsenal", league: "EPL")
+        func takes(_ banner: SportBanners.Banner, fallback: Bool = false, count: Int = 2) -> Bool {
+            let shown = R.shown(banner, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now)
+            return R.titleTakesFocus(banner, shown, fallback: fallback, count: count)
+        }
+        let nothing = SportBanners.Banner(follow: follow)
+        XCTAssertTrue(takes(nothing), "C-Z: a follow with no events")
+        XCTAssertFalse(takes(nothing, count: 1), "no neighbour to move to")
+        // Built from C-R: no tiles are drawn, and an event of unknown status offers no button.
+        let unknown = SportBanners.Banner(follow: follow, featured: 0,
+                                          events: [SportBanners.Event(id: "u", name: "Arsenal v Fulham", start: 1, status: .unknown)])
+        XCTAssertTrue(takes(unknown, fallback: true))
+        XCTAssertFalse(takes(unknown), "with C-Z its tile is focusable")
+        // A button, or a session, is something to focus.
+        let answer = try banners()
+        XCTAssertFalse(takes(answer.banners[0]))
+        let recorded = SportBanners.Banner(follow: follow, featured: 0, events: [
+            SportBanners.Event(id: "r", name: "Arsenal v Fulham", start: 1, status: .finished, watch: .init(state: .watched, recordingId: 3))])
+        XCTAssertFalse(takes(recorded, fallback: true), "Watch again")
+        let days = SportBanners.Banner(follow: follow, featured: 0, events: [
+            SportBanners.Event(id: "t", name: "1st Test", start: 1, status: .unknown,
+                               sessions: [SportBanners.Session(id: "d1", name: "Day 1", start: 1, status: .unknown)])])
+        XCTAssertFalse(takes(days, fallback: true), "its days")
+        // The fixture's own C-R fallback: Piastri's next race is to come and Record needs a card the answer has.
+        let built = R.fallback(front)
+        XCTAssertFalse(takes(built.banners[0], fallback: true), "Record")
+    }
+
     func testResumePlaysTheEventsOwnRecording() {
         func recording(_ id: Int, game: String?) throws -> Recording {
             var json: [String: Any] = ["id": id, "title": "Game", "status": "completed", "duration_sec": 3600, "is_partial": 0]

@@ -67,6 +67,26 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { title.label == "Mexico City Grand Prix" }, "back to the first: \(title.label)")
     }
 
+    /// Codex round 1 (high): a panel with nothing to act on (here built from C-R, its follow with no game) is left with
+    /// Right: its title area takes focus. Before the fix focus could not enter it, or stayed there.
+    @MainActor
+    func testAPanelWithNothingToActOnCanBeLeft() throws {
+        let app = try launch { json in
+            var follows = json["follows"] as? [[String: Any]] ?? []
+            if !follows.isEmpty { follows[0]["gameId"] = NSNull() }
+            json["follows"] = follows
+        }
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.front.banners"].waitForExistence(timeout: 15), "the banners")
+        for _ in 0..<4 where focused(app).identifier != "sport.front.banner.focus" { XCUIRemote.shared.press(.down) }
+        XCTAssertEqual(focused(app).identifier, "sport.front.banner.focus", "the first panel's title area takes focus")
+        XCUIRemote.shared.press(.right)
+        let title = any["sport.front.banner.title"]
+        XCTAssertTrue(waitUntil(5) { title.exists && title.label == "Packers v Bears" }, "the next follow")
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil(5) { focused(app).identifier == "sport.front.banner.focus" }, "back to the first")
+    }
+
     /// Apple 115 (D-44 point 4): a long press on a Sport card offers the one menu's RECORD section first (Record this
     /// game, More options…); More options… opens the record page on that game.
     @MainActor
