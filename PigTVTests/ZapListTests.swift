@@ -29,6 +29,31 @@ final class ZapListTests: XCTestCase {
         XCTAssertEqual(app.playerChannels.count, browse.guide.count, "the next play that sets no list zaps through the guide")
     }
 
+    /// #372 (Codex check of 415): a Top Shelf link to a channel the guide now draws as a heading, opened during a play,
+    /// leaves the play, its zap list and its hand-off as they were.
+    func testATopShelfLinkToAHeadingDuringAPlayChangesNothing() async throws {
+        let (app, browse, server) = try signedIn()
+        defer { server.http.stop() }
+        let row = browse.guide[2]
+        let start = Date().timeIntervalSince1970 * 1000 - 3_600_000
+        let divider = GuideChannel(rawID: row.rawID, sourceId: row.sourceId, name: "### SPORTS ###", logo: nil, category: nil,
+                                   programmes: (0..<4).map { GuideProgramme(title: "⬇️⬇️⬇️⬇️⬇️⬇️", description: nil,
+                                       startTime: start + Double($0) * 7_200_000, endTime: start + Double($0 + 1) * 7_200_000) })
+        var guide = browse.guide
+        guide[2] = divider
+        browse.guide = guide
+        XCTAssertTrue(browse.isGuideHeading(id: divider.id))
+        app.beginPlayback(browse.asChannel(browse.guide[0]))
+        let playing = try XCTUnwrap(app.playback)
+        let list = [browse.asChannel(browse.guide[0]), browse.asChannel(browse.guide[1])]
+        app.zapList = list
+        app.open(try XCTUnwrap(URL(string: "pigtv://play?sourceId=\(row.sourceId)&id=\(row.rawID)")))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(app.playback === playing, "the play goes on")
+        XCTAssertEqual(app.zapList.map(\.id), list.map(\.id), "its zap list kept")
+        await app.endPlayback(playing)
+    }
+
     func testATopShelfChannelZapsThroughTheGuide() async throws {
         let (app, browse, server) = try signedIn()
         defer { server.http.stop() }

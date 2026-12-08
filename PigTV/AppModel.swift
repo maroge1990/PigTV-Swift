@@ -613,6 +613,9 @@ final class AppModel: ChangeSuppressing {
     }
 
     private func play(_ link: PigTVLink.Play) {
+        // #372 (Codex check of 415): a link to a channel the loaded guide draws as a heading changes nothing: not the
+        // zap list (nor with it the live games list), not a Start over hand-off.
+        if browse?.isGuideHeading(id: link.channelKey) == true { return }
         if afterStartOverRelease({ $0.play(link) }) { return }
         let channel = channel(for: link)
         // #13: a Top Shelf channel zaps through the guide, not whatever list the last play left behind.
