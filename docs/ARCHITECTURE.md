@@ -309,6 +309,21 @@ controls are not used for live play.
 
 - **Recordings on tvOS (A4.3, build 21): one player.** `RecordingPlayerScreen` shows `RecordingPlayerView` (`RecordingPlayer.swift`) once ready: `PlayerLayerView` video plus a recording overlay built from the live player's shared parts in `PlayerControls.swift` (`PlayerActionRow`, `PlayerScrubTrack`, `playerBottomShade`, `BlankButtonStyle`): channel and date, title, scrub bar with elapsed and remaining, Left/Right ±15 s, Play/Pause, a **Skip break** pill while inside a break and the info is hidden (Select skips; with the info up it is on the bar, #58), an **Auto-skip breaks** toggle in the row (only when the recording has breaks), Back hides chrome then closes. `RecordingPlayerModel` keeps lifecycle, resume and markers, and gains `timeline()` (`RecordingTimeline`, pure, in `DVRModels.swift`), `skip`, `togglePause` and display criteria (from the asset's `preferredDisplayCriteria`, applied whenever that load finishes and never awaited before playing — build 27 — since a bare layer does not switch HDR/frame rate). The tvOS `AVPlayerViewController` path (contextual action / transport-bar menu) is deleted. **iOS keeps AVKit** (`RecordingNativePlayer`, iOS only) for recordings, because touch scrubbing is AVKit's strength. Only a completed recording plays (`Recording.playLabel`).
 
+- **Offline downloads (Apple 419, server 0924, #374; iPad and iPhone only).** A finished recording's page has
+  **Download** (`RecordingDownloadButton`): `RecordingDownloads` (one background `URLSession`,
+  `au.markrogers.PigTV.recording-downloads`, Wi-Fi only) asks the server to prepare the same MP4 Play uses
+  (`recordingPlayback`, polled), saves its break markers, then downloads `media.mp4` with the token as a Bearer header
+  (`APIClient.recordingDownloadRequest`, never in the URL). The transfer carries on in the background; the app delegate
+  hands iOS's completion to the session (`handleEventsForBackgroundURLSession`) and reconnects it at launch. An
+  interruption keeps the system's resume data (the server's `ETag`/`If-Range`), so "Resume download" carries on. The
+  manifest and files live in Application Support/Downloads (excluded from backups; file names are hashes); each download is
+  scoped to its server and account, and Sign out deletes them all. Play on a downloaded recording (Recordings, its page, a
+  Sport card) plays the file (`RecordingOfflineMedia`): no preparation, the saved breaks, positions still to the server.
+  **Downloads** in the Recordings header lists them (`RecordingDownloadsPage`). The Offline screen offers **Watch
+  downloads** when the saved server has any; that play asks the server nothing (this device's saved position only), and
+  the automatic retry waits while the page is open. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
+  plays with its saved breaks; an offline play sends nothing).
+
 ## Labs and stream info
 
 - **Labs (C-F, build 19):** Settings has a "Labs" section (`LabsToggleRow` in `SettingsView.swift`) of persistent `@AppStorage` switches, all off by default. Keys and wording live only in the `Labs` enum (`Labs.swift`): `pigtv.labs.streamInfo` (A4.2 stream info overlay) is the only one left (`pigtv.labs.newGuide` and `pigtv.labs.heaac` were removed in build 27). Later work reads `Labs.isOn(…)`; add new switches to `Labs.toggles`. **HE-AAC passthrough (C-C) left Labs in build 27:** `PlaybackCapabilities.current()` always sends `"heaac": true` (Mark accepted it); the 'fmt?' → `audioEncode` fallback is the safety net.

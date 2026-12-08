@@ -14,6 +14,16 @@ nonisolated struct RecordingPosition: Decodable, Equatable, Sendable {
 nonisolated enum RecordingResume {
     /// The position and watched flag to consider: the server's answer when it
     /// answered, else the local key (never watched).
+    /// #374 (Codex review of 412, M6): a position saved by an offline play of a download (`offlineKey` set) has not reached
+    /// the server: it wins over the server's answer on the next signed-in play, which then sends it.
+    static func source(server: RecordingPosition?, local: Double, offlinePending: Bool) -> (position: Double, watched: Bool) {
+        if offlinePending, local > 0 { return (local, false) }
+        return source(server: server, local: local)
+    }
+
+    /// The flag beside a recording's local position: it was saved offline and is not on the server yet.
+    static func offlineKey(_ resumeKey: String) -> String { "\(resumeKey).offline" }
+
     static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }
         return (local, false)
@@ -59,6 +69,14 @@ extension APIClient {
     func recordingPosition(id: Int) async -> RecordingPosition? {
         guard let reply = try? await response("recordings/\(id)/position", timeout: 5) else { return nil }
         return try? JSONDecoder().decode(RecordingPosition.self, from: reply.data)
+    }
+
+    /// #374 (Codex sign-off of 412, M6): the same save, saying whether the server took it (2xx).
+    func sendRecordingPosition(id: Int, seconds: Double) async -> Bool {
+        guard RecordingResume.shouldSave(seconds),
+              let reply = try? await response("recordings/\(id)/position", method: "PUT", body: PositionBody(position_sec: seconds), timeout: 8)
+        else { return false }
+        return (200..<300).contains(reply.status)
     }
 
     /// Fire-and-forget by design: failures are ignored, the server decides `watched`.
