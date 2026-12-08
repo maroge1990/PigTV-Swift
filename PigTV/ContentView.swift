@@ -280,7 +280,8 @@ struct UnreachableView: View {
         .accessibilityIdentifier("offline.otherServer")
         #if os(iOS)
         let address = try? ServerAddress(model.serverText)
-        let hasDownloads = address.map { !RecordingDownloads.shared.list(server: $0).isEmpty } ?? false
+        let credential = model.savedCredentialFingerprint()
+        let hasDownloads = address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false
         let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
             guard let address else { return }
             offlineClient = APIClient(address: address) // no token: the offline page asks the server nothing
@@ -305,7 +306,8 @@ struct UnreachableView: View {
         .fullScreenCover(isPresented: $downloadsOpen) {
             if let offlineClient {
                 NavigationStack {
-                    RecordingDownloadsPage(client: offlineClient, offline: true) { downloadsOpen = false }
+                    RecordingDownloadsPage(client: offlineClient, offline: true,
+                                           credential: model.savedCredentialFingerprint()) { downloadsOpen = false }
                 }
             }
         }

@@ -193,10 +193,25 @@ nonisolated struct RecordingDownloadStore: Sendable {
         return (try? JSONDecoder().decode([RecordingDownload].self, from: data)) ?? []
     }
 
-    func save(_ items: [RecordingDownload]) {
+    /// True once the manifest is on disk (a transfer starts only then: Codex sign-off of 412, M3).
+    @discardableResult
+    func save(_ items: [RecordingDownload]) -> Bool {
         prepare()
-        guard let data = try? JSONEncoder().encode(items) else { return }
-        try? data.write(to: manifest, options: .atomic)
+        guard let data = try? JSONEncoder().encode(items) else { return false }
+        do { try data.write(to: manifest, options: .atomic); return true } catch { return false }
+    }
+
+    /// Every file in the folder that no entry names (the manifest, its files, its attempts' files and resume data are
+    /// kept): what a callback that landed after Sign out or a removal, or a crash between a move and the manifest, left.
+    func sweep(keeping items: [RecordingDownload]) {
+        var keep: Set<String> = ["manifest.json"]
+        for item in items {
+            if let name = item.fileName { keep.insert(name) }
+            keep.insert(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt))
+            keep.insert(resumeDataURL(key: item.id).lastPathComponent)
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where !keep.contains(name) { try? FileManager.default.removeItem(at: file(name)) }
     }
 
     func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
@@ -268,9 +283,10 @@ final class RecordingDownloads {
 
     /// By key (`RecordingDownloadRules.key`).
     private(set) var items: [String: RecordingDownload] = [:]
-    /// The scope of the account signed in last on this device (kept beside the saved sign-in): the only downloads shown,
-    /// offline too (Codex review of 412, H2).
+    /// The scope of the account signed in last on this device, and the saved credential it signed in with (a hash): the
+    /// only downloads shown, offline only while the saved sign-in is still that one (Codex review of 412, H2).
     private(set) var owner: String?
+    @ObservationIgnored private var ownerCredential: String?
 
     @ObservationIgnored private let store: RecordingDownloadStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -283,11 +299,13 @@ final class RecordingDownloads {
     /// launch, before the app delegate is told): the handler is called as soon as it comes.
     @ObservationIgnored private var eventsDrained = false
     static let ownerKey = "pigtv.downloads.owner"
+    static let ownerCredentialKey = "pigtv.downloads.owner.credential"
 
     init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
         owner = defaults.string(forKey: Self.ownerKey)
+        ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
         for item in store.load() { items[item.id] = item }
     }
 
@@ -324,7 +342,7 @@ final class RecordingDownloads {
         configuration.isDiscretionary = false
         configuration.sessionSendsLaunchEvents = true
         configuration.httpMaximumConnectionsPerHost = 2
-        return URLSession(configuration: configuration, delegate: RecordingDownloadDelegate(owner: self, store: store), delegateQueue: nil)
+        return URLSession(configuration: configuration, delegate: RecordingDownloadDelegate(owner: self), delegateQueue: nil)
     }
 
     private func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
@@ -343,6 +361,7 @@ final class RecordingDownloads {
                 fileSize: store.size(RecordingDownloadRules.fileName(key: key, attempt: item.attempt)))
         }
         save()
+        store.sweep(keeping: Array(items.values)) // files nothing names (Codex sign-off of 412, M4)
     }
 
     // MARK: Reading
@@ -351,9 +370,10 @@ final class RecordingDownloads {
         RecordingDownloadRules.ordered(items.values.filter { $0.scope == scope })
     }
 
-    /// The Offline screen: the downloads of the account signed in last, when it is on this server; nobody else's.
-    func list(server address: ServerAddress) -> [RecordingDownload] {
-        guard let owner, RecordingDownloadRules.scope(owner, isOn: address) else { return [] }
+    /// The Offline screen: the downloads of the account signed in last, when it is on this server and the saved sign-in
+    /// (`credential`: `APIClient.fingerprint` of the saved token) is still the one it signed in with; nobody else's.
+    func list(server address: ServerAddress, credential: String?) -> [RecordingDownload] {
+        guard let owner, RecordingDownloadRules.scope(owner, isOn: address), let credential, credential == ownerCredential else { return [] }
         return list(scope: owner)
     }
 
@@ -391,7 +411,9 @@ final class RecordingDownloads {
     func signedIn(_ client: APIClient) {
         guard let scope = Self.scope(client) else { return }
         owner = scope
+        ownerCredential = client.credentialFingerprint
         defaults.set(scope, forKey: Self.ownerKey)
+        defaults.set(ownerCredential, forKey: Self.ownerCredentialKey)
         for item in Array(items.values) where item.scope != scope { remove(item) }
     }
 
@@ -399,7 +421,7 @@ final class RecordingDownloads {
     func download(_ recording: Recording, client: APIClient) {
         activate()
         guard RecordingDownloadRules.canDownload(recording), let scope = Self.scope(client), let session else { return }
-        if owner != scope { signedIn(client) }
+        if owner != scope || ownerCredential != client.credentialFingerprint { signedIn(client) }
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
         if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
@@ -410,7 +432,11 @@ final class RecordingDownloads {
             item.problem = nil
             item.resumable = false
             items[key] = item
-            save()
+            guard save() else {
+                store.saveResumeData(data, key: key)
+                fail(key, "This device couldn’t save the download. Free some space, then try again.", resumable: true)
+                return
+            }
             start(session.downloadTask(withResumeData: data), key: key, attempt: item.attempt, expected: item.expected)
             return
         }
@@ -440,7 +466,10 @@ final class RecordingDownloads {
                 self.preparing[key] = nil
                 self.items[key]?.markers = RecordingDownloadRules.adBreaks(markers?.markers ?? [])
                 self.items[key]?.state = .downloading
-                self.save()
+                guard self.save() else { // never a transfer the manifest does not know about
+                    self.fail(key, "This device couldn’t save the download. Free some space, then try again.")
+                    return
+                }
                 self.start(session.downloadTask(with: request), key: key, attempt: attempt, expected: expected)
             } catch {
                 guard let self, !Task.isCancelled, self.items[key]?.attempt == attempt, self.items[key]?.state == .preparing else { return }
@@ -477,10 +506,13 @@ final class RecordingDownloads {
         store.removeEverything()
         save()
         owner = nil
+        ownerCredential = nil
         defaults.removeObject(forKey: Self.ownerKey)
+        defaults.removeObject(forKey: Self.ownerCredentialKey)
     }
 
-    private func save() { store.save(Array(items.values)) }
+    @discardableResult
+    private func save() -> Bool { store.save(Array(items.values)) }
 
     private func fail(_ key: String, _ problem: String, resumable: Bool = false) {
         guard items[key] != nil else { return }
@@ -503,6 +535,19 @@ final class RecordingDownloads {
         item.received = received
         item.expected = total
         items[key] = item
+    }
+
+    /// A finished transfer of the current attempt is moved into place and recorded in one step on the main actor, so it is
+    /// never moved after Sign out or a removal (Codex sign-off of 412, M4); one no longer current is left for the system to
+    /// delete. Synchronous: the system deletes `location` when the delegate returns.
+    func adopt(_ location: URL, key: String, attempt: String) {
+        guard current(key, attempt), items[key]?.state == .downloading else { return }
+        let name = RecordingDownloadRules.fileName(key: key, attempt: attempt)
+        do {
+            finished(key, attempt: attempt, name: name, size: try store.adopt(location, name: name))
+        } catch {
+            stopped(key, attempt: attempt, error: error, resumeData: nil)
+        }
     }
 
     /// The attempt's file is in place under its own name: it becomes the download, unless the attempt is no longer
@@ -559,11 +604,9 @@ final class RecordingDownloads {
 /// goes asynchronously. The finished file is moved before returning, as the system deletes it then.
 nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private weak var owner: RecordingDownloads?
-    private let store: RecordingDownloadStore
 
-    @MainActor init(owner: RecordingDownloads, store: RecordingDownloadStore) {
+    @MainActor init(owner: RecordingDownloads) {
         self.owner = owner
-        self.store = store
     }
 
     private func onMain(_ work: @MainActor (RecordingDownloads) -> Void) {
@@ -598,13 +641,7 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
             onMain { $0.refused(key, attempt: attempt, status: RecordingDownloadRules.accepts(status: status) ? 0 : status) }
             return
         }
-        let name = RecordingDownloadRules.fileName(key: key, attempt: attempt)
-        do {
-            let size = try store.adopt(location, name: name)
-            onMain { $0.finished(key, attempt: attempt, name: name, size: size) }
-        } catch {
-            onMain { $0.stopped(key, attempt: attempt, error: error, resumeData: nil) }
-        }
+        onMain { $0.adopt(location, key: key, attempt: attempt) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

@@ -519,6 +519,13 @@ final class APIClient {
         return request
     }
 
+    /// #374: which saved credential this client signs in with (a hash, never the token): the offline downloads are shown
+    /// only while the saved sign-in is still the one their owner was recorded with (Codex sign-off of 412, H2).
+    var credentialFingerprint: String? { token.map(Self.fingerprint(token:)) }
+    nonisolated static func fingerprint(token: String) -> String {
+        SHA256.hash(data: Data("pigtv-credential|\(token)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
     func playbackURL(_ relative: String) throws -> URL {
         guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil,

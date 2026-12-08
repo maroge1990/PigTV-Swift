@@ -210,9 +210,13 @@ final class RecordingDownloadsTests: XCTestCase {
 
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
         defaults.set(mine, forKey: RecordingDownloads.ownerKey)
+        defaults.set(APIClient.fingerprint(token: "t"), forKey: RecordingDownloads.ownerCredentialKey)
         let model = RecordingDownloads(store: store, defaults: defaults)
         XCTAssertEqual(Set(model.list(scope: mine).map(\.recording.id)), [1, 2])
-        XCTAssertEqual(Set(model.list(server: address).map(\.recording.id)), [1, 2], "the owner's, offline")
+        XCTAssertEqual(Set(model.list(server: address, credential: APIClient.fingerprint(token: "t")).map(\.recording.id)), [1, 2], "the owner's, offline")
+        XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "other")).isEmpty,
+                      "another saved sign-in (Codex sign-off of 412, H2: replaced before the owner was)")
+        XCTAssertTrue(model.list(server: address, credential: nil).isEmpty, "no saved sign-in")
         XCTAssertEqual(model.list(scope: other).map(\.recording.id), [3])
 
         let client = APIClient(address: address, token: "t", accountID: 1)
@@ -246,14 +250,14 @@ final class RecordingDownloadsTests: XCTestCase {
                     RecordingDownload(recording: try recording(2), scope: second, state: .failed)])
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
         let model = RecordingDownloads(store: store, defaults: defaults)
-        XCTAssertTrue(model.list(server: address).isEmpty, "no owner known: nothing offline")
+        XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "t")).isEmpty, "no owner known: nothing offline")
         model.signedIn(APIClient(address: address, token: "t", accountID: 1))
-        XCTAssertEqual(model.list(server: address).map(\.recording.id), [1])
+        XCTAssertEqual(model.list(server: address, credential: APIClient.fingerprint(token: "t")).map(\.recording.id), [1])
         XCTAssertEqual(model.items.values.map(\.recording.id), [1], "account 2's removed when account 1 signed in")
-        XCTAssertTrue(model.list(server: try ServerAddress("http://elsewhere:3000")).isEmpty)
+        XCTAssertTrue(model.list(server: try ServerAddress("http://elsewhere:3000"), credential: APIClient.fingerprint(token: "t")).isEmpty)
         model.signedIn(APIClient(address: address, token: "t", accountID: 2))
         XCTAssertTrue(model.items.isEmpty, "account 1's removed when account 2 signed in")
-        XCTAssertTrue(model.list(server: address).isEmpty)
+        XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "t")).isEmpty)
         XCTAssertEqual(defaults.string(forKey: RecordingDownloads.ownerKey), second)
     }
 
@@ -296,6 +300,36 @@ final class RecordingDownloadsTests: XCTestCase {
         model.finished(item.id, attempt: "late", name: lateName, size: 1)
         XCTAssertNil(model.items[item.id])
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(lateName).path))
+    }
+
+    /// Codex sign-off of 412 (M4): a finished transfer is moved into place only while its attempt is current (checked on
+    /// the main actor in the same step), and launch sweeps away any file no entry names.
+    func testAFinishedTransferIsAdoptedOnlyWhileCurrentAndStrayFilesAreSwept() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+        item.attempt = "now"
+        store.save([item])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        let tmp = FileManager.default.temporaryDirectory
+        let late = tmp.appendingPathComponent("late-\(UUID().uuidString)")
+        try Data([1]).write(to: late)
+        model.adopt(late, key: item.id, attempt: "gone")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: late.path), "not moved: left for the system to delete")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(RecordingDownloadRules.fileName(key: item.id, attempt: "gone")).path))
+        let landed = tmp.appendingPathComponent("landed-\(UUID().uuidString)")
+        try Data([2, 2, 2]).write(to: landed)
+        model.adopt(landed, key: item.id, attempt: "now")
+        XCTAssertEqual(model.items[item.id]?.state, .done)
+        XCTAssertEqual(model.items[item.id]?.received, 3)
+
+        try Data([9]).write(to: store.file("stray.mp4"))
+        store.sweep(keeping: Array(model.items.values))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file("stray.mp4").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(model.items[item.id]!.fileName!).path), "named files stay")
+        XCTAssertEqual(store.load().count, 1, "the manifest stays")
+        try? FileManager.default.removeItem(at: late)
     }
 
     /// Codex review of 412 (M3): the session can finish delivering before iOS hands over its completion handler (it is

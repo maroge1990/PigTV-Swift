@@ -71,6 +71,14 @@ extension APIClient {
         return try? JSONDecoder().decode(RecordingPosition.self, from: reply.data)
     }
 
+    /// #374 (Codex sign-off of 412, M6): the same save, saying whether the server took it (2xx).
+    func sendRecordingPosition(id: Int, seconds: Double) async -> Bool {
+        guard RecordingResume.shouldSave(seconds),
+              let reply = try? await response("recordings/\(id)/position", method: "PUT", body: PositionBody(position_sec: seconds), timeout: 8)
+        else { return false }
+        return (200..<300).contains(reply.status)
+    }
+
     /// Fire-and-forget by design: failures are ignored, the server decides `watched`.
     func saveRecordingPosition(id: Int, seconds: Double) async {
         guard RecordingResume.shouldSave(seconds) else { return }

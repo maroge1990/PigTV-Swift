@@ -14,19 +14,22 @@ struct RecordingDownloadPlay: Identifiable {
 struct RecordingDownloadsPage: View {
     let client: APIClient
     var offline = false
+    /// Offline: the saved sign-in's fingerprint (`AppModel.savedCredentialFingerprint`); its owner's downloads only.
+    var credential: String?
     /// Shown as Done in the bar when the page is presented on its own (the Offline screen).
     var close: (() -> Void)? = nil
     @State private var playing: RecordingDownloadPlay?
     private var downloads: RecordingDownloads { .shared }
 
-    init(client: APIClient, offline: Bool = false, close: (() -> Void)? = nil) {
+    init(client: APIClient, offline: Bool = false, credential: String? = nil, close: (() -> Void)? = nil) {
         self.client = client
         self.offline = offline
+        self.credential = credential
         self.close = close
     }
 
     private var rows: [RecordingDownload] {
-        offline ? downloads.list(server: client.address) : RecordingDownloads.scope(client).map { downloads.list(scope: $0) } ?? []
+        offline ? downloads.list(server: client.address, credential: credential) : RecordingDownloads.scope(client).map { downloads.list(scope: $0) } ?? []
     }
 
     var body: some View {

@@ -222,8 +222,12 @@ final class RecordingPlayerModel: ObservableObject {
                 let pending = savesToServer && resumeKey.map { UserDefaults.standard.bool(forKey: RecordingResume.offlineKey($0)) } == true
                 let known = RecordingResume.source(server: server, local: local, offlinePending: pending)
                 if pending, let resumeKey {
-                    UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(resumeKey))
-                    if RecordingResume.shouldSave(local) { Task { await client.saveRecordingPosition(id: id, seconds: local) } }
+                    // The flag goes only once the server has taken this very position (a later offline save keeps it).
+                    Task {
+                        guard await client.sendRecordingPosition(id: id, seconds: local),
+                              UserDefaults.standard.double(forKey: resumeKey) == local else { return }
+                        UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(resumeKey))
+                    }
                 }
                 if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
                     resumePrompt = at

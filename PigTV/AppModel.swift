@@ -342,6 +342,13 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
+    /// #374: the saved sign-in for the server in `serverText`, as a fingerprint (never the token): the Offline screen shows
+    /// downloads only while it is the one their owner signed in with.
+    func savedCredentialFingerprint() -> String? {
+        guard let address = try? ServerAddress(serverText), let token = try? keychain.token(for: address) else { return nil }
+        return APIClient.fingerprint(token: token)
+    }
+
     func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
         guard !playbackBusy else { return }
