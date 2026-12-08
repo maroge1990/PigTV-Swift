@@ -34,7 +34,11 @@ struct RecordingDownloadsPage: View {
 
     var body: some View {
         List {
-            if rows.isEmpty {
+            if downloads.manifestUnreadable {
+                ContentUnavailableView("Downloads unavailable", systemImage: "exclamationmark.circle",
+                                       description: Text(RecordingDownloadsText.unreadable))
+                    .listRowBackground(Color.clear)
+            } else if rows.isEmpty {
                 ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
                                        description: Text("Download a finished recording from its page to watch it without Wi-Fi."))
                     .listRowBackground(Color.clear)
@@ -151,6 +155,9 @@ struct RecordingDownloadButton: View {
 
 /// Words and symbols for the downloads (pure, `RecordingDownloadsTests`).
 nonisolated enum RecordingDownloadsText {
+    /// The downloads list on this device could not be read (Codex round 7 of #374): kept as it is, nothing deleted.
+    static let unreadable = "This device couldn’t read its list of downloads. They’re kept as they are; signing out removes them."
+
     static func progress(_ item: RecordingDownload?) -> String {
         guard let item, item.state == .downloading, let fraction = item.fraction else { return "Preparing…" }
         return "Downloading \(Int((fraction * 100).rounded(.down)))%"

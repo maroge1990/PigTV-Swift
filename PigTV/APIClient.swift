@@ -519,17 +519,17 @@ final class APIClient {
         return request
     }
 
-    /// #374 (Codex rounds 5 and 6): the server answers this download address itself, a redirect refused (a background
-    /// transfer would follow one without asking), and says how big the file is. One byte is asked for; a 200 or 206 from
-    /// this very URL is a yes: the size from `Content-Range` (0 when it does not say), else nil.
+    /// #374 (Codex rounds 5 to 7): the server answers this download address itself, a redirect refused (a background
+    /// transfer would follow one without asking), and says how big the file is. A HEAD request, so no body is ever read
+    /// (a proxy that drops Range cannot send the whole recording into memory): its size from `Content-Length` (0 when it
+    /// does not say), or nil when it was not a 200 from this very URL.
     func answersDirectly(_ download: URLRequest) async -> Int64? {
         var probe = download
-        probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        probe.httpMethod = "HEAD"
         probe.timeoutInterval = 15
         guard let (_, response) = try? await session.data(for: probe), let http = response as? HTTPURLResponse,
-              http.statusCode == 200 || http.statusCode == 206, http.url == download.url else { return nil }
-        if http.statusCode == 200 { return http.expectedContentLength > 0 ? http.expectedContentLength : 0 }
-        return Self.totalSize(contentRange: http.value(forHTTPHeaderField: "Content-Range")) ?? 0
+              http.statusCode == 200, http.url == download.url else { return nil }
+        return max(0, http.expectedContentLength)
     }
 
     /// "bytes 0-0/12345" → 12345.

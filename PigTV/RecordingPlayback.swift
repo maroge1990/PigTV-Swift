@@ -114,19 +114,12 @@ final class RecordingPlayerModel: ObservableObject {
         }
     }
 
-    /// This play's position sends, one at a time in the order they were made (Codex sign-off of the #374 fixes): the
-    /// offline position goes first, so a newer position of this play always lands after it (the server keeps the last).
-    /// Playback never waits for them.
-    private var lastSend: Task<Void, Never>?
+    /// This recording's position sends, one at a time in the order they were made, across players (Codex sign-off of the
+    /// #374 fixes, round 7): the offline position goes first, and a closed player's last position lands before the next
+    /// player's, so the newest always lands last (the server keeps the last). Playback never waits for them.
     @discardableResult
     private func enqueue(_ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        let previous = lastSend
-        let next = Task { @MainActor in
-            await previous?.value
-            await send()
-        }
-        lastSend = next
-        return next
+        PositionSends.enqueue(resumeKey ?? "recording-\(recording.id)", send)
     }
 
     #if DEBUG
@@ -566,8 +559,10 @@ final class RecordingPlayerModel: ObservableObject {
         let pending = startupTask
         pending?.cancel()
         let final = clearPlayer()
+        // Queued before anything is awaited (Codex round 7 of #374): a player opened next queues behind it.
+        let send = savesToServer ? final.map { sendPosition($0) } : nil
         await pending?.value
-        if let final, savesToServer { await sendPosition(final).value }
+        await send?.value
         await Task.detached(priority: .utility) {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }.value
@@ -667,5 +662,27 @@ struct RecordingPlayerScreen: View {
         // While playing, the player handles Back itself (hide chrome first).
         .onExitCommand(perform: model.ready && model.error == nil && model.resumePrompt == nil ? nil : { dismiss() })
         #endif
+    }
+}
+
+/// #374 (Codex round 7): position sends, one queue per recording (its local resume key: server, account, recording),
+/// shared by every player of it.
+@MainActor
+enum PositionSends {
+    private static var last: [String: Task<Void, Never>] = [:]
+
+    @discardableResult
+    static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = last[key]
+        let next = Task { @MainActor in
+            await previous?.value
+            await send()
+        }
+        last[key] = next
+        Task { @MainActor in // forgotten once it is the last and done
+            await next.value
+            if last[key] == next { last[key] = nil }
+        }
+        return next
     }
 }

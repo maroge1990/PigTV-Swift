@@ -198,9 +198,14 @@ nonisolated struct RecordingDownloadStore: Sendable {
         try? url.setResourceValues(values)
     }
 
-    func load() -> [RecordingDownload] {
-        guard let data = try? Data(contentsOf: manifest) else { return [] }
-        return (try? JSONDecoder().decode([RecordingDownload].self, from: data)) ?? []
+    func load() -> [RecordingDownload] { read() ?? [] }
+
+    /// The manifest: empty when there is none yet, nil when it is there but cannot be read (Codex round 7 of #374: then
+    /// nothing may be reconciled, saved over or swept, or one bad read would delete every download).
+    func read() -> [RecordingDownload]? {
+        guard FileManager.default.fileExists(atPath: manifest.path) else { return [] }
+        guard let data = try? Data(contentsOf: manifest) else { return nil }
+        return try? JSONDecoder().decode([RecordingDownload].self, from: data)
     }
 
     /// True once the manifest is on disk (a transfer starts only then: Codex sign-off of 412, M3).
@@ -360,6 +365,8 @@ final class RecordingDownloads {
     @ObservationIgnored private var unwritten: [String: String] = [:]
     /// Outcome files written since the last manifest save.
     @ObservationIgnored private var outcomesKept = false
+    /// The manifest is there but could not be read: nothing is saved over it, reconciled or swept until Sign out.
+    private(set) var manifestUnreadable = false
     @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
     static let ownerKey = "pigtv.downloads.owner"
     static let ownerCredentialKey = "pigtv.downloads.owner.credential"
@@ -369,7 +376,11 @@ final class RecordingDownloads {
         self.defaults = defaults
         owner = defaults.string(forKey: Self.ownerKey)
         ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
-        for item in store.load() { items[item.id] = item }
+        guard let loaded = store.read() else {
+            manifestUnreadable = true // kept as it is: no outcome applied, nothing saved or swept
+            return
+        }
+        for item in loaded { items[item.id] = item }
         // Outcomes the manifest missed (a finished, refused or stopped transfer whose manifest save failed: Codex final
         // check of 419, M3): each applies only to the attempt it belongs to, and they go once a manifest save holds them.
         let missed = store.outcomes()
@@ -421,7 +432,8 @@ final class RecordingDownloads {
         return URLSession(configuration: configuration, delegate: RecordingDownloadDelegate(owner: self), delegateQueue: nil)
     }
 
-    private func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
+    func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
+        guard !manifestUnreadable else { return } // its transfers, files and outcomes are left as they are
         for (key, attempt, task) in running {
             if let item = items[key], item.attempt == attempt, item.state == .downloading || item.state == .preparing {
                 tasks[key] = task
@@ -616,6 +628,7 @@ final class RecordingDownloads {
         tasks = [:]
         items = [:]
         unwritten = [:]
+        manifestUnreadable = false // Sign out: everything goes, the unreadable manifest too
         store.removeEverything()
         save()
         owner = nil
@@ -627,7 +640,7 @@ final class RecordingDownloads {
     /// The manifest saved; once it is, every outcome kept beside it is in it, and they go.
     @discardableResult
     private func save() -> Bool {
-        guard store.save(Array(items.values)) else { return false }
+        guard !manifestUnreadable, store.save(Array(items.values)) else { return false }
         if outcomesKept { store.clearOutcomes(); outcomesKept = false }
         return true
     }

@@ -336,7 +336,7 @@ controls are not used for live play.
   the automatic retry waits while the page is open. An offline play's position is kept apart from the ordinary local key
   (`RecordingResume.pending`, with a revision) until the server takes it on the next signed-in play. A finished, refused or
   stopped transfer is saved to the manifest, or (when that write fails) to the defaults until a manifest save holds it,
-  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a one-byte request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
+  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a HEAD request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Position sends go one at a time per recording, across players (`PositionSends`). A manifest that is there but unreadable is left alone (nothing saved over it or swept) until Sign out. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
   plays with its saved breaks; an offline play sends nothing).
 
 ## Labs and stream info

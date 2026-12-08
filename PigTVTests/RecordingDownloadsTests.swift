@@ -524,13 +524,11 @@ final class RecordingDownloadsTests: XCTestCase {
         let request = try client.recordingDownloadRequest("/api/recordings/5/media.mp4")
         let refused = await client.answersDirectly(request)
         XCTAssertNil(refused, "a redirect: not started")
-        answer.value = .init(status: 206, contentType: "video/mp4", body: Data([0]))
+        answer.value = .init(status: 200, contentType: "video/mp4", body: Data(count: 10))
         let answered = await client.answersDirectly(request)
-        XCTAssertEqual(answered, 0, "answered, its size not said")
-        XCTAssertEqual(APIClient.totalSize(contentRange: "bytes 0-0/4000000000"), 4_000_000_000, "the real size, from Content-Range")
-        XCTAssertNil(APIClient.totalSize(contentRange: "bytes 0-0/*"))
+        XCTAssertEqual(answered, 10, "the real size, from Content-Length")
         let probes = server.http.requests(path: "/api/recordings/5/media.mp4")
-        XCTAssertEqual(probes.last?.headers.first { $0.key.lowercased() == "range" }?.value, "bytes=0-0", "one byte asked for")
+        XCTAssertEqual(probes.last?.method, "HEAD", "no body is ever read (Codex round 7: a proxy that drops Range)")
     }
 
     /// Codex round 6 of #374: each send settles only its own revision: an older send that lands after a newer save never
@@ -562,6 +560,38 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(RecordingDownloadRules.status(item).hasPrefix("Downloaded"))
         item.problem = "This device couldn’t save the change. Free some space, then try again."
         XCTAssertEqual(RecordingDownloadRules.status(item), item.problem)
+    }
+
+    /// Codex round 7 of #374: a manifest that is there but cannot be read deletes nothing: no file is swept, nothing is
+    /// saved over it, until Sign out.
+    func testAnUnreadableManifestDeletesNothing() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("tmp-\(UUID().uuidString)")
+        try Data(repeating: 1, count: 10).write(to: source)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .done)
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt)
+        _ = try store.adopt(source, name: name)
+        item.fileName = name
+        XCTAssertTrue(store.save([item]))
+        let manifest = folder.appendingPathComponent("manifest.json")
+        let garbage = Data("{not json".utf8)
+        try garbage.write(to: manifest)
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        XCTAssertTrue(model.manifestUnreadable)
+        XCTAssertTrue(model.items.isEmpty)
+        model.removeAll() // Sign out still removes everything
+        XCTAssertFalse(model.manifestUnreadable)
+
+        // Without Sign out: the relaunch's reconcile and sweep leave the file and the manifest alone.
+        try Data(repeating: 1, count: 10).write(to: source)
+        _ = try store.adopt(source, name: name)
+        try garbage.write(to: manifest)
+        let again = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        again.reattach([])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path), "its file is kept")
+        XCTAssertEqual(try Data(contentsOf: manifest), garbage, "the manifest is not saved over")
+        XCTAssertNil(store.read())
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
