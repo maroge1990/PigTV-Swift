@@ -233,6 +233,9 @@ struct SportBannerCarousel: View {
     let flow: SportRecordFlow
     /// The server has per-account follows (C-U): the empty banner offers Choose teams.
     let settings: Bool
+    /// A game asked for from outside the page (the Top Shelf, `SportFrontModel.reveal`), and what to call once shown.
+    var reveal: SportFrontBannerRules.Reveal? = nil
+    var revealed: () -> Void = {}
     @Environment(\.sportPresenter) private var presenter
     /// The panel shown, by its follow (a list reordered by the next answer keeps it).
     @State private var currentKey: String?
@@ -272,8 +275,32 @@ struct SportBannerCarousel: View {
             }
         }
         .onChange(of: focus) { _, value in chose(value) }
+        .onChange(of: reveal, initial: true) { _, value in show(value) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.banners")
+    }
+
+    /// Codex round 1 (medium): a Top Shelf game link moves to the banner with that event and selects it (its session,
+    /// when the link named one).
+    private func show(_ reveal: SportFrontBannerRules.Reveal?) {
+        guard case .banner(let key, let index, let session)? = reveal,
+              let banner = banners.banners.first(where: { $0.id == key }), banner.events.indices.contains(index) else { return }
+        currentKey = key
+        chosenEvent[key] = index
+        let event = banner.events[index]
+        if let session, event.sessions.indices.contains(session) {
+            chosenSession[SportFrontBannerRules.sessionKey(banner, event)] = session
+        }
+        let target: SportBannerFocus?
+        if let session, event.sessions.indices.contains(session) {
+            target = .session(session)
+        } else if !banners.fallback {
+            target = .event(index)
+        } else {
+            target = nil
+        }
+        if let target { Task { focus = target } }
+        revealed()
     }
 
     // MARK: State

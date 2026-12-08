@@ -99,10 +99,13 @@ struct SportFrontTVPage: View {
         // Without the scores feed the page says so once: in the banner's bar when it draws one, else above the row.
         let barSaysIt = !banners.fallback && !banners.banners.isEmpty
         let groups = SportFrontBannerRules.liveRow(front)
+        // Codex round 1 (medium): a Top Shelf game link shows that game (`SportFrontModel.reveal`).
         SportBannerCarousel(banners: banners, front: front, hidden: shown, now: now, app: app, client: browse.client,
-                            flow: flow, settings: browse.sportFollowsEnabled)
+                            flow: flow, settings: browse.sportFollowsEnabled, reveal: model.reveal,
+                            revealed: { model.revealed() })
         if front.scoresUnavailable && !barSaysIt { scoresNote }
-        SportFrontLiveRow(front: front, hidden: shown, now: now, app: app, client: browse.client, flow: flow)
+        SportFrontLiveRow(front: front, hidden: shown, now: now, app: app, client: browse.client, flow: flow,
+                          reveal: model.reveal, revealed: { model.revealed() })
         let chips = SportFrontBannerRules.chips(front)
         if !chips.isEmpty {
             SportFrontChips(chips: chips, showsLive: !groups.isEmpty, open: open)

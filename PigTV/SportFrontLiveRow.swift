@@ -15,10 +15,23 @@ struct SportFrontLiveRow: View {
     let app: AppModel
     let client: APIClient?
     let flow: SportRecordFlow
+    /// A game asked for from outside the page (the Top Shelf, `SportFrontModel.reveal`), and what to call once shown.
+    var reveal: SportFrontBannerRules.Reveal? = nil
+    var revealed: () -> Void = {}
     @Environment(\.sportPresenter) private var presenter
     @FocusState private var focus: String?
 
     var body: some View {
+        rows.onChange(of: reveal, initial: true) { _, value in
+            // Codex round 1 (medium): a Top Shelf game link with no banner event focuses its tile.
+            guard case .row(let id)? = value else { return }
+            Task { focus = id }
+            revealed()
+        }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
         let groups = SportFrontBannerRules.liveRow(front)
         let firstSoon = groups.first { !$0.live }?.id
         let hasLive = groups.contains { $0.live }

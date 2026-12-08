@@ -37,6 +37,11 @@ final class SportFrontModel: ObservableObject {
         guard let selectedFollowKey else { return nil }
         return front?.follows.firstIndex { $0.key == selectedFollowKey }
     }
+    /// Codex round 1 (medium): where the Sport front page shows a game the Top Shelf asked for (`requestHero`): a banner's
+    /// event or a tile in the row. The page clears it once shown (`revealed()`).
+    @Published private(set) var reveal: SportFrontBannerRules.Reveal?
+    /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
+    private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
     @Published private(set) var pinned: SportsGame.ID?
     /// D-43: the catalogue's league labels ("EPL" → "Premier League"), read once per session with `sportFollows`.
@@ -96,6 +101,7 @@ final class SportFrontModel: ObservableObject {
                                           selectedFollow: selected, pinned: pinned)
         if answer != front { front = answer }
         if hero != heroID { heroID = hero }
+        resolveReveal(final: true)
     }
 
     /// Codex round 1 (high): the banners after a refresh whose C-R read succeeded: C-Z's new answer, else (its read failed)
@@ -125,6 +131,23 @@ final class SportFrontModel: ObservableObject {
         } else {
             requestedHero = id
         }
+        revealPending = id
+        resolveReveal(final: false)
+    }
+
+    /// Where the page shows the game asked for, from the answer on screen and its banners (C-Z's, else built from C-R).
+    /// `final`: a new answer came; a game it does not have either is dropped.
+    private func resolveReveal(final: Bool) {
+        guard let id = revealPending, let front else { return }
+        let found = SportFrontBannerRules.reveal(id, banners: SportFrontBannerRules.banners(answer: banners, front: front),
+                                                 front: front)
+        if found != nil || final { revealPending = nil }
+        if let found { reveal = found }
+    }
+
+    /// The page showed the game asked for.
+    func revealed() {
+        if reveal != nil { reveal = nil }
     }
 
     /// Long press "Make this the hero".

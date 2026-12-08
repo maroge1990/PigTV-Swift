@@ -446,6 +446,43 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(model.banners?.banners.count, 2)
     }
 
+    /// Codex round 1 (medium): a Top Shelf game link (`AppModel` → `SportFrontModel.requestHero`) shows that game on the
+    /// redesigned page: the banner with that event (or session) and its index, else the row's tile. Before the fix the
+    /// page ignored the request (only the old hero read it) and none of this existed.
+    func testATopShelfGameLinkRevealsItsBannerEventOrRowTile() throws {
+        typealias R = SportFrontBannerRules
+        let front = try self.front()
+        let answer = try banners()
+        let piastri = answer.banners[0].id
+        XCTAssertEqual(R.reveal("espn:racing/f1:1", banners: answer, front: front), .banner(piastri, event: 1, session: nil))
+        XCTAssertEqual(R.reveal("espn:racing/f1:1:fp3", banners: answer, front: front), .banner(piastri, event: 1, session: 0),
+                       "a session's card")
+        XCTAssertEqual(R.reveal("espn:soccer/uefa.champions:12", banners: answer, front: front),
+                       .banner(answer.banners[1].id, event: 2, session: nil))
+        XCTAssertEqual(R.reveal("espn:basketball/nba:1", banners: answer, front: front), .row("espn:basketball/nba:1"),
+                       "no banner has it: the row's tile")
+        XCTAssertNil(R.reveal("espn:football/nfl:405", banners: answer, front: front), "a result in neither")
+        let built = R.fallback(front)
+        XCTAssertEqual(R.reveal("espn:football/nfl:401", banners: built, front: front), .banner(built.banners[1].id, event: 0, session: nil),
+                       "without C-Z: the follow's game")
+
+        // The model: a request before the answer is resolved when it comes; the page clears it once shown.
+        let model = SportFrontModel(client: APIClient(address: try ServerAddress("http://192.0.2.1:3000"), token: "t", info: nil))
+        model.requestHero("espn:football/nfl:401")
+        XCTAssertNil(model.reveal, "no answer yet")
+        model.setFixture(front)
+        XCTAssertEqual(model.reveal, .banner(built.banners[1].id, event: 0, session: nil))
+        model.revealed()
+        XCTAssertNil(model.reveal)
+        model.requestHero("espn:basketball/nba:1")
+        XCTAssertEqual(model.reveal, .row("espn:basketball/nba:1"), "with the answer on screen: at once")
+        model.revealed()
+        model.requestHero("espn:football/nfl:405")
+        XCTAssertNil(model.reveal, "not on the page")
+        model.setFixture(front)
+        XCTAssertNil(model.reveal, "the next answer has it nowhere either: dropped")
+    }
+
     /// Codex round 1 (high): a refresh whose C-R read succeeds and whose C-Z read fails keeps the banners, but without a
     /// result, a score or a ladder (since they came, a game may have become one not yet watched, which the server would
     /// now hide). Before the fix the previous banners stayed as they were: the Arsenal win's "W" and "2–0" and Piastri's

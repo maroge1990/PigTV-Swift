@@ -337,6 +337,31 @@ nonisolated enum SportFrontBannerRules {
         return nil
     }
 
+    // MARK: A game asked for from outside the page
+
+    /// Where the page shows a game asked for from outside it (a Top Shelf game link, #232; Codex round 1, medium).
+    enum Reveal: Equatable, Sendable {
+        /// A banner's event, by the banner's id and the event's index, and the session with that id when it is one: the
+        /// carousel moves to that banner and selects it.
+        case banner(String, event: Int, session: Int?)
+        /// A game in "Live and starting soon": focus goes to its tile.
+        case row(SportsGame.ID)
+    }
+
+    /// The banner with an event (or a session) of that id, else the row's game with that id, else nil.
+    static func reveal(_ id: String, banners: SportBanners?, front: SportFront) -> Reveal? {
+        for banner in banners?.banners ?? [] {
+            for (index, event) in banner.events.enumerated() {
+                if event.id == id { return .banner(banner.id, event: index, session: nil) }
+                if let session = event.sessions.firstIndex(where: { $0.id == id }) {
+                    return .banner(banner.id, event: index, session: session)
+                }
+            }
+        }
+        if liveRow(front).contains(where: { group in group.games.contains { $0.id == id } }) { return .row(id) }
+        return nil
+    }
+
     // MARK: Without C-Z
 
     /// The banners: the server's (C-Z) when it sent them, else one built from C-R's follows.
