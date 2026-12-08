@@ -553,7 +553,7 @@ final class RealPlaybackTests: XCTestCase {
         RecordingResume.setPending(40, resumeKey: key) // as if watched offline for 40 s
 
         // Codex final check of 419 (M6): the server refuses the send; the viewer starts over and closes while this play's
-        // own saves fail too. Its teardown overwrites the ordinary local key, never the offline position.
+        // own saves fail too. Nothing is lost: what is kept for the server is the newest position.
         let failing = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
                                            download: RecordingOfflineMedia(file: file, markers: []))
         failing.start()
@@ -566,20 +566,23 @@ final class RealPlaybackTests: XCTestCase {
         try await waitFor("the file to play from the start") { failing.hasPlayed }
         try await Task.sleep(for: .seconds(1.5))
         await failing.stop()
-        XCTAssertEqual(RecordingResume.pending(key)?.position, 40, "a refused send keeps the offline position")
-        XCTAssertLessThan(UserDefaults.standard.double(forKey: key), 40, "the ordinary key has this play's own position")
+        // Codex round 5 of #374: a downloaded recording played signed in keeps its own latest position too while its sends
+        // fail (it plays from the file with no connection): the newest position is the one kept, never lost.
+        let kept = try XCTUnwrap(RecordingResume.pending(key), "a refused send keeps a position for the server")
+        XCTAssertLessThan(kept.position, 40, "this play's own, newer than the offline 40 it started over from")
+        XCTAssertEqual(UserDefaults.standard.double(forKey: key), kept.position, accuracy: 0.01)
 
-        // The next signed-in play, with the server answering: the offline 40 is offered and sent, then settled.
+        // The next signed-in play, with the server answering: the kept position is sent, then settled.
         failPuts.value = false
         let sentBefore = self.server(server, putsTo: "/api/recordings/4242/position").count
         let online = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(),
                                           download: RecordingOfflineMedia(file: file, markers: []))
         online.start()
-        try await waitFor("the resume question again", timeout: 8) { online.resumePrompt != nil }
-        XCTAssertEqual(online.resumePrompt, 40, "still the offline position")
-        try await waitFor("the offline position taken by the server", timeout: 8) { RecordingResume.pending(key) == nil }
-        let sent = self.server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore)
-        XCTAssertTrue(sent.contains { String(decoding: $0.body, as: UTF8.self).contains(#""position_sec":40}"#) }, "40 s sent")
+        try await waitFor("the kept position taken by the server", timeout: 8) {
+            !self.server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore).isEmpty
+        }
+        let first = try XCTUnwrap(self.server(server, putsTo: "/api/recordings/4242/position").dropFirst(sentBefore).first)
+        XCTAssertFalse(String(decoding: first.body, as: UTF8.self).contains(#""position_sec":40}"#), "never the older 40")
         await online.stop()
         server.http.stop()
     }

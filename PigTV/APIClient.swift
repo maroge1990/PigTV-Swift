@@ -519,6 +519,17 @@ final class APIClient {
         return request
     }
 
+    /// #374 (Codex round 5): the server answers this download address itself, a redirect refused (a background transfer
+    /// would follow one without asking). One byte is asked for; any 200 or 206 from this very URL is a yes.
+    func answersDirectly(_ download: URLRequest) async -> Bool {
+        var probe = download
+        probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        probe.timeoutInterval = 15
+        guard let (_, response) = try? await session.data(for: probe), let http = response as? HTTPURLResponse,
+              http.statusCode == 200 || http.statusCode == 206, http.url == download.url else { return false }
+        return true
+    }
+
     /// #374: which saved credential this client signs in with (a hash, never the token): the offline downloads are shown
     /// only while the saved sign-in is still the one their owner was recorded with (Codex sign-off of 412, H2).
     var credentialFingerprint: String? { token.map(Self.fingerprint(token:)) }

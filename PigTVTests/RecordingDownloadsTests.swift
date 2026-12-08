@@ -473,6 +473,63 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty, "and the manifest says so")
     }
 
+    /// Codex round 5 of #374: a removal that neither the manifest nor its own record can hold removes nothing and says so.
+    func testARemovalThatCannotBeSavedRemovesNothing() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("tmp-\(UUID().uuidString)")
+        try Data(repeating: 1, count: 10).write(to: source)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .done)
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt)
+        _ = try store.adopt(source, name: name)
+        item.fileName = name
+        XCTAssertTrue(store.save([item]))
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        let saved = try blockManifest(folder)
+        try Data([1]).write(to: store.outcomesFolder) // the record's folder name taken by a file
+        XCTAssertFalse(model.remove(item))
+        XCTAssertEqual(model.items[item.id]?.state, .done, "still listed")
+        XCTAssertNotNil(model.items[item.id]?.problem, "with a reason")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path), "its file is kept")
+        try FileManager.default.removeItem(at: store.outcomesFolder)
+        try unblockManifest(folder, saved)
+        let relaunched = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        XCTAssertEqual(relaunched.items[item.id]?.state, .done, "and it plays after a relaunch")
+    }
+
+    /// Codex round 5 of #374: room for a download counts what the other downloads still need.
+    func testRoomCountsTheOtherDownloadsStillToLand() throws {
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var a = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading, expected: 4_000_000_000)
+        a.received = 1_000_000_000
+        let b = RecordingDownload(recording: try recording(2), scope: scope, state: .preparing, expected: 2_000_000_000)
+        let done = RecordingDownload(recording: try recording(3), scope: scope, state: .done, expected: 9_000_000_000)
+        let c = RecordingDownload(recording: try recording(4), scope: scope, state: .preparing, expected: 4_000_000_000)
+        XCTAssertEqual(RecordingDownloadRules.committed([a, b, done, c], excluding: c.id), 5_000_000_000)
+        let others = RecordingDownloadRules.committed([a, b, done, c], excluding: c.id)
+        XCTAssertTrue(RecordingDownloadRules.hasRoom(expected: c.expected, available: 6_000_000_000), "alone it fits")
+        XCTAssertFalse(RecordingDownloadRules.hasRoom(expected: c.expected + others, available: 6_000_000_000), "not beside the others")
+    }
+
+    /// Codex round 5 of #374: a background transfer follows redirects without asking, so the download address is first
+    /// checked with a request that refuses them: only the server's own answer counts.
+    func testADownloadStartsOnlyWhenTheServerAnswersItsAddressItself() async throws {
+        let answer = Locked(LocalHTTPServer.Response(status: 302, contentType: "text/html", body: Data()))
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            request.path == "/api/recordings/5/media.mp4" ? answer.value : nil
+        }))
+        defer { server.http.stop() }
+        let client = try server.client()
+        let request = try client.recordingDownloadRequest("/api/recordings/5/media.mp4")
+        let refused = await client.answersDirectly(request)
+        XCTAssertFalse(refused, "a redirect: not started")
+        answer.value = .init(status: 206, contentType: "video/mp4", body: Data([0]))
+        let answered = await client.answersDirectly(request)
+        XCTAssertTrue(answered)
+        let probes = server.http.requests(path: "/api/recordings/5/media.mp4")
+        XCTAssertEqual(probes.last?.headers.first { $0.key.lowercased() == "range" }?.value, "bytes=0-0", "one byte asked for")
+    }
+
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
     private func blockManifest(_ folder: URL) throws -> URL {
         let manifest = folder.appendingPathComponent("manifest.json")

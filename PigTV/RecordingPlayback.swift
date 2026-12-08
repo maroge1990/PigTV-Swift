@@ -96,9 +96,10 @@ final class RecordingPlayerModel: ObservableObject {
     private func saveLocal(_ seconds: Double) {
         guard let resumeKey else { return }
         UserDefaults.standard.set(seconds, forKey: resumeKey)
-        // An offline play's position is sent by the next signed-in play (`RecordingResume.source(…pending:)`), kept apart
-        // from this key, which that play's own saves overwrite.
-        if !savesToServer { RecordingResume.setPending(seconds, resumeKey: resumeKey) }
+        // A downloaded recording's position is kept apart from this key until the server takes it (`RecordingResume
+        // .source(…pending:)`): an offline play's always, and a signed-in one's too, whose sends can fail while it plays
+        // from the file with no connection (Codex round 5 of #374). A send the server takes clears it.
+        if download != nil { RecordingResume.setPending(seconds, resumeKey: resumeKey) }
     }
 
     /// A position to the server. Once it takes one, an offline position read before it was sent is settled (this play's

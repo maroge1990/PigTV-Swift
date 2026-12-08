@@ -89,6 +89,13 @@ nonisolated enum RecordingDownloadRules {
         return available - max(0, expected) >= reserveBytes
     }
 
+    /// The bytes the other downloads still to land will take (Codex round 5 of #374): what is being prepared or
+    /// downloaded, less what has arrived. A new or resumed download needs room for these too.
+    static func committed(_ items: [RecordingDownload], excluding key: String) -> Int64 {
+        items.filter { $0.id != key && ($0.state == .preparing || $0.state == .downloading) }
+            .reduce(0) { $0 + max(0, $1.expected - $1.received) }
+    }
+
     /// Only a whole file (200) or the rest of one (206) is kept.
     static func accepts(status: Int) -> Bool { status == 200 || status == 206 }
 
@@ -492,6 +499,11 @@ final class RecordingDownloads {
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
         if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
+            let left = max(0, existing.expected - existing.received) + RecordingDownloadRules.committed(Array(items.values), excluding: key)
+            guard RecordingDownloadRules.hasRoom(expected: left, available: store.availableBytes()) else {
+                fail(key, "Not enough space on this device to carry on. Free some space, then try again.", resumable: true)
+                return
+            }
             store.clearResumeData(key: key)
             var item = existing
             item.attempt = UUID().uuidString
@@ -510,7 +522,8 @@ final class RecordingDownloads {
         if let existing = items[key] { store.remove(existing) } // a failed attempt's leftovers
         let expected = Int64(recording.file_size_bytes ?? 0)
         var item = RecordingDownload(recording: recording, scope: scope, state: .preparing, expected: expected)
-        guard RecordingDownloadRules.hasRoom(expected: expected, available: store.availableBytes()) else {
+        let others = RecordingDownloadRules.committed(Array(items.values), excluding: key)
+        guard RecordingDownloadRules.hasRoom(expected: expected + others, available: store.availableBytes()) else {
             item.state = .failed
             item.problem = "Not enough space on this device: it needs \(RecordingDownloadRules.bytes(expected + RecordingDownloadRules.reserveBytes)) free."
             items[key] = item
@@ -528,6 +541,12 @@ final class RecordingDownloads {
                 let markers: RecordingMarkers? = try? await client.request("recordings/\(recording.id)/markers")
                 try Task.checkCancellation()
                 let request = try client.recordingDownloadRequest(playback.url)
+                // A background transfer follows redirects without asking (Codex round 5 of #374): the server must answer
+                // the download address itself, checked first by a request that never follows one.
+                guard await client.answersDirectly(request) else {
+                    throw PigTVError.message("The server sent this download somewhere else, so it wasn’t started.")
+                }
+                try Task.checkCancellation()
                 guard let self, self.items[key]?.attempt == attempt, self.items[key]?.state == .preparing,
                       let session = self.session else { return }
                 self.preparing[key] = nil
@@ -554,17 +573,26 @@ final class RecordingDownloads {
         task.resume()
     }
 
-    /// Stops and deletes a download, whatever state it is in.
-    func remove(_ item: RecordingDownload) {
-        preparing.removeValue(forKey: item.id)?.cancel()
-        tasks.removeValue(forKey: item.id)?.cancel()
+    /// Stops and deletes a download. The removal is on disk before anything goes (Codex rounds 4 and 5 of #374): in the
+    /// manifest, else in its own record; when neither can be written, nothing is removed and it says so (false).
+    @discardableResult
+    func remove(_ item: RecordingDownload) -> Bool {
         let current = items[item.id] ?? item
         items[item.id] = nil
+        if !save() {
+            guard store.saveRemoval(key: current.id, attempt: current.attempt) else {
+                var kept = current
+                kept.problem = "This device couldn’t save the change. Free some space, then try again."
+                items[item.id] = kept
+                return false
+            }
+            outcomesKept = true
+        }
+        preparing.removeValue(forKey: item.id)?.cancel()
+        tasks.removeValue(forKey: item.id)?.cancel()
         unwritten[item.id] = nil
-        // The removal is on disk before the file goes (Codex round 4 of #374): in the manifest, else in its own record, so a
-        // relaunch never shows a download whose file is gone.
-        if !save(), store.saveRemoval(key: current.id, attempt: current.attempt) { outcomesKept = true }
         store.remove(current)
+        return true
     }
 
     /// Sign out: every download goes, and every file in the folder with them; the owner is forgotten.
@@ -630,6 +658,14 @@ final class RecordingDownloads {
     func progressed(_ key: String, attempt: String, received: Int64, expected: Int64) {
         guard current(key, attempt), var item = items[key], item.state == .downloading else { return }
         let total = expected > 0 ? expected : item.expected
+        // The real size, once the server says it: more than was allowed for, and no room for the rest, stops it.
+        if total > item.expected,
+           !RecordingDownloadRules.hasRoom(expected: total - received + RecordingDownloadRules.committed(Array(items.values), excluding: key),
+                                           available: store.availableBytes()) {
+            tasks.removeValue(forKey: key)?.cancel()
+            fail(key, "Not enough space on this device: it needs \(RecordingDownloadRules.bytes(total - received + RecordingDownloadRules.reserveBytes)) free.")
+            return
+        }
         // Redrawn at most every 0.5 % (a multi-gigabyte file reports thousands of times a second).
         if total > 0, item.expected == total, abs(Double(received - item.received)) < Double(total) / 200, received < total { return }
         item.received = received
