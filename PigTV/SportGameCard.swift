@@ -344,8 +344,9 @@ private struct HeroFocus: ViewModifier {
 }
 
 /// maroge1990/PigTV#310 (owner, 14 Nov): a record mark is an icon in the card's top-trailing corner, never a row, so a card
-/// with one is exactly as tall as one without. Recording: a filled red dot; Set to record: a red ring; #234 "Records when
-/// it's listed": a dashed red ring; a clash turns the icon `pigWarning`. The words stay for VoiceOver.
+/// with one is exactly as tall as one without. Round 50 (rules 14, 41: red means live only): a rose mark on a dark disc.
+/// Recording: a filled dot; Set to record: a ring; #234 "Records when it's listed": a dashed ring; a clash turns the mark
+/// `pigWarning`. The words stay for VoiceOver.
 struct SportCardMark: Equatable {
     enum Shape: Equatable { case recording, set, waiting }
     let shape: Shape
@@ -379,23 +380,29 @@ struct SportCardMark: Equatable {
     static func topInset(teams: Bool) -> CGFloat { max(0, ((teams ? teamRow : sessionRow) - icon) / 2) }
     static func topInset(for game: SportsGame) -> CGFloat { topInset(teams: game.competitors.count == 2) }
     #if os(tvOS)
-    static let icon: CGFloat = 20
+    static let icon: CGFloat = 22
     #else
     static let icon: CGFloat = 16
     #endif
+    /// The mark inside the disc (rule 14: 12 pt in a 22 pt disc).
+    static var markSize: CGFloat { icon * 12 / 22 }
 }
 
 struct SportCardMarkIcon: View {
     let mark: SportCardMark
 
     var body: some View {
-        let colour = mark.clash ? Color.pigWarning : Color.pigDanger
-        Group {
-            switch mark.shape {
-            case .recording: Circle().fill(colour)
-            case .set: Circle().strokeBorder(colour, lineWidth: 2.5)
-            case .waiting: Circle().strokeBorder(colour, style: StrokeStyle(lineWidth: 2.5, dash: [3, 2]))
+        let colour = mark.clash ? Color.pigWarning : Color.pigAccent
+        ZStack {
+            Circle().fill(Color.pigMediaCanvas.opacity(0.7))
+            Group {
+                switch mark.shape {
+                case .recording: Circle().fill(colour)
+                case .set: Circle().strokeBorder(colour, lineWidth: 2.5)
+                case .waiting: Circle().strokeBorder(colour, style: StrokeStyle(lineWidth: 2, dash: [2, 2]))
+                }
             }
+            .frame(width: SportCardMark.markSize, height: SportCardMark.markSize)
         }
         .frame(width: SportCardMark.icon, height: SportCardMark.icon)
         .accessibilityElement()

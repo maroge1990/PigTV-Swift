@@ -127,10 +127,32 @@ struct PigMenuRowStyle: ButtonStyle {
     }
 }
 
-// Primary action: appearance-specific label contrast. Focused (tvOS), it keeps its accent fill and takes the shared lift
-// and outside ring (PigFocus.swift).
+// Primary action: appearance-specific label contrast. S5 (Mark, 9 Dec 2026, round 49 and rule 50): on the Apple TV a
+// primary button is translucent white at rest and rose only when focused, with the shared lift and outside ring
+// (PigFocus.swift); touch keeps one rose primary button at rest.
 struct PigPrimaryButtonStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
+
+    /// S5: the fill and the label for a focus state (tvOS); touch is always the rose.
+    static func fill(focused: Bool) -> Color {
+        #if os(tvOS)
+        return focused ? .pigAccent : Color.pigText.opacity(restOpacity)
+        #else
+        return .pigAccent
+        #endif
+    }
+
+    static func label(focused: Bool) -> Color {
+        #if os(tvOS)
+        return focused ? .pigOnAccent : .pigText
+        #else
+        return .pigOnAccent
+        #endif
+    }
+
+    /// S5: how strong the resting white is.
+    static let restOpacity: Double = 0.16
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             #if os(tvOS)
@@ -143,8 +165,8 @@ struct PigPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, PigSpacing.xl).padding(.vertical, PigSpacing.l)
             #endif
             .pigTarget()
-            .foregroundStyle(Color.pigOnAccent)
-            .background(Color.pigAccent, in: Capsule())
+            .foregroundStyle(Self.label(focused: focused))
+            .background(Self.fill(focused: focused), in: Capsule())
             #if os(tvOS)
             .pigFocus(focused, in: Capsule(), lift: .control)
             #else
