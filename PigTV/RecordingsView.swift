@@ -504,6 +504,10 @@ private struct FeaturedRecording: View {
                         Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
                             .accessibilityIdentifier("recordings.featured.playFromLive")
                     }
+                    #if os(iOS)
+                    // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
+                    RecordingDownloadButton(recording: item, client: client).pigSecondaryButton()
+                    #endif
                     Button("Details") { details() }
                         .pigSecondaryButton()
                         .accessibilityLabel("Details of \(item.title)")
@@ -541,6 +545,9 @@ private struct RecordingCard: View {
                     .aspectRatio(RecordingsMetrics.artRatio, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     .overlay(alignment: .topLeading) { if item.status == "recording" { RecNowBadge().padding(PigSpacing.s) } }
+                    #if os(iOS)
+                    .overlay(alignment: .bottomTrailing) { RecordingDownloadMark(recording: item, client: client).padding(PigSpacing.s) }
+                    #endif
                     .overlay(alignment: .topTrailing) {
                         if progress.watched {
                             Text("Watched").font(CardBadgeFont.font).foregroundStyle(.secondary)
@@ -569,6 +576,10 @@ private struct RecordingCard: View {
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: RecordingsMetrics.radius))
         .accessibilityLabel(RecordingLabel.text(item, progress: progress))
+        #if os(iOS)
+        // Mark, 9 Dec 2026: Download from the card itself (a long press), with a mark once it is on this device.
+        .contextMenu { RecordingDownloadMenuItems(recording: item, client: client) }
+        #endif
     }
 }
 
@@ -732,6 +743,10 @@ private struct RecordingStackCard: View {
                         Text("Preparing for playback…")
                             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
+                    RecordingDownloadButton(recording: item, client: client, iconOnly: true)
+                        .frame(minWidth: 30, minHeight: 30)
+                        .pigSecondaryButton()
                     Button(action: details) {
                         Image(systemName: "ellipsis").frame(width: 30, height: 30)
                     }
