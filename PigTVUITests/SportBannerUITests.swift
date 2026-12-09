@@ -86,11 +86,13 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertTrue(any["sport.page.pill.1"].label.hasPrefix("Champions League"))
         XCTAssertFalse(any["sport.page.pill.2"].exists)
         XCTAssertTrue(any["sport.page.league.EPL"].waitForExistence(timeout: 5), "opens on the league of the follow live")
-        XCTAssertEqual(focused(app).identifier, "sport.page.pill.0", "focus on the selected pill")
+        // Round 50 (rule 11): focus opens on the live game, not the pills.
+        XCTAssertTrue(waitUntil(5) { !self.focused(app).identifier.hasPrefix("sport.page.pill.") }, focused(app).identifier)
         attach(app, "b2-sport-two-leagues")
 
         // The other pill flips the content below.
-        XCUIRemote.shared.press(.right)
+        for _ in 0..<8 where !focused(app).identifier.hasPrefix("sport.page.pill.") { XCUIRemote.shared.press(.up) }
+        for _ in 0..<3 where focused(app).identifier != "sport.page.pill.1" { XCUIRemote.shared.press(.right) }
         XCTAssertEqual(focused(app).identifier, "sport.page.pill.1")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.league.Champions League"].waitForExistence(timeout: 5), "the league flipped")
@@ -113,8 +115,10 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Motorsport")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Motorsport"].waitForExistence(timeout: 10), "Motorsport's sport page")
-        XCTAssertEqual(any["sport.page.title"].label, "Motorsport")
-        XCTAssertFalse(any["sport.page.pill.0"].exists, "one league: no pills")
+        // Round 50 (Mark): one league, so the page is titled by its pill's name.
+        XCTAssertTrue(["F1", "Formula 1"].contains(any["sport.page.title"].label), any["sport.page.title"].label)
+        XCTAssertTrue(any["sport.page.pill.0"].exists, "round 50: one league, one pill")
+        XCTAssertFalse(any["sport.page.pill.1"].exists)
         XCTAssertFalse(any["sport.banner"].exists, "no banner")
         XCTAssertTrue(any["sport.page.league.F1"].exists, "the F1 page under the title")
         XCTAssertTrue(any["f1.standings.drivers"].waitForExistence(timeout: 5), "the F1 page's standings (D-43: drivers and constructors apart)")

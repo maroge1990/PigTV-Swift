@@ -395,6 +395,19 @@ nonisolated enum SportSkeletonText {
         return Array(keys.indices.suffix(3))
     }
 
+    /// A difference (goal difference, +/-) as rule 10 writes it: "+21", "0", "−6".
+    static func difference(_ value: String?) -> String? {
+        guard let value, let number = Double(value.replacingOccurrences(of: "\u{2212}", with: "-")) else { return signed(value) }
+        if number > 0 { return value.hasPrefix("+") ? value : "+" + value }
+        return signed(value)
+    }
+
+    /// Whether a table column is a difference ("GD", "+/-", "differential"), not a percentage.
+    static func isDifference(key: String, label: String) -> Bool {
+        let k = key.lowercased(), l = label.lowercased()
+        return k.contains("diff") || l == "gd" || l == "+/-" || l == "diff"
+    }
+
     /// A signed value with a true minus sign (rule 10): "-12" → "−12".
     static func signed(_ value: String?) -> String? {
         guard let value else { return nil }

@@ -10,7 +10,7 @@ import SwiftUI
 
 /// The full-list screen a "All N ›" row opens (rule 51).
 nonisolated struct SportListRoute: Hashable, Sendable {
-    enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches }
+    enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches, bouts }
     let league: String
     let kind: Kind
 }
@@ -68,10 +68,11 @@ nonisolated enum SportFixtureSkeletonRules {
         let picked = SportSkeletonText.tableColumns(table.columns, labels: table.columns)
         let rows = SportPageLayout.topRows(table.rows, limit: limit).map { line in
             SportTableLine(id: line.row.id, place: String(line.place), name: line.row.name, logo: line.row.logo,
-                           disc: line.row.logo == nil ? line.row.abbr : nil,
+                           disc: line.row.abbr,
                            values: picked.map { index in
                                let value = index < line.row.values.count ? line.row.values[index] : nil
-                               return SportSkeletonText.signed(value ?? nil) ?? "–"
+                               return (SportSkeletonText.isDifference(key: table.columns[index], label: table.columns[index])
+                                   ? SportSkeletonText.difference(value ?? nil) : SportSkeletonText.signed(value ?? nil)) ?? "–"
                            },
                            followed: line.row.followed)
         }
@@ -292,7 +293,7 @@ struct SportFixtureSkeleton: View {
         let ordered = fixture.awayFirst ? [(game.away, scores.1, 1), (game.home, scores.0, 0)]
             : [(game.home, scores.0, 0), (game.away, scores.1, 1)]
         let sides = ordered.map { side, score, index in
-            SportSkeletonSide(name: side.name, logo: side.logo, disc: side.logo == nil ? (text: side.abbr, color: side.color) : nil,
+            SportSkeletonSide(name: side.name, logo: side.logo, disc: (text: side.abbr, color: side.color),
                               score: score, followed: side.followed, dimmed: loser == index)
         }
         let channel = card?.channels.first?.name ?? game.channels.first?.name

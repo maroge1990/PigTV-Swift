@@ -309,6 +309,13 @@ struct SportPageHeader: View {
     private let stacked = false
     #endif
 
+    /// Round 50 (rule 18, skeleton step 2): the Apple TV shows a sport's one league as its one pill; touch, from two.
+    #if os(tvOS)
+    static let fewestPills = 0
+    #else
+    static let fewestPills = 1
+    #endif
+
     var body: some View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: PigSpacing.m))
             : AnyLayout(HStackLayout(alignment: .center, spacing: SportB2Metrics.titleGap))
@@ -317,7 +324,7 @@ struct SportPageHeader: View {
                 .fixedSize(horizontal: !stacked, vertical: false)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.page.title")
-            if pills.count > 1 {
+            if pills.count > Self.fewestPills {
                 ScrollView(.horizontal) {
                     HStack(spacing: PigSpacing.s) {
                         ForEach(Array(pills.enumerated()), id: \.element.league) { index, pill in
