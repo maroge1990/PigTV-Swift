@@ -45,6 +45,31 @@ final class TouchColumnsUITests: XCTestCase {
         shot(app, "229-iphone-recordings")
     }
 
+    /// Mark, 9 Dec 2026: Download is on the Recordings screen, not only in a recording's details: the featured
+    /// recording's buttons and a card's long-press menu on the iPad.
+    @MainActor
+    func testTheIPadRecordingsScreenOffersDownload() throws {
+        let app = try launch("tab-recordings", idiom: .pad)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["recordings.featured"].waitForExistence(timeout: 15), "the featured recording")
+        XCTAssertTrue(app.buttons["recording.download"].firstMatch.waitForExistence(timeout: 5), "Download beside Details")
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AFL: Collingwood v Carlton'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "a finished recording's card")
+        card.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5), "Download in the card's long-press menu")
+        shot(app, "download-ipad-recordings-menu")
+    }
+
+    /// Mark, 9 Dec 2026: the iPhone's recording card has Download beside its More button.
+    @MainActor
+    func testTheIPhoneRecordingCardOffersDownload() throws {
+        let app = try launch("tab-recordings", idiom: .phone)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["recordings.stack.card"].firstMatch.waitForExistence(timeout: 15), "a recording card")
+        XCTAssertTrue(app.buttons["recording.download"].firstMatch.waitForExistence(timeout: 5), "Download on the card")
+        shot(app, "download-iphone-recordings-card")
+    }
+
     /// #227: iPad Settings' menu and its page start on one line: the page's first row's text level with the menu's first
     /// row's text. Before Apple 148 the page drew a title on the menu's line and its first card began about 60 pt lower.
     @MainActor
