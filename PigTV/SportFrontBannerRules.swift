@@ -451,7 +451,7 @@ nonisolated enum SportFrontBannerRules {
     /// C-R's games for the row: those live (under way or on air) grouped by sport, most live first; then the games
     /// starting within 12 hours of the answer (a next round is left out), grouped by sport, soonest first.
     static func liveRow(_ front: SportFront) -> [Group] {
-        let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) }
+        let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) && inRow($0) }
         let live = open.filter(SportFrontText.showsLive).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
@@ -459,6 +459,27 @@ nonisolated enum SportFrontBannerRules {
             .sorted { ($0.element.games.count, -$0.offset) > ($1.element.games.count, -$1.offset) }.map { $0.element }
         return liveGroups + grouped(soon, front: front, live: false)
     }
+
+    /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
+    /// it is followed or both sides are full members (the twelve Test nations); the associates' games stay on the
+    /// Cricket page.
+    static func inRow(_ game: SportsGame) -> Bool {
+        guard internationalCricket.contains(game.league), game.followed != true else { return true }
+        guard game.competitors.count == 2 else { return true } // a guide listing with no sides: nothing to judge by
+        return game.competitors.allSatisfy { fullMember($0.name) }
+    }
+
+    static let internationalCricket: Set<String> = ["Cricket", "Women's Cricket"]
+
+    /// The ICC's twelve full members, by the side's name ("England", "India Women", "West Indies Men").
+    static func fullMember(_ name: String) -> Bool {
+        var nation = name.trimmingCharacters(in: .whitespaces)
+        for suffix in [" Women", " Men"] where nation.hasSuffix(suffix) { nation = String(nation.dropLast(suffix.count)) }
+        return fullMembers.contains(nation)
+    }
+
+    static let fullMembers: Set<String> = ["Afghanistan", "Australia", "Bangladesh", "England", "India", "Ireland",
+                                           "New Zealand", "Pakistan", "South Africa", "Sri Lanka", "West Indies", "Zimbabwe"]
 
     private static func grouped(_ games: [SportsGame], front: SportFront, live: Bool) -> [Group] {
         var order: [String] = []
