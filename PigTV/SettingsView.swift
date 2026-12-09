@@ -63,6 +63,19 @@ nonisolated enum SettingsMenu {
     }
 
     /// The Sport section's facts for the television's summary (#279): each sport with its names.
+    /// Round 53, F5 A (R53TvSettings): the Sport summary's plain lines: each followed sport and its teams (starred), "No
+    /// follows" where it has none, then Hide scores.
+    static func sportLines(_ follows: SportFollows?) -> [SettingsSummaryLine] {
+        guard let follows else { return [SettingsSummaryLine(label: "Your sport loads when the page opens")] }
+        let sports = follows.sports.prefix(4).map { entry in
+            if !entry.teams.isEmpty { return SettingsSummaryLine(label: entry.sport, starred: entry.teams) }
+            if !entry.leagues.isEmpty { return SettingsSummaryLine(label: entry.sport, value: entry.leagues.joined(separator: ", ")) }
+            return SettingsSummaryLine(label: entry.sport, value: "No follows", muted: true)
+        }
+        let rest = follows.sports.count > 4 ? [SettingsSummaryLine(label: "and \(follows.sports.count - 4) more")] : []
+        return sports + rest + [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")]
+    }
+
     static func sportFacts(_ follows: SportFollows?) -> [String] {
         guard let follows else { return ["Your sport loads when the page opens"] }
         let sports = follows.sports.prefix(3).map { entry in
@@ -367,23 +380,28 @@ struct LibrarySettings: View {
         }
     }
 
-    /// Two to five plain facts about a section, from what the app already holds (no request is made for them).
-    private func facts(_ item: SettingsPage) -> [String] {
+    /// Round 53, F5 A: a section's plain lines (a grey label, its value), from what the app already holds (no request is
+    /// made for them).
+    private func facts(_ item: SettingsPage) -> [SettingsSummaryLine] {
         switch item {
         case .sport:
-            return SettingsMenu.sportFacts(sportFollows)
+            return SettingsMenu.sportLines(sportFollows)
         case .account:
-            return [(model.user?.username).map { "Signed in as \($0)" } ?? "Not signed in", "Server \(model.serverText)"]
+            return [SettingsSummaryLine(label: "Signed in as", value: model.user?.username ?? "Not signed in"),
+                    SettingsSummaryLine(label: "Server", value: model.serverText)]
         case .appearance:
-            return ["Using \(SettingsMenu.appearanceSummary(appearance)) appearance"]
+            return [SettingsSummaryLine(label: "Appearance", value: SettingsMenu.appearanceSummary(appearance))]
         case .labs:
             return Labs.toggles.map { toggle in
-                "\(toggle.title): \((toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")"
+                SettingsSummaryLine(label: toggle.title,
+                                    value: (toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")
             }
         case .diagnostics:
-            return ["Whether the Top Shelf snapshot was written", "Whether tvOS asked the Top Shelf extension for it"]
+            return [SettingsSummaryLine(label: "Top Shelf snapshot", value: "Written or not"),
+                    SettingsSummaryLine(label: "Top Shelf request", value: "Asked by tvOS or not")]
         case .about:
-            return ["App \(Self.appVersion) (\(Self.appBuild))", "Server \(model.serverInfo?.identity ?? "unknown")"]
+            return [SettingsSummaryLine(label: "App", value: "\(Self.appVersion) (\(Self.appBuild))"),
+                    SettingsSummaryLine(label: "Server", value: model.serverInfo?.identity ?? "unknown")]
         }
     }
     #endif
@@ -504,29 +522,58 @@ nonisolated enum SettingsMetrics {
 
 /// #279 (Apple TV): the focused section's read-only summary beside the menu: its name, the menu's one line and a few
 /// facts. Nothing in it is focusable; pressing the row opens the page.
+/// Round 53, F5 A: one plain line of a Settings summary: a grey label, then its value (or starred follows).
+nonisolated struct SettingsSummaryLine: Equatable, Sendable {
+    var label: String
+    var value: String? = nil
+    var starred: [String] = []
+    var muted = false
+
+    /// What VoiceOver reads.
+    var spoken: String {
+        [label, value, starred.isEmpty ? nil : starred.joined(separator: ", ")].compactMap { $0 }.joined(separator: ": ")
+    }
+}
+
+/// #279 / round 53 F5 A: beside the TV menu, the focused section's read-only summary as plain lines (label, value,
+/// a hairline under each); no heading, no card. Select on the row opens the page.
 struct SettingsSummaryView: View {
     let page: SettingsPage
     let line: String?
-    let facts: [String]
+    let facts: [SettingsSummaryLine]
+
+    static let labelWidth: CGFloat = 220
+    static let rowHeight: CGFloat = 70
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            HStack(spacing: PigSpacing.m) {
-                Image(systemName: page.systemImage).font(.system(size: PigType.sectionTitle, weight: .semibold))
-                    .foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
-                Text(page.title).font(SettingsType.pageTitle).accessibilityAddTraits(.isHeader)
-            }
-            if let line { Text(line).font(SettingsType.menuTitle).foregroundStyle(Color.pigSecondary).lineLimit(2) }
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                ForEach(Array(facts.prefix(5).enumerated()), id: \.offset) { _, fact in
-                    Text(fact).font(SettingsType.menuTitle.weight(.regular)).lineLimit(2)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(facts.prefix(6).enumerated()), id: \.offset) { _, fact in
+                HStack(spacing: PigSpacing.l) {
+                    Text(fact.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        .frame(width: fact.value == nil && fact.starred.isEmpty ? nil : Self.labelWidth, alignment: .leading)
+                    if let value = fact.value {
+                        Text(value).fontWeight(fact.muted ? .regular : .semibold)
+                            .foregroundStyle(fact.muted ? Color.pigSecondary : Color.pigText).lineLimit(1)
+                    }
+                    ForEach(fact.starred, id: \.self) { name in
+                        HStack(spacing: PigSpacing.xs) {
+                            Text(name).fontWeight(.semibold).lineLimit(1)
+                            Image(systemName: "star.fill").font(.system(size: PigType.caption))
+                                .foregroundStyle(Color.pigAccentText).accessibilityHidden(true)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
+                .font(SettingsType.menuTitle.weight(.regular))
+                .frame(height: Self.rowHeight)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.pigBorder).frame(height: 1) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fact.spoken)
             }
-            .padding(.top, PigSpacing.s)
         }
         .padding(.horizontal, SettingsMetrics.pagePadding)
-        .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.summary.\(page.rawValue)")
     }
 }

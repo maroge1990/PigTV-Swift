@@ -78,4 +78,20 @@ final class SettingsMenuTests: XCTestCase {
         XCTAssertEqual(SettingsMenu.sportFacts(follows), ["Football: Arsenal, Liverpool", "Cricket"])
         XCTAssertEqual(SettingsMenu.sportFacts(nil), ["Your sport loads when the page opens"])
     }
+
+    /// Round 53, F5 A (R53TvSettings): the TV summary is plain lines: each sport with its starred teams, its leagues, or
+    /// "No follows" (muted), then Hide scores.
+    func testTheSportSummaryLines() {
+        let follows = SportFollows(spoilerFree: false, sports: [
+            .init(sport: "Football", leagues: ["EPL"], teams: ["Sydney FC", "Arsenal"]),
+            .init(sport: "Cricket", leagues: ["Tests"]),
+            .init(sport: "Tennis", leagues: [])])
+        XCTAssertEqual(SettingsMenu.sportLines(follows), [
+            SettingsSummaryLine(label: "Football", starred: ["Sydney FC", "Arsenal"]),
+            SettingsSummaryLine(label: "Cricket", value: "Tests"),
+            SettingsSummaryLine(label: "Tennis", value: "No follows", muted: true),
+            SettingsSummaryLine(label: "Hide scores", value: "Off")])
+        XCTAssertEqual(SettingsMenu.sportLines(follows)[0].spoken, "Football: Sydney FC, Arsenal")
+        XCTAssertEqual(SettingsMenu.sportLines(nil), [SettingsSummaryLine(label: "Your sport loads when the page opens")])
+    }
 }
