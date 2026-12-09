@@ -3,8 +3,9 @@ import SwiftUI
 // Round 50 (9 Dec 2026, board R50TvF1): Formula 1 in the sport skeleton. The strip: the weekend's sessions (short names,
 // never cut: FP1, Quali, Sprint, Race), live as a red dot and "Live" (S1: no LIVE badge), done "Finished" (or its
 // result's word), before its start; pressing one does what its tile did (watch live, record before, its recording
-// after). The main area: the latest result (starting grid or race) as two columns of ten. The side: the drivers'
-// standings (nine) and the constructors' (five), display only. Spoiler-free hides every list (one line).
+// after). The main area, as the board: the latest result (starting grid or race, top ten) beside the drivers' standings
+// (top ten), so neither half is empty (S8). The side: the constructors' standings (all eleven), display only.
+// Spoiler-free hides every list (one line).
 
 nonisolated enum SportF1SkeletonRules {
     static func periods(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [SportPeriod] {
@@ -58,29 +59,34 @@ struct SportF1Skeleton: View {
                 if let session = weekend.sessions.first(where: { $0.id == period.key }) { press(session) }
             }
             .accessibilityIdentifier("f1.weekend")
-            SportHeadingLine(title: title, identifier: "f1.results.heading")
-                .padding(.top, SportSkeletonMetrics.gapAbove)
-            Group {
-                if spoilerFree {
-                    SportSkeletonNote(text: "Scores hidden", identifier: "f1.hidden")
-                } else if grid.isEmpty {
-                    SportSkeletonNote(text: "No results yet.")
-                } else {
-                    SportTwoColumns {
-                        SportF1List(rows: Array(grid.prefix(10)))
-                    } right: {
-                        if grid.count > 10 { SportF1List(rows: Array(grid.dropFirst(10).prefix(10))) }
+            SportTwoColumns {
+                VStack(alignment: .leading, spacing: 0) {
+                    SportHeadingLine(title: title, identifier: "f1.results.heading")
+                    Group {
+                        if spoilerFree {
+                            SportSkeletonNote(text: "Scores hidden", identifier: "f1.hidden")
+                        } else if grid.isEmpty {
+                            SportSkeletonNote(text: "No results yet.")
+                        } else {
+                            SportF1List(rows: Array(grid.prefix(10)))
+                        }
                     }
+                    .padding(.top, SportSkeletonMetrics.headingGap)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("f1.results")
+                }
+            } right: {
+                VStack(alignment: .leading, spacing: 0) {
+                    SportHeadingLine(title: "Drivers", note: note, identifier: "f1.drivers.heading")
+                    side(SportF1SkeletonRules.standings(page.standings?.drivers ?? [], followed: followed, limit: 10),
+                         id: "f1.standings.drivers")
                 }
             }
-            .padding(.top, SportSkeletonMetrics.headingGap)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("f1.results")
+            .padding(.top, SportSkeletonMetrics.gapAbove)
         } side: {
-            SportHeadingLine(title: "Drivers", note: note, identifier: "f1.drivers.heading")
-            side(SportF1SkeletonRules.standings(page.standings?.drivers ?? [], followed: followed, limit: 9), id: "f1.standings.drivers")
-            SportHeadingLine(title: "Constructors", identifier: "f1.constructors.heading").padding(.top, SportSkeletonMetrics.gapAbove)
-            side(SportF1SkeletonRules.standings(page.standings?.constructors ?? [], followed: [], limit: 5), id: "f1.standings.constructors")
+            SportHeadingLine(title: "Constructors", note: note, identifier: "f1.constructors.heading")
+            side(SportF1SkeletonRules.standings(page.standings?.constructors ?? [], followed: [], limit: 11),
+                 id: "f1.standings.constructors")
         }
         .task(id: weekend.name) {
             guard !opened else { return }
@@ -97,7 +103,7 @@ struct SportF1Skeleton: View {
             else if rows.isEmpty { SportSkeletonNote(text: "No standings yet.") }
             else { SportF1List(rows: rows, points: true) }
         }
-        .padding(.top, SportSkeletonMetrics.stripGap)
+        .padding(.top, SportSkeletonMetrics.headingGap)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
     }
