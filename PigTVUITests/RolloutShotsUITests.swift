@@ -112,11 +112,9 @@ final class RolloutShotsUITests: XCTestCase {
         _ = app.buttons["details.record"].waitForExistence(timeout: 5)
         sleep(1)
         shoot("programme")
-        app = launch("tab-recordings")
-        sleep(4)
-        for _ in 0..<2 { XCUIRemote.shared.press(.down); usleep(500_000) }
-        XCUIRemote.shared.press(.select)
-        _ = app.descendants(matching: .any)["recording.view"].waitForExistence(timeout: 5)
+        // The game recording opened straight (pressing through the Recordings page landed on Delete).
+        app = launch("recording-game")
+        _ = app.descendants(matching: .any)["recording.view"].waitForExistence(timeout: 10)
         sleep(1)
         shoot("recording")
     }
