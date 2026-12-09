@@ -81,7 +81,11 @@ struct SportEventsContent: View {
         let state = model.state(league, label: label)
         switch state {
         case .loading:
+            #if os(tvOS)
+            SportSkeletonPlaceholder()
+            #else
             SportLeaguePlaceholder(kind: .events)
+            #endif
         case .failed(let failure):
             PigErrorState(failure: failure, retry: retry, identifier: "sport.events.error",
                            schedule: model.schedules[league])
@@ -95,7 +99,13 @@ struct SportEventsContent: View {
                     case "race":
                         SportRaceContent(app: app, page: page, label: label, front: front, hidden: hidden)
                     case "fight":
+                        #if os(tvOS)
+                        // Round 50: the Apple TV's fight skeleton (SportFightSkeleton).
+                        SportFightSkeleton(page: page, league: league, label: label, hidden: hidden, now: now,
+                                           client: browse.client, navigation: browse.sportNavigation)
+                        #else
                         fight(page, now: now, hidden: hidden)
+                        #endif
                     case "golf":
                         golf(page, now: now, hidden: hidden)
                     default:

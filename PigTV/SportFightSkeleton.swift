@@ -1,0 +1,189 @@
+import SwiftUI
+
+// Round 50 (9 Dec 2026, board R50TvUFC): a fight league (UFC) in the sport skeleton. The strip: the week's events (the
+// server's `periods`, else the answer's events; the event shown selected). The main area: the event's main card and its
+// prelims as two columns of 116 pt bout rows (weight class above the names; the winner's rose tick; spoiler-free, "–"),
+// past five a column keeps four and "All N bouts ›" (rule 47). The side: the event's facts (where, when, how many
+// bouts) and the early prelims. Rules: SportFightSkeletonRules (tests `SportSkeletonTests`).
+
+nonisolated enum SportFightSkeletonRules {
+    static func phase(_ status: String) -> SportSkeletonText.Phase {
+        if SportEventsText.ongoing.contains(status) { return .live }
+        return ["finished", "done", "final", "post", "cancelled", "postponed"].contains(status) ? .finished : .upcoming
+    }
+
+    /// The strip: the server's periods, else one chip per event (the focus event selected).
+    static func periods(_ page: SportEventsPage, chosen: String?) -> [SportPeriod] {
+        if let server = page.skeleton.periods, !server.isEmpty {
+            guard let chosen, server.contains(where: { $0.key == chosen }) else { return Array(server.prefix(SportSkeletonMetrics.chips)) }
+            return Array(server.prefix(SportSkeletonMetrics.chips)).map { var p = $0; p.selected = p.key == chosen; return p }
+        }
+        let focus = SportEventsText.focus(page.events)?.id
+        let events = page.events.sorted { $0.start < $1.start }
+        let sources = events.map { event in
+            SportSkeletonText.PeriodSource(key: event.id, label: event.name,
+                                           phases: event.bouts.isEmpty ? [phase(event.status)] : event.bouts.map { phase($0.status) },
+                                           starts: [event.start], current: event.id == focus,
+                                           recs: [event.rec] + event.bouts.map(\.rec))
+        }
+        return SportSkeletonText.periods(from: sources, selected: chosen)
+    }
+
+    static func event(_ page: SportEventsPage, periods: [SportPeriod]) -> SportEventsEvent? {
+        if let selected = SportSkeletonText.selected(periods), let hit = page.events.first(where: { $0.id == selected.key }) { return hit }
+        return SportEventsText.focus(page.events)
+    }
+
+    /// The early prelims (the server's `card: "early"`), the prelims, and the main card in running order.
+    static func cards(_ event: SportEventsEvent) -> (main: [FightBout], prelims: [FightBout], early: [FightBout]) {
+        (event.bouts.filter { $0.card == "main" || ($0.card != "prelims" && $0.card != "early") },
+         event.bouts.filter { $0.card == "prelims" }, event.bouts.filter { $0.card == "early" })
+    }
+
+    /// A bout's status column: live in red; finished, the method's round and clock (spoiler-free, "–"); before, its
+    /// start or "Main event".
+    static func status(_ bout: FightBout, isMainEvent: Bool, hidden: Bool, now: Date, calendar: Calendar = .current) -> SportSkeletonStatus {
+        switch phase(bout.status) {
+        case .live: return SportSkeletonStatus(text: "Live", tone: .live)
+        case .finished:
+            guard !hidden else { return SportSkeletonStatus(text: "–", tone: .finished, detail: "Finished") }
+            let result = bout.result.map { r in [r.round.map { "R\($0)" }, r.clock].compactMap { $0 }.joined(separator: " ") }
+            return SportSkeletonStatus(text: (result?.isEmpty == false ? result : nil) ?? "Finished", tone: .finished,
+                                       detail: result?.isEmpty == false ? "Finished" : nil)
+        case .upcoming:
+            if isMainEvent { return SportSkeletonStatus(text: "Main event", tone: .upcoming,
+                                                        detail: bout.start.map { SportSkeletonText.when($0, now: now, calendar: calendar) }) }
+            return SportSkeletonStatus(text: bout.start.map { SportSkeletonText.when($0, now: now, calendar: calendar) } ?? "To come",
+                                       tone: .upcoming)
+        }
+    }
+}
+
+/// The fight skeleton (tvOS today; iPad and iPhone in phase 3).
+struct SportFightSkeleton: View {
+    let page: SportEventsPage
+    let league: String
+    let label: String
+    let hidden: Bool
+    let now: Date
+    let client: APIClient?
+    @ObservedObject var navigation: SportNavigation
+    @FocusState private var focus: SportFocusKey?
+    @State private var opened = false
+
+    var body: some View {
+        let periods = SportFightSkeletonRules.periods(page, chosen: navigation.periods[league])
+        if let event = SportFightSkeletonRules.event(page, periods: periods) {
+            let cards = SportFightSkeletonRules.cards(event)
+            let counts = SportSkeletonText.counts(event.bouts.map { SportFightSkeletonRules.phase($0.status) })
+            let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
+            SportSkeletonLayout {
+                SportStrip(title: label, detail: place.isEmpty ? nil : place, periods: periods, selected: event.id, now: now,
+                           focus: $focus) { period in navigation.periods[league] = period.key }
+                SportHeadingLine(title: event.name, note: SportSkeletonText.countsNote(counts), identifier: "sport.fight.heading")
+                    .padding(.top, SportSkeletonMetrics.gapAbove)
+                SportTwoColumns {
+                    column("Main card", cards.main, event: event, mainEvent: cards.main.last?.id, id: "main")
+                } right: {
+                    column("Prelims", cards.prelims, event: event, mainEvent: nil, id: "prelims")
+                }
+                .padding(.top, SportSkeletonMetrics.headingGap)
+            } side: {
+                SportHeadingLine(title: "Event", identifier: "sport.fight.facts.heading")
+                facts(event)
+                    .padding(.top, SportSkeletonMetrics.stripGap)
+                if !cards.early.isEmpty {
+                    SportHeadingLine(title: "Early prelims").padding(.top, SportSkeletonMetrics.gapAbove)
+                    SportSkeletonCard {
+                        ForEach(Array(cards.early.prefix(3).enumerated()), id: \.element.id) { offset, bout in
+                            if offset > 0 { SportRowLine() }
+                            row(bout, event: event, mainEvent: nil)
+                        }
+                    }
+                    .padding(.top, SportSkeletonMetrics.stripGap)
+                    .accessibilityIdentifier("sport.fight.early")
+                }
+            }
+            .task(id: event.id) {
+                guard !opened else { return }
+                try? await Task.sleep(for: .milliseconds(250))
+                opened = true
+                if let live = event.bouts.first(where: { SportFightSkeletonRules.phase($0.status) == .live }) { focus = .row(live.id) }
+                else { focus = .chip(event.id) }
+            }
+        } else {
+            SportSkeletonLayout {
+                SportHeadingLine(title: PageWords.offSeasonTitle(label), identifier: "sport.league.empty")
+            } side: {
+                EmptyView()
+            }
+        }
+    }
+
+    private func column(_ title: String, _ bouts: [FightBout], event: SportEventsEvent, mainEvent: String?, id: String) -> some View {
+        let slots = SportSkeletonMetrics.rowsPerColumn
+        // Running order: the main card ends with the main event.
+        let shown = bouts.count > slots ? Array(bouts.suffix(slots - 1)) : bouts
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary)
+                .frame(height: SportSkeletonMetrics.headingHeight, alignment: .bottomLeading)
+                .accessibilityAddTraits(.isHeader)
+            if bouts.isEmpty {
+                SportSkeletonNote(text: "No bouts listed.")
+            } else {
+                SportSkeletonCard {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { offset, bout in
+                        if offset > 0 { SportRowLine() }
+                        row(bout, event: event, mainEvent: mainEvent)
+                    }
+                    if shown.count < bouts.count {
+                        SportRowLine()
+                        SportMoreRowLabel(text: SportSkeletonText.moreLabel(bouts.count, noun: "bouts"))
+                            .accessibilityIdentifier("sport.fight.\(id).all")
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.fight.\(id)")
+    }
+
+    private func row(_ bout: FightBout, event: SportEventsEvent, mainEvent: String?) -> some View {
+        let winner = SportEventsText.winner(bout, spoilerFree: hidden)
+        let sides = bout.fighters.enumerated().map { index, fighter in
+            SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
+                              dimmed: winner != nil && winner != index, tick: winner == index, badge: false)
+        }
+        let status = SportFightSkeletonRules.status(bout, isMainEvent: bout.id == mainEvent, hidden: hidden, now: now)
+        return Button {} label: {
+            SportSkeletonRowLabel(sides: sides, league: league, status: status, rec: bout.rec, kicker: bout.weightClass,
+                                  client: client)
+        }
+        .sportRowButton()
+        .focused($focus, equals: .row(bout.id))
+        .accessibilityIdentifier("sport.bout.\(bout.id)")
+    }
+
+    private func facts(_ event: SportEventsEvent) -> some View {
+        let lines: [(String, String)] = [
+            ("Where", [event.venue?.name, event.venue?.city, event.venue?.country].compactMap { $0 }.joined(separator: ", ")),
+            ("When", SportSkeletonText.when(event.start, now: now)),
+            ("Bouts", "\(event.bouts.count)"),
+        ].filter { !$0.1.isEmpty }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
+                if offset > 0 { SportRowLine() }
+                HStack(spacing: PigSpacing.s) {
+                    Text(line.0).font(SportSkeletonType.detail).foregroundStyle(Color.pigSecondary)
+                    Spacer(minLength: PigSpacing.s)
+                    Text(line.1).font(SportSkeletonType.table).lineLimit(1).pigFigures()
+                }
+                .padding(.horizontal, SportSkeletonMetrics.rowInset)
+                .frame(height: SportSkeletonMetrics.listRow)
+            }
+        }
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sport.fight.facts")
+    }
+}
