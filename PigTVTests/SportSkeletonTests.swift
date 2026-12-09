@@ -299,4 +299,21 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(arrival([("a", 1, true, .finished), ("b", 2, false, .upcoming)]), "a", "no followed game to come: the first row")
         XCTAssertNil(arrival([]))
     }
+
+    /// Rule 48 (C-AA): the server's four sections and "More sports" (live first, with counts); the TV chips in the same
+    /// order (sections, then more); the client's own order when the fields are absent.
+    func testTheFrontFollowsTheServersSectionsAndMore() throws {
+        var front = try SportPagesFixture.front()
+        XCTAssertEqual(SportFrontBannerRules.chips(front).map(\.sport),
+                       ["Football", "Cricket", "Australian football", "Tennis", "Combat", "Golf", "Motorsport"])
+        let parts = SportFrontBannerRules.sections(front)
+        XCTAssertEqual(parts.map(\.sport), ["Football", "Cricket", "Australian football", "Tennis"], "four, in priority order")
+        let tiles = SportFrontBannerRules.moreTiles(front, sections: parts)
+        XCTAssertEqual(tiles.map(\.sport), ["Combat", "Golf", "Motorsport"])
+        XCTAssertEqual(tiles.map(\.live), [1, 1, 0], "rule 40: live counts on every sport button")
+        XCTAssertEqual(SportFrontBannerRules.chips(front).first { $0.sport == "Combat" }?.title, "UFC")
+        front.sections = nil
+        front.more = nil
+        XCTAssertEqual(SportFrontBannerRules.chips(front).map(\.sport), SportFrontLayout.sports(front), "fallback: C-R's order")
+    }
 }

@@ -546,12 +546,29 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// Every followed sport once (C-R's order), with how many of its games are live.
+    /// Rule 48: with the server's `sections` and `more`, the chips follow them (sections, then more); else C-R's order.
     static func chips(_ front: SportFront, labels: [String: String] = [:]) -> [Chip] {
-        SportFrontLayout.sports(front).map { sport in
-            let entries = front.sports.filter { $0.sportName == sport }
-            return Chip(sport: sport, live: entries.reduce(0) { $0 + $1.live }, league: entries.first?.league,
-                        title: SportFrontLayout.sportTitle(sport, in: front, labels: labels))
+        priorityOrder(front).map { chip($0, in: front, labels: labels) }
+    }
+
+    /// The sports in rule 48's order: the server's sections then more (each once), else every followed sport.
+    static func priorityOrder(_ front: SportFront) -> [String] {
+        guard let sections = front.sections, let more = front.more, !(sections.isEmpty && more.isEmpty) else {
+            return SportFrontLayout.sports(front)
         }
+        var seen = Set<String>()
+        return (sections.map(\.sport) + more.map(\.sport)).filter { seen.insert($0).inserted }
+    }
+
+    /// A sport's chip or tile: its live count (rule 40: on every sport button; `more[].live` when the server sends it),
+    /// its first league's colour, its title.
+    static func chip(_ sport: String, in front: SportFront, labels: [String: String] = [:]) -> Chip {
+        let entries = front.sports.filter { $0.sportName == sport }
+        let counted = entries.reduce(0) { $0 + $1.live }
+        let live = front.more?.first { $0.sport == sport }.map { max($0.live, counted) } ?? counted
+        let league = entries.first?.league ?? front.sections?.first { $0.sport == sport }?.leagues.first
+            ?? front.more?.first { $0.sport == sport }?.leagues.first
+        return Chip(sport: sport, live: live, league: league, title: SportFrontLayout.sportTitle(sport, in: front, labels: labels))
     }
 
     // MARK: The iPhone and iPad portrait page
@@ -606,13 +623,35 @@ nonisolated enum SportFrontBannerRules {
             games[group.sport, default: []] += group.games
             if group.live { live[group.sport, default: 0] += group.games.count }
         }
+        // Rule 48: the server's four sections, in its (priority) order; a "fill" sport shows its rails' games.
+        if let server = front.sections, !server.isEmpty {
+            return server.map { entry in
+                var list = games[entry.sport] ?? []
+                if list.isEmpty {
+                    list = front.rails.filter { SportFrontLayout.sport(of: $0.league, railSport: $0.sport, in: front) == entry.sport }
+                        .flatMap { front.games(in: $0) }
+                }
+                let count = live[entry.sport] ?? list.filter(SportFrontText.showsLive).count
+                return Section(sport: entry.sport, live: count, games: Array(list.prefix(max(0, rows))))
+            }
+        }
         return order.map { Section(sport: $0, live: live[$0] ?? 0, games: Array((games[$0] ?? []).prefix(max(0, rows)))) }
     }
 
     /// "More sports": the followed sports (C-R's order) with nothing live or in the next three days.
     static func moreSports(_ front: SportFront, sections: [Section]) -> [String] {
         let shown = Set(sections.map(\.sport))
+        if let more = front.more, front.sections?.isEmpty == false {
+            return more.map(\.sport).filter { !shown.contains($0) }
+        }
         return SportFrontLayout.sports(front).filter { !shown.contains($0) }
+    }
+
+    /// Rule 48: "More sports" as tiles with their live counts, live first (the server's `more` already is).
+    static func moreTiles(_ front: SportFront, sections: [Section], labels: [String: String] = [:]) -> [Chip] {
+        let tiles = moreSports(front, sections: sections).map { chip($0, in: front, labels: labels) }
+        if front.more != nil && front.sections?.isEmpty == false { return tiles }
+        return tiles.filter { $0.live > 0 } + tiles.filter { $0.live == 0 }
     }
 
     /// A game row's right-hand words: the short status ("62'", "Day 3 · S2", "7:35 pm"), else LIVE for a live game the

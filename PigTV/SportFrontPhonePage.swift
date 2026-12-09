@@ -121,7 +121,7 @@ struct SportFrontPhonePage: View {
         let banners = model.banners ?? SportFrontBannerRules.fallback(front)
         let shown = SportSpoilers.hidden(preference: false, answer: banners.spoilerFree, page: hidden)
         let parts = SportFrontBannerRules.sections(front)
-        let more = SportFrontBannerRules.moreSports(front, sections: parts)
+        let more = SportFrontBannerRules.moreTiles(front, sections: parts, labels: model.labels)
         // Without the scores feed the page says so once, above everything.
         if front.scoresUnavailable {
             note(SportFrontBannerRules.noScoresTitle, SportFrontBannerRules.noScoresText, "sport.front.scoresUnavailable")
@@ -133,12 +133,12 @@ struct SportFrontPhonePage: View {
         } else if wide {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.l, alignment: .top), count: 2),
                       alignment: .leading, spacing: PigSpacing.l) {
-                ForEach(parts) { part in sport(part, front: front, hidden: shown, now: now) }
+                ForEach(parts) { part in sport(part, front: front, hidden: shown, now: now, tiles: more) }
             }
             .padding(.horizontal, edge)
         } else {
             ForEach(parts) { part in
-                sport(part, front: front, hidden: shown, now: now).padding(.horizontal, edge)
+                sport(part, front: front, hidden: shown, now: now, tiles: more).padding(.horizontal, edge)
             }
         }
         if !more.isEmpty { moreSports(more) }
@@ -158,11 +158,13 @@ struct SportFrontPhonePage: View {
 
     // MARK: A sport's games
 
-    private func sport(_ part: SportFrontBannerRules.Section, front: SportFront, hidden: Bool, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
+    private func sport(_ part: SportFrontBannerRules.Section, front: SportFront, hidden: Bool, now: Date,
+                       tiles: [SportFrontBannerRules.Chip]) -> some View {
+        let title = SportFrontLayout.sportTitle(part.sport, in: front, labels: model.labels)
+        return VStack(alignment: .leading, spacing: PigSpacing.s) {
             Button { open(part.sport) } label: {
                 HStack(spacing: PigSpacing.s) {
-                    (Text(part.sport) + Text(" ›").foregroundStyle(Color.pigSecondary))
+                    (Text(title) + Text(" ›").foregroundStyle(Color.pigSecondary))
                         .font(.title3.weight(.heavy)).lineLimit(2)
                     if part.live > 0 { liveCount(part.live) }
                     Spacer(minLength: 0)
@@ -170,7 +172,7 @@ struct SportFrontPhonePage: View {
                 .pigTouchTarget(alignment: .leading)
             }
             .pigPressable()
-            .accessibilityLabel(part.live > 0 ? "\(part.sport), \(part.live) live, open its page" : "\(part.sport), open its page")
+            .accessibilityLabel(part.live > 0 ? "\(title), \(part.live) live, open its page" : "\(title), open its page")
             .accessibilityIdentifier("sport.rail.header.\(part.sport)")
             VStack(spacing: 0) {
                 ForEach(Array(part.games.enumerated()), id: \.element.id) { index, game in
@@ -185,12 +187,13 @@ struct SportFrontPhonePage: View {
         .accessibilityIdentifier("sport.front.group.\(part.sport)")
     }
 
-    /// The red "4 live" beside a sport's name.
+    /// "● 4 live" beside a sport's name (S1: a red dot and red words, never a red badge).
     private func liveCount(_ count: Int) -> some View {
-        Text("\(count) live").font(.caption.weight(.bold)).pigFigures().foregroundStyle(Color.pigOnStatus)
-            .padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)
-            .background(Color.pigDanger, in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
-            .accessibilityHidden(true)
+        HStack(spacing: PigSpacing.xs) {
+            Circle().fill(Color.pigDanger).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
+            Text("\(count) live").font(.subheadline.weight(.bold)).pigFigures().foregroundStyle(Color.pigDanger)
+        }
+        .accessibilityHidden(true)
     }
 
     /// A game: crests, names and scores (none for a followed game, or while scores are hidden), then its short status and
@@ -273,23 +276,33 @@ struct SportFrontPhonePage: View {
     // MARK: More sports
 
     /// The followed sports with nothing on: two across (four on an iPad in portrait), each opening its page.
-    private func moreSports(_ sports: [String]) -> some View {
+    private func moreSports(_ sports: [SportFrontBannerRules.Chip]) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             Text(SportFrontBannerRules.moreSportsTitle).font(.title3.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s), count: wide ? 4 : 2),
                       alignment: .leading, spacing: PigSpacing.s) {
-                ForEach(sports, id: \.self) { sport in
-                    Button { open(sport) } label: {
-                        Text(model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport)
-                            .font(.headline.weight(.heavy)).lineLimit(2).multilineTextAlignment(.leading)
-                            .pigMinimumScale(0.8, size: PigType.body)
-                            .padding(.horizontal, PigSpacing.m).padding(.bottom, PigSpacing.s)
-                            .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.moreTile, alignment: .bottomLeading)
-                            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                ForEach(sports) { tile in
+                    Button { open(tile.sport) } label: {
+                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                            Text(tile.title.isEmpty ? tile.sport : tile.title)
+                                .font(.headline.weight(.heavy)).lineLimit(2).multilineTextAlignment(.leading)
+                                .pigMinimumScale(0.8, size: PigType.body)
+                            // Rule 40: the live count on every sport button.
+                            if tile.live > 0 {
+                                HStack(spacing: PigSpacing.xs) {
+                                    Circle().fill(Color.pigDanger).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
+                                    Text("\(tile.live) live").font(.subheadline.weight(.bold)).pigFigures()
+                                }
+                            }
+                        }
+                        .padding(.horizontal, PigSpacing.m).padding(.bottom, PigSpacing.s)
+                        .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.moreTile, alignment: .bottomLeading)
+                        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     }
                     .pigPressable()
-                    .accessibilityIdentifier("sport.also.\(sport)")
+                    .accessibilityLabel(tile.live > 0 ? "\(tile.title.isEmpty ? tile.sport : tile.title), \(tile.live) live" : (tile.title.isEmpty ? tile.sport : tile.title))
+                    .accessibilityIdentifier("sport.also.\(tile.sport)")
                 }
             }
         }

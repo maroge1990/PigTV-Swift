@@ -126,8 +126,36 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
     let hero: Hero
     let rails: [Rail]
     let games: [SportsGame]
+    /// Round 50 (rule 48, C-AA): the server's four sections by priority and every other followed sport ("More sports",
+    /// live first); nil from an older server (the client's own order then).
+    var sections: [Priority]? = nil
+    var more: [Priority]? = nil
 
-    enum CodingKeys: String, CodingKey { case now, timezone, spoilerFree, scores, sports, follows, hero, rails, games }
+    /// A `sections` or `more` entry.
+    nonisolated struct Priority: Decodable, Equatable, Sendable {
+        let sport: String
+        /// "live" | "soon" | "fill" (sections only).
+        var reason: String? = nil
+        /// Live games (more only).
+        var live: Int = 0
+        var leagues: [String] = []
+
+        enum CodingKeys: String, CodingKey { case sport, reason, live, leagues }
+
+        init(sport: String, reason: String? = nil, live: Int = 0, leagues: [String] = []) {
+            self.sport = sport; self.reason = reason; self.live = live; self.leagues = leagues
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            sport = try c.decode(String.self, forKey: .sport)
+            reason = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+            live = ((try? c.decodeIfPresent(Int.self, forKey: .live)) ?? nil) ?? 0
+            leagues = ((try? c.decodeIfPresent([String].self, forKey: .leagues)) ?? nil) ?? []
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case now, timezone, spoilerFree, scores, sports, follows, hero, rails, games, sections, more }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -140,6 +168,8 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
         hero = ((try? c.decodeIfPresent(Hero.self, forKey: .hero)) ?? nil) ?? .empty
         rails = ((try? c.decodeIfPresent(LossyList<Rail>.self, forKey: .rails)) ?? nil)?.items ?? []
         games = ((try? c.decodeIfPresent(LossyList<SportsGame>.self, forKey: .games)) ?? nil)?.items ?? []
+        sections = ((try? c.decodeIfPresent(LossyList<Priority>.self, forKey: .sections)) ?? nil)?.items
+        more = ((try? c.decodeIfPresent(LossyList<Priority>.self, forKey: .more)) ?? nil)?.items
     }
 
     func game(_ id: String?) -> SportsGame? {

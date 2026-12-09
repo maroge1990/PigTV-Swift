@@ -608,6 +608,61 @@
     "canWatch": true,
     "followed": true
    }
+  ],
+  "sections": [
+   {
+    "sport": "Football",
+    "reason": "live",
+    "leagues": [
+     "EPL"
+    ]
+   },
+   {
+    "sport": "Cricket",
+    "reason": "live",
+    "leagues": [
+     "Cricket",
+     "WBBL"
+    ]
+   },
+   {
+    "sport": "Australian football",
+    "reason": "live",
+    "leagues": [
+     "AFL"
+    ]
+   },
+   {
+    "sport": "Tennis",
+    "reason": "live",
+    "leagues": [
+     "WTA Tour"
+    ]
+   }
+  ],
+  "more": [
+   {
+    "sport": "Combat",
+    "live": 1,
+    "leagues": [
+     "UFC"
+    ]
+   },
+   {
+    "sport": "Golf",
+    "live": 1,
+    "leagues": [
+     "PGA Tour"
+    ]
+   },
+   {
+    "sport": "Motorsport",
+    "live": 0,
+    "leagues": [
+     "F1",
+     "NASCAR"
+    ]
+   }
   ]
  },
  "leagues": {
