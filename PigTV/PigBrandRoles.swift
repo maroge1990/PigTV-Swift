@@ -103,6 +103,13 @@ extension Color {
     /// on-danger role; its white is `media.text` (light `onAccent`), so this is that asset under the name the views mean.
     static let pigOnStatus = Color.pigMediaText
 
+    /// S1 (D-85): the words of a live status ("Live", "Q3 4:12") beside the red live dot: brand 1.9.1
+    /// `--color-error-text` (#F37171 dark, #A42E25 light), the web's token. The dot itself is `pigDanger`.
+    static let pigLiveText = Color.pigDangerText
+
+    // Rule 33 / S5 (D-85, Q4 A): `Color.pigFillSecondary` (catalog) is the translucent fill of a control at rest, white
+    // 10% on dark and black 6% on light (the web's `--color-fill-secondary`).
+
     /// A colour taken from content (a channel logo's tint). Artwork keeps its own colours (kit §4); this is the one
     /// place such a colour is built, so every other colour in the views is a role.
     nonisolated init(artworkRGB rgb: [Double]) {

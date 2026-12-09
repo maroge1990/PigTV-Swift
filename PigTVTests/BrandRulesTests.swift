@@ -953,6 +953,38 @@ final class BrandRulesTests: XCTestCase {
         return values
     }
 
+    // MARK: D-85 app-wide standards (APP-STANDARDS-ROLLOUT.md)
+
+    /// The colorset's components by appearance ("light", "dark"), read from the catalogue's source.
+    private func colorset(_ name: String) throws -> [String: [Double]] {
+        let url = Self.sources.appendingPathComponent("Assets.xcassets/\(name).colorset/Contents.json")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], name)
+        var out: [String: [Double]] = [:]
+        for entry in try XCTUnwrap(json["colors"] as? [[String: Any]]) {
+            let parts = try XCTUnwrap((entry["color"] as? [String: Any])?["components"] as? [String: String])
+            let dark = (entry["appearances"] as? [[String: String]])?.contains { $0["value"] == "dark" } ?? false
+            out[dark ? "dark" : "light"] = try ["red", "green", "blue", "alpha"].map { try XCTUnwrap(Double(parts[$0] ?? "")) }
+        }
+        return out
+    }
+
+    // P1 / S1: the live words are the web's `--color-error-text` (#F37171 dark, #A42E25 light), and `pigLiveText` is it.
+    func testLiveTextRoleMatchesTheWebToken() throws {
+        let c = try colorset("PigDangerText")
+        let dark = try XCTUnwrap(c["dark"]), light = try XCTUnwrap(c["light"])
+        for (got, want) in zip(dark, [0.952941, 0.443137, 0.443137, 1]) { XCTAssertEqual(got, want, accuracy: 0.0005, "dark") }
+        for (got, want) in zip(light, [0.643137, 0.180392, 0.145098, 1]) { XCTAssertEqual(got, want, accuracy: 0.0005, "light") }
+        let roles = try String(contentsOf: Self.sources.appendingPathComponent(Self.rolesFile), encoding: .utf8)
+        XCTAssertTrue(roles.contains("static let pigLiveText = Color.pigDangerText"))
+    }
+
+    // P5 / rule 33 (Q4 A): the resting fill is white 10% on dark and black 6% on light.
+    func testSecondaryFillIsTranslucentWhiteOnDarkAndBlackOnLight() throws {
+        let c = try colorset("PigFillSecondary")
+        XCTAssertEqual(c["dark"], [1, 1, 1, 0.1])
+        XCTAssertEqual(c["light"], [0, 0, 0, 0.06])
+    }
+
     func testOpacityParser() {
         XCTAssertEqual(Self.opacities(after: #"black\.opacity\("#, in: ".black.opacity(reduce ? 0.95 : 0.7)"), [0.95, 0.7])
         XCTAssertEqual(Self.opacities(after: #"black\.opacity\("#, in: "Color.black.opacity(0.82), x.opacity(0.1)"), [0.82])
