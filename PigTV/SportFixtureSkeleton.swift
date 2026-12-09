@@ -350,10 +350,11 @@ struct SportFixtureSkeleton: View {
             nflSide(nflPage)
         } else {
             let table = FixtureText.view(nil, in: fixture)?.tables.first
-            SportHeadingLine(title: "Table", note: hidden || scoresMissing ? nil : SportFixtureSkeletonRules.tableNote(fixture),
+            let state = fixture.skeleton.tableState(accountHidden: hidden, now: now)
+            SportHeadingLine(title: "Table", note: state == .hidden || scoresMissing ? nil : frozenNote(state) ?? SportFixtureSkeletonRules.tableNote(fixture),
                              identifier: "sport.fixture.table.heading")
             Group {
-                if hidden || fixture.skeleton.spoiler?.hidden == true {
+                if state == .hidden {
                     SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
                 } else if scoresMissing {
                     SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
@@ -389,12 +390,13 @@ struct SportFixtureSkeleton: View {
         let all = SportFixtureSkeletonRules.conferences(page, following: following)
         let shown = SportFixtureSkeletonRules.conference(all, chosen: conference, focus: page.focus)
         let other = all.first { $0.name != shown?.name }
+        let state = page.skeleton.tableState(accountHidden: hidden, now: now)
         SportHeadingLine(title: shown?.name ?? "Standings",
-                         note: hidden || scoresMissing ? nil : page.weeks.last { $0.games.allSatisfy { $0.status == .done } && !$0.games.isEmpty }
+                         note: state == .hidden || scoresMissing ? nil : frozenNote(state) ?? page.weeks.last { $0.games.allSatisfy { $0.status == .done } && !$0.games.isEmpty }
                             .map { "after \($0.label.lowercased())" },
                          identifier: "sport.fixture.table.heading")
         Group {
-            if hidden || page.skeleton.spoiler?.hidden == true {
+            if state == .hidden {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
             } else if scoresMissing {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
@@ -428,6 +430,12 @@ struct SportFixtureSkeleton: View {
             }
         }
         .padding(.top, SportSkeletonMetrics.stripGap)
+    }
+
+    /// A frozen table's label (C-AA), as the web: above the table, in the heading's note.
+    private func frozenNote(_ state: SportSkeletonFields.TableState) -> String? {
+        if case .frozen(let label) = state { return label }
+        return nil
     }
 
     // MARK: Off-season (§3)

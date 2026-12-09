@@ -119,17 +119,37 @@ nonisolated struct SportSkeletonFields: Decodable, Equatable, Sendable {
         }
     }
 
+    /// C-AA standings freeze (rule 12): the table as it stood before the earliest unwatched recording, with its label
+    /// ("after week 13"; null: show `asOf`'s date). Sent with `standings.hidden: false` under a page-level spoiler.
+    struct Frozen: Decodable, Equatable, Sendable {
+        var asOf: Double?
+        var label: String?
+    }
+    /// The answer's `standings.hidden` and `standings.frozen` (C-T, C-Q, C-P).
+    struct Standings: Decodable, Equatable, Sendable {
+        var hidden: Bool?
+        var frozen: Frozen?
+        private enum CodingKeys: String, CodingKey { case hidden, frozen }
+        init(hidden: Bool? = nil, frozen: Frozen? = nil) { self.hidden = hidden; self.frozen = frozen }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            hidden = (try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil
+            frozen = (try? c.decodeIfPresent(Frozen.self, forKey: .frozen)) ?? nil
+        }
+    }
+
     /// The strip (at most five); nil from an older server.
     var periods: [SportPeriod]? = nil
     var counts: SportCounts? = nil
     var offSeason: OffSeason? = nil
     var spoiler: Spoiler? = nil
+    var standings: Standings? = nil
 
     init(periods: [SportPeriod]? = nil, counts: SportCounts? = nil, offSeason: OffSeason? = nil, spoiler: Spoiler? = nil) {
         self.periods = periods; self.counts = counts; self.offSeason = offSeason; self.spoiler = spoiler
     }
 
-    private enum CodingKeys: String, CodingKey { case periods, counts, offSeason, spoiler }
+    private enum CodingKeys: String, CodingKey { case periods, counts, offSeason, spoiler, standings }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +157,21 @@ nonisolated struct SportSkeletonFields: Decodable, Equatable, Sendable {
         counts = (try? c.decodeIfPresent(SportCounts.self, forKey: .counts)) ?? nil
         offSeason = (try? c.decodeIfPresent(OffSeason.self, forKey: .offSeason)) ?? nil
         spoiler = (try? c.decodeIfPresent(Spoiler.self, forKey: .spoiler)) ?? nil
+        standings = (try? c.decodeIfPresent(Standings.self, forKey: .standings)) ?? nil
+    }
+
+    /// The side table's state: the account's hiding wins; a frozen table (not hidden) shows with its label; else the
+    /// page's spoiler (or the standings' own `hidden`) hides it.
+    enum TableState: Equatable, Sendable { case shown, hidden, frozen(String) }
+
+    func tableState(accountHidden: Bool, now: Date = Date(), calendar: Calendar = .current) -> TableState {
+        if accountHidden { return .hidden }
+        if let frozen = standings?.frozen, standings?.hidden != true {
+            if let label = frozen.label, !label.isEmpty { return .frozen(label) }
+            return .frozen(frozen.asOf.map { "as of \(SportSkeletonText.day($0, now: now, calendar: calendar))" } ?? "as of earlier")
+        }
+        if spoiler?.hidden == true || standings?.hidden == true { return .hidden }
+        return .shown
     }
 
     /// Read from a page answer's decoder; never fails the page.

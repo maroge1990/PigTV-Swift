@@ -326,4 +326,21 @@ final class SportSkeletonTests: XCTestCase {
         let chips = SportFrontBannerRules.chips(front)
         for part in parts { XCTAssertFalse(SportFrontBannerRules.headingOpens(part.sport, besides: chips), "TV: the chip opens \(part.sport)") }
     }
+
+    /// C-AA standings freeze: `standings.frozen` decodes; a frozen table (not hidden) shows with its label under a
+    /// page-level spoiler; the account's hiding still wins.
+    func testAFrozenTableShowsWithItsLabel() throws {
+        let json = #"{"spoiler":{"hidden":true,"reason":"unwatched"},"standings":{"hidden":false,"groups":[],"frozen":{"asOf":1765000000000,"label":"after round 12"}}}"#
+        let fields = try JSONDecoder().decode(SportSkeletonFields.self, from: Data(json.utf8))
+        XCTAssertEqual(fields.standings?.frozen?.label, "after round 12")
+        XCTAssertEqual(fields.standings?.hidden, false)
+        XCTAssertEqual(fields.tableState(accountHidden: false), .frozen("after round 12"))
+        XCTAssertEqual(fields.tableState(accountHidden: true), .hidden, "the account's hiding wins")
+        let hidden = try JSONDecoder().decode(SportSkeletonFields.self, from: Data(#"{"spoiler":{"hidden":true},"standings":{"hidden":true}}"#.utf8))
+        XCTAssertEqual(hidden.tableState(accountHidden: false), .hidden)
+        XCTAssertEqual(SportSkeletonFields().tableState(accountHidden: false), .shown)
+        let unlabelled = try JSONDecoder().decode(SportSkeletonFields.self, from: Data(#"{"standings":{"hidden":false,"frozen":{"asOf":1765000000000}}}"#.utf8))
+        guard case .frozen(let words) = unlabelled.tableState(accountHidden: false) else { return XCTFail("frozen") }
+        XCTAssertTrue(words.hasPrefix("as of "), words)
+    }
 }
