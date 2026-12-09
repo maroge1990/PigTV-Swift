@@ -207,6 +207,13 @@
     "gameIds": [
      "espn:golf/pga:401850978"
     ]
+   },
+   {
+    "league": "EPL",
+    "sport": "Football",
+    "gameIds": [
+     "espn:soccer/eng.1:epl-live"
+    ]
    }
   ],
   "games": [
@@ -607,6 +614,56 @@
     ],
     "canWatch": true,
     "followed": true
+   },
+   {
+    "id": "espn:soccer/eng.1:epl-live",
+    "league": "EPL",
+    "title": "Burnley v Fulham",
+    "start": 1793521800000,
+    "end": null,
+    "session": null,
+    "circuit": null,
+    "format": null,
+    "competitors": [
+     {
+      "id": "379",
+      "name": "Burnley",
+      "logo": null
+     },
+     {
+      "id": "370",
+      "name": "Fulham",
+      "logo": null
+     }
+    ],
+    "status": "live",
+    "freshness": "fresh",
+    "observedAt": 1793525340000,
+    "progress": {},
+    "availability": "matched",
+    "broadcastStatus": "on-tv",
+    "channels": [
+     {
+      "sourceId": 1,
+      "id": "pos_9",
+      "stableId": "s9",
+      "name": "Optus Sport 1",
+      "number": null,
+      "logo": null,
+      "quality": "HD",
+      "start": 1793520000000,
+      "end": 1793530800000
+     }
+    ],
+    "events": [
+     {
+      "id": "ev-espn:soccer/eng.1:epl-live",
+      "start": 1793521800000,
+      "end": 1793528400000
+     }
+    ],
+    "canWatch": true,
+    "followed": false
    }
   ],
   "sections": [

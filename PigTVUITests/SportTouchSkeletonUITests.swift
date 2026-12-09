@@ -62,7 +62,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
 
     private func shot(_ app: XCUIApplication, _ name: String) {
         Thread.sleep(forTimeInterval: 0.8)
-        let screenshot = app.screenshot()
+        // The screen, not the app: in landscape the app's own capture comes back turned and cut.
+        let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

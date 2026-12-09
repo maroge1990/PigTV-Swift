@@ -9,7 +9,13 @@ import XCTest
 @MainActor
 final class SportFitTests: XCTestCase {
     private func size(_ view: some View, width: CGFloat, narrow: Bool = false) -> CGSize {
-        let host = UIHostingController(rootView: AnyView(view.environment(\.sportNarrow, narrow)))
+        // Round 50 phase 3: the skeleton shape a screen this wide gets (iPad landscape, iPad portrait, iPhone).
+        #if os(iOS)
+        let shape: SportShape = width >= 1_000 ? .padLandscape : width >= 600 ? .padPortrait : .phone
+        #else
+        let shape = SportShape.tv
+        #endif
+        let host = UIHostingController(rootView: AnyView(view.environment(\.sportNarrow, narrow).environment(\.sportShape, shape)))
         return host.sizeThatFits(in: CGSize(width: width, height: 3_000))
     }
 
