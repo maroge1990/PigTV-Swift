@@ -175,6 +175,8 @@ nonisolated enum SportSkeletonMetrics {
     static let liveDot: CGFloat = 10
     /// Below the title and pills, to the strip heading.
     static let belowHeader: CGFloat = 20
+    /// A table's value column (P, GD, Pts).
+    static let valueWidth: CGFloat = 64
     #else
     static let mainWidth: CGFloat = 709
     static let sideWidth: CGFloat = 359
@@ -201,6 +203,7 @@ nonisolated enum SportSkeletonMetrics {
     static let rowInset: CGFloat = 14
     static let liveDot: CGFloat = 8
     static let belowHeader: CGFloat = 14
+    static let valueWidth: CGFloat = 40
     #endif
     /// Strip chips, at most.
     static let chips = 5
@@ -421,4 +424,54 @@ nonisolated struct SportSkeletonStatus: Equatable, Sendable {
     var text: String
     var tone: Tone
     var detail: String? = nil
+}
+
+/// Round 50 phase 3: the skeleton's shape on each screen (rules 29, 31, 44, 47; boards R50IPadL*, R50IPadP*, R50Phone*).
+/// The Apple TV and an iPad in landscape: the main area beside the side column, two columns of five, nine and "All N ›".
+/// An iPad in portrait: the side column below the main area in two columns; the full list 8 + 8. The iPhone: one
+/// scrolling column (strip, main, side), every item (no trim), two-column lists as one card, the table's top ten and
+/// "All N teams ›". Pure.
+nonisolated enum SportShape: Equatable, Sendable {
+    case tv, padLandscape, padPortrait, phone
+
+    /// From the screen: a regular width is an iPad (portrait when taller than wide), a compact one the iPhone.
+    static func of(regular: Bool, width: Double, height: Double) -> SportShape {
+        guard regular else { return .phone }
+        return height > width ? .padPortrait : .padLandscape
+    }
+
+    /// The main area's slots for a list: two columns of five, else every item (the iPhone).
+    var slots: Int { self == .phone ? Int.max : 2 * SportSkeletonMetrics.rowsPerColumn }
+    /// Rows per main column: five, else one column of all of them.
+    var rowsPerColumn: Int { self == .phone ? Int.max : SportSkeletonMetrics.rowsPerColumn }
+    /// Whether the page scrolls (the iPhone only; the TV and the iPad never do).
+    var scrolls: Bool { self == .phone }
+    /// The side column sits below the main area.
+    var sideBelow: Bool { self == .padPortrait || self == .phone }
+    /// The side's table in two columns side by side (the iPad in portrait).
+    var splitsSide: Bool { self == .padPortrait }
+    /// The table's rows before "All N teams ›" (the iPhone), else all.
+    var tableRows: Int { self == .phone ? 10 : Int.max }
+
+    /// The items a main list shows: nine and "All N ›" past ten, all of them on the iPhone (rule 31).
+    func trim<T>(_ items: [T], key: (T) -> SportSkeletonText.PickKey) -> SportSkeletonText.Trimmed<T> {
+        SportSkeletonText.pick(items, slots: slots, key: key)
+    }
+
+    /// The full-list screen's columns: 6 + 6 + 4 across main and side (TV, iPad landscape), 8 + 8 (iPad portrait), one
+    /// column (the iPhone).
+    func fullList<T>(_ items: [T]) -> [[T]] {
+        switch self {
+        case .tv, .padLandscape: return SportSkeletonText.columns(items, per: SportSkeletonMetrics.fullListColumn)
+        case .padPortrait: return SportSkeletonText.columns(items, per: max(1, (items.count + 1) / 2))
+        case .phone: return items.isEmpty ? [] : [items]
+        }
+    }
+
+    /// The table's rows split for the side: halves on the iPad in portrait, else one list (the iPhone's top ten).
+    func table<T>(_ rows: [T]) -> [[T]] {
+        if rows.isEmpty { return [] }
+        if splitsSide { return SportSkeletonText.columns(rows, per: (rows.count + 1) / 2) }
+        return [Array(rows.prefix(tableRows))]
+    }
 }

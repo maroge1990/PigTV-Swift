@@ -86,11 +86,7 @@ struct SportEventsContent: View {
         let state = model.state(league, label: label)
         switch state {
         case .loading:
-            #if os(tvOS)
             SportSkeletonPlaceholder()
-            #else
-            SportLeaguePlaceholder(kind: .events)
-            #endif
         case .failed(let failure):
             PigErrorState(failure: failure, retry: retry, identifier: "sport.events.error",
                            schedule: model.schedules[league])
@@ -100,7 +96,7 @@ struct SportEventsContent: View {
                     if state.isStale {
                         PigStaleNotice(since: state.staleSince, retry: retry, identifier: "sport.events.stale")
                     }
-                    #if os(tvOS)
+                    #if true
                     if let list {
                         SportEventsFullList(page: page, kind: list.kind, hidden: hidden, now: now, league: league)
                     } else {
@@ -123,8 +119,7 @@ struct SportEventsContent: View {
         }
     }
 
-    #if os(tvOS)
-    /// Round 50: the Apple TV's skeletons (fight, tennis, golf); a race keeps its content.
+    /// Round 50: the skeletons (fight, tennis, golf) on every screen; a race keeps its content.
     @ViewBuilder
     private func skeleton(_ page: SportEventsPage, now: Date, hidden: Bool) -> some View {
         let navigation = browse.sportNavigation
@@ -149,7 +144,6 @@ struct SportEventsContent: View {
                                 select: select, navigation: navigation)
         }
     }
-    #endif
 
     /// Asks again (the preferences first, as every refresh).
     private func retry() async { await model.refresh(league, preferences: preferences) }

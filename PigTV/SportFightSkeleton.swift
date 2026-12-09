@@ -70,6 +70,7 @@ struct SportFightSkeleton: View {
     let client: APIClient?
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
+    @Environment(\.sportShape) private var shape
     @State private var opened = false
 
     var body: some View {
@@ -122,7 +123,7 @@ struct SportFightSkeleton: View {
     }
 
     private func column(_ title: String, _ bouts: [FightBout], event: SportEventsEvent, mainEvent: String?, id: String) -> some View {
-        let slots = SportSkeletonMetrics.rowsPerColumn
+        let slots = shape.rowsPerColumn
         // Running order: the main card ends with the main event.
         let shown = bouts.count > slots ? Array(bouts.suffix(slots - 1)) : bouts
         return VStack(alignment: .leading, spacing: 0) {

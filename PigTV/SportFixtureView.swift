@@ -51,6 +51,8 @@ struct SportFixtureContent: View {
     /// Round 50: the sport (for the full-list route) and the full-list screen (rule 51).
     var sport = ""
     var fullList = false
+    /// Round 50 phase 3: which full list (games, or the iPhone's whole table).
+    var listKind: SportListRoute.Kind? = nil
     @ObservedObject private var nfl: NFLPageModel
     @ObservedObject private var leagues: LeaguePageModel
     @ObservedObject private var preferences: F1PageModel
@@ -67,7 +69,7 @@ struct SportFixtureContent: View {
     @State private var tableGroup: String?
 
     init(app: AppModel, browse: BrowseModel, source: Source, front: SportFront?, label: String, flow: SportRecordFlow,
-         sport: String = "", fullList: Bool = false) {
+         sport: String = "", fullList: Bool = false, listKind: SportListRoute.Kind? = nil) {
         self.app = app
         self.browse = browse
         self.source = source
@@ -76,6 +78,7 @@ struct SportFixtureContent: View {
         self.flow = flow
         self.sport = sport
         self.fullList = fullList
+        self.listKind = listKind
         _navigation = ObservedObject(wrappedValue: browse.sportNavigation)
         _nfl = ObservedObject(wrappedValue: browse.nflPage)
         _leagues = ObservedObject(wrappedValue: browse.leaguePages)
@@ -148,12 +151,12 @@ struct SportFixtureContent: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        #if os(tvOS)
-        // Round 50: the Apple TV's sport skeleton (SportFixtureSkeleton).
+        #if true
+        // Round 50: the sport skeleton on every screen (SportFixtureSkeleton; phase 3: the iPad and iPhone too).
         SportFixtureSkeleton(app: app, browse: browse, sport: sport, league: leagueName, label: label, state: state,
                              fixture: fixture, nflPage: source == .nfl ? nfl.page : nil, following: following, front: front,
                              hidden: hidesSpoilers, now: now, flow: flow, fullList: fullList, schedule: schedule,
-                             retry: retry, selectPeriod: selectPeriod, navigation: navigation)
+                             retry: retry, selectPeriod: selectPeriod, navigation: navigation, listKind: listKind)
         #else
         legacyContent(now: now)
         #endif

@@ -163,6 +163,8 @@ struct SportPageView: View {
     @FocusState private var pillFocus: String?
     /// The opening focus on the selected pill was given (once per opening, never again on a refresh).
     @State private var openedFocus = false
+    /// Round 50 phase 3: the skeleton's shape on this screen.
+    @Environment(\.sportShape) private var shape
 
     init(app: AppModel, browse: BrowseModel, sport: String, list: SportListRoute? = nil) {
         self.app = app
@@ -201,14 +203,10 @@ struct SportPageView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        #if os(tvOS)
-        skeleton(now: now)
-        #else
-        scrolling(now: now)
-        #endif
+        // Round 50: the Apple TV and the iPad never scroll (the skeleton); the iPhone is one scrolling column (rule 29).
+        if shape.scrolls { scrolling(now: now) } else { skeleton(now: now) }
     }
 
-    #if os(tvOS)
     /// Round 50: the Apple TV's page never scrolls: the title and pills, then the league's skeleton (strip, main area,
     /// side column) filling the rest. Focus opens on the league's live row, else its selected chip (rule 11).
     @ViewBuilder
@@ -251,6 +249,10 @@ struct SportPageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if os(iOS)
+        .padding(.horizontal, PigSpacing.xl)
+        .padding(.top, PigSpacing.m)
+        #endif
     }
 
     /// The leagues the skeleton draws without scrolling (round 50, phase 2).
@@ -264,7 +266,6 @@ struct SportPageView: View {
         default: return false
         }
     }
-    #endif
 
     @ViewBuilder
     private func scrolling(now: Date) -> some View {
@@ -274,7 +275,7 @@ struct SportPageView: View {
             // in the retry ring, or the page.
             VStack(alignment: .leading, spacing: 0) {
                 #if os(iOS)
-                SportPageBack()
+                SportPageBack(title: list == nil ? "Sport" : (model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport))
                 #endif
                 switch model.state {
                 case .loading:
@@ -293,7 +294,7 @@ struct SportPageView: View {
                         Group {
                             if let shownLeague {
                                 SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
-                                                   labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow)
+                                                   labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
                             } else {
                                 // Nothing at all for the sport in the answer.
                                 SportOffSeason(browse: browse, label: sport, now: now)
@@ -322,11 +323,22 @@ struct SportPageView: View {
 
     private func header(pills: [SportPageRules.Pill], shown: String?) -> some View {
         SportPageHeader(title: model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport,
-                        pills: pills, selected: shown, focus: $pillFocus) { chosen in
+                        pills: pills, selected: shown, focus: $pillFocus, onSelect: { chosen in
             navigation.leagues[sport] = chosen
             // The full-list screen's pills: back to the page, on that league.
             if list != nil, !navigation.path.isEmpty { navigation.path.removeLast() }
-        }
+        }, back: listBack)
+    }
+
+    /// Rule 51 on the iPad: the full list's title, with a rose chevron in the margin, goes back to the page (the TV
+    /// uses Menu; the iPhone its "‹" line).
+    private var listBack: (() -> Void)? {
+        #if os(iOS)
+        guard list != nil, !shape.scrolls else { return nil }
+        return { if !navigation.path.isEmpty { navigation.path.removeLast() } }
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -355,10 +367,10 @@ struct SportLeagueContent: View {
             case .f1: SportF1Content(app: app, browse: browse)
             case .nfl:
                 SportFixtureContent(app: app, browse: browse, source: .nfl, front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil)
+                                    sport: sport, fullList: list != nil, listKind: list?.kind)
             case .league:
                 SportFixtureContent(app: app, browse: browse, source: .league(league), front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil)
+                                    sport: sport, fullList: list != nil, listKind: list?.kind)
             case .cricket(let selected):
                 CricketPageView(app: app, browse: browse, embedded: true,
                                 scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games),
@@ -405,15 +417,17 @@ struct SportLeagueContent: View {
 #if os(iOS)
 /// B2, iPad: "‹ Sport" above the title (the navigation bar is hidden; the Apple TV goes back with Menu).
 struct SportPageBack: View {
+    /// Where it goes back to: "Sport", or the page above a full list (round 50).
+    var title = "Sport"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Button { dismiss() } label: {
-            Text("‹ Sport").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
+            Text("‹ \(title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
                 .pigTouchTarget(alignment: .leading)
         }
         .pigPressable()
-        .accessibilityLabel("Back to Sport")
+        .accessibilityLabel("Back to \(title)")
         .accessibilityIdentifier("sport.page.back")
     }
 }

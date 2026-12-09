@@ -141,6 +141,7 @@ struct SportTennisSkeleton: View {
     let select: (SportPeriod) -> Void
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
+    @Environment(\.sportShape) private var shape
     @State private var opened = false
 
     var body: some View {
@@ -182,7 +183,7 @@ struct SportTennisSkeleton: View {
     }
 
     private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String) -> some View {
-        let slots = SportSkeletonMetrics.rowsPerColumn
+        let slots = shape.rowsPerColumn
         let trimmed = SportSkeletonText.pick(matches, slots: slots) {
             SportSkeletonText.PickKey(start: $0.start, followed: $0.players.contains { SportEventsText.followed($0.name, in: event) },
                                       phase: SportEventsSkeletonRules.phase($0.status))
@@ -298,6 +299,7 @@ struct SportGolfSkeleton: View {
     let select: (SportPeriod) -> Void
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
+    @Environment(\.sportShape) private var shape
     @State private var opened = false
 
     var body: some View {
@@ -367,7 +369,8 @@ struct SportGolfSkeleton: View {
     private func leaderboard(_ event: SportEventsEvent, field: Int) -> some View {
         let indexed = Array(event.leaderboard.enumerated())
         let followed = indexed.filter { SportEventsText.followed($0.element.name, in: event) }
-        let fits = indexed.count <= 10 && field <= 10
+        // The iPhone shows every player (rule 31).
+        let fits = shape == .phone || (indexed.count <= 10 && field <= 10)
         let shown: [(offset: Int, element: GolfRow)] = fits ? indexed
             : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(9))
                 .sorted { $0.offset < $1.offset }
@@ -494,6 +497,7 @@ struct SportEventsFullList: View {
     let hidden: Bool
     let now: Date
     let league: String
+    @Environment(\.sportShape) private var shape
 
     var body: some View {
         if let event = SportEventsSkeletonRules.event(page) {
@@ -563,14 +567,33 @@ struct SportEventsFullList: View {
 
     /// 6 + 6 + 4 across the main and side columns, as the fixture list.
     private func grid<T: Identifiable, Row: View>(title: String, note: String, items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
-        let columns = SportSkeletonText.columns(items, per: SportSkeletonMetrics.fullListColumn)
+        let columns = shape.fullList(items)
         let half = (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             SportHeadingLine(title: title, note: note, identifier: "sport.list.heading")
-            HStack(alignment: .top, spacing: 0) {
-                listColumn(columns.first ?? [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.columnGap)
-                listColumn(columns.count > 1 ? columns[1] : [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.gutter)
-                listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row).frame(width: SportSkeletonMetrics.sideWidth)
+            Group {
+                switch shape {
+                case .tv:
+                    HStack(alignment: .top, spacing: 0) {
+                        listColumn(columns.first ?? [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.columnGap)
+                        listColumn(columns.count > 1 ? columns[1] : [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.gutter)
+                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row).frame(width: SportSkeletonMetrics.sideWidth)
+                    }
+                case .padLandscape:
+                    HStack(alignment: .top, spacing: 0) {
+                        listColumn(columns.first ?? [], row: row).frame(maxWidth: .infinity).padding(.trailing, SportSkeletonMetrics.columnGap)
+                        listColumn(columns.count > 1 ? columns[1] : [], row: row).frame(maxWidth: .infinity).padding(.trailing, SportSkeletonMetrics.gutter)
+                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row).frame(width: SportSkeletonMetrics.sideWidth)
+                    }
+                case .padPortrait:
+                    HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
+                        ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                            listColumn(column, row: row).frame(maxWidth: .infinity)
+                        }
+                    }
+                case .phone:
+                    listColumn(columns.first ?? [], row: row)
+                }
             }
             .tvFocusSection()
         }

@@ -263,4 +263,28 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertFalse(status.detail?.contains("Resumes") ?? true)
         XCTAssertLessThanOrEqual(status.detail?.count ?? 0, 13)
     }
+
+    /// Round 50 phase 3: each screen's shape (rules 29, 31, 44, 47).
+    func testShapes() {
+        XCTAssertEqual(SportShape.of(regular: true, width: 1210, height: 834), .padLandscape)
+        XCTAssertEqual(SportShape.of(regular: true, width: 834, height: 1194), .padPortrait)
+        XCTAssertEqual(SportShape.of(regular: false, width: 393, height: 852), .phone)
+        let games = Array(0..<16)
+        let key: (Int) -> SportSkeletonText.PickKey = { SportSkeletonText.PickKey(start: Double($0), followed: false, phase: .upcoming) }
+        XCTAssertEqual(SportShape.padLandscape.trim(games, key: key).shown.count, 9, "nine and All 16")
+        XCTAssertEqual(SportShape.padPortrait.trim(games, key: key).shown.count, 9)
+        let phone = SportShape.phone.trim(games, key: key)
+        XCTAssertEqual(phone.shown.count, 16, "the iPhone never trims")
+        XCTAssertFalse(phone.trimmed)
+        XCTAssertEqual(SportShape.padPortrait.fullList(games).map(\.count), [8, 8], "portrait: 8 + 8")
+        XCTAssertEqual(SportShape.padLandscape.fullList(games).map(\.count), [6, 6, 4])
+        XCTAssertEqual(SportShape.tv.fullList(games).map(\.count), [6, 6, 4])
+        XCTAssertEqual(SportShape.phone.fullList(games).map(\.count), [16], "one card")
+        let table = Array(0..<20)
+        XCTAssertEqual(SportShape.padPortrait.table(table).map(\.count), [10, 10])
+        XCTAssertEqual(SportShape.phone.table(table).map(\.count), [10], "top ten, then All 20 teams")
+        XCTAssertEqual(SportShape.tv.table(table).map(\.count), [20])
+        XCTAssertTrue(SportShape.phone.scrolls)
+        XCTAssertFalse(SportShape.padPortrait.scrolls)
+    }
 }

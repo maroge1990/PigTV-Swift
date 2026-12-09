@@ -158,11 +158,7 @@ struct CricketPageView: View {
                 PigStaleNotice(since: state.staleSince, retry: retry, identifier: "cricket.stale")
             }
             if case .loading = state {
-                #if os(tvOS)
-                SportSkeletonPlaceholder()
-                #else
-                SportLeaguePlaceholder(kind: .cricket)
-                #endif
+                if scope != nil { SportSkeletonPlaceholder() } else { SportLeaguePlaceholder(kind: .cricket) }
             } else if let failure = state.failure {
                 PigErrorState(failure: failure, retry: retry, identifier: "cricket.error", schedule: model.schedule)
             } else if let scope, let raw = model.page, raw.available {
@@ -199,14 +195,10 @@ struct CricketPageView: View {
     /// C-R games when the page has nothing for it. Never another league's matches (#212).
     @ViewBuilder
     private func scoped(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date, spoilerFree: Bool) -> some View {
-        #if os(tvOS)
+        // Round 50: the skeleton on every screen (phase 3).
         skeleton(page, scope: scope, now: now, spoilerFree: spoilerFree)
-        #else
-        legacyScoped(page, scope: scope, now: now, spoilerFree: spoilerFree)
-        #endif
     }
 
-    #if os(tvOS)
     /// Round 50 (board R50TvCricket): the strip is the Test's days (else the tour's matches), the main area the scoreboard
     /// with its batters line and actions, then the league's other matches today (two columns of two); the side the tour.
     @ViewBuilder
@@ -290,7 +282,6 @@ struct CricketPageView: View {
         .contextMenu { if other.status != .done { SportCardMenu(flow: flow, game: nil, event: event, card: other.card) } }
         .accessibilityIdentifier("cricket.other.\(other.id)")
     }
-    #endif
 
     @ViewBuilder
     private func legacyScoped(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date, spoilerFree: Bool) -> some View {

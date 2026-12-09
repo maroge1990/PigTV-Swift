@@ -64,11 +64,7 @@ struct SportF1Content: View {
         let state = model.state()
         switch state {
         case .loading:
-            #if os(tvOS)
             SportSkeletonPlaceholder()
-            #else
-            SportLeaguePlaceholder(kind: .motorsport)
-            #endif
         case .failed(let failure):
             PigErrorState(failure: failure, retry: { await model.load() }, identifier: "f1.error", schedule: model.schedule)
         case .empty, .emptyStale:
@@ -80,8 +76,8 @@ struct SportF1Content: View {
             }
         case .content, .stale:
             if let page = model.page, let weekend = page.weekend {
-                #if os(tvOS)
-                // Round 50: the Apple TV's F1 skeleton (SportF1Skeleton); a session chip does what its tile did.
+                #if true
+                // Round 50: the F1 skeleton on every screen (phase 3: the iPad and iPhone too) (SportF1Skeleton); a session chip does what its tile did.
                 SportF1Skeleton(page: page, weekend: weekend, followed: SportMotorText.followedDrivers(model.preferences),
                                 spoilerFree: spoilerFree, now: now) { session in
                     press(session, event: F1PageText.event(session, in: weekend, now: Date()))

@@ -224,6 +224,8 @@ extension EnvironmentValues {
 // landscape; an iPad in portrait stacks the columns; the iPhone scrolls.
 
 enum SportB2Metrics {
+    /// Round 50 (rule 51): the full list's back chevron, this far into the margin before the title.
+    static let backInset: CGFloat = 36
     #if os(tvOS)
     static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
     static let pill: Font = .system(size: PigType.cardTitle, weight: .semibold)
@@ -302,6 +304,8 @@ struct SportPageHeader: View {
     let selected: String?
     var focus: FocusState<String?>.Binding
     let onSelect: (String) -> Void
+    /// Round 50 (rule 51), touch: the full-list screen's back control, a rose chevron in the margin and the title.
+    var back: (() -> Void)? = nil
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var stacked: Bool { sizeClass == .compact }
@@ -320,10 +324,24 @@ struct SportPageHeader: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: PigSpacing.m))
             : AnyLayout(HStackLayout(alignment: .center, spacing: SportB2Metrics.titleGap))
         layout {
-            Text(title).font(SportB2Metrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.pageTitle)
-                .fixedSize(horizontal: !stacked, vertical: false)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("sport.page.title")
+            if let back {
+                Button(action: back) {
+                    titleText
+                        .overlay(alignment: .leading) {
+                            Image(systemName: "chevron.left").font(SportB2Metrics.pill.weight(.bold))
+                                .foregroundStyle(Color.pigAccentText)
+                                .offset(x: -SportB2Metrics.backInset)
+                                .accessibilityHidden(true)
+                        }
+                        .pigTouchTarget(alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back, \(title)")
+                .accessibilityIdentifier("sport.list.back")
+            } else {
+                titleText
+            }
             if pills.count > Self.fewestPills {
                 ScrollView(.horizontal) {
                     HStack(spacing: PigSpacing.s) {
@@ -339,6 +357,13 @@ struct SportPageHeader: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleText: some View {
+        Text(title).font(SportB2Metrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.pageTitle)
+            .fixedSize(horizontal: !stacked, vertical: false)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("sport.page.title")
     }
 
     private func pillButton(_ pill: SportPageRules.Pill, index: Int) -> some View {

@@ -33,6 +33,9 @@ struct SportFrontView: View {
             stack(layout: SportFrontBannerRules.layout(regular: sizeClass == .regular, width: proxy.size.width,
                                                        height: proxy.size.height))
                 .environment(\.sportNarrow, proxy.size.width < SportColumns.narrowBelow)
+                // Round 50 phase 3: the sport skeleton's shape (iPad landscape, iPad portrait, iPhone).
+                .environment(\.sportShape, SportShape.of(regular: sizeClass == .regular, width: proxy.size.width,
+                                                          height: proxy.size.height))
         }
         #else
         stack(layout: .tv)
@@ -63,12 +66,9 @@ struct SportFrontView: View {
             .navigationDestination(for: SportRoute.self) { route in
                 #if os(iOS)
                 // D-44: the iPhone's sport pages follow its front page (R5-*-iPhone), the extra content a page of its own.
-                if sizeClass != .regular {
-                    if let league = route.league {
-                        SportPhoneLeaguePage(app: app, browse: browse, sport: route.sport, league: league)
-                    } else {
-                        SportPhonePage(app: app, browse: browse, sport: route.sport)
-                    }
+                // Round 50 phase 3 (rule 29): the iPhone's sport page is the skeleton in one scrolling column.
+                if sizeClass != .regular, let league = route.league {
+                    SportPhoneLeaguePage(app: app, browse: browse, sport: route.sport, league: league)
                 } else {
                     SportPageView(app: app, browse: browse, sport: route.sport, list: route.list)
                 }
