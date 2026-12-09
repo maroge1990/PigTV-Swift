@@ -105,7 +105,11 @@ struct SportFrontLiveRow: View {
                         Spacer(minLength: 0)
                         // Codex sign-off: the star stays when the tile opens; the mark on its own surface disc keeps
                         // 3:1 on the focus and followed fills
-                        if followed { star }
+                        // #21 (Codex sign-off, medium): on its own surface disc, so it keeps 3:1 over the selection and
+                        // focus fills (2.7:1 in dark mode with Increase Contrast)
+                        if followed {
+                            star.padding(PigSpacing.xxs).background(Circle().fill(Color.pigSurface))
+                        }
                         if let mark {
                             SportCardMarkIcon(mark: mark)
                                 .padding(PigSpacing.xxs)
