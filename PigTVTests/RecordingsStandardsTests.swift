@@ -36,11 +36,7 @@ final class RecordingsStandardsTests: XCTestCase {
     func testTheClashTintIsAboveTheSurface() throws {
         let text = try source("ScheduledPage.swift")
         // A background listed after another is drawn behind it: a tint after the surface is hidden.
-        let under = #"\.background\(Color\.pigSurface[^
-]*
-(\s*//[^
-]*
-)*\s*\.background\((clash|warning) \?"#
+        let under = #"\.background\(Color\.pigSurface[^\n]*\n(\s*//[^\n]*\n)*\s*\.background\((clash|warning) \?"#
         XCTAssertNil(text.range(of: under, options: .regularExpression), "a clash tint drawn under the surface")
         XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint)"))
     }

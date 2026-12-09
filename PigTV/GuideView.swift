@@ -556,7 +556,7 @@ struct GuideView: View {
                                   heading: GuideDayStrip.heading(viewport: chosen?.target ?? now, now: now),
                                   choose: { chip in
                                       chosenDay = chip.kind == .now ? nil : chip.title
-                                      goTo(chip.kind == .now ? Date() : chip.target)
+                                      goTo(chip.kind == .now ? Date() : chip.target, focusGrid: false) // focus stays on the chip
                                   }, nowFocus: $headerNowFocused)
                 Spacer(minLength: 0)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
