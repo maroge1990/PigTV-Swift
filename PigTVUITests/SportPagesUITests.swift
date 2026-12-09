@@ -168,6 +168,18 @@ final class SportPagesUITests: XCTestCase {
         attach(app, "d43-f1-live")
     }
 
+    /// Focus up to the strip, then along it to chip `key`.
+    private func toChip(_ app: XCUIApplication, _ key: String) {
+        let target = "sport.strip.chip.\(key)"
+        for _ in 0..<8 where !focused(app).identifier.hasPrefix("sport.strip.chip.") { XCUIRemote.shared.press(.up); usleep(300_000) }
+        let chip = app.descendants(matching: .any)[target]
+        for _ in 0..<6 where focused(app).identifier != target {
+            XCUIRemote.shared.press(focused(app).frame.minX < chip.frame.minX ? .right : .left)
+            usleep(300_000)
+        }
+        XCTAssertEqual(focused(app).identifier, target)
+    }
+
     /// Focus moved down, then right, until `identifier` has it.
     private func reach(_ app: XCUIApplication, _ identifier: String) {
         for direction in [XCUIRemote.Button.down, .right, .down, .left, .down] {
@@ -195,8 +207,7 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertFalse(app.scrollViews.containing(.any, identifier: "sport.fixture.grid.1:15").firstMatch.exists, "nothing scrolls")
         XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.game.epl1503" }, "focus on the live game: \(focused(app).identifier)")
         attach(app, "r50-tv-football")
-        reach(app, "sport.strip.chip.1:14")
-        for _ in 0..<5 where focused(app).identifier != "sport.strip.chip.1:14" { XCUIRemote.shared.press(.left) }
+        toChip(app, "1:14")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.1:14"].waitForExistence(timeout: 5), "week 14")
         XCTAssertTrue(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
@@ -245,7 +256,7 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(heading.label.contains("all 16 games"), heading.label)
         XCTAssertTrue(heading.label.contains("Week 8"), heading.label)
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 16)
-        XCTAssertTrue(any["sport.page.pill.0"].exists, "the same pills")
+        XCTAssertTrue(any["sport.page.title"].exists, "the same title")
         attach(app, "r50-tv-nfl-all")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(any["sport.fixture.all"].waitForExistence(timeout: 5), "back on the page")
@@ -261,9 +272,7 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.fixture.table.all"].exists, "one table")
         XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.game.1134005" }, "focus on the live game")
         attach(app, "r50-tv-afl")
-        reach(app, "sport.strip.chip.1:20")
-        for _ in 0..<5 where focused(app).identifier != "sport.strip.chip.1:20" { XCUIRemote.shared.press(.up) }
-        for _ in 0..<3 where focused(app).identifier != "sport.strip.chip.1:20" { XCUIRemote.shared.press(.left) }
+        toChip(app, "1:20")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.1:20"].waitForExistence(timeout: 5), "the last round")
         XCTAssertFalse(any["sport.fixture.grid.1:21"].exists)
@@ -276,12 +285,12 @@ final class SportPagesUITests: XCTestCase {
         var app = try launch(sport: "Football", leagueState: "loading")
         var any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.league.loading"].waitForExistence(timeout: 8), "the skeleton's blocks")
-        XCTAssertTrue(any["sport.page.pill.0"].exists, "the pills stay real")
+        XCTAssertTrue(any["sport.page.title"].exists, "the title stays real")
         attach(app, "r50-tv-loading")
         app.terminate()
         app = try launch(sport: "Football", leagueState: "failed")
         any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.error"].waitForExistence(timeout: 8), "the error")
+        XCTAssertTrue(any["sport.fixture.error.message"].waitForExistence(timeout: 8), "the error")
         XCTAssertTrue(app.buttons["Try again"].exists, "one Try again")
         attach(app, "r50-tv-error")
     }

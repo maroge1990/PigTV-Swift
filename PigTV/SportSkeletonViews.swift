@@ -422,6 +422,7 @@ struct SportSideTable: View {
         .padding(.vertical, PigSpacing.xs)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 }
 
