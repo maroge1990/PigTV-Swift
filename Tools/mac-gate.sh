@@ -85,9 +85,23 @@ RC=0
 if [ -n "$ONLY" ]; then
     # same destination and plan as Tools/test.sh, only the named tests
     ARGS=""; for t in $ONLY; do ARGS="$ARGS -only-testing:$t"; done
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV \
+    rm -rf "$REPO_G/only.xcresult"
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -resultBundlePath "$REPO_G/only.xcresult" \
         -destination "${PIGTV_TEST_DESTINATION:-platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=27.0}" test $ARGS || RC=1
     xcrun simctl shutdown all >/dev/null 2>&1
+    # The quiet run prints no assert text: on a failure, each failing test's messages from the result bundle.
+    if [ $RC != 0 ] && [ -d "$REPO_G/only.xcresult" ]; then
+        echo "== failure messages"
+        xcrun xcresulttool get test-results tests --path "$REPO_G/only.xcresult" 2>/dev/null | python3 -c '
+import json, sys
+def walk(node, test):
+    kind = node.get("nodeType")
+    if kind == "Test Case": test = node.get("name")
+    if kind == "Failure Message": print("FAILURE", test, "::", node.get("name", "")[:600])
+    for child in node.get("children", []): walk(child, test)
+for node in json.load(sys.stdin).get("testNodes", []): walk(node, None)
+' || echo "(no failure messages read)"
+    fi
 else
     sh Tools/test.sh "$T" || RC=1
 fi
