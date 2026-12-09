@@ -25,20 +25,28 @@ nonisolated enum SportEventsSkeletonRules {
         return word.isEmpty ? nil : word
     }
 
-    /// C-AA (rule 12): while results are hidden (the account, the page's spoiler or the event's own `hidden`), no set,
-    /// no winner, and a match after its draw's first round is nameless (its players say who won before), whatever the
-    /// answer holds (an older C-V server, a cached answer). The main view and the full list draw this one page.
+    /// C-AA (rule 12): while results are hidden (the account, the page's spoiler, the event's own `hidden` or the
+    /// server's `resultsWithheld`), no set, no winner, and a match is nameless unless its round is affirmatively the
+    /// draw's opening round (its players say who won before), whatever the answer holds (an older C-V server, a cached
+    /// answer). The main view and the full list draw this one page.
     static func sanitised(_ page: SportEventsPage, hidden: Bool) -> SportEventsPage {
         var page = page
         let pageHides = hidden || page.skeleton.spoiler?.hidden == true
         page.events = page.events.map { event in
-            guard pageHides || event.hidden, !event.matches.isEmpty else { return event }
+            guard pageHides || event.hidesResults else { return event }
             var event = event
-            let firsts = firstRounds(event)
+            // A bout's winner and result too (a withheld fight night).
+            event.bouts = event.bouts.map { bout in
+                var bout = bout
+                bout.result = nil
+                bout.fighters = bout.fighters.map { var f = $0; f.winner = nil; return f }
+                return bout
+            }
+            let qualifying = qualifyingDraws(event)
             event.matches = event.matches.map { match in
                 var match = match
                 match.sets = nil
-                let opening = match.round != nil && firsts[match.draw ?? ""] == match.round
+                let opening = isOpeningRound(match.round, qualifyingDraw: qualifying.contains(match.draw ?? ""))
                 match.players = match.players.map { player in
                     var player = player
                     player.winner = nil
@@ -52,14 +60,26 @@ nonisolated enum SportEventsSkeletonRules {
         return page
     }
 
-    /// Each draw's first round: the draw's own first round where the answer lists it, else its matches' earliest.
-    static func firstRounds(_ event: SportEventsEvent) -> [String: String] {
-        var firsts: [String: String] = [:]
-        for draw in event.draws { if let first = draw.rounds.first?.name { firsts[draw.name] = first } }
-        for (draw, matches) in Dictionary(grouping: event.matches, by: { $0.draw ?? "" }) where firsts[draw] == nil {
-            firsts[draw] = matches.compactMap(\.round).min { roundOrder(shortRound($0)) < roundOrder(shortRound($1)) }
-        }
-        return firsts
+    /// Round 2 H1: a round is the draw's opening round only when its name says so ("Round 1", "1st Round", "First
+    /// round", "R1"; in a draw with qualifying, only qualifying's first round, as a qualifier's name in the main draw's
+    /// first round says who came through). Never "the earliest round in this payload": a draw sent from its
+    /// quarter-finals on would name the quarter-finalists. "Round of 128" is not known to open its draw.
+    static func isOpeningRound(_ name: String?, qualifyingDraw: Bool) -> Bool {
+        guard let name else { return false }
+        let words = name.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let first = Set(["1", "1st", "first", "one"])
+        let qualifying = words.first.map { $0.hasPrefix("qualif") } ?? false || words == ["q1"]
+        let opens = words == ["r1"] || words == ["q1"] || (words.contains("round") && words.contains { first.contains($0) })
+        guard opens else { return false }
+        return qualifying || !qualifyingDraw
+    }
+
+    /// The draws (by name) that have qualifying rounds, in the draw's own list or its matches.
+    static func qualifyingDraws(_ event: SportEventsEvent) -> Set<String> {
+        var names = Set<String>()
+        for draw in event.draws where draw.rounds.contains(where: { $0.name.lowercased().hasPrefix("qualif") }) { names.insert(draw.name) }
+        for match in event.matches where match.round?.lowercased().hasPrefix("qualif") == true { names.insert(match.draw ?? "") }
+        return names
     }
 
     // MARK: Tennis
@@ -309,14 +329,14 @@ struct SportTennisSkeleton: View {
             draw.rounds.flatMap { round in
                 round.matchIds.compactMap { byId[$0] }.map { match in
                     let names = match.players.map { SportEventsText.surname(SportEventsText.playerName($0)) }.joined(separator: " v ")
-                    let winner = hidden || event.hidden ? nil : match.players.firstIndex { $0.winner == true }
+                    let winner = hidden || event.hidesResults ? nil : match.players.firstIndex { $0.winner == true }
                         .map { SportEventsText.surname(SportEventsText.playerName(match.players[$0])) }
                     return (match.id, "\(SportEventsSkeletonRules.shortRound(round.name))  \(names)", winner ?? "")
                 }
             }
         }
         return Group {
-            if event.hidden || hidden {
+            if event.hidesResults || hidden {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.tennis.draw.hidden")
             } else if lines.isEmpty {
                 SportSkeletonNote(text: "No draw yet.")
@@ -390,7 +410,7 @@ struct SportGolfSkeleton: View {
         if let event = SportEventsSkeletonRules.event(page) {
             let periods = SportEventsSkeletonRules.golfPeriods(page, event: event, chosen: navigation.periods[league])
             let board = event.leaderboard
-            let shownHidden = hidden || event.hidden
+            let shownHidden = hidden || event.hidesResults
             let field = event.fieldCount ?? board.count
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
@@ -562,7 +582,7 @@ struct SportEventLines: View {
                         if offset > 0 { SportRowLine() }
                         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                             Text(event.name).font(SportSkeletonType.table).lineLimit(1)
-                            Text(SportEventsText.alsoLine(event, now: now, spoilerFree: hidden || event.hidden))
+                            Text(SportEventsText.alsoLine(event, now: now, spoilerFree: hidden || event.hidesResults))
                                 .font(SportSkeletonType.detail).foregroundStyle(Color.pigSecondary).lineLimit(1)
                         }
                         .padding(.horizontal, SportSkeletonMetrics.rowInset)
@@ -609,7 +629,7 @@ struct SportEventsFullList: View {
         }
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             SportHeadingLine(title: event.name, note: "all \(max(event.fieldCount ?? 0, rows.count)) players", identifier: "sport.list.heading")
-            if hidden || event.hidden {
+            if hidden || event.hidesResults {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden)
             } else {
                 SportGolfTable(rows: [], header: true)

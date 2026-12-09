@@ -372,8 +372,11 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertTrue(final.players.contains { $0.name != nil }, "the older answer names them")
         let clean = try XCTUnwrap(SportEventsSkeletonRules.sanitised(page, hidden: false).events.first)
         XCTAssertTrue(try XCTUnwrap(clean.matches.first { $0.id == final.id }).players.allSatisfy { $0.name == nil && $0.seed == nil && $0.winner == nil })
-        let opening = try XCTUnwrap(clean.matches.first { $0.round == "Round 2" && $0.draw == "Women's Singles" })
-        XCTAssertTrue(opening.players.contains { $0.name != nil }, "the draw's first round keeps its names")
+        // Round 2 H1: "Round 2" heads this draw's list but is not known to open it: nameless too.
+        XCTAssertTrue(try XCTUnwrap(clean.matches.first { $0.round == "Round 2" && $0.draw == "Women's Singles" }).players.allSatisfy { $0.name == nil })
+        let other = try XCTUnwrap(SportEventsSkeletonRules.sanitised(page, hidden: false).events.last)
+        let opening = try XCTUnwrap(other.matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
+        XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
         XCTAssertTrue(clean.matches.allSatisfy { $0.sets == nil })
         // The account's switch alone does it too; nothing hidden leaves the answer as it is.
         XCTAssertEqual(SportEventsSkeletonRules.sanitised(try SportPagesFixture.events("WTA Tour"), hidden: true).events.first?
@@ -569,5 +572,43 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(CricketSkeletonRules.others(six, phone: false).more, 6)
         XCTAssertEqual(CricketSkeletonRules.others(six, phone: true).shown.count, 6)
         XCTAssertNil(CricketSkeletonRules.others(six, phone: true).more)
+    }
+
+    // MARK: Codex round 2
+
+    /// Round 2 H1: a draw sent from its quarter-finals on (a later-round-only payload) names nobody while results are
+    /// hidden: the first round present is not the draw's opening round (before, the quarter-finalists kept their names).
+    func testALaterRoundOnlyDrawIsNamelessWhileHidden() throws {
+        let page = try SportPagesFixture.events("WTA Tour") { json in
+            json["spoiler"] = ["hidden": true, "reason": "spoilerFree"]
+            var events = json["events"] as? [[String: Any]] ?? []
+            events[0]["matches"] = (events[0]["matches"] as? [[String: Any]] ?? []).filter { ($0["round"] as? String) != "Round 2" }
+            events[0]["draws"] = [["name": "Women's Singles", "rounds": [["name": "Quarterfinal", "matchIds": []]]]]
+            json["events"] = events
+        }
+        let event = try XCTUnwrap(page.events.first)
+        XCTAssertTrue(event.matches.contains { $0.players.contains { $0.name != nil } }, "the payload names them")
+        let clean = try XCTUnwrap(SportEventsSkeletonRules.sanitised(page, hidden: false).events.first)
+        XCTAssertTrue(clean.matches.allSatisfy { $0.players.allSatisfy { $0.name == nil && $0.seed == nil } },
+                      "no round here is known to be the draw's opening round")
+    }
+
+    /// Round 2 H1: the server's `resultsWithheld` on an event hides its results with no spoiler flag at all (the account
+    /// and the page show results): no sets, no winner, later rounds nameless; an opening round keeps its names.
+    func testAWithheldEventHidesItsResultsWithNoSpoilerFlags() throws {
+        let page = try SportPagesFixture.events("WTA Tour") { json in
+            json["spoiler"] = nil
+            var events = json["events"] as? [[String: Any]] ?? []
+            for index in events.indices { events[index]["hidden"] = nil; events[index]["resultsWithheld"] = true }
+            json["events"] = events
+        }
+        let clean = SportEventsSkeletonRules.sanitised(page, hidden: false)
+        let matches = clean.events.flatMap(\.matches)
+        XCTAssertFalse(matches.isEmpty)
+        XCTAssertTrue(matches.allSatisfy { $0.sets == nil && $0.players.allSatisfy { $0.winner == nil } })
+        XCTAssertTrue(matches.filter { $0.round == "Final" || $0.round == "Quarterfinal" || $0.round == "Round 2" }
+            .allSatisfy { $0.players.allSatisfy { $0.name == nil } })
+        let opening = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
+        XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
     }
 }

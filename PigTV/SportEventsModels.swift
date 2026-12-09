@@ -103,11 +103,17 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
     var fieldCount: Int? = nil
     /// Round 50 (C-AA as built): the leaderboard or draw is hidden for spoilers (its data still sent).
     var hidden = false
+    /// Codex round 2 H1 (server, being added): the event's results are withheld (delayed or hidden views), whatever the
+    /// spoiler flags say. Optional on the wire; absent is false.
+    var resultsWithheld = false
     var rec: SportRec? = nil
+
+    /// The event's results are not shown: its own `hidden` or the server's `resultsWithheld`.
+    var hidesResults: Bool { hidden || resultsWithheld }
 
     enum CodingKeys: String, CodingKey {
         case id, name, start, end, status, breakLabel, venue, followed, matches, draws, round, leaderboard, bouts, entryList
-        case fieldCount, hidden
+        case fieldCount, hidden, resultsWithheld
     }
     private struct Entry: Decodable { let name: String }
 
@@ -137,6 +143,7 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
         entryList = (c.eventOptional(LossyList<Entry>.self, .entryList)?.items ?? []).map(\.name)
         fieldCount = c.eventOptional(Int.self, .fieldCount)
         hidden = c.eventOptional(Bool.self, .hidden) ?? false
+        resultsWithheld = c.eventOptional(Bool.self, .resultsWithheld) ?? false
         rec = SportRec.read(decoder)
     }
 }
