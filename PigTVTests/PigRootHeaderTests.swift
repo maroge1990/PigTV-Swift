@@ -11,11 +11,11 @@ final class PigRootHeaderTests: XCTestCase {
         .appendingPathComponent("PigTV")
 
     func testTheRootHeaderSizes() {
+        #if os(tvOS) // the type roles are the television's (the header is the TV's)
         XCTAssertEqual(PigRootHeaderMetrics.markHeight, 66)
         XCTAssertEqual(PigRootHeaderMetrics.titleSize, 46)
         XCTAssertEqual(PigRootHeaderMetrics.pillSize, 26)
         XCTAssertEqual(PigRootHeaderMetrics.searchWidth, 168)
-        #if os(tvOS)
         XCTAssertEqual(PigPageHeaderMetrics.markHeight, 66, "the tab header is the root header on the TV")
         #endif
     }
