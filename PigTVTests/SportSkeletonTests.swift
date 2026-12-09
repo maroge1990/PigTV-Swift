@@ -656,4 +656,108 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportEventsSkeletonRules.eventAction(card: card, eventID: event.id, eventDone: false, now: now, recordings: [])?.press,
                        .card(card))
     }
+
+    /// Round 2 M8: a suspended fixture (`done`, detail "Suspended") reads "Suspended", never "Finished"; shown, the score
+    /// when it stopped and no loser; hidden, no result placeholders; spoken the same way.
+    func testASuspendedFixtureKeepsItsNoResultState() {
+        func side(_ name: String, _ score: String?) -> FixtureLeague.Side { .init(id: name, abbr: name, name: name, score: score, followed: false) }
+        let game = FixtureLeague.Game(id: "s", start: SportPagesFixture.now.timeIntervalSince1970 * 1000, status: "done",
+                                      detail: "Suspended", situation: nil, home: side("Burnley", "1"), away: side("Fulham", "0"),
+                                      channels: [])
+        let now = SportPagesFixture.now
+        let status = SportSkeletonRowText.status(game, now: now, channel: nil, hidden: false, calendar: SportPagesFixture.utc)
+        XCTAssertEqual(status.text, "Suspended")
+        XCTAssertEqual(status.tone, .finished)
+        XCTAssertTrue(SportSkeletonRowText.scores(game, hidden: false, missing: false) == ("1", "0"), "shown: the score when it stopped")
+        XCTAssertNil(SportSkeletonRowText.loser(game, hidden: false), "no result: nobody dimmed")
+        XCTAssertTrue(SportSkeletonRowText.scores(game, hidden: true, missing: false) == (nil, nil), "hidden: no result placeholders")
+        XCTAssertEqual(SportSkeletonRowText.status(game, now: now, channel: nil, hidden: true, calendar: SportPagesFixture.utc).text, "Suspended")
+        let shown = SportSkeletonRowText.spoken(game, awayFirst: false, hidden: false, missing: false, now: now, channel: nil,
+                                                calendar: SportPagesFixture.utc)
+        XCTAssertTrue(shown.hasPrefix("Burnley 1, Fulham 0, Suspended"), shown)
+        let hidden = SportSkeletonRowText.spoken(game, awayFirst: false, hidden: true, missing: false, now: now, channel: nil,
+                                                 calendar: SportPagesFixture.utc)
+        XCTAssertTrue(hidden.hasPrefix("Burnley, Fulham, Suspended"), hidden)
+        XCTAssertFalse(hidden.contains("Finished") || hidden.contains("score hidden"), hidden)
+    }
+
+    /// Round 2 M3: a full list keeps the event it was opened on through a refresh that moved the page's focus to
+    /// another event, and says so once that event leaves the answer (before, it drew the other event's list).
+    func testAFullListKeepsItsEventThroughARefresh() throws {
+        let page = try SportPagesFixture.events("UFC")
+        XCTAssertEqual(page.events.count, 2)
+        let opened = page.events[1].id
+        var moved = page
+        moved.periodEvent = page.events[0].id
+        XCTAssertEqual(SportEventsSkeletonRules.listEvent(moved, eventID: opened), .event(page.events[1]))
+        var gone = page
+        gone.events = [page.events[0]]
+        XCTAssertEqual(SportEventsSkeletonRules.listEvent(gone, eventID: opened), .unavailable)
+        XCTAssertEqual(SportEventsSkeletonRules.listEvent(gone, eventID: nil), SportEventsSkeletonRules.event(gone).map { .event($0) })
+    }
+
+    /// Round 2 M2: a Test's day chips are status (not buttons); a tour's match chip resolves to its front card, so a
+    /// live or scheduled match presses as its card (before: no card and no event, so nothing happened).
+    func testCricketDayChipsAreStatusAndMatchChipsOpenTheirCard() throws {
+        let page = try SportPagesFixture.part(["cricket"]) as CricketPage
+        let lead = try XCTUnwrap(page.lead)
+        let days = CricketSkeletonRules.periods(lead, series: page.series, server: nil, chosen: nil)
+        XCTAssertTrue(days.contains { $0.key == "day4" })
+        XCTAssertFalse(CricketSkeletonRules.chipsAct(days), "a Test's days are status only")
+        let front = try SportPagesFixture.front()
+        let card = try XCTUnwrap(front.games.first { $0.family == .cricket && !$0.terminal })
+        let withCard = try SportPagesFixture.part(["cricket"]) { json in
+            var series = json["series"] as? [String: Any] ?? [:]
+            var matches = series["matches"] as? [[String: Any]] ?? []
+            if let index = matches.firstIndex(where: { "\($0["id"] ?? "")" == "1525661" }) { matches[index]["card"] = card.id }
+            series["matches"] = matches
+            json["series"] = series
+        } as CricketPage
+        let chip = SportPeriod(key: "1525661", label: "3rd Test", state: .live, start: nil, selected: false)
+        XCTAssertTrue(CricketSkeletonRules.chipsAct([chip]), "a tour's match chips act")
+        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: withCard.series, front: front))
+        XCTAssertEqual(press.card, card)
+        XCTAssertFalse(press.finished)
+        XCTAssertEqual(SportCardActions.route(card: press.card, event: nil, cardID: press.cardID, finished: press.finished), .card(card),
+                       "it presses as its card (Watch live, Record before)")
+    }
+
+    /// Round 2 M1: a chip pressed selects nothing until its answer is committed; a selected period the answer has no
+    /// round for is loading, retry after a failed request, or empty, never the current round's games under it. The NFL
+    /// keeps the server's week key.
+    func testAPeriodIsSelectedFromTheCommittedAnswer() throws {
+        var fixture = FixtureLeague(league: "EPL", rounds: [
+            .init(key: "w14", label: "Week 14", current: true, games: [], note: nil)
+        ], views: [], awayFirst: false)
+        fixture.skeleton.periods = [SportPeriod(key: "w14", label: "Week 14", state: .finished, start: nil, selected: true),
+                                    SportPeriod(key: "w15", label: "Week 15", state: .upcoming, start: nil, selected: false)]
+        XCTAssertEqual(SportFixtureSkeletonRules.chosen(fixture, committed: nil, local: "w15"), nil, "the shown answer's, not the chip pressed")
+        let asked = SportFixtureSkeletonRules.periods(fixture, chosen: "w15")
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: true, failed: false), .loading)
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: true, failed: true), .retry)
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: false, failed: false), .empty,
+                       "never week 14's games under week 15")
+        let shown = SportFixtureSkeletonRules.periods(fixture, chosen: "w14")
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: shown, pending: false, failed: false), .games(fixture.rounds[0]))
+
+        let json = #"{"available":true,"weeks":[{"number":15,"key":"2:15","label":"Week 15","current":true,"games":[]}]}"#
+        let page = try JSONDecoder().decode(NFLPage.self, from: Data(json.utf8))
+        XCTAssertEqual(page.weeks.first?.key, "2:15")
+        XCTAssertEqual(FixtureText.nfl(page, following: [], spoilerFree: false).rounds.first?.key, "2:15")
+    }
+
+    /// Round 2 M6: a failed refresh after a populated live answer keeps the page and is stale with its age (the skeleton
+    /// draws the notice and Try again from this state).
+    @MainActor
+    func testAFailedRefreshAfterALiveAnswerIsStale() throws {
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture")
+        let league = LeaguePageModel(client: client)
+        let page = try SportPagesFixture.part(["leagues", "EPL"]) as LeaguePage
+        league.publish(.success(page), league: "EPL", ticket: league.begin("EPL"))
+        XCTAssertEqual(league.state("EPL", label: "EPL"), .content)
+        league.publish(.failure(URLError(.timedOut)), league: "EPL", ticket: league.begin("EPL"))
+        XCTAssertEqual(league.pages["EPL"], page, "the live answer stays")
+        guard case .stale(let since) = league.state("EPL", label: "EPL") else { return XCTFail("not stale") }
+        XCTAssertNotNil(since, "with its age")
+    }
 }

@@ -92,6 +92,10 @@ final class SportTouchSkeletonUITests: XCTestCase {
 
             app = try launch(.pad, sport: "Football", landscape: landscape)
             XCTAssertTrue(any()["sport.strip"].waitForExistence(timeout: 15), "football's strip")
+            // Round 2 M4: an accessible Back in both orientations.
+            let back = app.buttons["sport.page.back"].firstMatch
+            XCTAssertTrue(back.exists && back.isHittable, "Back to Sport (landscape: \(landscape))")
+            XCTAssertEqual(back.label, "Back to Sport")
             XCTAssertTrue(waitUntil(8) { self.games(app).count >= 10 }, "the round's ten games")
             let window = app.windows.firstMatch.frame
             let table = any().matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch

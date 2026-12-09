@@ -240,6 +240,17 @@ nonisolated enum SportEventsSkeletonRules {
 
     /// The fields' noun for "All N …".
     static let players = "players"
+
+    /// Round 2 M3: the event a full list draws: the one it was opened on (by id) whatever the refreshed answer's focus
+    /// is; that event gone from the answer, unavailable; a list opened with no event (an older route), the page's.
+    enum ListEvent: Equatable, Sendable { case event(SportEventsEvent), unavailable, none }
+
+    static func listEvent(_ page: SportEventsPage, eventID: String?) -> ListEvent {
+        if let eventID { return page.events.first { $0.id == eventID }.map(ListEvent.event) ?? .unavailable }
+        return event(page).map(ListEvent.event) ?? ListEvent.none
+    }
+
+    static let listGone = "This event is no longer listed."
 }
 
 // MARK: Tennis
@@ -395,13 +406,11 @@ struct SportTennisRow: View {
                                      followed: SportEventsText.followed(player.name, in: event),
                                      dimmed: finished && winner != nil && winner != index, tick: finished && winner == index, badge: false)
         }
-        Button {} label: {
-            SportSkeletonRowLabel(sides: sides, league: "Tennis",
-                                  status: SportEventsSkeletonRules.matchStatus(match, hidden: hidden, now: now),
-                                  rec: match.rec, client: nil)
-        }
-        .sportRowButton()
-        .accessibilityIdentifier("sport.tennis.match.\(match.id)")
+        SportSkeletonRowLabel(sides: sides, league: "Tennis",
+                              status: SportEventsSkeletonRules.matchStatus(match, hidden: hidden, now: now),
+                              rec: match.rec, client: nil)
+            .sportDisplayRow()
+            .accessibilityIdentifier("sport.tennis.match.\(match.id)")
     }
 }
 
@@ -503,7 +512,7 @@ struct SportGolfSkeleton: View {
             if !fits {
                 SportRowLine()
                 Button {
-                    navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .players)))
+                    navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .players, event: event.id)))
                 } label: {
                     SportMoreRowLabel(text: SportSkeletonText.moreLabel(max(field, indexed.count), noun: SportEventsSkeletonRules.players),
                                       height: SportSkeletonMetrics.listRow)
@@ -631,12 +640,23 @@ struct SportEventsFullList: View {
     @Environment(\.sportShape) private var shape
 
     var body: some View {
-        if let event = page.events.first(where: { $0.id == eventID }) ?? SportEventsSkeletonRules.event(page) {
+        switch SportEventsSkeletonRules.listEvent(page, eventID: eventID) {
+        case .event(let event):
             switch kind {
             case .players: players(event)
             case .bouts: bouts(event)
             default: matches(event)
             }
+        case .unavailable:
+            // M3: the event left the answer (a new week): said, never another event's list in its place.
+            VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
+                SportHeadingLine(title: "Not available", identifier: "sport.list.heading")
+                SportSkeletonNote(text: SportEventsSkeletonRules.listGone, identifier: "sport.list.unavailable")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("sport.list.\(league)")
+        case .none:
+            EmptyView()
         }
     }
 
@@ -654,8 +674,8 @@ struct SportEventsFullList: View {
                     // Each row focusable, so the remote scrolls the field.
                     LazyVStack(spacing: 0) {
                         ForEach(rows, id: \.id) { row in
-                            Button {} label: { SportGolfTable(rows: [row], header: false) }
-                                .sportRowButton()
+                            SportGolfTable(rows: [row], header: false)
+                                .sportDisplayRow()
                         }
                     }
                     .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
@@ -673,14 +693,12 @@ struct SportEventsFullList: View {
         let mainEvent = cards.main.last?.id
         return grid(title: event.name, note: "all \(all.count) bouts", items: all) { bout in
             let winner = SportEventsText.winner(bout, spoilerFree: hidden)
-            Button {} label: {
-                SportSkeletonRowLabel(sides: bout.fighters.enumerated().map { index, fighter in
-                    SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
-                                      dimmed: winner != nil && winner != index, tick: winner == index, badge: false)
-                }, league: league, status: SportFightSkeletonRules.status(bout, isMainEvent: bout.id == mainEvent, hidden: hidden, now: now),
-                rec: bout.rec, kicker: bout.weightClass, client: nil)
-            }
-            .sportRowButton()
+            SportSkeletonRowLabel(sides: bout.fighters.enumerated().map { index, fighter in
+                SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
+                                  dimmed: winner != nil && winner != index, tick: winner == index, badge: false)
+            }, league: league, status: SportFightSkeletonRules.status(bout, isMainEvent: bout.id == mainEvent, hidden: hidden, now: now),
+            rec: bout.rec, kicker: bout.weightClass, client: nil)
+            .sportDisplayRow()
             .accessibilityIdentifier("sport.bout.\(bout.id)")
         }
     }

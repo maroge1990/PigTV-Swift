@@ -520,6 +520,15 @@ struct SportTableCard<Content: View>: View {
 
 extension View {
     /// B2: a row inside a card of rows: nothing at rest; focused, the shared lift, ring and fill (tvOS); pressed (touch).
+    /// Codex round 2 M7: a row that only shows something (a tennis match, a bout, a golfer): focusable on the Apple TV,
+    /// never a button with nothing to do.
+    func sportDisplayRow() -> some View { modifier(PigDisplayRow(cornerRadius: SportPageMetrics.radius)) }
+
+    /// A display row only when `on` (a table that scrolls).
+    @ViewBuilder func sportDisplayRow(_ on: Bool) -> some View {
+        if on { sportDisplayRow() } else { self }
+    }
+
     @ViewBuilder func sportRowButton() -> some View {
         #if os(tvOS)
         buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportPageMetrics.radius, lift: .row))

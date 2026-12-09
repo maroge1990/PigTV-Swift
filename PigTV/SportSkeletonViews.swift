@@ -194,6 +194,8 @@ struct SportStrip: View {
     var eventID: String? = nil
     /// Round 2 H2: the event page says the event is over (its recording, never the card's channel).
     var eventDone = false
+    /// Round 2 M2: false when the chips only show a status (a Test's days): text, not buttons.
+    var chipsAct = true
     let periods: [SportPeriod]
     let selected: String?
     let now: Date
@@ -227,7 +229,7 @@ struct SportStrip: View {
                 .tvFocusSection()
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now) { onSelect(period) }
+                        SportStripChip(period: period, selected: period.key == selected, now: now, acts: chipsAct) { onSelect(period) }
                             .focused(focus, equals: .chip(period.key))
                     }
                 }
@@ -246,7 +248,7 @@ struct SportStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now, sized: true) { onSelect(period) }
+                        SportStripChip(period: period, selected: period.key == selected, now: now, sized: true, acts: chipsAct) { onSelect(period) }
                             .frame(minWidth: SportSkeletonMetrics.statusWidth)
                             .id(period.key)
                     }
@@ -270,38 +272,50 @@ struct SportStripChip: View {
     let now: Date
     /// The iPhone: as wide as the label (never cut), not an equal share.
     var sized = false
+    /// Round 2 M2: false: a status only (a Test's day), drawn the same but not a button.
+    var acts = true
     let action: () -> Void
 
     var body: some View {
         let status = SportSkeletonText.chipStatus(period, now: now)
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text(period.label).font(SportSkeletonType.chipTitle).lineLimit(sized ? 1 : 2)
-                    .fixedSize(horizontal: sized, vertical: false).pigMinimumScale(0.75, size: PigType.cardTitle)
-                HStack(spacing: PigSpacing.xs) {
-                    if status.live { SportLiveDot() }
-                    Text(status.text).font(SportSkeletonType.chipStatus).lineLimit(1)
-                        .foregroundStyle(status.live ? Color.pigLiveText : Color.pigSecondary)
-                }
+        Group {
+            if acts {
+                Button(action: action) { face(status) }
+                    .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.card, lift: .control))
+                    .accessibilityValue(selected ? "Selected" : "")
+            } else {
+                face(status)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
             }
-            .padding(.horizontal, SportSkeletonMetrics.rowInset)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(selected ? Color.pigSelection : Color.pigRaised,
-                        in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-            .sportRecCorner(period.rec)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.card, lift: .control))
         .accessibilityLabel("\(period.label), \(status.text)")
-        .accessibilityValue(selected ? "Selected" : "")
         .accessibilityIdentifier("sport.strip.chip.\(period.key)")
+    }
+
+    private func face(_ status: SportSkeletonText.ChipStatus) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+            Text(period.label).font(SportSkeletonType.chipTitle).lineLimit(sized ? 1 : 2)
+                .fixedSize(horizontal: sized, vertical: false).pigMinimumScale(0.75, size: PigType.cardTitle)
+            HStack(spacing: PigSpacing.xs) {
+                if status.live { SportLiveDot() }
+                Text(status.text).font(SportSkeletonType.chipStatus).lineLimit(1)
+                    .foregroundStyle(status.live ? Color.pigLiveText : Color.pigSecondary)
+            }
+        }
+        .padding(.horizontal, SportSkeletonMetrics.rowInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(selected && acts ? Color.pigSelection : Color.pigRaised,
+                    in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .sportRecCorner(period.rec)
+        .contentShape(Rectangle())
     }
 }
 
 /// The live dot (S1: red only means live).
 struct SportLiveDot: View {
     var body: some View {
-        Circle().fill(Color.pigDanger).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
+        Circle().fill(Color.pigLiveText).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
             .accessibilityHidden(true)
     }
 }
@@ -336,9 +350,18 @@ nonisolated enum SportSkeletonRowText {
         return true
     }
 
+    /// Round 2 M8: a game stopped without a result (C-T `done` with detail "Suspended", or the status itself): never
+    /// "Finished", no result placeholders, no loser.
+    static func suspended(_ game: FixtureLeague.Game) -> Bool {
+        game.status == "suspended" || (game.status == "done" && game.detail?.lowercased().hasPrefix("suspend") == true)
+    }
+
     /// Hidden or the scores feed missing: neutral words, no live detail or situation (it would be stale or a spoiler).
     static func status(_ game: FixtureLeague.Game, now: Date, channel: String?, hidden: Bool, missing: Bool = false,
                        calendar: Calendar = .current) -> SportSkeletonStatus {
+        if suspended(game) {
+            return SportSkeletonStatus(text: "Suspended", tone: .finished, detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
+        }
         if game.ongoing {
             let neutral = hidden || missing
             return SportSkeletonStatus(text: neutral ? "Live" : (game.detail ?? "Live"), tone: .live,
@@ -359,6 +382,8 @@ nonisolated enum SportSkeletonRowText {
     /// The scores as drawn: hidden, "–" for a game under way or over (rule 6); missing (the scores feed is down) or to
     /// come, none (blank, never "–"); else each side's.
     static func scores(_ game: FixtureLeague.Game, hidden: Bool, missing: Bool) -> (String?, String?) {
+        // M8: suspended: the score when it stopped, if shown and sent; never dashes as if a result were hidden.
+        if suspended(game) { return hidden || missing ? (nil, nil) : (game.home.score, game.away.score) }
         let played = game.ongoing || game.status == "done"
         if missing || !played { return (nil, nil) }
         // Hidden, or redacted by the server (a played game without its scores): dashes (M3).
@@ -368,9 +393,24 @@ nonisolated enum SportSkeletonRowText {
 
     /// Which side lost a finished game (by score), for dimming; nil while live, level or unknown (rule 52).
     static func loser(_ game: FixtureLeague.Game, hidden: Bool) -> Int? {
-        guard game.status == "done", !hidden, let home = game.home.score.flatMap(Double.init),
+        guard game.status == "done", !suspended(game), !hidden, let home = game.home.score.flatMap(Double.init),
               let away = game.away.score.flatMap(Double.init), home != away else { return nil }
         return home < away ? 0 : 1
+    }
+}
+
+extension SportSkeletonRowText {
+    /// M8: a game row as VoiceOver reads it: each side with its score when shown, then the status and its detail.
+    static func spoken(_ game: FixtureLeague.Game, awayFirst: Bool, hidden: Bool, missing: Bool, now: Date, channel: String?,
+                       calendar: Calendar = .current) -> String {
+        let drawn = Self.scores(game, hidden: hidden, missing: missing)
+        let sides = awayFirst ? [(game.away, drawn.1), (game.home, drawn.0)] : [(game.home, drawn.0), (game.away, drawn.1)]
+        let state = Self.status(game, now: now, channel: channel, hidden: hidden, missing: missing, calendar: calendar)
+        let named = sides.map { side, score in
+            guard let score else { return side.name }
+            return score == "–" ? "\(side.name), score hidden" : "\(side.name) \(score)"
+        }
+        return (named + [state.text, state.detail].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
     }
 }
 
@@ -499,6 +539,8 @@ struct SportSideTable: View {
     let client: APIClient?
     var valueWidth: CGFloat = SportSkeletonMetrics.valueWidth
     var badges = true
+    /// Round 2 M5: in a table that scrolls, each row takes focus (the remote reaches the last).
+    var focusableRows = false
     @Environment(\.sportShape) private var shape
 
     var body: some View {
@@ -551,6 +593,8 @@ struct SportSideTable: View {
                 .background(row.followed ? Color.pigAccent.opacity(SportSkeletonMetrics.followTint) : .clear)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(row.followed ? "Following" : "")
+                .sportDisplayRow(focusableRows)
+                .accessibilityIdentifier("sport.table.row.\(row.id)")
             }
         }
         .padding(.vertical, PigSpacing.xs)
@@ -598,6 +642,22 @@ struct SportSkeletonLayout<Main: View, Side: View>: View {
                     .padding(.top, SportSkeletonMetrics.gapAbove)
             }
             .frame(maxWidth: .infinity, maxHeight: shape.scrolls ? nil : .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+/// Codex round 2 M5: what the fixed page draws where it may not fit (a 24-team table, a short window, a long full
+/// list): as it is when it fits the height it is given, else in a bounded scroll whose rows take focus (`scrolling`
+/// true), so touch and the remote reach the last row. The decision is the available height's, not a row count.
+struct SportBounded<Content: View>: View {
+    var identifier = "sport.bounded.scroll"
+    @ViewBuilder let content: (_ scrolling: Bool) -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content(false)
+            ScrollView(.vertical) { content(true) }
+                .accessibilityIdentifier(identifier)
         }
     }
 }

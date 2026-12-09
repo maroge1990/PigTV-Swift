@@ -105,7 +105,7 @@ nonisolated enum FixtureText {
         }
         let rounds = page.weeks.map { week in
             FixtureLeague.Round(
-                key: String(week.number), label: week.label, current: week.current,
+                key: week.key ?? String(week.number), label: week.label, current: week.current,
                 games: week.games.map { game in
                     FixtureLeague.Game(id: game.id, start: game.startTime, status: game.status.rawValue,
                                        detail: detail(game.detail, status: game.status.rawValue, spoilerFree: spoilerFree),

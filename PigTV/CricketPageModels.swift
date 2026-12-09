@@ -705,6 +705,25 @@ nonisolated enum CricketSkeletonRules {
         return base.map { var p = $0; p.selected = p.key == chosen; return p }
     }
 
+    /// Round 2 M2: the strip's chips act only when they are the tour's matches: a Test's days (`dayN`) are status, since
+    /// the scoreboard and actions are the lead's day (before, a day chip moved the tint and nothing else).
+    static func chipsAct(_ periods: [SportPeriod]) -> Bool {
+        !periods.contains { $0.key.hasPrefix("day") && Int($0.key.dropFirst(3)) != nil }
+    }
+
+    /// Round 2 M2: a series match's chip, resolved to its front card (C-R, by the match's `card`) so a live or scheduled
+    /// match has Watch or Record (before, it was pressed with neither a card nor an event, and did nothing).
+    struct SeriesPress: Equatable, Sendable {
+        let card: SportsGame?
+        let cardID: String
+        let finished: Bool
+    }
+
+    static func seriesPress(_ period: SportPeriod, series: CricketSeries?, front: SportFront?) -> SeriesPress? {
+        guard let match = series?.matches.first(where: { $0.id == period.key }), let id = match.card else { return nil }
+        return SeriesPress(card: front?.game(id), cardID: id, finished: match.status == .done)
+    }
+
     /// M5: "Also today" on a fixed layout keeps four (two columns of two) and "All N matches ›"; the iPhone every one.
     static func others(_ mine: [CricketOther], phone: Bool) -> (shown: [CricketOther], more: Int?) {
         let slots = 4

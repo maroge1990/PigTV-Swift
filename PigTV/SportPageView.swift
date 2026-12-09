@@ -213,6 +213,10 @@ struct SportPageView: View {
     private func skeleton(now: Date) -> some View {
         let shownLeague = model.front.flatMap { shown(in: $0) }
         VStack(alignment: .leading, spacing: 0) {
+            #if os(iOS)
+            // Round 2 M4: the iPad's fixed page has its accessible "‹ Sport" too (the full list keeps its rose chevron).
+            if list == nil { SportPageBack() }
+            #endif
             switch model.state {
             case .loading:
                 header(pills: [], shown: nil)

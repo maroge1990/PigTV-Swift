@@ -77,6 +77,8 @@ nonisolated struct NFLConference: Decodable, Equatable, Sendable {
 
 nonisolated struct NFLWeek: Decodable, Equatable, Identifiable, Sendable {
     var number: Int
+    /// Round 2 M1 (C-AA): the server's week key ("<season type>:<week>"), the strip period's key; nil from an older server.
+    var key: String? = nil
     var label: String
     var current: Bool
     var byes: [String]
@@ -87,10 +89,11 @@ nonisolated struct NFLWeek: Decodable, Equatable, Identifiable, Sendable {
         self.number = number; self.label = label; self.current = current; self.byes = byes; self.games = games
     }
 
-    enum CodingKeys: String, CodingKey { case number, label, current, byes, games }
+    enum CodingKeys: String, CodingKey { case number, key, label, current, byes, games }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         number = try c.decode(Int.self, forKey: .number)
+        key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? nil
         label = (try? c.decode(String.self, forKey: .label)) ?? "Week \(number)"
         current = (try? c.decode(Bool.self, forKey: .current)) ?? false
         byes = (try? c.decodeIfPresent([String].self, forKey: .byes)) ?? []

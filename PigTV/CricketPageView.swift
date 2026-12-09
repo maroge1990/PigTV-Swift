@@ -218,7 +218,7 @@ struct CricketPageView: View {
         SportSkeletonLayout {
             if let lead = page.lead {
                 SportStrip(title: lead.label ?? lead.competition ?? label, detail: [lead.venue, lead.city].compactMap { $0 }.first,
-                           periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
+                           chipsAct: CricketSkeletonRules.chipsAct(periods), periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
                     choose(period, series: page.series, league: scope.league)
                 }
                 SportHeadingLine(title: [lead.label ?? lead.competition ?? label, lead.day].compactMap { $0 }.joined(separator: " · "),
@@ -283,13 +283,12 @@ struct CricketPageView: View {
         }
     }
 
-    /// M5: a chip chosen: it is selected; a series match's chip opens its match (Watch, Record) as its row would.
+    /// Round 2 M2: a series match's chip opens its match as its row would: its front card (Watch, Record), its
+    /// recording once over. (A Test's day chips are status only: the scoreboard is the lead's day.)
     private func choose(_ period: SportPeriod, series: CricketSeries?, league: String) {
-        browse.sportNavigation.periods[league] = period.key
-        if let match = series?.matches.first(where: { $0.id == period.key }), match.card != nil {
-            SportCardActions.select(card: nil, event: nil, app: app, presenter: presenter, cardID: match.card,
-                                    finished: match.status == .done)
-        }
+        guard let press = CricketSkeletonRules.seriesPress(period, series: series, front: browse.sportFront.front) else { return }
+        SportCardActions.select(card: press.card, event: nil, app: app, presenter: presenter, cardID: press.cardID,
+                                finished: press.finished)
     }
 
     /// M5: the league's every other match today ("All N matches ›"), in the full list's columns.
@@ -298,9 +297,12 @@ struct CricketPageView: View {
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             SportHeadingLine(title: SportLabels.label(scope.league, in: scope.labels), note: "all \(page.mine.count) matches",
                              identifier: "sport.list.heading")
-            HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
-                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                    otherColumn(column, now: now).frame(maxWidth: .infinity, alignment: .top)
+            // Round 2 M5: past the height it is given, a bounded scroll (its match rows take focus as they are).
+            SportBounded(identifier: "sport.list.scroll") { _ in
+                HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        otherColumn(column, now: now).frame(maxWidth: .infinity, alignment: .top)
+                    }
                 }
             }
             .tvFocusSection()

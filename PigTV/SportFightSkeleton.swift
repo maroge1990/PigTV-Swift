@@ -177,7 +177,7 @@ struct SportFightSkeleton: View {
                     if shown.count < bouts.count {
                         SportRowLine()
                         Button {
-                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .bouts)))
+                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .bouts, event: event.id)))
                         } label: {
                             SportMoreRowLabel(text: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"))
                         }
@@ -199,12 +199,10 @@ struct SportFightSkeleton: View {
                               dimmed: winner != nil && winner != index, tick: winner == index, badge: false)
         }
         let status = SportFightSkeletonRules.status(bout, isMainEvent: bout.id == mainEvent, hidden: hidden, now: now)
-        return Button {} label: {
-            SportSkeletonRowLabel(sides: sides, league: league, status: status, rec: bout.rec, kicker: bout.weightClass,
-                                  client: client)
-        }
-        .sportRowButton()
-        .focused($focus, equals: .row(bout.id))
+        return SportSkeletonRowLabel(sides: sides, league: league, status: status, rec: bout.rec, kicker: bout.weightClass,
+                                     client: client)
+            .sportDisplayRow()
+            .focused($focus, equals: .row(bout.id))
         .accessibilityIdentifier("sport.bout.\(bout.id)")
     }
 

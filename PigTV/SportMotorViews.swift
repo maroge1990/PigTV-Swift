@@ -78,6 +78,11 @@ struct SportF1Content: View {
             if let page = model.page, let weekend = page.weekend {
                 #if true
                 // Round 50: the F1 skeleton on every screen (phase 3: the iPad and iPhone too) (SportF1Skeleton); a session chip does what its tile did.
+                // Round 2 M6: a failed refresh keeps the weekend with its age and Try again.
+                if case .stale(let since) = state {
+                    PigStaleNotice(since: since, retry: { await model.load() }, identifier: "f1.stale")
+                        .padding(.bottom, PigSpacing.s)
+                }
                 SportF1Skeleton(page: page, weekend: weekend, followed: SportMotorText.followedDrivers(model.preferences),
                                 spoilerFree: spoilerFree, now: now) { session in
                     press(session, event: F1PageText.event(session, in: weekend, now: Date()))

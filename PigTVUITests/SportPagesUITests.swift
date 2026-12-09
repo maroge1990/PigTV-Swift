@@ -55,6 +55,30 @@ final class SportPagesUITests: XCTestCase {
         json["events"] = events
     }
 
+    /// Round 2 M5: the EPL's table as two groups of `size` teams (a 24-team group).
+    private static func bigGroups(_ json: inout [String: Any], size: Int) {
+        guard var leagues = json["leagues"] as? [String: Any], var page = leagues["EPL"] as? [String: Any],
+              var standings = page["standings"] as? [String: Any], var groups = standings["groups"] as? [[String: Any]],
+              var first = groups.first, let rows = first["rows"] as? [[String: Any]], let last = rows.last else { return }
+        func group(_ name: String, prefix: String) -> [String: Any] {
+            var g = first
+            g["name"] = name
+            g["rows"] = (0..<size).map { n -> [String: Any] in
+                var row = n < rows.count ? rows[n] : last
+                row["id"] = "\(prefix)\(n + 1)"; row["rank"] = n + 1
+                if n >= rows.count { row["abbr"] = "X\(n)" }
+                return row
+            }
+            return g
+        }
+        first["name"] = "Group A"
+        groups = [group("Group A", prefix: "a"), group("Group B", prefix: "b")]
+        standings["groups"] = groups
+        page["standings"] = standings
+        leagues["EPL"] = page
+        json["leagues"] = leagues
+    }
+
     /// Nobody followed in the C-V events (the "none" mock-ups).
     private static func unfollowed(_ json: inout [String: Any]) {
         guard var events = json["events"] as? [String: Any] else { return }
@@ -84,12 +108,14 @@ final class SportPagesUITests: XCTestCase {
 
     private func launch(sport: String, spoilers: Bool = false, f1: Bool = false, nobodyFollowed: Bool = false,
                         f1Live: Bool = false, nfl: Bool = false, nflFollow: String? = nil, nflSixteen: Bool = false,
-                        leagueState: String? = nil, waitForPage: Bool = true, golfField: Int? = nil) throws -> XCUIApplication {
+                        leagueState: String? = nil, waitForPage: Bool = true, golfField: Int? = nil,
+                        bigGroups: Int? = nil) throws -> XCUIApplication {
         let fixtures = try UIFixture.folder()
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("sport-pages-d43.json")))
             as? [String: Any])
         if nobodyFollowed { Self.unfollowed(&json) }
         if let golfField { Self.golfField(&json, size: golfField) }
+        if let bigGroups { Self.bigGroups(&json, size: bigGroups) }
         if nfl, var front = json["front"] as? [String: Any], var sports = front["sports"] as? [[String: Any]] {
             // The NFL as the server lists it (sportCatalog: American football › NFL), with nothing in the next 72 hours.
             sports.append(["league": "NFL", "sport": "American football", "live": 0, "line": "next"])
@@ -314,6 +340,46 @@ final class SportPagesUITests: XCTestCase {
         attach(app, "r50-tv-error")
     }
 
+    /// Codex round 2 M5: a 24-team group does not fit the side: the group switch stays on screen (above the table) and
+    /// the table scrolls in its bounds, the remote reaching its last row on screen.
+    @MainActor
+    func testATwentyFourTeamGroupScrollsAndKeepsItsGroupSwitch() throws {
+        let app = try launch(sport: "Football", bigGroups: 24)
+        let any = app.descendants(matching: .any)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(any["sport.table.scroll"].waitForExistence(timeout: 8), "the table scrolls in its bounds")
+        let switcher = any["sport.fixture.group.Group B"]
+        XCTAssertTrue(switcher.exists, "the next group")
+        XCTAssertLessThanOrEqual(switcher.frame.maxY, window.maxY, "the group switch is on screen")
+        attach(app, "r50-tv-24-teams")
+        for _ in 0..<12 where !focused(app).identifier.hasPrefix("sport.table.row.") {
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id == "sport.fixture.group.Group B" ? .down : .right)
+            usleep(300_000)
+        }
+        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.table.row."), focused(app).identifier)
+        for _ in 0..<30 where focused(app).identifier != "sport.table.row.a24" { XCUIRemote.shared.press(.down); usleep(250_000) }
+        XCTAssertEqual(focused(app).identifier, "sport.table.row.a24", "the remote reaches the last row")
+        XCTAssertLessThanOrEqual(focused(app).frame.maxY, window.maxY, "on screen")
+        attach(app, "r50-tv-24-teams-last")
+    }
+
+    /// Codex round 2 M6: a league or F1 page whose refresh failed after a populated (live) answer keeps it with its age
+    /// and Try again, never silently stale.
+    @MainActor
+    func testAFailedRefreshShowsItsAgeAndTryAgain() throws {
+        var app = try launch(sport: "Football", leagueState: "stale")
+        var any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.fixture.stale"].waitForExistence(timeout: 8), "the stale notice")
+        XCTAssertTrue(any["sport.strip"].exists, "the page stays")
+        attach(app, "r50-tv-league-stale")
+        app.terminate()
+        app = try launch(sport: "Motorsport", f1Live: true, leagueState: "stale")
+        any = app.descendants(matching: .any)
+        XCTAssertTrue(any["f1.stale"].waitForExistence(timeout: 8), "the F1 weekend's stale notice")
+        attach(app, "r50-tv-f1-stale")
+    }
+
     @MainActor
     func testCricketsTwoLeaguesShowTheirOwnMatches() throws {
         let app = try launch(sport: "Cricket")
@@ -340,6 +406,8 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.fight.facts"].exists, "the event's facts at the side")
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 2, "the week's two events")
         XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.bout.401914105" }, "focus on the live bout")
+        // Round 2 M7: a bout row only shows the bout: focusable, not a button with nothing to do.
+        XCTAssertFalse(app.buttons["sport.bout.401914101"].exists, "a display-only row is not a button")
         attach(app, "r50-tv-ufc")
     }
 

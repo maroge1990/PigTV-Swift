@@ -40,6 +40,25 @@ nonisolated enum SportFixtureSkeletonRules {
         return SportSkeletonText.periods(from: sources, selected: chosen)
     }
 
+    /// Round 2 M1: what the main area shows for the selected period. The selection is the committed answer's period
+    /// (never a chip still being asked for); a selected period the answer has no round for is loading while its request
+    /// is out, a retry once that request failed, else empty; never another round's games under its chip.
+    enum RoundView: Equatable, Sendable { case games(FixtureLeague.Round), loading, retry, empty }
+
+    static func roundView(_ fixture: FixtureLeague, periods: [SportPeriod], pending: Bool, failed: Bool) -> RoundView {
+        let missing: RoundView = failed ? .retry : pending ? .loading : .empty
+        if let selected = SportSkeletonText.selected(periods) {
+            return fixture.rounds.first { $0.key == selected.key || $0.label == selected.label }.map(RoundView.games) ?? missing
+        }
+        return FixtureText.round(nil, in: fixture).map(RoundView.games) ?? missing
+    }
+
+    /// Round 2 M1: the strip's chosen period: with the server's periods, the one the shown answer was asked for
+    /// (committed with it); without them, the answer's own round chosen on the device.
+    static func chosen(_ fixture: FixtureLeague, committed: String?, local: String?) -> String? {
+        fixture.skeleton.periods?.isEmpty == false ? committed : local
+    }
+
     /// The round shown: the selected period's (by key, else by name), else the answer's current one.
     static func round(_ fixture: FixtureLeague, periods: [SportPeriod]) -> FixtureLeague.Round? {
         if let selected = SportSkeletonText.selected(periods) {
@@ -210,6 +229,10 @@ struct SportFixtureSkeleton: View {
     @State private var group: String?
     /// M9, M10: the group (or conference) the full table was opened on.
     var listGroup: String? = nil
+    /// Round 2 M1: the period of the answer shown (committed with it) and whether another is being asked for.
+    var committedPeriod: String? = nil
+    var pendingPeriod: String? = nil
+    private var pending: Bool { pendingPeriod != committedPeriod }
     @Environment(\.sportShape) private var shape
 
     private var scoresMissing: Bool { front?.scoresUnavailable == true }
@@ -225,15 +248,22 @@ struct SportFixtureSkeleton: View {
             case .empty, .emptyStale:
                 offSeason(fixture)
             case .content, .stale:
-                if let fixture {
-                    if fixture.skeleton.offSeason != nil && fixture.rounds.allSatisfy({ $0.games.isEmpty }) {
-                        offSeason(fixture)
-                    } else if fullList && listKind == .table {
-                        fullTable(fixture)
-                    } else if fullList {
-                        list(fixture)
-                    } else {
-                        page(fixture)
+                VStack(alignment: .leading, spacing: 0) {
+                    // Round 2 M6: a failed refresh keeps the page with its age and Try again (never silently stale).
+                    if case .stale(let since) = state {
+                        PigStaleNotice(since: since, retry: retry, identifier: "sport.fixture.stale")
+                            .padding(.bottom, PigSpacing.s)
+                    }
+                    if let fixture {
+                        if fixture.skeleton.offSeason != nil && fixture.rounds.allSatisfy({ $0.games.isEmpty }) {
+                            offSeason(fixture)
+                        } else if fullList && listKind == .table {
+                            fullTable(fixture)
+                        } else if fullList {
+                            list(fixture)
+                        } else {
+                            page(fixture)
+                        }
                     }
                 }
             }
@@ -244,8 +274,13 @@ struct SportFixtureSkeleton: View {
     // MARK: The page
 
     private func page(_ fixture: FixtureLeague) -> some View {
-        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: navigation.periods[league])
-        let round = SportFixtureSkeletonRules.round(fixture, periods: periods)
+        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: SportFixtureSkeletonRules.chosen(
+            fixture, committed: committedPeriod, local: navigation.periods[league]))
+        let server = fixture.skeleton.periods?.isEmpty == false
+        let shown = SportFixtureSkeletonRules.roundView(fixture, periods: periods, pending: server && pending,
+                                                        failed: server && pending && state.isStale)
+        let round: FixtureLeague.Round? = { if case .games(let round) = shown { return round }; return nil }()
+        let asked = server && pending ? fixture.skeleton.periods?.first { $0.key == pendingPeriod }?.label : nil
         let selected = periods.first(where: \.selected)?.key ?? round?.key
         let trimmed = SportFixtureSkeletonRules.trim(round?.games ?? [], slots: shape.slots)
         let rows: [Row] = trimmed.shown.map { .game($0) } + (trimmed.trimmed ? [.more(trimmed.total)] : [])
@@ -257,11 +292,21 @@ struct SportFixtureSkeleton: View {
                 navigation.periods[league] = period.key
                 selectPeriod(period, fixture.skeleton.periods?.isEmpty == false)
             }
-            SportHeadingLine(title: round?.label ?? label, note: counts.flatMap(SportSkeletonText.countsNote),
+            SportHeadingLine(title: round?.label ?? label,
+                             note: asked.map { "loading \($0.lowercased())…" } ?? counts.flatMap(SportSkeletonText.countsNote),
                              identifier: "sport.fixture.heading")
                 .padding(.top, SportSkeletonMetrics.gapAbove)
             Group {
-                if let round, !round.games.isEmpty {
+                if shown == .loading {
+                    SportSkeletonNote(text: "Loading…", identifier: "sport.fixture.round.loading")
+                } else if shown == .retry {
+                    HStack(spacing: PigSpacing.m) {
+                        SportSkeletonNote(text: "This round didn’t load.", identifier: "sport.fixture.round.failed")
+                        Button("Try again") { Task { await retry() } }
+                            .buttonStyle(PigPrimaryButtonStyle())
+                            .accessibilityIdentifier("sport.fixture.round.retry")
+                    }
+                } else if let round, !round.games.isEmpty {
                     SportTwoColumns {
                         column(columns.first ?? [], fixture: fixture)
                     } right: {
@@ -339,6 +384,8 @@ struct SportFixtureSkeleton: View {
             SportSkeletonRowLabel(sides: sides, league: fixture.league,
                                   status: SportSkeletonRowText.status(game, now: now, channel: channel, hidden: rowHidden, missing: scoresMissing),
                                   rec: game.rec, client: browse.client)
+                .accessibilityLabel(SportSkeletonRowText.spoken(game, awayFirst: fixture.awayFirst, hidden: rowHidden,
+                                                                missing: scoresMissing, now: now, channel: channel))
         }
         .sportRowButton()
         .contextMenu {
@@ -395,9 +442,23 @@ struct SportFixtureSkeleton: View {
                     let drawn = SportFixtureSkeletonRules.table(table)
                     let shown = shape.splitsSide ? drawn.rows : Array(drawn.rows.prefix(shape.tableRows))
                     VStack(spacing: 0) {
-                        SportSideTable(columns: drawn.columns, rows: shown, league: fixture.league, client: browse.client)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("sport.fixture.table.\(table.title ?? "all")")
+                        if tables.count > 1 {
+                            // M10: the next group one row away; round 2 M5: above the table, so a long one never strands it.
+                            let next = tables[((tables.firstIndex(of: table) ?? 0) + 1) % tables.count]
+                            Button { group = next.title } label: {
+                                SportMoreRowLabel(text: next.title ?? "Table", height: SportSkeletonMetrics.listRow)
+                            }
+                            .sportRowButton()
+                            .focused($focus, equals: .side("group"))
+                            .accessibilityIdentifier("sport.fixture.group.\(next.title ?? "table")")
+                            .padding(.bottom, PigSpacing.xs)
+                        }
+                        SportBounded(identifier: "sport.table.scroll") { scrolling in
+                            SportSideTable(columns: drawn.columns, rows: shown, league: fixture.league, client: browse.client,
+                                           focusableRows: scrolling)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("sport.fixture.table.\(table.title ?? "all")")
+                        }
                         if shown.count < drawn.rows.count {
                             // The iPhone: the top ten, then "All 20 teams ›" (R50PhoneFootball).
                             Button {
@@ -411,16 +472,6 @@ struct SportFixtureSkeleton: View {
                             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                             .padding(.top, PigSpacing.xs)
                             .accessibilityIdentifier("sport.fixture.table.all")
-                        }
-                        if tables.count > 1 {
-                            // M10: the next group one row away, as the NFL's other conference.
-                            let next = tables[((tables.firstIndex(of: table) ?? 0) + 1) % tables.count]
-                            Button { group = next.title } label: {
-                                SportMoreRowLabel(text: next.title ?? "Table", height: SportSkeletonMetrics.listRow)
-                            }
-                            .sportRowButton()
-                            .focused($focus, equals: .side("group"))
-                            .accessibilityIdentifier("sport.fixture.group.\(next.title ?? "table")")
                         }
                     }
                 }
@@ -444,10 +495,22 @@ struct SportFixtureSkeleton: View {
             } else if let shown {
                 let rows = Array(shown.rows.prefix(shape.splitsSide ? 16 : min(16, shape.tableRows)))
                 VStack(spacing: 0) {
-                    SportSideTable(columns: ["W", "L", "Pct"], rows: rows, league: "NFL", client: browse.client,
-                                   valueWidth: SportSkeletonMetrics.valueWidth * 7 / 8)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("sport.fixture.conference.\(shown.name)")
+                    if let other {
+                        // Round 2 M5: the other conference above the table, always reachable.
+                        Button { conference = other.name } label: {
+                            SportMoreRowLabel(text: other.name, height: SportSkeletonMetrics.listRow)
+                        }
+                        .sportRowButton()
+                        .focused($focus, equals: .side("conference"))
+                        .accessibilityIdentifier("sport.fixture.group.\(other.name)")
+                        .padding(.bottom, PigSpacing.xs)
+                    }
+                    SportBounded(identifier: "sport.table.scroll") { scrolling in
+                        SportSideTable(columns: ["W", "L", "Pct"], rows: rows, league: "NFL", client: browse.client,
+                                       valueWidth: SportSkeletonMetrics.valueWidth * 7 / 8, focusableRows: scrolling)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("sport.fixture.conference.\(shown.name)")
+                    }
                     if rows.count < min(16, shown.rows.count) {
                         // The iPhone: the top ten, then "All 16 teams ›" (R52bPhoneNFL).
                         Button {
@@ -459,14 +522,6 @@ struct SportFixtureSkeleton: View {
                         }
                         .sportRowButton()
                         .accessibilityIdentifier("sport.fixture.table.all")
-                    }
-                    if let other {
-                        Button { conference = other.name } label: {
-                            SportMoreRowLabel(text: other.name, height: SportSkeletonMetrics.listRow)
-                        }
-                        .sportRowButton()
-                        .focused($focus, equals: .side("conference"))
-                        .accessibilityIdentifier("sport.fixture.group.\(other.name)")
                     }
                 }
             }
@@ -509,8 +564,11 @@ struct SportFixtureSkeleton: View {
                                                                            scoresMissing: scoresMissing, note: "last season", now: now) {
                 let drawn = SportFixtureSkeletonRules.table(table)
                 SportHeadingLine(title: "Table", note: note)
-                SportSideTable(columns: drawn.columns, rows: drawn.rows, league: league, client: browse.client)
-                    .padding(.top, SportSkeletonMetrics.stripGap)
+                SportBounded(identifier: "sport.table.scroll") { scrolling in
+                    SportSideTable(columns: drawn.columns, rows: drawn.rows, league: league, client: browse.client,
+                                   focusableRows: scrolling)
+                }
+                .padding(.top, SportSkeletonMetrics.stripGap)
             }
         }
         .accessibilityElement(children: .contain)
@@ -520,7 +578,8 @@ struct SportFixtureSkeleton: View {
     // MARK: The full-list screen (rule 51)
 
     private func list(_ fixture: FixtureLeague) -> some View {
-        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: navigation.periods[league])
+        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: SportFixtureSkeletonRules.chosen(
+            fixture, committed: committedPeriod, local: navigation.periods[league]))
         let round = SportFixtureSkeletonRules.round(fixture, periods: periods)
         let games = (round?.games ?? []).sorted { $0.start < $1.start }
         let counts = round.map { SportFixtureSkeletonRules.counts(fixture, round: $0, periods: periods) }
@@ -529,6 +588,8 @@ struct SportFixtureSkeleton: View {
             SportHeadingLine(title: round?.label ?? label,
                              note: SportSkeletonText.fullListNote(counts, total: games.count, noun: "games"),
                              identifier: "sport.list.heading")
+            // Round 2 M5: past the height it is given, a bounded scroll (its game rows take focus as they are).
+            SportBounded(identifier: "sport.list.scroll") { _ in
             Group {
                 switch shape {
                 case .tv:
@@ -562,6 +623,7 @@ struct SportFixtureSkeleton: View {
                     listColumn(columns.first ?? [], fixture: fixture)
                 }
             }
+            }
             .padding(.top, SportSkeletonMetrics.stripGap)
             .tvFocusSection()
         }
@@ -579,8 +641,10 @@ struct SportFixtureSkeleton: View {
                 let choice = nflChoice(nflPage)
                 SportHeadingLine(title: shown?.name ?? "Standings", note: note(choice), identifier: "sport.list.heading")
                 if let shown, case .shown = choice {
-                    SportSideTable(columns: ["W", "L", "Pct"], rows: Array(shown.rows.prefix(16)), league: "NFL", client: browse.client,
-                                   valueWidth: SportSkeletonMetrics.valueWidth * 7 / 8)
+                    SportBounded(identifier: "sport.table.scroll") { scrolling in
+                        SportSideTable(columns: ["W", "L", "Pct"], rows: Array(shown.rows.prefix(16)), league: "NFL", client: browse.client,
+                                       valueWidth: SportSkeletonMetrics.valueWidth * 7 / 8, focusableRows: scrolling)
+                    }
                         .padding(.top, SportSkeletonMetrics.stripGap)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("sport.list.table")
@@ -596,7 +660,10 @@ struct SportFixtureSkeleton: View {
             SportHeadingLine(title: tables.count > 1 ? picked?.title ?? "Table" : "Table", note: note(choice), identifier: "sport.list.heading")
             if let table = picked, case .shown = choice {
                 let drawn = SportFixtureSkeletonRules.table(table)
-                SportSideTable(columns: drawn.columns, rows: drawn.rows, league: fixture.league, client: browse.client)
+                SportBounded(identifier: "sport.table.scroll") { scrolling in
+                    SportSideTable(columns: drawn.columns, rows: drawn.rows, league: fixture.league, client: browse.client,
+                                   focusableRows: scrolling)
+                }
                     .padding(.top, SportSkeletonMetrics.stripGap)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("sport.list.table")
