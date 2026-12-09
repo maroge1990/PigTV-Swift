@@ -9,6 +9,7 @@ final class GuideDayStripTests: XCTestCase {
     private var calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        c.locale = Locale(identifier: "en_AU")
         return c
     }()
 

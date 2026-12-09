@@ -57,13 +57,15 @@ final class GuideHeadingTests: XCTestCase {
         let collection = try XCTUnwrap(controller.collectionView)
         let width = collection.bounds.width
         let delegate = try XCTUnwrap(collection.delegate)
-        XCTAssertEqual(collection.contentSize.height, 4 * 80 + 5 * 40)
-        let expectedY: [CGFloat] = [0, 40, 120, 200, 240, 320, 360, 400, 480]
+        // Round 53: the rows' pitch (84 on the TV, 80 on touch) and half of it for a heading.
+        let r = GuideGridMetrics().rowHeight, h = GuideGridMetrics().headingHeight
+        XCTAssertEqual(collection.contentSize.height, 4 * r + 5 * h)
+        let expectedY: [CGFloat] = [0, h, h + r, h + 2 * r, 2 * h + 2 * r, 2 * h + 3 * r, 3 * h + 3 * r, 4 * h + 3 * r, 4 * h + 4 * r]
         for (section, y) in expectedY.enumerated() {
             let item0 = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 0, section: section)))
             let heading = [0, 3, 5, 6, 8].contains(section)
             XCTAssertEqual(item0.frame.minY, y + 4, "row \(section)'s top")
-            XCTAssertEqual(item0.frame.height, heading ? 32 : 72, "row \(section)'s height")
+            XCTAssertEqual(item0.frame.height, heading ? h - 8 : r - 8, "row \(section)'s height")
             XCTAssertEqual(collection.numberOfItems(inSection: section) == 1, heading, "row \(section): a heading is its band alone")
             if heading {
                 XCTAssertEqual(item0.frame.minX, collection.contentOffset.x + 4, "the band starts at the channel column")
@@ -84,7 +86,7 @@ final class GuideHeadingTests: XCTestCase {
         XCTAssertEqual(band.accessibilityLabel, "NEWS", "the label without its decoration")
         // The placeholder beside it stays a full row.
         let placeholder = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 1, section: 2)))
-        XCTAssertEqual(placeholder.frame.height, 72)
+        XCTAssertEqual(placeholder.frame.height, r - 8)
     }
 
     func testAGuideWithoutHeadingsLaysOutExactlyAsBefore() throws {
@@ -125,13 +127,15 @@ final class GuideHeadingTests: XCTestCase {
         let (controller, window) = hostGrid(rows)
         defer { window.isHidden = true }
         let collection = try XCTUnwrap(controller.collectionView)
-        collection.contentOffset.y = 800 // row 10 at the top
+        let r = GuideGridMetrics().rowHeight, h = GuideGridMetrics().headingHeight
+        collection.contentOffset.y = 10 * r // row 10 at the top
         collection.layoutIfNeeded()
         rows[2] = divider("d", "### SPORTS ###")
         controller.applyForTesting(rows: rows, revision: GuideGridRevision(programmes: 2, loadedAt: nil))
         collection.layoutIfNeeded()
         let band = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 0, section: 2)))
-        XCTAssertEqual(band.frame.height, 32, "row 2 is a heading now")
+        XCTAssertEqual(band.frame.height, h - 8, "row 2 is a heading now")
+        _ = r
         let tile = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 0, section: 10)))
         XCTAssertEqual(tile.frame.minY - collection.contentOffset.y, 4, "row 10 is still at the top of the screen")
     }

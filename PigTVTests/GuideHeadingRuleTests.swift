@@ -91,7 +91,11 @@ final class GuideHeadingRuleTests: XCTestCase {
     }
 
     func testHeadingsAreHalfARow() {
-        let g = GuideGridRowGeometry(headings: [0, 5, 6, 10], metrics: GuideGridMetrics())
+        // Pinned to touch's 80 pitch (the TV's 84 and 42 keep the same halves; GuideHeadingTests reads the real ones).
+        var m = GuideGridMetrics()
+        m.rowHeight = 80
+        m.headingHeight = 40
+        let g = GuideGridRowGeometry(headings: [0, 5, 6, 10], metrics: m)
         XCTAssertEqual([0, 1, 5, 6, 7, 10, 11].map(g.minY), [0, 40, 360, 400, 440, 680, 720])
         XCTAssertEqual([0, 1, 5, 6, 7].map(g.height), [40, 80, 40, 40, 80])
         XCTAssertEqual(g.contentHeight(count: 12), 800)

@@ -7,6 +7,7 @@ final class RecordingsTVTests: XCTestCase {
     private var calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        c.locale = Locale(identifier: "en_AU")
         return c
     }()
     private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {

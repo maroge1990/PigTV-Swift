@@ -77,8 +77,8 @@ nonisolated enum GuideDayStrip {
     }
 
     static func time(_ date: Date, calendar: Calendar) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.timeZone = calendar.timeZone
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current,
+                                     calendar: calendar, timeZone: calendar.timeZone)
         return date.formatted(style).lowercased().replacingOccurrences(of: "\u{202F}", with: " ")
     }
     static func weekday(_ date: Date, calendar: Calendar) -> String {
@@ -171,6 +171,7 @@ struct GuideDayChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Color.pigText)
+            .pigTarget()
             .background(focused ? PigFocus.fill : selected ? Color.pigSelection : Color.pigFillSecondary,
                         in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
             .pigFocus(focused, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous), lift: .control)

@@ -177,6 +177,7 @@ final class PlayerGamesTests: XCTestCase {
         ended["end"] = Self.now - 60_000
         var on = Self.channel("b", "Late Channel")
         on["start"] = Self.now - 1_800_000
+        on["end"] = Self.now + 3_600_000
         let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on])]), hidden: false).first)
         XCTAssertEqual(row.channel, "Late Channel")
         XCTAssertEqual(row.status(playing: false).detail, "NFL · Late Channel")

@@ -80,7 +80,8 @@ nonisolated enum RecordingsTV {
 
     /// A Coming up row's time: "7:30 pm" today, "Thu 7:30 pm" within the week, else "Sat 8 Nov 11:30 pm".
     static func time(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: calendar, timeZone: calendar.timeZone))
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
+            .replacingOccurrences(of: "\u{202F}", with: " ")
         if calendar.isDate(date, inSameDayAs: now) { return time }
         let day = RecordingsHome.day(date, now: now, calendar: calendar)
         // R53: the weekday for tomorrow too ("Thu 7:30 pm"), as every other day of the week.
@@ -198,7 +199,7 @@ struct RecordingsTVRow: View {
                         VStack(alignment: .leading, spacing: PigSpacing.xs) {
                             ForEach(teams, id: \.name) { team in
                                 HStack(spacing: PigSpacing.s) {
-                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy)).minimumScaleFactor(0.6)
+                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy))
                                         .frame(width: RecordingsTVMetrics.disc, height: RecordingsTVMetrics.disc)
                                         .background(Color.pigRaised, in: Circle())
                                     Text(team.name).lineLimit(1)

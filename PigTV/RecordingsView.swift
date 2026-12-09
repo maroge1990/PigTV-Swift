@@ -8,9 +8,9 @@ import SwiftUI
 /// Sizes for the Recordings tab.
 enum RecordingsMetrics {
     /// S2 (D-85): the strength of the card the rail end cuts (RailHint).
-    static let hintOpacity: Double = 0.45
+    nonisolated static let hintOpacity: Double = 0.45
     /// S7 (D-85): a clash's warning tint.
-    static let clashTint: Double = 0.14
+    nonisolated static let clashTint: Double = 0.14
     #if os(tvOS)
     static let pagePadding: CGFloat = 40
     static let gap: CGFloat = 28

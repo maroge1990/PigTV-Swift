@@ -40,7 +40,11 @@ nonisolated struct GuideGridMetrics: Equatable, Sendable {
     var rowHeight: CGFloat = 80
     #endif
     /// #372: a divider channel's section heading, about half a row (GuideGridRowGeometry).
+    #if os(tvOS)
+    var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
+    #else
     var headingHeight: CGFloat = 40
+    #endif
     var gap: CGFloat = 8
     // Time header above the rows (a separate view that follows the
     // horizontal offset; the rows scroll beneath it, never under it).

@@ -68,7 +68,7 @@ struct GuideGridProgrammeView: View {
             .background(alignment: .leading) {
                 if let progress = info.progress, !focused {
                     GeometryReader { geometry in
-                        Rectangle().fill(Color.black.opacity(GuideGridProgrammeInfo.elapsedShade))
+                        Rectangle().fill(Color.pigCanvas.opacity(GuideGridProgrammeInfo.elapsedShade))
                             .frame(width: geometry.size.width * progress)
                     }
                     .clipShape(shape)

@@ -16,7 +16,7 @@ nonisolated enum PigRootHeaderMetrics {
     static let pillPadding: CGFloat = 28
     static let titleSize: CGFloat = PigType.pageTitle
     static let pillSize: CGFloat = PigType.cardTitle
-    static let spacing: CGFloat = 24
+    static let gap: CGFloat = 24
     static let pillSpacing: CGFloat = 12
     /// The Search pill's width (README departure 2: room for the magnifier and the word).
     static let searchWidth: CGFloat = 168
@@ -41,6 +41,9 @@ struct PigRootPillStyle: ButtonStyle {
             .lineLimit(1).fixedSize()
             .padding(.horizontal, PigRootHeaderMetrics.pillPadding)
             .frame(height: PigRootHeaderMetrics.pillHeight)
+            #if os(tvOS)
+            .pigTarget()
+            #endif
             .background(Self.fill(selected: selected, focused: focused), in: Capsule())
             #if os(tvOS)
             .pigFocus(focused, in: Capsule(), lift: .control)
@@ -79,7 +82,7 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: PigRootHeaderMetrics.spacing) {
+        HStack(spacing: PigRootHeaderMetrics.gap) {
             PigBrandMark(width: PigRootHeaderMetrics.markWidth, height: PigRootHeaderMetrics.markHeight)
                 .splashLandingSpot(title) // #342: the splash's pig lands here
             Text(title).font(.system(size: PigRootHeaderMetrics.titleSize, weight: .bold)).lineLimit(1)

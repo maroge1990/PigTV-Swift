@@ -36,7 +36,7 @@ final class PlayerRowPanelTests: XCTestCase {
         let text = try source("PlayerControls.swift")
         XCTAssertFalse(text.contains(".font(.system(size: PigType.body, weight: .semibold))"), "the 23 pt pill")
         XCTAssertFalse(text.contains("Text(item.label).font(.system(size: PigType.caption"), "the 23 pt caption")
-        XCTAssertEqual(text.components(separatedBy: "PigButtonType.tv").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: ".font(PigButtonType.tv)").count - 1, 2)
     }
     #endif
 
