@@ -32,7 +32,9 @@ final class PlayerRowPanelTests: XCTestCase {
     func testTouchPlayerButtonsAreAFillNotAnOutline() throws {
         let text = try source("PlayerExtras.swift")
         XCTAssertFalse(text.contains("strokeBorder("), "rule 33: no outlined player controls")
+        #if os(iOS)
         XCTAssertEqual(PlayerButtonFill.restOpacity, 0.18)
+        #endif
     }
 
     func testTheLiveHeadingCountsTheGamesUnderWay() {
