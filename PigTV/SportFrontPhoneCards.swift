@@ -154,7 +154,11 @@ struct SportFollowCards: View {
         .padding(PigSpacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(alignment: .topTrailing) { backdrop(banner, state) }
-        .background(Color.pigRaised)
+        // Mark, 9 Dec 2026 (on 426: "should I see colours on the iPhone banners?"): the Apple TV banner's colour (round
+        // 47), the follow's team colour on the dark base, the card drawn dark so its words read white in light mode too
+        .background(SportBannerCarousel.wash(banner))
+        .background(Color.pigMediaSolidPanel)
+        .environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         .opacity(index == current ? 1 : 0.6)
         .accessibilityElement(children: .contain)
@@ -167,7 +171,7 @@ struct SportFollowCards: View {
         HStack(spacing: PigSpacing.s) {
             SportBadge(name: banner.follow.name, logo: banner.follow.cachedLogo, league: banner.follow.league, client: client,
                        size: SportPhoneMetrics.crest)
-            Text("v").font(.footnote).foregroundStyle(Color.pigSecondary)
+            Text("v").font(.footnote).foregroundStyle(Color.pigMediaText)
             SportBadge(name: event.short ?? event.name, logo: event.cachedLogo, league: banner.follow.league, client: client,
                        size: SportPhoneMetrics.crest, monogram: event.short)
         }
@@ -190,21 +194,22 @@ struct SportFollowCards: View {
     @ViewBuilder
     private func words(_ banner: SportBanners.Banner, _ state: SportFrontBannerRules.Shown, index: Int) -> some View {
         if let top = state.top {
+            // white on the team colour (Codex round 47: red, pink and grey lost contrast there)
             Text(top.kicker).font(.footnote.weight(.semibold)).lineLimit(1)
-                .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
+                .foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier(identifier("kicker", card: index))
             Text(top.title).font(.title2.weight(.bold)).lineLimit(2).pigMinimumScale(0.8, size: PigType.display)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(identifier("title", card: index))
             if !top.meta.isEmpty {
-                Text(top.meta).font(.footnote).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(2)
+                Text(top.meta).font(.footnote).pigFigures().foregroundStyle(Color.pigMediaText).lineLimit(2)
                     .accessibilityIdentifier(identifier("meta", card: index))
             }
         } else {
             Text(banner.follow.name).font(.title2.weight(.bold)).lineLimit(2).pigMinimumScale(0.8, size: PigType.display)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(identifier("title", card: index))
-            Text(PageWords.nothingSoonTitle).font(.footnote).foregroundStyle(Color.pigSecondary)
+            Text(PageWords.nothingSoonTitle).font(.footnote).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier(identifier("meta", card: index))
         }
     }
