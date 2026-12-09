@@ -16,14 +16,25 @@ final class GuideStatusMarkTests: XCTestCase {
     }
 
     func testAGridCellMarksASetRecordingWithARingAndARecordingOneFilled() {
-        func info(scheduled: Bool, finished: Bool = false, progress: Double? = nil) -> GuideGridProgrammeInfo {
-            GuideGridProgrammeInfo(channelName: "ABC", programme: nil, caption: nil, scheduled: scheduled, finished: finished,
+        func info(_ status: String?, finished: Bool = false, progress: Double? = nil) -> GuideGridProgrammeInfo {
+            GuideGridProgrammeInfo(channelName: "ABC", programme: nil, caption: nil, scheduleStatus: status, finished: finished,
                                    progress: progress)
         }
-        XCTAssertNil(info(scheduled: false).recordingMark)
-        XCTAssertEqual(info(scheduled: true).recordingMark, .willRecord)
-        XCTAssertEqual(info(scheduled: true, progress: 0.4).recordingMark, .recording)
-        XCTAssertEqual(info(scheduled: true, finished: true).recordingMark, .recorded)
+        XCTAssertNil(info(nil).recordingMark)
+        XCTAssertEqual(info("scheduled").recordingMark, .willRecord)
+        XCTAssertEqual(info("recording", progress: 0.4).recordingMark, .recording)
+        XCTAssertEqual(info("completed", finished: true).recordingMark, .recorded)
+        // Codex review of 465: the clock never decides. A waiting schedule is words through its slot and after it; a
+        // scheduled one on air is still a ring; a finished slot with no completed recording is not "Recorded".
+        for (finished, progress) in [(false, nil), (false, 0.5), (true, nil)] as [(Bool, Double?)] {
+            let waiting = info("waiting", finished: finished, progress: progress)
+            XCTAssertNil(waiting.recordingMark)
+            XCTAssertEqual(waiting.scheduleWords, "Waiting to record")
+        }
+        XCTAssertEqual(info("scheduled", progress: 0.5).recordingMark, .willRecord)
+        XCTAssertEqual(info("scheduled", progress: 0.5).scheduleWords, "Set to record")
+        XCTAssertEqual(info("recording", progress: 0.5).scheduleWords, "Recording")
+        XCTAssertNil(info("failed", finished: true).recordingMark)
     }
 
     func testTheMenuRecordRowIsARoseRing() {
@@ -35,6 +46,7 @@ final class GuideStatusMarkTests: XCTestCase {
         XCTAssertEqual(ScheduledRecording.markState(status: "recording"), .recording)
         XCTAssertEqual(ScheduledRecording.markState(status: "scheduled"), .willRecord)
         XCTAssertNil(ScheduledRecording.markState(status: "waiting"))
+        XCTAssertEqual(PigScheduleMark.words(status: "waiting"), "Waiting to record")
     }
 
     func testStatusPillsAreGone() throws {

@@ -25,7 +25,24 @@ final class RecordingsStandardsTests: XCTestCase {
 
     func testTheRailHintIsNarrowAndDimmed() {
         XCTAssertEqual(RecordingsMetrics.hintOpacity, 0.45)
-        XCTAssertLessThanOrEqual(RecordingsMetrics.hintFade, 56)
+        // Codex review of 465 (finding 8): only the card the rail end cuts; whole on screen, or focused, it is full.
+        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 900, maxX: 1300, railWidth: 1000, focused: false), 0.45)
+        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 500, maxX: 900, railWidth: 1000, focused: false), 1)
+        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 900, maxX: 1300, railWidth: 1000, focused: true), 1)
+        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 1100, maxX: 1500, railWidth: 1000, focused: false), 1, "off screen")
+    }
+
+    // Codex review of 465 (finding 9): the clash tint is above the opaque surface (the nearer background).
+    func testTheClashTintIsAboveTheSurface() throws {
+        let text = try source("ScheduledPage.swift")
+        // A background listed after another is drawn behind it: a tint after the surface is hidden.
+        let under = #"\.background\(Color\.pigSurface[^
+]*
+(\s*//[^
+]*
+)*\s*\.background\((clash|warning) \?"#
+        XCTAssertNil(text.range(of: under, options: .regularExpression), "a clash tint drawn under the surface")
+        XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint)"))
     }
 
     func testClashesAndNoticesAreATintNotAnOutline() throws {

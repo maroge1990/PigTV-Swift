@@ -443,7 +443,7 @@ struct GuideView: View {
                 GuideClockReader(clock: clock) { now in
                 GuideGridView(rows: rows, rowsVersion: rowsVersion, model: model, origin: model.window,
                     loadedDuration: model.guideLoadedUntil.timeIntervalSince(model.window), clock: now,
-                    scheduled: model.scheduledKeys, recording: model.recordingChannels,
+                    scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
                     menuOpen: menu != nil,
                     actions: GuideGridActions(

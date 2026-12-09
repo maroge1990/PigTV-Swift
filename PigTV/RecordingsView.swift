@@ -7,13 +7,8 @@ import SwiftUI
 
 /// Sizes for the Recordings tab.
 enum RecordingsMetrics {
-    /// S2 (D-85): the off-screen hint's strength and the width it fades over.
+    /// S2 (D-85): the strength of the card the rail end cuts (RailHint).
     static let hintOpacity: Double = 0.45
-    #if os(tvOS)
-    static let hintFade: CGFloat = 56
-    #else
-    static let hintFade: CGFloat = 36
-    #endif
     /// S7 (D-85): a clash's warning tint.
     static let clashTint: Double = 0.14
     #if os(tvOS)
@@ -96,6 +91,9 @@ struct RecordingsView: View {
     private let actions: ActionState
     @State private var path: [RecordingsRoute] = RecordingsView.initialPath
     @State private var playing: RecordingPlay?
+    /// S2: the Ready to watch rail's width and its focused card (RailHint).
+    @State private var railWidth: CGFloat = 0
+    @FocusState private var railFocus: String?
     /// The iPhone's card stack: the recording shown.
     @State private var page: Int?
     #if os(iOS)
@@ -302,13 +300,17 @@ struct RecordingsView: View {
                                                       teams: RecordingTeams.match(title: item.title, games: games),
                                                       client: model.client) { open(item) }
                                             .frame(width: RecordingsMetrics.cardWidth)
+                                            .focused($railFocus, equals: RecordingsHome.key(item))
+                                            // S2 (D-85; Codex review of 465, finding 8): only the card the rail's end
+                                            // cuts is dimmed, and not once it is whole on screen or focused.
+                                            .modifier(RailHint(railWidth: railWidth, focused: railFocus == RecordingsHome.key(item)))
                                     }
                                 }
                                 .padding(.vertical, PigSpacing.s).padding(.horizontal, PigSpacing.xs)
                             }
                             .scrollClipDisabled()
-                            // S2 (D-85): the card the screen edge cuts is dimmed to 45% at its end, a narrow hint.
-                            .mask { RecordingsRailFade() }
+                            .coordinateSpace(name: RailHint.space)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { railWidth = $0 }
                         }
                         .tvFocusSection()
                     }
@@ -445,19 +447,18 @@ private struct RecNowBadge: View {
     }
 }
 
-/// S2 (D-85): the rail's mask: full strength, then the trailing `RecordingsMetrics.hintFade` falls to
-/// `RecordingsMetrics.hintOpacity`. It reaches past the rail's top, bottom and leading edges so a focused card's lift and
-/// ring are never cut.
-private struct RecordingsRailFade: View {
-    var body: some View {
-        HStack(spacing: 0) {
-            Rectangle().fill(Color.pigCanvas)
-            LinearGradient(colors: [Color.pigCanvas, Color.pigCanvas.opacity(RecordingsMetrics.hintOpacity)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: RecordingsMetrics.hintFade)
-        }
-        .padding(.vertical, -PigSpacing.section).padding(.leading, -PigSpacing.section)
-        .allowsHitTesting(false)
+/// S2 (D-85; Codex review of 465, finding 8): a rail card the rail's trailing end cuts is drawn at
+/// `RecordingsMetrics.hintOpacity`; whole on screen, or focused, it is drawn in full.
+private struct RailHint: ViewModifier {
+    static let space = "recordings.rail"
+    let railWidth: CGFloat
+    let focused: Bool
+    @State private var frame: CGRect = .zero
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame = $0 }
+            .opacity(RecordingsHome.hintOpacity(minX: frame.minX, maxX: frame.maxX, railWidth: railWidth, focused: focused))
     }
 }
 

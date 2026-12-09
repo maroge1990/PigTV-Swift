@@ -33,6 +33,28 @@ nonisolated enum PigRecordingState: String, CaseIterable, Equatable, Sendable {
     static func colourRole(overVideo: Bool) -> String { overVideo ? "pigMediaAccent" : "pigAccent" }
 }
 
+/// Codex review of 465 (finding 2, 3): a schedule's mark comes from its status, never from the clock. Scheduled: the
+/// ring; waiting (its slot has begun, capture has not): no mark, the words "Waiting to record"; recording: filled, only
+/// while it captures; a completed recording: Recorded. Anything else (failed, missed, cancelled): nothing.
+nonisolated enum PigScheduleMark {
+    static func state(status: String?) -> PigRecordingState? {
+        switch status {
+        case "scheduled": .willRecord
+        case "recording": .recording
+        case "completed", "done", "finished": .recorded
+        default: nil
+        }
+    }
+
+    /// What is said (and, for waiting, shown) for the status.
+    static func words(status: String?) -> String? {
+        if status == "waiting" { return waitingWords }
+        return state(status: status)?.words
+    }
+
+    static let waitingWords = "Waiting to record"
+}
+
 nonisolated enum PigRecordingMarkMetrics {
     #if os(tvOS)
     /// Beside a line of text.

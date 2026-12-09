@@ -10,7 +10,8 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
     var new = false
     var episode: String?
     var subtitle: String?
-    /// N7 (D-85): whether the programme has started. A live flag on one still to come is grey words with no red dot.
+    /// N7 (D-85): whether the programme is on air now (started and not ended). A live flag on one still to come, or one
+    /// that has ended, is grey words with no red dot, and is not read as "live".
     var onAir = true
 
     init(live: Bool = false, new: Bool = false, episode: String? = nil, subtitle: String? = nil, onAir: Bool = true) {
@@ -21,9 +22,15 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
         self.onAir = onAir
     }
 
+    /// Codex review of 465 (finding 4): on air means both bounds (`isLive(at:)`), at the caller's clock.
     init(_ programme: GuideProgramme, now: Date = Date()) {
+        self.init(programme, onAir: programme.isLive(at: now))
+    }
+
+    /// The guide's cells pass what their clock says (on air: the cell has progress).
+    init(_ programme: GuideProgramme, onAir: Bool) {
         self.init(live: programme.liveBroadcast == true, new: programme.isNew == true, episode: programme.episode,
-                  subtitle: programme.subtitle, onAir: PigLiveLabelMetrics.onAir(start: programme.start, now: now))
+                  subtitle: programme.subtitle, onAir: onAir)
     }
 
     /// Nothing to draw.
@@ -48,7 +55,7 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
 
     /// What VoiceOver reads after the title: "live, new, S2 E5".
     func spoken(title: String? = nil) -> String? {
-        let words = badges.map(\.spoken) + [episodeLine(title: title)].compactMap { $0 }
+        let words = badges.map { $0 == .live && !onAir ? "live broadcast" : $0.spoken } + [episodeLine(title: title)].compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 

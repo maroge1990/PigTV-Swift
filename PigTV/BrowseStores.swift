@@ -173,6 +173,9 @@ final class LibraryStore: ChangeSuppressing {
 @MainActor @Observable
 final class ScheduleMarks: ChangeSuppressing {
     private(set) var scheduledKeys: Set<String> = []
+    /// Codex review of 465: each airing's schedule status by guide key (active schedules and completed ones), so a mark
+    /// says what the schedule is doing, not what the clock suggests.
+    private(set) var statusByKey: [String: String] = [:]
     private(set) var recordingChannels: Set<String> = []
 
     private(set) var recordingChannelKeys: Set<String> = []
@@ -191,6 +194,14 @@ final class ScheduleMarks: ChangeSuppressing {
     func follow(_ all: [ScheduledRecording], hiding hidden: Set<String>) {
         let schedules = all.filter { !hidden.contains(RecordingsHome.key($0)) }
         change(\.scheduledKeys, to: Set(schedules.filter(\.isActive).map(\.guideKey)))
+        var statuses: [String: String] = [:]
+        for schedule in schedules where schedule.isActive || PigScheduleMark.state(status: schedule.status) == .recorded {
+            // an active schedule wins over a completed one for the same airing
+            if statuses[schedule.guideKey].map({ ["scheduled", "waiting", "recording"].contains($0) }) != true {
+                statuses[schedule.guideKey] = schedule.status
+            }
+        }
+        change(\.statusByKey, to: statuses)
         change(\.recordingChannels, to: Set(schedules.filter { $0.status == "recording" }.compactMap(\.channel_name)))
         change(\.recordingChannelKeys, to: Set(schedules.filter { $0.status == "recording" }.compactMap(\.channelIdentityKey)))
     }

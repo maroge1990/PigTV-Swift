@@ -351,11 +351,8 @@ extension ScheduledRecording {
     nonisolated var markState: PigRecordingState? { Self.markState(status: status) }
 
     nonisolated static func markState(status: String?) -> PigRecordingState? {
-        switch status {
-        case "recording": .recording
-        case "waiting": nil
-        default: .willRecord
-        }
+        // Codex review of 465: the shared status mapping (waiting: words only).
+        status == nil ? .willRecord : PigScheduleMark.state(status: status)
     }
 }
 

@@ -347,10 +347,11 @@ private struct ScheduleRow: View {
         }
         .padding(ScheduledMetrics.rowPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        // S7 (D-85): a clash is the warning tint over the row and its clash words, never an outline.
+        // S7 (D-85): a clash is the warning tint over the row and its clash words, never an outline. The tint is the
+        // nearer background, above the opaque surface (Codex review of 465, finding 9: it was under it, unseen).
         .background(clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint) : .clear,
                     in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 
     private var chooseButton: some View {

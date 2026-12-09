@@ -12,7 +12,10 @@ struct GuideGridProgrammeInfo: Equatable {
     var programme: GuideProgramme?
     /// Channel name on the now-playing cell when the tile shows a logo.
     var caption: String?
-    var scheduled: Bool
+    /// Codex review of 465: the airing's schedule status ("scheduled", "waiting", "recording", "completed"), nil when
+    /// none. The mark and the spoken state come from it, never from the clock.
+    var scheduleStatus: String?
+    var scheduled: Bool { scheduleStatus != nil }
     /// maroge1990/PigTV#360 (G5): what the time changes in the drawing, not the time itself (a new clock in every cell's
     /// info rebuilt every visible cell at each 30 s tick). Finished: dimmed.
     var finished: Bool
@@ -20,11 +23,9 @@ struct GuideGridProgrammeInfo: Equatable {
     var progress: Double?
 
     /// D-85: the rose mark of a programme set to record: a ring before it starts, filled while it is on (recording).
-    var recordingMark: PigRecordingState? {
-        guard scheduled else { return nil }
-        if finished { return .recorded }
-        return progress == nil ? .willRecord : .recording
-    }
+    var recordingMark: PigRecordingState? { PigScheduleMark.state(status: scheduleStatus) }
+    /// What the cell says about its schedule (its accessibility value; "Waiting to record" is also drawn).
+    var scheduleWords: String? { PigScheduleMark.words(status: scheduleStatus) }
 
     /// The on-air programme's progress at `now`, rounded to the thousandth (a step of 30 s for any programme up to 8 h).
     static func progress(of programme: GuideProgramme, at now: Date) -> Double? {
@@ -81,11 +82,13 @@ struct GuideGridProgrammeView: View {
                     if let caption = info.caption { Text(caption).lineLimit(1).layoutPriority(1) }
                     Text(programme.start, style: .time)
                     if let mark = info.recordingMark {
-                        // D-85 (rules 14, 41): rose, a ring until it records, filled while on air.
+                        // D-85 (rules 14, 41): rose, a ring until it records, filled only while it captures.
                         PigRecordingMark(state: mark)
+                    } else if info.scheduleStatus == "waiting" {
+                        Text(PigScheduleMark.waitingWords).lineLimit(1)
                     }
                     // #56: Live / New and the episode, after the time (the title keeps its lines).
-                    let tags = ProgrammeTags(programme)
+                    let tags = ProgrammeTags(programme, onAir: info.progress != nil)
                     ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0, onAir: tags.onAir) }
                     if let episode = tags.episodeLine(title: programme.title) {
                         Text(episode).lineLimit(1).truncationMode(.tail)
@@ -249,10 +252,11 @@ final class GuideGridProgrammeCell: UICollectionViewCell {
         }
         .margins(.all, 0)
         accessibilityLabel = info.programme.map { programme in
-            ["\(info.channelName), \(programme.title)", ProgrammeTags(programme).spoken(title: programme.title)]
+            ["\(info.channelName), \(programme.title)", ProgrammeTags(programme, onAir: info.progress != nil).spoken(title: programme.title)]
                 .compactMap { $0 }.joined(separator: ", ")
         }
             ?? "No programme information — watch live"
+        accessibilityValue = info.scheduleWords
     }
 }
 

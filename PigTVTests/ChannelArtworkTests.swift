@@ -230,7 +230,7 @@ final class ChannelArtworkTests: XCTestCase {
         self.window = window
         controller.loadViewIfNeeded()
         controller.update(from: GuideGridView(rows: rows, rowsVersion: 1, model: model, origin: now - 1800,
-                                              loadedDuration: GuideNavigation.loadedDuration, clock: now, scheduled: [],
+                                              loadedDuration: GuideNavigation.loadedDuration, clock: now, scheduled: [:],
                                               recording: [], request: nil, resetToken: 0,
                                               actions: GuideGridActions(select: { _, _ in }, play: { _ in },
                                                                         focusChanged: { _, _ in }, viewportChanged: { _ in })))

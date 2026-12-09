@@ -7,6 +7,13 @@ import Foundation
 nonisolated enum RecordingsHome {
     /// D-85: the words beside the rose mark on a recording being made (sentence case; it was "REC · NOW").
     static let recordingWord = "Recording"
+
+    /// S2 (D-85; Codex review of 465, finding 8): a rail card's opacity: the hint's (45%) only while the rail's trailing
+    /// end cuts it (it starts inside the rail and runs past its end) and it is not focused; else full.
+    static func hintOpacity(minX: CGFloat, maxX: CGFloat, railWidth: CGFloat, focused: Bool) -> Double {
+        guard !focused, railWidth > 0, minX < railWidth, maxX > railWidth + 0.5 else { return 1 }
+        return RecordingsMetrics.hintOpacity
+    }
     /// The recordings the tab shows: everything but the failed ones (Scheduled › Needs attention owns those) and the
     /// ones waiting on their Undo (`hidden`, keys from `RecordingsHome.key`). Recording now first, then newest first.
     static func shelf(_ recordings: [Recording], hidden: Set<String> = []) -> [Recording] {

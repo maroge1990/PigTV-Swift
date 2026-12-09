@@ -147,10 +147,59 @@ final class PlayerGamesTests: XCTestCase {
         let live = try XCTUnwrap(games.first { $0.id == "g" })
         XCTAssertTrue(live.live)
         XCTAssertEqual(live.status(playing: false), SportSkeletonStatus(text: "Q2 5:00", tone: .live, detail: "NFL · Channel g"))
-        XCTAssertEqual(live.status(playing: true).detail, "NFL · Watching")
+        XCTAssertEqual(live.status(playing: true).detail, "Watching · NFL", "Codex 465 (6): Watching leads, never truncated away")
         let pre = try XCTUnwrap(games.first { $0.id == "pre" })
         XCTAssertFalse(pre.live, "N7: on air before play is not live")
         XCTAssertEqual(pre.status(playing: false).tone, .upcoming)
+    }
+
+    // Codex review of 465 (finding 3): the mark follows the schedule status: a ring when set, the words while waiting,
+    // filled only while it captures; scores stay withheld for every status.
+    func testTheRecordingMarkFollowsTheScheduleStatus() throws {
+        func row(_ status: String) throws -> PlayerGame {
+            try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", recording: ["scheduleId": 4, "status": status])]),
+                                           hidden: false).first)
+        }
+        XCTAssertEqual(try row("scheduled").recordingMark, .willRecord)
+        XCTAssertEqual(try row("scheduled").recordingWords, "Set to record")
+        XCTAssertNil(try row("waiting").recordingMark)
+        XCTAssertEqual(try row("waiting").recordingWords, "Waiting to record")
+        XCTAssertEqual(try row("waiting").status(playing: false).detail, "Waiting to record · NFL")
+        XCTAssertEqual(try row("recording").recordingMark, .recording)
+        XCTAssertEqual(try row("recording").recordingWords, "Recording")
+        for status in ["scheduled", "waiting", "recording"] { XCTAssertEqual(try row(status).sides?.map(\.score), [nil, nil]) }
+    }
+
+    // Codex review of 465 (finding 5): staggered airings: the status column names the channel airing it now.
+    func testTheStatusNamesTheChannelAiringItNow() throws {
+        var ended = Self.channel("a", "Early Channel")
+        ended["start"] = Self.now - 7_200_000
+        ended["end"] = Self.now - 60_000
+        var on = Self.channel("b", "Late Channel")
+        on["start"] = Self.now - 1_800_000
+        let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on])]), hidden: false).first)
+        XCTAssertEqual(row.channel, "Late Channel")
+        XCTAssertEqual(row.status(playing: false).detail, "NFL · Late Channel")
+    }
+
+    // Codex review of 465 (finding 6): coverage before play fits the 124 pt touch column.
+    func testThePreGameStatusIsShort() {
+        XCTAssertEqual(PlayerGame.statusText("On air · starts 3:10 pm", live: false), "Starts 3:10 pm")
+        XCTAssertEqual(PlayerGame.statusText("LIVE", live: true), "Live")
+        XCTAssertEqual(PlayerGame.statusText("Q4 0:17", live: true), "Q4 0:17")
+    }
+
+    // Codex review of 465 (finding 7, rule 48): the server sport order within each group; feed order for ties and
+    // without an order. Opposite orders give opposite lists (the player and Top Shelf share PlayerGames.list).
+    func testTheServersSportOrderOrdersEachGroup() throws {
+        let front = try Self.front([Self.game("nfl1"), Self.game("afl1", league: "AFL"), Self.game("nfl2"),
+                                    Self.game("f-afl", league: "AFL", followed: true), Self.game("f-nfl", followed: true)])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false).map(\.id), ["f-afl", "f-nfl", "nfl1", "afl1", "nfl2"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: ["NFL", "AFL"]).map(\.id),
+                       ["f-nfl", "f-afl", "nfl1", "nfl2", "afl1"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: ["AFL", "NFL"]).map(\.id),
+                       ["f-afl", "f-nfl", "afl1", "nfl1", "nfl2"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: []).map(\.id), ["f-afl", "f-nfl", "nfl1", "afl1", "nfl2"])
     }
 
     // S4 (D-85): a followed side takes the star after its name and the row the follow tint.

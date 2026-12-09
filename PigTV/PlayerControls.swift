@@ -25,11 +25,11 @@ struct PlayerActionRow: View {
                         .background(PlayerBarPill.fill(selected: isSelected, destructive: false), in: Circle())
                         .foregroundStyle(PlayerBarPill.glyph(selected: isSelected, destructive: false))
                         .scaleEffect(isSelected ? 1.1 : 1)
-                    Text(item.label).font(.system(size: PigType.caption, weight: .medium))
+                    // N10 (D-85; Codex review of 465, finding 12): the shared TV button type, 26 semibold.
+                    Text(item.label).font(PigButtonType.tv)
                         .multilineTextAlignment(.center).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(Color.pigMediaText)
-                        .fontWeight(isSelected ? .semibold : .medium)
                 }
                 .frame(width: Self.itemWidth, alignment: .top)
             }
@@ -48,8 +48,10 @@ struct PlayerBarPill: View {
     var destructive = false
     var body: some View {
         Label(label, systemImage: icon)
-            .font(.system(size: PigType.body, weight: .semibold)).lineLimit(1).fixedSize()
+            // N10 (D-85; Codex review of 465, finding 12): 26 semibold and at least 56 high, as every TV button.
+            .font(PigButtonType.tv).lineLimit(1).fixedSize()
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
+            .frame(minHeight: Self.minHeight)
             .background(Self.fill(selected: selected, destructive: destructive), in: Capsule())
             .foregroundStyle(Self.glyph(selected: selected, destructive: destructive))
             .overlay { ring }
@@ -63,6 +65,8 @@ struct PlayerBarPill: View {
         Capsule().strokeBorder(focused ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
             .padding(-PigFocus.clearance).allowsHitTesting(false)
     }
+
+    static let minHeight: CGFloat = PigButtonType.tvMinHeight
 
     static func fill(selected: Bool, destructive: Bool) -> Color {
         if destructive { return selected ? Color.pigDanger : Color.white.opacity(0.18) }

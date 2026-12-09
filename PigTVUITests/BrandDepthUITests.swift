@@ -134,9 +134,15 @@ final class BrandDepthUITests: XCTestCase {
             var app = launch("record", mode)
             XCTAssertTrue(app.buttons["record.schedule"].waitForExistence(timeout: 10))
             shot(app, "record-options-\(mode)")
-            focus(app, label: "Cancel")
-            XCUIRemote.shared.press(.select)
-            XCTAssertFalse(app.buttons["record.schedule"].exists)
+            // N5 (D-85; Codex review of 465, finding 1): the TV draws no Cancel; Menu closes the page, and focus goes
+            // back to the programme's Record action that opened it.
+            XCTAssertFalse(app.buttons["record.close"].exists, "no Cancel on the TV")
+            XCTAssertFalse(app.buttons["Cancel"].exists, "no Cancel on the TV")
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(5) { !app.buttons["record.schedule"].exists }, "Menu closes the Record page")
+            let record = app.buttons["details.record"]
+            XCTAssertTrue(record.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(waitUntil(5) { record.hasFocus }, "focus back on Record: \(app.debugDescription)")
             shot(app, "record-cancel-return-\(mode)")
             app.terminate()
             app = launch("recording", mode)

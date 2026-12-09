@@ -29,6 +29,15 @@ final class PlayerRowPanelTests: XCTestCase {
         XCTAssertEqual(PlayerBarPill.glyph(selected: true, destructive: false), Color.pigOnAccent)
         XCTAssertEqual(PlayerBarPill.fill(selected: true, destructive: true), Color.pigDanger, "D-67: Go to live stays red")
     }
+
+    // Codex review of 465 (finding 12), N10: the bar pills and the round actions' names take the TV button type.
+    func testThePlayerBarFollowsN10() throws {
+        XCTAssertGreaterThanOrEqual(PlayerBarPill.minHeight, 56)
+        let text = try source("PlayerControls.swift")
+        XCTAssertFalse(text.contains(".font(.system(size: PigType.body, weight: .semibold))"), "the 23 pt pill")
+        XCTAssertFalse(text.contains("Text(item.label).font(.system(size: PigType.caption"), "the 23 pt caption")
+        XCTAssertEqual(text.components(separatedBy: "PigButtonType.tv").count - 1, 2)
+    }
     #endif
 
     func testTouchPlayerButtonsAreAFillNotAnOutline() throws {
@@ -43,6 +52,18 @@ final class PlayerRowPanelTests: XCTestCase {
         XCTAssertEqual(PlayerGames.heading(.liveGames, live: 3), "Live games · 3 live")
         XCTAssertEqual(PlayerGames.heading(.liveGames, live: 0), "Live games")
         XCTAssertEqual(PlayerGames.heading(.otherChannels, live: 3), "Other channels")
+    }
+
+    // Codex review of 465 (finding 10): the touch panel has the section pills (switching in place) and the live count,
+    // which leaves out coverage on air before play.
+    func testTheTouchPanelHasTheSectionPillsAndTheLiveCount() throws {
+        let game = try XCTUnwrap(PlayerGames.list(PlayerGamesFixture.front(), hidden: false).first)
+        var pre = game
+        pre.live = false
+        XCTAssertEqual(PlayerGames.liveCount([game, game, pre]), 2)
+        let text = try source("PlayerExtras.swift")
+        XCTAssertTrue(text.contains("PlayerSectionTabs(sections: sections, current: current"), "the pills on touch")
+        XCTAssertTrue(text.contains("{ shown = $0 }"), "a pill switches the list without closing the panel")
     }
 
     func testTheTopShelfCardDrawsADotAndLiveNotABadge() throws {

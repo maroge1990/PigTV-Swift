@@ -80,6 +80,12 @@ final class ProgrammeTagsTests: XCTestCase {
         let programme = try decode(#"{"title":"AFL","startTime":1000000,"endTime":2000000,"live":true}"#)
         XCTAssertFalse(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 999)).onAir, "N7: not started, grey, no dot")
         XCTAssertTrue(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 1001)).onAir)
+        // Codex review of 465 (finding 4): both bounds, for the drawing and the spoken words: after the end it is not live.
+        let ended = ProgrammeTags(programme, now: Date(timeIntervalSince1970: 2001))
+        XCTAssertFalse(ended.onAir, "ended: grey, no dot")
+        XCTAssertEqual(ended.spoken(), "live broadcast")
+        XCTAssertEqual(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 999)).spoken(), "live broadcast")
+        XCTAssertEqual(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 1500)).spoken(), "live")
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("PigTV/ProgrammeTags.swift")
         let text = try String(contentsOf: url, encoding: .utf8)

@@ -135,14 +135,27 @@ struct PlayerChannelPanel: View {
 /// #334: on iPhone (`bottom`) the same see-through panel rises from the bottom edge, in place of the opaque system sheet.
 struct PlayerSidePanel: View {
     let app: AppModel
-    /// A play from Sport: which of its two lists this is (Live games or the game's Other channels).
+    /// A play from Sport: which of its two lists this opens on (Live games or the game's Other channels).
     var section: PlayerListSection = .liveGames
     var bottom = false
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Codex review of 465 (finding 10): the list shown; the section pills switch it without closing the panel.
+    @State private var shown: PlayerListSection?
 
+    private var current: PlayerListSection { shown ?? section }
     /// The section's title for a play from Sport ("Live games", #334; "Other channels", #348), else "Channels".
-    private var title: String { app.playerShowsGames ? PlayerGames.title(section) : PlayerGames.channelsHeader }
+    private var title: String { app.playerShowsGames ? PlayerGames.title(current) : PlayerGames.channelsHeader }
+    /// Q7 C on touch: the sections and the count of games under way (pre-game coverage is not counted).
+    private var games: [PlayerGame] {
+        guard let browse = app.browse else { return [] }
+        return PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+    }
+    private var sections: [PlayerListSection] {
+        let games = games
+        let playing = PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: app.playback?.channel.id)
+        return PlayerGames.sections(games, playing: playing, gameChannels: app.playerGameChannels)
+    }
 
     var body: some View {
         ZStack(alignment: bottom ? .bottom : .leading) {
@@ -151,14 +164,19 @@ struct PlayerSidePanel: View {
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(title).font(.title2.bold())
+                HStack(alignment: .top) {
+                    if app.playerShowsGames {
+                        PlayerSectionTabs(sections: sections, current: current,
+                                          live: PlayerGames.liveCount(games)) { shown = $0 }
+                    } else {
+                        Text(title).font(.title2.bold())
+                    }
                     Spacer()
                     Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title2).pigTouchTarget() }
                         .accessibilityLabel("Close \(title.lowercased())")
                 }
                 .padding(.horizontal, bottom ? PigSpacing.l : PigSpacing.xl).padding(.top, PigSpacing.l).padding(.bottom, PigSpacing.xs)
-                PlayerChannelPanel(app: app, section: section, close: close)
+                PlayerChannelPanel(app: app, section: current, close: close)
             }
             .foregroundStyle(.white)
             .frame(width: bottom ? nil : Self.rowsWidth)

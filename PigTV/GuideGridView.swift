@@ -56,7 +56,8 @@ struct GuideGridView: UIViewControllerRepresentable {
     /// reloads or moves for this.
     let loadedDuration: TimeInterval
     let clock: Date
-    let scheduled: Set<String>
+    /// Codex review of 465: schedule status by guide key (`BrowseModel.scheduleStatuses`).
+    let scheduled: [String: String]
     let recording: Set<String>
     let request: GuideGridRequest?
     /// Bumped on a category change: back to the top row and the live baseline.
@@ -85,7 +86,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     private var model: BrowseModel?
     private var actions: GuideGridActions?
     private var clock = Date()
-    private var scheduled: Set<String> = []
+    private var scheduled: [String: String] = [:]
     private var recording: Set<String> = []
     private var rowsVersion = Int.min
     private var requestID: UUID?
@@ -941,7 +942,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             cell.info = GuideGridProgrammeInfo(
                 channelName: channel.name, programme: programme,
                 caption: live && logo != nil ? channel.name : nil,
-                scheduled: programme.map { scheduled.contains(ScheduledRecording.key(channel: channel.name, start: $0.startTime)) } ?? false,
+                scheduleStatus: programme.flatMap { scheduled[ScheduledRecording.key(channel: channel.name, start: $0.startTime)] },
                 finished: programme.map { $0.end <= clock } ?? false,
                 progress: programme.flatMap { GuideGridProgrammeInfo.progress(of: $0, at: clock) })
         }

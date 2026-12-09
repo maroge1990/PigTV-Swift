@@ -42,6 +42,8 @@ final class BrowseModel: ObservableObject {
     private(set) var scheduleAlready: String?
     var actionError: String? { get { actions.actionError } set { actions.change(\.actionError, to: newValue) } }
     var scheduledKeys: Set<String> { marks.scheduledKeys }
+    /// Codex review of 465: each airing's schedule status (the grid's marks).
+    var scheduleStatuses: [String: String] { marks.statusByKey }
     var recordingChannels: Set<String> { marks.recordingChannels }
     private var initialGuideLoad: Task<Void, Never>?
     /// Set only by the offline UI fixtures: Home then makes no requests.

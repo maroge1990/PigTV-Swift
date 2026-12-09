@@ -185,6 +185,8 @@ nonisolated enum PigButtonType {
     static let tvSize: CGFloat = PigType.cardTitle
     static let tvWeight: Font.Weight = .semibold
     static var tv: Font { .system(size: tvSize, weight: tvWeight) }
+    /// N10: a TV button is at least this high.
+    static let tvMinHeight: CGFloat = 56
 }
 
 extension View {

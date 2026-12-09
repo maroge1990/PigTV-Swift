@@ -612,7 +612,7 @@ struct CustomPlayerView: View {
                         // A play from Sport has two lists (Mark, 8 Dec 2026): the game's other channels (#348) and the
                         // other live games (#334); the heading says which is open, Left/Right switches.
                         PlayerSectionTabs(sections: PlayerGames.tabs(open: listSection, available: available),
-                                          current: listSection, live: games.filter(\.live).count)
+                                          current: listSection, live: PlayerGames.liveCount(games))
                             .padding(.top, PigSpacing.tvSafeTop)
                         listColumn {
                             if listSection == .otherChannels {
