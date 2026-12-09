@@ -274,6 +274,8 @@ struct ProgrammeDetails: View {
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         }
         .frame(width: RecordingsTVMetrics.comingUpWidth, alignment: .leading)
+        // The column sits in an overlay on the hero; its rows keep their 84 instead of squeezing to the hero's height.
+        .fixedSize(horizontal: false, vertical: true)
         .focusSection()
     }
     #endif
@@ -495,9 +497,11 @@ nonisolated enum ProgrammeLaterOn {
     /// Six rows under "Later on <channel>".
     static let count = 6
 
-    /// The programmes after this one on the channel, the next six.
+    /// The programmes after this one on the channel, the next six, one per start (a guide can list a slot twice).
     static func programmes(after programme: GuideProgramme, in programmes: [GuideProgramme]) -> ArraySlice<GuideProgramme> {
-        programmes.filter { $0.startTime >= programme.endTime }.sorted { $0.startTime < $1.startTime }.prefix(count)
+        var seen = Set<Double>()
+        return programmes.filter { $0.startTime >= programme.endTime }.sorted { $0.startTime < $1.startTime }
+            .filter { seen.insert($0.startTime).inserted }.prefix(count)
     }
 
     /// "Today · 7:30 pm · set to record", "On now", "Ended".

@@ -32,6 +32,9 @@ final class DetailPagesR53Tests: XCTestCase {
         let earlier = GuideProgramme(title: "E", description: nil, startTime: ms(9, 18), endTime: ms(9, 19))
         XCTAssertEqual(ProgrammeLaterOn.programmes(after: first, in: [earlier, first] + rest.reversed()).map(\.title),
                        ["P0", "P1", "P2", "P3", "P4", "P5"])
+        // A slot the guide lists twice is one row.
+        XCTAssertEqual(ProgrammeLaterOn.programmes(after: first, in: rest + rest).map(\.title),
+                       ["P0", "P1", "P2", "P3", "P4", "P5"])
     }
 
     func testTheRecordingKicker() {
