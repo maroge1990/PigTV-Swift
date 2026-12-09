@@ -491,21 +491,22 @@ struct SportBannerCarousel: View {
     @ViewBuilder
     private func words(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
         if let top = state.top {
-            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1)
-                .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
+            // Codex round 47 (medium): on the team colour, red, pink and grey words lost contrast: all white ("live now"
+            // says the state in words)
+            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.kicker")
             Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
             if !top.meta.isEmpty {
-                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigMediaText).lineLimit(1)
                     .accessibilityIdentifier("sport.front.banner.meta")
             }
         } else {
             Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
-            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigSecondary)
+            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.meta")
         }
     }

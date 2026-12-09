@@ -786,10 +786,11 @@ struct SettingsAccountPage: View {
                 #endif
         }
         #if os(tvOS)
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        // Codex round 47: on the surface, not the raised grey (darker since round 47), so the red keeps 4.5:1
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, restingFill: Color.pigSurface))
         .focused($focus, equals: .signOut)
         #else
-        .listRowBackground(Color.pigRaised)
+        .listRowBackground(Color.pigSurface)
         #endif
         .disabled(model.playbackBusy)
         .accessibilityIdentifier("settings.account.signOut")
@@ -835,12 +836,12 @@ struct SettingsAccountPage: View {
         .padding(SettingsMetrics.confirmPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger.opacity(0.45), lineWidth: 2) }
         // Menu answers "Stay signed in".
         .onExitCommand { close() }
         #else
-        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigRaised)
+        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface)
             .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger, lineWidth: 2) })
         #endif
         .accessibilityElement(children: .contain)

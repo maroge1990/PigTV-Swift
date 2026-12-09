@@ -88,7 +88,7 @@ struct SportFrontLiveRow: View {
         let live = SportFrontText.showsLive(game)
         let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden)
         let status = SportFrontBannerRules.miniStatus(game, in: front, hidden: hidden, now: now)
-        let shape = RoundedRectangle(cornerRadius: PigRadius.card)
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let mark = SportCardMark(game, waiting: game.recordWhenListed != nil)
         let light = scheme == .light
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
@@ -96,7 +96,13 @@ struct SportFrontLiveRow: View {
                 VStack(alignment: .leading, spacing: PigSpacing.xs) {
                     sides(game, scores: scores, open: open)
                     Spacer(minLength: 0)
-                    statusLine(status, live: live)
+                    // Codex round 47 (medium): the recording mark and the star on the bottom line, never over a score
+                    HStack(spacing: PigSpacing.xs) {
+                        statusLine(status, live: live)
+                        Spacer(minLength: 0)
+                        if followed && !open { star }
+                        if let mark { SportCardMarkIcon(mark: mark) }
+                    }
                 }
                 .frame(width: open ? SportFrontMetrics.miniNames : nil, alignment: .leading)
                 .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -115,18 +121,22 @@ struct SportFrontLiveRow: View {
             .padding(SportFrontMetrics.miniPadding)
             .frame(width: open ? SportFrontMetrics.miniOpenWidth : SportFrontMetrics.miniWidth,
                    height: SportFrontMetrics.miniHeight, alignment: .topLeading)
+            // The tile draws its own surface, the whole tile (the style's hugged the content: round 47 screenshots)
+            .background {
+                ZStack {
+                    shape.fill(light ? Color.pigSurface : Color.pigRaised)
+                    if followed { shape.fill(Color.pigSelection) }
+                    // the focus fill, on the whole tile (the shared style's surface hugged the content)
+                    if open { shape.fill(PigFocus.fill) }
+                }
+                .accessibilityHidden(true)
+            }
             .overlay {
                 if light { shape.strokeBorder(Color.pigBorder, lineWidth: 1.5).accessibilityHidden(true) }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if followed { star.padding(SportFrontMetrics.miniPadding) }
-            }
-            .overlay(alignment: .topTrailing) {
-                if let mark { SportCardMarkIcon(mark: mark).padding(PigSpacing.xs) }
-            }
         }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card,
-                                           restingFill: followed ? Color.pigSelection : light ? Color.pigSurface : nil))
+        // the shared lift and ring drawn round the whole tile (SportBannerCardStyle), its surface and fill drawn above
+        .buttonStyle(SportBannerCardStyle(cornerRadius: PigRadius.card))
         .focused($focus, equals: game.id)
         .contextMenu { SportCardMenu(flow: flow, game: game) }
         .accessibilityLabel(label(game, scores: scores, status: status, live: live, followed: followed))
