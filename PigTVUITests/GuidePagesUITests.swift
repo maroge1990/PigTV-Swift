@@ -43,8 +43,14 @@ final class GuidePagesUITests: XCTestCase {
         if focusedLabel(app) == tileLabel { XCUIRemote.shared.press(.right) }
     }
 
+    /// Round 53, F2 A: the focused programme's display-only panel (it was the strip).
     private func strip(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["guide.strip"]
+        app.descendants(matching: .any)["guide.panel"]
+    }
+
+    private func focusedID(_ app: XCUIApplication) -> String {
+        let element = focused(app)
+        return element.exists ? element.identifier : "<none>"
     }
 
     /// 106: the slim strip reads the focused programme (title, then times, channel, status, description), says how to
@@ -61,12 +67,17 @@ final class GuidePagesUITests: XCTestCase {
                       "the strip does not read the focused programme: \(strip(app).exists ? strip(app).label : "<no strip>") vs \(title)")
         XCTAssertTrue((strip(app).value as? String)?.contains(tile) == true, "the strip names no channel: \(strip(app).value ?? "")")
         XCTAssertFalse(app.staticTexts["Long press for options"].exists, "#341: no hint under the strip")
-        for name in ["All", "Favourites", "Sport", "Movies", "Now", "Earlier", "Later", "Search", "Jump to…"] {
-            XCTAssertTrue(app.buttons[name].exists, "no \(name) in the chip row")
+        // Round 53: the category pills sit in the header with Search (F1 B); the day strip replaces Now / Earlier /
+        // Later / Jump to… (F3 B); the panel has no button and is never focused (F2 A).
+        for name in ["All", "Favourites", "Sport", "Movies"] {
+            XCTAssertTrue(app.buttons[name].exists, "no \(name) in the header pills")
         }
+        for name in ["Earlier", "Later", "Jump to…", "Details"] { XCTAssertFalse(app.buttons[name].exists, "\(name) is still drawn") }
+        XCTAssertTrue(app.buttons["guide.day.Now"].exists, "no day strip")
         XCTAssertFalse(app.buttons["Sports"].exists, "the lone sport category is listed twice")
         let row = app.buttons["All"].frame.midY
-        XCTAssertEqual(app.buttons["Jump to…"].frame.midY, row, accuracy: 4, "the tools are not on the chips' row")
+        XCTAssertEqual(app.buttons["page.header.search"].frame.midY, row, accuracy: 4, "Search is not on the pills' row")
+        XCTAssertGreaterThan(strip(app).frame.minX, app.buttons["guide.day.Now"].frame.maxX, "the panel is right of the strip")
         XCUIRemote.shared.press(.down)
         let below = focusedLabel(app)
         let belowTitle = below.components(separatedBy: ", ").dropFirst().joined(separator: ", ")
@@ -181,9 +192,10 @@ final class GuidePagesUITests: XCTestCase {
     func testSearchAndJumpToShareOnePageAndAResultOpensItsProgramme() throws {
         let app = launch(search: "Highlights")
         enterFirstRow(app)
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(waitUntil { self.focusedLabel(app) == "Now" }, "Up did not reach Now: \(focusedLabel(app))")
-        for _ in 0..<6 where focusedLabel(app) != "Search" { XCUIRemote.shared.press(.right) }
+        // Round 53: up past the day strip to the header, then right to its Search pill.
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") { XCUIRemote.shared.press(.up) }
+        for _ in 0..<14 where focusedID(app) != "page.header.search" { XCUIRemote.shared.press(.right) }
+        XCTAssertEqual(focusedID(app), "page.header.search", "could not reach Search")
         XCUIRemote.shared.press(.select)
         let field = app.descendants(matching: .any)["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")

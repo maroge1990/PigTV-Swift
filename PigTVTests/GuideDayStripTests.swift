@@ -1,0 +1,88 @@
+import XCTest
+@testable import PigTV
+
+/// Round 53 (TV-TABS-DECISIONS.md), the Apple TV Guide: F3 B the day strip (Now, Tonight, Tomorrow, the weekdays to seven
+/// days, rose recording dots; Play/Pause returns to Now; Earlier / Later / Jump to… gone), F2 A the focused programme's
+/// display-only panel, the 84 pitch grid. Before build 467 the Guide had a Now / Earlier / Later / Jump to… tool row and
+/// a strip with a Details button.
+final class GuideDayStripTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        return c
+    }()
+
+    private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("PigTV")
+
+    func testTheChipsAtLunchtime() {
+        // Wed 9 Dec 2026, 12:40 pm (the mock's sample time)
+        let now = date(9, 12, 40)
+        let chips = GuideDayStrip.chips(now: now, calendar: calendar)
+        XCTAssertEqual(chips.map(\.title), ["Now", "Tonight", "Tomorrow", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"])
+        XCTAssertEqual(chips[0].detail, "12:40 pm")
+        XCTAssertEqual(chips[1].detail, "From 6:00 pm")
+        XCTAssertEqual(chips[2].detail, "Thu 10 Dec")
+        XCTAssertEqual(chips[3].detail, "Fri 11 Dec")
+        XCTAssertEqual(chips[0].target, now)
+        XCTAssertEqual(chips[1].target, date(9, 18))
+        XCTAssertEqual(chips[2].target, date(10, 18), "a day chip moves to its evening")
+        XCTAssertEqual(chips.last?.span.upperBound, date(16, 0), "seven days")
+    }
+
+    func testAfterSixThereIsNoTonightChip() {
+        let chips = GuideDayStrip.chips(now: date(9, 20, 15), calendar: calendar)
+        XCTAssertEqual(chips.prefix(2).map(\.title), ["Now", "Tomorrow"])
+        XCTAssertEqual(chips[0].span.upperBound, date(10, 0))
+    }
+
+    func testRecordingDots() {
+        let now = date(9, 12, 40)
+        let chips = GuideDayStrip.chips(now: now, scheduled: [date(9, 19, 30), date(11, 20)], recordingNow: true, calendar: calendar)
+        XCTAssertEqual(chips[0].mark, .recording, "Now: filled while something records")
+        XCTAssertEqual(chips[1].mark, .willRecord, "Tonight: a ring")
+        XCTAssertNil(chips[2].mark, "nothing tomorrow")
+        XCTAssertEqual(chips[3].mark, .willRecord)
+        XCTAssertNil(GuideDayStrip.chips(now: now, calendar: calendar)[0].mark)
+    }
+
+    func testTheChosenChipAndTheHeading() {
+        let now = date(9, 12, 40)
+        let chips = GuideDayStrip.chips(now: now, calendar: calendar)
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(9, 13))?.title, "Now")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(9, 21))?.title, "Tonight")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(11, 9))?.title, "Friday")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(9, 12))?.title, "Now", "a viewport just before now")
+        XCTAssertTrue(GuideDayStrip.heading(viewport: now, now: now, calendar: calendar) == ("Today", "Wed 9 Dec"))
+        XCTAssertTrue(GuideDayStrip.heading(viewport: date(10, 18), now: now, calendar: calendar) == ("Tomorrow", "Thu 10 Dec"))
+    }
+
+    func testPlayPauseReturnsToNow() throws {
+        let now = date(9, 12, 40)
+        XCTAssertEqual(GuideDayStrip.playPauseTarget(now: now), now)
+        let text = try String(contentsOf: Self.sources.appendingPathComponent("GuideView.swift"), encoding: .utf8)
+        XCTAssertTrue(text.contains(".onPlayPauseCommand { backToNow() }"))
+    }
+
+    func testTheFocusPanelIsDisplayOnlyAndTheToolsAreGone() throws {
+        let strip = try String(contentsOf: Self.sources.appendingPathComponent("GuideDayStrip.swift"), encoding: .utf8)
+        let panel = try XCTUnwrap(strip.range(of: "struct GuideFocusPanel"))
+        let body = strip[panel.lowerBound...]
+        XCTAssertFalse(body.contains("Button"), "F2 A: no button in the panel")
+        XCTAssertTrue(body.contains(".focusable(false)"), "F2 A: never a focus stop")
+        XCTAssertEqual(GuideDayStripMetrics.panelHeight, 140)
+        XCTAssertEqual(GuideDayStripMetrics.panelWidth, 570)
+        XCTAssertEqual(GuideDayStripMetrics.chipWidth, 212)
+        XCTAssertEqual(GuideDayStripMetrics.chipHeight, 96)
+        let text = GuideStripText(title: "Live Cricket", times: "11:00 am – 6:30 pm",
+                                  detail: "Fox Cricket 501 · On now · Day 1 of the second Test", recording: false)
+        XCTAssertEqual(GuideDayStrip.panelDescription(text), "Day 1 of the second Test")
+        #if os(tvOS)
+        XCTAssertEqual(GuideGridMetrics().rowHeight, 84, "the 84 pitch")
+        #endif
+    }
+}

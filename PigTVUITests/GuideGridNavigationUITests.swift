@@ -42,6 +42,11 @@ final class GuideGridNavigationUITests: XCTestCase {
         if focusedLabel(app) == tileLabel { XCUIRemote.shared.press(.right) }
     }
 
+    private func focusedID(_ app: XCUIApplication) -> String {
+        let element = focused(app)
+        return element.exists ? element.identifier : "<none>"
+    }
+
     private func attach(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -157,44 +162,36 @@ final class GuideGridNavigationUITests: XCTestCase {
         XCTAssertEqual(viewport(app), atNow)
     }
 
-    /// Build 22: Earlier/Later keep focus on their header button, so
-    /// repeated presses keep moving the grid.
+    /// Round 53, F3 B (was build 22's Earlier/Later): Up from the grid's first row lands on the day strip's Now chip; a
+    /// day chip moves the grid to that day and keeps focus, so the next chip can be chosen; Play/Pause returns to Now.
     @MainActor
-    func testLaterAndEarlierKeepFocusOnTheHeader() throws {
+    func testTheDayStripMovesTheGridAndPlayPauseReturnsToNow() throws {
         let app = launch()
         enterFirstRow(app)
         let baseline = viewport(app)
         XCUIRemote.shared.press(.up)
-        let deadline = Date().addingTimeInterval(2)
-        while focusedLabel(app) != "Now" && Date() < deadline { usleep(100_000) }
-        XCTAssertEqual(focusedLabel(app), "Now")
-        XCUIRemote.shared.press(.right)
-        XCUIRemote.shared.press(.right)
-        XCTAssertEqual(focusedLabel(app), "Later")
+        XCTAssertTrue(waitUntil(2) { self.focusedID(app) == "guide.day.Now" }, "Up did not reach Now: \(focusedID(app))")
+        XCTAssertFalse(app.buttons["Earlier"].exists || app.buttons["Later"].exists || app.buttons["Jump to…"].exists,
+                       "F3 B: the tools are gone")
         var seen: [String] = [baseline]
-        for _ in 0..<3 {
+        for _ in 0..<2 {
+            XCUIRemote.shared.press(.right)
+            let chip = focusedID(app)
+            XCTAssertTrue(chip.hasPrefix("guide.day."), "Right left the strip: \(chip)")
             let before = viewport(app)
             XCUIRemote.shared.press(.select)
-            _ = waitUntil { viewport(app) != before } // the grid moves; asserted below
-            XCTAssertEqual(focusedLabel(app), "Later", "Later took focus away")
+            XCTAssertTrue(waitUntil(5) { self.viewport(app) != before }, "\(chip) did not move the grid")
+            XCTAssertEqual(focusedID(app), chip, "a chip took focus away")
             seen.append(viewport(app))
         }
-        attach(app, "New guide after 3 × Later")
-        XCTAssertEqual(Set(seen).count, 4, "Later did not move the grid each time: \(seen)")
-        XCUIRemote.shared.press(.left)
-        XCTAssertEqual(focusedLabel(app), "Earlier")
-        let beforeEarlier = viewport(app)
-        XCUIRemote.shared.press(.select)
-        _ = waitUntil { viewport(app) != beforeEarlier }
-        XCTAssertEqual(focusedLabel(app), "Earlier", "Earlier took focus away")
-        XCTAssertEqual(viewport(app), seen[2], "Earlier did not step back half an hour")
+        attach(app, "Guide after two day chips")
+        XCTAssertEqual(Set(seen).count, 3, "each chip moved the grid: \(seen)")
+        XCUIRemote.shared.press(.playPause)
+        XCTAssertTrue(waitUntil(5) { self.viewport(app) == baseline }, "Play/Pause did not return to now: \(viewport(app))")
         // Down returns to the grid.
         XCUIRemote.shared.press(.down)
-        var path: [String] = []
-        for _ in 0..<4 where !focusedLabel(app).contains(", ") && focusedLabel(app) != tileLabel {
-            path.append(focusedLabel(app)); XCUIRemote.shared.press(.down)
-        }
-        XCTAssertTrue(focusedLabel(app).contains(", ") || focusedLabel(app) == tileLabel, "Down did not reach the grid: \(path)")
+        for _ in 0..<4 where !focusedLabel(app).contains(", ") && focusedLabel(app) != tileLabel { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(focusedLabel(app).contains(", ") || focusedLabel(app) == tileLabel, "Down did not reach the grid")
     }
 
     /// Build 33 ("the guide hits a wall moving forward in time"): the fixture's
@@ -263,39 +260,28 @@ final class GuideGridNavigationUITests: XCTestCase {
         XCTAssertEqual(focusedLabel(app), programme, "focus did not return to the programme after details")
     }
 
-    /// R6.14: Jump to… was a clipped sheet on tvOS. It is a full-screen page now; it opens with
-    /// focus on the selected day (no Back needed), a day and Show guide work, and the grid gets
-    /// focus back afterwards.
+    /// R6.14, round 53: Jump to… has left the TV Guide (F3 B: the day strip moves through the week). Tomorrow's chip
+    /// moves the grid a day on and Down gives the grid focus back.
     @MainActor
-    func testJumpToOpensFullyAndReturnsFocusToTheGrid() throws {
+    func testTomorrowsChipMovesTheGridAndDownReturnsToIt() throws {
         let app = launch()
         enterFirstRow(app)
+        let before = viewport(app)
         XCUIRemote.shared.press(.up)
-        let deadline0 = Date().addingTimeInterval(2)
-        while focusedLabel(app) != "Now" && Date() < deadline0 { usleep(100_000) }
-        var guardCount = 0
-        while focusedLabel(app) != "Jump to…" && guardCount < 6 { XCUIRemote.shared.press(.right); guardCount += 1; usleep(200_000) }
-        XCTAssertEqual(focusedLabel(app), "Jump to…", "could not reach the Jump to… button")
+        XCTAssertTrue(waitUntil(2) { self.focusedID(app) == "guide.day.Now" })
+        for _ in 0..<3 where focusedID(app) != "guide.day.Tomorrow" { XCUIRemote.shared.press(.right) }
+        XCTAssertEqual(focusedID(app), "guide.day.Tomorrow")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.buttons["Show guide"].waitForExistence(timeout: 5), "Jump to… did not open")
-        _ = waitUntil { focusedLabel(app) == "Today" }
-        attach(app, "Jump to page")
-        XCTAssertEqual(focusedLabel(app), "Today", "the page did not open with focus on the selected day")
-        XCTAssertTrue(app.buttons["Tomorrow"].isHittable, "the day chips are clipped")
-        XCTAssertTrue(app.buttons["Show guide"].isHittable)
-        XCUIRemote.shared.press(.right)
-        XCTAssertEqual(focusedLabel(app), "Tomorrow")
-        XCUIRemote.shared.press(.select)
-        XCUIRemote.shared.press(.down)
-        XCUIRemote.shared.press(.down)
-        for _ in 0..<12 where focusedLabel(app) != "Show guide" { XCUIRemote.shared.press(.down) }
-        XCTAssertEqual(focusedLabel(app), "Show guide")
-        XCUIRemote.shared.press(.select)
-        let gone = NSPredicate(format: "exists == false")
-        wait(for: [expectation(for: gone, evaluatedWith: app.buttons["Show guide"])], timeout: 5)
+        XCTAssertTrue(waitUntil(5) { self.viewport(app) != before }, "Tomorrow did not move the grid")
+        let iso = ISO8601DateFormatter()
+        if let a = iso.date(from: before), let b = iso.date(from: viewport(app)) {
+            XCTAssertGreaterThan(b.timeIntervalSince(a), 6 * 3600, "the grid is not on tomorrow")
+        }
+        attach(app, "Guide on tomorrow")
         let deadline = Date().addingTimeInterval(5)
-        while !(focusedLabel(app).contains(", ") || focusedLabel(app) == tileLabel) && Date() < deadline { usleep(200_000) }
-        attach(app, "Guide after Show guide")
+        while !(focusedLabel(app).contains(", ") || focusedLabel(app) == tileLabel) && Date() < deadline {
+            XCUIRemote.shared.press(.down); usleep(400_000)
+        }
         XCTAssertTrue(focusedLabel(app).contains(", ") || focusedLabel(app) == tileLabel,
                       "focus did not return to the grid: \(focusedLabel(app))")
     }

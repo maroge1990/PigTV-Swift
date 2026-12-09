@@ -146,6 +146,8 @@ struct GuideView: View {
     // tvOS: the header's Now button, where Up from the grid's top row
     // lands (the grid hands focus over through `leaveUp`).
     @FocusState private var headerNowFocused: Bool
+    /// Round 53, F3 B: the day chip last chosen (nil: Now, or whichever chip the viewport is in).
+    @State private var chosenDay: String?
     /// D-44 (Apple 107): the long-press menu card, open beside a programme.
     @State private var menu: GuideMenuTarget?
     /// #257: the live event whose channels "Watch on…" lists.
@@ -200,12 +202,19 @@ struct GuideView: View {
                             // #280: the guide failed: the header, then the error (no strip or chips over nothing).
                             if state.failure == nil {
                                 staleNotice(state)
+                                #if os(tvOS)
+                                // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
+                                tvBand.padding(.horizontal, PigSpacing.l)
+                                #else
                                 // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
                                 if !compact { focusStrip.padding(.horizontal, PigSpacing.l) }
                                 filters(compact: compact)
+                                #endif
                             } else if state.failure == PageWords.favouritesFailed {
                                 // #355: only the favourites failed: the chips stay, so another chip shows the channels.
+                                #if !os(tvOS)
                                 filters(compact: compact)
+                                #endif
                             }
                         }
                     }
@@ -348,6 +357,9 @@ struct GuideView: View {
             }
             #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
+            #if os(tvOS)
+            .onPlayPauseCommand { backToNow() }
+            #endif
             .closesForOutsidePlay { path = []; menu = nil } // #179
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
@@ -504,11 +516,60 @@ struct GuideView: View {
         }
     }
 
+    @ViewBuilder
     private var regularHeader: some View {
+        #if os(tvOS)
+        // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
+        PigRootHeader(title: "TV Guide") {
+            ScrollView(.horizontal) {
+                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                    ForEach(GuideChips.make(categories: app.categories)) { chip in
+                        Button { filter = chip.id } label: { Text(chip.title) }
+                            .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
+                            .accessibilityIdentifier("guide.filter.\(chip.id)")
+                    }
+                }
+                .padding(PigFocus.clearance)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .padding(-PigFocus.clearance)
+        }
+        #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
                       subtitle: PigHeaderDate.text(shownDay))
+        #endif
     }
+
+    #if os(tvOS)
+    /// Round 53: the day strip (F3 B) and the focused programme's display-only panel (F2 A).
+    private var tvBand: some View {
+        GuideClockReader(clock: clock) { now in
+            let starts = marks.scheduledKeys.compactMap { key in
+                key.split(separator: "|").last.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
+            }
+            let chips = GuideDayStrip.chips(now: now, scheduled: starts, recordingNow: !marks.recordingChannels.isEmpty)
+            let chosen = chips.first { $0.title == chosenDay } ?? GuideDayStrip.chosen(chips, viewport: max(viewport, now))
+            HStack(alignment: .bottom, spacing: PigSpacing.l) {
+                GuideDayStripView(chips: chips, chosen: chosen,
+                                  heading: GuideDayStrip.heading(viewport: chosen?.target ?? now, now: now),
+                                  choose: { chip in
+                                      chosenDay = chip.kind == .now ? nil : chip.title
+                                      goTo(chip.kind == .now ? Date() : chip.target)
+                                  }, nowFocus: $headerNowFocused)
+                Spacer(minLength: 0)
+                GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
+            }
+        }
+    }
+
+    /// F3 B: Play/Pause returns to Now.
+    private func backToNow() {
+        chosenDay = nil
+        goTo(GuideDayStrip.playPauseTarget(now: Date()))
+    }
+    #endif
 
     /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
     /// lands on Now (`leaveUp`).
@@ -1012,6 +1073,31 @@ private struct GuideFocusedStrip: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Round 53, F2 A: the focused programme's panel, observing the focus alone (as GuideFocusedStrip, #360 G1). Display
+/// only: no button, never a focus stop.
+private struct GuideFocusedPanel: View {
+    @ObservedObject var moment: GuideMoment
+    let guideStore: GuideStore
+    let marks: ScheduleMarks
+    let model: BrowseModel
+    @ObservedObject var clock: GuideClock
+
+    var body: some View {
+        let channel = moment.focus.flatMap { model.guideChannel(id: $0.channel) }
+        let programme = moment.focus?.start.flatMap { start in channel?.programmes.first { $0.startTime == start } }
+        let current = programme == nil ? channel.flatMap { OnNowRow.make(programmes: $0.programmes, now: clock.now).current } : nil
+        let shown = programme ?? current
+        let scheduled = channel.flatMap { c in shown.map { marks.scheduledKeys.contains(ScheduledRecording.key(channel: c.name, start: $0.startTime)) } } ?? false
+        let text = GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
+                                       programme: shown, scheduled: scheduled,
+                                       recordingNow: channel.map { marks.recordingChannels.contains($0.name) } ?? false,
+                                       now: clock.now)
+        GuideFocusPanel(text: text, live: shown?.isLive(at: clock.now) ?? false, channel: channel?.name)
+    }
+}
+#endif
 
 // Fade the rendered chips, not the scrolling/focus container. No coloured
 // paint is laid over the page, and clipped chips remain focusable/scrollable.

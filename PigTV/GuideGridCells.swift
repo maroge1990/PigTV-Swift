@@ -24,6 +24,8 @@ struct GuideGridProgrammeInfo: Equatable {
 
     /// D-85: the rose mark of a programme set to record: a ring before it starts, filled while it is on (recording).
     var recordingMark: PigRecordingState? { PigScheduleMark.state(status: scheduleStatus) }
+    /// Round 53: how much darker the on-air programme's elapsed part is.
+    static let elapsedShade: Double = 0.28
     /// What the cell says about its schedule (its accessibility value; "Waiting to record" is also drawn).
     var scheduleWords: String? { PigScheduleMark.words(status: scheduleStatus) }
 
@@ -61,6 +63,19 @@ struct GuideGridProgrammeView: View {
             .offset(x: shift)
             .padding(.horizontal, PigSpacing.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            #if os(tvOS)
+            // Round 53: the on-air programme's elapsed part is darker (in place of the progress bar), above the cell fill and under the words.
+            .background(alignment: .leading) {
+                if let progress = info.progress, !focused {
+                    GeometryReader { geometry in
+                        Rectangle().fill(Color.black.opacity(GuideGridProgrammeInfo.elapsedShade))
+                            .frame(width: geometry.size.width * progress)
+                    }
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+                }
+            }
+            #endif
             .background(focused ? PigFocus.fill : Color.guideCell(scheme), in: shape)
             #if os(tvOS)
             .clipShape(Rectangle())
@@ -76,6 +91,37 @@ struct GuideGridProgrammeView: View {
     }
 
     @ViewBuilder private var content: some View {
+        #if os(tvOS)
+        if let programme = info.programme {
+            // Round 53 (R53TvGuide): the title, then the line: the live dot and "Live" while on air, the times, "New"
+            // and the episode in grey words. The recording mark sits top-right (N9).
+            VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
+                HStack(spacing: PigSpacing.s) {
+                    if let caption = info.caption { Text(caption).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1) }
+                    Text(programme.title).lineLimit(1).truncationMode(.tail)
+                }
+                .font(GuideTypography.body.weight(.semibold))
+                .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+                HStack(spacing: PigSpacing.s) {
+                    let tags = ProgrammeTags(programme, onAir: info.progress != nil)
+                    if tags.live { ProgrammeTagBadge(badge: .live, onAir: tags.onAir) }
+                    Text(programme.timeRange).pigFigures()
+                    if tags.new { Text("·"); Text(ProgrammeTags.Badge.new.rawValue) }
+                    if let episode = tags.episodeLine(title: programme.title) { Text("·"); Text(episode).truncationMode(.tail) }
+                    if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
+                }
+                .font(GuideTypography.small).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                if let mark = info.recordingMark { PigRecordingMark(state: mark).padding(.top, PigSpacing.s) }
+            }
+        } else {
+            Text("No programme information — watch live")
+                .font(GuideTypography.body).foregroundStyle(.primary).lineLimit(1)
+                .fixedSize()
+        }
+        #else
         if let programme = info.programme {
             VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
                 HStack(spacing: PigSpacing.s) {
@@ -109,6 +155,7 @@ struct GuideGridProgrammeView: View {
                 .font(GuideTypography.body).foregroundStyle(.primary).lineLimit(1)
                 .fixedSize()
         }
+        #endif
     }
 }
 
