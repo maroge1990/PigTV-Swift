@@ -81,7 +81,7 @@ final class PlayerSharedTests: XCTestCase {
         // Build 56: a play held 30 s behind the edge (FR-8) still reads as live; 45 s does not.
         XCTAssertTrue(window.isLive(at: (10_800 - PlayerSeekWindow.liveOffset) / 10_800.0), "the held offset reads as live")
         XCTAssertFalse(window.isLive(at: (10_800 - 45) / 10_800.0))
-        XCTAssertEqual(window.readout(at: 1), "LIVE")
+        XCTAssertEqual(window.readout(at: 1), "Live")
         XCTAssertEqual(window.skipTarget(15), 9_115)
         XCTAssertEqual(window.skipTarget(5_000), 10_900 - PlayerSeekWindow.liveOffset, "skipping forward stops at the held offset")
         XCTAssertEqual(PlayerSeekWindow.liveTarget(start: 100, end: 10_900, live: true), 10_870)

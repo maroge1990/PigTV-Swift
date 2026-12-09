@@ -21,13 +21,15 @@ struct PlayerActionRow: View {
                     Image(systemName: item.icon)
                         .font(.system(size: PigType.sectionTitle, weight: .semibold))
                         .frame(width: 76, height: 76)
-                        .background(isSelected ? Color.white : Color.white.opacity(0.18), in: Circle())
-                        .foregroundStyle(isSelected ? Color.black : Color.white)
+                        // Q2 B (D-85, S5 in the players): rose with the dark on-accent glyph while the remote is on it.
+                        .background(PlayerBarPill.fill(selected: isSelected, destructive: false), in: Circle())
+                        .foregroundStyle(PlayerBarPill.glyph(selected: isSelected, destructive: false))
                         .scaleEffect(isSelected ? 1.1 : 1)
                     Text(item.label).font(.system(size: PigType.caption, weight: .medium))
                         .multilineTextAlignment(.center).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(.white.opacity(isSelected ? 1 : 0.8))
+                        .foregroundStyle(Color.pigMediaText)
+                        .fontWeight(isSelected ? .semibold : .medium)
                 }
                 .frame(width: Self.itemWidth, alignment: .top)
             }
@@ -36,8 +38,9 @@ struct PlayerActionRow: View {
     }
 }
 
-/// A button on the progress bar (#58 option B: Start over at its start, Skip break and Go to live at its end): a pill,
-/// white while the remote is on it. `destructive` (#335): the recording player's Go to live, red.
+/// A button on the progress bar (#58 option B: Start over at its start, Skip break and Go to live at its end): a pill on
+/// translucent white. Q2 B (D-85, S5 in the players): while the remote is on it, rose (`pigMediaAccent`) with the dark
+/// on-accent label and the focus ring outside it. `destructive` (#335): the recording player's Go to live, red (D-67).
 struct PlayerBarPill: View {
     let icon: String
     let label: String
@@ -47,20 +50,28 @@ struct PlayerBarPill: View {
         Label(label, systemImage: icon)
             .font(.system(size: PigType.body, weight: .semibold)).lineLimit(1).fixedSize()
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
-            .background(fill, in: Capsule())
-            .foregroundStyle(glyph)
+            .background(Self.fill(selected: selected, destructive: destructive), in: Capsule())
+            .foregroundStyle(Self.glyph(selected: selected, destructive: destructive))
+            .overlay { ring }
             .scaleEffect(selected ? 1.08 : 1)
             .pigAnimation(value: selected, moves: true)
     }
 
-    private var fill: Color {
-        if destructive { return selected ? Color.pigDanger : Color.white.opacity(0.18) }
-        return selected ? Color.white : Color.white.opacity(0.18)
+    /// The remote's cursor is this pill's focus: the ring outside it (the shared treatment's width and clearance).
+    @ViewBuilder private var ring: some View {
+        let focused = selected
+        Capsule().strokeBorder(focused ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
+            .padding(-PigFocus.clearance).allowsHitTesting(false)
     }
 
-    private var glyph: Color {
+    static func fill(selected: Bool, destructive: Bool) -> Color {
+        if destructive { return selected ? Color.pigDanger : Color.white.opacity(0.18) }
+        return selected ? Color.pigMediaAccent : Color.white.opacity(0.18)
+    }
+
+    static func glyph(selected: Bool, destructive: Bool) -> Color {
         if destructive { return selected ? Color.white : Color.pigDanger }
-        return selected ? Color.black : Color.white
+        return selected ? Color.pigOnAccent : Color.white
     }
 }
 

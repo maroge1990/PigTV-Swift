@@ -476,7 +476,7 @@ struct TouchPlayerChrome: View {
                     HStack(spacing: PigSpacing.s) {
                         if let programme {
                             Text("\(PlayerInfoText.timeRange(programme)) · \(PlayerInfoText.remaining(programme, at: watching))")
-                                .font(regular ? .subheadline : .footnote).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                                .font(regular ? .subheadline : .footnote).foregroundStyle(Color.pigMediaText).lineLimit(1)
                         }
                         // D-67: the measured quality when known, else the decoded picture's height (as the Apple TV's).
                         PlayerQualityBadge(measured: browse.measured(for: playback.channel) ?? playback.channel.measured,
@@ -484,7 +484,7 @@ struct TouchPlayerChrome: View {
                                            font: (regular ? Font.caption : Font.caption2).weight(.semibold))
                     }
                     if !short, let next = PlayerInfoText.next(next) {
-                        Text(next).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(next).font(.footnote).foregroundStyle(Color.pigMediaText).lineLimit(1)
                     }
                 }
                 .layoutPriority(1)
@@ -539,12 +539,10 @@ struct TouchPlayerChrome: View {
     @ViewBuilder
     private func liveControl(live: Bool) -> some View {
         if live {
-            HStack(spacing: PigSpacing.s) {
-                Circle().fill(Color.pigMediaAccent).frame(width: 9, height: 9)
-                Text("LIVE").font(.footnote.bold())
-            }
-            .padding(.horizontal, PigSpacing.m).frame(minHeight: 44)
-            .accessibilityElement(children: .combine)
+            // S1 (D-85): the red dot and "Live" in the live-text red, no capitals.
+            PigLiveLabel(text: "Live", font: .footnote.weight(.semibold), identifier: "player.live")
+                .environment(\.colorScheme, .dark)
+                .padding(.horizontal, PigSpacing.m).frame(minHeight: 44)
         } else {
             PlayerPillButton(title: "Go to live", icon: "forward.end.fill", compactLabel: true) {
                 touch(); playback.goToLive()
@@ -600,6 +598,15 @@ struct TouchPlayerChrome: View {
 
 }
 
+/// Rule 33 (D-85): the touch player's controls are a translucent white fill (18% at rest, 20% prominent) over the dark
+/// panel, never outlined.
+nonisolated enum PlayerButtonFill {
+    static let restOpacity: Double = 0.18
+    static let prominentOpacity: Double = 0.2
+    static var rest: Color { Color.pigMediaText.opacity(restOpacity) }
+    static var prominent: Color { Color.pigMediaText.opacity(prominentOpacity) }
+}
+
 /// A round control: white glyph on a dark translucent circle.
 struct PlayerCircleButton: View {
     let icon: String
@@ -611,8 +618,9 @@ struct PlayerCircleButton: View {
             Image(systemName: icon)
                 .font(.system(size: size * 0.4, weight: .semibold))
                 .frame(width: size, height: size)
+                // Rule 33 (D-85): a translucent white fill over the panel, never an outline.
+                .background(Circle().fill(PlayerButtonFill.rest))
                 .background(Circle().fill(Color.pigMediaPanel))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(PlayerPressStyle())
@@ -646,9 +654,9 @@ struct PlayerPillButton: View {
                 }
             }
             .font(prominent ? .body.weight(.semibold) : .subheadline.weight(.semibold))
-            .background(Capsule().fill(prominent ? Color.white.opacity(0.2) : Color.pigMediaPanel))
-            .background(Capsule().fill(.ultraThinMaterial).opacity(prominent ? 1 : 0))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(prominent ? 0.45 : 0.22), lineWidth: 1))
+            // Rule 33 (D-85): a translucent white fill, never an outline.
+            .background(Capsule().fill(prominent ? PlayerButtonFill.prominent : PlayerButtonFill.rest))
+            .background(Capsule().fill(prominent ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.pigMediaPanel)))
             .contentShape(Capsule())
         }
         .buttonStyle(PlayerPressStyle())

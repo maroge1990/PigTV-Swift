@@ -992,14 +992,13 @@ final class BrandRulesTests: XCTestCase {
 
     /// Files still to be brought to D-85 by a later rollout batch, each with its batch. Empty once the rollout lands.
     private static let liveWordAllowlist: [String: String] = [
-        "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them", "CustomPlayer.swift": "rollout batch C", "PlayerExtras.swift": "rollout batch C",
-        "PlayerShared.swift": "rollout batch C", "TopShelfCards.swift": "rollout batch C",
+        "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them",
     ]
     private static let redRecordingAllowlist: [String: String] = [
-        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)", "PlayerShared.swift": "rollout batch C", "RecordingView.swift": "rollout batch D",
+        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)", "RecordingView.swift": "rollout batch D",
         "RecordingsView.swift": "rollout batch D",
     ]
-    private static let outlineAllowlist: [String: String] = [ "PlayerExtras.swift": "rollout batch C",
+    private static let outlineAllowlist: [String: String] = [
         "PageStateViews.swift": "rollout batch D", "RecordingsView.swift": "rollout batch D", "ScheduledPage.swift": "rollout batch D",
         "SettingsView.swift": "rollout batch D", "SignInView.swift": "rollout batch D",
         "PigContrast.swift": "the Increase Contrast boundary (#280), an accessibility border, not a state",
@@ -1037,6 +1036,14 @@ final class BrandRulesTests: XCTestCase {
         report(lines.filter {
             matches(#"\.(strokeBorder|stroke)\("#, $0.text) && !matches(#"\b(focused|isFocused|highlighted|lit)\b"#, $0.text)
         }, "an outline that is not focus (S7: state is a fill, dot, star or words; rule 33: controls are never outlined)")
+    }
+
+    // S6 (D-85): text over video and on the Top Shelf's coloured card is solid white; hierarchy is size and weight.
+    func testNoTranslucentTextOnMedia() throws {
+        let files = Self.playerFiles.union(["TopShelfCards.swift"])
+        let lines = try sourceLines().filter { files.contains($0.file) }
+        report(lines.filter { matches(#"\.foregroundStyle\([^\n]*(white|pigMediaText)\.opacity\("#, $0.text) },
+               "translucent text over video or a coloured card (S6: solid pigMediaText, smaller or lighter instead)")
     }
 
     func testOpacityParser() {

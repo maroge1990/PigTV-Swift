@@ -139,6 +139,29 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(row.clock, "Q2 5:00")
     }
 
+    // Q7 C, S1, N7 (D-85): the row's status column is the clock in red with the dot while the game is under way (grey, no
+    // dot, for coverage on air before play), then "League · channel", or "League · Watching" for the game playing.
+    func testALiveGamesClockIsRedWithADot() throws {
+        let games = PlayerGames.list(try Self.front([Self.game("g"), Self.game("pre", status: "scheduled", onAir: true)]),
+                                     hidden: false)
+        let live = try XCTUnwrap(games.first { $0.id == "g" })
+        XCTAssertTrue(live.live)
+        XCTAssertEqual(live.status(playing: false), SportSkeletonStatus(text: "Q2 5:00", tone: .live, detail: "NFL · Channel g"))
+        XCTAssertEqual(live.status(playing: true).detail, "NFL · Watching")
+        let pre = try XCTUnwrap(games.first { $0.id == "pre" })
+        XCTAssertFalse(pre.live, "N7: on air before play is not live")
+        XCTAssertEqual(pre.status(playing: false).tone, .upcoming)
+    }
+
+    // S4 (D-85): a followed side takes the star after its name and the row the follow tint.
+    func testAFollowedSideIsMarked() throws {
+        var game = Self.game("g", followed: true)
+        game["followedSides"] = [1]
+        let row = try XCTUnwrap(PlayerGames.list(try Self.front([game]), hidden: false).first)
+        XCTAssertEqual(row.followedSides, [1])
+        XCTAssertEqual(PlayerGameRow.sides(row).map(\.followed), [false, true])
+    }
+
     // MARK: The playing row, the notice, selection
 
     func testThePlayingRowAndWhetherThereIsAnotherGame() throws {
