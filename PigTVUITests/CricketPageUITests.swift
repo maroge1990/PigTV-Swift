@@ -65,12 +65,12 @@ final class CricketPageUITests: XCTestCase {
         // D-43 (Apple 99), B2: under the pills the lead is headed by the match and its place.
         XCTAssertTrue(title.label.hasPrefix("3rd Test"), title.label)
         // Round 50: the Test's days are the strip's chips; the live day is red "Live".
-        XCTAssertTrue(any["sport.strip.chip.d4"].label.contains("Live"), any["sport.strip.chip.d4"].label)
+        XCTAssertTrue(any["sport.strip.chip.day4"].label.contains("Live"), any["sport.strip.chip.day4"].label)
         let innings = any["cricket.lead.score.0"]
         XCTAssertTrue(innings.label.contains("329") && innings.label.contains("294/5"), "South Africa's innings, by column: \(innings.label)")
         XCTAssertTrue(app.staticTexts["Rickelton 101* · Mulder 115*"].exists, "the crease")
         XCTAssertFalse(any["cricket.following"].exists, "on the sport page: no header of its own (D-43)")
-        XCTAssertTrue(any["sport.strip.chip.d4"].exists && any["sport.strip.chip.d5"].exists, "the day chips")
+        XCTAssertTrue(any["sport.strip.chip.day4"].exists && any["sport.strip.chip.day5"].exists, "the day chips")
         XCTAssertTrue(any["cricket.series.1525661"].exists, "the series, the current match")
         let watch = app.buttons["cricket.action.watch"]
         XCTAssertTrue(watch.waitForExistence(timeout: 5), "Watch live")

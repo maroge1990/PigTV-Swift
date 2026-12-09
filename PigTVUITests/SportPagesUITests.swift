@@ -176,7 +176,12 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5))
         let live = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.' AND label CONTAINS 'Live'"))
         XCTAssertEqual(live.count, 1, "the session on now is Live")
-        XCTAssertFalse(app.staticTexts["Live"].exists, "S1: no LIVE badge")
+        // S1: no all-caps badge; the word "Live" only beside the dot, inside the session's own chip.
+        XCTAssertFalse(app.staticTexts["LIVE"].exists, "S1: no LIVE badge")
+        let chip = live.firstMatch.frame
+        for word in app.staticTexts.matching(NSPredicate(format: "label == %@", "Live")).allElementsBoundByIndex {
+            XCTAssertTrue(chip.contains(word.frame), "S1: \"Live\" outside the live session's chip at \(word.frame)")
+        }
         XCTAssertTrue(app.staticTexts["Kimi Antonelli"].exists, "results and standings shown")
         attach(app, "r50-tv-f1-live")
     }
