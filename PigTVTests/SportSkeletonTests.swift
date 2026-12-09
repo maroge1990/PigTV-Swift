@@ -238,16 +238,16 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportFightSkeletonRules.cards(page.events[0]).early.count, 1)
     }
 
-    /// Mark (round 50): a sport with one league is titled by that league's pill name; two or more keep the sport's name.
+    /// Mark (round 50): a sport whose catalogue has one league is titled by that league's pill name; others keep their name.
     func testAOneLeagueSportIsTitledByItsLeague() throws {
         let front = try SportFrontLayoutTests.front()
-        XCTAssertEqual(SportFrontLayout.sportTitle("Motorsport", in: front), "F1")
-        XCTAssertEqual(SportFrontLayout.sportTitle("Motorsport", in: front, labels: ["F1": "Formula 1"]), "Formula 1")
-        XCTAssertEqual(SportFrontLayout.sportTitle("Football", in: front), "Football", "EPL and the Champions League")
+        XCTAssertEqual(SportFrontLayout.sportTitle("American football", in: front), "NFL")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Combat"), "UFC")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Motorsport", in: front), "Motorsport", "F1 alone followed, five in the catalogue")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Golf"), "Golf", "several tours")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Football", in: front), "Football")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Netball", labels: ["Super Netball": "Suncorp"]), "Suncorp")
         XCTAssertEqual(SportFrontBannerRules.chips(front, labels: ["F1": "Formula 1"]).first { $0.sport == "Motorsport" }?.title,
-                       "Formula 1")
-        let pages = try SportPagesFixture.front()
-        XCTAssertEqual(SportFrontLayout.sportTitle("Football", in: pages, labels: ["EPL": "Premier League"]), "Premier League")
-        XCTAssertEqual(SportFrontLayout.sportTitle("Cricket", in: pages), "Cricket", "two cricket leagues")
+                       "Motorsport")
     }
 }

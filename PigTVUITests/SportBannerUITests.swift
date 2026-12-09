@@ -115,8 +115,8 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertEqual(focused(app).identifier, "sport.chip.Motorsport")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Motorsport"].waitForExistence(timeout: 10), "Motorsport's sport page")
-        // Round 50 (Mark): one league, so the page is titled by its pill's name.
-        XCTAssertTrue(["F1", "Formula 1"].contains(any["sport.page.title"].label), any["sport.page.title"].label)
+        // Round 50 (Mark): the catalogue has five motorsport leagues, so the sport's name even with F1 alone.
+        XCTAssertEqual(any["sport.page.title"].label, "Motorsport")
         XCTAssertTrue(any["sport.page.pill.0"].exists, "round 50: one league, one pill")
         XCTAssertFalse(any["sport.page.pill.1"].exists)
         XCTAssertFalse(any["sport.banner"].exists, "no banner")

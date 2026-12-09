@@ -583,17 +583,20 @@ nonisolated enum SportFrontLayout {
         return out
     }
 
-    /// Mark (9 Dec 2026, round 50): a sport with exactly one followed league is titled by that league's pill name ("NFL",
-    /// not "American football"; "Premier League" for football with the EPL alone); with two or more, the sport's name.
-    /// The sport page, its full-list screen, the front's chips and section titles, on every platform.
-    static func sportTitle(_ sport: String, in front: SportFront, labels: [String: String] = [:]) -> String {
-        var leagues = front.sports.filter { $0.sportName == sport }.map(\.league)
-        if leagues.isEmpty {
-            leagues = front.rails.filter { self.sport(of: $0.league, railSport: $0.sport, in: front) == sport }.map(\.league)
-        }
-        let distinct = leagues.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return distinct.count == 1 ? SportLabels.label(distinct[0], in: labels) : sport
+    /// Mark (9 Dec 2026, round 50): a sport whose CATALOGUE has exactly one league is titled by that league's pill name
+    /// ("NFL", not "American football"; "UFC" for combat); a sport with several (golf's tours, motorsport, football) keeps
+    /// its own name, however many of them are followed — as the web does. The sport page, its full-list screen, the
+    /// front's chips and section titles, on every platform.
+    static func sportTitle(_ sport: String, in front: SportFront? = nil, labels: [String: String] = [:]) -> String {
+        guard let league = oneLeagueSports[sport] else { return sport }
+        return SportLabels.label(league, in: labels)
     }
+
+    /// The catalogue's sports with a single league. Mirrors server/services/sportCatalog.js (CATALOG): keep the two in
+    /// step when a league is added there. The app reads `sports/catalog` only when follows are on, so the list lives here.
+    static let oneLeagueSports: [String: String] = [
+        "American football": "NFL", "Ice hockey": "NHL", "Baseball": "MLB", "Combat": "UFC", "Netball": "Super Netball"
+    ]
 
     /// The sport a league belongs to: the rail's own, else its `sports[]` entry's, else the league itself.
     static func sport(of league: String, railSport: String? = nil, in front: SportFront) -> String {
