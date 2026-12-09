@@ -665,3 +665,26 @@ nonisolated extension CricketPageText {
         return Scoreboard(headers: headers, rows: rows)
     }
 }
+
+/// Round 50: the cricket strip. A Test's days ("Day 1"–"Day 5": finished, live, to come); without days, the tour's
+/// matches ("1st T20"), the current one selected. Pure (tests `SportSkeletonTests`).
+nonisolated enum CricketSkeletonRules {
+    static func periods(_ lead: CricketLead, series: CricketSeries?) -> [SportPeriod] {
+        if !lead.days.isEmpty {
+            let pick = lead.days.firstIndex { $0.state == .live } ?? lead.days.firstIndex { $0.state == .next }
+                ?? lead.days.lastIndex { $0.state == .done } ?? 0
+            return lead.days.enumerated().map { index, day in
+                let state: SportPeriod.State = day.state == .done ? .finished : day.state == .live ? .live : .upcoming
+                return SportPeriod(key: "d\(day.number)", label: "Day \(day.number)", state: state, start: day.date,
+                                   selected: index == pick)
+            }
+        }
+        let matches = series?.matches ?? []
+        let sources = matches.map { match -> SportSkeletonText.PeriodSource in
+            let phase: SportSkeletonText.Phase = match.status == .live ? .live : match.status == .done ? .finished : .upcoming
+            return SportSkeletonText.PeriodSource(key: match.id, label: match.label ?? "Match", phases: [phase],
+                                                  starts: match.start.map { [$0] } ?? [], current: match.current)
+        }
+        return SportSkeletonText.periods(from: sources, selected: nil)
+    }
+}

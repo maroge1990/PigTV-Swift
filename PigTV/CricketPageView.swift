@@ -82,6 +82,9 @@ struct CricketPageView: View {
     #endif
     private enum Control: Hashable { case primary }
     @FocusState private var focus: Control?
+    /// Round 50: the skeleton's focus (strip chips, rows) on the Apple TV.
+    @FocusState private var skeletonFocus: SportFocusKey?
+    @State private var skeletonOpened = false
     /// D-43: under a sport page's banner: no header, no scroll view of its own.
     let embedded: Bool
     /// D-43: the league the sport page's banner selected (its lead, tour and matches first; the other leagues' below).
@@ -155,7 +158,11 @@ struct CricketPageView: View {
                 PigStaleNotice(since: state.staleSince, retry: retry, identifier: "cricket.stale")
             }
             if case .loading = state {
+                #if os(tvOS)
+                SportSkeletonPlaceholder()
+                #else
                 SportLeaguePlaceholder(kind: .cricket)
+                #endif
             } else if let failure = state.failure {
                 PigErrorState(failure: failure, retry: retry, identifier: "cricket.error", schedule: model.schedule)
             } else if let scope, let raw = model.page, raw.available {
@@ -192,6 +199,83 @@ struct CricketPageView: View {
     /// C-R games when the page has nothing for it. Never another league's matches (#212).
     @ViewBuilder
     private func scoped(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date, spoilerFree: Bool) -> some View {
+        #if os(tvOS)
+        skeleton(page, scope: scope, now: now, spoilerFree: spoilerFree)
+        #else
+        legacyScoped(page, scope: scope, now: now, spoilerFree: spoilerFree)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Round 50 (board R50TvCricket): the strip is the Test's days (else the tour's matches), the main area the scoreboard
+    /// with its batters line and actions, then the league's other matches today (two columns of two); the side the tour.
+    @ViewBuilder
+    private func skeleton(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date, spoilerFree: Bool) -> some View {
+        let label = SportLabels.label(scope.league, in: scope.labels)
+        let periods = page.lead.map { CricketSkeletonRules.periods($0, series: page.series) } ?? []
+        SportSkeletonLayout {
+            if let lead = page.lead {
+                SportStrip(title: lead.label ?? lead.competition ?? label, detail: [lead.venue, lead.city].compactMap { $0 }.first,
+                           periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { _ in }
+                SportHeadingLine(title: [lead.label ?? lead.competition ?? label, lead.day].compactMap { $0 }.joined(separator: " · "),
+                                 note: spoilerFree ? nil : lead.seriesLine, identifier: "cricket.lead.title")
+                    .padding(.top, SportSkeletonMetrics.gapAbove)
+                VStack(alignment: .leading, spacing: PigSpacing.m) {
+                    scoreboard(lead, spoilerFree: spoilerFree)
+                    actions(lead, now: now)
+                }
+                .padding(.top, SportSkeletonMetrics.headingGap)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("cricket.lead.\(lead.id)")
+            }
+            if !page.mine.isEmpty {
+                let shown = Array(page.mine.prefix(4))
+                SportHeadingLine(title: page.lead == nil ? label : "Also today", note: competitions(page.mine),
+                                 identifier: "cricket.alsoToday.heading")
+                    .padding(.top, page.lead == nil ? 0 : SportSkeletonMetrics.gapAbove)
+                SportTwoColumns {
+                    otherColumn(Array(shown.prefix(2)), now: now)
+                } right: {
+                    otherColumn(Array(shown.dropFirst(2)), now: now)
+                }
+                .padding(.top, SportSkeletonMetrics.headingGap)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("cricket.alsoToday")
+            }
+            if page.isEmpty {
+                if let fallback { fallback } else { nothingOn }
+            }
+        } side: {
+            if let series = page.series, !series.matches.isEmpty {
+                SportHeadingLine(title: "Tour", note: series.season?.replacingOccurrences(of: "/", with: "–"), identifier: "cricket.tour.heading")
+                seriesPanel(series, lead: page.lead, now: now, spoilerFree: spoilerFree)
+                    .padding(.top, SportSkeletonMetrics.stripGap)
+            }
+        }
+        .task(id: scope.league) {
+            guard !skeletonOpened else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            skeletonOpened = true
+            if let chip = periods.first(where: \.selected)?.key { skeletonFocus = .chip(chip) }
+        }
+    }
+
+    private func otherColumn(_ list: [CricketOther], now: Date) -> some View {
+        Group {
+            if !list.isEmpty {
+                SportSkeletonCard {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { offset, other in
+                        if offset > 0 { SportRowLine() }
+                        otherRow(other, now: now)
+                    }
+                }
+            }
+        }
+    }
+    #endif
+
+    @ViewBuilder
+    private func legacyScoped(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date, spoilerFree: Bool) -> some View {
         let label = SportLabels.label(scope.league, in: scope.labels)
         if let lead = page.lead {
             SportColumns.layout(narrow: !wide, spacing: CricketMetrics.columnGap).callAsFunction {

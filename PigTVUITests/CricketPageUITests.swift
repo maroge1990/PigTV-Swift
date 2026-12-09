@@ -56,19 +56,21 @@ final class CricketPageUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Cricket"].waitForExistence(timeout: 10), "Cricket's sport page")
         XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
-        XCTAssertFalse(any["sport.page.pill.0"].exists, "one league: no pills")
+        XCTAssertTrue(any["sport.page.pill.0"].exists, "round 50: one league, one pill")
+        XCTAssertFalse(any["sport.page.pill.1"].exists)
 
         XCTAssertTrue(any["sport.page.league.Cricket"].waitForExistence(timeout: 10), "the Cricket page did not open")
         let title = any["cricket.lead.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         // D-43 (Apple 99), B2: under the pills the lead is headed by the match and its place.
         XCTAssertTrue(title.label.hasPrefix("3rd Test"), title.label)
-        XCTAssertTrue(any["cricket.lead.pill"].exists, "the state beside it")
+        // Round 50: the Test's days are the strip's chips; the live day is red "Live".
+        XCTAssertTrue(any["sport.strip.chip.d4"].label.contains("Live"), any["sport.strip.chip.d4"].label)
         let innings = any["cricket.lead.score.0"]
         XCTAssertTrue(innings.label.contains("329") && innings.label.contains("294/5"), "South Africa's innings, by column: \(innings.label)")
         XCTAssertTrue(app.staticTexts["Rickelton 101* · Mulder 115*"].exists, "the crease")
         XCTAssertFalse(any["cricket.following"].exists, "on the sport page: no header of its own (D-43)")
-        XCTAssertTrue(any["cricket.day.4.live"].exists && any["cricket.day.5.next"].exists, "the day chips")
+        XCTAssertTrue(any["sport.strip.chip.d4"].exists && any["sport.strip.chip.d5"].exists, "the day chips")
         XCTAssertTrue(any["cricket.series.1525661"].exists, "the series, the current match")
         let watch = app.buttons["cricket.action.watch"]
         XCTAssertTrue(watch.waitForExistence(timeout: 5), "Watch live")
