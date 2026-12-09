@@ -152,9 +152,11 @@ final class SportTouchSkeletonUITests: XCTestCase {
         let xs = Set(games(app).allElementsBoundByIndex.map { Int($0.frame.minX.rounded()) })
         XCTAssertEqual(xs.count, 1, "one column")
         shot(app, "r50-iphone-football")
-        let all = any()["sport.fixture.table.all"]
-        for _ in 0..<6 where !all.isHittable { app.swipeUp() }
-        XCTAssertTrue(all.label.contains("All 20 teams"), all.label)
+        // The button and its label share the id, so look for the words, then check the id is there.
+        let all = any().matching(NSPredicate(format: "label CONTAINS %@", "All 20 teams")).firstMatch
+        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp() }
+        XCTAssertTrue(all.exists, "All 20 teams")
+        XCTAssertTrue(any()["sport.fixture.table.all"].firstMatch.exists)
         shot(app, "r50-iphone-football-table")
         app.terminate()
 
