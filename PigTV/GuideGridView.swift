@@ -933,7 +933,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             tile.client = model?.client
             tile.info = .init(channelID: channel.id, number: model?.number(for: channel).map { String($0) },
                               logo: logo, flaky: model?.isFlaky(channel) ?? false,
-                              recording: recording.contains(channel.name), quality: model?.guideQuality(of: channel))
+                              recording: recording.contains(channel.name), quality: model?.guideQuality(of: channel),
+                              favourite: model?.isFavourite(channel) ?? false)
         } else if let cell = cell as? GuideGridProgrammeCell {
             let programme = programme(indexPath)
             let live = programme?.isLive(at: clock) ?? false

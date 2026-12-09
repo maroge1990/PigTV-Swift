@@ -1002,7 +1002,8 @@ private struct GuideFocusedStrip: View {
                 #if os(iOS)
                 // D-44 (Apple 107): touch has no long press on the strip; its … opens the same menu.
                 Button { more(channel, programme, moreFrame) } label: {
-                    Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 28)
+                    // Rule 27 (D-85): a 44 pt target (it was 28).
+                    Image(systemName: "ellipsis").pigTouchTarget()
                 }
                 .accessibilityLabel("More for this programme")
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moreFrame = $0 }

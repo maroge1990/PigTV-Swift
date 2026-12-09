@@ -1,6 +1,6 @@
 import SwiftUI
 
-// #56 (Apple half): a programme's LIVE and NEW badges and its episode ("S2 E5 · The One Where…"), from the server's guide
+// #56 (Apple half): a programme's Live and New tags and its episode ("S2 E5 · The One Where…"), from the server's guide
 // fields. Drawn small, in brand roles only, on the guide's cells, the programme page's hero and Search's rows; nothing is
 // drawn for a programme without them (an older server).
 
@@ -10,17 +10,20 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
     var new = false
     var episode: String?
     var subtitle: String?
+    /// N7 (D-85): whether the programme has started. A live flag on one still to come is grey words with no red dot.
+    var onAir = true
 
-    init(live: Bool = false, new: Bool = false, episode: String? = nil, subtitle: String? = nil) {
+    init(live: Bool = false, new: Bool = false, episode: String? = nil, subtitle: String? = nil, onAir: Bool = true) {
         self.live = live
         self.new = new
         self.episode = episode
         self.subtitle = subtitle
+        self.onAir = onAir
     }
 
-    init(_ programme: GuideProgramme) {
+    init(_ programme: GuideProgramme, now: Date = Date()) {
         self.init(live: programme.liveBroadcast == true, new: programme.isNew == true, episode: programme.episode,
-                  subtitle: programme.subtitle)
+                  subtitle: programme.subtitle, onAir: PigLiveLabelMetrics.onAir(start: programme.start, now: now))
     }
 
     /// Nothing to draw.
@@ -50,30 +53,41 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
     }
 
     nonisolated enum Badge: String, Equatable, Sendable {
-        case live = "LIVE", new = "NEW"
+        case live = "Live", new = "New"
         var spoken: String { self == .live ? "live" : "new" }
     }
 }
 
-/// One badge: LIVE on the danger fill, NEW outlined in the accent text colour. The type is the platform's caption role
-/// (PigType.caption on the TV, the 23 pt floor).
+/// One tag. S1 (D-85): Live is the red dot and red words (`PigLiveLabel`), no badge; before the programme starts it is
+/// grey words with no dot (N7). S7: New is the accent words on the selection tint, no outline (as the web's
+/// `.search-badge-new`). The type is the platform's caption role (PigType.caption on the TV, the 23 pt floor).
 struct ProgrammeTagBadge: View {
     let badge: ProgrammeTags.Badge
+    var onAir = true
 
     var body: some View {
-        Text(badge.rawValue)
-            #if os(tvOS)
-            .font(.system(size: PigType.caption, weight: .bold))
-            #else
-            .font(.caption2.weight(.bold))
-            #endif
-            .padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)
-            .foregroundStyle(badge == .live ? Color.pigOnStatus : Color.pigAccentText)
-            .background(badge == .live ? Color.pigDanger : Color.clear, in: Capsule())
-            .overlay { Capsule().strokeBorder(badge == .live ? Color.clear : Color.pigAccentText, lineWidth: 1) }
-            .fixedSize()
-            .accessibilityHidden(true)
-            .accessibilityIdentifier("programme.badge.\(badge.rawValue)")
+        switch badge {
+        case .live:
+            PigLiveLabel(text: badge.rawValue, upcoming: !onAir, font: Self.font)
+                .accessibilityHidden(true)
+        case .new:
+            Text(badge.rawValue)
+                .font(Self.font)
+                .padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)
+                .foregroundStyle(Color.pigAccentText)
+                .background(Color.pigSelection, in: Capsule())
+                .fixedSize()
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("programme.badge.\(badge.rawValue)")
+        }
+    }
+
+    private static var font: Font {
+        #if os(tvOS)
+        .system(size: PigType.caption, weight: .semibold)
+        #else
+        .caption2.weight(.semibold)
+        #endif
     }
 }
 
@@ -86,7 +100,7 @@ struct ProgrammeTagsRow: View {
     var body: some View {
         if !tags.isEmpty {
             HStack(spacing: PigSpacing.s) {
-                ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0) }
+                ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0, onAir: tags.onAir) }
                 if let line = tags.episodeLine(title: title) {
                     Text(line).font(font).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }

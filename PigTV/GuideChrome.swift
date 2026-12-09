@@ -55,8 +55,10 @@ nonisolated struct GuideStripText: Equatable, Sendable {
     let times: String?
     /// After the times: channel and number, the status word, the description.
     let detail: String
-    /// A recording is scheduled or running: the red dot, always beside a word in `detail`.
+    /// A recording is scheduled or running: the rose mark, always beside a word in `detail`.
     let recording: Bool
+    /// D-85: the rose recording mark beside the title: a ring when set to record, filled while it records.
+    var mark: PigRecordingState? = nil
 
     static func make(channel: String?, number: Int?, programme: GuideProgramme?, current: GuideProgramme? = nil,
                      scheduled: Bool, recordingNow: Bool, now: Date,
@@ -85,11 +87,12 @@ nonisolated struct GuideStripText: Equatable, Sendable {
         let description = programme.description?.trimmingCharacters(in: .whitespacesAndNewlines)
         let detail = [channelText, status, description?.isEmpty == false ? description : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        return GuideStripText(title: programme.title, times: times, detail: detail, recording: scheduled)
+        let mark: PigRecordingState? = !scheduled ? nil : (recordingNow && live ? .recording : programme.end <= now ? .recorded : .willRecord)
+        return GuideStripText(title: programme.title, times: times, detail: detail, recording: scheduled, mark: mark)
     }
 }
 
-/// The slim strip above the grid: title (with the red dot and a word when it records), times, channel, status and a
+/// The slim strip above the grid: title (with the rose recording mark and a word when it records), times, channel, status and a
 /// short description on one line, then Details.
 struct GuideFocusStrip<Trailing: View>: View {
     let text: GuideStripText
@@ -99,9 +102,8 @@ struct GuideFocusStrip<Trailing: View>: View {
         HStack(spacing: Self.spacing) {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 HStack(spacing: PigSpacing.s) {
-                    if text.recording {
-                        Circle().fill(Color.pigDanger).frame(width: Self.dot, height: Self.dot)
-                            .accessibilityHidden(true)
+                    if let mark = text.mark {
+                        PigRecordingMark(state: mark, size: Self.dot).accessibilityHidden(true)
                     }
                     Text(text.title).font(Self.titleFont).lineLimit(1).truncationMode(.tail)
                 }

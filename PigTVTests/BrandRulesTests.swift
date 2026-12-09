@@ -992,18 +992,14 @@ final class BrandRulesTests: XCTestCase {
 
     /// Files still to be brought to D-85 by a later rollout batch, each with its batch. Empty once the rollout lands.
     private static let liveWordAllowlist: [String: String] = [
-        "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them",
-        "ProgrammeTags.swift": "rollout batch B", "CustomPlayer.swift": "rollout batch C", "PlayerExtras.swift": "rollout batch C",
+        "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them", "CustomPlayer.swift": "rollout batch C", "PlayerExtras.swift": "rollout batch C",
         "PlayerShared.swift": "rollout batch C", "TopShelfCards.swift": "rollout batch C",
     ]
     private static let redRecordingAllowlist: [String: String] = [
-        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)",
-        "DetailScreens.swift": "rollout batch B", "GuideChrome.swift": "rollout batch B", "GuideGridCells.swift": "rollout batch B",
-        "ProgrammeMenu.swift": "rollout batch B", "PlayerShared.swift": "rollout batch C", "RecordingView.swift": "rollout batch D",
+        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)", "PlayerShared.swift": "rollout batch C", "RecordingView.swift": "rollout batch D",
         "RecordingsView.swift": "rollout batch D",
     ]
-    private static let outlineAllowlist: [String: String] = [
-        "GuideGridCells.swift": "rollout batch B", "ProgrammeTags.swift": "rollout batch B", "PlayerExtras.swift": "rollout batch C",
+    private static let outlineAllowlist: [String: String] = [ "PlayerExtras.swift": "rollout batch C",
         "PageStateViews.swift": "rollout batch D", "RecordingsView.swift": "rollout batch D", "ScheduledPage.swift": "rollout batch D",
         "SettingsView.swift": "rollout batch D", "SignInView.swift": "rollout batch D",
         "PigContrast.swift": "the Increase Contrast boundary (#280), an accessibility border, not a state",

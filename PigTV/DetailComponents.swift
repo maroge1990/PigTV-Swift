@@ -88,12 +88,7 @@ struct DetailPage<Content: View>: View {
     private func scroll(back: String?) -> some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
-                    #if os(tvOS)
-                    if let back {
-                        Label(back, systemImage: "chevron.left").font(DetailType.rowDetail.weight(.semibold))
-                            .foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
-                    }
-                    #endif
+                    // N5 (D-85): nothing is drawn for Back on the television; Menu goes back.
                     if let title {
                         HStack(spacing: PigSpacing.m) {
                             PigBrandMark(width: 58, height: 48)
@@ -197,7 +192,8 @@ struct ProgrammeHero<Actions: View>: View {
             }
             HStack(spacing: PigSpacing.s) {
                 if recording {
-                    Circle().fill(Color.pigDanger).frame(width: 12, height: 12).accessibilityHidden(true)
+                    // D-85 (rules 13, 41): recording now is the rose filled mark; red means live only.
+                    PigRecordingMark(state: .recording)
                 }
                 Eyebrow(text: kicker, colour: kickerColour)
             }
@@ -243,19 +239,21 @@ nonisolated enum ProgrammeHeroMetrics {
     #endif
 }
 
-/// A recording state as a word in its colour: "Recording scheduled" with the red dot over a 14 % red fill.
-struct StatusPill: View {
-    let text: String
-    var colour: Color = .pigDanger
+/// N9 (D-85): a recording state at the hero's top right: the rose recording mark (a ring when set to record, filled while
+/// it records or once recorded) and its words in the secondary colour. A schedule that waits is plain warning words with
+/// no mark. Replaces the StatusPill (a red dot and red words on a red fill).
+struct RecordingStatusMark: View {
+    let state: PigRecordingState?
+    let words: String
+
     var body: some View {
         HStack(spacing: PigSpacing.s) {
-            Circle().fill(colour).frame(width: 11, height: 11).accessibilityHidden(true)
-            Text(text)
+            if let state { PigRecordingMark(state: state).accessibilityHidden(true) }
+            Text(words).foregroundStyle(state == nil ? Color.pigWarning : Color.pigSecondary)
         }
         .font(DetailType.eyebrow)
-        .foregroundStyle(colour)
-        .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-        .background(colour.opacity(0.14), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("programme.recordingStatus")
     }
 }
 

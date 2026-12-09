@@ -181,9 +181,9 @@ struct ProgrammeDetails: View {
     @ViewBuilder
     private var statusPill: some View {
         if let schedule {
-            StatusPill(text: schedule.statusWord, colour: schedule.status == "waiting" ? .pigWarning : .pigDanger)
+            RecordingStatusMark(state: schedule.markState, words: schedule.statusWord)
         } else if recorded != nil {
-            StatusPill(text: "Recorded", colour: .pigSuccess)
+            RecordingStatusMark(state: .recorded, words: "Recorded")
         }
     }
 
@@ -321,7 +321,7 @@ struct ChannelPageView: View {
         return ProgrammeHero(
             logo: model.logo(for: channel), client: model.client, channelName: channel.name,
             channelLine: [channel.name, model.number(for: channel).map { String($0) }].compactMap { $0 }.joined(separator: " · "),
-            kicker: recordingNow ? "On now · REC" : "On now", kickerColour: recordingNow ? .pigDanger : .pigAccentText,
+            kicker: "On now", kickerColour: .pigAccentText,
             recording: recordingNow, title: current?.title,
             meta: current.map { [$0.start.formatted(PigHeaderDate.format), $0.timeRange, $0.durationText].joined(separator: " · ") } ?? "",
             progress: current == nil ? nil : row.progress,
@@ -390,7 +390,7 @@ private struct ScheduleRow: View {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 HStack(spacing: PigSpacing.s) {
                     Text(programme.title).font(DetailType.rowTitle).lineLimit(1)
-                    if scheduled { StatusPill(text: "REC") }
+                    if scheduled { PigRecordingMark(state: .willRecord) }
                 }
                 if let description = programme.description, !description.isEmpty {
                     Text(description).font(DetailType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)

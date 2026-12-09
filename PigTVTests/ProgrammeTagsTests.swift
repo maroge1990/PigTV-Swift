@@ -61,7 +61,7 @@ final class ProgrammeTagsTests: XCTestCase {
     }
 
     func testBadgesAndEpisodeLine() {
-        XCTAssertEqual(ProgrammeTags(live: true, new: true).badges, [.live, .new], "LIVE before NEW")
+        XCTAssertEqual(ProgrammeTags(live: true, new: true).badges, [.live, .new], "Live before New")
         XCTAssertEqual(ProgrammeTags(live: true).spoken(), "live")
         XCTAssertEqual(ProgrammeTags(episode: "S1 E1").episodeLine(), "S1 E1")
         XCTAssertEqual(ProgrammeTags(subtitle: "Pilot").episodeLine(), "Pilot")
@@ -72,7 +72,22 @@ final class ProgrammeTagsTests: XCTestCase {
         XCTAssertFalse(ProgrammeTags(new: true).isEmpty)
     }
 
-    // #57: one live marker on a programme row: LIVE when the guide says live broadcast, else On now while it is on.
+    // S1, N2, N7 (D-85): Live is a red dot and sentence-case words, not a badge, and red only once the programme is on air.
+    func testLiveIsADotAndWordNotABadge() throws {
+        XCTAssertEqual(ProgrammeTags.Badge.live.rawValue, "Live")
+        XCTAssertEqual(ProgrammeTags.Badge.new.rawValue, "New")
+        XCTAssertEqual(ProgrammeTags(live: true).spoken(), "live")
+        let programme = try decode(#"{"title":"AFL","startTime":1000000,"endTime":2000000,"live":true}"#)
+        XCTAssertFalse(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 999)).onAir, "N7: not started, grey, no dot")
+        XCTAssertTrue(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 1001)).onAir)
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("PigTV/ProgrammeTags.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(text.contains("pigDanger"), "no red capsule: the live marker is PigLiveLabel")
+        XCTAssertFalse(text.contains("strokeBorder"), "S7: New is a tint, no outline")
+    }
+
+    // #57: one live marker on a programme row: Live when the guide says live broadcast, else On now while it is on.
     func testARowShowsOneLiveMarker() {
         XCTAssertFalse(ProgrammeTags.showsOnNow(live: true, tags: ProgrammeTags(live: true)))
         XCTAssertTrue(ProgrammeTags.showsOnNow(live: true, tags: ProgrammeTags(new: true)))

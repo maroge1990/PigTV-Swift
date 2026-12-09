@@ -93,7 +93,7 @@ final class GuidePagesUITests: XCTestCase {
         let tops = order.map { app.buttons[$0].frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "the menu is out of order: \(order) at \(tops)")
         XCTAssertFalse(record.frame.intersects(cell), "the card covers the programme")
-        XCTAssertTrue(app.staticTexts["RECORD"].exists)
+        XCTAssertTrue(app.staticTexts["Record"].exists)
         attach(app, "Guide menu card")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { !record.exists }, "Back did not close the card")

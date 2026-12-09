@@ -52,15 +52,19 @@ final class GuideChromeTests: XCTestCase {
         XCTAssertEqual(text.title, "Australia v India · 1st Test, Day 1")
         XCTAssertEqual(text.times, live.timeRange)
         XCTAssertEqual(text.detail, "Fox Cricket 501 · Recording · Live from Perth Stadium.")
-        XCTAssertTrue(text.recording, "the red dot goes with the word")
+        XCTAssertTrue(text.recording, "the mark goes with the word")
+        XCTAssertEqual(text.mark, .recording, "D-85: recording now is the rose filled mark")
         let later = programme("Four Corners", 3600, 7200)
         let plain = GuideStripText.make(channel: "ABC TV", number: nil, programme: later, scheduled: false,
                                         recordingNow: false, now: now, calendar: utc)
         XCTAssertEqual(plain.detail, "ABC TV")
         XCTAssertFalse(plain.recording)
+        XCTAssertNil(plain.mark)
         let tomorrow = programme("Rage", 20 * 3600, 21 * 3600)
-        XCTAssertTrue(GuideStripText.make(channel: "ABC TV", number: nil, programme: tomorrow, scheduled: true,
-                                          recordingNow: false, now: now, calendar: utc).times?.hasPrefix("Tomorrow ") == true)
+        let set = GuideStripText.make(channel: "ABC TV", number: nil, programme: tomorrow, scheduled: true,
+                                      recordingNow: false, now: now, calendar: utc)
+        XCTAssertTrue(set.times?.hasPrefix("Tomorrow ") == true)
+        XCTAssertEqual(set.mark, .willRecord, "D-85: set to record is the rose ring")
         XCTAssertEqual(GuideStripText.make(channel: nil, number: nil, programme: nil, scheduled: false, recordingNow: false,
                                            now: now).detail, "")
         let tile = GuideStripText.make(channel: "ABC TV", number: 2, programme: nil, current: live, scheduled: false,

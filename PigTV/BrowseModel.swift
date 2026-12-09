@@ -886,6 +886,11 @@ final class BrowseModel: ObservableObject {
         favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
     }
 
+    /// The same for a guide row (Q1 A, D-85: the guide's channel column marks favourites).
+    func isFavourite(_ channel: GuideChannel) -> Bool {
+        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+    }
+
     // Used by the player's action row; the favourites list is reloaded so the
     // guide filter and the heart stay in agreement with the server.
     func setFavourite(_ channel: Channel, _ value: Bool) async -> Bool {

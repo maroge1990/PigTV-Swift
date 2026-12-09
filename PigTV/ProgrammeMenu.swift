@@ -206,7 +206,7 @@ struct ProgrammeMenuCard: View {
             .accessibilityElement(children: .combine)
             let record = items.filter(\.isRecordSection)
             if !record.isEmpty {
-                Text("RECORD").font(Self.sectionFont).tracking(1.4).foregroundStyle(Color.pigSecondary)
+                Text("Record").font(Self.sectionFont).foregroundStyle(Color.pigSecondary)
                     .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(record) { item in row(item) }
@@ -225,8 +225,12 @@ struct ProgrammeMenuCard: View {
         Button { choose(item) } label: {
             HStack(spacing: PigSpacing.m) {
                 if item.isRecordSection {
-                    Circle().fill(item.id == "recordThis" ? Color.pigDanger : Color.clear)
-                        .frame(width: Self.dot, height: Self.dot).accessibilityHidden(true)
+                    // D-85 (rules 14, 41): the rose ring (will record) on "Record this"; the other rows keep its place.
+                    if let mark = Self.recordMark(item.id) {
+                        PigRecordingMark(state: mark, size: Self.dot).accessibilityHidden(true)
+                    } else {
+                        Color.clear.frame(width: Self.dot, height: Self.dot).accessibilityHidden(true)
+                    }
                 }
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                     Text(item.title).font(item.isRecordSection ? Self.itemFont : Self.moreFont)
@@ -250,6 +254,9 @@ struct ProgrammeMenuCard: View {
         .accessibilityLabel(item.accessibilityTitle)
         .accessibilityIdentifier("menu.\(item.id)")
     }
+
+    /// The mark before a record row: the rose ring on "Record this", none on the others.
+    nonisolated static func recordMark(_ id: String) -> PigRecordingState? { id == "recordThis" ? .willRecord : nil }
 
     #if os(tvOS)
     static let width: CGFloat = 520
@@ -336,6 +343,18 @@ extension ScheduledRecording {
         case "recording": "Recording now"
         case "waiting": "Waiting to record"
         default: "Recording scheduled"
+        }
+    }
+
+    /// D-85 (N9): the rose mark that shows an active schedule: a ring until it records, filled while it does; nil while
+    /// it waits (that is plain warning words).
+    nonisolated var markState: PigRecordingState? { Self.markState(status: status) }
+
+    nonisolated static func markState(status: String?) -> PigRecordingState? {
+        switch status {
+        case "recording": .recording
+        case "waiting": nil
+        default: .willRecord
         }
     }
 }
