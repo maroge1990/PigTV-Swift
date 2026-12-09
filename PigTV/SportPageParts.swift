@@ -345,12 +345,13 @@ struct SportPageHeader: View {
         let on = pill.league == selected
         return Button { onSelect(pill.league) } label: {
             HStack(spacing: PigSpacing.s) {
-                Text(pill.title).font(on ? SportB2Metrics.pillSelected : SportB2Metrics.pill).lineLimit(1)
-                    .foregroundStyle(on ? Color.pigText : Color.secondary)
+                // Round 50 (Mark): the live dot leads the name ("● PGA Tour"), as on the strip's chips.
                 if pill.live {
                     Circle().fill(Color.pigDanger).frame(width: SportB2Metrics.liveDot, height: SportB2Metrics.liveDot)
                         .accessibilityHidden(true)
                 }
+                Text(pill.title).font(on ? SportB2Metrics.pillSelected : SportB2Metrics.pill).lineLimit(1)
+                    .foregroundStyle(on ? Color.pigText : Color.secondary)
             }
             .padding(.horizontal, PigSpacing.s)
         }
