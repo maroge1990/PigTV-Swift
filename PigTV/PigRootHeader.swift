@@ -83,6 +83,7 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: PigRootHeaderMetrics.gap) {
+            HStack(spacing: PigRootHeaderMetrics.gap) {
             PigBrandMark(width: PigRootHeaderMetrics.markWidth, height: PigRootHeaderMetrics.markHeight)
                 .splashLandingSpot(title) // #342: the splash's pig lands here
             Text(title).font(.system(size: PigRootHeaderMetrics.titleSize, weight: .bold)).lineLimit(1)
@@ -96,16 +97,18 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
                 #if os(tvOS)
                 .focusSection()
                 #endif
+            }
+            #if os(tvOS)
+            // The pig, the title and the pills are one section: Up from anything under the pig and the title (the
+            // Guide's Now chip) enters the pills instead of jumping to the tab bar. Search stays outside it, so Left
+            // from Search still reaches the pills.
+            .focusSection()
+            #endif
             Spacer(minLength: 0)
             trailing
             if search { PigRootSearchPill() }
         }
         .frame(height: PigRootHeaderMetrics.rowHeight)
-        #if os(tvOS)
-        // The whole row is one section: Up from anything under the pig and the title (the Guide's Now chip) enters the
-        // pills and Search instead of jumping to the tab bar.
-        .focusSection()
-        #endif
     }
 }
 
