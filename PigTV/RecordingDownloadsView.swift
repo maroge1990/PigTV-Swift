@@ -158,13 +158,6 @@ struct RecordingDownloadButton: View {
     }
 }
 
-/// A label style chosen at run time.
-struct AnyLabelStyle: LabelStyle {
-    private let make: (Configuration) -> AnyView
-    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
-    func makeBody(configuration: Configuration) -> some View { make(configuration) }
-}
-
 /// The same choices as RecordingDownloadButton, as menu items: a recording card's long-press menu on the Recordings screen
 /// (Mark, 9 Dec 2026).
 struct RecordingDownloadMenuItems: View {
