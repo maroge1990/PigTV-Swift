@@ -259,7 +259,8 @@ struct SportPageView: View {
                                       cricket: browse.cricketPageEnabled, leagues: browse.leaguePageLeagues,
                                       events: browse.eventPagesEnabled) {
         case .nfl, .league: return true
-        case .events: return browse.eventPages.pages[league]?.kind == "fight"
+        case .events: return ["fight", "golf", "tennis"].contains(browse.eventPages.pages[league]?.kind ?? "")
+        case .f1, .cricket: return true
         default: return false
         }
     }
@@ -320,7 +321,8 @@ struct SportPageView: View {
     }
 
     private func header(pills: [SportPageRules.Pill], shown: String?) -> some View {
-        SportPageHeader(title: sport, pills: pills, selected: shown, focus: $pillFocus) { chosen in
+        SportPageHeader(title: model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport,
+                        pills: pills, selected: shown, focus: $pillFocus) { chosen in
             navigation.leagues[sport] = chosen
             // The full-list screen's pills: back to the page, on that league.
             if list != nil, !navigation.path.isEmpty { navigation.path.removeLast() }
@@ -363,7 +365,7 @@ struct SportLeagueContent: View {
                                 fallback: AnyView(games(selected)))
             case .events:
                 SportEventsContent(app: app, browse: browse, league: league, leagues: leagues, front: front,
-                                   labels: labels, flow: flow)
+                                   labels: labels, flow: flow, sport: sport, list: list)
             case .motorCards:
                 SportMotorCardsContent(app: app, league: league, front: front, hidden: hidden, now: now,
                                        client: browse.client, label: label, flow: flow)

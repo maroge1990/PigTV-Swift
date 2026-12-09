@@ -161,7 +161,7 @@ struct SportStripChip: View {
         let status = SportSkeletonText.chipStatus(period, now: now)
         Button(action: action) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text(period.label).font(SportSkeletonType.chipTitle).lineLimit(1).pigMinimumScale(0.8, size: PigType.cardTitle)
+                Text(period.label).font(SportSkeletonType.chipTitle).lineLimit(2).pigMinimumScale(0.75, size: PigType.cardTitle)
                 HStack(spacing: PigSpacing.xs) {
                     if status.live { SportLiveDot() }
                     Text(status.text).font(SportSkeletonType.chipStatus).lineLimit(1)

@@ -139,9 +139,9 @@ struct SportFrontTVPage: View {
                             flow: flow, settings: browse.sportFollowsEnabled, reveal: model.reveal,
                             revealed: { model.revealed() })
         if front.scoresUnavailable && !barSaysIt { scoresNote }
-        SportFrontLiveRow(front: front, hidden: shown, now: now, app: app, client: browse.client, flow: flow,
+        SportFrontLiveRow(front: front, labels: model.labels, hidden: shown, now: now, app: app, client: browse.client, flow: flow,
                           reveal: model.reveal, revealed: { model.revealed() })
-        let chips = SportFrontBannerRules.chips(front)
+        let chips = SportFrontBannerRules.chips(front, labels: model.labels)
         if !chips.isEmpty {
             SportFrontChips(chips: chips, showsLive: !groups.isEmpty, open: open)
         }

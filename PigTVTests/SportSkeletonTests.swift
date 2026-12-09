@@ -188,4 +188,66 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertNil(SportSkeletonRowText.scores(game, hidden: false, missing: true).0)
         XCTAssertEqual(SportSkeletonRowText.status(game, now: SportPagesFixture.now, channel: nil, hidden: false).text, "Finished")
     }
+
+    // MARK: Round 50 phase 2: events, differences
+
+    func testGoalDifferenceCarriesItsSign() {
+        XCTAssertEqual(SportSkeletonText.difference("21"), "+21")
+        XCTAssertEqual(SportSkeletonText.difference("0"), "0")
+        XCTAssertEqual(SportSkeletonText.difference("-6"), "\u{2212}6")
+        XCTAssertTrue(SportSkeletonText.isDifference(key: "GD", label: "GD"))
+        XCTAssertFalse(SportSkeletonText.isDifference(key: "%", label: "%"))
+    }
+
+    func testTennisRoundsHaveShortLabelsInOrder() {
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound("Quarterfinal"), "Quarters")
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound("Semifinal"), "Semis")
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound("Qualifying Final"), "Qualifying")
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound("Round 2"), "R2")
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound("Round of 16"), "R16")
+        XCTAssertEqual(SportEventsSkeletonRules.shortRound(nil), "Other")
+        let order = ["Final", "Qualifying", "Semis", "R2", "R16", "Quarters", "Other", "R1"]
+            .sorted { SportEventsSkeletonRules.roundOrder($0) < SportEventsSkeletonRules.roundOrder($1) }
+        XCTAssertEqual(order, ["Qualifying", "R1", "R2", "R16", "Quarters", "Semis", "Final", "Other"])
+    }
+
+    func testGolfRoundsFromTheEventsRound() throws {
+        let page = try SportPagesFixture.events("PGA Tour")
+        let event = try XCTUnwrap(SportEventsSkeletonRules.event(page))
+        let periods = SportEventsSkeletonRules.golfPeriods(page, event: event, chosen: nil)
+        XCTAssertEqual(periods.map { $0.label }, ["R1", "R2", "R3", "R4"])
+        XCTAssertEqual(periods.map { $0.state }, [SportPeriod.State.finished, .finished, .finished, .live])
+        XCTAssertEqual(periods.first { $0.selected }?.key, "r4")
+        XCTAssertEqual(SportEventsSkeletonRules.golfPeriods(page, event: event, chosen: "r2").first { $0.selected }?.key, "r2")
+    }
+
+    func testAsBuiltEventsFieldsDecode() throws {
+        let page = try SportPagesFixture.events("UFC") { json in
+            json["periodEvent"] = "espn:mma/ufc:600061268"
+            var events = json["events"] as? [[String: Any]] ?? []
+            var bouts = events[0]["bouts"] as? [[String: Any]] ?? []
+            bouts[0]["part"] = "early"
+            events[0]["bouts"] = bouts
+            events[0]["hidden"] = true
+            json["events"] = events
+        }
+        XCTAssertEqual(page.periodEvent, "espn:mma/ufc:600061268")
+        XCTAssertEqual(SportEventsSkeletonRules.event(page)?.id, "espn:mma/ufc:600061268", "the strip's event wins")
+        XCTAssertEqual(page.events[0].bouts[0].card, "early")
+        XCTAssertTrue(page.events[0].hidden)
+        XCTAssertEqual(SportFightSkeletonRules.cards(page.events[0]).early.count, 1)
+    }
+
+    /// Mark (round 50): a sport with one league is titled by that league's pill name; two or more keep the sport's name.
+    func testAOneLeagueSportIsTitledByItsLeague() throws {
+        let front = try SportFrontLayoutTests.front()
+        XCTAssertEqual(SportFrontLayout.sportTitle("Motorsport", in: front), "F1")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Motorsport", in: front, labels: ["F1": "Formula 1"]), "Formula 1")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Football", in: front), "Football", "EPL and the Champions League")
+        XCTAssertEqual(SportFrontBannerRules.chips(front, labels: ["F1": "Formula 1"]).first { $0.sport == "Motorsport" }?.title,
+                       "Formula 1")
+        let pages = try SportPagesFixture.front()
+        XCTAssertEqual(SportFrontLayout.sportTitle("Football", in: pages, labels: ["EPL": "Premier League"]), "Premier League")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Cricket", in: pages), "Cricket", "two cricket leagues")
+    }
 }

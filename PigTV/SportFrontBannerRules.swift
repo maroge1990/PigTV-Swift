@@ -540,14 +540,17 @@ nonisolated enum SportFrontBannerRules {
         let live: Int
         /// The sport's first league (its colour, AgreedTV's chips): nil when C-R lists none.
         var league: String? = nil
+        /// Round 50: the chip's words (`SportFrontLayout.sportTitle`: one league, its name).
+        var title: String = ""
         var id: String { sport }
     }
 
     /// Every followed sport once (C-R's order), with how many of its games are live.
-    static func chips(_ front: SportFront) -> [Chip] {
+    static func chips(_ front: SportFront, labels: [String: String] = [:]) -> [Chip] {
         SportFrontLayout.sports(front).map { sport in
             let entries = front.sports.filter { $0.sportName == sport }
-            return Chip(sport: sport, live: entries.reduce(0) { $0 + $1.live }, league: entries.first?.league)
+            return Chip(sport: sport, live: entries.reduce(0) { $0 + $1.live }, league: entries.first?.league,
+                        title: SportFrontLayout.sportTitle(sport, in: front, labels: labels))
         }
     }
 

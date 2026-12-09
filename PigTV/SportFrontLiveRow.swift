@@ -10,6 +10,8 @@ import SwiftUI
 
 struct SportFrontLiveRow: View {
     let front: SportFront
+    /// Round 50: the catalogue's labels, for a one-league sport's title.
+    var labels: [String: String] = [:]
     let hidden: Bool
     let now: Date
     let app: AppModel
@@ -56,7 +58,7 @@ struct SportFrontLiveRow: View {
                         }
                         // Cosmetic pass (8 Dec): clear of a focused tile's lift and ring (they crossed the label at xs)
                         VStack(alignment: .leading, spacing: SportFrontMetrics.rowLabelGap) {
-                            Text(group.sport).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                            Text(SportFrontLayout.sportTitle(group.sport, in: front, labels: labels)).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
                             HStack(spacing: PigSpacing.s) {
                                 ForEach(group.games) { game in tile(game) }
                             }
@@ -231,7 +233,7 @@ struct SportFrontChips: View {
                     let colour = Color(SportFrontText.leagueColorName(chip.league ?? ""))
                     Button { open(chip.sport) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(chip.sport).font(SportFrontMetrics.sport).lineLimit(1)
+                            Text(chip.title.isEmpty ? chip.sport : chip.title).font(SportFrontMetrics.sport).lineLimit(1)
                                 .pigMinimumScale(0.8, size: PigType.cardTitle)
                             if showsLive && chip.live > 0 {
                                 HStack(spacing: PigSpacing.xs) {
@@ -251,7 +253,8 @@ struct SportFrontChips: View {
                         .background(Color.pigMediaSolidPanel, in: RoundedRectangle(cornerRadius: PigRadius.card))
                     }
                     .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.card))
-                    .accessibilityLabel(chip.live > 0 && showsLive ? "\(chip.sport), \(chip.live) live" : chip.sport)
+                    .accessibilityLabel(chip.live > 0 && showsLive ? "\(chip.title.isEmpty ? chip.sport : chip.title), \(chip.live) live"
+                                        : (chip.title.isEmpty ? chip.sport : chip.title))
                     .accessibilityIdentifier("sport.chip.\(chip.sport)")
                 }
             }

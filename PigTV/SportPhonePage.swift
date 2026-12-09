@@ -289,7 +289,8 @@ struct SportPhonePage: View {
     private func content(now: Date) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PigSpacing.m) {
-                SportPhonePageHeader(back: "Sport", title: sport, hidden: hidden)
+                SportPhonePageHeader(back: "Sport", title: model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport,
+                                     hidden: hidden)
                 // #280: the front page's answer, and so its states (PageState); before, a first load that failed spun
                 // for ever.
                 switch model.state {

@@ -42,6 +42,19 @@ final class SportPagesUITests: XCTestCase {
         return value
     }
 
+    /// Round 50: the PGA Tour's live event with a whole field of `size` (more players after the fixture's).
+    private static func golfField(_ json: inout [String: Any], size: Int) {
+        guard var events = json["events"] as? [String: Any], var page = events["PGA Tour"] as? [String: Any],
+              var list = page["events"] as? [[String: Any]], var board = list.first?["leaderboard"] as? [[String: Any]] else { return }
+        for n in board.count..<size {
+            board.append(["pos": "T\(20 + n / 3)", "name": "Player \(n + 1)", "toPar": "-\(max(0, 12 - n / 6))", "rounds": [70, 69, 71, NSNull()]])
+        }
+        list[0]["leaderboard"] = board
+        page["events"] = list
+        events["PGA Tour"] = page
+        json["events"] = events
+    }
+
     /// Nobody followed in the C-V events (the "none" mock-ups).
     private static func unfollowed(_ json: inout [String: Any]) {
         guard var events = json["events"] as? [String: Any] else { return }
@@ -71,11 +84,12 @@ final class SportPagesUITests: XCTestCase {
 
     private func launch(sport: String, spoilers: Bool = false, f1: Bool = false, nobodyFollowed: Bool = false,
                         f1Live: Bool = false, nfl: Bool = false, nflFollow: String? = nil, nflSixteen: Bool = false,
-                        leagueState: String? = nil, waitForPage: Bool = true) throws -> XCUIApplication {
+                        leagueState: String? = nil, waitForPage: Bool = true, golfField: Int? = nil) throws -> XCUIApplication {
         let fixtures = try UIFixture.folder()
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("sport-pages-d43.json")))
             as? [String: Any])
         if nobodyFollowed { Self.unfollowed(&json) }
+        if let golfField { Self.golfField(&json, size: golfField) }
         if nfl, var front = json["front"] as? [String: Any], var sports = front["sports"] as? [[String: Any]] {
             // The NFL as the server lists it (sportCatalog: American football › NFL), with nothing in the next 72 hours.
             sports.append(["league": "NFL", "sport": "American football", "live": 0, "line": "next"])
@@ -132,40 +146,39 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.page.league.F1"].waitForExistence(timeout: 5))
         XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("Formula 1"), "the catalogue's label: \(any["sport.page.pill.0"].label)")
         XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
-        XCTAssertTrue(any["f1.weekend"].exists, "the weekend's name heads its sessions")
-        XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 5), "the session tiles")
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'f1.session.'")).count, 5)
-        XCTAssertTrue(any["f1.circuit"].exists)
+        // Round 50: the sessions are the strip's chips; the result in the main area, both standings at the side.
+        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5), "the session chips")
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 5)
         XCTAssertTrue(any["f1.results"].exists && any["f1.standings.drivers"].exists && any["f1.standings.constructors"].exists,
-                      "the grid and both standings side by side")
-        attach(app, "d43-motorsport-f1")
+                      "the result and both standings")
+        attach(app, "r50-tv-f1")
         selectLeague(app, 1)
         XCTAssertTrue(any["sport.page.league.NASCAR"].waitForExistence(timeout: 5), "NASCAR")
         XCTAssertTrue(any["sport.race.entries"].waitForExistence(timeout: 5), "the entry list")
         XCTAssertTrue(any["sport.race.last"].exists && any["sport.race.next"].exists)
-        XCTAssertFalse(any["f1.session.race"].exists)
+        XCTAssertFalse(any["sport.strip.chip.race"].exists)
         attach(app, "d43-motorsport-nascar")
     }
 
-    /// #243 (Apple 168): F1's weekend on the D-43 page, as the retired F1PageView's tests had it: spoiler-free hides the
-    /// grid and both standings, and a race on now shows LIVE on its session tile (selecting it plays).
+    /// #243 (Apple 168): spoiler-free hides the result and both standings; a race on now is its chip's red "Live" (S1: no
+    /// LIVE badge).
     @MainActor
     func testF1SpoilerFreeAndALiveRace() throws {
         var app = try launch(sport: "Motorsport", spoilers: true, f1: true)
         var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 5), "the session tiles")
+        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5), "the session chips")
         XCTAssertTrue(app.staticTexts["Scores hidden"].exists, "spoiler-free hides the results")
         XCTAssertFalse(app.staticTexts["Kimi Antonelli"].exists, "no driver's name is left on screen")
-        attach(app, "d43-f1-spoiler-free")
+        attach(app, "r50-tv-f1-spoiler-free")
         app.terminate()
         app = try launch(sport: "Motorsport", f1Live: true)
         any = app.descendants(matching: .any)
-        XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 5))
-        // a button's texts make its label on tvOS
-        let live = any.matching(NSPredicate(format: "identifier BEGINSWITH 'f1.session.' AND label CONTAINS 'LIVE'"))
-        XCTAssertEqual(live.count, 1, "the session on now is marked LIVE")
+        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5))
+        let live = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.' AND label CONTAINS 'Live'"))
+        XCTAssertEqual(live.count, 1, "the session on now is Live")
+        XCTAssertFalse(app.staticTexts["LIVE"].exists, "S1: no LIVE badge")
         XCTAssertTrue(app.staticTexts["Kimi Antonelli"].exists, "results and standings shown")
-        attach(app, "d43-f1-live")
+        attach(app, "r50-tv-f1-live")
     }
 
     /// Focus up to the strip, then along it to chip `key`.
@@ -334,38 +347,51 @@ final class SportPagesUITests: XCTestCase {
         attach(app, "r50-tv-ufc-spoiler-free")
     }
 
+    /// Round 50 (R50TvTennis): the event's rounds as chips (short labels), the selected round and the one before it, the
+    /// draw at the side.
     @MainActor
-    func testTennisRailsWithAndWithoutAFollowedPlayer() throws {
+    func testTennisRoundsAndTheDraw() throws {
         var app = try launch(sport: "Tennis")
         var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.tennis.rail.live"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.tennis.rail.yours"].exists, "Claire Liu plays this week")
-        XCTAssertTrue(any["sport.tennis.rail.results"].exists)
-        attach(app, "d43-tennis-followed")
+        XCTAssertTrue(any["sport.tennis.heading"].waitForExistence(timeout: 5))
+        XCTAssertTrue(any["sport.tennis.round.current"].exists, "the selected round")
+        XCTAssertTrue(any["sport.tennis.draw"].exists, "the draw")
+        let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex
+        XCTAssertGreaterThanOrEqual(chips.count, 2)
+        for chip in chips { XCTAssertFalse(chip.label.contains("…"), "a chip label is never cut: \(chip.label)") }
+        attach(app, "r50-tv-tennis")
         app.terminate()
-        app = try launch(sport: "Tennis", nobodyFollowed: true)
+        app = try launch(sport: "Tennis", spoilers: true)
         any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.tennis.rail.live"].waitForExistence(timeout: 5))
-        XCTAssertFalse(any["sport.tennis.rail.yours"].exists, "nobody followed this week: no Your players")
-        attach(app, "d43-tennis-none")
+        XCTAssertTrue(any["sport.tennis.draw"].waitForExistence(timeout: 5))
+        XCTAssertTrue(any["sport.tennis.draw.hidden"].exists, "spoiler-free hides the draw")
+        attach(app, "r50-tv-tennis-spoiler-free")
     }
 
+    /// Round 50 (R50TvGolf): R1–R4, one wide board of nine and "All 78 players", This week at the side; the All row
+    /// opens the whole field (it scrolls there), Menu goes back.
     @MainActor
-    func testGolfWithAndWithoutAFollowedPlayer() throws {
-        var app = try launch(sport: "Golf")
-        var any = app.descendants(matching: .any)
+    func testGolfLeaderboardNineAndAllPlayers() throws {
+        let app = try launch(sport: "Golf", golfField: 78)
+        let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.golf.leaderboard"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.golf.yours"].exists)
-        XCTAssertTrue(any["sport.golf.player.Min Woo Lee"].exists)
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.r'")).count, 4, "R1–R4")
+        XCTAssertTrue(any["sport.golf.player.Min Woo Lee"].exists, "the followed player is in the nine")
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.golf.player.'")).count, 9)
+        XCTAssertTrue(any["sport.golf.all"].label.contains("All 78 players"), any["sport.golf.all"].label)
         XCTAssertTrue(any["sport.alsoThisWeek"].exists)
-        attach(app, "d43-golf-followed")
-        app.terminate()
-        app = try launch(sport: "Golf", nobodyFollowed: true)
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.golf.leaderboard"].waitForExistence(timeout: 5))
-        XCTAssertFalse(any["sport.golf.yours"].exists, "Also this week only")
-        XCTAssertTrue(any["sport.alsoThisWeek"].exists)
-        attach(app, "d43-golf-none")
+        attach(app, "r50-tv-golf")
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier.hasPrefix("sport.") })
+        reach(app, "sport.golf.all")
+        XCTAssertEqual(focused(app).identifier, "sport.golf.all")
+        XCUIRemote.shared.press(.select)
+        let heading = any["sport.list.heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the whole field")
+        XCTAssertTrue(heading.label.contains("all 78 players"), heading.label)
+        attach(app, "r50-tv-golf-all")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["sport.golf.all"].waitForExistence(timeout: 5), "back on the page")
     }
+
 }
 #endif

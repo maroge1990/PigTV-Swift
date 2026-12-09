@@ -281,7 +281,8 @@ struct SportFrontPhonePage: View {
                       alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(sports, id: \.self) { sport in
                     Button { open(sport) } label: {
-                        Text(sport).font(.headline.weight(.heavy)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport)
+                            .font(.headline.weight(.heavy)).lineLimit(2).multilineTextAlignment(.leading)
                             .pigMinimumScale(0.8, size: PigType.body)
                             .padding(.horizontal, PigSpacing.m).padding(.bottom, PigSpacing.s)
                             .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.moreTile, alignment: .bottomLeading)
