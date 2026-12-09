@@ -55,7 +55,7 @@ struct SportFrontLiveRow: View {
                                 .accessibilityHidden(true)
                         }
                         // Cosmetic pass (8 Dec): clear of a focused tile's lift and ring (they crossed the label at xs)
-                        VStack(alignment: .leading, spacing: PigSpacing.m) {
+                        VStack(alignment: .leading, spacing: SportFrontMetrics.rowLabelGap) {
                             Text(group.sport).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
                             HStack(spacing: PigSpacing.s) {
                                 ForEach(group.games) { game in tile(game) }
@@ -71,6 +71,9 @@ struct SportFrontLiveRow: View {
             }
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
+            // Round 47b screenshots: on the one-screen Apple TV page the row was squeezed (to ~110 of its 150 pt
+            // tiles), so the focus ring, sized to what the row was given, sat inside the tile: the row keeps its height
+            .fixedSize(horizontal: false, vertical: true)
             .tvFocusSection()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(SportFrontBannerRules.rowTitle)
@@ -252,6 +255,7 @@ struct SportFrontChips: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        .fixedSize(horizontal: false, vertical: true)
         .tvFocusSection()
     }
 }

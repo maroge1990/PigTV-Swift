@@ -29,12 +29,14 @@ enum SportFrontMetrics {
     static let sessionWidth: CGFloat = 176
     static let sessionHeight: CGFloat = 128
     static let todayLine = CGSize(width: 4, height: 72)
-    static let rowTodayLine = CGSize(width: 4, height: 136)
+    static let rowTodayLine = CGSize(width: 4, height: 126)
     static let backdrop: CGFloat = 340
-    // Round 47 (Mark, 9 Dec 2026: the tiles were cramped): 240 x 150, opening to 580.
+    // Round 47 (Mark, 9 Dec 2026: the tiles were cramped): 240 x 140, opening to 580 (140, not the mock's 150, so the
+    // one-screen page fits with the row at its full height).
     static let miniWidth: CGFloat = 240
     static let miniOpenWidth: CGFloat = 580
-    static let miniHeight: CGFloat = 150
+    static let miniHeight: CGFloat = 140
+    static let rowLabelGap: CGFloat = PigSpacing.s
     static let miniBadge: CGFloat = 36
     static let miniNames: CGFloat = 300
     static let miniPadding: CGFloat = 16
@@ -80,6 +82,7 @@ enum SportFrontMetrics {
     static let miniNames: CGFloat = 200
     static let miniPadding: CGFloat = 10
     static let liveDot: CGFloat = 8
+    static let rowLabelGap: CGFloat = PigSpacing.m
     static let chip = CGSize(width: 160, height: 52)
     static let kicker: Font = .caption.weight(.bold)
     static let title: Font = .largeTitle.weight(.heavy)

@@ -30,6 +30,13 @@ struct SportFrontTVPage: View {
     /// How far past its sides and bottom the page may draw (#263): more than a focused card grows, and the neighbouring
     /// banners peek into it.
     static let overdraw: CGFloat = 200
+    /// Between the banners, the row and the chips. Round 47b: 24 on Apple TV (was 36), so the taller row keeps its full
+    /// height on the one-screen page; touch keeps 36.
+    #if os(tvOS)
+    static let sectionGap: CGFloat = PigSpacing.l
+    #else
+    static let sectionGap: CGFloat = PigSpacing.xl
+    #endif
 
     /// Scores, situations and results are hidden when either the answer or the account's preference says so (#278: the
     /// same inputs as the iPhone's front page).
@@ -95,7 +102,7 @@ struct SportFrontTVPage: View {
     private func stack(now: Date) -> some View {
         // #280: the four states (PageState): placeholders shaped like the page, the error with its retry ring, the
         // page with the empty banner (nothing followed), or the content (with the slim notice when its refresh failed).
-        VStack(alignment: .leading, spacing: PigSpacing.xl) {
+        VStack(alignment: .leading, spacing: SportFrontTVPage.sectionGap) {
             switch model.state {
             case .loading:
                 SportFrontPlaceholder()
