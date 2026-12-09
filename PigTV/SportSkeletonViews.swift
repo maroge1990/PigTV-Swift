@@ -401,7 +401,7 @@ nonisolated enum SportSkeletonRowText {
 
 extension SportSkeletonRowText {
     /// M8: a game row as VoiceOver reads it: each side with its score when shown, then the status and its detail.
-    static func spoken(_ game: FixtureLeague.Game, awayFirst: Bool, hidden: Bool, missing: Bool, now: Date, channel: String?,
+    nonisolated static func spoken(_ game: FixtureLeague.Game, awayFirst: Bool, hidden: Bool, missing: Bool, now: Date, channel: String?,
                        calendar: Calendar = .current) -> String {
         let drawn = Self.scores(game, hidden: hidden, missing: missing)
         let sides = awayFirst ? [(game.away, drawn.1), (game.home, drawn.0)] : [(game.home, drawn.0), (game.away, drawn.1)]

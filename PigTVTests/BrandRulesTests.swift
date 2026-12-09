@@ -214,7 +214,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "SportBannerCardStyle",
+        "SportBannerCardStyle", "PigDisplayRowLook",
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
