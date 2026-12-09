@@ -777,8 +777,7 @@ struct SettingsAccountPage: View {
 
     private var signOutRow: some View {
         Button(role: .destructive) { open(.signOut) } label: {
-            Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                .foregroundStyle(Color.pigDanger)
+            SignOutLabel()
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.l)
@@ -960,3 +959,14 @@ private struct SettingsPushedPage: ViewModifier {
     }
 }
 #endif
+
+/// Codex sign-off (round 47): the red label reads on the surface at rest; on the focus fill it would not (3.4-3.8:1), so a
+/// focused row's label takes the text colour (the ring and fill still say it is focused).
+private struct SignOutLabel: View {
+    @Environment(\.isFocused) private var focused
+
+    var body: some View {
+        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+            .foregroundStyle(focused ? Color.pigText : Color.pigDanger)
+    }
+}

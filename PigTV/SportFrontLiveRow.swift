@@ -100,8 +100,14 @@ struct SportFrontLiveRow: View {
                     HStack(spacing: PigSpacing.xs) {
                         statusLine(status, live: live)
                         Spacer(minLength: 0)
-                        if followed && !open { star }
-                        if let mark { SportCardMarkIcon(mark: mark) }
+                        // Codex sign-off: the star stays when the tile opens; the mark on its own surface disc keeps
+                        // 3:1 on the focus and followed fills
+                        if followed { star }
+                        if let mark {
+                            SportCardMarkIcon(mark: mark)
+                                .padding(PigSpacing.xxs)
+                                .background(Circle().fill(Color.pigSurface))
+                        }
                     }
                 }
                 .frame(width: open ? SportFrontMetrics.miniNames : nil, alignment: .leading)
