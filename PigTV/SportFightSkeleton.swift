@@ -110,7 +110,8 @@ struct SportFightSkeleton: View {
             let counts = SportSkeletonText.counts(event.bouts.map { SportFightSkeletonRules.phase($0.status) })
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: label, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods, selected: part ?? event.id, now: now,
+                SportStrip(title: label, detail: place.isEmpty ? nil : place, eventID: event.id,
+                           eventDone: SportEventsSkeletonRules.phase(event.status) == .finished, periods: periods, selected: part ?? event.id, now: now,
                            focus: $focus) { period in navigation.periods[league] = period.key }
                 SportHeadingLine(title: event.name, note: SportSkeletonText.countsNote(counts), identifier: "sport.fight.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)

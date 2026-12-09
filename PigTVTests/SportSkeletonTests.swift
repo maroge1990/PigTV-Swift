@@ -611,4 +611,41 @@ final class SportSkeletonTests: XCTestCase {
         let opening = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
         XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
     }
+
+    /// Round 2 H2: the event page is final while its front card still says live (its airing window open): the header
+    /// never tunes the card's channel (the coverage after it). With a recording it plays that (by the event's id);
+    /// without one there is no Watch. Once the card catches up (finished) the recording stays.
+    func testAFinalEventPageWithALiveCardWatchesItsRecordingNotTheChannel() throws {
+        let front = try SportPagesFixture.front()
+        let page = try SportPagesFixture.events("UFC") { json in
+            var events = json["events"] as? [[String: Any]] ?? []
+            events[0]["status"] = "final"
+            json["events"] = events
+        }
+        let event = try XCTUnwrap(page.events.first)
+        let done = SportEventsSkeletonRules.phase(event.status) == .finished
+        XCTAssertTrue(done)
+        let card = try XCTUnwrap(front.game(event.id))
+        let live = try XCTUnwrap(SportFrontText.event(card))
+        let now = live.start(on: try XCTUnwrap(live.best)).addingTimeInterval(600)
+        XCTAssertEqual(SportEventsSkeletonRules.eventAction(card, now: now), "Watch", "the card alone would tune it")
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(
+            #"{"id":41,"title":"UFC","status":"completed","is_partial":0,"duration_sec":10800,"gameId":"\#(event.id)"}"#.utf8))
+        XCTAssertNil(SportEventsSkeletonRules.eventAction(card: card, eventID: event.id, eventDone: done, now: now, recordings: []),
+                     "no recording: no Watch")
+        XCTAssertEqual(SportEventsSkeletonRules.eventAction(card: card, eventID: event.id, eventDone: done, now: now, recordings: [recording]),
+                       .init(word: "Watch", press: .recording(event.id)))
+        let caughtFront: SportFront = try SportPagesFixture.part(["front"]) { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices where games[index]["id"] as? String == event.id { games[index]["status"] = "finished" }
+            json["games"] = games
+        }
+        let caughtUp = try XCTUnwrap(caughtFront.game(event.id))
+        XCTAssertTrue(caughtUp.terminal)
+        XCTAssertEqual(SportEventsSkeletonRules.eventAction(card: caughtUp, eventID: event.id, eventDone: false, now: now, recordings: [recording])?.press,
+                       .recording(event.id), "the card finished: the recording stays")
+        // Not over on either side: the card's Watch, as before.
+        XCTAssertEqual(SportEventsSkeletonRules.eventAction(card: card, eventID: event.id, eventDone: false, now: now, recordings: [])?.press,
+                       .card(card))
+    }
 }

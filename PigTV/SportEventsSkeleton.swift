@@ -25,6 +25,32 @@ nonisolated enum SportEventsSkeletonRules {
         return word.isEmpty ? nil : word
     }
 
+    /// Round 2 H2: what the event header's button does: the C-R card's Watch or Record, or a finished event's recording.
+    enum EventPress: Equatable, Sendable {
+        case card(SportsGame)
+        /// Play the event's recording (by its C-R card id), chosen again from a fresh list at the press.
+        case recording(String)
+    }
+
+    struct EventAction: Equatable, Sendable {
+        let word: String
+        let press: EventPress
+    }
+
+    /// Round 2 H2: the header's action from the event page's state and the front card's, either of which may lag: once
+    /// either knows the event is over (the page's status, or the card's), its recording by the event's id ("Watch",
+    /// the recording), else nothing; never the card's channel, which may still be airing the coverage after it (a
+    /// spoiler). Before that, the card's Watch (on now) or Record (before it).
+    static func eventAction(card: SportsGame?, eventID: String, eventDone: Bool, now: Date,
+                            recordings: [Recording]) -> EventAction? {
+        if eventDone || card?.terminal == true {
+            guard SportCardRules.recording(ofGameId: eventID, in: recordings) != nil else { return nil }
+            return EventAction(word: "Watch", press: .recording(eventID))
+        }
+        guard let card, let word = eventAction(card, now: now) else { return nil }
+        return EventAction(word: word, press: .card(card))
+    }
+
     /// C-AA (rule 12): while results are hidden (the account, the page's spoiler, the event's own `hidden` or the
     /// server's `resultsWithheld`), no set, no winner, and a match is nameless unless its round is affirmatively the
     /// draw's opening round (its players say who won before), whatever the answer holds (an older C-V server, a cached
@@ -249,7 +275,8 @@ struct SportTennisSkeleton: View {
             let counts = SportSkeletonText.counts(rounds.current.map { SportEventsSkeletonRules.phase($0.status) })
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods,
+                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id,
+                           eventDone: SportEventsSkeletonRules.phase(event.status) == .finished, periods: periods,
                            selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                     navigation.periods[league] = period.key
                     select(period)
@@ -414,7 +441,8 @@ struct SportGolfSkeleton: View {
             let field = event.fieldCount ?? board.count
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods,
+                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id,
+                           eventDone: SportEventsSkeletonRules.phase(event.status) == .finished, periods: periods,
                            selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                     navigation.periods[league] = period.key
                     select(period)

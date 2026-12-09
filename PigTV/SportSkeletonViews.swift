@@ -145,6 +145,9 @@ struct SportEventAction {
     let card: (String) -> SportsGame?
     let select: (SportsGame) -> Void
     let flow: SportRecordFlow
+    /// Round 2 H2: the recordings list (for a finished event's recording), and playing one by the event's card id.
+    var recordings: () -> [Recording] = { [] }
+    var playRecording: (String) -> Void = { _ in }
 }
 
 private struct SportEventActionKey: EnvironmentKey { static let defaultValue: SportEventAction? = nil }
@@ -158,15 +161,28 @@ extension EnvironmentValues {
 /// H3: the event's Watch (on now) or Record (before it), from its C-R card; held: the card's menu (Record, Remind me).
 struct SportEventActionButton: View {
     let eventID: String
+    /// Round 2 H2: the event page's own state says the event is over.
+    var eventDone = false
     let now: Date
     @Environment(\.sportEventAction) private var action
 
     var body: some View {
-        if let action, let card = action.card(eventID), let word = SportEventsSkeletonRules.eventAction(card, now: now) {
-            Button(word) { action.select(card) }
-                .buttonStyle(PigPrimaryButtonStyle())
-                .contextMenu { SportCardMenu(flow: action.flow, game: card, event: SportFrontText.event(card)) }
-                .accessibilityIdentifier("sport.event.action")
+        if let action, let choice = SportEventsSkeletonRules.eventAction(card: action.card(eventID), eventID: eventID,
+                                                                          eventDone: eventDone, now: now,
+                                                                          recordings: action.recordings()) {
+            switch choice.press {
+            case .card(let card):
+                Button(choice.word) { action.select(card) }
+                    .buttonStyle(PigPrimaryButtonStyle())
+                    .contextMenu { SportCardMenu(flow: action.flow, game: card, event: SportFrontText.event(card)) }
+                    .accessibilityIdentifier("sport.event.action")
+            case .recording(let id):
+                // Over: its recording only, with no hold menu (nothing to record or be reminded of).
+                Button(choice.word) { action.playRecording(id) }
+                    .buttonStyle(PigPrimaryButtonStyle())
+                    .accessibilityLabel("Watch the recording")
+                    .accessibilityIdentifier("sport.event.action")
+            }
         }
     }
 }
@@ -176,6 +192,8 @@ struct SportStrip: View {
     var detail: String? = nil
     /// H3: the event the page is about (tennis, golf, UFC), for its Watch / Record beside the title.
     var eventID: String? = nil
+    /// Round 2 H2: the event page says the event is over (its recording, never the card's channel).
+    var eventDone = false
     let periods: [SportPeriod]
     let selected: String?
     let now: Date
@@ -197,14 +215,14 @@ struct SportStrip: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("sport.strip.heading")
                     Spacer(minLength: 0)
-                    if let eventID { SportEventActionButton(eventID: eventID, now: now) }
+                    if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
                 }
                 phoneChips
             } else {
                 HStack(alignment: .center, spacing: PigSpacing.s) {
                     SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")
                     Spacer(minLength: 0)
-                    if let eventID { SportEventActionButton(eventID: eventID, now: now) }
+                    if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
                 }
                 .tvFocusSection()
                 HStack(spacing: SportSkeletonMetrics.chipGap) {

@@ -107,7 +107,9 @@ struct SportEventsContent: View {
                         skeleton(page, now: now, hidden: hidden)
                             .environment(\.sportEventAction, SportEventAction(card: { front.game($0) },
                                                                               select: { SportGamePress.select($0, app: app, presenter: presenter) },
-                                                                              flow: flow))
+                                                                              flow: flow,
+                                                                              recordings: { app.browse?.recordings ?? [] },
+                                                                              playRecording: { SportGamePress.playFinished(gameId: $0, app: app) }))
                     }
                     #else
                     switch page.kind {
