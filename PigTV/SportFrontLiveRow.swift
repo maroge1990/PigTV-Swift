@@ -124,7 +124,7 @@ struct SportFrontLiveRow: View {
                 if open {
                     Rectangle().fill(Color.pigBorder).frame(width: 1).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        if live { SportBannerChip(text: "LIVE") }
+                        if live { SportBannerChip(text: "Live") }
                         Text(game.league).font(SportFrontMetrics.label).lineLimit(1)
                         if let channel = game.channels.first?.name {
                             Text(channel).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -167,7 +167,7 @@ struct SportFrontLiveRow: View {
     @ViewBuilder
     private func statusLine(_ status: String, live: Bool) -> some View {
         if live && status.isEmpty {
-            SportBannerChip(text: "LIVE")
+            SportBannerChip(text: "Live")
         } else if live {
             HStack(spacing: PigSpacing.xs) {
                 Circle().fill(Color.pigDanger).frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)

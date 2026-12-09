@@ -94,7 +94,7 @@ final class CricketLeagueTests: XCTestCase {
     func testTheScoreboardHasAnInningsPerColumn() throws {
         let lead = try XCTUnwrap(try page().lead)
         let board = CricketPageText.scoreboard(lead)
-        XCTAssertEqual(board.headers, ["1ST INNS", "2ND INNS", "OVERS"])
+        XCTAssertEqual(board.headers, ["1st inns", "2nd inns", "Overs"])
         XCTAssertEqual(board.rows.count, 2)
         XCTAssertEqual(board.rows[0].prefix(2).map { $0 }, ["329", "294/5"])
         XCTAssertNotNil(board.rows[0][2], "the open innings' overs")

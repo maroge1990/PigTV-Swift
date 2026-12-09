@@ -6,13 +6,13 @@ import SwiftUI
 // page scrolls past it. The strip says the hero's game and up to three other follows, the hero's own follow left out;
 // it shows only once the banner has scrolled under it. Before Apple 190 there was no strip (the banner scrolled away).
 final class SportHeroStripTests: XCTestCase {
-    private let hero = SportBannerHero(kicker: "LIVE · NFL · YOUR TEAM", live: true, title: "Packers v Bears", line: "7–3 · Quarter 2 · 5:00")
+    private let hero = SportBannerHero(kicker: "Live · NFL · Your team", live: true, title: "Packers v Bears", line: "7–3 · Quarter 2 · 5:00")
     private func item(_ title: String, _ trailing: String) -> SportBannerItem {
         SportBannerItem(id: title, title: title, trailing: trailing, live: false)
     }
 
     func testTheStripSaysTheHeroAndTheOtherFollows() {
-        let items = [item("Oscar Piastri", "Race · Sat 2:27 pm"), item("Green Bay Packers", "LIVE · v Bears"),
+        let items = [item("Oscar Piastri", "Race · Sat 2:27 pm"), item("Green Bay Packers", "Live · v Bears"),
                      item("Arsenal", "Sat 11:30 pm"), item("Sixers", "Tue 7:15 pm"), item("Ferrari", "Sun 3:00 am")]
         let strip = SportHeroStrip(hero: hero, items: items, selected: 1)
         XCTAssertTrue(strip.live)
@@ -23,7 +23,7 @@ final class SportHeroStripTests: XCTestCase {
     }
 
     func testOneFollowLeavesNoOthers() {
-        XCTAssertNil(SportHeroStrip(hero: hero, items: [item("Green Bay Packers", "LIVE")], selected: 0).others)
+        XCTAssertNil(SportHeroStrip(hero: hero, items: [item("Green Bay Packers", "Live")], selected: 0).others)
         XCTAssertNil(SportHeroStrip(hero: hero, items: [], selected: nil).others)
     }
 
@@ -49,7 +49,7 @@ final class SportHeroStripTests: XCTestCase {
     // iPhone the page's column grew by a third of a point and the header above it moved sideways as the strip appeared.
     @MainActor
     func testTheStripNeverClaimsMoreWidthThanItIsGiven() {
-        let hero = SportBannerHero(kicker: "LIVE · PREMIER LEAGUE", live: true, title: "Manchester United v Tottenham Hotspur",
+        let hero = SportBannerHero(kicker: "Live · Premier League", live: true, title: "Manchester United v Tottenham Hotspur",
                                    line: "2–1 · Second half · 67 minutes")
         let strip = SportHeroStrip(hero: hero, items: [item("Arsenal", "Sat 11:30 pm"), item("Sixers", "Tue 7:15 pm")], selected: nil)
         let host = UIHostingController(rootView: SportHeroStripView(strip: strip))
@@ -71,7 +71,7 @@ final class SportHeroStripTests: XCTestCase {
     // and line took the room and left the pill's text none. The pill must keep its word at a narrow width.
     @MainActor
     func testTheLivePillKeepsItsWordWhenTheTitleIsLong() throws {
-        let hero = SportBannerHero(kicker: "LIVE · PREMIER LEAGUE", live: true, title: "Manchester United v Tottenham Hotspur",
+        let hero = SportBannerHero(kicker: "Live · Premier League", live: true, title: "Manchester United v Tottenham Hotspur",
                                    line: "2–1 · Second half · 67 minutes")
         let strip = SportHeroStrip(hero: hero, items: [item("Arsenal", "Sat 11:30 pm"), item("Sixers", "Tue 7:15 pm")], selected: nil)
         let view = SportHeroStripView(strip: strip).frame(width: 390).environment(\.colorScheme, .dark)

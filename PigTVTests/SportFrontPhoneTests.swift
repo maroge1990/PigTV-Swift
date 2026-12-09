@@ -165,7 +165,7 @@ final class SportFrontPhoneTests: XCTestCase {
         json["scores"] = "unavailable"
         let off = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
         let nba = try XCTUnwrap(off.game("espn:basketball/nba:1"))
-        XCTAssertEqual(SportFrontBannerRules.rowStatus(nba, in: off, hidden: false, now: Self.now).status, "LIVE",
+        XCTAssertEqual(SportFrontBannerRules.rowStatus(nba, in: off, hidden: false, now: Self.now).status, "Live",
                        "without the scores feed a live game says LIVE")
     }
 

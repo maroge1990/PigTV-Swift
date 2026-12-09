@@ -334,7 +334,7 @@ nonisolated enum F1PageText {
         "On air · starts \(SportFrontText.when(session.start, now: session.start, calendar: calendar))"
     }
 
-    /// A session's pill: "LIVE", "ON AIR" (#203), "Next", the top driver ("Pole · Antonelli") once done, "Finished" with spoilers
+    /// A session's pill: "Live", "On air" (#203), "Next", the top driver ("Pole · Antonelli") once done, "Finished" with spoilers
     /// hidden, or nothing for a later session.
     enum Pill: Equatable { case live, onAir, next, done(String), none }
     static func pill(_ session: F1Session, in weekend: F1Weekend, now: Date, spoilerFree: Bool) -> Pill {

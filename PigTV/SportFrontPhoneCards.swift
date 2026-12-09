@@ -252,7 +252,7 @@ struct SportFollowCards: View {
                         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                             HStack(spacing: PigSpacing.xs) {
                                 Text(session.name).font(.footnote.weight(marked ? .heavy : .bold)).lineLimit(1)
-                                if session.status == .live { SportBannerChip(text: "LIVE") }
+                                if session.status == .live { SportBannerChip(text: "Live") }
                             }
                             .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
                             Text(when).font(.caption).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)

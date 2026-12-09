@@ -73,7 +73,7 @@ final class SportFrontLayoutTests: XCTestCase {
         let items = SportFrontLayout.followItems(f, now: now, calendar: calendar)
         XCTAssertEqual(items.map(\.title), ["Alex de Minaur", "Chelsea", "Oscar Piastri", "Arsenal", "Chicago Bulls",
                                             "Sydney Kings", "Liverpool"])
-        XCTAssertEqual(items[6].trailing, "LIVE · v Man City")
+        XCTAssertEqual(items[6].trailing, "Live · v Man City")
         XCTAssertTrue(items[6].live)
         XCTAssertEqual(items[2].trailing, "Race · " + when(f, "espn:racing/f1:1"))
         XCTAssertEqual(items[0].trailing, "Nothing in 3 days")
@@ -88,7 +88,7 @@ final class SportFrontLayoutTests: XCTestCase {
         XCTAssertEqual(SportFrontLayout.headerLine(sections[1], in: f, now: now, calendar: calendar), "F1 · " + when(f, "espn:racing/f1:1"))
         let liverpool = try XCTUnwrap(f.game("espn:soccer/eng.1:1"))
         let hero = SportFrontLayout.hero(liverpool, in: f, hidden: false, now: now, calendar: calendar)
-        XCTAssertEqual(hero.kicker, "LIVE · FOOTBALL · EPL · YOUR TEAM")
+        XCTAssertEqual(hero.kicker, "Live · Football · EPL · Your team")
         XCTAssertTrue(hero.live)
         XCTAssertTrue(hero.line.hasPrefix("1–1 · "), hero.line)
         XCTAssertTrue(hero.line.hasSuffix("Optus Sport 1 HD"), hero.line)

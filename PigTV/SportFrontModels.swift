@@ -307,10 +307,10 @@ nonisolated enum SportFrontText {
     /// The hero's kicker word.
     static func kicker(_ game: SportsGame) -> String {
         switch game.status {
-        case "live", "break", "suspended": return "LIVE"
-        case "scheduled": return game.isOnAir ? "ON AIR" : "NEXT"
-        case "finished": return "FINAL"
-        default: return game.broadcastStatus == "on-tv" ? "ON TV" : "NEXT"
+        case "live", "break", "suspended": return "Live"
+        case "scheduled": return game.isOnAir ? "On air" : "Next"
+        case "finished": return "Final"
+        default: return game.broadcastStatus == "on-tv" ? "On TV" : "Next"
         }
     }
 
@@ -321,7 +321,7 @@ nonisolated enum SportFrontText {
         let scores: [String]?
         /// Neutral progress, then the situation unless hidden.
         let situation: String?
-        /// The hero's kicker ("LIVE", "ON AIR", "NEXT", "FINAL", "ON TV").
+        /// The hero's kicker ("Live", "On air", "Next", "Final", "On TV").
         let kicker: String
         /// A card's status pill.
         let status: String
@@ -338,7 +338,7 @@ nonisolated enum SportFrontText {
     }
 
     /// #211: a live card's short clock: "Q4 0:17", "OT1 10:00", "2nd half 67'", "Top 5"; never the situation (the
-    /// banner's line has it). The status ("LIVE", "HT") without the scores feed or a fresh clock.
+    /// banner's line has it). The status ("Live", "HT") without the scores feed or a fresh clock.
     /// #203: on air, "On air · starts 3:10 pm"; just "On air" where the card already shows the start (`startShown`: a
     /// session card's time line), so the words are never cut short beside its action on the Apple TV.
     static func cardClock(_ game: SportsGame, in front: SportFront, hidden: Bool, startShown: Bool = false,
@@ -363,7 +363,7 @@ nonisolated enum SportFrontText {
     /// The card clock with no clock to show: the game's status word, a live one as "Live" (rule 17 / N2: no capitals).
     static func cardWord(_ game: SportsGame) -> String {
         let word = game.statusLabel
-        return word == "LIVE" ? "Live" : word
+        return word == "Live" ? "Live" : word
     }
 
     /// Scores to draw, one per competitor, or nil (spoiler-free, stale or not a two-sided game).
@@ -681,8 +681,8 @@ nonisolated enum SportFrontLayout {
                 let words = SportFrontText.onAirLine(game, calendar: calendar)
                 return game.session.map { "\($0) · \(words)" } ?? words
             }
-            guard let game, let other = opponent(of: follow, in: game) else { return "LIVE" }
-            return "LIVE · v \(other)"
+            guard let game, let other = opponent(of: follow, in: game) else { return "Live" }
+            return "Live · v \(other)"
         case "next":
             guard let start = follow.start ?? game?.start else { return "Next" }
             if let game, SportFrontText.isNextRound(game) { return SportFrontText.startLine(game, now: now, calendar: calendar) }
@@ -734,7 +734,7 @@ nonisolated enum SportFrontLayout {
 
     /// The hero's words in the banner. `hidden`: spoiler-free (the answer's or the preference): no score, no situation.
     /// `labels`: the catalogue's league labels (D-43: "PREMIER LEAGUE", not "EPL"); a followed name is "YOUR DRIVER",
-    /// "YOUR PLAYER", "YOUR FIGHTER" or "YOUR TEAM" by sport.
+    /// "Your player", "Your fighter" or "Your team" by sport.
     static func hero(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                      calendar: Calendar = .current) -> SportBannerHero {
         let drawn = SportFrontText.drawn(game, in: front, hidden: hidden)
@@ -742,9 +742,9 @@ nonisolated enum SportFrontLayout {
         let league = SportLabels.label(game.league, in: labels)
         var kicker = [drawn.kicker]
         if sport.caseInsensitiveCompare(game.league) != .orderedSame && sport.caseInsensitiveCompare(league) != .orderedSame {
-            kicker.append(sport.uppercased())
+            kicker.append(sport)
         }
-        kicker.append(league.uppercased())
+        kicker.append(league)
         if game.followed == true { kicker.append(SportLabels.yours(sport: sport)) }
         var line: [String] = []
         if let scores = drawn.scores, scores.count == 2 { line.append(scores.joined(separator: "–")) }
@@ -759,6 +759,6 @@ nonisolated enum SportFrontLayout {
         }
         return SportBannerHero(kicker: kicker.joined(separator: " · "), live: SportFrontText.showsLive(game),
                                title: game.title, line: line.joined(separator: " · "),
-                               liveWord: game.isOnAir ? "ON AIR" : "LIVE")
+                               liveWord: game.isOnAir ? "On air" : "Live")
     }
 }

@@ -36,7 +36,7 @@ nonisolated enum SportPhonePageLayout {
     /// each once; with none of those, the next game to start. A follow's card records that follow's team (#49).
     static func cards(league: String, in front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                       calendar: Calendar = .current) -> [SportPhoneCard] {
-        let label = SportLabels.label(league, in: labels).uppercased()
+        let label = SportLabels.label(league, in: labels)
         let names = front.follows.map(\.name)
         var seen = Set<String>()
         var cards: [SportPhoneCard] = []

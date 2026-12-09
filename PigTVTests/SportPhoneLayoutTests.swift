@@ -20,7 +20,7 @@ final class SportPhoneLayoutTests: XCTestCase {
         XCTAssertEqual(cards.map(\.id), f.follows.map(\.key))
         let liverpool = cards[0]
         XCTAssertTrue(liverpool.live)
-        XCTAssertEqual(liverpool.kicker, "LIVE · EPL")
+        XCTAssertEqual(liverpool.kicker, "Live · EPL")
         XCTAssertEqual(liverpool.score, "1–1")
         XCTAssertEqual(liverpool.sides.map(\.name), ["Liverpool", "Man City"])
         XCTAssertEqual(liverpool.sides.map(\.followed), [true, false], "the followed side starred")
@@ -66,7 +66,7 @@ final class SportPhoneLayoutTests: XCTestCase {
         let live = groups[0].rows[0]
         XCTAssertEqual(live.title, "Liverpool v Man City")
         XCTAssertEqual(live.score, "1–1")
-        XCTAssertEqual(live.live, "LIVE 67'")
+        XCTAssertEqual(live.live, "Live 67'")
         XCTAssertEqual(live.sub, "Optus Sport 1 HD")
         XCTAssertEqual(live.sides.first?.logo, "/api/logo/espn-liv")
         XCTAssertTrue(live.accessibilityLabel.hasPrefix("Liverpool versus Man City"), live.accessibilityLabel)

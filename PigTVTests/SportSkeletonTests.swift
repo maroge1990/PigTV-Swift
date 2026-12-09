@@ -344,11 +344,20 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertTrue(words.hasPrefix("as of "), words)
     }
 
-    /// Rule 17 / N2: a live card with no clock says "Live", not "LIVE".
+    /// Rule 17 / N2: a live card with no clock says "Live", not "Live".
     func testALiveCardWithNoClockSaysLive() throws {
         let front = try SportPagesFixture.front()
         let game = try XCTUnwrap(front.games.first { $0.status == "live" && $0.progress.clock == nil && $0.progress.period == nil
             && $0.family != .cricket && $0.freshness == "fresh" })
         XCTAssertEqual(SportFrontText.cardClock(game, in: front, hidden: false), "Live")
+    }
+
+    /// Rule 17 / N2, S1: live words are "Live" (no capitals) wherever a row or chip falls back to them.
+    func testLiveWordsHaveNoCapitals() throws {
+        let front = try SportPagesFixture.front()
+        let game = try XCTUnwrap(front.games.first { $0.status == "live" && $0.progress.clock == nil && $0.family != .cricket })
+        XCTAssertEqual(game.statusLabel, "Live")
+        XCTAssertEqual(SportFrontBannerRules.chipTone("Live"), .live)
+        XCTAssertEqual(SportLabels.yours(sport: "Football"), "Your team")
     }
 }

@@ -398,11 +398,11 @@ struct F1TileRow: View {
             // Round 50 (S1): live is a red dot and red words, never a LIVE badge.
             HStack(spacing: PigSpacing.xs) {
                 SportLiveDot()
-                Text(tile.liveWord == "LIVE" ? "Live" : "On air").font(SportPageMetrics.kicker.weight(.bold))
+                Text(tile.liveWord == "Live" ? "Live" : "On air").font(SportPageMetrics.kicker.weight(.bold))
                     .foregroundStyle(Color.pigDanger).fixedSize()
             }
         } else if tile.state == .next {
-            Text("NEXT").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText).fixedSize()
+            Text("Next").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText).fixedSize()
                 .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
                 .overlay(Capsule().strokeBorder(Color.pigAccent, lineWidth: 2))
         }

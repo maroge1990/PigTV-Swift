@@ -121,7 +121,7 @@ nonisolated enum FixtureText {
         }?.abbr
         let views: [FixtureLeague.View] = page.standings.isEmpty ? [] : NFLPageText.StandingsView.allCases.map { view in
             FixtureLeague.View(name: view.rawValue, tables: NFLPageText.standings(page, view: view, following: followed).map { group in
-                FixtureLeague.Table(title: group.title, columns: ["W-L", "STREAK"], rows: group.rows.map { rank, row in
+                FixtureLeague.Table(title: group.title, columns: ["W-L", "Streak"], rows: group.rows.map { rank, row in
                     let team = page.teams[row.abbr]
                     return FixtureLeague.Row(id: row.abbr, rank: rank, abbr: row.abbr, name: team?.name ?? row.abbr,
                                              logo: cached(team?.logo), values: [row.record, row.streak],

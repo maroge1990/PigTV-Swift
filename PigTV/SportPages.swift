@@ -641,9 +641,9 @@ struct SportEventDetails: View {
     private func hero(now: Date) -> SportBannerHero {
         let live = event.isLive(at: now)
         let scheduled = event.best.map { browse.isScheduled(event, on: $0) } ?? false
-        let league = event.league.uppercased()
+        let league = event.league
         return SportBannerHero(
-            kicker: live ? "LIVE · \(league)" : "\(league) · \(DetailText.day(event.start, now: now).uppercased())",
+            kicker: live ? "Live · \(league)" : "\(league) · \(DetailText.day(event.start, now: now))",
             live: live, title: event.title,
             line: "\(event.programme.timeRange) · \(live ? SportRows.endsIn(event, now: now) : SportRows.startsIn(event, now: now))"
                 + (scheduled && !live ? " · Recording scheduled" : ""))

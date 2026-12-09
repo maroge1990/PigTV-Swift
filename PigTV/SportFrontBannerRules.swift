@@ -190,11 +190,11 @@ nonisolated enum SportFrontBannerRules {
         return (event.name, event.competition)
     }
 
-    /// The chip at a tile's bottom-left: "LIVE" for a live event, the result of a finished one (only as the answer sent
+    /// The chip at a tile's bottom-left: "Live" for a live event, the result of a finished one (only as the answer sent
     /// it, and never while scores are hidden or the scores feed is off), else nil.
     static func chip(_ event: SportBanners.Event, hidden: Bool, scoresUnavailable: Bool) -> String? {
         switch event.status {
-        case .live: return "LIVE"
+        case .live: return "Live"
         case .finished: return hidden || scoresUnavailable ? nil : event.result
         default: return nil
         }
@@ -204,7 +204,7 @@ nonisolated enum SportFrontBannerRules {
 
     static func chipTone(_ chip: String) -> ChipTone {
         switch chip {
-        case "LIVE": .live
+        case "Live": .live
         case "W": .win
         case "L": .loss
         case "D": .draw
@@ -665,7 +665,7 @@ nonisolated enum SportFrontBannerRules {
     static func rowStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date,
                           calendar: Calendar = .current) -> (status: String, code: String) {
         let status = miniStatus(game, in: front, hidden: hidden, now: now, calendar: calendar)
-        return (status.isEmpty && SportFrontText.showsLive(game) ? "LIVE" : status, game.league)
+        return (status.isEmpty && SportFrontText.showsLive(game) ? "Live" : status, game.league)
     }
 
     // MARK: Words

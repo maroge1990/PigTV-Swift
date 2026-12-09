@@ -106,7 +106,7 @@ nonisolated enum SportPhoneLayout {
     static func card(_ index: Int, in front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                      calendar: Calendar = .current) -> SportPhoneCard {
         let follow = front.follows[index]
-        let league = SportLabels.label(follow.league, in: labels).uppercased()
+        let league = SportLabels.label(follow.league, in: labels)
         guard let game = front.game(follow.gameId) else {
             let line = "Nothing in the next three days"
             return SportPhoneCard(index: index, id: follow.key, kicker: league, live: false,
@@ -127,21 +127,21 @@ nonisolated enum SportPhoneLayout {
         let live = row.live != nil
         let kicker: String
         if live {
-            kicker = "\(game.isOnAir ? "ON AIR" : "LIVE") · \(league)"
+            kicker = "\(game.isOnAir ? "On air" : "Live") · \(league)"
         } else if game.terminal {
             kicker = "\(game.statusLabel) · \(league)"
         } else {
-            kicker = "\(league) · \(SportFrontText.startLine(game, now: now, calendar: calendar).uppercased())"
+            kicker = "\(league) · \(SportFrontText.startLine(game, now: now, calendar: calendar))"
         }
         var line: [String] = []
         if game.isOnAir {
             line.append(SportFrontText.onAirLine(game, calendar: calendar))
-        } else if live, let clock = row.live?.dropFirst("LIVE".count).trimmingCharacters(in: .whitespaces), !clock.isEmpty {
+        } else if live, let clock = row.live?.dropFirst("Live".count).trimmingCharacters(in: .whitespaces), !clock.isEmpty {
             line.append(clock)
         } else if !live && !game.terminal {
             line.append(SportFrontText.startLine(game, now: now, calendar: calendar))
         } else if game.terminal {
-            line.append(game.statusLabel.capitalized)
+            line.append(game.statusLabel)
         }
         let channel = SportFrontText.channelLine(game)
         if !channel.isEmpty && !game.terminal { line.append(channel) }
@@ -191,13 +191,13 @@ nonisolated enum SportPhoneLayout {
         let ongoing = SportFrontText.showsLive(game)
         let clock = ongoing ? SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar) : nil
         let live = game.isOnAir ? clock
-            : ongoing ? ["LIVE", clock == game.statusLabel ? nil : clock].compactMap { $0 }.joined(separator: " ") : nil
+            : ongoing ? ["Live", clock == game.statusLabel ? nil : clock].compactMap { $0 }.joined(separator: " ") : nil
         let channel = SportFrontText.channelLine(game)
         let sub: String
         if ongoing {
             sub = channel
         } else if game.terminal {
-            sub = game.statusLabel.capitalized
+            sub = game.statusLabel
         } else {
             sub = [SportFrontText.startLine(game, now: now, calendar: calendar), channel].filter { !$0.isEmpty }
                 .joined(separator: " · ")

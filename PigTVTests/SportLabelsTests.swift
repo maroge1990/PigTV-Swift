@@ -3,7 +3,7 @@ import XCTest
 
 // D-43 (Apple 99, part A): the banner's rows and the hero's kicker say the catalogue's label ("Premier League",
 // "International (men)", C-U `sports/catalog`), not the canonical code, and a followed name is "YOUR DRIVER", "YOUR
-// PLAYER", "YOUR FIGHTER" or "YOUR TEAM" by sport. Before Apple 99 the rows said "EPL" and every kicker "YOUR TEAM", and
+// PLAYER", "Your fighter" or "Your team" by sport. Before Apple 99 the rows said "EPL" and every kicker "Your team", and
 // every cricket league showed the same page (Codex medium, Apple 98).
 final class SportLabelsTests: XCTestCase {
     private static let catalog = #"""
@@ -33,20 +33,20 @@ final class SportLabelsTests: XCTestCase {
         XCTAssertEqual(pills.map(\.league), ["EPL", "Champions League"], "the pill's league stays the league's code")
         let game = try XCTUnwrap(front.game("espn:soccer/eng.1:1"))
         let hero = SportFrontLayout.hero(game, in: front, hidden: false, now: now, labels: try labels())
-        XCTAssertEqual(hero.kicker, "LIVE · FOOTBALL · PREMIER LEAGUE · YOUR TEAM")
+        XCTAssertEqual(hero.kicker, "Live · Football · Premier League · Your team")
     }
 
     func testTheKickerNamesADriverPlayerFighterOrTeam() throws {
         let front = try SportFrontLayoutTests.front()
         let now = Date(timeIntervalSince1970: front.now / 1000)
         let race = try XCTUnwrap(front.game("espn:racing/f1:1"))
-        XCTAssertTrue(SportFrontLayout.hero(race, in: front, hidden: false, now: now).kicker.hasSuffix("· YOUR DRIVER"),
+        XCTAssertTrue(SportFrontLayout.hero(race, in: front, hidden: false, now: now).kicker.hasSuffix("· Your driver"),
                       SportFrontLayout.hero(race, in: front, hidden: false, now: now).kicker)
-        XCTAssertEqual(SportLabels.yours(sport: "Motorsport"), "YOUR DRIVER")
-        XCTAssertEqual(SportLabels.yours(sport: "Tennis"), "YOUR PLAYER")
-        XCTAssertEqual(SportLabels.yours(sport: "Golf"), "YOUR PLAYER")
-        XCTAssertEqual(SportLabels.yours(sport: "Combat"), "YOUR FIGHTER")
-        XCTAssertEqual(SportLabels.yours(sport: "Football"), "YOUR TEAM")
+        XCTAssertEqual(SportLabels.yours(sport: "Motorsport"), "Your driver")
+        XCTAssertEqual(SportLabels.yours(sport: "Tennis"), "Your player")
+        XCTAssertEqual(SportLabels.yours(sport: "Golf"), "Your player")
+        XCTAssertEqual(SportLabels.yours(sport: "Combat"), "Your fighter")
+        XCTAssertEqual(SportLabels.yours(sport: "Football"), "Your team")
     }
 
     func testEachCricketLeagueIsItsOwnContent() {

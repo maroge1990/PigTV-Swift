@@ -4,7 +4,7 @@ import XCTest
 // maroge1990/PigTV#203 (D-42 point 5, Mark 1 Nov): while a game's coverage is on air and play starts within about 30
 // minutes, it reads "On air · starts 3:10 pm" with the live dot and Watch, for every sport. The server marks it
 // `onAir: true` (C-O/C-R cards and C-P sessions since 0423; `status` stays `scheduled`). Before the fix the Apple client
-// never decoded `onAir`: such a game read "UPCOMING"/"NEXT" with its start time and no live dot (these tests fail to
+// never decoded `onAir`: such a game read "Upcoming"/"Next" with its start time and no live dot (these tests fail to
 // compile on the old code: `isOnAir`, `onAirLine` and `showsLive` did not exist).
 @MainActor
 final class SportOnAirTests: XCTestCase {
@@ -55,18 +55,18 @@ final class SportOnAirTests: XCTestCase {
         let game = try XCTUnwrap(f.game(Self.chiefs))
         let words = "On air · starts \(time(game.start))"
         XCTAssertEqual(SportFrontText.onAirLine(game, calendar: Self.utc), words)
-        XCTAssertFalse(words.contains("UPCOMING"))
+        XCTAssertFalse(words.contains("Upcoming"))
         XCTAssertTrue(SportFrontText.showsLive(game), "the live dot")
         XCTAssertEqual(SportFrontText.cardClock(game, in: f, hidden: false), SportFrontText.onAirLine(game))
         XCTAssertEqual(SportFrontText.cardClock(game, in: f, hidden: false, startShown: true), "On air",
                        "a session card shows its start on the time line, so its bottom line is just On air (never cut short)")
-        XCTAssertEqual(game.statusLabel, "ON AIR", "never UPCOMING, never a result")
-        XCTAssertEqual(SportFrontText.drawn(game, in: f, hidden: false).kicker, "ON AIR")
+        XCTAssertEqual(game.statusLabel, "On air", "never UPCOMING, never a result")
+        XCTAssertEqual(SportFrontText.drawn(game, in: f, hidden: false).kicker, "On air")
         // Without onAir the same game is upcoming, no dot.
         let plain = try XCTUnwrap(front(onAir: nil).game(Self.chiefs))
         XCTAssertFalse(SportFrontText.showsLive(plain))
-        XCTAssertEqual(plain.statusLabel, "UPCOMING")
-        XCTAssertEqual(SportFrontText.drawn(plain, in: f, hidden: false).kicker, "NEXT")
+        XCTAssertEqual(plain.statusLabel, "Upcoming")
+        XCTAssertEqual(SportFrontText.drawn(plain, in: f, hidden: false).kicker, "Next")
     }
 
     func testTheHeroBannerAndStripSayOnAir() throws {
@@ -75,15 +75,15 @@ final class SportOnAirTests: XCTestCase {
         let now = Date(timeIntervalSince1970: (game.start - 20 * 60_000) / 1000)
         let hero = SportFrontLayout.hero(game, in: f, hidden: false, now: now, calendar: Self.utc)
         XCTAssertTrue(hero.live, "the kicker's live dot")
-        XCTAssertTrue(hero.kicker.hasPrefix("ON AIR · "), hero.kicker)
-        XCTAssertEqual(hero.liveWord, "ON AIR")
+        XCTAssertTrue(hero.kicker.hasPrefix("On air · "), hero.kicker)
+        XCTAssertEqual(hero.liveWord, "On air")
         XCTAssertTrue(hero.line.contains("On air · starts \(time(game.start))"), hero.line)
         let strip = SportHeroStrip(hero: hero, items: [], selected: nil)
         XCTAssertTrue(strip.live)
-        XCTAssertEqual(strip.liveWord, "ON AIR")
-        // A live game keeps "LIVE".
+        XCTAssertEqual(strip.liveWord, "On air")
+        // A live game keeps "Live".
         let live = try XCTUnwrap(f.game(SportFrontTests.packers))
-        XCTAssertEqual(SportFrontLayout.hero(live, in: f, hidden: false, now: now).liveWord, "LIVE")
+        XCTAssertEqual(SportFrontLayout.hero(live, in: f, hidden: false, now: now).liveWord, "Live")
     }
 
     func testAFollowWhoseSessionIsOnAirReadsOnAirInTheBannersList() throws {
@@ -109,7 +109,7 @@ final class SportOnAirTests: XCTestCase {
         let card = SportPhoneLayout.card(game, in: f, hidden: false, now: now, index: -1, id: game.id, league: "NFL",
                                          follow: nil, follows: [], calendar: Self.utc)
         XCTAssertTrue(card.live)
-        XCTAssertEqual(card.kicker, "ON AIR · NFL")
+        XCTAssertEqual(card.kicker, "On air · NFL")
         XCTAssertTrue(card.line.hasPrefix("On air · starts \(time(game.start))"), card.line)
     }
 
@@ -170,13 +170,13 @@ final class SportOnAirTests: XCTestCase {
         let before = Date(timeIntervalSince1970: p1.startTime / 1000 - 20 * 60)
         let tile = try XCTUnwrap(SportMotorText.tiles(w, now: before, spoilerFree: false).first)
         XCTAssertEqual(tile.state, .live, "the live pill and outline")
-        XCTAssertEqual(tile.liveWord, "ON AIR")
+        XCTAssertEqual(tile.liveWord, "On air")
         XCTAssertEqual(tile.line, F1PageText.onAirLine(p1))
         XCTAssertTrue(tile.line?.hasPrefix("On air · starts ") == true)
         XCTAssertEqual(F1PageText.headline(w, now: before), "Practice 1 · \(F1PageText.onAirLine(p1))")
         // Once it starts it is live as before.
         let during = Date(timeIntervalSince1970: p1.startTime / 1000 + 60)
         XCTAssertEqual(SportMotorText.tiles(w, now: during, spoilerFree: false).first?.line, "On now")
-        XCTAssertEqual(SportMotorText.tiles(w, now: during, spoilerFree: false).first?.liveWord, "LIVE")
+        XCTAssertEqual(SportMotorText.tiles(w, now: during, spoilerFree: false).first?.liveWord, "Live")
     }
 }

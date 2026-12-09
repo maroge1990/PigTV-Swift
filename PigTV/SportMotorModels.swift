@@ -39,8 +39,8 @@ nonisolated enum SportMotorText {
         /// "Fastest · Leclerc", "Pole · Antonelli", "Winner · Norris"; "Finished" with spoilers hidden; "On now" live;
         /// "On air · starts 3:10 pm" while the coverage is on before the session (#203).
         var line: String?
-        /// The live pill's word: "LIVE", or "ON AIR" before the session (#203: the live dot, never as live).
-        var liveWord: String = "LIVE"
+        /// The live pill's word: "Live", or "On air" before the session (#203: the live dot, never as live).
+        var liveWord: String = "Live"
     }
 
     /// A session's name short enough to sit beside its LIVE or NEXT pill on a narrow tile: "Practice 1" → "FP1",
@@ -77,7 +77,7 @@ nonisolated enum SportMotorText {
             case .live: return Tile(id: session.id, title: session.name, when: session.start, state: .live, line: "On now")
             case .onAir:
                 return Tile(id: session.id, title: session.name, when: session.start, state: .live,
-                            line: F1PageText.onAirLine(session), liveWord: "ON AIR")
+                            line: F1PageText.onAirLine(session), liveWord: "On air")
             case .next: return Tile(id: session.id, title: session.name, when: session.start, state: .next, line: nil)
             case .done(let text): return Tile(id: session.id, title: session.name, when: session.start, state: .done, line: text)
             case .none: return Tile(id: session.id, title: session.name, when: session.start, state: .later, line: nil)

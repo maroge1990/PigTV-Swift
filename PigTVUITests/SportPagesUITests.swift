@@ -176,7 +176,7 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5))
         let live = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.' AND label CONTAINS 'Live'"))
         XCTAssertEqual(live.count, 1, "the session on now is Live")
-        XCTAssertFalse(app.staticTexts["LIVE"].exists, "S1: no LIVE badge")
+        XCTAssertFalse(app.staticTexts["Live"].exists, "S1: no LIVE badge")
         XCTAssertTrue(app.staticTexts["Kimi Antonelli"].exists, "results and standings shown")
         attach(app, "r50-tv-f1-live")
     }

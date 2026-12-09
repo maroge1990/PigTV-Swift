@@ -144,8 +144,8 @@ final class CricketPageTests: XCTestCase {
 
     func testTheKickerPillAndDayChips() throws {
         let live = try XCTUnwrap(try Self.page("live").lead)
-        XCTAssertEqual(CricketPageText.kicker(live), "3RD TEST · DAY 4 · SESSION 3")
-        XCTAssertEqual(CricketPageText.pill(live, now: Self.now), "LIVE")
+        XCTAssertEqual(CricketPageText.kicker(live), "3rd Test · Day 4 · Session 3")
+        XCTAssertEqual(CricketPageText.pill(live, now: Self.now), "Live")
         XCTAssertEqual(live.days.map(\.state), [.done, .done, .done, .live, .next])
         XCTAssertEqual(CricketPageText.daySub(live.days[3], lead: live, now: Self.now), "Live now")
         XCTAssertEqual(CricketPageText.title(live.teams), "South Africa v Australia")
@@ -153,8 +153,8 @@ final class CricketPageTests: XCTestCase {
         XCTAssertEqual(CricketPageText.seriesResult(current, lead: live, spoilerFree: true, now: Self.now), "Live · day 4")
 
         let stumps = try XCTUnwrap(try Self.page("stumps").lead)
-        XCTAssertEqual(CricketPageText.kicker(stumps), "3RD TEST · STUMPS, DAY 4")
-        XCTAssertEqual(CricketPageText.pill(stumps, now: Self.now), "DAY 5 IN 6 H")
+        XCTAssertEqual(CricketPageText.kicker(stumps), "3rd Test · Stumps, Day 4")
+        XCTAssertEqual(CricketPageText.pill(stumps, now: Self.now), "Day 5 in 6 h")
         XCTAssertEqual(CricketPageText.daySub(stumps.days[3], lead: stumps, now: Self.now), "Stumps", "the current day at stumps")
         let first = CricketPageText.daySub(stumps.days[0], lead: stumps, now: Self.now, calendar: Self.melbourne)
         XCTAssertTrue(first.hasPrefix("Tue") && first.hasSuffix("27 Oct"), "the date, in the device's own format: \(first)")

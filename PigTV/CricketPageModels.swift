@@ -337,23 +337,23 @@ nonisolated enum CricketPageText {
         case .done:
             break
         }
-        return parts.joined(separator: " · ").uppercased()
+        return parts.joined(separator: " · ")
     }
 
-    /// The pill beside the kicker: "LIVE"; "DAY 5 IN 21 H" before the next day; "LUNCH" on a break with no next start;
-    /// "STARTS IN 3 H" before the match; "FINISHED".
+    /// The pill beside the kicker: "Live"; "DAY 5 IN 21 H" before the next day; "LUNCH" on a break with no next start;
+    /// "STARTS IN 3 H" before the match; "Finished".
     static func pill(_ lead: CricketLead, now: Date) -> String {
         switch lead.status {
-        case .live: return "LIVE"
-        case .done: return "FINISHED"
+        case .live: return "Live"
+        case .done: return "Finished"
         case .onBreak, .scheduled:
-            guard let next = lead.nextStart ?? (lead.status == .scheduled ? lead.start : nil) else { return (lead.breakLabel ?? "Break").uppercased() }
+            guard let next = lead.nextStart ?? (lead.status == .scheduled ? lead.start : nil) else { return (lead.breakLabel ?? "Break") }
             let seconds = Date(timeIntervalSince1970: next / 1000).timeIntervalSince(now)
             let label: String
             if lead.status == .onBreak { label = nextDay(lead).map { "Day \($0)" } ?? "Play" }
             else if lead.days.count > 1, let n = nextDay(lead), n > 1 { label = "Day \(n)" }
             else { label = "Starts" }
-            return seconds > 0 ? "\(label) in \(shortSpan(seconds))".uppercased() : (lead.breakLabel ?? "Soon").uppercased()
+            return seconds > 0 ? "\(label) in \(shortSpan(seconds))" : (lead.breakLabel ?? "Soon")
         }
     }
 
@@ -528,10 +528,10 @@ nonisolated enum CricketPageText {
         return "on \(best.name)"
     }
 
-    /// An other match's status: "LIVE", "Resumes Sat 10:30 am", the start, "Finished".
+    /// An other match's status: "Live", "Resumes Sat 10:30 am", the start, "Finished".
     static func otherStatus(_ other: CricketOther, now: Date, calendar: Calendar = .current) -> String {
         switch other.status {
-        case .live: return "LIVE"
+        case .live: return "Live"
         case .onBreak: return other.nextStart.map { "Resumes \(when($0, now: now, calendar: calendar))" } ?? "Break"
         case .scheduled: return (other.nextStart ?? other.start).map { when($0, now: now, calendar: calendar) } ?? "Upcoming"
         case .done: return "Finished"
@@ -653,9 +653,9 @@ nonisolated extension CricketPageText {
 
     static func scoreboard(_ lead: CricketLead) -> Scoreboard {
         let columns = max(1, lead.innings.map(\.count).max() ?? 0)
-        let names = ["1ST INNS", "2ND INNS", "3RD INNS", "4TH INNS"]
+        let names = ["1st inns", "2nd inns", "3rd inns", "4th inns"]
         var headers = (0..<columns).map { $0 < names.count ? names[$0] : "INNS \($0 + 1)" }
-        headers.append("OVERS")
+        headers.append("Overs")
         let rows: [[String?]] = lead.teams.indices.map { team in
             let list = team < lead.innings.count ? lead.innings[team] : []
             var row: [String?] = (0..<columns).map { $0 < list.count ? innings([list[$0]]) : nil }

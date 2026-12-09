@@ -187,7 +187,7 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertNil(SportFrontBannerRules.chip(won, hidden: false, scoresUnavailable: true))
         // The server nulled the partly watched game's result: nothing is drawn, whatever the page decides.
         XCTAssertNil(SportFrontBannerRules.chip(arsenal.events[1], hidden: false, scoresUnavailable: false))
-        XCTAssertEqual(SportFrontBannerRules.chip(arsenal.events[2], hidden: true, scoresUnavailable: false), "LIVE")
+        XCTAssertEqual(SportFrontBannerRules.chip(arsenal.events[2], hidden: true, scoresUnavailable: false), "Live")
         XCTAssertEqual(SportFrontBannerRules.chipTone("L"), .loss)
         XCTAssertEqual(SportFrontBannerRules.chipTone("3"), .plain)
         let piastri = try banners().banners[0]

@@ -214,6 +214,18 @@ struct SportBannerChip: View {
 
     var body: some View {
         let tone = SportFrontBannerRules.chipTone(text)
+        if tone == .live {
+            // S1 / N2: "Live" beside the red dot, in the live-text role; never a red badge.
+            HStack(spacing: PigSpacing.xxs) {
+                SportLiveDot()
+                Text(text).font(SportFrontMetrics.chipText).foregroundStyle(Color.pigLiveText)
+            }
+        } else {
+            chip(tone)
+        }
+    }
+
+    private func chip(_ tone: SportFrontBannerRules.ChipTone) -> some View {
         Text(text).font(SportFrontMetrics.chipText).pigFigures()
             .foregroundStyle(tone == .plain || tone == .draw ? Color.pigText : Color.pigOnStatus)
             .padding(.horizontal, PigSpacing.xs)
@@ -557,7 +569,7 @@ struct SportBannerCarousel: View {
                         Spacer(minLength: 0)
                         // Round 47: a live session's LIVE on the bottom line (beside the name it crowded the dot)
                         if session.status == .live {
-                            SportBannerChip(text: "LIVE")
+                            SportBannerChip(text: "Live")
                         } else {
                             Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
                                 .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -685,7 +697,7 @@ struct SportBannerCarousel: View {
                 if ahead && !open { shape.strokeBorder(Color.pigBorder, lineWidth: 2) }
             }
             .overlay(alignment: .bottomLeading) {
-                // Mark, 9 Dec 2026 (423): inside the tile, so the focus ring never crosses it ("LIVE" was clipped)
+                // Mark, 9 Dec 2026 (423): inside the tile, so the focus ring never crosses it ("Live" was clipped)
                 if let chip { SportBannerChip(text: chip).padding(PigSpacing.xs) }
             }
             .overlay(alignment: .topTrailing) {

@@ -38,7 +38,7 @@ final class SportPhonePageTests: XCTestCase {
         let epl = SportPhonePageLayout.cards(league: "EPL", in: f, hidden: false, now: now(f), calendar: calendar)
         XCTAssertEqual(epl.map(\.gameId), ["espn:soccer/eng.1:1", "espn:soccer/eng.1:2"])
         XCTAssertEqual(epl.map(\.team), ["Liverpool", "Chelsea"])
-        XCTAssertEqual(epl[0].kicker, "LIVE · EPL")
+        XCTAssertEqual(epl[0].kicker, "Live · EPL")
         XCTAssertEqual(epl[0].score, "1–1")
         let cl = SportPhonePageLayout.cards(league: "Champions League", in: f, hidden: false, now: now(f), calendar: calendar)
         XCTAssertEqual(cl.map(\.gameId), ["espn:soccer/uefa.champions:1"], "Arsenal's next game")

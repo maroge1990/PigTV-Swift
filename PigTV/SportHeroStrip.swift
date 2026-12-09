@@ -74,7 +74,7 @@ struct SportHeroStripView: View {
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([strip.live ? (strip.liveWord == "ON AIR" ? "On air" : "Live") : nil, strip.title, strip.line, strip.others].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([strip.live ? (strip.liveWord == "On air" ? "On air" : "Live") : nil, strip.title, strip.line, strip.others].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(onTap == nil ? "" : "Back to the top")
         .accessibilityIdentifier(hidden ? "sport.front.strip.hidden" : "sport.front.strip")
         .accessibilityHidden(hidden)

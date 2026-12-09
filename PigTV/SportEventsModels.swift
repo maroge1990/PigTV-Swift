@@ -348,12 +348,12 @@ nonisolated enum SportEventsText {
 
     /// A match's kicker: "MEN'S SINGLES · ROUND 1".
     static func kicker(_ match: TennisMatch) -> String {
-        [match.draw, match.round].compactMap { $0 }.joined(separator: " · ").uppercased()
+        [match.draw, match.round].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// A match's state: "LIVE", the start ("9:00 pm"), "Final" (spoiler-free: "Finished").
+    /// A match's state: "Live", the start ("9:00 pm"), "Final" (spoiler-free: "Finished").
     static func state(_ match: TennisMatch, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {
-        if ongoing.contains(match.status) { return "LIVE" }
+        if ongoing.contains(match.status) { return "Live" }
         if match.status == "scheduled" { return SportFrontText.when(SportFrontText.date(match.start), now: now, calendar: calendar) }
         return spoilerFree ? "Finished" : "Final"
     }

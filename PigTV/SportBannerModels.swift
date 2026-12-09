@@ -82,8 +82,8 @@ nonisolated struct SportBannerHero: Equatable, Sendable {
     let title: String
     /// "1–1 · 2nd half 67' · Optus Sport 1 HD".
     let line: String
-    /// The word on the live dot's pill where one is drawn (the strip): "LIVE", or "ON AIR" before play (#203).
-    var liveWord: String = "LIVE"
+    /// The word on the live dot's pill where one is drawn (the strip): "Live", or "On air" before play (#203).
+    var liveWord: String = "Live"
 }
 
 /// What fades behind the hero: the hero team's badge, or a race's circuit map (C-P `info.map`; `mapDark` in dark mode).
@@ -117,10 +117,10 @@ nonisolated enum SportLabels {
     /// The hero kicker's word for a followed name in the sport: a driver, a player, a fighter, else a team.
     static func yours(sport: String) -> String {
         switch sport {
-        case "Motorsport": return "YOUR DRIVER"
-        case "Tennis", "Golf": return "YOUR PLAYER"
-        case "Combat": return "YOUR FIGHTER"
-        default: return "YOUR TEAM"
+        case "Motorsport": return "Your driver"
+        case "Tennis", "Golf": return "Your player"
+        case "Combat": return "Your fighter"
+        default: return "Your team"
         }
     }
 }
@@ -132,7 +132,7 @@ nonisolated struct SportHeroStrip: Equatable, Sendable {
     static let othersShown = 3
 
     let live: Bool
-    /// "LIVE", or "ON AIR" for coverage on before play (#203).
+    /// "Live", or "On air" for coverage on before play (#203).
     let liveWord: String
     let title: String
     let line: String

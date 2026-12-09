@@ -221,7 +221,7 @@ struct SportEventsContent: View {
                     HStack(spacing: PigSpacing.s) {
                         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                             if let weight = bout.weightClass {
-                                Text(weight.uppercased()).font(SportPageMetrics.kicker).tracking(1.2).foregroundStyle(.secondary)
+                                Text(weight).font(SportPageMetrics.kicker).tracking(1.2).foregroundStyle(.secondary)
                             }
                             HStack(spacing: PigSpacing.xs) {
                                 ForEach(Array(bout.fighters.enumerated()), id: \.offset) { index, fighter in
@@ -340,7 +340,7 @@ struct SportEventsContent: View {
                 Text("Draws").font(SportSectionMetrics.sectionTitle).accessibilityAddTraits(.isHeader)
                 ForEach(Array(draws.enumerated()), id: \.offset) { _, pair in
                     let (event, draw) = pair
-                    Text("\(event.name) · \(draw.name)".uppercased()).font(SportPageMetrics.kicker).tracking(1.2)
+                    Text("\(event.name) · \(draw.name)").font(SportPageMetrics.kicker).tracking(1.2)
                         .foregroundStyle(.secondary)
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: PigSpacing.m) {
@@ -422,10 +422,10 @@ struct SportEventsContent: View {
             } else {
                 VStack(spacing: PigSpacing.xxs) {
                     HStack(spacing: PigSpacing.s) {
-                        Text("POS").frame(width: 50, alignment: .leading)
-                        Text("PLAYER")
+                        Text("Pos").frame(width: 50, alignment: .leading)
+                        Text("Player")
                         Spacer(minLength: 6)
-                        Text("TO PAR").frame(width: 80, alignment: .trailing)
+                        Text("To par").frame(width: 80, alignment: .trailing)
                         // The iPhone (R5-Golf-iPhone): position, player and to par; the rounds stay on wider pages.
                         if !compact { ForEach(1...3, id: \.self) { Text("R\($0)").frame(width: 56, alignment: .trailing) } }
                     }
@@ -475,7 +475,7 @@ struct SportEventsContent: View {
                         }
                         Spacer(minLength: 6)
                         if let gap = player.gap {
-                            Text("TO THE LEAD").font(SportPageMetrics.kicker).tracking(1).foregroundStyle(.secondary)
+                            Text("To the lead").font(SportPageMetrics.kicker).tracking(1).foregroundStyle(.secondary)
                             Text(gap).font(SportPageMetrics.note.weight(.bold))
                         }
                     }
@@ -505,7 +505,7 @@ struct SportEventsContent: View {
                     HStack(spacing: PigSpacing.s) {
                         Text(event.name).font(SportPageMetrics.rowName).lineLimit(1)
                         if let league = card?.league {
-                            Text(SportLabels.label(league, in: labels).uppercased()).font(SportPageMetrics.kicker).tracking(1)
+                            Text(SportLabels.label(league, in: labels)).font(SportPageMetrics.kicker).tracking(1)
                                 .foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 8)

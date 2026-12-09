@@ -287,7 +287,7 @@ final class SportsGameTests: XCTestCase {
     for (league, family) in leagues {
       let game = try XCTUnwrap(firstGame(Self.payload(league: league)))
       XCTAssertEqual(game.family, family)
-      XCTAssertEqual(game.statusLabel, "LIVE")
+      XCTAssertEqual(game.statusLabel, "Live")
       XCTAssertNil(game.visibleScores(hidden: true))
       XCTAssertNil(game.situationLabel(hidden: true))
       if league == "F1" {
@@ -308,6 +308,6 @@ final class SportsGameTests: XCTestCase {
     XCTAssertNil(stale.visibleScores(hidden: false))
     XCTAssertNil(stale.situationLabel(hidden: false))
     XCTAssertEqual(stale.progressLabel(), "")
-    XCTAssertEqual(stale.statusLabel, "ON TV NOW")
+    XCTAssertEqual(stale.statusLabel, "On TV now")
   }
 }

@@ -196,16 +196,16 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
   var terminal: Bool { ["finished", "cancelled", "postponed"].contains(status) }
   var statusLabel: String {
     switch status {
-    case "finished": "FINAL"
-    case "cancelled": "CANCELLED"
-    case "postponed": "POSTPONED"
-    case "suspended": "SUSPENDED"
-    case "break": breakLabel ?? "BREAK"
-    case "live" where freshness == "fresh": "LIVE"
-    case "scheduled": isOnAir ? "ON AIR" : "UPCOMING"
+    case "finished": "Final"
+    case "cancelled": "Cancelled"
+    case "postponed": "Postponed"
+    case "suspended": "Suspended"
+    case "break": breakLabel ?? "Break"
+    case "live" where freshness == "fresh": "Live"
+    case "scheduled": isOnAir ? "On air" : "Upcoming"
     default:
       broadcastStatus == "on-tv"
-        ? "ON TV NOW" : freshness == "buffering" ? "BUFFERING" : "STATUS UNAVAILABLE"
+        ? "On TV now" : freshness == "buffering" ? "Buffering" : "Status unavailable"
     }
   }
   var availabilityLabel: String {
