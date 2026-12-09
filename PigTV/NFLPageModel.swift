@@ -69,6 +69,8 @@ final class NFLPageModel: ObservableObject {
     func select(period key: String?, preferences: F1PageModel?) async {
         guard key != period else { return }
         period = key
+        // A fixture answers at once with the page it holds (all its weeks): the period is committed with it.
+        if isFixture { shownPeriod = key; return }
         await refresh(preferences: preferences)
     }
 

@@ -56,6 +56,8 @@ final class LeaguePageModel: ObservableObject {
     func select(_ league: String, period key: String?, preferences: F1PageModel?) async {
         guard key != periods[league] else { return }
         periods[league] = key
+        // A fixture answers at once with the page it holds (all its rounds): the period is committed with it.
+        if isFixture { shownPeriods[league] = key; return }
         await refresh(league, preferences: preferences)
     }
 
