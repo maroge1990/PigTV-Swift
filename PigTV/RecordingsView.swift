@@ -159,7 +159,8 @@ struct RecordingsView: View {
                 case .all:
                     #if os(tvOS)
                     RecordingsTVAllPage(items: tvShelf, progress: { model.progress(for: $0) },
-                                        teams: { RecordingTeams.match(title: $0.title, games: games) }, open: open)
+                                        teams: { RecordingTeams.match(title: $0.title, games: games) },
+                                        league: { RecordingsTV.league($0, games: games) }, open: open)
                     #else
                     EmptyView()
                     #endif
@@ -236,7 +237,7 @@ struct RecordingsView: View {
 
     #if os(tvOS)
     /// Round 53, F4 B: the recordings of the pill chosen, and the hero and Latest drawn from them.
-    private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter) }
+    private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter, games: games) }
     private var tvFeatured: Recording? { RecordingsHome.featured(tvShelf) { model.progress(for: $0) } }
 
     /// F1 B: the root header; its pills while there is anything to filter (R53TvRecEmpty has none).
@@ -265,6 +266,7 @@ struct RecordingsView: View {
                                client: model.client, canWatchFromStart: featured.canWatchFromStart,
                                play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
                                playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
+                               details: { open(featured) },
                                delete: { model.deleteWithUndo(featured, presenter: presenter) })
                 .focusSection()
         }
@@ -274,6 +276,7 @@ struct RecordingsView: View {
                                summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
                                progress: { model.progress(for: $0) },
                                teams: { RecordingTeams.match(title: $0.title, games: games) },
+                               league: { RecordingsTV.league($0, games: games) },
                                open: open, openAll: { path.append(.all) })
             RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
         }

@@ -33,6 +33,10 @@ private enum ViewMetrics {
     static let pillTop: CGFloat = 56
     #endif
     static let phoneArtHeight: CGFloat = 300
+    /// Round 53: the TV banner, y 60–400 from x 80.
+    static let tvBannerHeight: CGFloat = 340
+    static let tvEdge: CGFloat = 80
+    static let tvTop: CGFloat = 60
     static let phoneBadge: CGFloat = 120
 }
 
@@ -47,6 +51,17 @@ nonisolated enum RecordingFacts {
         }
         if let channel = item.channel_name { parts.append(channel) }
         return parts.joined(separator: " · ").uppercased()
+    }
+
+    /// Round 53 (R53TvRecording): the TV banner's kicker in sentence case: "Recording · Wed 9 Dec · 11:00 am" (or
+    /// "Recorded · …"); the channel is on the meta line.
+    static func tvKicker(_ item: Recording, calendar: Calendar = .current) -> String {
+        let lead = item.status == "recording" ? RecordingsHome.recordingWord : "Recorded"
+        guard let started = item.started else { return lead }
+        let time = started.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current,
+                                                      calendar: calendar, timeZone: calendar.timeZone))
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+        return [lead, GuideDayStrip.date(started, calendar: calendar), time].joined(separator: " · ")
     }
 
     /// "1:12:40 of 2:05:00" where it was left; nil when it was not.
@@ -117,7 +132,11 @@ struct RecordingView: View {
 
     var body: some View {
         Group {
+            #if os(tvOS)
+            tvBanner
+            #else
             if compact { phone } else { wide }
+            #endif
         }
         .background(PigPageBackground())
         #if os(iOS)
@@ -136,6 +155,51 @@ struct RecordingView: View {
     }
 
     // MARK: Layouts
+
+    #if os(tvOS)
+    /// Round 53 (R53TvRecording): the banner (y 60–400): the kicker with the rose mark, the title, the line, the actions
+    /// over the art at the trailing end; the facts under it.
+    private var tvBanner: some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
+        return VStack(alignment: .leading, spacing: PigSpacing.l) {
+            VStack(alignment: .leading, spacing: PigSpacing.s) {
+                HStack(spacing: PigSpacing.s) {
+                    Text(RecordingFacts.tvKicker(item)).font(.system(size: PigType.secondary, weight: .semibold)).pigFigures()
+                    if item.status == "recording" { PigRecordingMark(state: .recording).accessibilityHidden(true) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(RecordingFacts.state(item))
+                .accessibilityValue(RecordingFacts.tvKicker(item))
+                .accessibilityIdentifier("recording.state")
+                Text(item.title).font(ViewMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+                    .accessibilityAddTraits(.isHeader)
+                Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures().lineLimit(1)
+                if let fraction = progress.fraction { PigProgressBar(fraction: fraction, height: 6).frame(width: 640) }
+                if item.isPreparingForPlayback {
+                    Text("Preparing for playback…").font(ViewMetrics.detail).foregroundStyle(Color.pigSecondary)
+                }
+                actionRow
+                messages
+            }
+            .padding(.horizontal, PigSpacing.xl).padding(.vertical, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: ViewMetrics.tvBannerHeight, alignment: .leading)
+            .background {
+                ZStack(alignment: .trailing) {
+                    Color.pigSurface
+                    art(badge: ViewMetrics.badge).frame(width: 900)
+                    LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45),
+                                           .init(color: Color.pigSurface.opacity(0), location: 0.85)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+                .clipShape(shape)
+                .accessibilityHidden(true)
+            }
+            facts
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, ViewMetrics.tvEdge).padding(.top, ViewMetrics.tvTop)
+    }
+    #endif
 
     /// Apple TV and iPad: the art over the top of the page, the info bar under it.
     private var wide: some View {

@@ -25,21 +25,41 @@ nonisolated enum RecordingsTV {
     /// Coming up shows four schedules, then "All N scheduled ›".
     static let comingUpCount = 4
 
-    /// A game is a title naming two sides ("A v B"); everything else is a show.
-    static func isSport(_ item: Recording) -> Bool { RecordingTeams.sides(item.title) != nil }
-
-    static func filtered(_ items: [Recording], _ filter: Filter) -> [Recording] {
-        switch filter {
-        case .all: items
-        case .sport: items.filter(isSport)
-        case .shows: items.filter { !isSport($0) }
+    /// The Sport game a recording is of: the one it links to (#345 `gameId`), else a loaded game whose two competitors
+    /// are the title's two sides.
+    static func game(for item: Recording, in games: [SportsGame]) -> SportsGame? {
+        if let id = item.gameId, let linked = games.first(where: { $0.id == id }) { return linked }
+        guard let (a, b) = RecordingTeams.sides(item.title) else { return nil }
+        return games.first { game in
+            guard game.competitors.count == 2,
+                  let first = game.competitors.first(where: { RecordingTeams.same($0.name, a) }),
+                  let second = game.competitors.first(where: { RecordingTeams.same($0.name, b) }) else { return false }
+            return first.id != second.id
         }
     }
 
-    /// The row's status column: its first line (strong) and its second (grey).
-    static func status(_ item: Recording, progress: RecordingProgress, now: Date, calendar: Calendar = .current)
-        -> (String, String?) {
-        let channel = item.channel_name
+    /// The league the row names (R53: "Premier League"), when the recording's game is known.
+    static func league(_ item: Recording, games: [SportsGame]) -> String? { game(for: item, in: games)?.league }
+
+    /// Sport or a show: the server's sport metadata first (a game link, or a loaded game it is of); "A v B" in the
+    /// title only as the fallback.
+    static func isSport(_ item: Recording, games: [SportsGame] = []) -> Bool {
+        item.gameId != nil || game(for: item, in: games) != nil || RecordingTeams.sides(item.title) != nil
+    }
+
+    static func filtered(_ items: [Recording], _ filter: Filter, games: [SportsGame] = []) -> [Recording] {
+        switch filter {
+        case .all: items
+        case .sport: items.filter { isSport($0, games: games) }
+        case .shows: items.filter { !isSport($0, games: games) }
+        }
+    }
+
+    /// The row's status column: its first line (strong) and its second (grey): the league when known (R53), else the
+    /// channel.
+    static func status(_ item: Recording, progress: RecordingProgress, league: String? = nil, now: Date,
+                       calendar: Calendar = .current) -> (String, String?) {
+        let channel = league ?? item.channel_name
         let day = item.started.map { date(of: $0, now: now, calendar: calendar) }
         if item.status == "recording" { return (RecordingsHome.recordingWord, channel) }
         if item.isPreparingForPlayback { return ("Preparing", channel) }
@@ -123,6 +143,8 @@ struct RecordingsTVBanner: View {
     let canWatchFromStart: Bool
     let play: (_ fromStart: Bool) -> Void
     let playFromLive: () -> Void
+    /// The recording's page (never lost: the banner's recording is not among Latest's rows).
+    let details: () -> Void
     let delete: () -> Void
     @FocusState private var primaryFocused: Bool
 
@@ -155,6 +177,10 @@ struct RecordingsTVBanner: View {
                         .pigSecondaryButton()
                         .accessibilityIdentifier("recordings.featured.playFromLive")
                 }
+                Button("Details") { details() }
+                    .pigSecondaryButton()
+                    .accessibilityLabel("Details of \(item.title)")
+                    .accessibilityIdentifier("recordings.featured.details")
                 Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDangerText) }
                     .pigSecondaryButton()
                     .accessibilityLabel("Delete \(item.title)")
@@ -188,10 +214,11 @@ struct RecordingsTVRow: View {
     let item: Recording
     let progress: RecordingProgress
     let teams: [RecordTeam]?
+    var league: String? = nil
     let action: () -> Void
 
     var body: some View {
-        let status = RecordingsTV.status(item, progress: progress, now: Date())
+        let status = RecordingsTV.status(item, progress: progress, league: league, now: Date())
         Button(action: action) {
             HStack(spacing: PigSpacing.m) {
                 Group {
@@ -284,6 +311,7 @@ struct RecordingsTVLatest: View {
     let summary: String?
     let progress: (Recording) -> RecordingProgress
     let teams: (Recording) -> [RecordTeam]?
+    var league: (Recording) -> String? = { _ in nil }
     let open: (Recording) -> Void
     let openAll: () -> Void
 
@@ -301,7 +329,7 @@ struct RecordingsTVLatest: View {
     private func column(_ rows: [Recording], all: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                RecordingsTVRow(item: item, progress: progress(item), teams: teams(item)) { open(item) }
+                RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
                 if index < rows.count - 1 || all { Rectangle().fill(Color.pigBorder).frame(height: 1) }
             }
             if all {
@@ -371,6 +399,7 @@ struct RecordingsTVAllPage: View {
     let items: [Recording]
     let progress: (Recording) -> RecordingProgress
     let teams: (Recording) -> [RecordTeam]?
+    var league: (Recording) -> String? = { _ in nil }
     let open: (Recording) -> Void
 
     var body: some View {
@@ -380,7 +409,7 @@ struct RecordingsTVAllPage: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: RecordingsTVMetrics.columnGap),
                                     GridItem(.flexible())], spacing: PigSpacing.s) {
                     ForEach(items) { item in
-                        RecordingsTVRow(item: item, progress: progress(item), teams: teams(item)) { open(item) }
+                        RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
                             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     }
                 }

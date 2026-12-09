@@ -520,6 +520,7 @@ struct GuideView: View {
     private var regularHeader: some View {
         #if os(tvOS)
         // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
+        // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
         PigRootHeader(title: "TV Guide") {
             ScrollView(.horizontal) {
                 HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
@@ -535,6 +536,7 @@ struct GuideView: View {
             .scrollClipDisabled()
             .padding(-PigFocus.clearance)
         }
+        .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
         #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
@@ -556,7 +558,7 @@ struct GuideView: View {
                                   heading: GuideDayStrip.heading(viewport: chosen?.target ?? now, now: now),
                                   choose: { chip in
                                       chosenDay = chip.kind == .now ? nil : chip.title
-                                      goTo(chip.kind == .now ? Date() : chip.target, focusGrid: false) // focus stays on the chip
+                                      goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
                                   }, nowFocus: $headerNowFocused)
                 Spacer(minLength: 0)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)

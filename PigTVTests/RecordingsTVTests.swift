@@ -25,6 +25,11 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTV.filtered(items, .sport).map(\.id), [1])
         XCTAssertEqual(RecordingsTV.filtered(items, .shows).map(\.id), [2])
         XCTAssertEqual(RecordingsTV.Filter.allCases.map(\.title), ["All", "Sport", "Shows"])
+        // The server's game link classifies first; "A v B" is only the fallback.
+        var linked = recording(3, "Six Nations Highlights")
+        linked.gameId = "espn:rugby:1"
+        XCTAssertTrue(RecordingsTV.isSport(linked))
+        XCTAssertEqual(RecordingsTV.filtered(items + [linked], .shows).map(\.id), [2])
     }
 
     func testTheStatusColumnAndTheMark() {
@@ -36,6 +41,8 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTV.mark(live, progress: fresh), .recording)
         let old = recording(2, "Gardening Australia", started: date(4, 19))
         XCTAssertTrue(RecordingsTV.status(old, progress: fresh, now: now, calendar: calendar) == ("Fri 4 Dec", "ABC TV"))
+        XCTAssertTrue(RecordingsTV.status(old, progress: fresh, league: "Premier League", now: now, calendar: calendar)
+                      == ("Fri 4 Dec", "Premier League"), "R53: the league when known")
         XCTAssertEqual(RecordingsTV.mark(old, progress: fresh), .recorded)
         XCTAssertTrue(RecordingsTV.status(old, progress: watched, now: now, calendar: calendar) == ("Watched", "Fri 4 Dec"))
         XCTAssertNil(RecordingsTV.mark(old, progress: watched), "no mark once watched")

@@ -89,4 +89,36 @@ final class RolloutShotsUITests: XCTestCase {
         sleep(2)
         shoot("settings")
     }
+
+    #if os(tvOS)
+    /// Round 53: the TV pages compared with the R53 mocks (Settings summary, Record, Programme, Recording).
+    @MainActor
+    func testRound53Pages() {
+        var app = launch("tab-settings")
+        sleep(4)
+        for _ in 0..<2 { XCUIRemote.shared.press(.down); usleep(500_000) }
+        sleep(1)
+        shoot("settings-summary")
+        app = launch("record")
+        _ = app.buttons["record.schedule"].waitForExistence(timeout: 10)
+        sleep(1)
+        shoot("record")
+        app = launch("guide")
+        _ = app.collectionViews["guide.grid"].waitForExistence(timeout: 20)
+        for _ in 0..<3 { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCUIRemote.shared.press(.right); usleep(400_000)
+        XCUIRemote.shared.press(.right); usleep(400_000)
+        XCUIRemote.shared.press(.select)
+        _ = app.buttons["details.record"].waitForExistence(timeout: 5)
+        sleep(1)
+        shoot("programme")
+        app = launch("tab-recordings")
+        sleep(4)
+        for _ in 0..<2 { XCUIRemote.shared.press(.down); usleep(500_000) }
+        XCUIRemote.shared.press(.select)
+        _ = app.descendants(matching: .any)["recording.view"].waitForExistence(timeout: 5)
+        sleep(1)
+        shoot("recording")
+    }
+    #endif
 }

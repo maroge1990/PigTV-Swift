@@ -146,12 +146,16 @@ final class GuidePagesUITests: XCTestCase {
         let record = app.buttons["details.record"]
         XCTAssertTrue(record.waitForExistence(timeout: 5), "no programme page")
         XCTAssertTrue(waitUntil { record.hasFocus }, "Record is not focused: \(focusedLabel(app))")
-        let alsoOn = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Also on \(tile)")).firstMatch
-        XCTAssertTrue(alsoOn.exists, "no Also on \(tile) list")
+        // Round 53 (R53TvProgramme): "Later on <channel>" is the column right of the hero, ending on Full schedule (no
+        // Channel schedule button).
+        let laterOn = app.staticTexts["Later on \(tile)"]
+        XCTAssertTrue(laterOn.exists, "no Later on \(tile) column")
+        XCTAssertFalse(app.buttons["Channel schedule"].exists, "README 4: Full schedule replaces it")
         // #243 (Apple 170): one ProgrammeHero on both pages, its actions inside the card
         let hero = app.descendants(matching: .any)["programme.hero"]
         XCTAssertTrue(hero.exists, "the programme page's hero")
         XCTAssertTrue(hero.frame.contains(record.frame), "Record sits inside the hero card")
+        XCTAssertGreaterThan(laterOn.frame.minX, hero.frame.maxX, "the column is right of the hero")
         attach(app, "Programme page")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { !record.exists }, "Back did not leave the page")

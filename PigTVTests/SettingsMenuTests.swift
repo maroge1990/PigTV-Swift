@@ -93,5 +93,7 @@ final class SettingsMenuTests: XCTestCase {
             SettingsSummaryLine(label: "Hide scores", value: "Off")])
         XCTAssertEqual(SettingsMenu.sportLines(follows)[0].spoken, "Football: Sydney FC, Arsenal")
         XCTAssertEqual(SettingsMenu.sportLines(nil), [SettingsSummaryLine(label: "Your sport loads when the page opens")])
+        XCTAssertEqual(SettingsMenu.sportLines(follows, scoreDelay: 30).last, SettingsSummaryLine(label: "Score delay", value: "30 s"),
+                       "R53: Score delay under Hide scores once sports/preferences answered")
     }
 }

@@ -52,7 +52,7 @@ struct PigTVApp: App {
             GuideTestScreen()
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "home" {
             HomeTestScreen()
-        } else if ["tab-guide", "tab-recordings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
+        } else if ["tab-guide", "tab-recordings", "tab-settings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
             // The library fixture inside the tab bar, opened on that tab (design checks).
             HomeTestScreen(initialTab: String((ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "").dropFirst(4)))
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "splash" {

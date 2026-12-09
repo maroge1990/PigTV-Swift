@@ -65,7 +65,7 @@ nonisolated enum SettingsMenu {
     /// The Sport section's facts for the television's summary (#279): each sport with its names.
     /// Round 53, F5 A (R53TvSettings): the Sport summary's plain lines: each followed sport and its teams (starred), "No
     /// follows" where it has none, then Hide scores.
-    static func sportLines(_ follows: SportFollows?) -> [SettingsSummaryLine] {
+    static func sportLines(_ follows: SportFollows?, scoreDelay: Int? = nil) -> [SettingsSummaryLine] {
         guard let follows else { return [SettingsSummaryLine(label: "Your sport loads when the page opens")] }
         let sports = follows.sports.prefix(4).map { entry in
             if !entry.teams.isEmpty { return SettingsSummaryLine(label: entry.sport, starred: entry.teams) }
@@ -73,7 +73,8 @@ nonisolated enum SettingsMenu {
             return SettingsSummaryLine(label: entry.sport, value: "No follows", muted: true)
         }
         let rest = follows.sports.count > 4 ? [SettingsSummaryLine(label: "and \(follows.sports.count - 4) more")] : []
-        return sports + rest + [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")]
+        let delay = scoreDelay.map { [SettingsSummaryLine(label: "Score delay", value: ScoreDelay.text($0))] } ?? []
+        return sports + rest + [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")] + delay
     }
 
     static func sportFacts(_ follows: SportFollows?) -> [String] {
@@ -165,6 +166,9 @@ struct LibrarySettings: View {
     /// #368: the follows the Sport row's sub text is built from; filled by the model's own answers (`.onReceive` below),
     /// so the menu shows them without the Sport page having been opened.
     @State private var sportFollows: SportFollows?
+    /// Round 53, F5 A: the account's score delay for the TV summary, read once from `sports/preferences` when Settings
+    /// opens (nil: not loaded, or the server keeps none).
+    @State private var scoreDelay: Int?
     /// The iPhone's pushed page (a fixture may push one).
     @State private var phonePath: [SettingsPage] = []
     #if os(tvOS)
@@ -194,6 +198,11 @@ struct LibrarySettings: View {
             .task(id: model.browse?.sportFollowsEnabled == true) {
                 guard let follows = model.browse?.sportFollows, model.browse?.sportFollowsEnabled == true else { return }
                 sportFollows = follows.follows
+                #if os(tvOS)
+                let delay = ScoreDelaySetting(client: follows.client, fixture: follows.isFixture)
+                await delay.load()
+                scoreDelay = delay.shown ? delay.preferences?.scoreDelaySeconds : nil
+                #endif
                 await follows.loadFollowsIfNeeded()
             }
             .onReceive(model.browse?.sportFollows.$follows.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { sportFollows = $0 }
@@ -385,7 +394,7 @@ struct LibrarySettings: View {
     private func facts(_ item: SettingsPage) -> [SettingsSummaryLine] {
         switch item {
         case .sport:
-            return SettingsMenu.sportLines(sportFollows)
+            return SettingsMenu.sportLines(sportFollows, scoreDelay: scoreDelay)
         case .account:
             return [SettingsSummaryLine(label: "Signed in as", value: model.user?.username ?? "Not signed in"),
                     SettingsSummaryLine(label: "Server", value: model.serverText)]

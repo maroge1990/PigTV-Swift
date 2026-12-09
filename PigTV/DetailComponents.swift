@@ -36,6 +36,9 @@ enum DetailType {
 
 enum DetailMetrics {
     #if os(tvOS)
+    /// Round 53 (R53TvProgramme): the hero x 80–1206, "Later on" from x 1270.
+    static let tvHeroWidth: CGFloat = 1126
+    static let tvColumnGap: CGFloat = 64
     static let pageWidth: CGFloat = .infinity
     static let readingWidth: CGFloat = 1100
     static let heroPadding: CGFloat = 52
