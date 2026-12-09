@@ -220,7 +220,7 @@ struct SportStripChip: View {
                 HStack(spacing: PigSpacing.xs) {
                     if status.live { SportLiveDot() }
                     Text(status.text).font(SportSkeletonType.chipStatus).lineLimit(1)
-                        .foregroundStyle(status.live ? Color.pigDanger : Color.pigSecondary)
+                        .foregroundStyle(status.live ? Color.pigLiveText : Color.pigSecondary)
                 }
             }
             .padding(.horizontal, SportSkeletonMetrics.rowInset)
@@ -350,7 +350,7 @@ struct SportSkeletonRowLabel: View {
                 HStack(spacing: PigSpacing.xs) {
                     if status.tone == .live { SportLiveDot() }
                     Text(status.text).font(SportSkeletonType.status).pigFigures().lineLimit(1).fixedSize()
-                        .foregroundStyle(status.tone == .live ? Color.pigDanger : status.tone == .finished ? Color.pigSecondary : Color.pigText)
+                        .foregroundStyle(status.tone == .live ? Color.pigLiveText : status.tone == .finished ? Color.pigSecondary : Color.pigText)
                 }
                 if let detail = status.detail, !detail.isEmpty {
                     Text(detail).font(SportSkeletonType.detail).foregroundStyle(Color.pigSecondary).lineLimit(1)
