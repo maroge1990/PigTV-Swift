@@ -429,7 +429,7 @@ struct RecordingArt: View {
 }
 
 /// D-85 (rules 13, 41): a recording being made: the rose filled mark and "Recording" (sentence case) in the accent text
-/// colour, on the canvas plate. Red means live only (it was a red "REC · NOW").
+/// colour, on the canvas plate. Red means live only.
 private struct RecNowBadge: View {
     var body: some View {
         HStack(spacing: PigSpacing.xs) {
@@ -560,7 +560,7 @@ private struct FeaturedRecording: View {
 
 // MARK: Cards
 
-/// A recording as a large card: its art (REC · NOW, Watched), title, line and resume bar.
+/// A recording as a large card: its art (Recording, Watched), title, line and resume bar.
 private struct RecordingCard: View {
     let item: Recording
     let progress: RecordingProgress
