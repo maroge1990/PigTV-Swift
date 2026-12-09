@@ -603,8 +603,8 @@ struct TouchPlayerChrome: View {
 nonisolated enum PlayerButtonFill {
     static let restOpacity: Double = 0.18
     static let prominentOpacity: Double = 0.2
-    static var rest: Color { Color.pigMediaText.opacity(restOpacity) }
-    static var prominent: Color { Color.pigMediaText.opacity(prominentOpacity) }
+    @MainActor static var rest: Color { Color.pigMediaText.opacity(restOpacity) }
+    @MainActor static var prominent: Color { Color.pigMediaText.opacity(prominentOpacity) }
 }
 
 /// A round control: white glyph on a dark translucent circle.
