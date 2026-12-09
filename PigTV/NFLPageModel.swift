@@ -18,6 +18,8 @@ final class NFLPageModel: ObservableObject {
     @Published private(set) var updatedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
     @Published private(set) var schedule: RefreshSchedule?
+    /// Round 50: the strip's chosen period (`?period=<key>`); nil: the server's current one.
+    @Published private(set) var period: String?
     var isFixture = false
     let client: APIClient
     private var inFlight: Task<Void, Never>?
@@ -55,7 +57,15 @@ final class NFLPageModel: ObservableObject {
 
     private func fetch() async -> Result<NFLPage, Error>? {
         guard !isFixture else { return nil }
-        do { return .success(try await client.decodedOffMain("sports/pages/nfl")) } catch { return .failure(error) }
+        let query = period.map { [URLQueryItem(name: "period", value: $0)] } ?? []
+        do { return .success(try await client.decodedOffMain("sports/pages/nfl", query: query)) } catch { return .failure(error) }
+    }
+
+    /// Round 50: another strip period (the server answers that one period only); the page shown stays until it comes.
+    func select(period key: String?, preferences: F1PageModel?) async {
+        guard key != period else { return }
+        period = key
+        await refresh(preferences: preferences)
     }
 
     private func publish(_ result: Result<NFLPage, Error>?) {

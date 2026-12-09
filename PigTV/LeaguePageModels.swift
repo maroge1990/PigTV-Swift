@@ -29,9 +29,14 @@ nonisolated struct LeaguePage: Decodable, Equatable, Sendable {
     /// The account's followed team's id, or nil.
     var following: String?
     var standings: [LeagueStandingsGroup]
+    /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
+    var skeleton = SportSkeletonFields()
+    /// The season's own name ("2026–27", "2026"), for the strip's heading.
+    var seasonLabel: String? = nil
 
-    enum CodingKeys: String, CodingKey { case available, updatedAt, league, sport, rounds, teams, following, standings }
+    enum CodingKeys: String, CodingKey { case available, updatedAt, league, sport, rounds, teams, following, standings, season }
     private enum StandingsKeys: String, CodingKey { case groups }
+    private enum SeasonKeys: String, CodingKey { case label }
 
     init(available: Bool = true, league: String? = nil, rounds: [LeagueRound] = [], teams: [String: LeagueTeam] = [:],
          following: String? = nil, standings: [LeagueStandingsGroup] = []) {
@@ -54,6 +59,8 @@ nonisolated struct LeaguePage: Decodable, Equatable, Sendable {
         following = c.leagueText(.following)
         let s = try? c.nestedContainer(keyedBy: StandingsKeys.self, forKey: .standings)
         standings = (s?.leagueOptional(LossyList<LeagueStandingsGroup>.self, .groups))?.items ?? []
+        skeleton = SportSkeletonFields.read(decoder)
+        seasonLabel = (try? c.nestedContainer(keyedBy: SeasonKeys.self, forKey: .season))?.leagueOptional(String.self, .label)
     }
 }
 
@@ -115,6 +122,8 @@ nonisolated struct LeagueGame: Decodable, Equatable, Identifiable, Sendable {
     /// whether or not the front page still shows it. Sent as `gameId` when recording; its recording is found by it. nil
     /// from an older server or when ESPN gives no id (then no gameId, as before).
     var card: String? = nil
+    /// Round 50 (additive): this account's recording of the game.
+    var rec: SportRec? = nil
 
     enum CodingKeys: String, CodingKey { case id, start, status, detail, home, away, venue, competition, channels, card }
     init(id: String, start: Double, status: String, detail: String? = nil, home: Side, away: Side, venue: String? = nil,
@@ -137,6 +146,7 @@ nonisolated struct LeagueGame: Decodable, Equatable, Identifiable, Sendable {
         competition = c.leagueOptional(String.self, .competition)
         channels = c.leagueOptional(LossyList<SportEventChannel>.self, .channels)?.items ?? []
         card = SportCardID.decode(c, .card)
+        rec = SportRec.read(decoder)
     }
 }
 

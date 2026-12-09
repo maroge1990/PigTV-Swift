@@ -33,6 +33,8 @@ nonisolated struct FixtureLeague: Equatable, Sendable {
         var channels: [SportEventChannel]
         /// #347: the page's `card` (C-Q, C-T): the front page's card id for this game; nil from an older server.
         var card: String? = nil
+        /// Round 50: this account's recording of the game.
+        var rec: SportRec? = nil
         var followed: Bool { home.followed || away.followed }
         var ongoing: Bool { status == "live" || status == "break" }
     }
@@ -74,6 +76,8 @@ nonisolated struct FixtureLeague: Equatable, Sendable {
     var views: [View]
     /// The NFL lists the away team first ("Packers at Lions").
     var awayFirst = false
+    /// Round 50: the answer's strip, counts, off-season and spoiler fields.
+    var skeleton = SportSkeletonFields()
 }
 
 nonisolated enum FixtureText {
@@ -107,7 +111,7 @@ nonisolated enum FixtureText {
                                        detail: detail(game.detail, status: game.status.rawValue, spoilerFree: spoilerFree),
                                        situation: spoilerFree || game.status != .live ? nil : game.situation?.downDistance,
                                        home: side(game.home, game: game), away: side(game.away, game: game),
-                                       channels: game.channels, card: game.card)
+                                       channels: game.channels, card: game.card, rec: game.rec)
                 },
                 note: week.byes.isEmpty ? nil : "Bye: " + week.byes.map { NFLPageText.name($0, in: page) }.joined(separator: ", "))
         }
@@ -125,7 +129,7 @@ nonisolated enum FixtureText {
                 })
             })
         }
-        return FixtureLeague(league: "NFL", rounds: rounds, views: views, awayFirst: true)
+        return FixtureLeague(league: "NFL", rounds: rounds, views: views, awayFirst: true, skeleton: page.skeleton)
     }
 
     // MARK: From a C-T page
@@ -149,7 +153,7 @@ nonisolated enum FixtureText {
                 FixtureLeague.Game(id: game.id, start: game.start, status: game.status,
                                    detail: detail(game.detail, status: game.status, spoilerFree: spoilerFree), situation: nil,
                                    home: side(game.home, game: game), away: side(game.away, game: game), channels: game.channels,
-                                   card: game.card)
+                                   card: game.card, rec: game.rec)
             }, note: nil)
         }
         let tables = page.standings.map { group in
@@ -161,7 +165,8 @@ nonisolated enum FixtureText {
                                          followed: isFollowed(row.id, abbr: row.abbr))
             })
         }
-        return FixtureLeague(league: league, rounds: rounds, views: tables.isEmpty ? [] : [FixtureLeague.View(name: "", tables: tables)])
+        return FixtureLeague(league: league, rounds: rounds, views: tables.isEmpty ? [] : [FixtureLeague.View(name: "", tables: tables)],
+                             skeleton: page.skeleton)
     }
 
     /// A standings value as drawn: ESPN's text, except a percentage, to one decimal ("137.200" → "137.2", #211).

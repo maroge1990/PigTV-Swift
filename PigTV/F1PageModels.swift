@@ -16,6 +16,8 @@ nonisolated struct F1Page: Decodable, Equatable, Sendable {
     /// C-P since 0422 (#202, additive): the whole current grid, `[{ name, team, teamColor }]`; nil from an older server
     /// (the standings and results stand in, top ten only).
     var drivers: [F1GridDriver]?
+    /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
+    var skeleton = SportSkeletonFields()
 
     enum CodingKeys: String, CodingKey { case available, weekend, results, standings, drivers }
 
@@ -32,6 +34,7 @@ nonisolated struct F1Page: Decodable, Equatable, Sendable {
         results = (try? c.decodeIfPresent(F1Results.self, forKey: .results)) ?? nil
         standings = (try? c.decodeIfPresent(F1Standings.self, forKey: .standings)) ?? nil
         drivers = ((try? c.decodeIfPresent(LossyList<F1GridDriver>.self, forKey: .drivers)) ?? nil)?.items
+        skeleton = SportSkeletonFields.read(decoder)
     }
 }
 
@@ -130,6 +133,8 @@ nonisolated struct F1Session: Decodable, Equatable, Identifiable, Sendable {
     /// whether or not the front page still shows it. Sent as `gameId` when recording; its recording is found by it. nil
     /// from an older server or when ESPN gives no id (then no gameId, as before).
     var card: String? = nil
+    /// Round 50 (additive): this account's recording of the session.
+    var rec: SportRec? = nil
 
     var start: Date { Date(timeIntervalSince1970: startTime / 1000) }
     var end: Date { Date(timeIntervalSince1970: endTime / 1000) }
@@ -155,6 +160,7 @@ nonisolated struct F1Session: Decodable, Equatable, Identifiable, Sendable {
         channels = ((try? c.decodeIfPresent(LossyList<SportEventChannel>.self, forKey: .channels)) ?? nil)?.items ?? []
         onAir = ((try? c.decodeIfPresent(Bool.self, forKey: .onAir)) ?? nil) ?? false
         card = SportCardID.decode(c, .card)
+        rec = SportRec.read(decoder)
     }
 }
 

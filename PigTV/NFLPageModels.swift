@@ -11,9 +11,16 @@ nonisolated struct NFLPage: Decodable, Equatable, Sendable {
     var weeks: [NFLWeek]
     var teams: [String: NFLTeam]
     var standings: [NFLDivision]
+    /// Round 50 (additive): the conferences by playoff seed, and the one to show (the followed team's, else NFC).
+    var conferences: [NFLConference] = []
+    var focus: String? = nil
+    var skeleton = SportSkeletonFields()
+    /// "Regular season 2026", for the strip's heading.
+    var seasonLabel: String? = nil
 
-    enum CodingKeys: String, CodingKey { case available, updatedAt, weeks, teams, standings }
-    private enum StandingsKeys: String, CodingKey { case divisions }
+    enum CodingKeys: String, CodingKey { case available, updatedAt, weeks, teams, standings, season }
+    private enum StandingsKeys: String, CodingKey { case divisions, conferences, focus }
+    private enum SeasonKeys: String, CodingKey { case year, type }
 
     init(available: Bool = true, updatedAt: Double? = nil, weeks: [NFLWeek] = [], teams: [String: NFLTeam] = [:],
          standings: [NFLDivision] = []) {
@@ -28,6 +35,43 @@ nonisolated struct NFLPage: Decodable, Equatable, Sendable {
         teams = (try? c.decodeIfPresent([String: NFLTeam].self, forKey: .teams)) ?? [:]
         let s = try? c.nestedContainer(keyedBy: StandingsKeys.self, forKey: .standings)
         standings = (try? s?.decodeIfPresent([NFLDivision].self, forKey: .divisions)) ?? []
+        conferences = ((try? s?.decodeIfPresent(LossyList<NFLConference>.self, forKey: .conferences)) ?? nil)?.items ?? []
+        focus = (try? s?.decodeIfPresent(String.self, forKey: .focus)) ?? nil
+        skeleton = SportSkeletonFields.read(decoder)
+        if let season = try? c.nestedContainer(keyedBy: SeasonKeys.self, forKey: .season) {
+            let year = (try? season.decodeIfPresent(Int.self, forKey: .year)) ?? nil
+            let kind: String
+            switch ((try? season.decodeIfPresent(String.self, forKey: .type)) ?? nil) ?? "" {
+            case "postseason": kind = "Playoffs"
+            case "preseason": kind = "Preseason"
+            default: kind = "Regular season"
+            }
+            seasonLabel = [kind, year.map(String.init)].compactMap { $0 }.joined(separator: " ")
+        }
+    }
+}
+
+/// Round 50: a conference's teams sorted by seed (1–16, then the rest).
+nonisolated struct NFLConference: Decodable, Equatable, Sendable {
+    struct Team: Decodable, Equatable, Sendable {
+        var abbr: String
+        var name: String?
+        var wins: Int?
+        var losses: Int?
+        var ties: Int?
+        var pct: Double?
+        var seed: Int?
+        var followed: Bool?
+    }
+    var name: String
+    var teams: [Team]
+
+    init(name: String, teams: [Team]) { self.name = name; self.teams = teams }
+    private enum CodingKeys: String, CodingKey { case name, teams }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        teams = ((try? c.decodeIfPresent(LossyList<Team>.self, forKey: .teams)) ?? nil)?.items ?? []
     }
 }
 
@@ -78,6 +122,8 @@ nonisolated struct NFLGame: Decodable, Equatable, Identifiable, Sendable {
     var channels: [SportEventChannel]
     /// #347: the front page's card id for the same game (C-R; opaque), nil from an older server or without an ESPN id.
     var card: String? = nil
+    /// Round 50 (additive): this account's recording of the game.
+    var rec: SportRec? = nil
 
     var start: Date { Date(timeIntervalSince1970: startTime / 1000) }
 
@@ -101,6 +147,7 @@ nonisolated struct NFLGame: Decodable, Equatable, Identifiable, Sendable {
         broadcasts = (try? c.decodeIfPresent([String].self, forKey: .broadcasts)) ?? []
         channels = (try? c.decodeIfPresent([SportEventChannel].self, forKey: .channels)) ?? []
         card = SportCardID.decode(c, .card)
+        rec = SportRec.read(decoder)
     }
 }
 

@@ -1,0 +1,403 @@
+import Foundation
+
+// Round 50 (9 Dec 2026, the sport build spec §1; consistency rules 1–12, 17, 29, 36, 47, 51): every sport page is one
+// skeleton: the sport's title and league pills, a strip of up to five periods (matchweeks, Test days, F1 sessions,
+// tennis rounds, golf rounds, UFC card parts), a main area of equal rows in two columns and a 570 pt side column. A list
+// longer than its slots shows nine items and an "All N … ›" row that opens one shared full-list screen. The server's
+// round 50 fields (`periods`, `counts`, `offSeason`, `spoiler`, per-item `rec`) are all optional: without them the
+// strip, the counts and the marks are worked out from the answer the page already has. Pure (tests `SportSkeletonTests`).
+
+/// An item's (or a period's) recording mark (rule 14, 41): ring = will record, filled = recorded and not watched,
+/// half = partly watched. "watched" and anything unknown are no mark.
+nonisolated enum SportRec: String, Equatable, Sendable, CaseIterable {
+    case will, partial, unwatched
+
+    /// The period's mark is its strongest item's: unwatched over partial over will.
+    var strength: Int {
+        switch self {
+        case .will: return 1
+        case .partial: return 2
+        case .unwatched: return 3
+        }
+    }
+
+    static func strongest(_ marks: [SportRec?]) -> SportRec? { marks.compactMap { $0 }.max { $0.strength < $1.strength } }
+
+    /// The VoiceOver words.
+    var label: String {
+        switch self {
+        case .will: return "Set to record"
+        case .partial: return "Recorded, partly watched"
+        case .unwatched: return "Recorded, not watched"
+        }
+    }
+
+    private enum Key: String, CodingKey { case rec }
+
+    /// An item's `rec`, read beside its own fields (absent, null, "watched" or another type: nil).
+    static func read(_ decoder: Decoder) -> SportRec? {
+        guard let c = try? decoder.container(keyedBy: Key.self) else { return nil }
+        return ((try? c.decodeIfPresent(String.self, forKey: .rec)) ?? nil).flatMap(SportRec.init(rawValue:))
+    }
+}
+
+/// A strip period (round 50 `periods[]`).
+nonisolated struct SportPeriod: Decodable, Equatable, Identifiable, Sendable {
+    enum State: String, Equatable, Sendable { case finished, live, upcoming }
+    var key: String
+    var label: String
+    /// The period's own subtitle when the data gives one ("Sat 19 Dec").
+    var sub: String?
+    var state: State
+    /// Items live now.
+    var live: Int
+    /// ms since 1970.
+    var start: Double?
+    var end: Double?
+    var selected: Bool
+    var rec: SportRec?
+    var id: String { key }
+
+    init(key: String, label: String, sub: String? = nil, state: State, live: Int = 0, start: Double? = nil,
+         end: Double? = nil, selected: Bool = false, rec: SportRec? = nil) {
+        self.key = key; self.label = label; self.sub = sub; self.state = state; self.live = live; self.start = start
+        self.end = end; self.selected = selected; self.rec = rec
+    }
+
+    private enum CodingKeys: String, CodingKey { case key, label, sub, state, live, start, end, selected }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let text = try? c.decode(String.self, forKey: .key) { key = text }
+        else if let number = try? c.decode(Int.self, forKey: .key) { key = String(number) }
+        else { throw DecodingError.keyNotFound(CodingKeys.key, .init(codingPath: c.codingPath, debugDescription: "no key")) }
+        label = ((try? c.decodeIfPresent(String.self, forKey: .label)) ?? nil) ?? key
+        sub = (try? c.decodeIfPresent(String.self, forKey: .sub)) ?? nil
+        state = ((try? c.decodeIfPresent(String.self, forKey: .state)) ?? nil).flatMap(State.init(rawValue:)) ?? .upcoming
+        live = ((try? c.decodeIfPresent(Int.self, forKey: .live)) ?? nil) ?? 0
+        start = (try? c.decodeIfPresent(Double.self, forKey: .start)) ?? nil
+        end = (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? nil
+        selected = ((try? c.decodeIfPresent(Bool.self, forKey: .selected)) ?? nil) ?? false
+        rec = SportRec.read(decoder)
+    }
+}
+
+/// The selected period's items: live, finished, to come (round 50 `counts`).
+nonisolated struct SportCounts: Decodable, Equatable, Sendable {
+    var live = 0
+    var finished = 0
+    var toCome = 0
+
+    init(live: Int = 0, finished: Int = 0, toCome: Int = 0) { self.live = live; self.finished = finished; self.toCome = toCome }
+
+    private enum CodingKeys: String, CodingKey { case live, finished, toCome }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        live = ((try? c.decodeIfPresent(Int.self, forKey: .live)) ?? nil) ?? 0
+        finished = ((try? c.decodeIfPresent(Int.self, forKey: .finished)) ?? nil) ?? 0
+        toCome = ((try? c.decodeIfPresent(Int.self, forKey: .toCome)) ?? nil) ?? 0
+    }
+
+    var total: Int { live + finished + toCome }
+}
+
+/// The fields every round 50 page answer gains, read beside the page's own (all optional).
+nonisolated struct SportSkeletonFields: Decodable, Equatable, Sendable {
+    struct OffSeason: Decodable, Equatable, Sendable {
+        var startsAt: Double?
+        var label: String?
+    }
+    struct Spoiler: Decodable, Equatable, Sendable {
+        var hidden: Bool
+        var reason: String?
+        private enum CodingKeys: String, CodingKey { case hidden, reason }
+        init(hidden: Bool, reason: String? = nil) { self.hidden = hidden; self.reason = reason }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            hidden = ((try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil) ?? false
+            reason = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+        }
+    }
+
+    /// The strip (at most five); nil from an older server.
+    var periods: [SportPeriod]? = nil
+    var counts: SportCounts? = nil
+    var offSeason: OffSeason? = nil
+    var spoiler: Spoiler? = nil
+
+    init(periods: [SportPeriod]? = nil, counts: SportCounts? = nil, offSeason: OffSeason? = nil, spoiler: Spoiler? = nil) {
+        self.periods = periods; self.counts = counts; self.offSeason = offSeason; self.spoiler = spoiler
+    }
+
+    private enum CodingKeys: String, CodingKey { case periods, counts, offSeason, spoiler }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        periods = ((try? c.decodeIfPresent(LossyList<SportPeriod>.self, forKey: .periods)) ?? nil)?.items
+        counts = (try? c.decodeIfPresent(SportCounts.self, forKey: .counts)) ?? nil
+        offSeason = (try? c.decodeIfPresent(OffSeason.self, forKey: .offSeason)) ?? nil
+        spoiler = (try? c.decodeIfPresent(Spoiler.self, forKey: .spoiler)) ?? nil
+    }
+
+    /// Read from a page answer's decoder; never fails the page.
+    static func read(_ decoder: Decoder) -> SportSkeletonFields { (try? SportSkeletonFields(from: decoder)) ?? SportSkeletonFields() }
+}
+
+/// The skeleton's sizes, per platform (the generator's `P` profiles, rules/xp.py: TV in points = px; iPad pt = px × 0.63).
+nonisolated enum SportSkeletonMetrics {
+    #if os(tvOS)
+    static let mainWidth: CGFloat = 1126
+    static let sideWidth: CGFloat = 570
+    static let gutter: CGFloat = 64
+    /// Between the two main columns.
+    static let columnGap: CGFloat = 24
+    static let gameRow: CGFloat = 116
+    static let listRow: CGFloat = 52
+    static let tableRow: CGFloat = 36
+    static let sideRow: CGFloat = 64
+    static let eventRow: CGFloat = 84
+    static let chipHeight: CGFloat = 96
+    static let chipGap: CGFloat = 16
+    static let headingHeight: CGFloat = 36
+    /// Heading to its content.
+    static let headingGap: CGFloat = 12
+    /// Above a heading (the strip to the main heading).
+    static let gapAbove: CGFloat = 28
+    /// Strip heading to the chips.
+    static let stripGap: CGFloat = 8
+    static let statusWidth: CGFloat = 196
+    static let recDisc: CGFloat = 22
+    static let recMark: CGFloat = 12
+    static let recInset: CGFloat = 10
+    static let badge: CGFloat = 30
+    static let tableBadge: CGFloat = 24
+    static let rowInset: CGFloat = 22
+    static let liveDot: CGFloat = 10
+    /// Below the title and pills, to the strip heading.
+    static let belowHeader: CGFloat = 20
+    #else
+    static let mainWidth: CGFloat = 709
+    static let sideWidth: CGFloat = 359
+    static let gutter: CGFloat = 40
+    static let columnGap: CGFloat = 15
+    /// Choice 1B (Mark, 9 Dec): 92 pt game rows on iPad and web.
+    static let gameRow: CGFloat = 92
+    static let listRow: CGFloat = 44
+    static let tableRow: CGFloat = 28
+    static let sideRow: CGFloat = 44
+    static let eventRow: CGFloat = 60
+    static let chipHeight: CGFloat = 60
+    static let chipGap: CGFloat = 10
+    static let headingHeight: CGFloat = 24
+    static let headingGap: CGFloat = 8
+    static let gapAbove: CGFloat = 18
+    static let stripGap: CGFloat = 6
+    static let statusWidth: CGFloat = 124
+    static let recDisc: CGFloat = 16
+    static let recMark: CGFloat = 9
+    static let recInset: CGFloat = 6
+    static let badge: CGFloat = 22
+    static let tableBadge: CGFloat = 18
+    static let rowInset: CGFloat = 14
+    static let liveDot: CGFloat = 8
+    static let belowHeader: CGFloat = 14
+    #endif
+    /// Strip chips, at most.
+    static let chips = 5
+    /// Game rows per main column (two columns: ten slots).
+    static let rowsPerColumn = 5
+    /// The full-list screen's column length (TV: 6 + 6 + 4 across the main and side columns).
+    static let fullListColumn = 6
+    /// The light tint on a followed row (rule 9).
+    static let followTint: Double = 0.12
+}
+
+/// The skeleton's words and choices. Pure.
+nonisolated enum SportSkeletonText {
+    /// A start as rule 17 writes it: "7:15 pm" today, "Sat 11:30 pm" within the week, "Sat 19 Dec" beyond.
+    static func when(_ ms: Double, now: Date, calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: ms / 1000)
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 99
+        if days > 0 && days < 7 { return "\(format("EEE", date, calendar)) \(time)" }
+        return format("EEEdMMM", date, calendar)
+    }
+
+    /// A finished item's day: "Today", "Sun" within the last week, else "Sat 5 Dec".
+    static func day(_ ms: Double, now: Date, calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: ms / 1000)
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 99
+        if days > 0 && days < 7 { return format("EEE", date, calendar) }
+        return format("EEEdMMM", date, calendar)
+    }
+
+    private static func format(_ template: String, _ date: Date, _ calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = calendar.locale ?? .current
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date).replacingOccurrences(of: ",", with: "")
+    }
+
+    /// A chip's second line (rule 2): "Finished"; live, "N live" (or "Live" for a one-item period); else its own
+    /// subtitle, else its start; "To come" when nothing is known.
+    struct ChipStatus: Equatable, Sendable {
+        var text: String
+        var live: Bool
+    }
+
+    static func chipStatus(_ period: SportPeriod, now: Date, calendar: Calendar = .current) -> ChipStatus {
+        switch period.state {
+        case .finished: return ChipStatus(text: "Finished", live: false)
+        case .live: return ChipStatus(text: period.live > 0 ? "\(period.live) live" : "Live", live: true)
+        case .upcoming:
+            if let sub = period.sub, !sub.isEmpty { return ChipStatus(text: sub, live: false) }
+            if let start = period.start { return ChipStatus(text: when(start, now: now, calendar: calendar), live: false) }
+            return ChipStatus(text: "To come", live: false)
+        }
+    }
+
+    /// The main heading's grey note: "1 live · 3 finished · 6 to come" (zero parts left out); "finished" when every
+    /// item is; nil with nothing to count.
+    static func countsNote(_ counts: SportCounts) -> String? {
+        if counts.total == 0 { return nil }
+        if counts.live == 0 && counts.toCome == 0 { return "finished" }
+        let parts = [(counts.live, "live"), (counts.finished, "finished"), (counts.toCome, "to come")]
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The full-list screen's note: "9 live · 1 finished · 6 to come · all 16 games".
+    static func fullListNote(_ counts: SportCounts?, total: Int, noun: String) -> String {
+        let all = "all \(total) \(noun)"
+        guard let counts, let note = countsNote(counts) else { return all }
+        return "\(note) · \(all)"
+    }
+
+    /// An "All N … ›" row's words (rule 8): "All 16 games".
+    static func moreLabel(_ total: Int, noun: String) -> String { "All \(total) \(noun)" }
+
+    // MARK: The strip without the server's periods
+
+    /// An item's phase, for the strip, the counts and the pick order.
+    enum Phase: Equatable, Sendable { case live, upcoming, finished }
+
+    /// What the page already has for one period: its items' phases and starts.
+    struct PeriodSource: Equatable, Sendable {
+        var key: String
+        var label: String
+        var phases: [Phase]
+        var starts: [Double]
+        var current: Bool
+        var recs: [SportRec?] = []
+    }
+
+    /// Periods from the answer's own rounds: each one's state from its items (any live: live; all finished: finished;
+    /// else to come), its start the earliest item's; the selected one is `selected` when given, else the current one,
+    /// else the last; at most five, around the selected one (two before, two after, shifted at the ends).
+    static func periods(from sources: [PeriodSource], selected: String?) -> [SportPeriod] {
+        guard !sources.isEmpty else { return [] }
+        let pick = sources.firstIndex { $0.key == selected } ?? sources.firstIndex(where: \.current) ?? sources.count - 1
+        let all = sources.enumerated().map { index, source -> SportPeriod in
+            let live = source.phases.filter { $0 == .live }.count
+            let state: SportPeriod.State = live > 0 ? .live
+                : (!source.phases.isEmpty && source.phases.allSatisfy { $0 == .finished }) ? .finished : .upcoming
+            return SportPeriod(key: source.key, label: source.label, state: state, live: live, start: source.starts.min(),
+                               selected: index == pick, rec: SportRec.strongest(source.recs))
+        }
+        return window(all, around: pick)
+    }
+
+    /// At most `size` periods around index `pick`.
+    static func window(_ periods: [SportPeriod], around pick: Int, size: Int = SportSkeletonMetrics.chips) -> [SportPeriod] {
+        guard periods.count > size else { return periods }
+        let start = min(max(0, pick - size / 2), periods.count - size)
+        return Array(periods[start..<(start + size)])
+    }
+
+    /// The period shown: the server's selected one, else the first live, else the first.
+    static func selected(_ periods: [SportPeriod]) -> SportPeriod? {
+        periods.first(where: \.selected) ?? periods.first { $0.state == .live } ?? periods.first
+    }
+
+    /// Counts from the items' phases.
+    static func counts(_ phases: [Phase]) -> SportCounts {
+        SportCounts(live: phases.filter { $0 == .live }.count, finished: phases.filter { $0 == .finished }.count,
+                    toCome: phases.filter { $0 == .upcoming }.count)
+    }
+
+    // MARK: Nine and "All N" (rule 47)
+
+    /// What the pick order needs to know of an item.
+    struct PickKey: Equatable, Sendable {
+        var start: Double
+        var followed: Bool
+        var phase: Phase
+    }
+
+    /// A list cut to its slots.
+    struct Trimmed<T> {
+        /// In kick-off order.
+        var shown: [T]
+        /// The whole list's length.
+        var total: Int
+        /// The list is longer than the slots: the last slot is the "All N ›" row.
+        var trimmed: Bool { shown.count < total }
+    }
+
+    /// The items that fill `slots`: all of them when they fit; else `slots - 1` of them (the last slot is the "All N ›"
+    /// row), picked followed first, then live, then the next to start, then the most recently finished; shown in kick-off
+    /// order (ties keep the answer's order).
+    static func pick<T>(_ items: [T], slots: Int, key: (T) -> PickKey) -> Trimmed<T> {
+        let keyed = items.enumerated().map { (index: $0.offset, key: key($0.element), item: $0.element) }
+        func kickOff(_ a: (index: Int, key: PickKey, item: T), _ b: (index: Int, key: PickKey, item: T)) -> Bool {
+            a.key.start != b.key.start ? a.key.start < b.key.start : a.index < b.index
+        }
+        guard items.count > slots, slots > 0 else { return Trimmed(shown: keyed.sorted(by: kickOff).map(\.item), total: items.count) }
+        func group(_ k: PickKey) -> Int {
+            if k.followed { return 0 }
+            switch k.phase {
+            case .live: return 1
+            case .upcoming: return 2
+            case .finished: return 3
+            }
+        }
+        let ranked = keyed.sorted { a, b in
+            let (ga, gb) = (group(a.key), group(b.key))
+            if ga != gb { return ga < gb }
+            // the most recently finished first; otherwise the soonest
+            if ga == 3, a.key.start != b.key.start { return a.key.start > b.key.start }
+            return kickOff(a, b)
+        }
+        return Trimmed(shown: ranked.prefix(slots - 1).sorted(by: kickOff).map(\.item), total: items.count)
+    }
+
+    /// A list split into columns of `per` (the first columns full).
+    static func columns<T>(_ items: [T], per: Int) -> [[T]] {
+        guard per > 0, !items.isEmpty else { return [] }
+        return stride(from: 0, to: items.count, by: per).map { Array(items[$0..<min($0 + per, items.count)]) }
+    }
+
+    // MARK: Tables
+
+    /// The table's value columns that fit the side column: played, the difference (goal difference, percentage) and
+    /// points when the league has them (as the mock's P · GD · Pts), else its last three.
+    static func tableColumns(_ keys: [String], labels: [String]) -> [Int] {
+        func find(_ test: (String, String) -> Bool) -> Int? { keys.indices.first { test(keys[$0].lowercased(), labels[$0].lowercased()) } }
+        let played = find { k, l in k == "played" || k == "gamesplayed" || l == "p" || l == "gp" }
+        let diff = find { k, l in k.contains("differential") || k.contains("diff") || l == "gd" || l == "+/-" || k == "percentage" || l == "%" }
+        let points = find { k, l in k == "points" || l == "pts" }
+        let chosen = [played, diff, points].compactMap { $0 }
+        if chosen.count >= 2 { return chosen }
+        return Array(keys.indices.suffix(3))
+    }
+
+    /// A signed value with a true minus sign (rule 10): "-12" → "−12".
+    static func signed(_ value: String?) -> String? {
+        guard let value else { return nil }
+        return value.hasPrefix("-") ? "\u{2212}" + value.dropFirst() : value
+    }
+}

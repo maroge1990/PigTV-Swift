@@ -28,6 +28,8 @@ nonisolated struct CricketPage: Decodable, Equatable, Sendable {
     var lead: CricketLead?
     var series: CricketSeries?
     var others: [CricketOther]
+    /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
+    var skeleton = SportSkeletonFields()
 
     enum CodingKeys: String, CodingKey { case available, updatedAt, lead, series, others }
 
@@ -42,6 +44,7 @@ nonisolated struct CricketPage: Decodable, Equatable, Sendable {
         lead = c.optional(CricketLead.self, .lead)
         series = c.optional(CricketSeries.self, .series)
         others = c.optional(LossyList<CricketOther>.self, .others)?.items ?? []
+        skeleton = SportSkeletonFields.read(decoder)
     }
 }
 

@@ -19,6 +19,8 @@ final class LeaguePageModel: ObservableObject {
     @Published private(set) var updatedAt: [String: Date] = [:]
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
     @Published private(set) var schedules: [String: RefreshSchedule] = [:]
+    /// Round 50: each league's chosen strip period (`?period=<key>`); none: the server's current one.
+    @Published private(set) var periods: [String: String] = [:]
     var isFixture = false
     let client: APIClient
     private var inFlight: [String: Task<Void, Never>] = [:]
@@ -36,7 +38,16 @@ final class LeaguePageModel: ObservableObject {
         guard !isFixture else { return nil }
         // One path component (the URL encodes it: "Super Rugby" → Super%20Rugby); a name with a slash is not a league.
         guard !league.contains("/") else { return nil }
-        do { return .success(try await client.decodedOffMain("sports/pages/league/\(league)")) } catch { return .failure(error) }
+        let query = periods[league].map { [URLQueryItem(name: "period", value: $0)] } ?? []
+        do { return .success(try await client.decodedOffMain("sports/pages/league/\(league)", query: query)) } catch { return .failure(error) }
+    }
+
+    /// Round 50: another strip period for `league` (the server answers that one period only); the page shown stays
+    /// until it comes.
+    func select(_ league: String, period key: String?, preferences: F1PageModel?) async {
+        guard key != periods[league] else { return }
+        periods[league] = key
+        await refresh(league, preferences: preferences)
     }
 
     private func publish(_ result: Result<LeaguePage, Error>?, league: String) {

@@ -70,6 +70,13 @@
     "live": 1,
     "next": null,
     "line": "live"
+   },
+   {
+    "league": "EPL",
+    "sport": "Football",
+    "live": 1,
+    "next": null,
+    "line": "live"
    }
   ],
   "follows": [
@@ -1247,6 +1254,2127 @@
     }
    },
    "updatedAt": 1793525340000
+  },
+  "EPL": {
+   "available": true,
+   "updatedAt": 1793525340000,
+   "league": "EPL",
+   "sport": "soccer",
+   "season": {
+    "label": "2026–27",
+    "type": "regular",
+    "year": 2026
+   },
+   "following": "1",
+   "teams": {
+    "1": {
+     "id": "1",
+     "abbr": "ARS",
+     "name": "Arsenal",
+     "full": "Arsenal",
+     "color": "EF0107",
+     "location": null,
+     "logo": null
+    },
+    "2": {
+     "id": "2",
+     "abbr": "LIV",
+     "name": "Liverpool",
+     "full": "Liverpool",
+     "color": "C8102E",
+     "location": null,
+     "logo": null
+    },
+    "3": {
+     "id": "3",
+     "abbr": "MCI",
+     "name": "Manchester City",
+     "full": "Manchester City",
+     "color": "6CABDD",
+     "location": null,
+     "logo": null
+    },
+    "4": {
+     "id": "4",
+     "abbr": "CHE",
+     "name": "Chelsea",
+     "full": "Chelsea",
+     "color": "034694",
+     "location": null,
+     "logo": null
+    },
+    "5": {
+     "id": "5",
+     "abbr": "AVL",
+     "name": "Aston Villa",
+     "full": "Aston Villa",
+     "color": "670E36",
+     "location": null,
+     "logo": null
+    },
+    "6": {
+     "id": "6",
+     "abbr": "TOT",
+     "name": "Tottenham Hotspur",
+     "full": "Tottenham Hotspur",
+     "color": "132257",
+     "location": null,
+     "logo": null
+    },
+    "7": {
+     "id": "7",
+     "abbr": "NEW",
+     "name": "Newcastle United",
+     "full": "Newcastle United",
+     "color": "241F20",
+     "location": null,
+     "logo": null
+    },
+    "8": {
+     "id": "8",
+     "abbr": "MUN",
+     "name": "Manchester United",
+     "full": "Manchester United",
+     "color": "DA291C",
+     "location": null,
+     "logo": null
+    },
+    "9": {
+     "id": "9",
+     "abbr": "BHA",
+     "name": "Brighton",
+     "full": "Brighton",
+     "color": "0057B8",
+     "location": null,
+     "logo": null
+    },
+    "10": {
+     "id": "10",
+     "abbr": "CRY",
+     "name": "Crystal Palace",
+     "full": "Crystal Palace",
+     "color": "1B458F",
+     "location": null,
+     "logo": null
+    },
+    "11": {
+     "id": "11",
+     "abbr": "BRE",
+     "name": "Brentford",
+     "full": "Brentford",
+     "color": "E30613",
+     "location": null,
+     "logo": null
+    },
+    "12": {
+     "id": "12",
+     "abbr": "FUL",
+     "name": "Fulham",
+     "full": "Fulham",
+     "color": "000000",
+     "location": null,
+     "logo": null
+    },
+    "13": {
+     "id": "13",
+     "abbr": "BOU",
+     "name": "Bournemouth",
+     "full": "Bournemouth",
+     "color": "DA291C",
+     "location": null,
+     "logo": null
+    },
+    "14": {
+     "id": "14",
+     "abbr": "NFO",
+     "name": "Nottingham Forest",
+     "full": "Nottingham Forest",
+     "color": "DD0000",
+     "location": null,
+     "logo": null
+    },
+    "15": {
+     "id": "15",
+     "abbr": "EVE",
+     "name": "Everton",
+     "full": "Everton",
+     "color": "003399",
+     "location": null,
+     "logo": null
+    },
+    "16": {
+     "id": "16",
+     "abbr": "WHU",
+     "name": "West Ham United",
+     "full": "West Ham United",
+     "color": "7A263A",
+     "location": null,
+     "logo": null
+    },
+    "17": {
+     "id": "17",
+     "abbr": "WOL",
+     "name": "Wolves",
+     "full": "Wolves",
+     "color": "FDB913",
+     "location": null,
+     "logo": null
+    },
+    "18": {
+     "id": "18",
+     "abbr": "LEE",
+     "name": "Leeds United",
+     "full": "Leeds United",
+     "color": "FFCD00",
+     "location": null,
+     "logo": null
+    },
+    "19": {
+     "id": "19",
+     "abbr": "BUR",
+     "name": "Burnley",
+     "full": "Burnley",
+     "color": "6C1D45",
+     "location": null,
+     "logo": null
+    },
+    "20": {
+     "id": "20",
+     "abbr": "SUN",
+     "name": "Sunderland",
+     "full": "Sunderland",
+     "color": "EB172B",
+     "location": null,
+     "logo": null
+    }
+   },
+   "rounds": [
+    {
+     "key": "1:13",
+     "label": "Week 13",
+     "current": false,
+     "games": [
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "14",
+        "abbr": "NFO",
+        "score": "1"
+       },
+       "away": {
+        "id": "13",
+        "abbr": "BOU",
+        "score": "1"
+       },
+       "id": "epl1300",
+       "start": 1792143000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792142100000,
+         "end": 1792150200000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "15",
+        "abbr": "EVE",
+        "score": "2"
+       },
+       "away": {
+        "id": "12",
+        "abbr": "FUL",
+        "score": "1"
+       },
+       "id": "epl1301",
+       "start": 1792150200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792149300000,
+         "end": 1792157400000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "16",
+        "abbr": "WHU",
+        "score": "3"
+       },
+       "away": {
+        "id": "11",
+        "abbr": "BRE",
+        "score": "1"
+       },
+       "id": "epl1302",
+       "start": 1792157400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792156500000,
+         "end": 1792164600000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "17",
+        "abbr": "WOL",
+        "score": "0"
+       },
+       "away": {
+        "id": "10",
+        "abbr": "CRY",
+        "score": "1"
+       },
+       "id": "epl1303",
+       "start": 1792164600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792163700000,
+         "end": 1792171800000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "18",
+        "abbr": "LEE",
+        "score": "1"
+       },
+       "away": {
+        "id": "9",
+        "abbr": "BHA",
+        "score": "1"
+       },
+       "id": "epl1304",
+       "start": 1792171800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792170900000,
+         "end": 1792179000000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "19",
+        "abbr": "BUR",
+        "score": "2"
+       },
+       "away": {
+        "id": "8",
+        "abbr": "MUN",
+        "score": "1"
+       },
+       "id": "epl1305",
+       "start": 1792179000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792178100000,
+         "end": 1792186200000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "20",
+        "abbr": "SUN",
+        "score": "3"
+       },
+       "away": {
+        "id": "7",
+        "abbr": "NEW",
+        "score": "1"
+       },
+       "id": "epl1306",
+       "start": 1792186200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792185300000,
+         "end": 1792193400000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "1",
+        "abbr": "ARS",
+        "score": "0"
+       },
+       "away": {
+        "id": "6",
+        "abbr": "TOT",
+        "score": "1"
+       },
+       "id": "epl1307",
+       "start": 1792193400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792192500000,
+         "end": 1792200600000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "2",
+        "abbr": "LIV",
+        "score": "1"
+       },
+       "away": {
+        "id": "5",
+        "abbr": "AVL",
+        "score": "1"
+       },
+       "id": "epl1308",
+       "start": 1792200600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792199700000,
+         "end": 1792207800000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "3",
+        "abbr": "MCI",
+        "score": "2"
+       },
+       "away": {
+        "id": "4",
+        "abbr": "CHE",
+        "score": "1"
+       },
+       "id": "epl1309",
+       "start": 1792207800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792206900000,
+         "end": 1792215000000
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "1:14",
+     "label": "Week 14",
+     "current": false,
+     "games": [
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "15",
+        "abbr": "EVE",
+        "score": "2"
+       },
+       "away": {
+        "id": "14",
+        "abbr": "NFO",
+        "score": "2"
+       },
+       "id": "epl1400",
+       "start": 1792747800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792746900000,
+         "end": 1792755000000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "16",
+        "abbr": "WHU",
+        "score": "3"
+       },
+       "away": {
+        "id": "13",
+        "abbr": "BOU",
+        "score": "2"
+       },
+       "id": "epl1401",
+       "start": 1792755000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792754100000,
+         "end": 1792762200000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "17",
+        "abbr": "WOL",
+        "score": "0"
+       },
+       "away": {
+        "id": "12",
+        "abbr": "FUL",
+        "score": "2"
+       },
+       "id": "epl1402",
+       "start": 1792762200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792761300000,
+         "end": 1792769400000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "18",
+        "abbr": "LEE",
+        "score": "1"
+       },
+       "away": {
+        "id": "11",
+        "abbr": "BRE",
+        "score": "2"
+       },
+       "id": "epl1403",
+       "start": 1792769400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792768500000,
+         "end": 1792776600000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "19",
+        "abbr": "BUR",
+        "score": "2"
+       },
+       "away": {
+        "id": "10",
+        "abbr": "CRY",
+        "score": "2"
+       },
+       "id": "epl1404",
+       "start": 1792776600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792775700000,
+         "end": 1792783800000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "20",
+        "abbr": "SUN",
+        "score": "3"
+       },
+       "away": {
+        "id": "9",
+        "abbr": "BHA",
+        "score": "2"
+       },
+       "id": "epl1405",
+       "start": 1792783800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792782900000,
+         "end": 1792791000000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "1",
+        "abbr": "ARS",
+        "score": "0"
+       },
+       "away": {
+        "id": "8",
+        "abbr": "MUN",
+        "score": "2"
+       },
+       "id": "epl1406",
+       "start": 1792791000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792790100000,
+         "end": 1792798200000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "2",
+        "abbr": "LIV",
+        "score": "1"
+       },
+       "away": {
+        "id": "7",
+        "abbr": "NEW",
+        "score": "2"
+       },
+       "id": "epl1407",
+       "start": 1792798200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792797300000,
+         "end": 1792805400000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "3",
+        "abbr": "MCI",
+        "score": "2"
+       },
+       "away": {
+        "id": "6",
+        "abbr": "TOT",
+        "score": "2"
+       },
+       "id": "epl1408",
+       "start": 1792805400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792804500000,
+         "end": 1792812600000
+        }
+       ]
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "4",
+        "abbr": "CHE",
+        "score": "3"
+       },
+       "away": {
+        "id": "5",
+        "abbr": "AVL",
+        "score": "2"
+       },
+       "id": "epl1409",
+       "start": 1792812600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1792811700000,
+         "end": 1792819800000
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "1:15",
+     "label": "Week 15",
+     "current": true,
+     "games": [
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "16",
+        "abbr": "WHU",
+        "score": "1"
+       },
+       "away": {
+        "id": "15",
+        "abbr": "EVE",
+        "score": "0"
+       },
+       "id": "epl1500",
+       "start": 1793439000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793438100000,
+         "end": 1793446200000
+        }
+       ],
+       "rec": "unwatched"
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "17",
+        "abbr": "WOL",
+        "score": "2"
+       },
+       "away": {
+        "id": "14",
+        "abbr": "NFO",
+        "score": "1"
+       },
+       "id": "epl1501",
+       "start": 1793446200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793445300000,
+         "end": 1793453400000
+        }
+       ],
+       "rec": "partial"
+      },
+      {
+       "status": "done",
+       "detail": "FT",
+       "home": {
+        "id": "18",
+        "abbr": "LEE",
+        "score": "3"
+       },
+       "away": {
+        "id": "13",
+        "abbr": "BOU",
+        "score": "0"
+       },
+       "id": "epl1502",
+       "start": 1793453400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793452500000,
+         "end": 1793460600000
+        }
+       ]
+      },
+      {
+       "status": "live",
+       "detail": "62′",
+       "home": {
+        "id": "19",
+        "abbr": "BUR",
+        "score": "1"
+       },
+       "away": {
+        "id": "12",
+        "abbr": "FUL",
+        "score": "1"
+       },
+       "id": "epl1503",
+       "start": 1793521680000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793520780000,
+         "end": 1793528880000
+        }
+       ],
+       "rec": "will"
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "20",
+        "abbr": "SUN",
+        "score": null
+       },
+       "away": {
+        "id": "11",
+        "abbr": "BRE",
+        "score": null
+       },
+       "id": "epl1504",
+       "start": 1793536200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793535300000,
+         "end": 1793543400000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "1",
+        "abbr": "ARS",
+        "score": null
+       },
+       "away": {
+        "id": "10",
+        "abbr": "CRY",
+        "score": null
+       },
+       "id": "epl1505",
+       "start": 1793547000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793546100000,
+         "end": 1793554200000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "2",
+        "abbr": "LIV",
+        "score": null
+       },
+       "away": {
+        "id": "9",
+        "abbr": "BHA",
+        "score": null
+       },
+       "id": "epl1506",
+       "start": 1793557800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793556900000,
+         "end": 1793565000000
+        }
+       ],
+       "rec": "will"
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "3",
+        "abbr": "MCI",
+        "score": null
+       },
+       "away": {
+        "id": "8",
+        "abbr": "MUN",
+        "score": null
+       },
+       "id": "epl1507",
+       "start": 1793568600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793567700000,
+         "end": 1793575800000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "4",
+        "abbr": "CHE",
+        "score": null
+       },
+       "away": {
+        "id": "7",
+        "abbr": "NEW",
+        "score": null
+       },
+       "id": "epl1508",
+       "start": 1793579400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793578500000,
+         "end": 1793586600000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "5",
+        "abbr": "AVL",
+        "score": null
+       },
+       "away": {
+        "id": "6",
+        "abbr": "TOT",
+        "score": null
+       },
+       "id": "epl1509",
+       "start": 1793590200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1793589300000,
+         "end": 1793597400000
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "1:16",
+     "label": "Week 16",
+     "current": false,
+     "games": [
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "17",
+        "abbr": "WOL",
+        "score": null
+       },
+       "away": {
+        "id": "16",
+        "abbr": "WHU",
+        "score": null
+       },
+       "id": "epl1600",
+       "start": 1794130200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794129300000,
+         "end": 1794137400000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "18",
+        "abbr": "LEE",
+        "score": null
+       },
+       "away": {
+        "id": "15",
+        "abbr": "EVE",
+        "score": null
+       },
+       "id": "epl1601",
+       "start": 1794137400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794136500000,
+         "end": 1794144600000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "19",
+        "abbr": "BUR",
+        "score": null
+       },
+       "away": {
+        "id": "14",
+        "abbr": "NFO",
+        "score": null
+       },
+       "id": "epl1602",
+       "start": 1794144600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794143700000,
+         "end": 1794151800000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "20",
+        "abbr": "SUN",
+        "score": null
+       },
+       "away": {
+        "id": "13",
+        "abbr": "BOU",
+        "score": null
+       },
+       "id": "epl1603",
+       "start": 1794151800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794150900000,
+         "end": 1794159000000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "1",
+        "abbr": "ARS",
+        "score": null
+       },
+       "away": {
+        "id": "12",
+        "abbr": "FUL",
+        "score": null
+       },
+       "id": "epl1604",
+       "start": 1794159000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794158100000,
+         "end": 1794166200000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "2",
+        "abbr": "LIV",
+        "score": null
+       },
+       "away": {
+        "id": "11",
+        "abbr": "BRE",
+        "score": null
+       },
+       "id": "epl1605",
+       "start": 1794166200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794165300000,
+         "end": 1794173400000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "3",
+        "abbr": "MCI",
+        "score": null
+       },
+       "away": {
+        "id": "10",
+        "abbr": "CRY",
+        "score": null
+       },
+       "id": "epl1606",
+       "start": 1794173400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794172500000,
+         "end": 1794180600000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "4",
+        "abbr": "CHE",
+        "score": null
+       },
+       "away": {
+        "id": "9",
+        "abbr": "BHA",
+        "score": null
+       },
+       "id": "epl1607",
+       "start": 1794180600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794179700000,
+         "end": 1794187800000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "5",
+        "abbr": "AVL",
+        "score": null
+       },
+       "away": {
+        "id": "8",
+        "abbr": "MUN",
+        "score": null
+       },
+       "id": "epl1608",
+       "start": 1794187800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794186900000,
+         "end": 1794195000000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "6",
+        "abbr": "TOT",
+        "score": null
+       },
+       "away": {
+        "id": "7",
+        "abbr": "NEW",
+        "score": null
+       },
+       "id": "epl1609",
+       "start": 1794195000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794194100000,
+         "end": 1794202200000
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "key": "1:17",
+     "label": "Week 17",
+     "current": false,
+     "games": [
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "18",
+        "abbr": "LEE",
+        "score": null
+       },
+       "away": {
+        "id": "17",
+        "abbr": "WOL",
+        "score": null
+       },
+       "id": "epl1700",
+       "start": 1794735000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794734100000,
+         "end": 1794742200000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "19",
+        "abbr": "BUR",
+        "score": null
+       },
+       "away": {
+        "id": "16",
+        "abbr": "WHU",
+        "score": null
+       },
+       "id": "epl1701",
+       "start": 1794742200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794741300000,
+         "end": 1794749400000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "20",
+        "abbr": "SUN",
+        "score": null
+       },
+       "away": {
+        "id": "15",
+        "abbr": "EVE",
+        "score": null
+       },
+       "id": "epl1702",
+       "start": 1794749400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794748500000,
+         "end": 1794756600000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "1",
+        "abbr": "ARS",
+        "score": null
+       },
+       "away": {
+        "id": "14",
+        "abbr": "NFO",
+        "score": null
+       },
+       "id": "epl1703",
+       "start": 1794756600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794755700000,
+         "end": 1794763800000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "2",
+        "abbr": "LIV",
+        "score": null
+       },
+       "away": {
+        "id": "13",
+        "abbr": "BOU",
+        "score": null
+       },
+       "id": "epl1704",
+       "start": 1794763800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794762900000,
+         "end": 1794771000000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "3",
+        "abbr": "MCI",
+        "score": null
+       },
+       "away": {
+        "id": "12",
+        "abbr": "FUL",
+        "score": null
+       },
+       "id": "epl1705",
+       "start": 1794771000000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794770100000,
+         "end": 1794778200000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "4",
+        "abbr": "CHE",
+        "score": null
+       },
+       "away": {
+        "id": "11",
+        "abbr": "BRE",
+        "score": null
+       },
+       "id": "epl1706",
+       "start": 1794778200000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794777300000,
+         "end": 1794785400000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "5",
+        "abbr": "AVL",
+        "score": null
+       },
+       "away": {
+        "id": "10",
+        "abbr": "CRY",
+        "score": null
+       },
+       "id": "epl1707",
+       "start": 1794785400000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794784500000,
+         "end": 1794792600000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "6",
+        "abbr": "TOT",
+        "score": null
+       },
+       "away": {
+        "id": "9",
+        "abbr": "BHA",
+        "score": null
+       },
+       "id": "epl1708",
+       "start": 1794792600000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794791700000,
+         "end": 1794799800000
+        }
+       ]
+      },
+      {
+       "status": "scheduled",
+       "detail": null,
+       "home": {
+        "id": "7",
+        "abbr": "NEW",
+        "score": null
+       },
+       "away": {
+        "id": "8",
+        "abbr": "MUN",
+        "score": null
+       },
+       "id": "epl1709",
+       "start": 1794799800000,
+       "venue": null,
+       "competition": null,
+       "channels": [
+        {
+         "sourceId": 1,
+         "id": "pos_9",
+         "stableId": "s9",
+         "name": "Optus Sport 1 HD",
+         "number": null,
+         "logo": null,
+         "quality": "HD",
+         "start": 1794798900000,
+         "end": 1794807000000
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "standings": {
+    "groups": [
+     {
+      "name": null,
+      "columns": [
+       {
+        "key": "played",
+        "label": "P"
+       },
+       {
+        "key": "wins",
+        "label": "W"
+       },
+       {
+        "key": "draws",
+        "label": "D"
+       },
+       {
+        "key": "losses",
+        "label": "L"
+       },
+       {
+        "key": "goalDifference",
+        "label": "GD"
+       },
+       {
+        "key": "points",
+        "label": "Pts"
+       }
+      ],
+      "rows": [
+       {
+        "id": "1",
+        "abbr": "ARS",
+        "rank": 1,
+        "values": {
+         "played": "14",
+         "wins": "11",
+         "draws": "0",
+         "losses": "3",
+         "goalDifference": "24",
+         "points": "33"
+        }
+       },
+       {
+        "id": "2",
+        "abbr": "LIV",
+        "rank": 2,
+        "values": {
+         "played": "14",
+         "wins": "11",
+         "draws": "3",
+         "losses": "0",
+         "goalDifference": "21",
+         "points": "36"
+        }
+       },
+       {
+        "id": "3",
+        "abbr": "MCI",
+        "rank": 3,
+        "values": {
+         "played": "14",
+         "wins": "10",
+         "draws": "2",
+         "losses": "2",
+         "goalDifference": "18",
+         "points": "32"
+        }
+       },
+       {
+        "id": "4",
+        "abbr": "CHE",
+        "rank": 4,
+        "values": {
+         "played": "14",
+         "wins": "10",
+         "draws": "1",
+         "losses": "3",
+         "goalDifference": "15",
+         "points": "31"
+        }
+       },
+       {
+        "id": "5",
+        "abbr": "AVL",
+        "rank": 5,
+        "values": {
+         "played": "14",
+         "wins": "9",
+         "draws": "0",
+         "losses": "5",
+         "goalDifference": "12",
+         "points": "27"
+        }
+       },
+       {
+        "id": "6",
+        "abbr": "TOT",
+        "rank": 6,
+        "values": {
+         "played": "14",
+         "wins": "9",
+         "draws": "3",
+         "losses": "2",
+         "goalDifference": "9",
+         "points": "30"
+        }
+       },
+       {
+        "id": "7",
+        "abbr": "NEW",
+        "rank": 7,
+        "values": {
+         "played": "14",
+         "wins": "8",
+         "draws": "2",
+         "losses": "4",
+         "goalDifference": "6",
+         "points": "26"
+        }
+       },
+       {
+        "id": "8",
+        "abbr": "MUN",
+        "rank": 8,
+        "values": {
+         "played": "14",
+         "wins": "8",
+         "draws": "1",
+         "losses": "5",
+         "goalDifference": "3",
+         "points": "25"
+        }
+       },
+       {
+        "id": "9",
+        "abbr": "BHA",
+        "rank": 9,
+        "values": {
+         "played": "14",
+         "wins": "7",
+         "draws": "0",
+         "losses": "7",
+         "goalDifference": "0",
+         "points": "21"
+        }
+       },
+       {
+        "id": "10",
+        "abbr": "CRY",
+        "rank": 10,
+        "values": {
+         "played": "14",
+         "wins": "7",
+         "draws": "3",
+         "losses": "4",
+         "goalDifference": "-3",
+         "points": "24"
+        }
+       },
+       {
+        "id": "11",
+        "abbr": "BRE",
+        "rank": 11,
+        "values": {
+         "played": "14",
+         "wins": "6",
+         "draws": "2",
+         "losses": "6",
+         "goalDifference": "-6",
+         "points": "20"
+        }
+       },
+       {
+        "id": "12",
+        "abbr": "FUL",
+        "rank": 12,
+        "values": {
+         "played": "14",
+         "wins": "6",
+         "draws": "1",
+         "losses": "7",
+         "goalDifference": "-9",
+         "points": "19"
+        }
+       },
+       {
+        "id": "13",
+        "abbr": "BOU",
+        "rank": 13,
+        "values": {
+         "played": "14",
+         "wins": "5",
+         "draws": "0",
+         "losses": "9",
+         "goalDifference": "-12",
+         "points": "15"
+        }
+       },
+       {
+        "id": "14",
+        "abbr": "NFO",
+        "rank": 14,
+        "values": {
+         "played": "14",
+         "wins": "5",
+         "draws": "3",
+         "losses": "6",
+         "goalDifference": "-15",
+         "points": "18"
+        }
+       },
+       {
+        "id": "15",
+        "abbr": "EVE",
+        "rank": 15,
+        "values": {
+         "played": "14",
+         "wins": "4",
+         "draws": "2",
+         "losses": "8",
+         "goalDifference": "-18",
+         "points": "14"
+        }
+       },
+       {
+        "id": "16",
+        "abbr": "WHU",
+        "rank": 16,
+        "values": {
+         "played": "14",
+         "wins": "4",
+         "draws": "1",
+         "losses": "9",
+         "goalDifference": "-21",
+         "points": "13"
+        }
+       },
+       {
+        "id": "17",
+        "abbr": "WOL",
+        "rank": 17,
+        "values": {
+         "played": "14",
+         "wins": "3",
+         "draws": "0",
+         "losses": "11",
+         "goalDifference": "-24",
+         "points": "9"
+        }
+       },
+       {
+        "id": "18",
+        "abbr": "LEE",
+        "rank": 18,
+        "values": {
+         "played": "14",
+         "wins": "3",
+         "draws": "3",
+         "losses": "8",
+         "goalDifference": "-27",
+         "points": "12"
+        }
+       },
+       {
+        "id": "19",
+        "abbr": "BUR",
+        "rank": 19,
+        "values": {
+         "played": "14",
+         "wins": "2",
+         "draws": "2",
+         "losses": "10",
+         "goalDifference": "-30",
+         "points": "8"
+        }
+       },
+       {
+        "id": "20",
+        "abbr": "SUN",
+        "rank": 20,
+        "values": {
+         "played": "14",
+         "wins": "2",
+         "draws": "1",
+         "losses": "11",
+         "goalDifference": "-33",
+         "points": "7"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "periods": [
+    {
+     "key": "1:13",
+     "label": "Week 13",
+     "state": "finished",
+     "start": 1792143000000
+    },
+    {
+     "key": "1:14",
+     "label": "Week 14",
+     "state": "finished",
+     "start": 1792747800000
+    },
+    {
+     "key": "1:15",
+     "label": "Week 15",
+     "state": "live",
+     "start": 1793439000000,
+     "live": 1,
+     "selected": true,
+     "rec": "unwatched"
+    },
+    {
+     "key": "1:16",
+     "label": "Week 16",
+     "state": "upcoming",
+     "start": 1794130200000,
+     "rec": "will"
+    },
+    {
+     "key": "1:17",
+     "label": "Week 17",
+     "state": "upcoming",
+     "start": 1794735000000
+    }
+   ],
+   "counts": {
+    "live": 1,
+    "finished": 3,
+    "toCome": 6
+   }
   }
  },
  "cricket": {
