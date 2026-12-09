@@ -115,6 +115,9 @@ struct RecordingDownloadButton: View {
     let recording: Recording
     let client: APIClient
     var fills = false
+    /// The iPhone's recording card (Mark, 9 Dec 2026: Download on the Recordings screen too): the symbol alone, its words
+    /// in the accessibility label.
+    var iconOnly = false
     private var downloads: RecordingDownloads { .shared }
 
     var body: some View {
@@ -150,6 +153,52 @@ struct RecordingDownloadButton: View {
                     .accessibilityIdentifier("recording.download.done")
                 }
             }
+            .labelStyle(iconOnly ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
+        }
+    }
+}
+
+/// The same choices as RecordingDownloadButton, as menu items: a recording card's long-press menu on the Recordings screen
+/// (Mark, 9 Dec 2026).
+struct RecordingDownloadMenuItems: View {
+    let recording: Recording
+    let client: APIClient
+    private var downloads: RecordingDownloads { .shared }
+
+    var body: some View {
+        if RecordingDownloadRules.canDownload(recording) {
+            let item = downloads.item(recording, client: client)
+            switch item?.state {
+            case nil:
+                Button("Download", systemImage: "arrow.down.circle") { downloads.download(recording, client: client) }
+                    .disabled(downloads.manifestUnreadable)
+            case .preparing, .downloading:
+                Button("Stop downloading", systemImage: "stop.circle") { if let item { downloads.remove(item) } }
+            case .failed:
+                Button(item?.resumable == true ? "Resume download" : "Download again", systemImage: "arrow.clockwise") {
+                    downloads.download(recording, client: client)
+                }
+            case .done:
+                Button("Remove download", systemImage: "trash", role: .destructive) { if let item { downloads.remove(item) } }
+            }
+        }
+    }
+}
+
+/// A recording card's corner mark once it is downloaded or downloading on this device (nothing otherwise).
+struct RecordingDownloadMark: View {
+    let recording: Recording
+    let client: APIClient
+
+    var body: some View {
+        if let item = RecordingDownloads.shared.item(recording, client: client) {
+            Image(systemName: RecordingDownloadsText.symbol(item))
+                .font(.caption.weight(.bold))
+                .foregroundStyle(item.state == .failed ? Color.pigDanger : Color.pigAccentText)
+                .padding(PigSpacing.xs)
+                .background(Color.pigCanvas, in: Circle())
+                .accessibilityLabel(RecordingDownloadRules.status(item))
+                .accessibilityIdentifier("recordings.card.download")
         }
     }
 }
