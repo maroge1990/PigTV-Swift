@@ -1,0 +1,62 @@
+import XCTest
+@testable import PigTV
+
+/// Round 53, F4 B (R53TvRecordings): the Apple TV Recordings tab's lists and words. Before build 471 the TV had the
+/// featured card, a "Ready to watch" rail and a slim Coming up strip.
+final class RecordingsTVTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        return c
+    }()
+    private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    private func recording(_ id: Int, _ title: String, status: String = "completed", started: Date? = nil) -> Recording {
+        Recording(id: id, title: title, channel_name: "ABC TV", started_at: started.map { $0.timeIntervalSince1970 * 1000 },
+                  status: status, file_size_bytes: nil, duration_sec: 3600, is_partial: nil, ad_detect_status: nil,
+                  compress_status: nil, native_status: nil, native_error: nil)
+    }
+
+    func testThePillsSplitGamesFromShows() {
+        let items = [recording(1, "Fulham v Arsenal"), recording(2, "Gardening Australia")]
+        XCTAssertEqual(RecordingsTV.filtered(items, .all).map(\.id), [1, 2])
+        XCTAssertEqual(RecordingsTV.filtered(items, .sport).map(\.id), [1])
+        XCTAssertEqual(RecordingsTV.filtered(items, .shows).map(\.id), [2])
+        XCTAssertEqual(RecordingsTV.Filter.allCases.map(\.title), ["All", "Sport", "Shows"])
+    }
+
+    func testTheStatusColumnAndTheMark() {
+        let now = date(9, 12)
+        let fresh = RecordingProgress(fraction: nil, watched: false)
+        let watched = RecordingProgress(fraction: nil, watched: true)
+        let live = recording(1, "Australia v England", status: "recording", started: date(9, 10))
+        XCTAssertTrue(RecordingsTV.status(live, progress: fresh, now: now, calendar: calendar) == ("Recording", "ABC TV"))
+        XCTAssertEqual(RecordingsTV.mark(live, progress: fresh), .recording)
+        let old = recording(2, "Gardening Australia", started: date(4, 19))
+        XCTAssertTrue(RecordingsTV.status(old, progress: fresh, now: now, calendar: calendar) == ("Fri 4 Dec", "ABC TV"))
+        XCTAssertEqual(RecordingsTV.mark(old, progress: fresh), .recorded)
+        XCTAssertTrue(RecordingsTV.status(old, progress: watched, now: now, calendar: calendar) == ("Watched", "Fri 4 Dec"))
+        XCTAssertNil(RecordingsTV.mark(old, progress: watched), "no mark once watched")
+        XCTAssertEqual(RecordingsTV.mark(old, progress: RecordingProgress(fraction: 0.4, watched: false)), .partlyWatched)
+    }
+
+    func testTheHeadingsAndTheTimes() {
+        let items = [recording(1, "A v B", status: "recording"), recording(2, "C"), recording(3, "D")]
+        XCTAssertEqual(RecordingsTV.latestSummary(items) { $0.id == 3 ? RecordingProgress(fraction: nil, watched: true)
+                                                                       : RecordingProgress(fraction: nil, watched: false) },
+                       "1 recording now · 1 not watched")
+        XCTAssertNil(RecordingsTV.latestSummary([]) { _ in RecordingProgress(fraction: nil, watched: false) })
+        let now = date(9, 12)
+        XCTAssertEqual(RecordingsTV.time(date(9, 19, 30), now: now, calendar: calendar), "7:30 pm")
+        XCTAssertEqual(RecordingsTV.time(date(10, 19, 30), now: now, calendar: calendar), "Thu 7:30 pm")
+        let continuing = recording(4, "Sydney FC v Melbourne City", started: date(6, 19))
+        XCTAssertEqual(RecordingsTV.kicker(continuing, progress: RecordingProgress(fraction: 0.3, watched: false), now: now, calendar: calendar),
+                       "Continue · Sun 6 Dec")
+        XCTAssertEqual(RecordingsTV.monogram("Sydney FC"), "SYD")
+        XCTAssertEqual(RecordingsTV.latestCount, 5)
+        XCTAssertEqual(RecordingsTVMetrics.rowHeight, 116)
+        XCTAssertEqual(RecordingsTVMetrics.statusWidth, 196)
+        XCTAssertEqual(RecordingsTVMetrics.comingUpRowHeight, 84)
+    }
+}

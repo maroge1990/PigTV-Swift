@@ -69,6 +69,8 @@ enum RecordingsRoute: Hashable {
     case recording(Int)
     /// iPad and iPhone: the recordings downloaded to this device.
     case downloads
+    /// Round 53 (Apple TV): "All N recordings ›".
+    case all
 }
 
 /// A recording to play: resumed (the player asks), or the one being made from its start (C-L).
@@ -96,6 +98,8 @@ struct RecordingsView: View {
     @FocusState private var railFocus: String?
     /// The iPhone's card stack: the recording shown.
     @State private var page: Int?
+    /// Round 53, F4 B: the header's All / Sport / Shows pill (Apple TV).
+    @State private var filter: RecordingsTV.Filter = .all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -149,6 +153,13 @@ struct RecordingsView: View {
                 case .downloads:
                     #if os(iOS)
                     RecordingDownloadsPage(client: model.client)
+                    #else
+                    EmptyView()
+                    #endif
+                case .all:
+                    #if os(tvOS)
+                    RecordingsTVAllPage(items: tvShelf, progress: { model.progress(for: $0) },
+                                        teams: { RecordingTeams.match(title: $0.title, games: games) }, open: open)
                     #else
                     EmptyView()
                     #endif
@@ -223,9 +234,59 @@ struct RecordingsView: View {
 
     // MARK: Apple TV and iPad
 
+    #if os(tvOS)
+    /// Round 53, F4 B: the recordings of the pill chosen, and the hero and Latest drawn from them.
+    private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter) }
+    private var tvFeatured: Recording? { RecordingsHome.featured(tvShelf) { model.progress(for: $0) } }
+
+    /// F1 B: the root header; its pills while there is anything to filter (R53TvRecEmpty has none).
+    @ViewBuilder
+    private var tvHeader: some View {
+        if isEmptyState {
+            PigRootHeader(title: "Recordings")
+        } else {
+            PigRootHeader(title: "Recordings") {
+                ForEach(RecordingsTV.Filter.allCases) { item in
+                    Button { filter = item } label: { Text(item.title) }
+                        .buttonStyle(PigRootPillStyle(selected: filter == item))
+                        .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
+                        .accessibilityAddTraits(filter == item ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    /// F4 B: the hero banner, then Latest beside Coming up.
+    @ViewBuilder
+    private var tvContent: some View {
+        if let featured = tvFeatured {
+            RecordingsTVBanner(item: featured, progress: model.progress(for: featured),
+                               teams: RecordingTeams.match(title: featured.title, games: games),
+                               client: model.client, canWatchFromStart: featured.canWatchFromStart,
+                               play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
+                               playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
+                               delete: { model.deleteWithUndo(featured, presenter: presenter) })
+                .focusSection()
+        }
+        HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
+            let rest = RecordingsHome.cards(tvShelf, featured: tvFeatured)
+            RecordingsTVLatest(items: rest, total: tvShelf.count,
+                               summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
+                               progress: { model.progress(for: $0) },
+                               teams: { RecordingTeams.match(title: $0.title, games: games) },
+                               open: open, openAll: { path.append(.all) })
+            RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
+        }
+    }
+    #endif
+
     private var wide: some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
+            #if os(tvOS)
+            tvHeader
+            #else
             PigPageHeader(title: "Recordings") { downloadsButton }
+            #endif
             status
             ScrollView {
                 VStack(alignment: .leading, spacing: RecordingsMetrics.gap) {
@@ -241,21 +302,27 @@ struct RecordingsView: View {
                             .pigStateFillsPage()
                     case .empty, .emptyStale:
                         #if os(tvOS)
-                        // #311: the message takes only the room Coming up leaves, so the strip sits at the bottom of the
-                        // first screen (the iPad's bottom inset); the column is one screen high (see below).
-                        RecordingsEmpty(openGuide: openGuide).frame(maxHeight: .infinity)
-                        ComingUpStrip(items: comingUp, now: Date()) { path.append(.scheduled) }
-                            .tvFocusSection()
+                        // Round 53 (R53TvRecEmpty): the message in the banner's place, Coming up's column below it.
+                        RecordingsEmpty(openGuide: openGuide)
+                            .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
+                            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+                            .focusSection()
+                        HStack {
+                            Spacer(minLength: 0)
+                            RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
+                        }
                         #else
                         RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
                         #endif
                     case .content, .stale:
+                        #if os(tvOS)
+                        tvContent
+                        #else
                         wideContent
+                        #endif
                     }
                 }
-                #if os(tvOS)
-                .modifier(OneScreenHigh(active: isEmptyState, trailing: PigSpacing.l))
-                #endif
+
                 .padding(.horizontal, RecordingsMetrics.pagePadding)
                 .padding(.bottom, PigSpacing.l)
             }

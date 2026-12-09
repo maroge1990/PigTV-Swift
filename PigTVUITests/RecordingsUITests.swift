@@ -54,8 +54,11 @@ final class RecordingsUITests: XCTestCase {
                        "a failed recording is not on the tab (Scheduled › Needs attention has it)")
         let all = app.buttons["recordings.comingUp.all"]
         XCTAssertTrue(all.exists, "Coming up has All ›")
-        for _ in 0..<6 where !focused(app).identifier.hasPrefix("recordings.comingUp") { XCUIRemote.shared.press(.down) }
-        for _ in 0..<6 where focused(app).identifier != "recordings.comingUp.all" { XCUIRemote.shared.press(.right) }
+        // Round 53, F4 B: Coming up is the column right of Latest; its "All N scheduled ›" ends it.
+        XCTAssertTrue(app.buttons["recordings.all"].exists, "Latest ends on All N recordings ›")
+        for _ in 0..<3 where !focused(app).identifier.hasPrefix("recordings.row") { XCUIRemote.shared.press(.down) }
+        for _ in 0..<4 where !focused(app).identifier.hasPrefix("recordings.comingUp") { XCUIRemote.shared.press(.right) }
+        for _ in 0..<8 where focused(app).identifier != "recordings.comingUp.all" { XCUIRemote.shared.press(.down) }
         attach(app, "recordings-tab")
         XCTAssertEqual(focused(app).identifier, "recordings.comingUp.all", "focus never reached All ›")
         XCUIRemote.shared.press(.select)
