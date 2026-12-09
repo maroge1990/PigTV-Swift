@@ -481,6 +481,41 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue(chips.allSatisfy { $0.league != nil }, "\(chips)")
     }
 
+    /// Mark, 9 Dec 2026 (on 426): the row's cricket internationals are the full members' and the followed ones.
+    func testTheRowLeavesOutAssociateInternationals() throws {
+        func game(_ base: [String: Any], _ id: String, _ a: String, _ b: String, followed: Bool = false,
+                  league: String = "Cricket") -> [String: Any] {
+            var g = base
+            g["id"] = id; g["league"] = league; g["title"] = "\(a) v \(b)"; g["followed"] = followed
+            g.removeValue(forKey: "scores"); g.removeValue(forKey: "situation")
+            g["competitors"] = [["id": "1", "name": a, "logo": NSNull()], ["id": "2", "name": b, "logo": NSNull()]]
+            return g
+        }
+        let front = try self.front { json in
+            let now = json["now"] as? Double ?? 0
+            var games = json["games"] as? [[String: Any]] ?? []
+            let base = games[0]
+            for var g in [game(base, "c1", "Canada", "Italy"), game(base, "c2", "India", "England"),
+                          game(base, "c3", "Ireland", "Scotland"), game(base, "c4", "Nepal", "Australia", followed: true),
+                          game(base, "c5", "India Women", "Sri Lanka Women", league: "Women's Cricket"),
+                          game(base, "c6", "Jersey", "Uganda", league: "Women's Cricket")] {
+                g["start"] = now - 60_000
+                games.append(g)
+            }
+            json["games"] = games
+        }
+        let ids = Set(SportFrontBannerRules.liveRow(front).flatMap(\.games).map(\.id))
+        XCTAssertFalse(ids.contains("c1"), "associates")
+        XCTAssertTrue(ids.contains("c2"), "two full members")
+        XCTAssertFalse(ids.contains("c3"), "one full member is not enough")
+        XCTAssertTrue(ids.contains("c4"), "followed, whoever the opponent")
+        XCTAssertTrue(ids.contains("c5"), "women's full members")
+        XCTAssertFalse(ids.contains("c6"))
+        XCTAssertTrue(ids.contains("guide:ev-cricket"), "a guide listing without sides stays")
+        XCTAssertTrue(SportFrontBannerRules.fullMember("West Indies Men"))
+        XCTAssertFalse(SportFrontBannerRules.fullMember("India A"))
+    }
+
     func testTheSportWithMostLiveComesFirst() throws {
         let front = try self.front { json in
             var games = json["games"] as? [[String: Any]] ?? []
