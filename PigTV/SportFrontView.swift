@@ -70,10 +70,10 @@ struct SportFrontView: View {
                         SportPhonePage(app: app, browse: browse, sport: route.sport)
                     }
                 } else {
-                    SportPageView(app: app, browse: browse, sport: route.sport)
+                    SportPageView(app: app, browse: browse, sport: route.sport, list: route.list)
                 }
                 #else
-                SportPageView(app: app, browse: browse, sport: route.sport)
+                SportPageView(app: app, browse: browse, sport: route.sport, list: route.list)
                 #endif
             }
         }

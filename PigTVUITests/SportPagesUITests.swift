@@ -53,8 +53,25 @@ final class SportPagesUITests: XCTestCase {
         json["events"] = events
     }
 
+    /// Round 50: the NFL's week 8 made a sixteen-game week (two more games), for nine and "All 16 games".
+    private static func sixteenGames(_ data: Data) throws -> Data {
+        var nfl = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var weeks = try XCTUnwrap(nfl["weeks"] as? [[String: Any]])
+        let index = try XCTUnwrap(weeks.firstIndex { $0["current"] as? Bool == true })
+        var games = try XCTUnwrap(weeks[index]["games"] as? [[String: Any]])
+        for n in 0..<2 {
+            var extra = games[games.count - 1 - n]
+            extra["id"] = "extra\(n)"
+            games.append(extra)
+        }
+        weeks[index]["games"] = games
+        nfl["weeks"] = weeks
+        return try JSONSerialization.data(withJSONObject: nfl)
+    }
+
     private func launch(sport: String, spoilers: Bool = false, f1: Bool = false, nobodyFollowed: Bool = false,
-                        f1Live: Bool = false, nfl: Bool = false, nflFollow: String? = nil) throws -> XCUIApplication {
+                        f1Live: Bool = false, nfl: Bool = false, nflFollow: String? = nil, nflSixteen: Bool = false,
+                        leagueState: String? = nil, waitForPage: Bool = true) throws -> XCUIApplication {
         let fixtures = try UIFixture.folder()
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixtures.appendingPathComponent("sport-pages-d43.json")))
             as? [String: Any])
@@ -73,9 +90,10 @@ final class SportPagesUITests: XCTestCase {
         if spoilers { app.launchEnvironment["PIGTV_UI_TEST_SPOILERS"] = "1" }
         if f1 || f1Live { app.launchEnvironment["PIGTV_UI_TEST_FRONT_F1"] = f1Live ? "live" : "1" }
         if nfl {
-            app.launchEnvironment["PIGTV_UI_TEST_NFL_JSON"] = try Data(contentsOf: fixtures.appendingPathComponent("nfl-page-0379.json"))
-                .base64EncodedString()
+            let data = try Data(contentsOf: fixtures.appendingPathComponent("nfl-page-0379.json"))
+            app.launchEnvironment["PIGTV_UI_TEST_NFL_JSON"] = try (nflSixteen ? Self.sixteenGames(data) : data).base64EncodedString()
         }
+        if let leagueState { app.launchEnvironment["PIGTV_UI_TEST_LEAGUE_STATE"] = leagueState }
         if let nflFollow { app.launchEnvironment["PIGTV_UI_TEST_NFL_FOLLOW"] = nflFollow }
         app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
@@ -150,40 +168,88 @@ final class SportPagesUITests: XCTestCase {
         attach(app, "d43-f1-live")
     }
 
-    /// #243 (Apple 168): the NFL on the D-43 fixture page, as the retired NFLPageView's tests had it: the current week
-    /// with the one before to switch to, the standings; following the Packers puts their conference first; spoiler-free
-    /// hides scores and standings.
+    /// Focus moved down, then right, until `identifier` has it.
+    private func reach(_ app: XCUIApplication, _ identifier: String) {
+        for direction in [XCUIRemote.Button.down, .right, .down, .left, .down] {
+            for _ in 0..<8 where focused(app).identifier != identifier {
+                let before = focused(app).identifier
+                XCUIRemote.shared.press(direction)
+                usleep(300_000)
+                if focused(app).identifier == before { break }
+            }
+        }
+    }
+
+    /// Round 50 (R50TvFootball): a league with the server's strip: five week chips, the selected one the live week; the
+    /// heading's counts; ten games in two columns (no "All" row); the table at the side; focus on the live game.
     @MainActor
-    func testTheNFLWeeksStandingsFollowedTeamAndSpoilerFree() throws {
-        var app = try launch(sport: "American football", nfl: true)
+    func testFootballShowsTheWeekStripTwoColumnsAndTheTable() throws {
+        let app = try launch(sport: "Football")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.fixture.grid.1:15"].waitForExistence(timeout: 8), "opens on the selected week")
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 5, "five chips")
+        XCTAssertTrue(any["sport.fixture.heading"].label.contains("1 live · 3 finished · 6 to come"), any["sport.fixture.heading"].label)
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 10)
+        XCTAssertFalse(any["sport.fixture.all"].exists, "ten games fit: no All row")
+        XCTAssertTrue(any["sport.fixture.table.all"].exists, "the table")
+        XCTAssertFalse(app.scrollViews.containing(.any, identifier: "sport.fixture.grid.1:15").firstMatch.exists, "nothing scrolls")
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.game.epl1503" }, "focus on the live game: \(focused(app).identifier)")
+        attach(app, "r50-tv-football")
+        reach(app, "sport.strip.chip.1:14")
+        for _ in 0..<5 where focused(app).identifier != "sport.strip.chip.1:14" { XCUIRemote.shared.press(.left) }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["sport.fixture.grid.1:14"].waitForExistence(timeout: 5), "week 14")
+        XCTAssertTrue(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
+    }
+
+    /// Round 50 (R52bTvNFL): the NFL's weeks in the strip; a sixteen-game week shows nine games and "All 16 games";
+    /// the side has one conference by seed and the other one row away.
+    @MainActor
+    func testTheNFLWeekShowsNineAndAllAndAConference() throws {
+        var app = try launch(sport: "American football", nfl: true, nflSixteen: true)
         var any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fixture.grid.8"].waitForExistence(timeout: 8), "opens on week 8")
-        let unfollowed = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.group.'")).allElementsBoundByIndex
-        XCTAssertEqual(unfollowed.min { $0.frame.minY < $1.frame.minY }?.identifier, "sport.fixture.group.AFC", "AFC first unfollowed")
-        XCTAssertTrue(app.staticTexts["27"].exists, "Thursday's final score")
-        XCTAssertTrue(any["sport.fixture.round.7"].exists, "week 7 to switch to")
-        attach(app, "d43-nfl-week-8")
-        moveDown(app, to: "sport.fixture.round.")
-        for _ in 0..<3 where focused(app).identifier != "sport.fixture.round.7" { XCUIRemote.shared.press(.left) }
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 9, "nine games")
+        XCTAssertTrue(any["sport.fixture.all"].label.contains("All 16 games"), any["sport.fixture.all"].label)
+        XCTAssertTrue(any["sport.fixture.conference.NFC"].exists, "NFC by seed")
+        XCTAssertTrue(any["sport.fixture.group.AFC"].exists, "AFC one row away")
+        XCTAssertTrue(any["sport.strip.chip.7"].exists, "week 7 to switch to")
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.strip.chip.8" }, "no live game: the selected chip has focus")
+        attach(app, "r50-tv-nfl")
+        XCUIRemote.shared.press(.left)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.7"].waitForExistence(timeout: 5), "week 7")
         XCTAssertTrue(waitUntil(5) { app.staticTexts["24"].exists }, "week 7's finals")
-        app.terminate()
-
-        app = try launch(sport: "American football", nfl: true, nflFollow: "GB")
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.grid.8"].waitForExistence(timeout: 8))
-        let groups = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.group.'")).allElementsBoundByIndex
-        let first = groups.min { $0.frame.minY < $1.frame.minY }
-        XCTAssertEqual(first?.identifier, "sport.fixture.group.NFC", "the Packers' conference first (AFC is first otherwise)")
-        attach(app, "d43-nfl-following")
         app.terminate()
 
         app = try launch(sport: "American football", spoilers: true, nfl: true)
         any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fixture.standings.hidden"].waitForExistence(timeout: 8), "standings hidden")
         XCTAssertFalse(app.staticTexts["27"].exists, "no score with spoiler-free on")
-        attach(app, "d43-nfl-spoiler-free")
+        attach(app, "r50-tv-nfl-spoiler-free")
+    }
+
+    /// Round 50 (rule 51, R52bTvNFLAll): "All 16 games" opens one full list (6 + 6 + 4) under the same title and pills;
+    /// Menu goes back to the page.
+    @MainActor
+    func testAllSixteenGamesOpensTheFullListAndMenuGoesBack() throws {
+        let app = try launch(sport: "American football", nfl: true, nflSixteen: true)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.fixture.all"].waitForExistence(timeout: 8))
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier.hasPrefix("sport.") })
+        reach(app, "sport.fixture.all")
+        XCTAssertEqual(focused(app).identifier, "sport.fixture.all")
+        XCUIRemote.shared.press(.select)
+        let heading = any["sport.list.heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the full list")
+        XCTAssertTrue(heading.label.contains("all 16 games"), heading.label)
+        XCTAssertTrue(heading.label.contains("Week 8"), heading.label)
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 16)
+        XCTAssertTrue(any["sport.page.pill.0"].exists, "the same pills")
+        attach(app, "r50-tv-nfl-all")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["sport.fixture.all"].waitForExistence(timeout: 5), "back on the page")
+        XCTAssertFalse(any["sport.list.heading"].exists)
     }
 
     @MainActor
@@ -191,16 +257,33 @@ final class SportPagesUITests: XCTestCase {
         let app = try launch(sport: "Australian football")
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fixture.grid.1:21"].waitForExistence(timeout: 8), "opens on the current round")
-        attach(app, "d43-fixture-afl")
         XCTAssertTrue(any["sport.fixture.game.1134005"].exists, "Collingwood's live game")
         XCTAssertTrue(any["sport.fixture.table.all"].exists, "one table")
-        moveDown(app, to: "sport.fixture.round.")
-        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.fixture.round."), focused(app).identifier)
-        for _ in 0..<3 where focused(app).identifier != "sport.fixture.round.1:20" { XCUIRemote.shared.press(.left) }
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.game.1134005" }, "focus on the live game")
+        attach(app, "r50-tv-afl")
+        reach(app, "sport.strip.chip.1:20")
+        for _ in 0..<5 where focused(app).identifier != "sport.strip.chip.1:20" { XCUIRemote.shared.press(.up) }
+        for _ in 0..<3 where focused(app).identifier != "sport.strip.chip.1:20" { XCUIRemote.shared.press(.left) }
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.1:20"].waitForExistence(timeout: 5), "the last round")
         XCTAssertFalse(any["sport.fixture.grid.1:21"].exists)
-        attach(app, "d43-fixture-afl-last-round")
+    }
+
+    /// Round 50 §3: a league loading draws its skeleton's blocks under the real title and pills; one that failed, the
+    /// pig and one "Try again".
+    @MainActor
+    func testALeagueLoadingAndFailedKeepTheHeader() throws {
+        var app = try launch(sport: "Football", leagueState: "loading")
+        var any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.league.loading"].waitForExistence(timeout: 8), "the skeleton's blocks")
+        XCTAssertTrue(any["sport.page.pill.0"].exists, "the pills stay real")
+        attach(app, "r50-tv-loading")
+        app.terminate()
+        app = try launch(sport: "Football", leagueState: "failed")
+        any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.fixture.error"].waitForExistence(timeout: 8), "the error")
+        XCTAssertTrue(app.buttons["Try again"].exists, "one Try again")
+        attach(app, "r50-tv-error")
     }
 
     @MainActor
@@ -224,8 +307,12 @@ final class SportPagesUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fight.main"].waitForExistence(timeout: 5))
         XCTAssertTrue(any["sport.fight.prelims"].exists)
-        XCTAssertEqual(any["sport.bout.401914101.line"].label, "Szabová · R3 3:20")
-        attach(app, "d43-ufc")
+        // Round 50: a bout row's status column has the round and clock; the live bout has focus.
+        XCTAssertTrue(any["sport.bout.401914101"].label.contains("R3 3:20"), any["sport.bout.401914101"].label)
+        XCTAssertTrue(any["sport.fight.facts"].exists, "the event's facts at the side")
+        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 2, "the week's two events")
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.bout.401914105" }, "focus on the live bout")
+        attach(app, "r50-tv-ufc")
     }
 
     @MainActor
@@ -233,8 +320,9 @@ final class SportPagesUITests: XCTestCase {
         let app = try launch(sport: "Combat", spoilers: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fight.main"].waitForExistence(timeout: 5))
-        XCTAssertEqual(any["sport.bout.401914101.line"].label, "Finished")
-        attach(app, "d43-ufc-spoiler-free")
+        XCTAssertFalse(any["sport.bout.401914101"].label.contains("R3"), any["sport.bout.401914101"].label)
+        XCTAssertTrue(any["sport.bout.401914101"].label.contains("–"), any["sport.bout.401914101"].label)
+        attach(app, "r50-tv-ufc-spoiler-free")
     }
 
     @MainActor

@@ -1,0 +1,469 @@
+import SwiftUI
+
+// Round 50 (9 Dec 2026, boards R50TvFootball, R52bTvNFL, R52bTvNFLAll): a fixture league (any C-T league, the NFL) in the
+// sport skeleton. The strip: the rounds or weeks (the server's `periods`, else the answer's own rounds), the selected
+// one tinted. The main area: the round's games as 116 pt rows in two columns of five; past ten, nine of them (followed,
+// live, next, latest; kick-off order) and "All 16 games ›", which opens the full-list screen (6 + 6 + 4 across the
+// main and side columns). The side: the league's table, or the NFL's conference by playoff seed with the other
+// conference one row away. States in the same skeleton (§3): loading blocks, the pig in the retry ring, off-season,
+// scores missing. Rules: SportFixtureSkeletonRules (tests `SportSkeletonTests`).
+
+/// The full-list screen a "All N ›" row opens (rule 51).
+nonisolated struct SportListRoute: Hashable, Sendable {
+    enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches }
+    let league: String
+    let kind: Kind
+}
+
+/// The fixture skeleton's choices. Pure.
+nonisolated enum SportFixtureSkeletonRules {
+    static func phase(_ game: FixtureLeague.Game) -> SportSkeletonText.Phase {
+        if game.ongoing { return .live }
+        return ["done", "postponed", "cancelled"].contains(game.status) ? .finished : .upcoming
+    }
+
+    /// The strip: the server's periods (the chosen one selected), else the answer's rounds.
+    static func periods(_ fixture: FixtureLeague, chosen: String?) -> [SportPeriod] {
+        if let server = fixture.skeleton.periods, !server.isEmpty {
+            guard let chosen, server.contains(where: { $0.key == chosen }) else { return Array(server.prefix(SportSkeletonMetrics.chips)) }
+            return Array(server.prefix(SportSkeletonMetrics.chips)).map { var p = $0; p.selected = p.key == chosen; return p }
+        }
+        let sources = fixture.rounds.map { round in
+            SportSkeletonText.PeriodSource(key: round.key, label: round.label, phases: round.games.map(phase),
+                                           starts: round.games.map(\.start), current: round.current, recs: round.games.map(\.rec))
+        }
+        return SportSkeletonText.periods(from: sources, selected: chosen)
+    }
+
+    /// The round shown: the selected period's (by key, else by name), else the answer's current one.
+    static func round(_ fixture: FixtureLeague, periods: [SportPeriod]) -> FixtureLeague.Round? {
+        if let selected = SportSkeletonText.selected(periods) {
+            if let round = fixture.rounds.first(where: { $0.key == selected.key || $0.label == selected.label }) { return round }
+        }
+        return FixtureText.round(nil, in: fixture)
+    }
+
+    /// The selected round's counts: the server's when it sent them for this period, else from its games.
+    static func counts(_ fixture: FixtureLeague, round: FixtureLeague.Round, periods: [SportPeriod]) -> SportCounts {
+        if let counts = fixture.skeleton.counts, periods.first(where: \.selected)?.key == round.key || fixture.rounds.count == 1 {
+            return counts
+        }
+        return SportSkeletonText.counts(round.games.map(phase))
+    }
+
+    /// Nine and "All N" (rule 47) for a round's games in `slots`.
+    static func trim(_ games: [FixtureLeague.Game], slots: Int) -> SportSkeletonText.Trimmed<FixtureLeague.Game> {
+        SportSkeletonText.pick(games, slots: slots) { SportSkeletonText.PickKey(start: $0.start, followed: $0.followed, phase: phase($0)) }
+    }
+
+    /// "after week 14": the last round whose games are all over (standings freeze there, rule 12), when it is not the
+    /// one shown.
+    static func tableNote(_ fixture: FixtureLeague) -> String? {
+        fixture.rounds.last { !$0.games.isEmpty && $0.games.allSatisfy { phase($0) == .finished } }
+            .map { "after \($0.label.lowercased())" }
+    }
+
+    /// A C-T league's table as the side draws it: played, difference and points (or the last three), every row.
+    static func table(_ table: FixtureLeague.Table, limit: Int = 20) -> (columns: [String], rows: [SportTableLine]) {
+        let picked = SportSkeletonText.tableColumns(table.columns, labels: table.columns)
+        let rows = SportPageLayout.topRows(table.rows, limit: limit).map { line in
+            SportTableLine(id: line.row.id, place: String(line.place), name: line.row.name, logo: line.row.logo,
+                           disc: line.row.logo == nil ? line.row.abbr : nil,
+                           values: picked.map { index in
+                               let value = index < line.row.values.count ? line.row.values[index] : nil
+                               return SportSkeletonText.signed(value ?? nil) ?? "–"
+                           },
+                           followed: line.row.followed)
+        }
+        return (picked.map { table.columns[$0] }, rows)
+    }
+
+    /// The NFL's conferences by playoff seed (the server's, else from the divisions: by seed, then by win percentage).
+    struct Conference: Equatable, Sendable {
+        var name: String
+        var rows: [SportTableLine]
+    }
+
+    static func conferences(_ page: NFLPage, following: [String]) -> [Conference] {
+        func pct(_ wins: Int?, _ losses: Int?, _ ties: Int?) -> Double? {
+            let w = Double(wins ?? 0), l = Double(losses ?? 0), t = Double(ties ?? 0)
+            return w + l + t > 0 ? (w + t / 2) / (w + l + t) : nil
+        }
+        func pctText(_ value: Double?) -> String {
+            guard let value else { return "–" }
+            let text = String(format: "%.3f", value)
+            return text.hasPrefix("0") ? String(text.dropFirst()) : text
+        }
+        func followed(_ abbr: String, flag: Bool?) -> Bool {
+            if flag == true { return true }
+            let team = page.teams[abbr]
+            return FixtureText.follows(following, name: team?.name, full: team?.full, abbr: abbr)
+        }
+        func line(_ index: Int, abbr: String, name: String?, wins: Int?, losses: Int?, ties: Int?, pct value: Double?, flag: Bool?) -> SportTableLine {
+            let team = page.teams[abbr]
+            return SportTableLine(id: abbr, place: String(index + 1), name: name ?? team?.name ?? abbr, logo: FixtureText.cached(team?.logo),
+                                  disc: abbr, color: NFLPageText.discColor(abbr, in: page),
+                                  values: [wins.map(String.init) ?? "–", losses.map(String.init) ?? "–", pctText(value ?? pct(wins, losses, ties))],
+                                  followed: followed(abbr, flag: flag))
+        }
+        if !page.conferences.isEmpty {
+            return page.conferences.map { conference in
+                Conference(name: conference.name, rows: conference.teams.enumerated().map { index, team in
+                    line(index, abbr: team.abbr, name: team.name, wins: team.wins, losses: team.losses, ties: team.ties,
+                         pct: team.pct, flag: team.followed)
+                })
+            }
+        }
+        let names = page.standings.compactMap(\.conference).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return names.map { name in
+            let teams = page.standings.filter { $0.conference == name }.flatMap(\.teams).sorted { a, b in
+                switch (a.seed, b.seed) {
+                case let (x?, y?): return x < y
+                case (.some, nil): return true
+                case (nil, .some): return false
+                default: return (pct(a.wins, a.losses, a.ties) ?? 0) > (pct(b.wins, b.losses, b.ties) ?? 0)
+                }
+            }
+            return Conference(name: name, rows: teams.enumerated().map { index, team in
+                line(index, abbr: team.abbr, name: nil, wins: team.wins, losses: team.losses, ties: team.ties, pct: nil, flag: nil)
+            })
+        }
+    }
+
+    /// The conference shown first: the chosen one, else the server's focus, else the followed team's, else NFC.
+    static func conference(_ all: [Conference], chosen: String?, focus: String?) -> Conference? {
+        if let chosen, let hit = all.first(where: { $0.name == chosen }) { return hit }
+        if let focus, let hit = all.first(where: { $0.name == focus }) { return hit }
+        if let hit = all.first(where: { $0.rows.contains(where: \.followed) }) { return hit }
+        return all.first { $0.name == "NFC" } ?? all.first
+    }
+
+    /// "Season starts Thu 12 Mar" (off-season, §3), else nil.
+    static func seasonStarts(_ ms: Double?, calendar: Calendar = .current) -> String? {
+        guard let ms else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
+        return "Season starts " + formatter.string(from: Date(timeIntervalSince1970: ms / 1000)).replacingOccurrences(of: ",", with: "")
+    }
+
+    static let scoresMissing = "No scores right now. Games still play and record."
+    static let tableHidden = "Hidden until you’ve watched"
+}
+
+/// The fixture league in the skeleton (tvOS today; iPad and iPhone in phase 3).
+struct SportFixtureSkeleton: View {
+    let app: AppModel
+    let browse: BrowseModel
+    let sport: String
+    /// "NFL", or the C-T league.
+    let league: String
+    let label: String
+    let state: PageState
+    let fixture: FixtureLeague?
+    let nflPage: NFLPage?
+    let following: [String]
+    let front: SportFront?
+    let hidden: Bool
+    let now: Date
+    let flow: SportRecordFlow
+    let fullList: Bool
+    let schedule: RefreshSchedule?
+    let retry: () async -> Void
+    /// The strip's chosen period: on the server (its periods), or among the answer's rounds.
+    let selectPeriod: (SportPeriod, Bool) -> Void
+    @ObservedObject var navigation: SportNavigation
+    @Environment(\.sportPresenter) private var presenter
+    @FocusState private var focus: SportFocusKey?
+    @State private var opened = false
+    @State private var conference: String?
+
+    private var scoresMissing: Bool { front?.scoresUnavailable == true }
+
+    var body: some View {
+        Group {
+            switch state {
+            case .loading:
+                SportSkeletonPlaceholder()
+            case .failed(let failure):
+                PigErrorState(failure: failure, retry: retry, identifier: "sport.fixture.error", schedule: schedule)
+                    .frame(maxWidth: .infinity)
+            case .empty, .emptyStale:
+                offSeason(fixture)
+            case .content, .stale:
+                if let fixture {
+                    if fixture.skeleton.offSeason != nil && fixture.rounds.allSatisfy({ $0.games.isEmpty }) {
+                        offSeason(fixture)
+                    } else if fullList {
+                        list(fixture)
+                    } else {
+                        page(fixture)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: The page
+
+    private func page(_ fixture: FixtureLeague) -> some View {
+        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: navigation.periods[league])
+        let round = SportFixtureSkeletonRules.round(fixture, periods: periods)
+        let selected = periods.first(where: \.selected)?.key ?? round?.key
+        let slots = 2 * SportSkeletonMetrics.rowsPerColumn
+        let trimmed = SportFixtureSkeletonRules.trim(round?.games ?? [], slots: slots)
+        let rows: [Row] = trimmed.shown.map { .game($0) } + (trimmed.trimmed ? [.more(trimmed.total)] : [])
+        let columns = SportSkeletonText.columns(rows, per: SportSkeletonMetrics.rowsPerColumn)
+        let counts = round.map { SportFixtureSkeletonRules.counts(fixture, round: $0, periods: periods) }
+        return SportSkeletonLayout {
+            SportStrip(title: stripTitle, detail: stripDetail(round), periods: periods, selected: selected, now: now,
+                       focus: $focus) { period in
+                navigation.periods[league] = period.key
+                selectPeriod(period, fixture.skeleton.periods?.isEmpty == false)
+            }
+            SportHeadingLine(title: round?.label ?? label, note: counts.flatMap(SportSkeletonText.countsNote),
+                             identifier: "sport.fixture.heading")
+                .padding(.top, SportSkeletonMetrics.gapAbove)
+            Group {
+                if let round, !round.games.isEmpty {
+                    SportTwoColumns {
+                        column(columns.first ?? [], fixture: fixture)
+                    } right: {
+                        column(columns.count > 1 ? columns[1] : [], fixture: fixture)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("sport.fixture.grid.\(round.key)")
+                } else {
+                    SportSkeletonNote(text: "No games in this round.")
+                }
+            }
+            .padding(.top, SportSkeletonMetrics.headingGap)
+        } side: {
+            side(fixture)
+        }
+        .task(id: league) { await openFocus(fixture: fixture, games: trimmed.shown, chip: selected) }
+    }
+
+    private enum Row: Identifiable {
+        case game(FixtureLeague.Game)
+        case more(Int)
+        var id: String {
+            switch self {
+            case .game(let game): return game.id
+            case .more: return "more"
+            }
+        }
+    }
+
+    private func column(_ rows: [Row], fixture: FixtureLeague) -> some View {
+        Group {
+            if !rows.isEmpty {
+                SportSkeletonCard {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in
+                        if offset > 0 { SportRowLine() }
+                        switch row {
+                        case .game(let game): gameRow(game, fixture: fixture)
+                        case .more(let total): moreRow(total)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func moreRow(_ total: Int) -> some View {
+        Button {
+            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .games)))
+        } label: {
+            SportMoreRowLabel(text: SportSkeletonText.moreLabel(total, noun: "games"))
+        }
+        .sportRowButton()
+        .focused($focus, equals: .more(league))
+        .accessibilityIdentifier("sport.fixture.all")
+    }
+
+    private func gameRow(_ game: FixtureLeague.Game, fixture: FixtureLeague) -> some View {
+        let card = FixtureText.card(for: game, league: fixture.league, in: front)
+        let event = FixtureText.event(game, league: fixture.league)
+        let scores = SportSkeletonRowText.scores(game, hidden: hidden, missing: scoresMissing)
+        let loser = SportSkeletonRowText.loser(game, hidden: hidden || scoresMissing)
+        let ordered = fixture.awayFirst ? [(game.away, scores.1, 1), (game.home, scores.0, 0)]
+            : [(game.home, scores.0, 0), (game.away, scores.1, 1)]
+        let sides = ordered.map { side, score, index in
+            SportSkeletonSide(name: side.name, logo: side.logo, disc: side.logo == nil ? (text: side.abbr, color: side.color) : nil,
+                              score: score, followed: side.followed, dimmed: loser == index)
+        }
+        let channel = card?.channels.first?.name ?? game.channels.first?.name
+        return Button {
+            SportCardActions.select(card: card, event: event, app: app, presenter: presenter, cardID: game.card,
+                                    finished: game.status == "done")
+        } label: {
+            SportSkeletonRowLabel(sides: sides, league: fixture.league,
+                                  status: SportSkeletonRowText.status(game, now: now, channel: channel, hidden: hidden),
+                                  rec: game.rec, client: browse.client)
+        }
+        .sportRowButton()
+        .contextMenu {
+            if game.status == "done" { EmptyView() }
+            else if let card { SportCardMenu(flow: flow, game: card, event: event) }
+            else { SportCardMenu(flow: flow, game: nil, event: event, card: game.card) }
+        }
+        .focused($focus, equals: .row(game.id))
+        .accessibilityIdentifier("sport.fixture.game.\(game.id)")
+    }
+
+    private var stripTitle: String {
+        league == "NFL" ? (nflPage?.seasonLabel.map { $0.components(separatedBy: " ").dropLast().joined(separator: " ") } ?? label) : label
+    }
+
+    private func stripDetail(_ round: FixtureLeague.Round?) -> String? {
+        let season: String?
+        if league == "NFL" { season = nflPage?.seasonLabel?.components(separatedBy: " ").last }
+        else { season = browse.leaguePages.pages[league]?.seasonLabel }
+        return [season, round?.label.lowercased()].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Rule 11: the live row if the page has one, otherwise the selected chip; once per opening.
+    private func openFocus(fixture: FixtureLeague, games: [FixtureLeague.Game], chip: String?) async {
+        guard !opened else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        opened = true
+        if let live = games.first(where: \.ongoing) { focus = .row(live.id) }
+        else if let chip { focus = .chip(chip) }
+    }
+
+    // MARK: The side column
+
+    @ViewBuilder
+    private func side(_ fixture: FixtureLeague) -> some View {
+        if league == "NFL", let nflPage {
+            nflSide(nflPage)
+        } else {
+            let table = FixtureText.view(nil, in: fixture)?.tables.first
+            SportHeadingLine(title: "Table", note: hidden || scoresMissing ? nil : SportFixtureSkeletonRules.tableNote(fixture),
+                             identifier: "sport.fixture.table.heading")
+            Group {
+                if hidden || fixture.skeleton.spoiler?.hidden == true {
+                    SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
+                } else if scoresMissing {
+                    SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
+                } else if let table {
+                    let drawn = SportFixtureSkeletonRules.table(table)
+                    SportSideTable(columns: drawn.columns, rows: drawn.rows, league: fixture.league, client: browse.client)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("sport.fixture.table.\(table.title ?? "all")")
+                }
+            }
+            .padding(.top, SportSkeletonMetrics.stripGap)
+        }
+    }
+
+    @ViewBuilder
+    private func nflSide(_ page: NFLPage) -> some View {
+        let all = SportFixtureSkeletonRules.conferences(page, following: following)
+        let shown = SportFixtureSkeletonRules.conference(all, chosen: conference, focus: page.focus)
+        let other = all.first { $0.name != shown?.name }
+        SportHeadingLine(title: shown?.name ?? "Standings",
+                         note: hidden || scoresMissing ? nil : page.weeks.last { $0.games.allSatisfy { $0.status == .done } && !$0.games.isEmpty }
+                            .map { "after \($0.label.lowercased())" },
+                         identifier: "sport.fixture.table.heading")
+        Group {
+            if hidden || page.skeleton.spoiler?.hidden == true {
+                SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
+            } else if scoresMissing {
+                SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
+            } else if let shown {
+                VStack(spacing: 0) {
+                    SportSideTable(columns: ["W", "L", "Pct"], rows: Array(shown.rows.prefix(16)), league: "NFL", client: browse.client,
+                                   valueWidth: 56)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("sport.fixture.conference.\(shown.name)")
+                    if let other {
+                        Button { conference = other.name } label: {
+                            SportMoreRowLabel(text: other.name, height: SportSkeletonMetrics.listRow)
+                        }
+                        .sportRowButton()
+                        .focused($focus, equals: .side("conference"))
+                        .accessibilityIdentifier("sport.fixture.group.\(other.name)")
+                    }
+                }
+            }
+        }
+        .padding(.top, SportSkeletonMetrics.stripGap)
+    }
+
+    // MARK: Off-season (§3)
+
+    @ViewBuilder
+    private func offSeason(_ fixture: FixtureLeague?) -> some View {
+        let periods = fixture?.skeleton.periods ?? []
+        let starts = fixture?.skeleton.offSeason?.startsAt ?? front.flatMap { SportPageRules.nextStart(league, in: $0) }
+        SportSkeletonLayout {
+            if !periods.isEmpty {
+                SportStrip(title: label, detail: fixture?.skeleton.offSeason?.label, periods: periods, selected: nil, now: now,
+                           focus: $focus) { period in
+                    navigation.periods[league] = period.key
+                    selectPeriod(period, true)
+                }
+                .padding(.bottom, SportSkeletonMetrics.gapAbove)
+            }
+            SportHeadingLine(title: SportFixtureSkeletonRules.seasonStarts(starts) ?? PageWords.offSeasonTitle(label),
+                             identifier: "sport.fixture.empty")
+        } side: {
+            if let fixture, let table = FixtureText.view(nil, in: fixture)?.tables.first, !hidden {
+                let drawn = SportFixtureSkeletonRules.table(table)
+                SportHeadingLine(title: "Table", note: "last season")
+                SportSideTable(columns: drawn.columns, rows: drawn.rows, league: league, client: browse.client)
+                    .padding(.top, SportSkeletonMetrics.stripGap)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.league.empty")
+    }
+
+    // MARK: The full-list screen (rule 51)
+
+    private func list(_ fixture: FixtureLeague) -> some View {
+        let periods = SportFixtureSkeletonRules.periods(fixture, chosen: navigation.periods[league])
+        let round = SportFixtureSkeletonRules.round(fixture, periods: periods)
+        let games = (round?.games ?? []).sorted { $0.start < $1.start }
+        let counts = round.map { SportFixtureSkeletonRules.counts(fixture, round: $0, periods: periods) }
+        let columns = SportSkeletonText.columns(games, per: SportSkeletonMetrics.fullListColumn)
+        return VStack(alignment: .leading, spacing: 0) {
+            SportHeadingLine(title: round?.label ?? label,
+                             note: SportSkeletonText.fullListNote(counts, total: games.count, noun: "games"),
+                             identifier: "sport.list.heading")
+            HStack(alignment: .top, spacing: 0) {
+                listColumn(columns.first ?? [], fixture: fixture)
+                    .frame(width: (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2)
+                    .padding(.trailing, SportSkeletonMetrics.columnGap)
+                listColumn(columns.count > 1 ? columns[1] : [], fixture: fixture)
+                    .frame(width: (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2)
+                    .padding(.trailing, SportSkeletonMetrics.gutter)
+                listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], fixture: fixture)
+                    .frame(width: SportSkeletonMetrics.sideWidth)
+            }
+            .padding(.top, SportSkeletonMetrics.stripGap)
+            .tvFocusSection()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.list.\(league)")
+        .task(id: league) { await openFocus(fixture: fixture, games: games, chip: nil) }
+    }
+
+    private func listColumn(_ games: [FixtureLeague.Game], fixture: FixtureLeague) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !games.isEmpty {
+                SportSkeletonCard {
+                    ForEach(Array(games.enumerated()), id: \.element.id) { offset, game in
+                        if offset > 0 { SportRowLine() }
+                        gameRow(game, fixture: fixture)
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}

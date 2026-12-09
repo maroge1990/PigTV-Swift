@@ -17,6 +17,8 @@ struct SportRoute: Hashable, Sendable {
     let sport: String
     /// The iPhone's league page (#177): the league's own content, pushed from its sport's page.
     var league: String? = nil
+    /// Round 50 (rule 51): the full-list screen an "All N ›" row opens: the same header, title and pills, one list.
+    var list: SportListRoute? = nil
 }
 
 /// #214 (Apple 103): the Sport tab's navigation path, held by the session (`BrowseModel.sportNavigation`) rather than
@@ -25,6 +27,10 @@ struct SportRoute: Hashable, Sendable {
 @MainActor
 final class SportNavigation: ObservableObject {
     @Published var path: [SportRoute] = []
+    /// Round 50: each sport's chosen league pill (shared by its page and its full-list screen).
+    @Published var leagues: [String: String] = [:]
+    /// Round 50: each league's chosen strip period (shared by its page and its full-list screen).
+    @Published var periods: [String: String] = [:]
 
     /// Back to the front page (publishes nothing when already there).
     func showFront() { if !path.isEmpty { path = [] } }
@@ -144,20 +150,26 @@ struct SportPageView: View {
     let app: AppModel
     let browse: BrowseModel
     let sport: String
+    /// Round 50 (rule 51): the full-list screen, else the page.
+    var list: SportListRoute? = nil
     @ObservedObject private var model: SportFrontModel
     @ObservedObject private var f1: F1PageModel
+    @ObservedObject private var navigation: SportNavigation
     @StateObject private var flow = SportRecordFlow()
-    /// The league shown under the pills (nil: the opening league).
-    @State private var league: String?
+    /// The league shown under the pills (nil: the opening league); round 50: the session's, so the full-list screen
+    /// and the page agree.
+    private var league: String? { list?.league ?? navigation.leagues[sport] }
     /// B2: the page opens with focus on the selected league's pill.
     @FocusState private var pillFocus: String?
     /// The opening focus on the selected pill was given (once per opening, never again on a refresh).
     @State private var openedFocus = false
 
-    init(app: AppModel, browse: BrowseModel, sport: String) {
+    init(app: AppModel, browse: BrowseModel, sport: String, list: SportListRoute? = nil) {
         self.app = app
         self.browse = browse
         self.sport = sport
+        self.list = list
+        _navigation = ObservedObject(wrappedValue: browse.sportNavigation)
         _model = ObservedObject(wrappedValue: browse.sportFront)
         _f1 = ObservedObject(wrappedValue: browse.f1Page)
     }
@@ -174,7 +186,7 @@ struct SportPageView: View {
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
         .sportRecordFlow(flow, app: app)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.page.\(sport)")
+        .accessibilityIdentifier(list == nil ? "sport.page.\(sport)" : "sport.list.page.\(sport)")
     }
 
     /// #192: the account's preference (unknown counts as on) or the answer's own spoiler-free (Apple 143).
@@ -189,6 +201,72 @@ struct SportPageView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
+        #if os(tvOS)
+        skeleton(now: now)
+        #else
+        scrolling(now: now)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Round 50: the Apple TV's page never scrolls: the title and pills, then the league's skeleton (strip, main area,
+    /// side column) filling the rest. Focus opens on the league's live row, else its selected chip (rule 11).
+    @ViewBuilder
+    private func skeleton(now: Date) -> some View {
+        let shownLeague = model.front.flatMap { shown(in: $0) }
+        VStack(alignment: .leading, spacing: 0) {
+            switch model.state {
+            case .loading:
+                header(pills: [], shown: nil)
+                SportSkeletonPlaceholder().padding(.top, SportSkeletonMetrics.belowHeader)
+            case .failed(let failure):
+                header(pills: [], shown: nil)
+                PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.page.error", schedule: model.schedule)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, SportSkeletonMetrics.belowHeader)
+            case .content, .stale, .empty, .emptyStale:
+                if let front = model.front {
+                    header(pills: SportPageRules.pills(sport, in: front, labels: model.labels), shown: shownLeague)
+                    if let shownLeague, skeletonDrawn(shownLeague) {
+                        SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
+                                           labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
+                            .padding(.top, SportSkeletonMetrics.belowHeader)
+                    } else {
+                        // Leagues not yet drawn in the skeleton keep their scrolling content under the real header.
+                        ScrollView(.vertical) {
+                            Group {
+                                if let shownLeague {
+                                    SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
+                                                       labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
+                                } else {
+                                    SportOffSeason(browse: browse, label: sport, now: now)
+                                }
+                            }
+                            .padding(.top, SportSkeletonMetrics.belowHeader)
+                            .padding(.bottom, PigSpacing.section)
+                        }
+                        .scrollClipDisabled()
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The leagues the skeleton draws without scrolling (round 50, phase 2).
+    private func skeletonDrawn(_ league: String) -> Bool {
+        switch SportPageRules.content(league: league, sport: sport, f1: browse.sportPagesEnabled, nfl: browse.nflPageEnabled,
+                                      cricket: browse.cricketPageEnabled, leagues: browse.leaguePageLeagues,
+                                      events: browse.eventPagesEnabled) {
+        case .nfl, .league: return true
+        case .events: return browse.eventPages.pages[league]?.kind == "fight"
+        default: return false
+        }
+    }
+    #endif
+
+    @ViewBuilder
+    private func scrolling(now: Date) -> some View {
         let shownLeague = model.front.flatMap { shown(in: $0) }
         ScrollView(.vertical) {
             // #280: the sport's page shares the front page's answer, and so its states (PageState): placeholders, the pig
@@ -243,7 +321,9 @@ struct SportPageView: View {
 
     private func header(pills: [SportPageRules.Pill], shown: String?) -> some View {
         SportPageHeader(title: sport, pills: pills, selected: shown, focus: $pillFocus) { chosen in
-            league = chosen
+            navigation.leagues[sport] = chosen
+            // The full-list screen's pills: back to the page, on that league.
+            if list != nil, !navigation.path.isEmpty { navigation.path.removeLast() }
         }
     }
 }
@@ -259,6 +339,8 @@ struct SportLeagueContent: View {
     let hidden: Bool
     let now: Date
     let flow: SportRecordFlow
+    /// Round 50 (rule 51): the full-list screen.
+    var list: SportListRoute? = nil
     @Environment(\.sportPresenter) private var presenter
 
     var body: some View {
@@ -270,9 +352,11 @@ struct SportLeagueContent: View {
                                           leagues: browse.leaguePageLeagues, events: browse.eventPagesEnabled) {
             case .f1: SportF1Content(app: app, browse: browse)
             case .nfl:
-                SportFixtureContent(app: app, browse: browse, source: .nfl, front: front, label: label, flow: flow)
+                SportFixtureContent(app: app, browse: browse, source: .nfl, front: front, label: label, flow: flow,
+                                    sport: sport, fullList: list != nil)
             case .league:
-                SportFixtureContent(app: app, browse: browse, source: .league(league), front: front, label: label, flow: flow)
+                SportFixtureContent(app: app, browse: browse, source: .league(league), front: front, label: label, flow: flow,
+                                    sport: sport, fullList: list != nil)
             case .cricket(let selected):
                 CricketPageView(app: app, browse: browse, embedded: true,
                                 scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games),

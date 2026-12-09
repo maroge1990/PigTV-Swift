@@ -241,7 +241,7 @@ enum SportB2Metrics {
     static let belowHeader: CGFloat = PigSpacing.section
     /// 52 pt above a module's second section (cricket's Also today).
     static let sectionGap: CGFloat = 52
-    static let gameRow: CGFloat = 98
+    static let gameRow: CGFloat = 116
     static let tableRow: CGFloat = 48
     static let tourRow: CGFloat = 60
     /// One side's line in a game row.

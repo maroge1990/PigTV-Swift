@@ -48,9 +48,13 @@ struct SportFixtureContent: View {
     let front: SportFront?
     let label: String
     let flow: SportRecordFlow
+    /// Round 50: the sport (for the full-list route) and the full-list screen (rule 51).
+    var sport = ""
+    var fullList = false
     @ObservedObject private var nfl: NFLPageModel
     @ObservedObject private var leagues: LeaguePageModel
     @ObservedObject private var preferences: F1PageModel
+    @ObservedObject private var navigation: SportNavigation
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.sportNarrow) private var narrow
     @Environment(\.sportHidesSpoilers) private var pageHidesSpoilers
@@ -62,13 +66,17 @@ struct SportFixtureContent: View {
     @State private var view: String?
     @State private var tableGroup: String?
 
-    init(app: AppModel, browse: BrowseModel, source: Source, front: SportFront?, label: String, flow: SportRecordFlow) {
+    init(app: AppModel, browse: BrowseModel, source: Source, front: SportFront?, label: String, flow: SportRecordFlow,
+         sport: String = "", fullList: Bool = false) {
         self.app = app
         self.browse = browse
         self.source = source
         self.front = front
         self.label = label
         self.flow = flow
+        self.sport = sport
+        self.fullList = fullList
+        _navigation = ObservedObject(wrappedValue: browse.sportNavigation)
         _nfl = ObservedObject(wrappedValue: browse.nflPage)
         _leagues = ObservedObject(wrappedValue: browse.leaguePages)
         _preferences = ObservedObject(wrappedValue: browse.f1Page)
@@ -140,6 +148,31 @@ struct SportFixtureContent: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
+        #if os(tvOS)
+        // Round 50: the Apple TV's sport skeleton (SportFixtureSkeleton).
+        SportFixtureSkeleton(app: app, browse: browse, sport: sport, league: leagueName, label: label, state: state,
+                             fixture: fixture, nflPage: source == .nfl ? nfl.page : nil, following: following, front: front,
+                             hidden: hidesSpoilers, now: now, flow: flow, fullList: fullList, schedule: schedule,
+                             retry: retry, selectPeriod: selectPeriod, navigation: navigation)
+        #else
+        legacyContent(now: now)
+        #endif
+    }
+
+    /// Round 50: a strip period chosen. With the server's periods, that period is asked for (`?period=`); without
+    /// them the answer's own round is shown (the skeleton reads the choice from `SportNavigation`).
+    private func selectPeriod(_ period: SportPeriod, server: Bool) {
+        guard server else { return }
+        Task {
+            switch source {
+            case .nfl: await nfl.select(period: period.key, preferences: preferences)
+            case .league(let league): await leagues.select(league, period: period.key, preferences: preferences)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func legacyContent(now: Date) -> some View {
         switch state {
         case .loading:
             SportLeaguePlaceholder(kind: .fixture)
