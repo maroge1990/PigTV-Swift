@@ -62,6 +62,7 @@ nonisolated enum SportFightSkeletonRules {
 /// The fight skeleton (tvOS today; iPad and iPhone in phase 3).
 struct SportFightSkeleton: View {
     let page: SportEventsPage
+    var sport = ""
     let league: String
     let label: String
     let hidden: Bool
@@ -138,8 +139,14 @@ struct SportFightSkeleton: View {
                     }
                     if shown.count < bouts.count {
                         SportRowLine()
-                        SportMoreRowLabel(text: SportSkeletonText.moreLabel(bouts.count, noun: "bouts"))
-                            .accessibilityIdentifier("sport.fight.\(id).all")
+                        Button {
+                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .bouts)))
+                        } label: {
+                            SportMoreRowLabel(text: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"))
+                        }
+                        .sportRowButton()
+                        .focused($focus, equals: .more(id))
+                        .accessibilityIdentifier("sport.fight.\(id).all")
                     }
                 }
             }

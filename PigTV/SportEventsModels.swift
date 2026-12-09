@@ -46,7 +46,10 @@ nonisolated struct SportEventsPage: Decodable, Equatable, Sendable {
     /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
     var skeleton = SportSkeletonFields()
 
-    enum CodingKeys: String, CodingKey { case available, league, sport, kind, updatedAt, events, lastWinner, next }
+    /// Round 50 (C-AA as built): the event id the strip belongs to.
+    var periodEvent: String? = nil
+
+    enum CodingKeys: String, CodingKey { case available, league, sport, kind, updatedAt, events, lastWinner, next, periodEvent }
 
     init(available: Bool = true, league: String? = nil, sport: String? = nil, kind: String? = nil, events: [SportEventsEvent] = [],
          lastWinner: Winner? = nil, next: Next? = nil) {
@@ -65,6 +68,7 @@ nonisolated struct SportEventsPage: Decodable, Equatable, Sendable {
         lastWinner = c.eventOptional(Winner.self, .lastWinner)
         next = c.eventOptional(Next.self, .next)
         skeleton = SportSkeletonFields.read(decoder)
+        periodEvent = c.eventOptional(String.self, .periodEvent)
     }
 }
 
@@ -97,11 +101,13 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
     var entryList: [String]
     /// Round 50 (additive): golf's whole field (the leaderboard itself may be cut); this account's recording.
     var fieldCount: Int? = nil
+    /// Round 50 (C-AA as built): the leaderboard or draw is hidden for spoilers (its data still sent).
+    var hidden = false
     var rec: SportRec? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, start, end, status, breakLabel, venue, followed, matches, draws, round, leaderboard, bouts, entryList
-        case fieldCount
+        case fieldCount, hidden
     }
     private struct Entry: Decodable { let name: String }
 
@@ -130,6 +136,7 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
         bouts = c.eventOptional(LossyList<FightBout>.self, .bouts)?.items ?? []
         entryList = (c.eventOptional(LossyList<Entry>.self, .entryList)?.items ?? []).map(\.name)
         fieldCount = c.eventOptional(Int.self, .fieldCount)
+        hidden = c.eventOptional(Bool.self, .hidden) ?? false
         rec = SportRec.read(decoder)
     }
 }
@@ -223,7 +230,7 @@ nonisolated struct FightBout: Decodable, Equatable, Identifiable, Sendable {
     /// Round 50 (additive): this account's recording of the bout.
     var rec: SportRec? = nil
 
-    enum CodingKeys: String, CodingKey { case id, start, status, weightClass, card, fighters, result }
+    enum CodingKeys: String, CodingKey { case id, start, status, weightClass, card, fighters, result, part }
     init(id: String, start: Double? = nil, status: String, weightClass: String? = nil, card: String, fighters: [Fighter],
          result: Result? = nil) {
         self.id = id; self.start = start; self.status = status; self.weightClass = weightClass; self.card = card
@@ -238,7 +245,8 @@ nonisolated struct FightBout: Decodable, Equatable, Identifiable, Sendable {
         start = c.eventOptional(Double.self, .start)
         status = c.eventOptional(String.self, .status) ?? "scheduled"
         weightClass = c.eventOptional(String.self, .weightClass)
-        card = c.eventOptional(String.self, .card) ?? "main"
+        // Round 50 (C-AA as built): `part` early | prelims | main wins over the older `card`.
+        card = c.eventOptional(String.self, .part) ?? c.eventOptional(String.self, .card) ?? "main"
         fighters = c.eventOptional([Fighter].self, .fighters) ?? []
         result = c.eventOptional(Result.self, .result)
         rec = SportRec.read(decoder)

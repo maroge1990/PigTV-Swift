@@ -19,6 +19,8 @@ final class SportEventsPageModel: ObservableObject {
     @Published private(set) var updatedAt: [String: Date] = [:]
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
     @Published private(set) var schedules: [String: RefreshSchedule] = [:]
+    /// Round 50: each league's chosen strip period (`?period=<key>`: golf r1–r4, tennis rounds); none: the current one.
+    @Published private(set) var periods: [String: String] = [:]
     var isFixture = false
     let client: APIClient
     private var inFlight: [String: Task<Void, Never>] = [:]
@@ -33,7 +35,8 @@ final class SportEventsPageModel: ObservableObject {
         guard !isFixture else { return nil }
         guard SportEventLeagues.all.contains(league) else { return nil }
         do {
-            return .success(try await client.decodedOffMain("sports/pages/events", query: [URLQueryItem(name: "league", value: league)]))
+            return .success(try await client.decodedOffMain("sports/pages/events", query: [URLQueryItem(name: "league", value: league)]
+                + (periods[league].map { [URLQueryItem(name: "period", value: $0)] } ?? [])))
         } catch { return .failure(error) }
     }
 
@@ -85,6 +88,13 @@ final class SportEventsPageModel: ObservableObject {
         inFlight[league] = task
         await task.value
         inFlight[league] = nil
+    }
+
+    /// Round 50: another strip period for `league`; the page shown stays until it comes.
+    func select(_ league: String, period key: String?, preferences: F1PageModel?) async {
+        guard key != periods[league] else { return }
+        periods[league] = key
+        await refresh(league, preferences: preferences)
     }
 
     func refresh(_ league: String, preferences: F1PageModel?) async {

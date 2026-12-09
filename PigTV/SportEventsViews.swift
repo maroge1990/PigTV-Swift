@@ -29,6 +29,9 @@ struct SportEventsContent: View {
     let front: SportFront
     let labels: [String: String]
     let flow: SportRecordFlow
+    /// Round 50: the sport (for the full-list route) and the full-list screen shown (rule 51).
+    var sport = ""
+    var list: SportListRoute? = nil
     @ObservedObject private var model: SportEventsPageModel
     @ObservedObject private var preferences: F1PageModel
     @Environment(\.sportPresenter) private var presenter
@@ -43,7 +46,9 @@ struct SportEventsContent: View {
     #endif
 
     init(app: AppModel, browse: BrowseModel, league: String, leagues: [String], front: SportFront, labels: [String: String],
-         flow: SportRecordFlow) {
+         flow: SportRecordFlow, sport: String = "", list: SportListRoute? = nil) {
+        self.sport = sport
+        self.list = list
         self.app = app
         self.browse = browse
         self.league = league
@@ -95,26 +100,56 @@ struct SportEventsContent: View {
                     if state.isStale {
                         PigStaleNotice(since: state.staleSince, retry: retry, identifier: "sport.events.stale")
                     }
+                    #if os(tvOS)
+                    if let list {
+                        SportEventsFullList(page: page, kind: list.kind, hidden: hidden, now: now, league: league)
+                    } else {
+                        skeleton(page, now: now, hidden: hidden)
+                    }
+                    #else
                     switch page.kind {
                     case "race":
                         SportRaceContent(app: app, page: page, label: label, front: front, hidden: hidden)
                     case "fight":
-                        #if os(tvOS)
-                        // Round 50: the Apple TV's fight skeleton (SportFightSkeleton).
-                        SportFightSkeleton(page: page, league: league, label: label, hidden: hidden, now: now,
-                                           client: browse.client, navigation: browse.sportNavigation)
-                        #else
                         fight(page, now: now, hidden: hidden)
-                        #endif
                     case "golf":
                         golf(page, now: now, hidden: hidden)
                     default:
                         tennis(page, now: now, hidden: hidden)
                     }
+                    #endif
                 }
             }
         }
     }
+
+    #if os(tvOS)
+    /// Round 50: the Apple TV's skeletons (fight, tennis, golf); a race keeps its content.
+    @ViewBuilder
+    private func skeleton(_ page: SportEventsPage, now: Date, hidden: Bool) -> some View {
+        let navigation = browse.sportNavigation
+        let select: (SportPeriod) -> Void = { period in
+            guard page.skeleton.periods?.isEmpty == false else { return }
+            Task { await model.select(league, period: period.key, preferences: preferences) }
+        }
+        switch page.kind {
+        case "race":
+            SportRaceContent(app: app, page: page, label: label, front: front, hidden: hidden)
+        case "fight":
+            SportFightSkeleton(page: page, sport: sport, league: league, label: label, hidden: hidden, now: now,
+                               client: browse.client, navigation: navigation)
+        case "golf":
+            let focus = SportEventsSkeletonRules.event(page)?.id
+            let others = page.events.filter { $0.id != focus } + leagues.filter { $0 != league }
+                .compactMap { model.pages[$0] }.filter { $0.kind == "golf" }.flatMap(\.events)
+            SportGolfSkeleton(page: page, sport: sport, league: league, label: label, hidden: hidden, now: now, others: others,
+                              select: select, navigation: navigation)
+        default:
+            SportTennisSkeleton(page: page, sport: sport, league: league, label: label, hidden: hidden, now: now,
+                                select: select, navigation: navigation)
+        }
+    }
+    #endif
 
     /// Asks again (the preferences first, as every refresh).
     private func retry() async { await model.refresh(league, preferences: preferences) }
