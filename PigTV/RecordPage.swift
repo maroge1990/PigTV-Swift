@@ -1261,6 +1261,8 @@ struct RecordPage: View {
             .accessibilityIdentifier("record.cancelRecording")
             if compact { button.buttonStyle(PigPressStyle()).pigTouchTarget() } else { button }
         } else {
+            // N5 (D-85): no Cancel button on the television; Menu closes the page.
+            #if os(iOS)
             let button = Button { close() } label: {
                 Text("Cancel").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
             }
@@ -1268,6 +1270,7 @@ struct RecordPage: View {
             .focused($focus, equals: .cancel)
             .accessibilityIdentifier("record.close")
             if compact { button.buttonStyle(PigPressStyle()).foregroundStyle(Color.pigAccentText).pigTouchTarget() } else { button }
+            #endif
         }
     }
 
@@ -1365,8 +1368,9 @@ struct RecordPage: View {
         static let segmentOn: Font = .system(size: PigType.cardTitle, weight: .bold)
         static let segmentPad: CGFloat = 18
         static let segmentTrack = Color.pigCanvas
-        static let segmentOnFill = Color.pigText
-        static let segmentOnText = Color.pigCanvas
+        /// D-85 (relayed 10 Dec): the chosen segment is the rose selection tint, not solid white.
+        static let segmentOnFill = Color.pigSelection
+        static let segmentOnText = Color.pigAccentText
         static let groupFill = Color.pigRaised
         static let groupBorder = false
         static let listFill = Color.clear

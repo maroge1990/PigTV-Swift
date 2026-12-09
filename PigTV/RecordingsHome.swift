@@ -5,6 +5,8 @@ import Foundation
 // opens Scheduled. Only what the feeds supply: no league, no UHD, no rule name on a recording.
 
 nonisolated enum RecordingsHome {
+    /// D-85: the words beside the rose mark on a recording being made (sentence case; it was "REC · NOW").
+    static let recordingWord = "Recording"
     /// The recordings the tab shows: everything but the failed ones (Scheduled › Needs attention owns those) and the
     /// ones waiting on their Undo (`hidden`, keys from `RecordingsHome.key`). Recording now first, then newest first.
     static func shelf(_ recordings: [Recording], hidden: Set<String> = []) -> [Recording] {

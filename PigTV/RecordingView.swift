@@ -195,8 +195,13 @@ struct RecordingView: View {
     }
 
     private var statePill: some View {
-        Text(RecordingFacts.state(item)).font(ViewMetrics.pill)
-            .foregroundStyle(item.status == "recording" ? Color.pigDanger : Color.pigSecondary)
+        // D-85 (rules 13, 41): while it records, the rose filled mark and the words in the accent text colour.
+        HStack(spacing: PigSpacing.xs) {
+            if item.status == "recording" { PigRecordingMark(state: .recording).accessibilityHidden(true) }
+            Text(RecordingFacts.state(item))
+        }
+            .font(ViewMetrics.pill)
+            .foregroundStyle(item.status == "recording" ? Color.pigAccentText : Color.pigSecondary)
             .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
             .pigTranslucentBackground(Capsule())
             .accessibilityIdentifier("recording.state")

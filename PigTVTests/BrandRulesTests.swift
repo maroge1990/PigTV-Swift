@@ -990,17 +990,14 @@ final class BrandRulesTests: XCTestCase {
         ["Sport", "Cricket", "F1", "NFLPage", "LeaguePage"].contains { name.hasPrefix($0) }
     }
 
-    /// Files still to be brought to D-85 by a later rollout batch, each with its batch. Empty once the rollout lands.
+    /// Files the D-85 scans below allow, each with its reason.
     private static let liveWordAllowlist: [String: String] = [
         "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them",
     ]
     private static let redRecordingAllowlist: [String: String] = [
-        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)", "RecordingView.swift": "rollout batch D",
-        "RecordingsView.swift": "rollout batch D",
+        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)",
     ]
     private static let outlineAllowlist: [String: String] = [
-        "PageStateViews.swift": "rollout batch D", "RecordingsView.swift": "rollout batch D", "ScheduledPage.swift": "rollout batch D",
-        "SettingsView.swift": "rollout batch D", "SignInView.swift": "rollout batch D",
         "PigContrast.swift": "the Increase Contrast boundary (#280), an accessibility border, not a state",
         "PigFocus.swift": "the shared focus ring",
         "PigRecordingMark.swift": "the recording mark's own ring shape (rule 41)",

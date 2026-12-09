@@ -7,6 +7,15 @@ import SwiftUI
 
 /// Sizes for the Recordings tab.
 enum RecordingsMetrics {
+    /// S2 (D-85): the off-screen hint's strength and the width it fades over.
+    static let hintOpacity: Double = 0.45
+    #if os(tvOS)
+    static let hintFade: CGFloat = 56
+    #else
+    static let hintFade: CGFloat = 36
+    #endif
+    /// S7 (D-85): a clash's warning tint.
+    static let clashTint: Double = 0.14
     #if os(tvOS)
     static let pagePadding: CGFloat = 40
     static let gap: CGFloat = 28
@@ -298,6 +307,8 @@ struct RecordingsView: View {
                                 .padding(.vertical, PigSpacing.s).padding(.horizontal, PigSpacing.xs)
                             }
                             .scrollClipDisabled()
+                            // S2 (D-85): the card the screen edge cuts is dimmed to 45% at its end, a narrow hint.
+                            .mask { RecordingsRailFade() }
                         }
                         .tvFocusSection()
                     }
@@ -417,17 +428,36 @@ struct RecordingArt: View {
     }
 }
 
-/// "REC · NOW" on a recording being made.
+/// D-85 (rules 13, 41): a recording being made: the rose filled mark and "Recording" (sentence case) in the accent text
+/// colour, on the canvas plate. Red means live only (it was a red "REC · NOW").
 private struct RecNowBadge: View {
     var body: some View {
         HStack(spacing: PigSpacing.xs) {
-            Circle().fill(Color.pigDanger).frame(width: 9, height: 9)
-            Text("REC · NOW")
+            PigRecordingMark(state: .recording).accessibilityHidden(true)
+            Text(RecordingsHome.recordingWord)
         }
         .font(CardBadgeFont.font)
-        .foregroundStyle(Color.pigDanger)
+        .foregroundStyle(Color.pigAccentText)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("recordings.recordingNow")
         .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
         .background(Color.pigCanvas, in: RoundedRectangle(cornerRadius: PigRadius.inner))
+    }
+}
+
+/// S2 (D-85): the rail's mask: full strength, then the trailing `RecordingsMetrics.hintFade` falls to
+/// `RecordingsMetrics.hintOpacity`. It reaches past the rail's top, bottom and leading edges so a focused card's lift and
+/// ring are never cut.
+private struct RecordingsRailFade: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Color.pigCanvas)
+            LinearGradient(colors: [Color.pigCanvas, Color.pigCanvas.opacity(RecordingsMetrics.hintOpacity)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: RecordingsMetrics.hintFade)
+        }
+        .padding(.vertical, -PigSpacing.section).padding(.leading, -PigSpacing.section)
+        .allowsHitTesting(false)
     }
 }
 
@@ -561,9 +591,13 @@ private struct RecordingCard: View {
                     if item.isPreparingForPlayback {
                         Text("Preparing for playback…").font(RecordingsMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
                     } else {
-                        Text(RecordingsHome.meta(item, progress: progress))
-                            .font(RecordingsMetrics.detail).pigFigures()
-                            .foregroundStyle(item.status == "recording" ? Color.pigDanger : Color.pigSecondary).lineLimit(1)
+                        HStack(spacing: PigSpacing.xs) {
+                            // D-85: the rose mark before the line while it records; the words stay grey.
+                            if item.status == "recording" { PigRecordingMark(state: .recording).accessibilityHidden(true) }
+                            Text(RecordingsHome.meta(item, progress: progress))
+                                .font(RecordingsMetrics.detail).pigFigures()
+                                .foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
                     }
                     PigProgressBar(fraction: progress.fraction ?? 0, height: 5)
                         .opacity(progress.fraction == nil ? 0 : 1)
@@ -585,7 +619,7 @@ private struct RecordingCard: View {
 
 // MARK: Coming up
 
-/// The slim strip at the bottom (Apple TV, iPad): COMING UP, the next few schedules (a clash outlined in amber), and
+/// The slim strip at the bottom (Apple TV, iPad): Coming up, the next few schedules (a clash on the amber tint, S7), and
 /// "All ›", which opens Scheduled; so does every chip.
 private struct ComingUpStrip: View {
     let items: [ScheduledRecording]
@@ -600,7 +634,7 @@ private struct ComingUpStrip: View {
 
     var body: some View {
         HStack(spacing: PigSpacing.s) {
-            Text("COMING UP").font(RecordingsMetrics.stripLabel).tracking(1.2).foregroundStyle(.secondary)
+            Text("Coming up").font(RecordingsMetrics.stripLabel).foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
             if items.isEmpty {
                 Text("Nothing scheduled").font(RecordingsMetrics.strip).foregroundStyle(.secondary)
@@ -616,9 +650,9 @@ private struct ComingUpStrip: View {
                     }
                     .font(RecordingsMetrics.strip)
                     .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-                    .overlay {
-                        if clash { RoundedRectangle(cornerRadius: PigRadius.compact).strokeBorder(Color.pigWarning, lineWidth: 2) }
-                    }
+                    // S7 (D-85): a clash is the warning tint and the warning words, never an outline.
+                    .background(clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint) : .clear,
+                                in: RoundedRectangle(cornerRadius: PigRadius.compact))
                 }
                 .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact))
                 .accessibilityLabel("\(item.title), \(RecordingsHome.chip(item, now: now))")

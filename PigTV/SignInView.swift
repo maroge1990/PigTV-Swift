@@ -242,9 +242,12 @@ struct OnboardingView: View {
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.isEmpty || model.username.isEmpty || model.password.isEmpty)
                     .accessibilityIdentifier("signin.submit")
+                #if os(iOS)
+                // N5 (D-85): no Back button on the television; Menu goes back.
                 Button("Back", systemImage: "chevron.left") { go(.method) }
                     .disabled(model.authBusy)
                     .accessibilityIdentifier("signin.back")
+                #endif
                 if model.authBusy { ProgressView("Connecting…") }
             }
             #if os(tvOS)
@@ -328,11 +331,9 @@ struct SignInErrorNote: View {
         }
         .padding(PigSpacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // S7 (D-85): the warning tint, no outline.
+        .background(Color.pigWarning.opacity(PigStateMetrics.noticeTint), in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-                .strokeBorder(Color.pigWarning, lineWidth: PigStateMetrics.noticeBorder).allowsHitTesting(false)
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signin.error")
     }

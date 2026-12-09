@@ -6,6 +6,8 @@ import SwiftUI
 // failed, each with Delete). The iPhone shows Coming up, then two tiles that open the rules and Needs attention.
 
 private enum ScheduledMetrics {
+    /// S7 (D-85): a clash's warning tint (in place of the amber outline).
+    static let clashTint: Double = 0.14
     #if os(tvOS)
     static let pagePadding: CGFloat = 40
     static let columnGap: CGFloat = 40
@@ -346,9 +348,9 @@ private struct ScheduleRow: View {
         .padding(ScheduledMetrics.rowPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay {
-            if clash { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigWarning, lineWidth: 2) }
-        }
+        // S7 (D-85): a clash is the warning tint over the row and its clash words, never an outline.
+        .background(clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint) : .clear,
+                    in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 
     private var chooseButton: some View {
@@ -525,12 +527,9 @@ private struct ScheduledTile: View {
             }
             .padding(PigSpacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(warning ? Color.pigWarning.opacity(ScheduledMetrics.clashTint) : .clear,
+                        in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-            .overlay {
-                if warning {
-                    RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigWarning, lineWidth: 2)
-                }
-            }
         }
         .pigPressable()
         .accessibilityIdentifier("scheduled.tile.\(title)")

@@ -442,21 +442,25 @@ struct LibrarySettings: View {
     private var appearanceRows: some View {
         ForEach(["system", "light", "dark"], id: \.self) { value in
             Button { appearance = value } label: {
+                // Q3 A, rule 26 (D-85): the chosen one is a rose tick and rose name, never a tinted row.
                 HStack {
                     Text(value.capitalized)
                         .foregroundStyle(appearance == value ? Color.pigAccentText : Color.pigText)
                     Spacer()
+                    if appearance == value {
+                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.pigAccentText)
+                            .accessibilityHidden(true)
+                    }
                 }
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-                .background(appearance == value ? Color.pigSelection : .clear, in: RoundedRectangle(cornerRadius: PigRadius.compact))
                 #endif
                 .contentShape(Rectangle())
             }
             #if os(iOS)
             .buttonStyle(.borderless)
-            .listRowBackground(appearance == value ? Color.pigSelection : Color.pigRaised)
+            .listRowBackground(Color.pigRaised)
             #else
             .buttonStyle(PigSurfaceButtonStyle())
             #endif
@@ -835,13 +839,12 @@ struct SettingsAccountPage: View {
         .padding(SettingsMetrics.confirmPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
+        // S7 (D-85): a surface card; the red title says what it is, no outline.
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger.opacity(0.45), lineWidth: 2) }
         // Menu answers "Stay signed in".
         .onExitCommand { close() }
         #else
-        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface)
-            .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger, lineWidth: 2) })
+        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface))
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.account.confirm")
