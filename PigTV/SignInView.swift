@@ -374,7 +374,7 @@ private struct SignInTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SignInMetrics.tileInner) {
             if recommended {
-                Text("RECOMMENDED").font(SignInType.badge).tracking(1)
+                Text("Recommended").font(SignInType.badge)
                     .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
                     .pigTranslucentBackground(Capsule())
                     .foregroundStyle(Color.pigAccentText)
@@ -390,20 +390,36 @@ private struct SignInTile: View {
 }
 
 /// A sign-in tile: the recommended one is the screen's one rose primary. Focused (tvOS), the shared focus treatment
-/// (PigFocus.swift; the primary keeps its rose fill); pressed (touch), the pink fill and a small press.
-private struct SignInTileStyle: ButtonStyle {
+/// (PigFocus.swift); pressed (touch), the pink fill and a small press. S5 (D-85): on the television the recommended tile
+/// rests translucent white like the other and turns rose only when focused; on touch it stays rose at rest.
+struct SignInTileStyle: ButtonStyle {
     let primary: Bool
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
 
+    static func rose(primary: Bool, focused: Bool) -> Bool {
+        #if os(tvOS)
+        return primary && focused
+        #else
+        return primary
+        #endif
+    }
+
+    #if os(tvOS)
+    static let restFill = Color.pigFillSecondary
+    #else
+    static let restFill = Color.pigRaised
+    #endif
+
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: SignInMetrics.tileRadius, style: .continuous)
         let lit = focused || configuration.isPressed
+        let rose = Self.rose(primary: primary, focused: focused)
         configuration.label
             .padding(SignInMetrics.tilePadding)
             .pigTarget()
-            .foregroundStyle(primary ? Color.pigOnAccent : Color.pigText)
-            .background(primary ? Color.pigAccent : lit ? PigFocus.fill : Color.pigRaised, in: shape)
+            .foregroundStyle(rose ? Color.pigOnAccent : Color.pigText)
+            .background(rose ? Color.pigAccent : lit ? PigFocus.fill : Self.restFill, in: shape)
             #if os(tvOS)
             .pigFocus(focused, in: shape, lift: .card)
             .opacity(enabled ? 1 : 0.5)
