@@ -610,6 +610,14 @@ final class SportSkeletonTests: XCTestCase {
             .allSatisfy { $0.players.allSatisfy { $0.name == nil } })
         let opening = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
         XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
+        // The server's rule (0997), by name only.
+        for name in ["Round 1", "1st Round", "First Round", "Qualifying 1st Round", "Round Robin"] {
+            XCTAssertTrue(SportEventsSkeletonRules.isOpeningRound(name), name)
+        }
+        for name in ["Round 2", "Round of 128", "Quarterfinal", "Qualifying Final", "Final"] {
+            XCTAssertFalse(SportEventsSkeletonRules.isOpeningRound(name), name)
+        }
+        XCTAssertFalse(SportEventsSkeletonRules.isOpeningRound(nil))
     }
 
     /// Round 2 H2: the event page is final while its front card still says live (its airing window open): the header

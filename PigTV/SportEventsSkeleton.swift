@@ -68,11 +68,10 @@ nonisolated enum SportEventsSkeletonRules {
                 bout.fighters = bout.fighters.map { var f = $0; f.winner = nil; return f }
                 return bout
             }
-            let qualifying = qualifyingDraws(event)
             event.matches = event.matches.map { match in
                 var match = match
                 match.sets = nil
-                let opening = isOpeningRound(match.round, qualifyingDraw: qualifying.contains(match.draw ?? ""))
+                let opening = isOpeningRound(match.round)
                 match.players = match.players.map { player in
                     var player = player
                     player.winner = nil
@@ -86,26 +85,16 @@ nonisolated enum SportEventsSkeletonRules {
         return page
     }
 
-    /// Round 2 H1: a round is the draw's opening round only when its name says so ("Round 1", "1st Round", "First
-    /// round", "R1"; in a draw with qualifying, only qualifying's first round, as a qualifier's name in the main draw's
-    /// first round says who came through). Never "the earliest round in this payload": a draw sent from its
-    /// quarter-finals on would name the quarter-finalists. "Round of 128" is not known to open its draw.
-    static func isOpeningRound(_ name: String?, qualifyingDraw: Bool) -> Bool {
-        guard let name else { return false }
-        let words = name.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-        let first = Set(["1", "1st", "first", "one"])
-        let qualifying = words.first.map { $0.hasPrefix("qualif") } ?? false || words == ["q1"]
-        let opens = words == ["r1"] || words == ["q1"] || (words.contains("round") && words.contains { first.contains($0) })
-        guard opens else { return false }
-        return qualifying || !qualifyingDraw
-    }
+    /// Round 2 H1: a round is the draw's opening round only by its name, the server's rule (build 0997, ESPN round ids
+    /// 1 and 11): "Round 1", "1st Round", "First Round", "Qualifying 1st Round", "Round Robin". Never "the earliest
+    /// round in this payload": a draw sent from its quarter-finals on would name the quarter-finalists. The server nulls
+    /// the others' players in withheld views (TBD); this is the client's defence in depth for any answer.
+    static let openingRounds: Set<String> = ["round 1", "1st round", "first round", "qualifying 1st round", "round robin"]
 
-    /// The draws (by name) that have qualifying rounds, in the draw's own list or its matches.
-    static func qualifyingDraws(_ event: SportEventsEvent) -> Set<String> {
-        var names = Set<String>()
-        for draw in event.draws where draw.rounds.contains(where: { $0.name.lowercased().hasPrefix("qualif") }) { names.insert(draw.name) }
-        for match in event.matches where match.round?.lowercased().hasPrefix("qualif") == true { names.insert(match.draw ?? "") }
-        return names
+    static func isOpeningRound(_ name: String?) -> Bool {
+        guard let name else { return false }
+        let words = name.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        return openingRounds.contains(words.joined(separator: " "))
     }
 
     // MARK: Tennis
