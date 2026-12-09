@@ -23,11 +23,13 @@ final class PlayerRowPanelTests: XCTestCase {
         XCTAssertFalse(PlayerRowPanel.drawsHighlight(false))
     }
 
+    #if os(tvOS)
     func testTheTVBarPillIsRoseWhenTheRemoteIsOnIt() {
         XCTAssertEqual(PlayerBarPill.fill(selected: true, destructive: false), Color.pigMediaAccent)
         XCTAssertEqual(PlayerBarPill.glyph(selected: true, destructive: false), Color.pigOnAccent)
         XCTAssertEqual(PlayerBarPill.fill(selected: true, destructive: true), Color.pigDanger, "D-67: Go to live stays red")
     }
+    #endif
 
     func testTouchPlayerButtonsAreAFillNotAnOutline() throws {
         let text = try source("PlayerExtras.swift")
