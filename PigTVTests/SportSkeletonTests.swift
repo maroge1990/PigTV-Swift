@@ -316,4 +316,14 @@ final class SportSkeletonTests: XCTestCase {
         front.more = nil
         XCTAssertEqual(SportFrontBannerRules.chips(front).map(\.sport), SportFrontLayout.sports(front), "fallback: C-R's order")
     }
+
+    /// N8 (Mark, 10 Dec): a heading never opens the same page as a chip or tile; then it is a plain label.
+    func testAHeadingNeverOpensWhatAChipOpens() throws {
+        let front = try SportPagesFixture.front()
+        let parts = SportFrontBannerRules.sections(front)
+        let tiles = SportFrontBannerRules.moreTiles(front, sections: parts)
+        for part in parts { XCTAssertTrue(SportFrontBannerRules.headingOpens(part.sport, besides: tiles), part.sport) }
+        let chips = SportFrontBannerRules.chips(front)
+        for part in parts { XCTAssertFalse(SportFrontBannerRules.headingOpens(part.sport, besides: chips), "TV: the chip opens \(part.sport)") }
+    }
 }

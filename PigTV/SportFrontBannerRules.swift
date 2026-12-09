@@ -571,6 +571,12 @@ nonisolated enum SportFrontBannerRules {
         return Chip(sport: sport, live: live, league: league, title: SportFrontLayout.sportTitle(sport, in: front, labels: labels))
     }
 
+    /// N8 (Mark, 10 Dec): a section's heading opens its sport's page only when no chip or tile on the page already
+    /// does; otherwise it is a plain label.
+    static func headingOpens(_ sport: String, besides chips: [Chip]) -> Bool {
+        !chips.contains { $0.sport == sport }
+    }
+
     // MARK: The iPhone and iPad portrait page
 
     /// How the Sport front page is laid out: the iPhone's (compact width), the iPhone's widened (an iPad taller than it

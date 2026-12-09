@@ -162,18 +162,28 @@ struct SportFrontPhonePage: View {
                        tiles: [SportFrontBannerRules.Chip]) -> some View {
         let title = SportFrontLayout.sportTitle(part.sport, in: front, labels: model.labels)
         return VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Button { open(part.sport) } label: {
-                HStack(spacing: PigSpacing.s) {
-                    (Text(title) + Text(" ›").foregroundStyle(Color.pigSecondary))
-                        .font(.title3.weight(.heavy)).lineLimit(2)
-                    if part.live > 0 { liveCount(part.live) }
-                    Spacer(minLength: 0)
+            if SportFrontBannerRules.headingOpens(part.sport, besides: tiles) {
+                Button { open(part.sport) } label: {
+                    HStack(spacing: PigSpacing.s) {
+                        (Text(title) + Text(" ›").foregroundStyle(Color.pigSecondary))
+                            .font(.title3.weight(.heavy)).lineLimit(2)
+                        if part.live > 0 { liveCount(part.live) }
+                        Spacer(minLength: 0)
+                    }
+                    .pigTouchTarget(alignment: .leading)
                 }
-                .pigTouchTarget(alignment: .leading)
+                .pigPressable()
+                .accessibilityLabel(part.live > 0 ? "\(title), \(part.live) live, open its page" : "\(title), open its page")
+                .accessibilityIdentifier("sport.rail.header.\(part.sport)")
+            } else {
+                // N8: a tile already opens this page, so the heading is a plain label.
+                HStack(spacing: PigSpacing.s) {
+                    Text(title).font(.title3.weight(.heavy)).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    if part.live > 0 { liveCount(part.live) }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("sport.rail.label.\(part.sport)")
             }
-            .pigPressable()
-            .accessibilityLabel(part.live > 0 ? "\(title), \(part.live) live, open its page" : "\(title), open its page")
-            .accessibilityIdentifier("sport.rail.header.\(part.sport)")
             VStack(spacing: 0) {
                 ForEach(Array(part.games.enumerated()), id: \.element.id) { index, game in
                     if index > 0 { Rectangle().fill(Color.pigBorder).frame(height: 1).accessibilityHidden(true) }
