@@ -344,7 +344,7 @@ nonisolated enum SportFrontText {
     static func cardClock(_ game: SportsGame, in front: SportFront, hidden: Bool, startShown: Bool = false,
                           calendar: Calendar = .current) -> String {
         if game.isOnAir { return startShown ? "On air" : onAirLine(game, calendar: calendar) }
-        guard !front.scoresUnavailable, game.freshness == "fresh", game.family != .motorsport else { return game.statusLabel }
+        guard !front.scoresUnavailable, game.freshness == "fresh", game.family != .motorsport else { return cardWord(game) }
         var parts: [String] = []
         if let period = game.progress.period, period > 0 {
             switch game.family {
@@ -355,9 +355,15 @@ nonisolated enum SportFrontText {
             default: break
             }
         }
-        if game.family == .cricket { return situation(game, spoilerFree: hidden) ?? game.statusLabel }
+        if game.family == .cricket { return situation(game, spoilerFree: hidden) ?? cardWord(game) }
         if let clock = game.progress.clock { parts.append(clock) }
-        return parts.isEmpty ? game.statusLabel : parts.joined(separator: " ")
+        return parts.isEmpty ? cardWord(game) : parts.joined(separator: " ")
+    }
+
+    /// The card clock with no clock to show: the game's status word, a live one as "Live" (rule 17 / N2: no capitals).
+    static func cardWord(_ game: SportsGame) -> String {
+        let word = game.statusLabel
+        return word == "LIVE" ? "Live" : word
     }
 
     /// Scores to draw, one per competitor, or nil (spoiler-free, stale or not a two-sided game).

@@ -343,4 +343,12 @@ final class SportSkeletonTests: XCTestCase {
         guard case .frozen(let words) = unlabelled.tableState(accountHidden: false) else { return XCTFail("frozen") }
         XCTAssertTrue(words.hasPrefix("as of "), words)
     }
+
+    /// Rule 17 / N2: a live card with no clock says "Live", not "LIVE".
+    func testALiveCardWithNoClockSaysLive() throws {
+        let front = try SportPagesFixture.front()
+        let game = try XCTUnwrap(front.games.first { $0.status == "live" && $0.progress.clock == nil && $0.progress.period == nil
+            && $0.family != .cricket && $0.freshness == "fresh" })
+        XCTAssertEqual(SportFrontText.cardClock(game, in: front, hidden: false), "Live")
+    }
 }
