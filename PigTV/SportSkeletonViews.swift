@@ -208,14 +208,6 @@ struct SportSkeletonSide {
     var badge = true
 }
 
-/// A row's status column: the status (white; red with the dot live; grey "Finished") and a grey detail.
-nonisolated struct SportSkeletonStatus: Equatable, Sendable {
-    enum Tone: Equatable, Sendable { case live, finished, upcoming }
-    var text: String
-    var tone: Tone
-    var detail: String? = nil
-}
-
 /// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
 /// day; postponed or cancelled, the word and its day; before, its start (rule 17) and its channel.
 nonisolated enum SportSkeletonRowText {

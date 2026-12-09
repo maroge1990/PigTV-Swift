@@ -669,6 +669,25 @@ nonisolated extension CricketPageText {
 /// Round 50: the cricket strip. A Test's days ("Day 1"–"Day 5": finished, live, to come); without days, the tour's
 /// matches ("1st T20"), the current one selected. Pure (tests `SportSkeletonTests`).
 nonisolated enum CricketSkeletonRules {
+    /// Round 50: an other match's status for a skeleton row, each line short enough for the status column: live, red
+    /// "Live" and its line (else the channel); on a break, "Resumes" and when; before, its start and channel; over,
+    /// "Finished" and its day.
+    static func otherStatus(_ other: CricketOther, channel: String?, now: Date, calendar: Calendar = .current) -> SportSkeletonStatus {
+        switch other.status {
+        case .live:
+            return SportSkeletonStatus(text: "Live", tone: .live, detail: channel)
+        case .onBreak:
+            return SportSkeletonStatus(text: other.nextStart == nil ? "Break" : "Resumes", tone: .upcoming,
+                                       detail: other.nextStart.map { SportSkeletonText.when($0, now: now, calendar: calendar) } ?? channel)
+        case .scheduled:
+            return SportSkeletonStatus(text: (other.nextStart ?? other.start).map { SportSkeletonText.when($0, now: now, calendar: calendar) } ?? "Upcoming",
+                                       tone: .upcoming, detail: channel)
+        case .done:
+            return SportSkeletonStatus(text: "Finished", tone: .finished,
+                                       detail: other.start.map { SportSkeletonText.day($0, now: now, calendar: calendar) })
+        }
+    }
+
     static func periods(_ lead: CricketLead, series: CricketSeries?) -> [SportPeriod] {
         if !lead.days.isEmpty {
             let pick = lead.days.firstIndex { $0.state == .live } ?? lead.days.firstIndex { $0.state == .next }

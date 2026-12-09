@@ -250,4 +250,17 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.chips(front, labels: ["F1": "Formula 1"]).first { $0.sport == "Motorsport" }?.title,
                        "Motorsport")
     }
+
+    /// Round 50: an "Also today" cricket status splits into two short lines, never "Resumes Sat 10:30 am" on one.
+    func testCricketOtherStatusIsShort() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        let json = #"{"id":"c1","teams":[{"name":"Victoria"},{"name":"Tasmania"}],"scores":[null,null],"status":"break","nextStart":\#((now.timeIntervalSince1970 + 2 * 86_400) * 1000),"channels":[]}"#
+        let other = try JSONDecoder().decode(CricketOther.self, from: Data(json.utf8))
+        let status = CricketSkeletonRules.otherStatus(other, channel: "Kayo", now: now, calendar: calendar)
+        XCTAssertEqual(status.text, "Resumes")
+        XCTAssertFalse(status.detail?.contains("Resumes") ?? true)
+        XCTAssertLessThanOrEqual(status.detail?.count ?? 0, 13)
+    }
 }

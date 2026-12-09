@@ -414,3 +414,11 @@ nonisolated enum SportSkeletonText {
         return value.hasPrefix("-") ? "\u{2212}" + value.dropFirst() : value
     }
 }
+
+/// A row's status column: the status (white; red with the dot live; grey "Finished") and a grey detail.
+nonisolated struct SportSkeletonStatus: Equatable, Sendable {
+    enum Tone: Equatable, Sendable { case live, finished, upcoming }
+    var text: String
+    var tone: Tone
+    var detail: String? = nil
+}

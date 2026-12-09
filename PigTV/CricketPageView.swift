@@ -266,11 +266,29 @@ struct CricketPageView: View {
                 SportSkeletonCard {
                     ForEach(Array(list.enumerated()), id: \.element.id) { offset, other in
                         if offset > 0 { SportRowLine() }
-                        otherRow(other, now: now)
+                        skeletonOtherRow(other, now: now)
                     }
                 }
             }
         }
+    }
+
+    /// Round 50: an "Also today" match as a skeleton row; its status in two short lines ("Resumes" / "Sat 10:30 am"),
+    /// never cut (CricketSkeletonRules.otherStatus).
+    private func skeletonOtherRow(_ other: CricketOther, now: Date) -> some View {
+        let event = CricketPageText.event(other)
+        let sides = other.teams.enumerated().map { index, team in
+            SportSkeletonSide(name: team.name, logo: team.logo, score: index < other.scores.count ? other.scores[index] : nil,
+                              followed: isFollowed(team.name))
+        }
+        return Button { select(other) } label: {
+            SportSkeletonRowLabel(sides: sides, league: "Cricket",
+                                  status: CricketSkeletonRules.otherStatus(other, channel: event.best?.name, now: now),
+                                  client: browse.client)
+        }
+        .sportRowButton()
+        .contextMenu { if other.status != .done { SportCardMenu(flow: flow, game: nil, event: event, card: other.card) } }
+        .accessibilityIdentifier("cricket.other.\(other.id)")
     }
     #endif
 
@@ -688,7 +706,14 @@ struct CricketPageView: View {
                         }
                     }
                     Spacer(minLength: 8)
-                    if match.current {
+                    if match.current && lead?.status == .live {
+                        // S1 (round 50): live is a red dot and red words, never a red badge.
+                        HStack(spacing: PigSpacing.xs) {
+                            SportLiveDot()
+                            Text(text).font(CricketMetrics.otherDetail.weight(.heavy)).foregroundStyle(Color.pigDanger)
+                                .lineLimit(1).fixedSize()
+                        }
+                    } else if match.current {
                         Text(text).font(CricketMetrics.otherDetail.weight(.heavy))
                             .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
                             .foregroundStyle(lead?.status == .live ? Color.pigOnStatus : Color.pigAccentText)
