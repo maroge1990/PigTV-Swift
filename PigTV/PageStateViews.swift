@@ -99,13 +99,17 @@ struct PigEmptyState: View {
     let text: String
     var action: PigStateAction? = nil
     var identifier: String = "page.empty"
+    /// Round 53 (R53TvRecEmpty): the TV Recordings banner draws the words alone, without the pig.
+    var showsMark = true
     #if os(tvOS)
     @FocusState private var focused: Bool
     #endif
 
     var body: some View {
         VStack(spacing: PigSpacing.m) {
-            PigBrandMark(width: PigStateMetrics.emptyMark, height: PigStateMetrics.emptyMark * 797 / 1000)
+            if showsMark {
+                PigBrandMark(width: PigStateMetrics.emptyMark, height: PigStateMetrics.emptyMark * 797 / 1000)
+            }
             Text(title).font(PigStateMetrics.title).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text(text).font(PigStateMetrics.text).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)

@@ -130,7 +130,7 @@ enum RecordingsTVMetrics {
     static let comingUpWidth: CGFloat = 570
     static let comingUpRowHeight: CGFloat = 84
     static let columnGap: CGFloat = 24
-    static let disc: CGFloat = 44
+    static let disc: CGFloat = 60
 }
 
 #if os(tvOS)
@@ -226,7 +226,7 @@ struct RecordingsTVRow: View {
                         VStack(alignment: .leading, spacing: PigSpacing.xs) {
                             ForEach(teams, id: \.name) { team in
                                 HStack(spacing: PigSpacing.s) {
-                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy))
+                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy)).lineLimit(1).fixedSize()
                                         .frame(width: RecordingsTVMetrics.disc, height: RecordingsTVMetrics.disc)
                                         .background(Color.pigRaised, in: Circle())
                                     Text(team.name).lineLimit(1)

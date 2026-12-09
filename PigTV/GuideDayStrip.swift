@@ -101,6 +101,8 @@ nonisolated enum GuideDayStrip {
 }
 
 nonisolated enum GuideDayStripMetrics {
+    /// Five chips and their four gaps.
+    static var stripWidth: CGFloat { 5 * chipWidth + 4 * chipSpacing }
     static let chipWidth: CGFloat = 212
     static let chipHeight: CGFloat = 96
     static let chipSpacing: CGFloat = 16
@@ -140,7 +142,8 @@ struct GuideDayStripView: View {
                 .padding(PigFocus.clearance)
             }
             .scrollIndicators(.hidden)
-            .scrollClipDisabled()
+            // Five chips wide (R53: x 80-1204), clipped there so later days scroll in rather than run under the panel.
+            .frame(width: GuideDayStripMetrics.stripWidth + 2 * PigFocus.clearance, alignment: .leading)
             .padding(-PigFocus.clearance)
             .focusSection()
         }

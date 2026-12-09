@@ -326,10 +326,17 @@ struct RecordingsView: View {
                     }
                 }
 
+                #if os(tvOS)
+                // Round 53: the content's edges are the header's (x 80, the safe area), as in R53TvRecordings.
+                .padding(.bottom, PigSpacing.l)
+                #else
                 .padding(.horizontal, RecordingsMetrics.pagePadding)
                 .padding(.bottom, PigSpacing.l)
+                #endif
             }
-            #if !os(tvOS)
+            #if os(tvOS)
+            .scrollClipDisabled() // a focused row's ring and lift at the safe-area edge
+            #else
             .refreshable { await model.loadRecordings() }
             #endif
         }
@@ -463,8 +470,14 @@ private struct RecordingsEmpty: View {
     let openGuide: () -> Void
     var body: some View {
         PigEmptyState(title: PageWords.noRecordingsTitle, text: PageWords.noRecordingsText,
-                      action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty")
+                      action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
+                      showsMark: Self.showsMark)
     }
+    #if os(tvOS)
+    static let showsMark = false // R53TvRecEmpty: the words in the banner's place, no pig
+    #else
+    static let showsMark = true
+    #endif
 }
 
 // MARK: Art
