@@ -330,13 +330,16 @@ struct SportFixtureSkeleton: View {
         return [season, round?.label.lowercased()].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// Rule 11: the live row if the page has one, otherwise the selected chip; once per opening.
+    /// N4 (replaces rule 11): the live row, else the followed team's next game, else the first row; never a chip. Once
+    /// per opening.
     private func openFocus(fixture: FixtureLeague, games: [FixtureLeague.Game], chip: String?) async {
         guard !opened else { return }
         try? await Task.sleep(for: .milliseconds(250))
         opened = true
-        if let live = games.first(where: \.ongoing) { focus = .row(live.id) }
-        else if let chip { focus = .chip(chip) }
+        let ordered = games.sorted { $0.start < $1.start }
+        if let id = SportSkeletonText.arrival(ordered, id: \.id, key: {
+            SportSkeletonText.PickKey(start: $0.start, followed: $0.followed, phase: SportFixtureSkeletonRules.phase($0))
+        }) { focus = .row(id) }
     }
 
     // MARK: The side column

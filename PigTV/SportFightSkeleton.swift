@@ -110,8 +110,11 @@ struct SportFightSkeleton: View {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
                 opened = true
-                if let live = event.bouts.first(where: { SportFightSkeletonRules.phase($0.status) == .live }) { focus = .row(live.id) }
-                else { focus = .chip(event.id) }
+                // N4: the live bout, else the followed fighter's next, else the first; never a chip.
+                if let id = SportSkeletonText.arrival(event.bouts, id: \.id, key: { bout in
+                    SportSkeletonText.PickKey(start: 0, followed: bout.fighters.contains { SportEventsText.followed($0.name, in: event) },
+                                              phase: SportFightSkeletonRules.phase(bout.status))
+                }) { focus = .row(id) }
             }
         } else {
             SportSkeletonLayout {

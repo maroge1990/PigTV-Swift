@@ -379,6 +379,15 @@ nonisolated enum SportSkeletonText {
     }
 
     /// A list split into columns of `per` (the first columns full).
+    /// N4 (Mark, 10 Dec; replaces rule 11): a sport page's arrival focus: the live row, else the followed team's next
+    /// item (the earliest to come), else the first row. Never a strip chip. Nil when there is no row.
+    static func arrival<T>(_ items: [T], id: (T) -> String, key: (T) -> PickKey) -> String? {
+        if let live = items.first(where: { key($0).phase == .live }) { return id(live) }
+        let next = items.filter { key($0).followed && key($0).phase == .upcoming }.min { key($0).start < key($1).start }
+        if let next { return id(next) }
+        return items.first.map(id)
+    }
+
     static func columns<T>(_ items: [T], per: Int) -> [[T]] {
         guard per > 0, !items.isEmpty else { return [] }
         return stride(from: 0, to: items.count, by: per).map { Array(items[$0..<min($0 + per, items.count)]) }

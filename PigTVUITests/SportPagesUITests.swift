@@ -238,9 +238,10 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.fixture.conference.NFC"].exists, "NFC by seed")
         XCTAssertTrue(any["sport.fixture.group.AFC"].exists, "AFC one row away")
         XCTAssertTrue(any["sport.strip.chip.7"].exists, "week 7 to switch to")
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.strip.chip.8" }, "no live game: the selected chip has focus")
+        // N4: no live game: a game row (the followed team's next, else the first), never a chip.
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier.hasPrefix("sport.fixture.game.") }, "arrival on a row: \(focused(app).identifier)")
         attach(app, "r50-tv-nfl")
-        XCUIRemote.shared.press(.left)
+        toChip(app, "7")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.7"].waitForExistence(timeout: 5), "week 7")
         XCTAssertTrue(waitUntil(5) { app.staticTexts["24"].exists }, "week 7's finals")

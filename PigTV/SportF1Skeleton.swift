@@ -92,7 +92,8 @@ struct SportF1Skeleton: View {
             guard !opened else { return }
             try? await Task.sleep(for: .milliseconds(250))
             opened = true
-            if let chip = periods.first(where: \.selected)?.key { focus = .chip(chip) }
+            // N4: arrival focus never goes to a chip; F1's lists are display only, so the system's default stands.
+            _ = periods
         }
     }
 

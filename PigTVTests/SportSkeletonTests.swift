@@ -287,4 +287,16 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertTrue(SportShape.phone.scrolls)
         XCTAssertFalse(SportShape.padPortrait.scrolls)
     }
+
+    /// N4 (Mark, 10 Dec): arrival focus is the live row, else the followed team's next, else the first row.
+    func testArrivalFocusIsLiveThenFollowedNextThenFirst() {
+        typealias Item = (id: String, start: Double, followed: Bool, phase: SportSkeletonText.Phase)
+        func arrival(_ items: [Item]) -> String? {
+            SportSkeletonText.arrival(items, id: { $0.id }, key: { SportSkeletonText.PickKey(start: $0.start, followed: $0.followed, phase: $0.phase) })
+        }
+        XCTAssertEqual(arrival([("a", 1, false, .finished), ("b", 2, true, .upcoming), ("c", 3, false, .live)]), "c")
+        XCTAssertEqual(arrival([("a", 1, false, .finished), ("b", 5, true, .upcoming), ("c", 3, true, .upcoming)]), "c")
+        XCTAssertEqual(arrival([("a", 1, true, .finished), ("b", 2, false, .upcoming)]), "a", "no followed game to come: the first row")
+        XCTAssertNil(arrival([]))
+    }
 }

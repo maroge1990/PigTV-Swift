@@ -172,8 +172,11 @@ struct SportTennisSkeleton: View {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
                 opened = true
-                if let live = rounds.current.first(where: { SportEventsSkeletonRules.phase($0.status) == .live }) { focus = .row(live.id) }
-                else if let chip = periods.first(where: \.selected)?.key { focus = .chip(chip) }
+                // N4: the live match, else the followed player's next, else the first row; never a chip.
+                if let id = SportSkeletonText.arrival(rounds.current.sorted { $0.start < $1.start }, id: \.id, key: { match in
+                    SportSkeletonText.PickKey(start: match.start, followed: match.players.contains { SportEventsText.followed($0.name, in: event) },
+                                              phase: SportEventsSkeletonRules.phase(match.status))
+                }) { focus = .row(id) }
             }
         } else {
             SportSkeletonLayout {
@@ -356,7 +359,8 @@ struct SportGolfSkeleton: View {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
                 opened = true
-                if let chip = periods.first(where: \.selected)?.key { focus = .chip(chip) }
+                // N4: never a chip; the leaderboard's rows are display only, so its "All N players" row.
+                if event.leaderboard.count > 10 || (event.fieldCount ?? 0) > 10 { focus = .more(league) }
             }
         } else {
             SportSkeletonLayout {

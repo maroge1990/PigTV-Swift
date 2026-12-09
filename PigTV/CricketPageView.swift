@@ -248,7 +248,12 @@ struct CricketPageView: View {
             guard !skeletonOpened else { return }
             try? await Task.sleep(for: .milliseconds(250))
             skeletonOpened = true
-            if let chip = periods.first(where: \.selected)?.key { skeletonFocus = .chip(chip) }
+            // N4: the live other match, else a followed team's next, else the first row; never a chip.
+            if let id = SportSkeletonText.arrival(page.mine, id: \.id, key: { other in
+                SportSkeletonText.PickKey(start: other.nextStart ?? other.start ?? 0, followed: other.teams.contains { isFollowed($0.name) },
+                                          phase: other.status == .live ? .live : other.status == .done ? .finished : .upcoming)
+            }) { skeletonFocus = .row(id) }
+            _ = periods
         }
     }
 
@@ -280,6 +285,7 @@ struct CricketPageView: View {
         }
         .sportRowButton()
         .contextMenu { if other.status != .done { SportCardMenu(flow: flow, game: nil, event: event, card: other.card) } }
+        .focused($skeletonFocus, equals: .row(other.id))
         .accessibilityIdentifier("cricket.other.\(other.id)")
     }
 
