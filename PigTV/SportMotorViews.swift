@@ -64,7 +64,11 @@ struct SportF1Content: View {
         let state = model.state()
         switch state {
         case .loading:
+            #if os(tvOS)
+            SportSkeletonPlaceholder()
+            #else
             SportLeaguePlaceholder(kind: .motorsport)
+            #endif
         case .failed(let failure):
             PigErrorState(failure: failure, retry: { await model.load() }, identifier: "f1.error", schedule: model.schedule)
         case .empty, .emptyStale:
@@ -76,6 +80,13 @@ struct SportF1Content: View {
             }
         case .content, .stale:
             if let page = model.page, let weekend = page.weekend {
+                #if os(tvOS)
+                // Round 50: the Apple TV's F1 skeleton (SportF1Skeleton); a session chip does what its tile did.
+                SportF1Skeleton(page: page, weekend: weekend, followed: SportMotorText.followedDrivers(model.preferences),
+                                spoilerFree: spoilerFree, now: now) { session in
+                    press(session, event: F1PageText.event(session, in: weekend, now: Date()))
+                }
+                #else
                 VStack(alignment: .leading, spacing: SportPageMetrics.spacing) {
                     if case .stale(let since) = state {
                         PigStaleNotice(since: since, retry: { await model.load() }, identifier: "f1.stale")
@@ -103,7 +114,23 @@ struct SportF1Content: View {
                     }
                     lists(page, spoilerFree: spoilerFree)
                 }
+                #endif
             }
+        }
+    }
+
+    /// #345: what pressing a session does (the game cards' one rule): live plays, before it records, after its recording.
+    private func press(_ session: F1Session, event: SportEvent) {
+        if SportMotorText.finished(session, now: Date()) {
+            SportGamePress.playFinished(gameId: SportMotorText.gameId(session, in: browse.sportFront.front), app: app)
+            return
+        }
+        switch SportCardRules.select(event, now: Date()) {
+        case .watch:
+            guard let live = SportCardRules.playable(event, now: Date()) else { return }
+            if let presenter { presenter.play(live) } else { app.playSportEvent(live) }
+        case .record: app.record(event, card: session.card)
+        case .recordWhenListed, .playRecording, .playRecordingFromStart, .none: break
         }
     }
 
@@ -372,8 +399,12 @@ struct F1TileRow: View {
     @ViewBuilder
     private func pill(_ tile: SportMotorText.Tile) -> some View {
         if tile.state == .live {
-            Text(tile.liveWord).font(SportPageMetrics.kicker).foregroundStyle(Color.pigOnAccent).fixedSize()
-                .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs).background(Color.pigDanger, in: Capsule())
+            // Round 50 (S1): live is a red dot and red words, never a LIVE badge.
+            HStack(spacing: PigSpacing.xs) {
+                SportLiveDot()
+                Text(tile.liveWord == "LIVE" ? "Live" : "On air").font(SportPageMetrics.kicker.weight(.bold))
+                    .foregroundStyle(Color.pigDanger).fixedSize()
+            }
         } else if tile.state == .next {
             Text("NEXT").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText).fixedSize()
                 .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)

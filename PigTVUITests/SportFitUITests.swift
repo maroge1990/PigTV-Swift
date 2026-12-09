@@ -57,6 +57,11 @@ final class SportFitUITests: XCTestCase {
         #else
         let orientations: [(Int, String)] = [(0, "tv")]
         #endif
+        #if os(tvOS)
+        let isTV = true
+        #else
+        let isTV = false
+        #endif
         for (orientation, name) in orientations {
             #if os(iOS)
             XCUIDevice.shared.orientation = orientation
@@ -65,7 +70,12 @@ final class SportFitUITests: XCTestCase {
             #endif
             let app = try launch(["PIGTV_UI_TEST_OPEN_SPORT": "Motorsport", "PIGTV_UI_TEST_FRONT_F1": "1"])
             let any = app.descendants(matching: .any)
+            #if os(tvOS)
+            // Round 50: the Apple TV's F1 strip (sessions as chips).
+            XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 15), "\(name): the session chips")
+            #else
             XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 15), "\(name): the session tiles")
+            #endif
             Thread.sleep(forTimeInterval: 1)
             #if os(iOS)
             attach(app, "298-f1-\(device)-\(name)")
@@ -88,7 +98,14 @@ final class SportFitUITests: XCTestCase {
             #else
             let fits = true
             #endif
-            if fits {
+            #if os(tvOS)
+            // Round 50: the strip's chips and the side column end inside the safe width.
+            for chip in app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex {
+                XCTAssertLessThanOrEqual(chip.frame.maxX, window.maxX + 0.5, "\(chip.identifier) runs off screen")
+            }
+            XCTAssertLessThanOrEqual(any["f1.standings.constructors"].firstMatch.frame.maxY, window.maxY + 0.5, "the side column fits")
+            #endif
+            if fits && !isTV {
                 let edge = any["f1.standings.constructors"].firstMatch.frame.maxX
                 let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'f1.session.'")).allElementsBoundByIndex
                 XCTAssertGreaterThanOrEqual(tiles.count, 5)

@@ -28,7 +28,7 @@ final class SportFitTests: XCTestCase {
     func testTheFormula1PageFitsTheWidthItIsGiven() throws {
         let app = AppModel()
         #if os(tvOS)
-        let widths: [CGFloat] = [1_760, 1_700]
+        let widths: [CGFloat] = [1_760]  // Round 50: the skeleton fills the safe width exactly (1,126 + 64 + 570)
         #else
         // 13-inch and 11-inch landscape, just over narrow; then narrow: 11-inch and mini portrait, an iPhone's league page.
         let widths: [CGFloat] = [1_318, 1_146, 1_100, 786, 696, 393]
