@@ -15,11 +15,15 @@ nonisolated enum PigMotion {
     static var standard: Animation { .smooth(duration: standardDuration) }
     /// For movement that follows a gesture or a scroll.
     static var momentum: Animation { .spring(duration: 0.35, bounce: 0.15) }
+    /// Mark, 9 Dec 2026 (TestFlight 423): something large that moves a whole screen-width (the Sport banners): slow and
+    /// smooth, no bounce, so it tracks to its place instead of flicking off screen.
+    static var glide: Animation { .smooth(duration: 0.6) }
 
     /// The animation for a change, or none: under Reduce Motion a change that moves or scales has none (a fade keeps
     /// the standard animation, which moves nothing).
-    static func animation(moves: Bool, momentum: Bool = false, reduceMotion: Bool) -> Animation? {
+    static func animation(moves: Bool, momentum: Bool = false, glide: Bool = false, reduceMotion: Bool) -> Animation? {
         if moves && reduceMotion { return nil }
+        if glide { return Self.glide }
         return momentum ? Self.momentum : standard
     }
 
@@ -33,10 +37,12 @@ private struct PigAnimationModifier<V: Equatable>: ViewModifier {
     let value: V
     let moves: Bool
     let momentum: Bool
+    var glide = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.animation(PigMotion.animation(moves: moves, momentum: momentum, reduceMotion: reduceMotion), value: value)
+        content.animation(PigMotion.animation(moves: moves, momentum: momentum, glide: glide, reduceMotion: reduceMotion),
+                          value: value)
     }
 }
 
@@ -54,6 +60,11 @@ extension View {
     /// Reduce Motion turns it off; `momentum`: it follows a gesture or a scroll.
     func pigAnimation<V: Equatable>(value: V, moves: Bool = false, momentum: Bool = false) -> some View {
         modifier(PigAnimationModifier(value: value, moves: moves, momentum: momentum))
+    }
+
+    /// The slow glide (`PigMotion.glide`) for a change that moves something a screen-width; none under Reduce Motion.
+    func pigGlide<V: Equatable>(value: V) -> some View {
+        modifier(PigAnimationModifier(value: value, moves: true, momentum: false, glide: true))
     }
 
     /// A transition that slides in from `edge` with a fade; the fade alone under Reduce Motion.

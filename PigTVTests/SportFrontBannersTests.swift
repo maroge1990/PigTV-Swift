@@ -434,6 +434,53 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(groups.flatMap(\.games).contains { $0.id == "espn:football/nfl:405" }, "a result is not in the row")
     }
 
+    /// Mark, 9 Dec 2026 (on 423): three days listed too many games; the row lists the next 12 hours.
+    func testTheRowListsOnlyTheNextTwelveHours() throws {
+        func moved(_ hours: Double) throws -> [String] {
+            let front = try self.front { json in
+                let now = json["now"] as? Double ?? 0
+                var games = json["games"] as? [[String: Any]] ?? []
+                for index in games.indices where games[index]["id"] as? String == "espn:racing/f1:1" {
+                    games[index]["start"] = now + hours * 3_600_000
+                }
+                json["games"] = games
+            }
+            return SportFrontBannerRules.liveRow(front).flatMap(\.games).map(\.id)
+        }
+        XCTAssertTrue(try moved(11.5).contains("espn:racing/f1:1"), "11.5 hours ahead is listed")
+        XCTAssertFalse(try moved(13).contains("espn:racing/f1:1"), "13 hours ahead is not")
+        XCTAssertEqual(SportFrontBannerRules.quietTitle, "No games live or starting in the next 12 hours")
+    }
+
+    /// Round 47: the banner's colour: the team's own, darkened until white text reads on it; none for a grey kit.
+    func testTheBannerTintReadsUnderWhiteText() throws {
+        XCTAssertEqual(SportFrontBannerRules.tintHex("203731"), "203731", "dark already: kept")
+        let arsenal = try XCTUnwrap(SportFrontBannerRules.tintHex("#EF0107"))
+        XCTAssertNotEqual(arsenal, "EF0107", "a bright red is darkened")
+        let value = try XCTUnwrap(UInt32(arsenal, radix: 16))
+        let rgb = [Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255]
+        XCTAssertLessThanOrEqual(SportFrontBannerRules.luminance(rgb), SportFrontBannerRules.tintLuminance + 0.005)
+        XCTAssertGreaterThan(rgb[0], rgb[1] * 3, "still red")
+        XCTAssertNil(SportFrontBannerRules.tintHex("FFFFFF"), "white: the league colour instead")
+        XCTAssertNil(SportFrontBannerRules.tintHex("808080"), "grey")
+        XCTAssertNil(SportFrontBannerRules.tintHex("000000"), "black")
+        XCTAssertNil(SportFrontBannerRules.tintHex(nil))
+        XCTAssertNil(SportFrontBannerRules.tintHex("abc"))
+    }
+
+    func testAFollowDecodesItsColour() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(SportBanners.Follow.self, from: Data(json.utf8)) }
+        XCTAssertEqual(try decode(#"{"name":"Arsenal","league":"EPL","color":"EF0107"}"#).color, "EF0107")
+        XCTAssertNil(try decode(#"{"name":"Arsenal","league":"EPL"}"#).color, "before server 0928")
+        XCTAssertNil(try decode(#"{"name":"Arsenal","league":"EPL","color":7}"#).color, "tolerant of a wrong type")
+    }
+
+    func testAChipCarriesItsLeagueForItsColour() throws {
+        let chips = SportFrontBannerRules.chips(try front())
+        XCTAssertFalse(chips.isEmpty)
+        XCTAssertTrue(chips.allSatisfy { $0.league != nil }, "\(chips)")
+    }
+
     func testTheSportWithMostLiveComesFirst() throws {
         let front = try self.front { json in
             var games = json["games"] as? [[String: Any]] ?? []

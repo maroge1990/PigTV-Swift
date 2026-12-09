@@ -25,15 +25,17 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         var sport: String? = nil
         var kind: Kind = .team
         var logo: String? = nil
+        /// The team's (a driver's team's) ESPN colour, six hex digits (C-Z since server 0928), for the banner's tint.
+        var color: String? = nil
 
         /// Only cached same-server logos (as `SportFront.Follow.cachedLogo`).
         var cachedLogo: String? { SportBanners.cached(logo) }
         var key: String { "\(league)|\(name)" }
 
-        enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo }
+        enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo, color }
 
-        init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil) {
-            self.name = name; self.league = league; self.sport = sport; self.kind = kind; self.logo = logo
+        init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil, color: String? = nil) {
+            self.name = name; self.league = league; self.sport = sport; self.kind = kind; self.logo = logo; self.color = color
         }
 
         init(from decoder: Decoder) throws {
@@ -43,6 +45,7 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             sport = c.bannerText(.sport)
             kind = c.bannerText(.kind).flatMap(Kind.init(rawValue:)) ?? .team
             logo = c.bannerText(.logo)
+            color = c.bannerText(.color)
         }
     }
 

@@ -144,6 +144,10 @@ final class PolishTests: XCTestCase {
         XCTAssertEqual(PigMotion.animation(moves: true, reduceMotion: false), PigMotion.standard)
         XCTAssertEqual(PigMotion.animation(moves: true, momentum: true, reduceMotion: false), PigMotion.momentum)
         XCTAssertNotEqual(PigMotion.standard, PigMotion.momentum)
+        // Mark, 9 Dec 2026 (423): the Sport banners glide, slower than momentum, and not at all under Reduce Motion.
+        XCTAssertEqual(PigMotion.animation(moves: true, glide: true, reduceMotion: false), PigMotion.glide)
+        XCTAssertNil(PigMotion.animation(moves: true, glide: true, reduceMotion: true))
+        XCTAssertNotEqual(PigMotion.glide, PigMotion.momentum)
         XCTAssertEqual(PigPress.opacity(pressed: true), 0.6, "a pressed card dims")
         XCTAssertEqual(PigPress.scale(pressed: true, reduceMotion: false), 0.98)
         XCTAssertEqual(PigPress.scale(pressed: true, reduceMotion: true), 1, "and does not move under Reduce Motion")
