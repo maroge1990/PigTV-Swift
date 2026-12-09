@@ -437,8 +437,8 @@ nonisolated enum SportFrontBannerRules {
 
     // MARK: Live and starting soon
 
-    /// How far ahead a game to come is listed.
-    static let soonWindow: Double = 3 * 86_400 * 1000
+    /// How far ahead a game to come is listed. Mark (9 Dec, on 423): three days listed too many games; the next 12 hours.
+    static let soonWindow: Double = 12 * 3_600 * 1000
 
     /// One sport's games in the row: live first (the sports with most live first), then those starting soon.
     struct Group: Equatable, Sendable, Identifiable {
@@ -449,7 +449,7 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// C-R's games for the row: those live (under way or on air) grouped by sport, most live first; then the games
-    /// starting within three days of the answer (a next round is left out), grouped by sport, soonest first.
+    /// starting within 12 hours of the answer (a next round is left out), grouped by sport, soonest first.
     static func liveRow(_ front: SportFront) -> [Group] {
         let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) }
         let live = open.filter(SportFrontText.showsLive).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
@@ -517,13 +517,16 @@ nonisolated enum SportFrontBannerRules {
     struct Chip: Equatable, Sendable, Identifiable {
         let sport: String
         let live: Int
+        /// The sport's first league (its colour, AgreedTV's chips): nil when C-R lists none.
+        var league: String? = nil
         var id: String { sport }
     }
 
     /// Every followed sport once (C-R's order), with how many of its games are live.
     static func chips(_ front: SportFront) -> [Chip] {
         SportFrontLayout.sports(front).map { sport in
-            Chip(sport: sport, live: front.sports.filter { $0.sportName == sport }.reduce(0) { $0 + $1.live })
+            let entries = front.sports.filter { $0.sportName == sport }
+            return Chip(sport: sport, live: entries.reduce(0) { $0 + $1.live }, league: entries.first?.league)
         }
     }
 
@@ -601,7 +604,7 @@ nonisolated enum SportFrontBannerRules {
     static let noFollowsTitle = "Follow a team, driver or player"
     static let noFollowsText = "Their latest games, what’s recorded and what’s on next will sit here."
     static let chooseTeams = "Choose teams"
-    static let quietTitle = "No games live or starting in the next 3 days"
+    static let quietTitle = "No games live or starting in the next 12 hours"
     static let quietText = "Pick a sport for its full schedule."
     static let noScoresTitle = "No scores right now"
     static let noScoresText = "Games still play and record."
@@ -611,5 +614,34 @@ nonisolated enum SportFrontBannerRules {
     static func capitalisedFirst(_ text: String) -> String {
         guard let first = text.first else { return text }
         return first.uppercased() + text.dropFirst()
+    }
+
+    // MARK: Colour (Mark, 9 Dec on 423: "no colour on any of the banners")
+
+    /// The banner's tint from the follow's team colour (C-Z `follow.color`): the colour darkened until white text reads on
+    /// it (relative luminance at most `tintLuminance`, about 4.5:1 for white), or nil for a colour with too little hue to
+    /// tint by (black, white, grey kits): the caller then uses the league's colour. Six upper-case hex digits.
+    static func tintHex(_ hex: String?) -> String? {
+        guard let raw = hex?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")), raw.count == 6,
+              let value = UInt32(raw, radix: 16) else { return nil }
+        var rgb = [Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255]
+        let high = rgb.max() ?? 0, low = rgb.min() ?? 0
+        let saturation = high == 0 ? 0 : (high - low) / high
+        guard saturation >= 0.15, luminance(rgb) >= 0.02 else { return nil }
+        var steps = 0
+        while luminance(rgb) > tintLuminance && steps < 40 {
+            rgb = rgb.map { $0 * 0.94 }
+            steps += 1
+        }
+        return rgb.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
+    }
+
+    /// The most a tint's relative luminance may be (white text at least 4.5:1).
+    static let tintLuminance = 0.18
+
+    /// WCAG relative luminance of an sRGB colour (0...1 channels).
+    static func luminance(_ rgb: [Double]) -> Double {
+        let lin = rgb.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
     }
 }

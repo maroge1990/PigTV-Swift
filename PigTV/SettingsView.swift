@@ -777,8 +777,7 @@ struct SettingsAccountPage: View {
 
     private var signOutRow: some View {
         Button(role: .destructive) { open(.signOut) } label: {
-            Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                .foregroundStyle(Color.pigDanger)
+            SignOutLabel()
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.l)
@@ -786,10 +785,11 @@ struct SettingsAccountPage: View {
                 #endif
         }
         #if os(tvOS)
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        // Codex round 47: on the surface, not the raised grey (darker since round 47), so the red keeps 4.5:1
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, restingFill: Color.pigSurface))
         .focused($focus, equals: .signOut)
         #else
-        .listRowBackground(Color.pigRaised)
+        .listRowBackground(Color.pigSurface)
         #endif
         .disabled(model.playbackBusy)
         .accessibilityIdentifier("settings.account.signOut")
@@ -835,12 +835,12 @@ struct SettingsAccountPage: View {
         .padding(SettingsMetrics.confirmPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger.opacity(0.45), lineWidth: 2) }
         // Menu answers "Stay signed in".
         .onExitCommand { close() }
         #else
-        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigRaised)
+        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface)
             .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger, lineWidth: 2) })
         #endif
         .accessibilityElement(children: .contain)
@@ -959,3 +959,14 @@ private struct SettingsPushedPage: ViewModifier {
     }
 }
 #endif
+
+/// Codex sign-off (round 47): the red label reads on the surface at rest; on the focus fill it would not (3.4-3.8:1), so a
+/// focused row's label takes the text colour (the ring and fill still say it is focused).
+private struct SignOutLabel: View {
+    @Environment(\.isFocused) private var focused
+
+    var body: some View {
+        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+            .foregroundStyle(focused ? Color.pigText : Color.pigDanger)
+    }
+}

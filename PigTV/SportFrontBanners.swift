@@ -21,21 +21,26 @@ enum SportFrontMetrics {
     static let ladderRow: CGFloat = 36
     static let ladderPos: CGFloat = 40
     static let divider: CGFloat = 110
-    static let tile: CGFloat = 92
+    static let tile: CGFloat = 108
     static let openTile: CGFloat = 446
-    static let tileLogo: CGFloat = 52
+    static let tileLogo: CGFloat = 60
     static let dot: CGFloat = 24
     static let ring: CGFloat = 14
     static let sessionWidth: CGFloat = 176
     static let sessionHeight: CGFloat = 128
     static let todayLine = CGSize(width: 4, height: 72)
-    static let rowTodayLine = CGSize(width: 4, height: 106)
+    static let rowTodayLine = CGSize(width: 4, height: 126)
     static let backdrop: CGFloat = 340
-    static let miniWidth: CGFloat = 196
+    // Round 47 (Mark, 9 Dec 2026: the tiles were cramped): 240 x 140, opening to 580 (140, not the mock's 150, so the
+    // one-screen page fits with the row at its full height).
+    static let miniWidth: CGFloat = 240
     static let miniOpenWidth: CGFloat = 580
-    static let miniHeight: CGFloat = 120
-    static let miniBadge: CGFloat = 34
-    static let miniNames: CGFloat = 270
+    static let miniHeight: CGFloat = 140
+    static let rowLabelGap: CGFloat = PigSpacing.s
+    static let miniBadge: CGFloat = 36
+    static let miniNames: CGFloat = 300
+    static let miniPadding: CGFloat = 16
+    static let liveDot: CGFloat = 12
     static let chip = CGSize(width: 236, height: 72)
     static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
     static let title: Font = .system(size: PigType.hero, weight: .heavy)
@@ -60,21 +65,24 @@ enum SportFrontMetrics {
     static let ladderRow: CGFloat = 24
     static let ladderPos: CGFloat = 26
     static let divider: CGFloat = 76
-    static let tile: CGFloat = 64
+    static let tile: CGFloat = 76
     static let openTile: CGFloat = 300
-    static let tileLogo: CGFloat = 36
+    static let tileLogo: CGFloat = 42
     static let dot: CGFloat = 16
     static let ring: CGFloat = 10
     static let sessionWidth: CGFloat = 116
     static let sessionHeight: CGFloat = 84
     static let todayLine = CGSize(width: 3, height: 50)
-    static let rowTodayLine = CGSize(width: 3, height: 72)
+    static let rowTodayLine = CGSize(width: 3, height: 92)
     static let backdrop: CGFloat = 220
-    static let miniWidth: CGFloat = 132
+    static let miniWidth: CGFloat = 160
     static let miniOpenWidth: CGFloat = 390
-    static let miniHeight: CGFloat = 88
+    static let miniHeight: CGFloat = 100
     static let miniBadge: CGFloat = 24
-    static let miniNames: CGFloat = 180
+    static let miniNames: CGFloat = 200
+    static let miniPadding: CGFloat = 10
+    static let liveDot: CGFloat = 8
+    static let rowLabelGap: CGFloat = PigSpacing.m
     static let chip = CGSize(width: 160, height: 52)
     static let kicker: Font = .caption.weight(.bold)
     static let title: Font = .largeTitle.weight(.heavy)
@@ -90,8 +98,8 @@ enum SportFrontMetrics {
     static let sport: Font = .headline.weight(.heavy)
     static let noteTitle: Font = .subheadline.weight(.bold)
     #endif
-    /// How faint the follow's logo is behind the panel.
-    static let backdropOpacity = 0.08
+    /// How faint the follow's logo is behind the panel (round 47: 14% on the team colour).
+    static let backdropOpacity = 0.14
 }
 
 /// Where focus is inside the current banner panel.
@@ -259,8 +267,10 @@ struct SportBannerCarousel: View {
                 GeometryReader { proxy in
                     let width = proxy.size.width
                     ZStack(alignment: .topLeading) {
+                        // Mark, 9 Dec 2026 (423): two either side, so the one leaving glides out of sight and the one
+                        // coming glides in, instead of appearing in place.
                         ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
-                            if abs(index - current) <= 1 {
+                            if abs(index - current) <= 2 {
                                 Group {
                                     if index == current { panel(banner) } else { peek(banner, step: index - current) }
                                 }
@@ -271,7 +281,7 @@ struct SportBannerCarousel: View {
                     }
                 }
                 .frame(height: SportFrontMetrics.panelHeight)
-                .pigAnimation(value: current, moves: true, momentum: true)
+                .pigGlide(value: current)
             }
         }
         .onChange(of: focus) { _, value in chose(value) }
@@ -379,7 +389,8 @@ struct SportBannerCarousel: View {
 
     @ViewBuilder
     private func peek(_ banner: SportBanners.Banner, step: Int) -> some View {
-        let face = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous).fill(Color.pigRaised)
+        // Mark, 9 Dec 2026 (423, round 47): the neighbour in its own team colour, faded.
+        let face = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous).fill(Self.wash(banner))
             .opacity(0.6)
             .accessibilityHidden(true)
         #if os(tvOS)
@@ -388,28 +399,35 @@ struct SportBannerCarousel: View {
         Button { go(step) } label: { face }
             .buttonStyle(.plain)
             .accessibilityLabel(banner.follow.name)
-            .accessibilityIdentifier("sport.front.banner.peek.\(step < 0 ? "previous" : "next")")
+            .accessibilityIdentifier("sport.front.banner.peek.\(abs(step) > 1 ? "far" : step < 0 ? "previous" : "next")")
+            .accessibilityHidden(abs(step) > 1)
         #endif
     }
 
     // MARK: The current panel
 
+    /// The banner's colour (round 47): the follow's own colour, darkened until white text reads on it, else its league's.
+    static func tint(_ banner: SportBanners.Banner) -> Color {
+        Color(teamHex: SportFrontBannerRules.tintHex(banner.follow.color))
+            ?? Color(SportFrontText.leagueColorName(banner.follow.league))
+    }
+
+    /// The top's wash: the colour strong on the left (behind the words), fading towards the logo on the right.
+    static func wash(_ banner: SportBanners.Banner) -> LinearGradient {
+        let tint = tint(banner)
+        return LinearGradient(colors: [tint, tint.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
+    }
+
     private func panel(_ banner: SportBanners.Banner) -> some View {
         let state = shown(banner)
         return VStack(spacing: 0) {
+            // Round 47: the top always on the dark base with the team's colour, its words white in light mode too.
             top(banner, state)
+                .background(alignment: .trailing) { backdrop(banner) }
+                .background(Self.wash(banner))
+                .background(Color.pigMediaSolidPanel)
+                .environment(\.colorScheme, .dark)
             if !banners.fallback { bar(banner, state) }
-        }
-        .background(alignment: .trailing) {
-            // The follow's logo, faded, at the right of the top.
-            if let logo = banner.follow.cachedLogo, let client {
-                ChannelArtwork(logo: logo, client: client, fill: true)
-                    .frame(width: SportFrontMetrics.backdrop, height: SportFrontMetrics.backdrop)
-                    .opacity(SportFrontMetrics.backdropOpacity)
-                    .padding(.trailing, SportFrontMetrics.barInset)
-                    .frame(maxHeight: .infinity, alignment: banners.fallback ? .center : .top)
-                    .accessibilityHidden(true)
-            }
         }
         .background(Color.pigRaised)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
@@ -420,6 +438,19 @@ struct SportBannerCarousel: View {
         .tvFocusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.banner.panel.\(banner.follow.name)")
+    }
+
+    @ViewBuilder
+    private func backdrop(_ banner: SportBanners.Banner) -> some View {
+        // The follow's logo, faded, at the right of the top.
+        if let logo = banner.follow.cachedLogo, let client {
+            ChannelArtwork(logo: logo, client: client, fill: true)
+                .frame(width: SportFrontMetrics.backdrop, height: SportFrontMetrics.backdrop)
+                .opacity(SportFrontMetrics.backdropOpacity)
+                .padding(.trailing, SportFrontMetrics.barInset)
+                .frame(maxHeight: .infinity, alignment: .center)
+                .accessibilityHidden(true)
+        }
     }
 
     private func top(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
@@ -463,21 +494,22 @@ struct SportBannerCarousel: View {
     @ViewBuilder
     private func words(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
         if let top = state.top {
-            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1)
-                .foregroundStyle(top.tone == .live ? Color.pigDanger : top.tone == .accent ? Color.pigAccentText : Color.pigSecondary)
+            // Codex round 47 (medium): on the team colour, red, pink and grey words lost contrast: all white ("live now"
+            // says the state in words)
+            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.kicker")
             Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
             if !top.meta.isEmpty {
-                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigMediaText).lineLimit(1)
                     .accessibilityIdentifier("sport.front.banner.meta")
             }
         } else {
             Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
-            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigSecondary)
+            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.meta")
         }
     }
@@ -519,15 +551,17 @@ struct SportBannerCarousel: View {
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        HStack(spacing: PigSpacing.xs) {
-                            Text(session.name).font(SportFrontMetrics.session.weight(marked ? .heavy : .bold)).lineLimit(1)
-                                .pigMinimumScale(0.85, size: PigType.cardTitle)
-                            if session.status == .live { SportBannerChip(text: "LIVE") }
-                        }
-                        .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
+                        Text(session.name).font(SportFrontMetrics.session.weight(marked ? .heavy : .bold)).lineLimit(1)
+                            .pigMinimumScale(0.85, size: PigType.cardTitle)
+                            .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
                         Spacer(minLength: 0)
-                        Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
-                            .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        // Round 47: a live session's LIVE on the bottom line (beside the name it crowded the dot)
+                        if session.status == .live {
+                            SportBannerChip(text: "LIVE")
+                        } else {
+                            Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
+                                .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
                     }
                     .padding(PigSpacing.m)
                     .frame(width: SportFrontMetrics.sessionWidth, height: SportFrontMetrics.sessionHeight, alignment: .topLeading)
@@ -535,7 +569,7 @@ struct SportBannerCarousel: View {
                                 in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                     .overlay(alignment: .topTrailing) {
                         SportBannerDotView(dot: SportFrontBannerRules.dot(watch: session.watch, status: session.status, recording: nil))
-                            .offset(x: PigSpacing.xs, y: -PigSpacing.xs)
+                            .padding(PigSpacing.xs)
                     }
                 }
                 .buttonStyle(SportBannerCardStyle())
@@ -651,12 +685,12 @@ struct SportBannerCarousel: View {
                 if ahead && !open { shape.strokeBorder(Color.pigBorder, lineWidth: 2) }
             }
             .overlay(alignment: .bottomLeading) {
-                // hangs off the corner, except on the focused tile, where the focus ring would cross it ("LIVE" was cut)
-                if let chip { SportBannerChip(text: chip).offset(x: open ? 0 : -PigSpacing.xs, y: open ? 0 : PigSpacing.xs) }
+                // Mark, 9 Dec 2026 (423): inside the tile, so the focus ring never crosses it ("LIVE" was clipped)
+                if let chip { SportBannerChip(text: chip).padding(PigSpacing.xs) }
             }
             .overlay(alignment: .topTrailing) {
                 SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording))
-                    .offset(x: PigSpacing.xs, y: -PigSpacing.xs)
+                    .padding(PigSpacing.xs)
             }
         }
         .buttonStyle(SportBannerCardStyle())
