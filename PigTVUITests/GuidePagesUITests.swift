@@ -197,9 +197,13 @@ final class GuidePagesUITests: XCTestCase {
         let app = launch(search: "Highlights")
         enterFirstRow(app)
         // Round 53: up past the day strip to the header, then right to its Search pill.
-        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") { XCUIRemote.shared.press(.up) }
-        for _ in 0..<14 where focusedID(app) != "page.header.search" { XCUIRemote.shared.press(.right) }
-        XCTAssertEqual(focusedID(app), "page.header.search", "could not reach Search")
+        var upPath: [String] = [focusedID(app)]
+        // The header row is one focus section: Up lands in it (on a pill or on Search).
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") && focusedID(app) != "page.header.search" {
+            XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
+        }
+        for _ in 0..<14 where focusedID(app) != "page.header.search" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
+        XCTAssertEqual(focusedID(app), "page.header.search", "could not reach Search: \(upPath)")
         XCUIRemote.shared.press(.select)
         let field = app.descendants(matching: .any)["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")
