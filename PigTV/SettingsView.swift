@@ -263,7 +263,12 @@ struct LibrarySettings: View {
         Group {
             VStack(alignment: .leading, spacing: 0) {
                 // At the page's corner like every tab's header (it insets itself).
+                #if os(tvOS)
+                // Round 53, F1 B: the pig-led root header, with no Search pill on Settings (README departure 3).
+                PigRootHeader(title: "Settings", search: false)
+                #else
                 PigPageHeader(title: "Settings")
+                #endif
                 // tvOS 27's NavigationSplitView inside the tab bar drew its sidebar across the whole screen and never the
                 // page beside it (checked on the simulator), so the TV puts the two columns side by side itself, each a
                 // focus section: Right from the menu enters the page, Left from the page returns to the menu.

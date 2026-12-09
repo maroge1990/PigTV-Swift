@@ -292,6 +292,10 @@ struct PigPageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        #if os(tvOS)
+        // Round 53, F1 B: on the television every tab root takes the pig-led root header (pig 66, 46 pt title).
+        PigRootHeader(title: title, subtitle: subtitle, pills: { EmptyView() }) { trailing }
+        #else
         HStack(spacing: PigPageHeaderMetrics.spacing) {
             PigBrandMark(width: PigPageHeaderMetrics.markWidth, height: PigPageHeaderMetrics.markHeight)
                 .splashLandingSpot(title) // #342: the splash's pig lands here
@@ -308,6 +312,7 @@ struct PigPageHeader<Trailing: View>: View {
         }
         .frame(height: PigPageHeaderMetrics.rowHeight)
         .padding(.horizontal, PigPageHeaderMetrics.edge)
+        #endif
     }
 }
 
@@ -392,8 +397,9 @@ struct SportTabHeader: View {
 
 nonisolated enum PigPageHeaderMetrics {
     #if os(tvOS)
-    static let markWidth: CGFloat = 58
-    static let markHeight: CGFloat = 48
+    // Round 53, F1 B: the television's tab header is PigRootHeader (these are its sizes).
+    static let markWidth: CGFloat = PigRootHeaderMetrics.markWidth
+    static let markHeight: CGFloat = PigRootHeaderMetrics.markHeight
     /// The row is the pig's height on every tab, whatever the trailing controls need.
     static let rowHeight: CGFloat = markHeight
     static let spacing: CGFloat = PigSpacing.s
