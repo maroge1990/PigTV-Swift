@@ -101,6 +101,11 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             if search { PigRootSearchPill() }
         }
         .frame(height: PigRootHeaderMetrics.rowHeight)
+        #if os(tvOS)
+        // The whole row is one section: Up from anything under the pig and the title (the Guide's Now chip) enters the
+        // pills and Search instead of jumping to the tab bar.
+        .focusSection()
+        #endif
     }
 }
 
