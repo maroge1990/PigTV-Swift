@@ -367,14 +367,14 @@ struct SportLeagueContent: View {
             case .f1: SportF1Content(app: app, browse: browse)
             case .nfl:
                 SportFixtureContent(app: app, browse: browse, source: .nfl, front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil, listKind: list?.kind)
+                                    sport: sport, fullList: list != nil, listKind: list?.kind, listGroup: list?.group)
             case .league:
                 SportFixtureContent(app: app, browse: browse, source: .league(league), front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil, listKind: list?.kind)
+                                    sport: sport, fullList: list != nil, listKind: list?.kind, listGroup: list?.group)
             case .cricket(let selected):
                 CricketPageView(app: app, browse: browse, embedded: true,
                                 scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games),
-                                fallback: AnyView(games(selected)))
+                                fallback: AnyView(games(selected)), list: list)
             case .events:
                 SportEventsContent(app: app, browse: browse, league: league, leagues: leagues, front: front,
                                    labels: labels, flow: flow, sport: sport, list: list)

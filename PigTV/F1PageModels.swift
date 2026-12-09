@@ -169,8 +169,10 @@ nonisolated struct F1Results: Decodable, Equatable, Sendable {
     var kind: String
     var title: String
     var rows: [F1ResultRow]
+    /// C-AA (M2): the server withholds the result (rule 12); nothing to draw but the hidden state.
+    var hidden = false
 
-    enum CodingKeys: String, CodingKey { case kind, title, rows }
+    enum CodingKeys: String, CodingKey { case kind, title, rows, hidden }
 
     init(kind: String, title: String, rows: [F1ResultRow]) { self.kind = kind; self.title = title; self.rows = rows }
 
@@ -179,6 +181,7 @@ nonisolated struct F1Results: Decodable, Equatable, Sendable {
         kind = (try? c.decode(String.self, forKey: .kind)) ?? "race"
         title = (try? c.decode(String.self, forKey: .title)) ?? (kind == "grid" ? "Starting grid" : "Last race")
         rows = ((try? c.decodeIfPresent(LossyList<F1ResultRow>.self, forKey: .rows)) ?? nil)?.items ?? []
+        hidden = ((try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil) ?? false
     }
 }
 

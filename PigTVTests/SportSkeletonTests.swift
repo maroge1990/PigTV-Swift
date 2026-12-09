@@ -360,4 +360,214 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.chipTone("Live"), .live)
         XCTAssertEqual(SportLabels.yours(sport: "Football"), "Your team")
     }
+
+    /// H1 (C-AA): an older C-V server (or a cached answer) sends a later round's players by name under a spoiler; the
+    /// client masks them (and every set and winner) itself, keeping the draw's first round named.
+    func testLaterTennisRoundsAreNamelessWhileHidden() throws {
+        let page = try SportPagesFixture.events("WTA Tour") { json in
+            json["spoiler"] = ["hidden": true, "reason": "unwatched"]
+        }
+        let event = try XCTUnwrap(page.events.first)
+        let final = try XCTUnwrap(event.matches.first { $0.round == "Final" })
+        XCTAssertTrue(final.players.contains { $0.name != nil }, "the older answer names them")
+        let clean = try XCTUnwrap(SportEventsSkeletonRules.sanitised(page, hidden: false).events.first)
+        XCTAssertTrue(try XCTUnwrap(clean.matches.first { $0.id == final.id }).players.allSatisfy { $0.name == nil && $0.seed == nil && $0.winner == nil })
+        let opening = try XCTUnwrap(clean.matches.first { $0.round == "Round 2" && $0.draw == "Women's Singles" })
+        XCTAssertTrue(opening.players.contains { $0.name != nil }, "the draw's first round keeps its names")
+        XCTAssertTrue(clean.matches.allSatisfy { $0.sets == nil })
+        // The account's switch alone does it too; nothing hidden leaves the answer as it is.
+        XCTAssertEqual(SportEventsSkeletonRules.sanitised(try SportPagesFixture.events("WTA Tour"), hidden: true).events.first?
+            .matches.first { $0.id == final.id }?.players.first?.name, nil)
+        XCTAssertEqual(SportEventsSkeletonRules.sanitised(try SportPagesFixture.events("WTA Tour"), hidden: false), try SportPagesFixture.events("WTA Tour"))
+    }
+
+    /// H2: week A asked, then week B; A's answer arrives after B's. B stays, with its period (before, A's late answer
+    /// replaced B's and could bring back scores B had hidden).
+    @MainActor
+    func testALateAnswerForAnEarlierPeriodIsDropped() throws {
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture")
+        let league = LeaguePageModel(client: client)
+        let a = league.begin("EPL")
+        let b = league.begin("EPL")
+        let pageA = LeaguePage(available: true), pageB = try SportPagesFixture.part(["leagues", "EPL"]) as LeaguePage
+        league.publish(.success(pageB), league: "EPL", ticket: b)
+        league.publish(.success(pageA), league: "EPL", ticket: a)
+        XCTAssertEqual(league.pages["EPL"], pageB, "the superseded answer is dropped")
+
+        let nfl = NFLPageModel(client: client)
+        let first = nfl.begin(), second = nfl.begin()
+        nfl.publish(.success(NFLPage(available: true)), ticket: second)
+        nfl.publish(.success(NFLPage(available: false)), ticket: first)
+        XCTAssertEqual(nfl.page?.available, true)
+
+        let events = SportEventsPageModel(client: client)
+        let old = events.begin("WTA Tour"), new = events.begin("WTA Tour")
+        let wta = try SportPagesFixture.events("WTA Tour")
+        events.publish(.success(wta), league: "WTA Tour", ticket: new)
+        events.publish(.success(try SportPagesFixture.events("WTA Tour") { $0["events"] = [] }), league: "WTA Tour", ticket: old)
+        XCTAssertEqual(events.pages["WTA Tour"], wta)
+    }
+
+    /// H3: tennis, golf and UFC pages have the event's Watch (live) and Record (before it) again, from its C-R card.
+    func testAnEventPageHasWatchLiveAndRecordBefore() throws {
+        let front = try SportPagesFixture.front()
+        for league in ["UFC", "PGA Tour", "WTA Tour"] {
+            let page = try SportPagesFixture.events(league)
+            let card = try XCTUnwrap(page.events.lazy.compactMap { front.game($0.id) }.first, league)
+            let start = try XCTUnwrap(SportFrontText.event(card)?.best.map { SportFrontText.event(card)!.start(on: $0) })
+            XCTAssertEqual(SportEventsSkeletonRules.eventAction(card, now: start.addingTimeInterval(600)), "Watch", league)
+            XCTAssertEqual(SportEventsSkeletonRules.eventAction(card, now: start.addingTimeInterval(-3_600)), "Record", league)
+        }
+    }
+
+    /// M1: the side, the full table and the off-season's table take one decision: hidden stays hidden and a frozen table
+    /// shows with its label wherever it is drawn (before, the full table and the off-season ignored both).
+    func testEveryTableTakesTheOneTableDecision() throws {
+        let frozen = try JSONDecoder().decode(SportSkeletonFields.self, from: Data(#"{"spoiler":{"hidden":true,"reason":"unwatched"},"standings":{"hidden":false,"frozen":{"asOf":1765000000000,"label":"after round 12"}}}"#.utf8))
+        let hiddenPage = try JSONDecoder().decode(SportSkeletonFields.self, from: Data(#"{"spoiler":{"hidden":true,"reason":"unwatched"}}"#.utf8))
+        typealias R = SportFixtureSkeletonRules
+        XCTAssertEqual(R.sideTable(frozen, accountHidden: false, scoresMissing: false, note: "after week 14"), .shown(note: "after round 12"))
+        XCTAssertEqual(R.sideTable(frozen, accountHidden: true, scoresMissing: false, note: "after week 14"), .hidden)
+        XCTAssertEqual(R.sideTable(hiddenPage, accountHidden: false, scoresMissing: false, note: "last season"), .hidden)
+        XCTAssertEqual(R.sideTable(SportSkeletonFields(), accountHidden: false, scoresMissing: false, note: "last season"), .shown(note: "last season"))
+        XCTAssertEqual(R.sideTable(SportSkeletonFields(), accountHidden: false, scoresMissing: true, note: nil), .missing)
+    }
+
+    /// M9: the NFL's "All 16 teams" opens the conference shown, not the default (switched away from first).
+    func testTheFullTableOpensTheConferenceShown() throws {
+        let route = SportListRoute(league: "NFL", kind: .table, group: "AFC")
+        let all = [SportFixtureSkeletonRules.Conference(name: "NFC", rows: []), SportFixtureSkeletonRules.Conference(name: "AFC", rows: [])]
+        XCTAssertEqual(SportFixtureSkeletonRules.conference(all, chosen: route.group, focus: "NFC")?.name, "AFC")
+        XCTAssertNotEqual(route, SportListRoute(league: "NFL", kind: .table), "the route keeps its conference")
+    }
+
+    /// M10: a league of several groups keeps its group choice and every row (a 24-team table is not cut to 20).
+    func testAMultiGroupTableKeepsTheGroupAndEveryRow() throws {
+        func rows(_ n: Int, followed: Int? = nil) -> [FixtureLeague.Row] {
+            (1...n).map { FixtureLeague.Row(id: "\($0)", rank: $0, abbr: "T\($0)", name: "Team \($0)", logo: nil, values: ["\($0)"],
+                                            followed: $0 == followed) }
+        }
+        let a = FixtureLeague.Table(title: "Group A", columns: ["Pts"], rows: rows(24))
+        let b = FixtureLeague.Table(title: "Group B", columns: ["Pts"], rows: rows(4, followed: 2))
+        XCTAssertEqual(SportFixtureSkeletonRules.group([a, b], chosen: nil)?.title, "Group B", "the followed team's group first")
+        XCTAssertEqual(SportFixtureSkeletonRules.group([a, b], chosen: "Group A")?.title, "Group A")
+        XCTAssertEqual(SportFixtureSkeletonRules.table(a).rows.count, 24)
+    }
+
+    /// M2: with the account's switch off, F1 honours `results.hidden`, `standings.hidden` and `standings.frozen`, and
+    /// cricket `series.hidden`, each with the reason's words.
+    func testF1AndCricketHonourWhatTheServerWithholds() throws {
+        func f1(_ json: String) throws -> F1Page { try JSONDecoder().decode(F1Page.self, from: Data(json.utf8)) }
+        let withheld = try f1(#"{"available":true,"spoiler":{"hidden":true,"reason":"unwatched"},"results":{"kind":"race","title":"Last race","rows":[],"hidden":true},"standings":{"afterRound":null,"drivers":[],"constructors":[],"hidden":true}}"#)
+        XCTAssertEqual(SportF1SkeletonRules.resultsHidden(withheld, accountHidden: false), "Hidden until you’ve watched")
+        XCTAssertEqual(SportF1SkeletonRules.standings(withheld, accountHidden: false), .hidden)
+        let frozen = try f1(#"{"available":true,"spoiler":{"hidden":true,"reason":"unwatched"},"results":{"kind":"race","title":"Last race","rows":[],"hidden":true},"standings":{"afterRound":12,"drivers":[],"constructors":[],"hidden":false,"frozen":{"asOf":1765000000000,"label":"after round 12"}}}"#)
+        XCTAssertEqual(SportF1SkeletonRules.standings(frozen, accountHidden: false), .frozen("after round 12"))
+        XCTAssertEqual(SportF1SkeletonRules.standings(frozen, accountHidden: true), .hidden)
+        let open = try f1(#"{"available":true,"results":{"kind":"race","title":"Last race","rows":[]}}"#)
+        XCTAssertNil(SportF1SkeletonRules.resultsHidden(open, accountHidden: false))
+        XCTAssertEqual(SportF1SkeletonRules.resultsHidden(open, accountHidden: true), "Scores hidden")
+        let series = try JSONDecoder().decode(CricketSeries.self, from: Data(#"{"id":"1","name":"Tour","matches":[],"hidden":true}"#.utf8))
+        XCTAssertTrue(series.hidden)
+        XCTAssertEqual(SportSkeletonFields.hiddenText("spoilerFree"), "Scores hidden")
+    }
+
+    /// M3: under `unwatched` only the game's own recording hides it (other scores stay); `spoilerFree`/`unknown` hide
+    /// all; a server-redacted played game shows dashes; no scores feed: "Live" with the channel, never a stale clock.
+    func testEachRowDecidesItsOwnVisibility() {
+        func side(_ score: String?) -> FixtureLeague.Side { .init(id: "1", abbr: "A", name: "A", score: score, followed: false) }
+        var game = FixtureLeague.Game(id: "g", start: 0, status: "live", detail: "62'", situation: "3rd & 4", home: side("1"),
+                                      away: side("0"), channels: [])
+        let unwatched = SportSkeletonFields.Spoiler(hidden: true, reason: "unwatched")
+        XCTAssertFalse(SportSkeletonRowText.hidden(game, accountHidden: false, spoiler: unwatched), "an unrelated game keeps its score")
+        game.rec = .partial
+        XCTAssertTrue(SportSkeletonRowText.hidden(game, accountHidden: false, spoiler: unwatched))
+        game.rec = nil
+        XCTAssertTrue(SportSkeletonRowText.hidden(game, accountHidden: false, spoiler: .init(hidden: true, reason: "unknown")))
+        XCTAssertTrue(SportSkeletonRowText.hidden(game, accountHidden: true, spoiler: nil))
+        let missing = SportSkeletonRowText.status(game, now: Date(), channel: "Optus Sport 1", hidden: false, missing: true)
+        XCTAssertEqual(missing.text, "Live")
+        XCTAssertEqual(missing.detail, "Optus Sport 1", "no stale live detail")
+        var redacted = game
+        redacted.status = "done"; redacted.home.score = nil; redacted.away.score = nil
+        XCTAssertTrue(SportSkeletonRowText.scores(redacted, hidden: false, missing: false) == ("–", "–"))
+    }
+
+    /// M4: a C-AA UFC answer's chips are the card's parts (keys early | prelims | main) of `periodEvent`; choosing one
+    /// shows its bouts (before, the chips were compared with event ids and nothing changed).
+    func testUFCPartChipsShowTheirBouts() throws {
+        let page = try SportPagesFixture.events("UFC") { json in
+            let events = json["events"] as? [[String: Any]] ?? []
+            json["periodEvent"] = events.last?["id"]
+            json["periods"] = [["key": "prelims", "label": "Prelims", "state": "upcoming", "live": 0, "selected": false],
+                               ["key": "main", "label": "Main card", "state": "upcoming", "live": 0, "selected": true]]
+        }
+        let event = try XCTUnwrap(SportFightSkeletonRules.event(page, periods: page.skeleton.periods ?? []))
+        XCTAssertEqual(event.id, page.periodEvent, "the event is periodEvent, not a chip key")
+        let chosen = SportFightSkeletonRules.periods(page, chosen: "prelims")
+        XCTAssertEqual(SportFightSkeletonRules.part(page, periods: chosen), "prelims")
+        let columns = SportFightSkeletonRules.columns(event, part: "prelims")
+        XCTAssertEqual(columns.first?.title, "Prelims")
+        XCTAssertEqual(columns.first?.bouts.map(\.id), event.bouts.filter { $0.card == "prelims" }.map(\.id))
+        XCTAssertFalse(columns.first?.bouts.isEmpty ?? true)
+    }
+
+    /// M6: tennis rounds by their raw C-AA keys in draw order (two draws' "Quarterfinal" are one round, keyed as the
+    /// server keys it); the full list keeps the round.
+    func testTennisRoundsUseRawKeysInDrawOrder() throws {
+        let page = try SportPagesFixture.events("WTA Tour")
+        let event = try XCTUnwrap(page.events.first)
+        let periods = SportEventsSkeletonRules.tennisPeriods(page, event: event, chosen: "Quarterfinal")
+        XCTAssertEqual(periods.map(\.key), ["Round 2", "Quarterfinal", "Final"], "raw keys, the draw's order")
+        XCTAssertEqual(periods.map(\.label), ["R2", "Quarters", "Final"])
+        let rounds = SportEventsSkeletonRules.tennisRounds(event, periods: periods)
+        XCTAssertEqual(rounds.key, "Quarterfinal")
+        XCTAssertFalse(rounds.current.isEmpty)
+        XCTAssertEqual(rounds.previousLabel, "R2")
+        XCTAssertTrue(SportEventsSkeletonRules.fullMatches(event, round: "Quarterfinal").allSatisfy { $0.round == "Quarterfinal" })
+    }
+
+    /// M7: a full list longer than the screen holds scrolls in even columns, every row in one (the last reachable).
+    func testALongFullListScrollsAndKeepsItsLastRow() {
+        let items = Array(1...30)
+        for shape in [SportShape.tv, .padLandscape, .padPortrait] {
+            XCTAssertTrue(shape.fullListScrolls(items.count))
+            let columns = shape.fullList(items)
+            XCTAssertEqual(columns.flatMap { $0 }, items, "\(shape): every row, the last included")
+            XCTAssertLessThanOrEqual(columns.count, shape == .padPortrait ? 2 : 3)
+        }
+        XCTAssertFalse(SportShape.tv.fullListScrolls(16))
+        XCTAssertFalse(SportShape.phone.fullListScrolls(30))
+    }
+
+    /// M11: the TV's game row follows the server's section order within live (Football's one live game before
+    /// Cricket's two); an older answer keeps most live first.
+    func testTheGameRowFollowsTheServersOrder() throws {
+        var front = try SportPagesFixture.front()
+        let live = SportFrontBannerRules.liveRow(front).filter(\.live).map(\.sport)
+        XCTAssertEqual(Array(live.prefix(4)), ["Football", "Cricket", "Australian football", "Tennis"])
+        front.sections = nil
+        front.more = nil
+        let legacy = SportFrontBannerRules.liveRow(front).filter(\.live)
+        XCTAssertEqual(legacy.first?.games.count, legacy.map(\.games.count).max(), "most live first without sections")
+    }
+
+    /// M5: cricket's strip is the contract's (keys `dayN`, marks kept) with the chosen chip selected; "Also today" keeps
+    /// four and "All N matches" on fixed layouts, every match on the iPhone.
+    func testCricketUsesTheContractStripAndListsEveryMatch() throws {
+        let server = [SportPeriod(key: "day3", label: "Day 3", state: .finished, start: nil, selected: false, rec: .partial),
+                      SportPeriod(key: "day4", label: "Day 4", state: .live, start: nil, selected: true)]
+        let page = try SportPagesFixture.part(["cricket"]) as CricketPage
+        let lead = try XCTUnwrap(page.lead)
+        let periods = CricketSkeletonRules.periods(lead, series: page.series, server: server, chosen: "day3")
+        XCTAssertEqual(periods.map(\.key), ["day3", "day4"])
+        XCTAssertEqual(periods.first?.rec, .partial, "the marks stay")
+        XCTAssertEqual(periods.first(where: \.selected)?.key, "day3")
+        XCTAssertTrue(CricketSkeletonRules.periods(lead, series: page.series).allSatisfy { !$0.key.hasPrefix("d") || $0.key.hasPrefix("day") })
+        let six = Array(repeating: try XCTUnwrap(page.others.first), count: 6)
+        XCTAssertEqual(CricketSkeletonRules.others(six, phone: false).shown.count, 4)
+        XCTAssertEqual(CricketSkeletonRules.others(six, phone: false).more, 6)
+        XCTAssertEqual(CricketSkeletonRules.others(six, phone: true).shown.count, 6)
+        XCTAssertNil(CricketSkeletonRules.others(six, phone: true).more)
+    }
 }

@@ -160,6 +160,10 @@ nonisolated struct SportSkeletonFields: Decodable, Equatable, Sendable {
         standings = (try? c.decodeIfPresent(Standings.self, forKey: .standings)) ?? nil
     }
 
+    /// M2: the words for something withheld: "Hidden until you've watched" for this login's unwatched recordings, else
+    /// "Scores hidden" (the account's switch, or recordings that cannot be read).
+    static func hiddenText(_ reason: String?) -> String { reason == "unwatched" ? "Hidden until you’ve watched" : "Scores hidden" }
+
     /// The side table's state: the account's hiding wins; a frozen table (not hidden) shows with its label; else the
     /// page's spoiler (or the standings' own `hidden`) hides it.
     enum TableState: Equatable, Sendable { case shown, hidden, frozen(String) }
@@ -502,9 +506,20 @@ nonisolated enum SportShape: Equatable, Sendable {
         SportSkeletonText.pick(items, slots: slots, key: key)
     }
 
+    /// M7: what a full-list screen holds without scrolling (6 + 6 + 4, or 8 + 8).
+    static let fullListCapacity = 16
+
+    /// M7: a longer full list scrolls (bounded, row by row with the remote), in even columns: three on the TV and the
+    /// iPad in landscape, two in portrait. The iPhone's page scrolls anyway.
+    func fullListScrolls(_ count: Int) -> Bool { self != .phone && count > Self.fullListCapacity }
+
     /// The full-list screen's columns: 6 + 6 + 4 across main and side (TV, iPad landscape), 8 + 8 (iPad portrait), one
-    /// column (the iPhone).
+    /// column (the iPhone); past what the screen holds, even columns that scroll (M7).
     func fullList<T>(_ items: [T]) -> [[T]] {
+        if fullListScrolls(items.count) {
+            let count = self == .padPortrait ? 2 : 3
+            return SportSkeletonText.columns(items, per: (items.count + count - 1) / count)
+        }
         switch self {
         case .tv, .padLandscape: return SportSkeletonText.columns(items, per: SportSkeletonMetrics.fullListColumn)
         case .padPortrait: return SportSkeletonText.columns(items, per: max(1, (items.count + 1) / 2))

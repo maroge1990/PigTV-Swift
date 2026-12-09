@@ -209,14 +209,17 @@ nonisolated struct CricketSeries: Decodable, Equatable, Sendable {
     var name: String?
     var season: String?
     var matches: [Match]
+    /// C-AA (M2): the server withholds the series' results (rule 12).
+    var hidden = false
 
-    enum CodingKeys: String, CodingKey { case id, name, season, matches }
+    enum CodingKeys: String, CodingKey { case id, name, season, matches, hidden }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.cricketID(.id)
         name = c.optional(String.self, .name)
         season = c.optional(String.self, .season)
         matches = c.optional(LossyList<Match>.self, .matches)?.items ?? []
+        hidden = c.optional(Bool.self, .hidden) ?? false
     }
 }
 
@@ -600,6 +603,10 @@ nonisolated enum CricketLeagueFilter {
         /// The league's lead match (with its tour), when the C-S lead is the league's.
         var lead: CricketLead?
         var series: CricketSeries?
+        /// M5: the contract's strip (C-AA periods with their marks).
+        var periods: [SportPeriod]? = nil
+        /// M2: the page's spoiler (C-AA), for the hidden state's words.
+        var spoiler: SportSkeletonFields.Spoiler? = nil
         /// The league's other matches today and tomorrow.
         var mine: [CricketOther]
         /// C-S has nothing for the league: its C-R games instead.
@@ -633,6 +640,8 @@ nonisolated enum CricketLeagueFilter {
             league(ofMatch: id, league: named, competition: competition, scope: scope) == scope.league
         }
         var out = Scoped(lead: nil, series: nil, mine: [])
+        out.spoiler = page.skeleton.spoiler
+        out.periods = page.skeleton.periods
         if let lead = page.lead, isMine(lead.id, lead.league, lead.competition) {
             out.lead = lead
             out.series = page.series
@@ -688,13 +697,28 @@ nonisolated enum CricketSkeletonRules {
         }
     }
 
+    /// M5: the contract's periods (C-AA: `dayN` or the series' match ids, with their recording marks) where the answer
+    /// has them, the chosen one selected; else the lead's own days or its series' matches.
+    static func periods(_ lead: CricketLead, series: CricketSeries?, server: [SportPeriod]?, chosen: String?) -> [SportPeriod] {
+        let base = server.flatMap { $0.isEmpty ? nil : Array($0.prefix(SportSkeletonMetrics.chips)) } ?? periods(lead, series: series)
+        guard let chosen, base.contains(where: { $0.key == chosen }) else { return base }
+        return base.map { var p = $0; p.selected = p.key == chosen; return p }
+    }
+
+    /// M5: "Also today" on a fixed layout keeps four (two columns of two) and "All N matches ›"; the iPhone every one.
+    static func others(_ mine: [CricketOther], phone: Bool) -> (shown: [CricketOther], more: Int?) {
+        let slots = 4
+        if phone || mine.count <= slots { return (mine, nil) }
+        return (Array(mine.prefix(slots)), mine.count)
+    }
+
     static func periods(_ lead: CricketLead, series: CricketSeries?) -> [SportPeriod] {
         if !lead.days.isEmpty {
             let pick = lead.days.firstIndex { $0.state == .live } ?? lead.days.firstIndex { $0.state == .next }
                 ?? lead.days.lastIndex { $0.state == .done } ?? 0
             return lead.days.enumerated().map { index, day in
                 let state: SportPeriod.State = day.state == .done ? .finished : day.state == .live ? .live : .upcoming
-                return SportPeriod(key: "d\(day.number)", label: "Day \(day.number)", state: state, start: day.date,
+                return SportPeriod(key: "day\(day.number)", label: "Day \(day.number)", state: state, start: day.date,
                                    selected: index == pick)
             }
         }

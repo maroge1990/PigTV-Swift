@@ -19,6 +19,49 @@ nonisolated enum SportEventsSkeletonRules {
 
     static func phase(_ status: String) -> SportSkeletonText.Phase { SportFightSkeletonRules.phase(status) }
 
+    /// H3: the event's action word from its C-R card: "Watch" while on, "Record" before it; nil once over.
+    static func eventAction(_ card: SportsGame, now: Date) -> String? {
+        let word = SportFrontText.actionLabel(card, now: now)
+        return word.isEmpty ? nil : word
+    }
+
+    /// C-AA (rule 12): while results are hidden (the account, the page's spoiler or the event's own `hidden`), no set,
+    /// no winner, and a match after its draw's first round is nameless (its players say who won before), whatever the
+    /// answer holds (an older C-V server, a cached answer). The main view and the full list draw this one page.
+    static func sanitised(_ page: SportEventsPage, hidden: Bool) -> SportEventsPage {
+        var page = page
+        let pageHides = hidden || page.skeleton.spoiler?.hidden == true
+        page.events = page.events.map { event in
+            guard pageHides || event.hidden, !event.matches.isEmpty else { return event }
+            var event = event
+            let firsts = firstRounds(event)
+            event.matches = event.matches.map { match in
+                var match = match
+                match.sets = nil
+                let opening = match.round != nil && firsts[match.draw ?? ""] == match.round
+                match.players = match.players.map { player in
+                    var player = player
+                    player.winner = nil
+                    if !opening { player.name = nil; player.seed = nil; player.country = nil }
+                    return player
+                }
+                return match
+            }
+            return event
+        }
+        return page
+    }
+
+    /// Each draw's first round: the draw's own first round where the answer lists it, else its matches' earliest.
+    static func firstRounds(_ event: SportEventsEvent) -> [String: String] {
+        var firsts: [String: String] = [:]
+        for draw in event.draws { if let first = draw.rounds.first?.name { firsts[draw.name] = first } }
+        for (draw, matches) in Dictionary(grouping: event.matches, by: { $0.draw ?? "" }) where firsts[draw] == nil {
+            firsts[draw] = matches.compactMap(\.round).min { roundOrder(shortRound($0)) < roundOrder(shortRound($1)) }
+        }
+        return firsts
+    }
+
     // MARK: Tennis
 
     /// A round's short label for a chip (rules 32, 42: never cut): "Quarterfinal" → "Quarters", "Semifinal" → "Semis",
@@ -50,31 +93,56 @@ nonisolated enum SportEventsSkeletonRules {
         }
     }
 
+    /// M6 (C-AA): a match's round key: its raw round name (the server's period key), "Other" without one.
+    static func roundKey(_ match: TennisMatch) -> String { match.round ?? "Other" }
+
+    /// M6: the event's rounds in draw order (the draws' own rounds, qualifying first), unknown names after by kind.
+    static func roundRank(_ key: String, in event: SportEventsEvent) -> Int {
+        var order: [String] = []
+        for draw in event.draws { for round in draw.rounds where !order.contains(round.name) { order.append(round.name) } }
+        if let index = order.firstIndex(of: key) { return index }
+        return order.count + roundOrder(shortRound(key == "Other" ? nil : key))
+    }
+
     /// The strip for a tennis event: the server's periods, else its matches' rounds in order.
     static func tennisPeriods(_ page: SportEventsPage, event: SportEventsEvent, chosen: String?) -> [SportPeriod] {
         if let server = page.skeleton.periods, !server.isEmpty { return serverPeriods(server, chosen: chosen) }
-        let groups = Dictionary(grouping: event.matches) { shortRound($0.round) }
-        let keys = groups.keys.sorted { roundOrder($0) < roundOrder($1) }
+        let groups = Dictionary(grouping: event.matches, by: roundKey)
+        let keys = groups.keys.sorted { roundRank($0, in: event) < roundRank($1, in: event) }
         let current = keys.last { key in groups[key]?.contains { phase($0.status) == .live } == true }
             ?? keys.last { key in groups[key]?.contains { phase($0.status) == .finished } == true } ?? keys.first
         let sources = keys.map { key in
             let matches = groups[key] ?? []
-            return SportSkeletonText.PeriodSource(key: key, label: key, phases: matches.map { phase($0.status) },
+            return SportSkeletonText.PeriodSource(key: key, label: shortRound(key == "Other" ? nil : key), phases: matches.map { phase($0.status) },
                                                   starts: matches.map(\.start), current: key == current, recs: matches.map(\.rec))
         }
         return SportSkeletonText.periods(from: sources, selected: chosen)
     }
 
+    /// M6, M7: the full list's matches: the round's (by its raw key) when opened on one, else every match by draw order.
+    static func fullMatches(_ event: SportEventsEvent, round: String?) -> [TennisMatch] {
+        let scoped = round.map { key in event.matches.filter { roundKey($0) == key } } ?? event.matches
+        return scoped.sorted {
+            let (a, b) = (roundRank(roundKey($0), in: event), roundRank(roundKey($1), in: event))
+            return a != b ? a < b : $0.start < $1.start
+        }
+    }
+
     /// The selected round's matches and the round before it (by the strip's order).
     static func tennisRounds(_ event: SportEventsEvent, periods: [SportPeriod]) -> (current: [TennisMatch], label: String,
-                                                                                   previous: [TennisMatch], previousLabel: String?) {
-        let groups = Dictionary(grouping: event.matches) { shortRound($0.round) }
+                                                                                   previous: [TennisMatch], previousLabel: String?,
+                                                                                   key: String) {
+        let groups = Dictionary(grouping: event.matches, by: roundKey)
         let selected = SportSkeletonText.selected(periods)
-        let key = selected.map { groups[$0.key] != nil ? $0.key : shortRound($0.label) } ?? "Other"
-        let keys = groups.keys.sorted { roundOrder($0) < roundOrder($1) }
-        let before = keys.last { roundOrder($0) < roundOrder(key) }
+        // The chip's key is the raw round (C-AA); an older chip's short label still finds its round.
+        let key = selected.map { chip in
+            groups[chip.key] != nil ? chip.key : groups.keys.first { shortRound($0) == shortRound(chip.label) } ?? chip.key
+        } ?? "Other"
+        let keys = groups.keys.sorted { roundRank($0, in: event) < roundRank($1, in: event) }
+        let before = keys.last { roundRank($0, in: event) < roundRank(key, in: event) }
         let sort: ([TennisMatch]) -> [TennisMatch] = { $0.sorted { $0.start < $1.start } }
-        return (sort(groups[key] ?? []), selected?.label ?? key, sort(before.flatMap { groups[$0] } ?? []), before)
+        return (sort(groups[key] ?? []), selected?.label ?? shortRound(key), sort(before.flatMap { groups[$0] } ?? []),
+                before.map { shortRound($0 == "Other" ? nil : $0) }, key)
     }
 
     /// A match's row status: live red; finished, "Finished" grey; before, its start.
@@ -107,6 +175,16 @@ nonisolated enum SportEventsSkeletonRules {
             return SportPeriod(key: "r\(n)", label: "R\(n)", state: state, start: start, selected: "r\(n)" == selectedKey)
         }
     }
+
+    /// M8: the iPhone's one score column: the chosen round's (r1–r4 → 1–4), else to par (0).
+    static func golfPhoneColumn(_ periods: [SportPeriod]) -> Int {
+        guard let key = SportSkeletonText.selected(periods)?.key, key.hasPrefix("r"), let n = Int(key.dropFirst()), (1...4).contains(n)
+        else { return 0 }
+        return n
+    }
+
+    /// The golf table's column heads, by value index.
+    static let golfHeads = ["To par", "R1", "R2", "R3", "R4"]
 
     /// A golf row's values: to par (true minus), then each round's score.
     static func golfLine(_ row: GolfRow, followed: Bool, index: Int) -> SportTableLine {
@@ -151,7 +229,7 @@ struct SportTennisSkeleton: View {
             let counts = SportSkeletonText.counts(rounds.current.map { SportEventsSkeletonRules.phase($0.status) })
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, periods: periods,
+                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods,
                            selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                     navigation.periods[league] = period.key
                     select(period)
@@ -159,9 +237,11 @@ struct SportTennisSkeleton: View {
                 SportHeadingLine(title: rounds.label, note: SportSkeletonText.countsNote(counts), identifier: "sport.tennis.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)
                 SportTwoColumns {
-                    column(rounds.label, rounds.current, event: event, id: "current")
+                    column(rounds.label, rounds.current, event: event, id: "current", round: rounds.key)
                 } right: {
-                    if let previous = rounds.previousLabel { column(previous, rounds.previous, event: event, id: "previous") }
+                    if let previous = rounds.previousLabel {
+                        column(previous, rounds.previous, event: event, id: "previous", round: rounds.previous.first.map(SportEventsSkeletonRules.roundKey))
+                    }
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
             } side: {
@@ -185,7 +265,7 @@ struct SportTennisSkeleton: View {
         }
     }
 
-    private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String) -> some View {
+    private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String, round: String?) -> some View {
         let slots = shape.rowsPerColumn
         let trimmed = SportSkeletonText.pick(matches, slots: slots) {
             SportSkeletonText.PickKey(start: $0.start, followed: $0.players.contains { SportEventsText.followed($0.name, in: event) },
@@ -207,7 +287,8 @@ struct SportTennisSkeleton: View {
                     if trimmed.trimmed {
                         SportRowLine()
                         Button {
-                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .matches)))
+                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .matches,
+                                                                                                 group: round, event: event.id)))
                         } label: {
                             SportMoreRowLabel(text: "All \(trimmed.total) \(title) matches")
                         }
@@ -313,7 +394,7 @@ struct SportGolfSkeleton: View {
             let field = event.fieldCount ?? board.count
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, periods: periods,
+                SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods,
                            selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                     navigation.periods[league] = period.key
                     select(period)
@@ -329,7 +410,7 @@ struct SportGolfSkeleton: View {
                     } else if board.isEmpty {
                         SportSkeletonNote(text: "No scores yet.")
                     } else {
-                        leaderboard(event, field: field)
+                        leaderboard(event, field: field, column: SportEventsSkeletonRules.golfPhoneColumn(periods))
                     }
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
@@ -370,7 +451,7 @@ struct SportGolfSkeleton: View {
     }
 
     /// One wide board: nine rows (the followed first, then the top, shown by place) and "All N players ›".
-    private func leaderboard(_ event: SportEventsEvent, field: Int) -> some View {
+    private func leaderboard(_ event: SportEventsEvent, field: Int, column: Int) -> some View {
         let indexed = Array(event.leaderboard.enumerated())
         let followed = indexed.filter { SportEventsText.followed($0.element.name, in: event) }
         // The iPhone shows every player (rule 31).
@@ -381,7 +462,7 @@ struct SportGolfSkeleton: View {
         let rows = shown.map { SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
                                                                  index: $0.offset) }
         return SportSkeletonCard {
-            SportGolfTable(rows: rows)
+            SportGolfTable(rows: rows, column: column)
             if !fits {
                 SportRowLine()
                 Button {
@@ -404,6 +485,11 @@ struct SportGolfSkeleton: View {
 struct SportGolfTable: View {
     let rows: [SportTableLine]
     var header = true
+    /// M8: the iPhone shows one score column (this value index) beside the position and the player.
+    var column = 0
+    @Environment(\.sportShape) private var shape
+
+    private var shown: [Int] { shape == .phone ? [column] : Array(SportEventsSkeletonRules.golfHeads.indices) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -420,7 +506,7 @@ struct SportGolfTable: View {
                 Text("Pos").frame(width: SportSkeletonMetrics.statusWidth / 3, alignment: .leading)
                 Text("Player")
                 Spacer(minLength: PigSpacing.xs)
-                ForEach(["To par", "R1", "R2", "R3", "R4"], id: \.self) { Text($0).frame(width: Self.value, alignment: .trailing) }
+                ForEach(shown, id: \.self) { Text(SportEventsSkeletonRules.golfHeads[$0]).frame(width: Self.value, alignment: .trailing) }
             }
             .font(SportSkeletonType.tableHead).foregroundStyle(Color.pigSecondary)
             .padding(.horizontal, SportSkeletonMetrics.rowInset)
@@ -438,8 +524,9 @@ struct SportGolfTable: View {
                             .accessibilityLabel("Following")
                     }
                     Spacer(minLength: PigSpacing.xs)
-                    ForEach(Array(row.values.enumerated()), id: \.offset) { index, value in
-                        Text(value).font(index == 0 ? SportSkeletonType.score : SportSkeletonType.table).pigFigures()
+                    ForEach(shown, id: \.self) { index in
+                        Text(index < row.values.count ? row.values[index] : "–")
+                            .font(index == 0 ? SportSkeletonType.score : SportSkeletonType.table).pigFigures()
                             .frame(width: Self.value, alignment: .trailing)
                     }
                 }
@@ -501,10 +588,13 @@ struct SportEventsFullList: View {
     let hidden: Bool
     let now: Date
     let league: String
+    /// M6, M7: the tennis round (and event) the list was opened on.
+    var round: String? = nil
+    var eventID: String? = nil
     @Environment(\.sportShape) private var shape
 
     var body: some View {
-        if let event = SportEventsSkeletonRules.event(page) {
+        if let event = page.events.first(where: { $0.id == eventID }) ?? SportEventsSkeletonRules.event(page) {
             switch kind {
             case .players: players(event)
             case .bouts: bouts(event)
@@ -559,12 +649,9 @@ struct SportEventsFullList: View {
     }
 
     private func matches(_ event: SportEventsEvent) -> some View {
-        let all = event.matches.sorted {
-            let (a, b) = (SportEventsSkeletonRules.roundOrder(SportEventsSkeletonRules.shortRound($0.round)),
-                          SportEventsSkeletonRules.roundOrder(SportEventsSkeletonRules.shortRound($1.round)))
-            return a != b ? a < b : $0.start < $1.start
-        }
-        return grid(title: event.name, note: "all \(all.count) matches", items: all) { match in
+        let all = SportEventsSkeletonRules.fullMatches(event, round: round)
+        let title = round.map { [event.name, SportEventsSkeletonRules.shortRound($0 == "Other" ? nil : $0)].joined(separator: " · ") } ?? event.name
+        return grid(title: title, note: "all \(all.count) matches", items: all) { match in
             SportTennisRow(match: match, event: event, hidden: hidden, now: now)
         }
     }
@@ -572,9 +659,24 @@ struct SportEventsFullList: View {
     /// 6 + 6 + 4 across the main and side columns, as the fixture list.
     private func grid<T: Identifiable, Row: View>(title: String, note: String, items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
         let columns = shape.fullList(items)
-        let half = (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             SportHeadingLine(title: title, note: note, identifier: "sport.list.heading")
+            if shape.fullListScrolls(items.count) {
+                // M7: past what the screen holds, a bounded scroll; each row focusable, so the remote reaches the last.
+                ScrollView(.vertical) { gridColumns(columns, row: row) }
+                    .scrollClipDisabled()
+                    .accessibilityIdentifier("sport.list.scroll")
+            } else {
+                gridColumns(columns, row: row)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.list.\(league)")
+    }
+
+    @ViewBuilder
+    private func gridColumns<T: Identifiable, Row: View>(_ columns: [[T]], @ViewBuilder row: @escaping (T) -> Row) -> some View {
+        let half = (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2
             Group {
                 switch shape {
                 case .tv:
@@ -600,9 +702,6 @@ struct SportEventsFullList: View {
                 }
             }
             .tvFocusSection()
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.list.\(league)")
     }
 
     private func listColumn<T: Identifiable, Row: View>(_ items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {

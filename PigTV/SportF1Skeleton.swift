@@ -8,6 +8,21 @@ import SwiftUI
 // Spoiler-free hides every list (one line).
 
 nonisolated enum SportF1SkeletonRules {
+    /// M2: the result is hidden by the account, the server's `results.hidden` or the page's spoiler; its words.
+    static func resultsHidden(_ page: F1Page, accountHidden: Bool) -> String? {
+        if accountHidden { return SportSkeletonFields.hiddenText(nil) }
+        if page.results?.hidden == true || page.skeleton.spoiler?.hidden == true {
+            return SportSkeletonFields.hiddenText(page.skeleton.spoiler?.reason)
+        }
+        return nil
+    }
+
+    /// M2: the standings: the account's hiding, `standings.hidden` and the page's spoiler hide them; a frozen table
+    /// (C-AA) shows with its label.
+    static func standings(_ page: F1Page, accountHidden: Bool) -> SportSkeletonFields.TableState {
+        page.skeleton.tableState(accountHidden: accountHidden)
+    }
+
     static func periods(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [SportPeriod] {
         let tiles = SportMotorText.tiles(weekend, now: now, spoilerFree: spoilerFree)
         let pick = tiles.firstIndex { $0.state == .live } ?? tiles.firstIndex { $0.state == .next }
@@ -52,7 +67,15 @@ struct SportF1Skeleton: View {
         let periods = SportF1SkeletonRules.periods(weekend, now: now, spoilerFree: spoilerFree)
         let grid = SportF1SkeletonRules.grid(page, followed: followed)
         let title = page.results.map { $0.kind == "grid" ? "Starting grid" : $0.title } ?? "Last race"
-        let note = page.standings?.afterRound.map { "after round \($0)" }
+        let table = SportF1SkeletonRules.standings(page, accountHidden: spoilerFree)
+        let resultsHidden = SportF1SkeletonRules.resultsHidden(page, accountHidden: spoilerFree)
+        let note: String? = {
+            switch table {
+            case .hidden: return nil
+            case .frozen(let label): return label
+            case .shown: return page.standings?.afterRound.map { "after round \($0)" }
+            }
+        }()
         SportSkeletonLayout {
             SportStrip(title: weekend.name, detail: SportMotorText.weekendNote(weekend), periods: periods,
                        selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
@@ -63,8 +86,8 @@ struct SportF1Skeleton: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SportHeadingLine(title: title, identifier: "f1.results.heading")
                     Group {
-                        if spoilerFree {
-                            SportSkeletonNote(text: "Scores hidden", identifier: "f1.hidden")
+                        if let resultsHidden {
+                            SportSkeletonNote(text: resultsHidden, identifier: "f1.hidden")
                         } else if grid.isEmpty {
                             SportSkeletonNote(text: "No results yet.")
                         } else {
@@ -100,7 +123,9 @@ struct SportF1Skeleton: View {
     @ViewBuilder
     private func side(_ rows: [SportTableLine], id: String) -> some View {
         Group {
-            if spoilerFree { SportSkeletonNote(text: "Scores hidden") }
+            if SportF1SkeletonRules.standings(page, accountHidden: spoilerFree) == .hidden {
+                SportSkeletonNote(text: spoilerFree ? SportSkeletonFields.hiddenText(nil) : SportSkeletonFields.hiddenText(page.skeleton.spoiler?.reason))
+            }
             else if rows.isEmpty { SportSkeletonNote(text: "No standings yet.") }
             else { SportF1List(rows: rows, points: true) }
         }

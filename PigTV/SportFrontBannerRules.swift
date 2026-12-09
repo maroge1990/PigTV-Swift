@@ -455,6 +455,16 @@ nonisolated enum SportFrontBannerRules {
         let live = open.filter(SportFrontText.showsLive).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        // M11 (rule 48): with the server's sections, its priority order within live and within to come (the same order
+        // as the chips); an older server's answer: the sports with most live first.
+        if front.sections?.isEmpty == false {
+            let rank = Dictionary(priorityOrder(front).enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+            func ordered(_ groups: [Group]) -> [Group] {
+                groups.enumerated().sorted { (rank[$0.element.sport] ?? Int.max, $0.offset) < (rank[$1.element.sport] ?? Int.max, $1.offset) }
+                    .map(\.element)
+            }
+            return ordered(grouped(live, front: front, live: true)) + ordered(grouped(soon, front: front, live: false))
+        }
         let liveGroups = grouped(live, front: front, live: true).enumerated()
             .sorted { ($0.element.games.count, -$0.offset) > ($1.element.games.count, -$1.offset) }.map { $0.element }
         return liveGroups + grouped(soon, front: front, live: false)

@@ -139,9 +139,43 @@ struct SportHeadingLine: View {
 
 /// The strip: its heading (the event or league and a grey detail), then up to five equal chips. Selecting one calls
 /// `onSelect` with its key.
+/// H3: an event page's Watch / Record (tennis, golf, UFC): its C-R card by the event's id, the press
+/// (`SportGamePress.select`) and the hold menu's flow. Set by the events page; nil elsewhere.
+struct SportEventAction {
+    let card: (String) -> SportsGame?
+    let select: (SportsGame) -> Void
+    let flow: SportRecordFlow
+}
+
+private struct SportEventActionKey: EnvironmentKey { static let defaultValue: SportEventAction? = nil }
+extension EnvironmentValues {
+    var sportEventAction: SportEventAction? {
+        get { self[SportEventActionKey.self] }
+        set { self[SportEventActionKey.self] = newValue }
+    }
+}
+
+/// H3: the event's Watch (on now) or Record (before it), from its C-R card; held: the card's menu (Record, Remind me).
+struct SportEventActionButton: View {
+    let eventID: String
+    let now: Date
+    @Environment(\.sportEventAction) private var action
+
+    var body: some View {
+        if let action, let card = action.card(eventID), let word = SportEventsSkeletonRules.eventAction(card, now: now) {
+            Button(word) { action.select(card) }
+                .buttonStyle(PigPrimaryButtonStyle())
+                .contextMenu { SportCardMenu(flow: action.flow, game: card, event: SportFrontText.event(card)) }
+                .accessibilityIdentifier("sport.event.action")
+        }
+    }
+}
+
 struct SportStrip: View {
     let title: String
     var detail: String? = nil
+    /// H3: the event the page is about (tennis, golf, UFC), for its Watch / Record beside the title.
+    var eventID: String? = nil
     let periods: [SportPeriod]
     let selected: String?
     let now: Date
@@ -153,17 +187,26 @@ struct SportStrip: View {
         VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             if shape == .phone {
                 // The iPhone: the detail under the title (R50Phone*).
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(SportSkeletonType.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    if let detail, !detail.isEmpty {
-                        Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                HStack(alignment: .center, spacing: PigSpacing.s) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(SportSkeletonType.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
+                        if let detail, !detail.isEmpty {
+                            Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("sport.strip.heading")
+                    Spacer(minLength: 0)
+                    if let eventID { SportEventActionButton(eventID: eventID, now: now) }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("sport.strip.heading")
                 phoneChips
             } else {
-                SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")
+                HStack(alignment: .center, spacing: PigSpacing.s) {
+                    SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")
+                    Spacer(minLength: 0)
+                    if let eventID { SportEventActionButton(eventID: eventID, now: now) }
+                }
+                .tvFocusSection()
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
                         SportStripChip(period: period, selected: period.key == selected, now: now) { onSelect(period) }
@@ -266,10 +309,22 @@ struct SportSkeletonSide {
 /// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
 /// day; postponed or cancelled, the word and its day; before, its start (rule 17) and its channel.
 nonisolated enum SportSkeletonRowText {
-    static func status(_ game: FixtureLeague.Game, now: Date, channel: String?, hidden: Bool,
+    /// M3: a row's results are hidden by the account's switch, the page's `spoilerFree` or `unknown`, or (`unwatched`)
+    /// only when this game is itself unwatched or partly watched: the other games keep their scores.
+    static func hidden(_ game: FixtureLeague.Game, accountHidden: Bool, spoiler: SportSkeletonFields.Spoiler?) -> Bool {
+        if accountHidden { return true }
+        guard let spoiler, spoiler.hidden else { return false }
+        if spoiler.reason == "unwatched" { return game.rec == .unwatched || game.rec == .partial }
+        return true
+    }
+
+    /// Hidden or the scores feed missing: neutral words, no live detail or situation (it would be stale or a spoiler).
+    static func status(_ game: FixtureLeague.Game, now: Date, channel: String?, hidden: Bool, missing: Bool = false,
                        calendar: Calendar = .current) -> SportSkeletonStatus {
         if game.ongoing {
-            return SportSkeletonStatus(text: hidden ? "Live" : (game.detail ?? "Live"), tone: .live, detail: game.situation ?? channel)
+            let neutral = hidden || missing
+            return SportSkeletonStatus(text: neutral ? "Live" : (game.detail ?? "Live"), tone: .live,
+                                       detail: neutral ? channel : game.situation ?? channel)
         }
         switch game.status {
         case "done":
@@ -288,8 +343,9 @@ nonisolated enum SportSkeletonRowText {
     static func scores(_ game: FixtureLeague.Game, hidden: Bool, missing: Bool) -> (String?, String?) {
         let played = game.ongoing || game.status == "done"
         if missing || !played { return (nil, nil) }
-        if hidden { return ("–", "–") }
-        return (game.home.score, game.away.score)
+        // Hidden, or redacted by the server (a played game without its scores): dashes (M3).
+        if hidden || (game.home.score == nil && game.away.score == nil) { return ("–", "–") }
+        return (game.home.score ?? "–", game.away.score ?? "–")
     }
 
     /// Which side lost a finished game (by score), for dimming; nil while live, level or unknown (rule 52).

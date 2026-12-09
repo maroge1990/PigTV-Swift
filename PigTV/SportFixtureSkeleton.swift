@@ -13,6 +13,11 @@ nonisolated struct SportListRoute: Hashable, Sendable {
     enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches, bouts, table }
     let league: String
     let kind: Kind
+    /// M9, M10: the table's group (a league's group, the NFL's conference) the list was opened from; M6: a tennis
+    /// round's key.
+    var group: String? = nil
+    /// M6: the event the list was opened from (tennis).
+    var event: String? = nil
 }
 
 /// The fixture skeleton's choices. Pure.
@@ -64,7 +69,27 @@ nonisolated enum SportFixtureSkeletonRules {
     }
 
     /// A C-T league's table as the side draws it: played, difference and points (or the last three), every row.
-    static func table(_ table: FixtureLeague.Table, limit: Int = 20) -> (columns: [String], rows: [SportTableLine]) {
+    /// M1: one decision for every table the page draws (the side, the full table, the off-season's last season): the
+    /// account's hiding and the server's spoiler hide it, a frozen table shows with its label, no scores feed says so.
+    enum SideTable: Equatable, Sendable { case hidden, missing, shown(note: String?) }
+
+    static func sideTable(_ skeleton: SportSkeletonFields, accountHidden: Bool, scoresMissing: Bool, note: String?,
+                          now: Date = Date()) -> SideTable {
+        switch skeleton.tableState(accountHidden: accountHidden, now: now) {
+        case .hidden: return .hidden
+        case .frozen(let label): return scoresMissing ? .missing : .shown(note: label)
+        case .shown: return scoresMissing ? .missing : .shown(note: note)
+        }
+    }
+
+    /// M10: the table shown: the chosen group's, else the followed team's, else the first.
+    static func group(_ tables: [FixtureLeague.Table], chosen: String?) -> FixtureLeague.Table? {
+        tables.first { $0.title != nil && $0.title == chosen } ?? tables.first { $0.rows.contains(where: \.followed) } ?? tables.first
+    }
+
+    /// M10: every row (a 24-team table keeps its 24).
+    static func table(_ table: FixtureLeague.Table, limit: Int? = nil) -> (columns: [String], rows: [SportTableLine]) {
+        let limit = limit ?? table.rows.count
         let picked = SportSkeletonText.tableColumns(table.columns, labels: table.columns)
         let rows = SportPageLayout.topRows(table.rows, limit: limit).map { line in
             SportTableLine(id: line.row.id, place: String(line.place), name: line.row.name, logo: line.row.logo,
@@ -181,6 +206,10 @@ struct SportFixtureSkeleton: View {
     @FocusState private var focus: SportFocusKey?
     @State private var opened = false
     @State private var conference: String?
+    /// M10: the league table's chosen group.
+    @State private var group: String?
+    /// M9, M10: the group (or conference) the full table was opened on.
+    var listGroup: String? = nil
     @Environment(\.sportShape) private var shape
 
     private var scoresMissing: Bool { front?.scoresUnavailable == true }
@@ -292,8 +321,10 @@ struct SportFixtureSkeleton: View {
     private func gameRow(_ game: FixtureLeague.Game, fixture: FixtureLeague) -> some View {
         let card = FixtureText.card(for: game, league: fixture.league, in: front)
         let event = FixtureText.event(game, league: fixture.league)
-        let scores = SportSkeletonRowText.scores(game, hidden: hidden, missing: scoresMissing)
-        let loser = SportSkeletonRowText.loser(game, hidden: hidden || scoresMissing)
+        // M3: the row's own visibility (the account, the spoiler's reason, the game's recording, the scores feed).
+        let rowHidden = SportSkeletonRowText.hidden(game, accountHidden: hidden, spoiler: fixture.skeleton.spoiler)
+        let scores = SportSkeletonRowText.scores(game, hidden: rowHidden, missing: scoresMissing)
+        let loser = SportSkeletonRowText.loser(game, hidden: rowHidden || scoresMissing)
         let ordered = fixture.awayFirst ? [(game.away, scores.1, 1), (game.home, scores.0, 0)]
             : [(game.home, scores.0, 0), (game.away, scores.1, 1)]
         let sides = ordered.map { side, score, index in
@@ -306,7 +337,7 @@ struct SportFixtureSkeleton: View {
                                     finished: game.status == "done")
         } label: {
             SportSkeletonRowLabel(sides: sides, league: fixture.league,
-                                  status: SportSkeletonRowText.status(game, now: now, channel: channel, hidden: hidden),
+                                  status: SportSkeletonRowText.status(game, now: now, channel: channel, hidden: rowHidden, missing: scoresMissing),
                                   rec: game.rec, client: browse.client)
         }
         .sportRowButton()
@@ -349,14 +380,16 @@ struct SportFixtureSkeleton: View {
         if league == "NFL", let nflPage {
             nflSide(nflPage)
         } else {
-            let table = FixtureText.view(nil, in: fixture)?.tables.first
-            let state = fixture.skeleton.tableState(accountHidden: hidden, now: now)
-            SportHeadingLine(title: "Table", note: state == .hidden || scoresMissing ? nil : frozenNote(state) ?? SportFixtureSkeletonRules.tableNote(fixture),
+            let tables = FixtureText.view(nil, in: fixture).map(FixtureText.tables) ?? []
+            let table = SportFixtureSkeletonRules.group(tables, chosen: group)
+            let choice = SportFixtureSkeletonRules.sideTable(fixture.skeleton, accountHidden: hidden, scoresMissing: scoresMissing,
+                                                             note: SportFixtureSkeletonRules.tableNote(fixture), now: now)
+            SportHeadingLine(title: tables.count > 1 ? table?.title ?? "Table" : "Table", note: note(choice),
                              identifier: "sport.fixture.table.heading")
             Group {
-                if state == .hidden {
+                if choice == .hidden {
                     SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
-                } else if scoresMissing {
+                } else if choice == .missing {
                     SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
                 } else if let table {
                     let drawn = SportFixtureSkeletonRules.table(table)
@@ -368,7 +401,8 @@ struct SportFixtureSkeleton: View {
                         if shown.count < drawn.rows.count {
                             // The iPhone: the top ten, then "All 20 teams ›" (R50PhoneFootball).
                             Button {
-                                navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .table)))
+                                navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .table,
+                                                                                                     group: table.title)))
                             } label: {
                                 SportMoreRowLabel(text: SportSkeletonText.moreLabel(drawn.rows.count, noun: "teams"),
                                                   height: SportSkeletonMetrics.listRow)
@@ -377,6 +411,16 @@ struct SportFixtureSkeleton: View {
                             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                             .padding(.top, PigSpacing.xs)
                             .accessibilityIdentifier("sport.fixture.table.all")
+                        }
+                        if tables.count > 1 {
+                            // M10: the next group one row away, as the NFL's other conference.
+                            let next = tables[((tables.firstIndex(of: table) ?? 0) + 1) % tables.count]
+                            Button { group = next.title } label: {
+                                SportMoreRowLabel(text: next.title ?? "Table", height: SportSkeletonMetrics.listRow)
+                            }
+                            .sportRowButton()
+                            .focused($focus, equals: .side("group"))
+                            .accessibilityIdentifier("sport.fixture.group.\(next.title ?? "table")")
                         }
                     }
                 }
@@ -390,15 +434,12 @@ struct SportFixtureSkeleton: View {
         let all = SportFixtureSkeletonRules.conferences(page, following: following)
         let shown = SportFixtureSkeletonRules.conference(all, chosen: conference, focus: page.focus)
         let other = all.first { $0.name != shown?.name }
-        let state = page.skeleton.tableState(accountHidden: hidden, now: now)
-        SportHeadingLine(title: shown?.name ?? "Standings",
-                         note: state == .hidden || scoresMissing ? nil : frozenNote(state) ?? page.weeks.last { $0.games.allSatisfy { $0.status == .done } && !$0.games.isEmpty }
-                            .map { "after \($0.label.lowercased())" },
-                         identifier: "sport.fixture.table.heading")
+        let choice = nflChoice(page)
+        SportHeadingLine(title: shown?.name ?? "Standings", note: note(choice), identifier: "sport.fixture.table.heading")
         Group {
-            if state == .hidden {
+            if choice == .hidden {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.fixture.standings.hidden")
-            } else if scoresMissing {
+            } else if choice == .missing {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.scoresMissing, identifier: "sport.fixture.scoresMissing")
             } else if let shown {
                 let rows = Array(shown.rows.prefix(shape.splitsSide ? 16 : min(16, shape.tableRows)))
@@ -410,7 +451,8 @@ struct SportFixtureSkeleton: View {
                     if rows.count < min(16, shown.rows.count) {
                         // The iPhone: the top ten, then "All 16 teams ›" (R52bPhoneNFL).
                         Button {
-                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .table)))
+                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .table,
+                                                                                                 group: shown.name)))
                         } label: {
                             SportMoreRowLabel(text: SportSkeletonText.moreLabel(min(16, shown.rows.count), noun: "teams"),
                                               height: SportSkeletonMetrics.listRow)
@@ -432,10 +474,16 @@ struct SportFixtureSkeleton: View {
         .padding(.top, SportSkeletonMetrics.stripGap)
     }
 
-    /// A frozen table's label (C-AA), as the web: above the table, in the heading's note.
-    private func frozenNote(_ state: SportSkeletonFields.TableState) -> String? {
-        if case .frozen(let label) = state { return label }
+    /// The heading's note: the table's (or a frozen table's label, C-AA, above the table as the web); none when hidden.
+    private func note(_ choice: SportFixtureSkeletonRules.SideTable) -> String? {
+        if case .shown(let note) = choice { return note }
         return nil
+    }
+
+    private func nflChoice(_ page: NFLPage) -> SportFixtureSkeletonRules.SideTable {
+        SportFixtureSkeletonRules.sideTable(page.skeleton, accountHidden: hidden, scoresMissing: scoresMissing,
+                                            note: page.weeks.last { $0.games.allSatisfy { $0.status == .done } && !$0.games.isEmpty }
+                                                .map { "after \($0.label.lowercased())" }, now: now)
     }
 
     // MARK: Off-season (§3)
@@ -456,9 +504,11 @@ struct SportFixtureSkeleton: View {
             SportHeadingLine(title: SportFixtureSkeletonRules.seasonStarts(starts) ?? PageWords.offSeasonTitle(label),
                              identifier: "sport.fixture.empty")
         } side: {
-            if let fixture, let table = FixtureText.view(nil, in: fixture)?.tables.first, !hidden {
+            if let fixture, let table = FixtureText.view(nil, in: fixture)?.tables.first,
+               case .shown(let note) = SportFixtureSkeletonRules.sideTable(fixture.skeleton, accountHidden: hidden,
+                                                                           scoresMissing: scoresMissing, note: "last season", now: now) {
                 let drawn = SportFixtureSkeletonRules.table(table)
-                SportHeadingLine(title: "Table", note: "last season")
+                SportHeadingLine(title: "Table", note: note)
                 SportSideTable(columns: drawn.columns, rows: drawn.rows, league: league, client: browse.client)
                     .padding(.top, SportSkeletonMetrics.stripGap)
             }
@@ -525,27 +575,34 @@ struct SportFixtureSkeleton: View {
         VStack(alignment: .leading, spacing: 0) {
             if league == "NFL", let nflPage {
                 let all = SportFixtureSkeletonRules.conferences(nflPage, following: following)
-                let shown = SportFixtureSkeletonRules.conference(all, chosen: conference, focus: nflPage.focus)
-                SportHeadingLine(title: shown?.name ?? "Standings", identifier: "sport.list.heading")
-                if let shown, !hidden {
+                let shown = SportFixtureSkeletonRules.conference(all, chosen: listGroup ?? conference, focus: nflPage.focus)
+                let choice = nflChoice(nflPage)
+                SportHeadingLine(title: shown?.name ?? "Standings", note: note(choice), identifier: "sport.list.heading")
+                if let shown, case .shown = choice {
                     SportSideTable(columns: ["W", "L", "Pct"], rows: Array(shown.rows.prefix(16)), league: "NFL", client: browse.client,
                                    valueWidth: SportSkeletonMetrics.valueWidth * 7 / 8)
                         .padding(.top, SportSkeletonMetrics.stripGap)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("sport.list.table")
                 } else {
-                    SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden)
+                    SportSkeletonNote(text: choice == .missing ? SportFixtureSkeletonRules.scoresMissing : SportFixtureSkeletonRules.tableHidden,
+                                      identifier: "sport.list.hidden")
                 }
             } else {
-            SportHeadingLine(title: "Table", note: SportFixtureSkeletonRules.tableNote(fixture), identifier: "sport.list.heading")
-            if let table = FixtureText.view(nil, in: fixture)?.tables.first, !hidden {
+            let tables = FixtureText.view(nil, in: fixture).map(FixtureText.tables) ?? []
+            let picked = SportFixtureSkeletonRules.group(tables, chosen: listGroup ?? group)
+            let choice = SportFixtureSkeletonRules.sideTable(fixture.skeleton, accountHidden: hidden, scoresMissing: scoresMissing,
+                                                             note: SportFixtureSkeletonRules.tableNote(fixture), now: now)
+            SportHeadingLine(title: tables.count > 1 ? picked?.title ?? "Table" : "Table", note: note(choice), identifier: "sport.list.heading")
+            if let table = picked, case .shown = choice {
                 let drawn = SportFixtureSkeletonRules.table(table)
                 SportSideTable(columns: drawn.columns, rows: drawn.rows, league: fixture.league, client: browse.client)
                     .padding(.top, SportSkeletonMetrics.stripGap)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("sport.list.table")
             } else {
-                SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden)
+                SportSkeletonNote(text: choice == .missing ? SportFixtureSkeletonRules.scoresMissing : SportFixtureSkeletonRules.tableHidden,
+                                  identifier: "sport.list.hidden")
             }
             }
         }

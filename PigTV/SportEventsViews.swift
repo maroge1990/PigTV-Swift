@@ -91,16 +91,23 @@ struct SportEventsContent: View {
             PigErrorState(failure: failure, retry: retry, identifier: "sport.events.error",
                            schedule: model.schedules[league])
         case .content, .stale, .empty, .emptyStale:
-            if let page = model.pages[league] {
+            if let answer = model.pages[league] {
+                // H1: one sanitised page (C-AA masking) for the main view and the full list.
+                let page = SportEventsSkeletonRules.sanitised(answer, hidden: hidden)
                 VStack(alignment: .leading, spacing: SportPageMetrics.spacing) {
                     if state.isStale {
                         PigStaleNotice(since: state.staleSince, retry: retry, identifier: "sport.events.stale")
                     }
                     #if true
                     if let list {
-                        SportEventsFullList(page: page, kind: list.kind, hidden: hidden, now: now, league: league)
+                        SportEventsFullList(page: page, kind: list.kind, hidden: hidden, now: now, league: league,
+                                            round: list.group, eventID: list.event)
                     } else {
+                        // H3: the event's Watch / Record beside its title, from its C-R card.
                         skeleton(page, now: now, hidden: hidden)
+                            .environment(\.sportEventAction, SportEventAction(card: { front.game($0) },
+                                                                              select: { SportGamePress.select($0, app: app, presenter: presenter) },
+                                                                              flow: flow))
                     }
                     #else
                     switch page.kind {

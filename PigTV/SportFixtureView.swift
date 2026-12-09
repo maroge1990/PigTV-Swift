@@ -53,6 +53,7 @@ struct SportFixtureContent: View {
     var fullList = false
     /// Round 50 phase 3: which full list (games, or the iPhone's whole table).
     var listKind: SportListRoute.Kind? = nil
+    var listGroup: String? = nil
     @ObservedObject private var nfl: NFLPageModel
     @ObservedObject private var leagues: LeaguePageModel
     @ObservedObject private var preferences: F1PageModel
@@ -69,7 +70,7 @@ struct SportFixtureContent: View {
     @State private var tableGroup: String?
 
     init(app: AppModel, browse: BrowseModel, source: Source, front: SportFront?, label: String, flow: SportRecordFlow,
-         sport: String = "", fullList: Bool = false, listKind: SportListRoute.Kind? = nil) {
+         sport: String = "", fullList: Bool = false, listKind: SportListRoute.Kind? = nil, listGroup: String? = nil) {
         self.app = app
         self.browse = browse
         self.source = source
@@ -79,6 +80,7 @@ struct SportFixtureContent: View {
         self.sport = sport
         self.fullList = fullList
         self.listKind = listKind
+        self.listGroup = listGroup
         _navigation = ObservedObject(wrappedValue: browse.sportNavigation)
         _nfl = ObservedObject(wrappedValue: browse.nflPage)
         _leagues = ObservedObject(wrappedValue: browse.leaguePages)
@@ -156,7 +158,7 @@ struct SportFixtureContent: View {
         SportFixtureSkeleton(app: app, browse: browse, sport: sport, league: leagueName, label: label, state: state,
                              fixture: fixture, nflPage: source == .nfl ? nfl.page : nil, following: following, front: front,
                              hidden: hidesSpoilers, now: now, flow: flow, fullList: fullList, schedule: schedule,
-                             retry: retry, selectPeriod: selectPeriod, navigation: navigation, listKind: listKind)
+                             retry: retry, selectPeriod: selectPeriod, navigation: navigation, listKind: listKind, listGroup: listGroup)
         #else
         legacyContent(now: now)
         #endif

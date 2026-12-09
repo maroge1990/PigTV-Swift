@@ -92,4 +92,15 @@ final class SportFitTests: XCTestCase {
             }
         }
     }
+
+    #if os(iOS)
+    /// M8: the iPhone's golf leaderboard is position, player and one score column, so a narrow iPhone (320 pt) holds
+    /// the name and the score (before, five score columns took about 409 pt before any name).
+    func testThePhoneGolfLeaderboardFitsANarrowIPhone() {
+        let row = SportTableLine(id: "1", place: "T12", name: "Christiaan Bezuidenhout", values: ["-12", "68", "70", "66", "–"], followed: true)
+        let table = SportGolfTable(rows: [row], column: 2).environment(\.sportShape, .phone)
+        let host = UIHostingController(rootView: AnyView(table))
+        XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 320, height: 1_000)).width, 320.5)
+    }
+    #endif
 }

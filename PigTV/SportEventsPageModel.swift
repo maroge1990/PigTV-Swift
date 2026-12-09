@@ -21,6 +21,9 @@ final class SportEventsPageModel: ObservableObject {
     @Published private(set) var schedules: [String: RefreshSchedule] = [:]
     /// Round 50: each league's chosen strip period (`?period=<key>`: golf r1–r4, tennis rounds); none: the current one.
     @Published private(set) var periods: [String: String] = [:]
+    /// H2: the period of each page shown (nil: the server's current one), committed with the page.
+    @Published private(set) var shownPeriods: [String: String] = [:]
+    private var generations: [String: Int] = [:]
     var isFixture = false
     let client: APIClient
     private var inFlight: [String: Task<Void, Never>] = [:]
@@ -31,21 +34,32 @@ final class SportEventsPageModel: ObservableObject {
         pages[league]?.events.contains { SportEventsText.ongoing.contains($0.status) } == true
     }
 
-    private func fetch(_ league: String) async -> Result<SportEventsPage, Error>? {
+    private func fetch(_ league: String, period: String?) async -> Result<SportEventsPage, Error>? {
         guard !isFixture else { return nil }
         guard SportEventLeagues.all.contains(league) else { return nil }
         do {
             return .success(try await client.decodedOffMain("sports/pages/events", query: [URLQueryItem(name: "league", value: league)]
-                + (periods[league].map { [URLQueryItem(name: "period", value: $0)] } ?? [])))
+                + (period.map { [URLQueryItem(name: "period", value: $0)] } ?? [])))
         } catch { return .failure(error) }
     }
 
-    private func publish(_ result: Result<SportEventsPage, Error>?, league: String) {
+    /// H2: a new request for `league`: the period it asks for and its generation. Only the newest request's answer
+    /// publishes, so a late answer for an earlier period (or an earlier poll) never replaces a newer one.
+    func begin(_ league: String) -> SportRequestTicket {
+        generations[league, default: 0] += 1
+        return SportRequestTicket(generation: generations[league] ?? 0, period: periods[league])
+    }
+
+    func publish(_ result: Result<SportEventsPage, Error>?, league: String, ticket: SportRequestTicket) {
+        guard generations[league] == ticket.generation else { return }
         switch result {
         case .success(let answer):
             // #280: "not ready yet" keeps a page already on screen, which is then out of date (the notice says so).
             let kept = !answer.available && pages[league]?.available == true
-            if answer.available || pages[league] == nil, answer != pages[league] { pages[league] = answer }
+            if answer.available || pages[league] == nil {
+                if answer != pages[league] { pages[league] = answer }
+                shownPeriods[league] = ticket.period  // the period goes with its payload
+            }
             if kept { stale.insert(league) } else { stale.remove(league); updatedAt[league] = Date() }
             errors[league] = nil
         case .failure(let failure):
@@ -83,7 +97,8 @@ final class SportEventsPageModel: ObservableObject {
         guard !isFixture else { loaded.insert(league); return }
         let task = Task { [weak self] in
             guard let self else { return }
-            self.publish(await self.fetch(league), league: league)
+            let ticket = self.begin(league)
+            self.publish(await self.fetch(league, period: ticket.period), league: league, ticket: ticket)
         }
         inFlight[league] = task
         await task.value
@@ -102,9 +117,10 @@ final class SportEventsPageModel: ObservableObject {
         if holdsLoading { return }
         #endif
         guard let preferences else { await load(league); return }
-        async let answer = fetch(league)
+        let ticket = begin(league)
+        async let answer = fetch(league, period: ticket.period)
         await preferences.revalidatePreferences()
-        publish(await answer, league: league)
+        publish(await answer, league: league, ticket: ticket)
     }
 
     /// Refreshes now, then on the interval until the calling task is cancelled (the league went off screen).

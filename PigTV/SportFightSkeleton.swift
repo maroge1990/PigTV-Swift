@@ -30,8 +30,36 @@ nonisolated enum SportFightSkeletonRules {
     }
 
     static func event(_ page: SportEventsPage, periods: [SportPeriod]) -> SportEventsEvent? {
+        // M4 (C-AA): the server's chips are one event's card parts; the event is `periodEvent`.
+        if page.skeleton.periods?.isEmpty == false {
+            if let id = page.periodEvent, let hit = page.events.first(where: { $0.id == id }) { return hit }
+            return SportEventsText.focus(page.events)
+        }
         if let selected = SportSkeletonText.selected(periods), let hit = page.events.first(where: { $0.id == selected.key }) { return hit }
         return SportEventsText.focus(page.events)
+    }
+
+    /// M4: the server's part keys (C-AA `periods[].key`, each bout's `part`).
+    static let partKeys = ["early", "prelims", "main"]
+
+    /// M4: the part chip chosen (the server's periods), else nil (one chip per event, an older server).
+    static func part(_ page: SportEventsPage, periods: [SportPeriod]) -> String? {
+        guard page.skeleton.periods?.isEmpty == false, let key = SportSkeletonText.selected(periods)?.key,
+              partKeys.contains(key) else { return nil }
+        return key
+    }
+
+    /// M4: the main area's two columns: the chosen part's bouts first, then its neighbour.
+    static func columns(_ event: SportEventsEvent, part: String?) -> [(title: String, bouts: [FightBout], id: String)] {
+        let cards = cards(event)
+        let main = (title: "Main card", bouts: cards.main, id: "main")
+        let prelims = (title: "Prelims", bouts: cards.prelims, id: "prelims")
+        let early = (title: "Early prelims", bouts: cards.early, id: "early")
+        switch part {
+        case "prelims": return [prelims, cards.early.isEmpty ? main : early]
+        case "early": return [early, prelims]
+        default: return [main, prelims]
+        }
     }
 
     /// The early prelims (the server's `card: "early"`), the prelims, and the main card in running order.
@@ -77,24 +105,28 @@ struct SportFightSkeleton: View {
         let periods = SportFightSkeletonRules.periods(page, chosen: navigation.periods[league])
         if let event = SportFightSkeletonRules.event(page, periods: periods) {
             let cards = SportFightSkeletonRules.cards(event)
+            let part = SportFightSkeletonRules.part(page, periods: periods)
+            let columns = SportFightSkeletonRules.columns(event, part: part)
             let counts = SportSkeletonText.counts(event.bouts.map { SportFightSkeletonRules.phase($0.status) })
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
-                SportStrip(title: label, detail: place.isEmpty ? nil : place, periods: periods, selected: event.id, now: now,
+                SportStrip(title: label, detail: place.isEmpty ? nil : place, eventID: event.id, periods: periods, selected: part ?? event.id, now: now,
                            focus: $focus) { period in navigation.periods[league] = period.key }
                 SportHeadingLine(title: event.name, note: SportSkeletonText.countsNote(counts), identifier: "sport.fight.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)
                 SportTwoColumns {
-                    column("Main card", cards.main, event: event, mainEvent: cards.main.last?.id, id: "main")
+                    column(columns[0].title, columns[0].bouts, event: event,
+                           mainEvent: columns[0].id == "main" ? cards.main.last?.id : nil, id: columns[0].id)
                 } right: {
-                    column("Prelims", cards.prelims, event: event, mainEvent: nil, id: "prelims")
+                    column(columns[1].title, columns[1].bouts, event: event,
+                           mainEvent: columns[1].id == "main" ? cards.main.last?.id : nil, id: columns[1].id)
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
             } side: {
                 SportHeadingLine(title: "Event", identifier: "sport.fight.facts.heading")
                 facts(event)
                     .padding(.top, SportSkeletonMetrics.stripGap)
-                if !cards.early.isEmpty {
+                if !cards.early.isEmpty && !columns.contains(where: { $0.id == "early" }) {
                     SportHeadingLine(title: "Early prelims").padding(.top, SportSkeletonMetrics.gapAbove)
                     SportSkeletonCard {
                         ForEach(Array(cards.early.prefix(3).enumerated()), id: \.element.id) { offset, bout in

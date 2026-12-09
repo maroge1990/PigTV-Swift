@@ -20,6 +20,9 @@ final class NFLPageModel: ObservableObject {
     @Published private(set) var schedule: RefreshSchedule?
     /// Round 50: the strip's chosen period (`?period=<key>`); nil: the server's current one.
     @Published private(set) var period: String?
+    /// H2: the period of the page shown (nil: the server's current one), committed with the page.
+    @Published private(set) var shownPeriod: String?
+    private var generation = 0
     var isFixture = false
     let client: APIClient
     private var inFlight: Task<Void, Never>?
@@ -48,14 +51,15 @@ final class NFLPageModel: ObservableObject {
         guard !isFixture else { loaded = true; return }
         let task = Task { [weak self] in
             guard let self else { return }
-            self.publish(await self.fetch())
+            let ticket = self.begin()
+            self.publish(await self.fetch(period: ticket.period), ticket: ticket)
         }
         inFlight = task
         await task.value
         inFlight = nil
     }
 
-    private func fetch() async -> Result<NFLPage, Error>? {
+    private func fetch(period: String?) async -> Result<NFLPage, Error>? {
         guard !isFixture else { return nil }
         let query = period.map { [URLQueryItem(name: "period", value: $0)] } ?? []
         do { return .success(try await client.decodedOffMain("sports/pages/nfl", query: query)) } catch { return .failure(error) }
@@ -68,12 +72,23 @@ final class NFLPageModel: ObservableObject {
         await refresh(preferences: preferences)
     }
 
-    private func publish(_ result: Result<NFLPage, Error>?) {
+    /// H2: a new request: the period it asks for and its generation. Only the newest request's answer publishes, so a
+    /// late answer for an earlier week (or an earlier poll) never replaces a newer one.
+    func begin() -> SportRequestTicket {
+        generation += 1
+        return SportRequestTicket(generation: generation, period: period)
+    }
+
+    func publish(_ result: Result<NFLPage, Error>?, ticket: SportRequestTicket) {
+        guard generation == ticket.generation else { return }
         switch result {
         case .success(let answer):
             // "Not ready yet" keeps what is on screen; a later load has it. #280: what is kept is then out of date.
             let kept = !answer.available && page?.available == true
-            if answer.available || page == nil, answer != page { page = answer }
+            if answer.available || page == nil {
+                if answer != page { page = answer }
+                shownPeriod = ticket.period  // the period goes with its payload
+            }
             stale = kept
             if !kept { updatedAt = Date() }
             error = nil
@@ -96,9 +111,10 @@ final class NFLPageModel: ObservableObject {
         if holdsLoading { return }
         #endif
         guard let preferences else { await load(); return }
-        async let answer = fetch()
+        let ticket = begin()
+        async let answer = fetch(period: ticket.period)
         await preferences.revalidatePreferences()
-        publish(await answer)
+        publish(await answer, ticket: ticket)
     }
 
     /// Refreshes now, then again on the interval until the calling task is cancelled (the page went away). The page
