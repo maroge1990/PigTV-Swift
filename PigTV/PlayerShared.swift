@@ -377,9 +377,12 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
     /// "League · Watching" for the game playing.
     func status(playing: Bool) -> SportSkeletonStatus {
         SportSkeletonStatus(text: Self.statusText(clock, live: live), tone: live ? .live : .upcoming,
-                            detail: Self.statusDetail(league: league, channel: channel, playing: playing,
-                                                      waiting: recordingStatus == "waiting"))
+                            detail: Self.statusDetail(league: league, channel: channel, playing: playing))
     }
+
+    /// Codex review of 478 (finding E): a waiting schedule says so above the sides ("Waiting to record"), so the status
+    /// column keeps the channel that will play the game.
+    var waitingLine: String? { recordingStatus == "waiting" ? PigScheduleMark.waitingWords : nil }
 
     /// The status column's first line. Codex review of 465 (finding 6): the column is 124 pt on touch, so coverage on air
     /// before play says "Starts 3:10 pm" (it was "On air · starts 3:10 pm", clipped); N2: the Sport fallback word in
@@ -392,10 +395,10 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
     }
 
     /// The status column's detail. "Watching" leads for the game playing, so a truncated line never loses it (finding 6);
-    /// a waiting schedule says so (finding 3).
-    static func statusDetail(league: String, channel: String?, playing: Bool, waiting: Bool = false) -> String {
+    /// otherwise the league and the channel it plays on, also while its schedule waits (that is `waitingLine`, Codex
+    /// review of 478, finding E).
+    static func statusDetail(league: String, channel: String?, playing: Bool) -> String {
         if playing { return ["Watching", league].joined(separator: " · ") }
-        if waiting { return [PigScheduleMark.waitingWords, league].joined(separator: " · ") }
         return [league, channel].compactMap { $0 }.joined(separator: " · ")
     }
     var title: String { game.title }
@@ -673,7 +676,7 @@ struct PlayerGameRow: View {
         let lit = PlayerRowPanel.drawsHighlight(highlighted)
         let shape = RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
         SportSkeletonRowLabel(sides: Self.sides(game), league: game.game.league, status: game.status(playing: playing),
-                              client: client)
+                              kicker: game.waitingLine, client: client)
             .overlay(alignment: .topTrailing) {
                 if let mark = game.recordingMark {
                     PigRecordingMark(state: mark, disc: true, overVideo: true).padding(PigSpacing.s)
@@ -688,7 +691,7 @@ struct PlayerGameRow: View {
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(playing ? .isSelected : [])
-            .accessibilityValue([game.recordingWords, playing ? "Watching" : nil]
+            .accessibilityValue([game.waitingLine == nil ? game.recordingWords : nil, playing ? "Watching" : nil]
                 .compactMap { $0 }.joined(separator: ", "))
     }
 

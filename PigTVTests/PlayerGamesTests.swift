@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import Combine
 @testable import PigTV
 
 /// #334 (D-67): a live play started from Sport lists the other live games in the player (not the channels). The list is
@@ -106,6 +107,33 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(row.sides?.map(\.score), [nil, nil])
     }
 
+    /// Codex review of 478 (finding F): the touch panel's header (its section pills and "· N live") and its rows come
+    /// from one snapshot of the observed Sport model. A refresh that turns a pre-game fixture live tells the observers
+    /// (`objectWillChange`, which `PlayerGamesReader` follows) and the snapshot then has the Live games pill and the new
+    /// count.
+    func testARefreshThatTurnsAPreGameLiveReachesTheHeader() throws {
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client())
+        var later = Self.game("later", status: "scheduled")
+        later["start"] = Self.now + 600_000
+        browse.sportFront.setFixture(try Self.front([Self.game("g"), later]))
+        func header() -> (sections: [PlayerListSection], live: Int) {
+            let games = PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+            let playing = PlayerGames.playing(games, eventID: "g", channelID: nil)
+            return (PlayerGames.sections(games, playing: playing, gameChannels: []), PlayerGames.liveCount(games))
+        }
+        XCTAssertEqual(header().sections, [], "control: before the refresh only the game playing is listed")
+        XCTAssertEqual(header().live, 1)
+        var told = 0
+        let watch = browse.sportFront.objectWillChange.sink { _ in told += 1 }
+        defer { watch.cancel() }
+        browse.sportFront.setFixture(try Self.front([Self.game("g"), Self.game("later")]))
+        XCTAssertGreaterThan(told, 0, "the refresh tells the observers, so the reader redraws the header with the rows")
+        XCTAssertEqual(header().sections, [.liveGames], "the Live games pill appears")
+        XCTAssertEqual(header().live, 2, "the live count follows the refreshed rows")
+    }
+
     // MARK: Team codes, races
 
     func testTheCodeIsTheAbbreviationElseTheFirstThreeLetters() throws {
@@ -164,7 +192,10 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(try row("scheduled").recordingWords, "Set to record")
         XCTAssertNil(try row("waiting").recordingMark)
         XCTAssertEqual(try row("waiting").recordingWords, "Waiting to record")
-        XCTAssertEqual(try row("waiting").status(playing: false).detail, "Waiting to record · NFL")
+        XCTAssertEqual(try row("waiting").status(playing: false).detail, "NFL · Channel g",
+                       "Codex 478 (E): the channel stays in the status column")
+        XCTAssertEqual(try row("waiting").waitingLine, "Waiting to record")
+        XCTAssertNil(try row("scheduled").waitingLine)
         XCTAssertEqual(try row("recording").recordingMark, .recording)
         XCTAssertEqual(try row("recording").recordingWords, "Recording")
         for status in ["scheduled", "waiting", "recording"] { XCTAssertEqual(try row(status).sides?.map(\.score), [nil, nil]) }
@@ -181,6 +212,14 @@ final class PlayerGamesTests: XCTestCase {
         let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on])]), hidden: false).first)
         XCTAssertEqual(row.channel, "Late Channel")
         XCTAssertEqual(row.status(playing: false).detail, "NFL · Late Channel")
+        // Codex review of 478 (finding E): a waiting schedule keeps the playable channel in the status column and says
+        // it waits on its own line.
+        let waiting = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on],
+                                                                                 recording: ["scheduleId": 4, "status": "waiting"])]),
+                                                     hidden: false).first)
+        XCTAssertEqual(waiting.status(playing: false).detail, "NFL · Late Channel")
+        XCTAssertEqual(waiting.waitingLine, "Waiting to record")
+        XCTAssertEqual(waiting.recordingWords, "Waiting to record")
     }
 
     // Codex review of 465 (finding 6): coverage before play fits the 124 pt touch column.

@@ -64,18 +64,26 @@ nonisolated enum SettingsMenu {
 
     /// The Sport section's facts for the television's summary (#279): each sport with its names.
     /// Round 53, F5 A (R53TvSettings): the Sport summary's plain lines: each followed sport and its teams (starred), "No
-    /// follows" where it has none, then Hide scores.
+    /// follows" where it has none, then Hide scores and Score delay.
+    /// Codex review of 478 (finding C): the summary draws `summaryLines` lines; Hide scores and Score delay are always
+    /// among them, and the sports share the rest (the last one says how many more when they do not all fit).
     static func sportLines(_ follows: SportFollows?, scoreDelay: Int? = nil) -> [SettingsSummaryLine] {
         guard let follows else { return [SettingsSummaryLine(label: "Your sport loads when the page opens")] }
-        let sports = follows.sports.prefix(4).map { entry in
+        let settings = [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")]
+            + (scoreDelay.map { [SettingsSummaryLine(label: "Score delay", value: ScoreDelay.text($0))] } ?? [])
+        let room = summaryLines - settings.count
+        let shown = follows.sports.count > room ? room - 1 : follows.sports.count
+        let sports = follows.sports.prefix(shown).map { entry in
             if !entry.teams.isEmpty { return SettingsSummaryLine(label: entry.sport, starred: entry.teams) }
             if !entry.leagues.isEmpty { return SettingsSummaryLine(label: entry.sport, value: entry.leagues.joined(separator: ", ")) }
             return SettingsSummaryLine(label: entry.sport, value: "No follows", muted: true)
         }
-        let rest = follows.sports.count > 4 ? [SettingsSummaryLine(label: "and \(follows.sports.count - 4) more")] : []
-        let delay = scoreDelay.map { [SettingsSummaryLine(label: "Score delay", value: ScoreDelay.text($0))] } ?? []
-        return sports + rest + [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")] + delay
+        let rest = follows.sports.count > shown ? [SettingsSummaryLine(label: "and \(follows.sports.count - shown) more")] : []
+        return sports + rest + settings
     }
+
+    /// Round 53, F5 A: the most lines a TV Settings summary draws.
+    static let summaryLines = 6
 
     static func sportFacts(_ follows: SportFollows?) -> [String] {
         guard let follows else { return ["Your sport loads when the page opens"] }
@@ -166,8 +174,9 @@ struct LibrarySettings: View {
     /// #368: the follows the Sport row's sub text is built from; filled by the model's own answers (`.onReceive` below),
     /// so the menu shows them without the Sport page having been opened.
     @State private var sportFollows: SportFollows?
-    /// Round 53, F5 A: the account's score delay for the TV summary, read once from `sports/preferences` when Settings
-    /// opens (nil: not loaded, or the server keeps none).
+    /// Round 53, F5 A: the account's score delay for the TV summary, read from `sports/preferences` when Settings opens
+    /// (nil: not loaded, or the server keeps none). Codex review of 478 (finding B): it follows the Sport model's own
+    /// `scoreDelay`, the one the Sport page edits, so a change shows in the summary on Back.
     @State private var scoreDelay: Int?
     /// The iPhone's pushed page (a fixture may push one).
     @State private var phonePath: [SettingsPage] = []
@@ -191,6 +200,16 @@ struct LibrarySettings: View {
         #endif
     }
 
+    #if os(tvOS)
+    /// The Sport model's score delay as the summary shows it: its seconds, nil until read or when the server keeps none.
+    private var scoreDelayAnswers: AnyPublisher<Int?, Never> {
+        guard let delay = model.browse?.sportFollows.scoreDelay else { return Empty().eraseToAnyPublisher() }
+        return delay.$preferences.combineLatest(delay.$shown)
+            .map { preferences, shown in shown ? preferences?.scoreDelaySeconds : nil }
+            .eraseToAnyPublisher()
+    }
+    #endif
+
     var body: some View {
         content
             .onAppear(perform: open)
@@ -199,13 +218,14 @@ struct LibrarySettings: View {
                 guard let follows = model.browse?.sportFollows, model.browse?.sportFollowsEnabled == true else { return }
                 sportFollows = follows.follows
                 #if os(tvOS)
-                let delay = ScoreDelaySetting(client: follows.client, fixture: follows.isFixture)
-                await delay.load()
-                scoreDelay = delay.shown ? delay.preferences?.scoreDelaySeconds : nil
+                await follows.scoreDelay.load()
                 #endif
                 await follows.loadFollowsIfNeeded()
             }
             .onReceive(model.browse?.sportFollows.$follows.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { sportFollows = $0 }
+            #if os(tvOS)
+            .onReceive(scoreDelayAnswers) { scoreDelay = $0 }
+            #endif
             .onChange(of: pages) { _, now in if let page, !now.contains(page) { self.page = SettingsMenu.opening(now, compact: compact) } }
             // #280: a page asked for from elsewhere (the Sport page's "Choose your sport") opens as a press on its row would.
             .onChange(of: model.requestedSettingsPage, initial: true) { _, requested in
@@ -556,7 +576,7 @@ struct SettingsSummaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(facts.prefix(6).enumerated()), id: \.offset) { _, fact in
+            ForEach(Array(facts.prefix(SettingsMenu.summaryLines).enumerated()), id: \.offset) { _, fact in
                 HStack(spacing: PigSpacing.l) {
                     Text(fact.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
                         .frame(width: fact.value == nil && fact.starred.isEmpty ? nil : Self.labelWidth, alignment: .leading)
@@ -709,7 +729,8 @@ private struct SportSettingsPage: View {
     let showsTitle: Bool
     let me: String?
     let frontFollows: [SportFront.Follow]
-    @StateObject private var delay: ScoreDelaySetting
+    /// The model's own score delay (Codex review of 478, finding B: the TV summary reads the same one).
+    @ObservedObject private var delay: ScoreDelaySetting
     @State private var route: SportSettingsRoute?
 
     init(model: SportFollowSettingsModel, title: String, showsTitle: Bool, me: String?, frontFollows: [SportFront.Follow]) {
@@ -718,7 +739,7 @@ private struct SportSettingsPage: View {
         self.showsTitle = showsTitle
         self.me = me
         self.frontFollows = frontFollows
-        _delay = StateObject(wrappedValue: ScoreDelaySetting(client: model.client, fixture: model.isFixture))
+        _delay = ObservedObject(wrappedValue: model.scoreDelay)
     }
 
     var body: some View {

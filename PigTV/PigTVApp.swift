@@ -448,7 +448,14 @@ private struct DesignTestScreen: View {
     private func screenContent(_ browse: BrowseModel) -> some View {
         let channel = browse.guide[2]
         let now = Date()
-        let live = channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
+        let onNow = channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
+        // Codex review of 478 (finding A): PIGTV_UI_TEST_SHORT_DESCRIPTION=1 drops the description, so the hero is
+        // shorter than Later on (the remote must still reach Full schedule).
+        let live = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SHORT_DESCRIPTION"] == "1"
+            ? GuideProgramme(title: onNow.title, description: nil, startTime: onNow.startTime, endTime: onNow.endTime,
+                             liveBroadcast: onNow.liveBroadcast, isNew: onNow.isNew, subtitle: onNow.subtitle,
+                             episode: onNow.episode, image: onNow.image)
+            : onNow
         let later = GuideFixtures.scheduledProgramme(in: browse.guide)
         switch screen {
         case "programme", "record":

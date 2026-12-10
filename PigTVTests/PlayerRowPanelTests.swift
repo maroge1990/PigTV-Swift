@@ -62,7 +62,10 @@ final class PlayerRowPanelTests: XCTestCase {
         pre.live = false
         XCTAssertEqual(PlayerGames.liveCount([game, game, pre]), 2)
         let text = try source("PlayerExtras.swift")
-        XCTAssertTrue(text.contains("PlayerSectionTabs(sections: sections, current: current"), "the pills on touch")
+        XCTAssertTrue(text.contains("PlayerSectionTabs(sections: sections(games), current: current"), "the pills on touch")
+        // Codex review of 478 (finding F): the header and the rows share one observed snapshot.
+        XCTAssertTrue(text.contains("observingGames { games in"), "the header reads the observed games")
+        XCTAssertTrue(text.contains("PlayerChannelPanel(app: app, section: current, games: games"), "the rows get the same games")
         XCTAssertTrue(text.contains("{ shown = $0 }"), "a pill switches the list without closing the panel")
     }
 

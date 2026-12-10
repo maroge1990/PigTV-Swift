@@ -84,6 +84,9 @@ final class SportFollowSettingsModel: ObservableObject {
     var onSpoilerFreeChange: (@MainActor () -> Void)?
 
     let client: APIClient
+    /// Codex review of 478 (finding B): the account's score delay, one model for Settings › Sport's editor and the TV
+    /// summary beside the menu, so a change made in the editor is what the summary shows on Back.
+    private(set) lazy var scoreDelay = ScoreDelaySetting(client: client, fixture: isFixture)
     private let defaults: UserDefaults
     private(set) var isFixture = false
     private var fixtureRules = false
@@ -486,6 +489,7 @@ final class SportFollowSettingsModel: ObservableObject {
     /// none comes), `failed` (no answer and no copy), `empty` (nothing followed), `stale` (the last copy, offline).
     func setFixtureState(_ state: String) {
         isFixture = true
+        scoreDelay.useFixture()
         switch state {
         case "loading":
             follows = nil
@@ -505,6 +509,7 @@ final class SportFollowSettingsModel: ObservableObject {
     func setFixture(_ follows: SportFollows, catalog: SportCatalog, names: [String: SportNames.Fixture] = [:],
                     suggestions: [SportSuggestions.Suggestion] = [], rules: [RecordingRule]? = nil) {
         isFixture = true
+        scoreDelay.useFixture()
         self.follows = follows
         self.catalog = catalog
         self.names = names.mapValues(\.names)

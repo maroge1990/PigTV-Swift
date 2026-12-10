@@ -172,6 +172,15 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { value.label == "Score delay 40 seconds" }, value.label)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { delayRow.hasFocus }, "Menu returns to the Score delay row: \(focused(app).identifier)")
+        // Codex review of 478 (finding B): Back to the menu, and the Sport summary shows the delay just set.
+        let sport = app.buttons["settings.menu.sport"]
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(5) { sport.hasFocus }, "Menu did not return to Sport: \(focused(app).identifier)")
+        let summary = app.descendants(matching: .any)["settings.summary.sport"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "no Sport summary after Back")
+        let line = summary.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Score delay")).firstMatch
+        XCTAssertTrue(waitUntil(5) { line.exists && line.label == "Score delay: 40 s" },
+                      "the summary's Score delay: \(line.exists ? line.label : "<none>")")
     }
 
     /// #362: About's "Guide speed readout" switch shows the readout line (and Reset) while on, and hides it when off.

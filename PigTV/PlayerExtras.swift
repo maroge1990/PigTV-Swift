@@ -27,6 +27,9 @@ import AVFoundation
 struct PlayerChannelPanel: View {
     let app: AppModel
     var section: PlayerListSection = .liveGames
+    /// The live games, as the panel's header counts them: `PlayerSidePanel` observes the models once for both (Codex
+    /// review of 478, finding F).
+    var games: [PlayerGame] = []
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -39,7 +42,7 @@ struct PlayerChannelPanel: View {
     }
 
     private func gamesList(_ browse: BrowseModel) -> some View {
-        PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+        Group {
             let playing = PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: app.playback?.channel.id)
             let gameChannels = app.playerGameChannels
             let current = app.playback?.channel.id
@@ -147,14 +150,21 @@ struct PlayerSidePanel: View {
     /// The section's title for a play from Sport ("Live games", #334; "Other channels", #348), else "Channels".
     private var title: String { app.playerShowsGames ? PlayerGames.title(current) : PlayerGames.channelsHeader }
     /// Q7 C on touch: the sections and the count of games under way (pre-game coverage is not counted).
-    private var games: [PlayerGame] {
-        guard let browse = app.browse else { return [] }
-        return PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
-    }
-    private var sections: [PlayerListSection] {
-        let games = games
+    private func sections(_ games: [PlayerGame]) -> [PlayerListSection] {
         let playing = PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: app.playback?.channel.id)
         return PlayerGames.sections(games, playing: playing, gameChannels: app.playerGameChannels)
+    }
+
+    /// Codex review of 478 (finding F): the header (its pills and live count) and the rows read one observed snapshot
+    /// of the live games, so a refreshed Sport answer redraws both (the header read the models unobserved, and went
+    /// stale while the rows moved on).
+    @ViewBuilder
+    private func observingGames<Content: View>(@ViewBuilder _ content: @escaping ([PlayerGame]) -> Content) -> some View {
+        if app.playerShowsGames, let browse = app.browse {
+            PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page, content: content)
+        } else {
+            content([])
+        }
     }
 
     var body: some View {
@@ -163,10 +173,10 @@ struct PlayerSidePanel: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
+            observingGames { games in VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
                     if app.playerShowsGames {
-                        PlayerSectionTabs(sections: sections, current: current,
+                        PlayerSectionTabs(sections: sections(games), current: current,
                                           live: PlayerGames.liveCount(games)) { shown = $0 }
                     } else {
                         Text(title).font(.title2.bold())
@@ -176,8 +186,8 @@ struct PlayerSidePanel: View {
                         .accessibilityLabel("Close \(title.lowercased())")
                 }
                 .padding(.horizontal, bottom ? PigSpacing.l : PigSpacing.xl).padding(.top, PigSpacing.l).padding(.bottom, PigSpacing.xs)
-                PlayerChannelPanel(app: app, section: current, close: close)
-            }
+                PlayerChannelPanel(app: app, section: current, games: games, close: close)
+            } }
             .foregroundStyle(.white)
             .frame(width: bottom ? nil : Self.rowsWidth)
             .frame(maxWidth: bottom ? .infinity : nil, maxHeight: .infinity)

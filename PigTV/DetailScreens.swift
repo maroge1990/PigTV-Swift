@@ -67,14 +67,14 @@ struct ProgrammeDetails: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let now = context.date
                 let live = programme.isLive(at: now)
-                VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
+                let column = VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
                     ProgrammeHero(logo: model.logo(for: channel), client: model.client, channelName: channel.name,
                                   channelLine: channelLine, kicker: eyebrow(now: now, live: live),
                                   kickerColour: programme.end <= now ? .pigSecondary : .pigAccentText,
                                   title: programme.title, meta: meta(now: now),
                                   progress: live ? now.timeIntervalSince(programme.start) / programme.end.timeIntervalSince(programme.start) : nil,
                                   remaining: live ? "\(DetailText.duration(programme.end.timeIntervalSince(now).rounded(.up))) left" : nil,
-                                  description: programme.description, tags: ProgrammeTags(programme), status: status) {
+                                  description: programme.description, tags: ProgrammeTags(programme, now: now), status: status) {
                         // One rose primary: Watch while it is on, else Record.
                         if live {
                             Button("Watch live", systemImage: "play.fill", action: watch)
@@ -142,13 +142,16 @@ struct ProgrammeDetails: View {
                     #endif
                 }
                 #if os(tvOS)
-                .frame(width: DetailMetrics.tvHeroWidth, alignment: .topLeading)
-                .padding(.trailing, DetailMetrics.tvColumnGap + RecordingsTVMetrics.comingUpWidth)
-                .overlay(alignment: .topTrailing) {
-                    // Round 53 (R53TvProgramme): "Later on <channel>" beside the hero, ending on "Full schedule ›" (the
-                    // channel page; README 4: no Channel schedule button).
+                // Round 53 (R53TvProgramme): "Later on <channel>" beside the hero, ending on "Full schedule ›" (the
+                // channel page; README 4: no Channel schedule button). Codex review of 478 (finding A): sibling columns,
+                // not an overlay, so the taller one sets the scroll height and the remote reaches Full schedule under a
+                // short hero.
+                HStack(alignment: .top, spacing: DetailMetrics.tvColumnGap) {
+                    column.frame(width: DetailMetrics.tvHeroWidth, alignment: .topLeading)
                     laterOn(now: now)
                 }
+                #else
+                column
                 #endif
             }
         }
@@ -274,7 +277,7 @@ struct ProgrammeDetails: View {
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         }
         .frame(width: RecordingsTVMetrics.comingUpWidth, alignment: .leading)
-        // The column sits in an overlay on the hero; its rows keep their 84 instead of squeezing to the hero's height.
+        // The rows keep their 84: the column sizes to its rows, not to the hero beside it.
         .fixedSize(horizontal: false, vertical: true)
         .focusSection()
     }
@@ -405,7 +408,7 @@ struct ChannelPageView: View {
             meta: current.map { [$0.start.formatted(PigHeaderDate.format), $0.timeRange, $0.durationText].joined(separator: " · ") } ?? "",
             progress: current == nil ? nil : row.progress,
             remaining: current.map { "\(DetailText.duration($0.end.timeIntervalSince(now).rounded(.up))) left" },
-            description: current?.description, tags: current.map { ProgrammeTags($0) },
+            description: current?.description, tags: current.map { ProgrammeTags($0, now: now) },
             beside: row.next.map { AnyView(upNext($0, now: now)) }
         ) {
             Button("Watch live", systemImage: "play.fill", action: watch)

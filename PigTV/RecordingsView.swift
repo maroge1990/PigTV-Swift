@@ -29,6 +29,9 @@ enum RecordingsMetrics {
     static let stripLabel: Font = .system(size: PigType.caption, weight: .heavy)
     #else
     static let pagePadding: CGFloat = 20
+    /// Codex review of 478 (finding G): the Ready to watch rail's clip reaches this far above and below the rail, so a
+    /// lifted (pointer-hovered or pressed) card is never cut at its top or bottom; it is cut at the rail's ends.
+    static let railLiftRoom: CGFloat = 40
     static let gap: CGFloat = 18
     static let featuredArtWidth: CGFloat = 500
     static let featuredArtHeight: CGFloat = 282
@@ -387,6 +390,12 @@ struct RecordingsView: View {
                                 .padding(.vertical, PigSpacing.s).padding(.horizontal, PigSpacing.xs)
                             }
                             .scrollClipDisabled()
+                            #if os(iOS)
+                            // Codex review of 478 (finding G): on the iPad the cards stop at the rail's own edges, not in
+                            // the 20 pt gutters. The clip is horizontal only, so a lifted card keeps its room above and
+                            // below (why the scroll view's own clip is off); RailHint still dims the card the end cuts.
+                            .mask { Rectangle().padding(.vertical, -RecordingsMetrics.railLiftRoom) }
+                            #endif
                             .coordinateSpace(name: RailHint.space)
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { railWidth = $0 }
                         }
