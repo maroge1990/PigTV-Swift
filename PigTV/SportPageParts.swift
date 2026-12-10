@@ -98,16 +98,17 @@ extension View {
             .accessibilityValue(followed ? "Following" : "")
     }
 
-    /// A followed name's card on touch: the pink outline (D-43). The television marks it by its star alone (brand 1.8, #279:
-    /// the outline read as focus there).
+    /// A followed name's card on touch: the follow tint (S4, D-85; no outline). The television marks it by its star alone
+    /// (brand 1.8, #279).
     @ViewBuilder
     func sportFollowedCard(_ followed: Bool, radius: CGFloat = SportPageMetrics.radius) -> some View {
         #if os(tvOS)
         self
         #else
-        overlay {
+        background {
             if followed {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.pigAccent, lineWidth: 3)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint))
                     .accessibilityHidden(true)
             }
         }

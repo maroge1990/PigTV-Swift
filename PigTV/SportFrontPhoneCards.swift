@@ -308,13 +308,9 @@ struct SportFollowCards: View {
         } label: {
             SportBannerLogo(logo: event.cachedLogo, client: client, size: SportPhoneMetrics.boxLogo)
                 .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box)
-                .background(selected ? Color.pigSelection : ahead ? Color.clear : Color.pigSurface, in: shape)
-                .overlay {
-                    // #344: the chosen box is shaded (pigSelection), never outlined
-                    if !selected && ahead {
-                        shape.strokeBorder(Color.pigBorder, lineWidth: 2)
-                    }
-                }
+                // #344: the chosen box is shaded (pigSelection), never outlined; S7 (D-85): a game ahead is on the
+                // resting fill, not an outline.
+                .background(selected ? Color.pigSelection : ahead ? Color.pigFillSecondary : Color.pigSurface, in: shape)
                 .overlay(alignment: .bottomLeading) {
                     if let chip { SportBannerChip(text: chip).offset(x: -PigSpacing.xxs, y: PigSpacing.xxs) }
                 }

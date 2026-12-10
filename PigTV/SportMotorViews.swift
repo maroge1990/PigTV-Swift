@@ -368,12 +368,7 @@ struct F1TileRow: View {
                    idealWidth: fill ? SportMotorMetrics.tileMinWidth : SportMotorMetrics.tileWidth,
                    maxWidth: SportMotorMetrics.tileWidth, alignment: .topLeading)
             .frame(minHeight: SportPageMetrics.tileHeight, alignment: .topLeading)
-            .overlay {
-                if tile.state == .live {
-                    RoundedRectangle(cornerRadius: SportPageMetrics.radius, style: .continuous)
-                        .strokeBorder(Color.pigDanger.opacity(0.8), lineWidth: 2)
-                }
-            }
+            // S1/S7 (D-85): live is the pill's red dot and words, no red outline round the tile.
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportPageMetrics.radius))
         .modifier(F1TileMenu(flow: flow, event: airing, finished: session.map { SportMotorText.finished($0, now: Date()) } ?? true,
@@ -409,7 +404,7 @@ struct F1TileRow: View {
         } else if tile.state == .next {
             Text("Next").font(SportPageMetrics.kicker).foregroundStyle(Color.pigAccentText).fixedSize()
                 .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
-                .overlay(Capsule().strokeBorder(Color.pigAccent, lineWidth: 2))
+                .background(Color.pigSelection, in: Capsule()) // S7: a tint, never an outline
         }
     }
 

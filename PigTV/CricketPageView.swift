@@ -556,7 +556,7 @@ struct CricketPageView: View {
             .background {
                 if live { Capsule().fill(Color.pigDanger) }
                 else if lead.status == .done { Capsule().fill(Color.pigRaised) }
-                else { Capsule().strokeBorder(Color.pigAccentText, lineWidth: 2) }
+                else { Capsule().fill(Color.pigSelection) } // S7: a tint, never an outline
             }
             .accessibilityIdentifier("cricket.lead.pill")
     }
@@ -635,7 +635,7 @@ struct CricketPageView: View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         switch state {
         case .live: shape.fill(Color.pigDanger)
-        case .next: shape.strokeBorder(Color.pigAccentText, lineWidth: 2)
+        case .next: shape.fill(Color.pigSelection) // S7: a tint, never an outline
         case .done: shape.fill(Color.pigRaised)
         case .later: shape.fill(Color.pigSurface)
         }
@@ -774,7 +774,7 @@ struct CricketPageView: View {
                             .foregroundStyle(lead?.status == .live ? Color.pigOnStatus : Color.pigAccentText)
                             .background {
                                 if lead?.status == .live { Capsule().fill(Color.pigDanger) }
-                                else { Capsule().strokeBorder(Color.pigAccentText, lineWidth: 2) }
+                                else { Capsule().fill(Color.pigSelection) } // S7: a tint, never an outline
                             }
                     } else {
                         Text(text).font(CricketMetrics.otherDetail.weight(.semibold)).foregroundStyle(.secondary)
@@ -841,10 +841,7 @@ struct CricketPageView: View {
             }
             .padding(CricketMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay {
-                RoundedRectangle(cornerRadius: CricketMetrics.radius, style: .continuous)
-                    .strokeBorder(live ? Color.pigDanger.opacity(0.35) : .clear, lineWidth: 2)
-            }
+            // S1/S7 (D-85): live is the red status words, no red outline round the card.
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: CricketMetrics.radius))
         // #345: the game cards' hold menu (Watch another channel, RECORD, Remind me), while it is not over.

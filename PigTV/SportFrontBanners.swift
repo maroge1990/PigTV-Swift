@@ -176,7 +176,8 @@ struct SportBannerLogo: View {
     }
 }
 
-/// A tile's corner dot: full rose (recorded, not watched), half (partly watched), a small red ring (set to record).
+/// A tile's corner mark, the shared rose recording mark (rules 13, 14, 41; D-85): a dot (recorded, not watched), a half
+/// (partly watched) or a ring (set to record; red before D-85).
 struct SportBannerDotView: View {
     let dot: SportFrontBannerRules.Dot
 
@@ -185,25 +186,11 @@ struct SportBannerDotView: View {
         case .none:
             EmptyView()
         case .unwatched:
-            Circle().fill(Color.pigAccent)
-                .overlay { Circle().strokeBorder(Color.pigSurface, lineWidth: 3) }
-                .frame(width: SportFrontMetrics.dot, height: SportFrontMetrics.dot)
-                .accessibilityLabel("Recorded, not watched")
+            PigRecordingMark(state: .recorded, size: SportFrontMetrics.dot).accessibilityLabel("Recorded, not watched")
         case .partial:
-            Circle().fill(Color.pigSurface)
-                .overlay(alignment: .leading) {
-                    Circle().fill(Color.pigAccent).mask(alignment: .leading) {
-                        Rectangle().frame(width: SportFrontMetrics.dot / 2)
-                    }
-                }
-                .overlay { Circle().strokeBorder(Color.pigAccent, lineWidth: 2) }
-                .frame(width: SportFrontMetrics.dot, height: SportFrontMetrics.dot)
-                .accessibilityLabel("Partly watched")
+            PigRecordingMark(state: .partlyWatched, size: SportFrontMetrics.dot)
         case .scheduled:
-            Circle().strokeBorder(Color.pigDanger, lineWidth: 3)
-                .background(Circle().fill(Color.pigSurface))
-                .frame(width: SportFrontMetrics.ring, height: SportFrontMetrics.ring)
-                .accessibilityLabel("Set to record")
+            PigRecordingMark(state: .willRecord, size: SportFrontMetrics.ring)
         }
     }
 }
@@ -692,10 +679,8 @@ struct SportBannerCarousel: View {
             .padding(.horizontal, open ? PigSpacing.m : 0)
             .frame(width: open ? SportFrontMetrics.openTile : SportFrontMetrics.tile, height: SportFrontMetrics.tile,
                    alignment: open ? .leading : .center)
-            .background(open ? Color.pigSelection : ahead ? Color.clear : Color.pigRaised, in: shape)
-            .overlay {
-                if ahead && !open { shape.strokeBorder(Color.pigBorder, lineWidth: 2) }
-            }
+            // S7 (D-85): a game ahead is on the resting fill, never outlined.
+            .background(open ? Color.pigSelection : ahead ? Color.pigFillSecondary : Color.pigRaised, in: shape)
             .overlay(alignment: .bottomLeading) {
                 // Mark, 9 Dec 2026 (423): inside the tile, so the focus ring never crosses it ("Live" was clipped)
                 if let chip { SportBannerChip(text: chip).padding(PigSpacing.xs) }

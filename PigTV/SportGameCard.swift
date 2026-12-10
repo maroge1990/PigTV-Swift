@@ -463,23 +463,14 @@ struct SportGameCard: View {
                         .padding(.trailing, SportCardMetrics.padding.trailing)
                 }
             }
-            .overlay {
-                #if os(tvOS)
-                // Another game on now: a thin live outline. Your team is marked by its star alone (brand 1.8, #279: the
-                // pink outline it had read as focus).
-                if live && !followed {
+            .background {
+                // S4/S7 (D-85): your team's card is on the follow tint (its star says it too); no outline, and no live
+                // outline (the status says live, S1).
+                if followed {
                     RoundedRectangle(cornerRadius: SportCardMetrics.radius, style: .continuous)
-                        .strokeBorder(Color.pigDanger.opacity(0.8), lineWidth: 2)
+                        .fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint))
                         .accessibilityHidden(true)
                 }
-                #else
-                // Your team: the pink outline (D-43); another game on now: a thin live outline.
-                if followed || live {
-                    RoundedRectangle(cornerRadius: SportCardMetrics.radius, style: .continuous)
-                        .strokeBorder(followed ? Color.pigAccent : Color.pigDanger.opacity(0.8), lineWidth: followed ? 3 : 2)
-                        .accessibilityHidden(true)
-                }
-                #endif
             }
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportCardMetrics.radius))

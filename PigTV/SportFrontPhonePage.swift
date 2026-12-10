@@ -230,8 +230,9 @@ struct SportFrontPhonePage: View {
             .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
             .frame(maxWidth: .infinity, minHeight: PigTouch.minTarget, alignment: .leading)
             .contentShape(Rectangle())
-            .overlay {
-                if followed { shape.strokeBorder(Color.pigAccent, lineWidth: 2).accessibilityHidden(true) }
+            .background {
+                // S4 (D-85): the follow tint, never an outline.
+                if followed { shape.fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint)).accessibilityHidden(true) }
             }
         }
         .pigPressable()
