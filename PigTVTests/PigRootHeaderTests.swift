@@ -60,6 +60,45 @@ final class PigRootHeaderTests: XCTestCase {
                        "212 does not fit 211")
     }
 
+    /// #377 (Codex high on 499): at most two rows. Pills that fit in two show whole, with no More.
+    func testTheCutLeavesPillsThatFitInTwoRows() {
+        let pill = CGSize(width: 100, height: 66) // three to a 324 row
+        let six = Array(repeating: pill, count: 6)
+        XCTAssertNil(PigRootPillFlow.cut(six, selected: 5, more: pill, width: 324, spacing: 12), "two full rows: no More")
+        XCTAssertEqual(PigRootPillFlow.maxRows, 2)
+    }
+
+    /// #377: past two rows, the first pills that fit there with More after them.
+    func testTheCutShowsTheFirstPillsAndMore() {
+        let pill = CGSize(width: 100, height: 66)
+        let seven = Array(repeating: pill, count: 7)
+        XCTAssertEqual(PigRootPillFlow.cut(seven, selected: nil, more: pill, width: 324, spacing: 12), [0, 1, 2, 3, 4],
+                       "five and More fill two rows")
+        XCTAssertEqual(PigRootPillFlow.cut(seven, selected: 2, more: pill, width: 324, spacing: 12), [0, 1, 2, 3, 4],
+                       "the chosen one shows already: no change")
+        XCTAssertEqual(PigRootPillFlow.cut(Array(repeating: pill, count: 40), selected: nil, more: pill, width: 324,
+                                           spacing: 12)?.count, 5, "however many there are, two rows")
+    }
+
+    /// #377: a chosen pill that would be hidden takes the last place; a wider one pushes out as many as it needs.
+    func testTheChosenPillTakesTheLastPlace() {
+        let pill = CGSize(width: 100, height: 66)
+        var sizes = Array(repeating: pill, count: 7)
+        XCTAssertEqual(PigRootPillFlow.cut(sizes, selected: 6, more: pill, width: 324, spacing: 12), [0, 1, 2, 3, 6])
+        sizes[6] = CGSize(width: 210, height: 66)
+        XCTAssertEqual(PigRootPillFlow.cut(sizes, selected: 6, more: pill, width: 324, spacing: 12), [0, 1, 2, 6],
+                       "210 + 12 + More 100 fills the second row alone")
+    }
+
+    /// #377: with More, a long name counts at the cap (the page caps it there), so it shares its row with More.
+    func testTheCutCountsALongNameAtTheCap() {
+        let pill = CGSize(width: 100, height: 66)
+        let sizes = [pill, CGSize(width: 1000, height: 66)] + Array(repeating: pill, count: 5)
+        // 100 + 12 + 212 fills the first row; two and More the second
+        XCTAssertEqual(PigRootPillFlow.cut(sizes, selected: 1, more: pill, width: 324, spacing: 12, cap: 212), [0, 1, 2, 3])
+        XCTAssertEqual(PigRootPillFlow.cut(sizes, selected: 6, more: pill, width: 324, spacing: 12, cap: 212), [0, 1, 2, 6])
+    }
+
     /// #377 (Codex medium): a name wider than the row is capped at the row's width, on a row of its own.
     func testAPillWiderThanTheRowIsCappedAtIt() {
         let sizes = [CGSize(width: 100, height: 66), CGSize(width: 2000, height: 66), CGSize(width: 100, height: 66)]

@@ -17,7 +17,10 @@ enum GuideFixtures {
         let wide = Category(rawID: "review-wide", sourceId: 1,
                             name: "A Category Name From The Server So Long That It Is Wider Than The Whole Row Of Header Pills On The Television, Even With Nothing Else Beside It In That Row",
                             channelCount: 0)
-        return base + long.prefix(8) + [wide] + long.dropFirst(8)
+        // #377: PIGTV_UI_TEST_MANY_CATEGORIES=1 adds sixty more, more rows than the screen has room for.
+        let many = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_MANY_CATEGORIES"] == "1"
+            ? (1...60).map { Category(rawID: "extra-\($0)", sourceId: 1, name: "Extra Category \($0)", channelCount: 0) } : []
+        return base + long.prefix(8) + [wide] + long.dropFirst(8) + many
     }
 
     // Build 33: how far past "now" the fixture's synthetic programmes reach
