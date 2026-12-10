@@ -20,7 +20,10 @@ nonisolated struct GuideDayChip: Equatable, Identifiable, Sendable {
     /// D-85 rule 41: a recording in the span: filled while one records now (Now only), a ring when one is set.
     var mark: PigRecordingState?
 
-    var id: String { "\(kind)-\(Int(span.lowerBound.timeIntervalSince1970))" }
+    /// Stable across the clock's 30 s ticks (Codex round 1, M2): Now is always "now" (its span starts at the clock, so an
+    /// id from it removed and reinserted the button at every tick and could drop focus); Tonight and the days start at a
+    /// fixed time of their day.
+    var id: String { kind == .now ? "now" : "\(kind)-\(Int(span.lowerBound.timeIntervalSince1970))" }
 }
 
 nonisolated enum GuideDayStrip {
@@ -64,6 +67,14 @@ nonisolated enum GuideDayStrip {
         chips.first { $0.span.contains(viewport) } ?? (viewport < (chips.first?.span.lowerBound ?? viewport) ? chips.first : nil)
     }
 
+    /// The part of a day a viewport is in, as far as the strip's choice goes (Codex round 1, M3): its evening from 6 pm,
+    /// else the start of its day. The chosen chip can only change when this does (or the clock ticks).
+    static func slot(of viewport: Date, calendar: Calendar = .current) -> Date {
+        let day = calendar.startOfDay(for: viewport)
+        let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: day) ?? day
+        return viewport >= evening ? evening : day
+    }
+
     /// Play/Pause on the Guide: back to Now (the Now chip's time).
     static func playPauseTarget(now: Date) -> Date { now }
 
@@ -94,7 +105,7 @@ nonisolated enum GuideDayStrip {
     static func panelDescription(_ text: GuideStripText) -> String? {
         let parts = text.detail.components(separatedBy: " · ")
         guard parts.count > 1 else { return nil }
-        let words = ["On now", "Recording", "Recording scheduled", "Ended"]
+        let words = ["On now", "Ended", PigScheduleMark.waitingWords] + [PigRecordingState.willRecord, .recording, .recorded].map(\.words)
         let rest = parts.dropFirst().filter { !words.contains($0) }
         return rest.isEmpty ? nil : rest.joined(separator: " · ")
     }

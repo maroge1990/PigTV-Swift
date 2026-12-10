@@ -35,6 +35,31 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertEqual(chips.last?.span.upperBound, date(16, 0), "seven days")
     }
 
+    /// Codex round 1, M2: a clock tick keeps every chip's identity, so the focused Now chip is not rebuilt.
+    func testChipIdentitiesHoldAcrossAClockTick() {
+        let before = GuideDayStrip.chips(now: date(9, 12, 40), calendar: calendar)
+        let after = GuideDayStrip.chips(now: date(9, 12, 40).addingTimeInterval(30), calendar: calendar)
+        XCTAssertEqual(before.first?.id, "now")
+        XCTAssertEqual(before.first?.id, after.first?.id, "the Now chip keeps its id")
+        XCTAssertEqual(before.map(\.id), after.map(\.id))
+        XCTAssertEqual(Set(before.map(\.id)).count, before.count, "ids are unique")
+    }
+
+    /// Codex round 1, M3: the chosen chip and the heading come from the committed viewport alone, so a reset to the live
+    /// baseline after Tomorrow (a category change) chooses Now again; the slot changes whenever the choice can.
+    func testTheChosenChipFollowsTheViewport() {
+        let now = date(9, 12, 40)
+        let chips = GuideDayStrip.chips(now: now, calendar: calendar)
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(10, 18))?.title, "Tomorrow")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: max(date(9, 12, 30), now))?.title, "Now", "back at the live baseline")
+        XCTAssertEqual(GuideDayStrip.heading(viewport: date(10, 18), now: now, calendar: calendar).title, "Tomorrow")
+        XCTAssertEqual(GuideDayStrip.heading(viewport: now, now: now, calendar: calendar).title, "Today")
+        XCTAssertEqual(GuideDayStrip.slot(of: date(9, 17, 30), calendar: calendar), date(9, 0))
+        XCTAssertEqual(GuideDayStrip.slot(of: date(9, 18), calendar: calendar), date(9, 18), "Now and Tonight are different slots")
+        XCTAssertEqual(GuideDayStrip.slot(of: date(10, 18), calendar: calendar), date(10, 18))
+        XCTAssertNotEqual(GuideDayStrip.slot(of: date(10, 18), calendar: calendar), GuideDayStrip.slot(of: date(9, 12, 30), calendar: calendar))
+    }
+
     func testAfterSixThereIsNoTonightChip() {
         let chips = GuideDayStrip.chips(now: date(9, 20, 15), calendar: calendar)
         XCTAssertEqual(chips.prefix(2).map(\.title), ["Now", "Tomorrow"])

@@ -151,8 +151,10 @@ struct GuideView: View {
     /// chip, under the pig and the title with no pill above it, past the header to the tab bar.
     @FocusState private var headerPillFocus: String?
     #endif
-    /// Round 53, F3 B: the day chip last chosen (nil: Now, or whichever chip the viewport is in).
-    @State private var chosenDay: String?
+    /// Round 53, F3 B (Codex round 1, M3): the day strip's slot of the committed viewport (its day, or its evening from
+    /// 6 pm), so the strip's chosen chip and heading follow the viewport. The viewport itself is not observed (#360 G1);
+    /// this changes only when the chosen chip can.
+    @State private var stripSlot = GuideDayStrip.slot(of: Date())
     /// D-44 (Apple 107): the long-press menu card, open beside a programme.
     @State private var menu: GuideMenuTarget?
     /// #257: the live event whose channels "Watch on…" lists.
@@ -349,18 +351,13 @@ struct GuideView: View {
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
-            // Jump to's Show guide: once the page has popped, the grid moves there and takes focus. On the TV that is when
-            // the pop has put focus back on the tool that opened the page (taking it before then loses it to that
-            // restoration); touch has no focus, so there it is when the Guide is back on screen.
-            #if os(tvOS)
-            .onChange(of: pageToolFocus) { _, tool in
-                if tool != nil, let date = pendingJump { pendingJump = nil; goTo(date) }
-            }
-            #else
+            // Jump to's Show guide: once the page has popped and the Guide is back on screen, the grid moves there.
+            // Codex round 1, M1: on the TV this waited for focus to come back to the tool that opened the page, and the
+            // round 53 header's Search pill is not one of those tools, so the chosen time was dropped. It no longer
+            // depends on which control has focus.
             .onAppear {
                 if let date = pendingJump { pendingJump = nil; goTo(date) }
             }
-            #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
             #if os(tvOS)
             .onPlayPauseCommand { backToNow() }
@@ -555,17 +552,17 @@ struct GuideView: View {
     #if os(tvOS)
     /// Round 53: the day strip (F3 B) and the focused programme's display-only panel (F2 A).
     private var tvBand: some View {
-        GuideClockReader(clock: clock) { now in
+        _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)
+        return GuideClockReader(clock: clock) { now in
             let starts = marks.scheduledKeys.compactMap { key in
                 key.split(separator: "|").last.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
             }
             let chips = GuideDayStrip.chips(now: now, scheduled: starts, recordingNow: !marks.recordingChannels.isEmpty)
-            let chosen = chips.first { $0.title == chosenDay } ?? GuideDayStrip.chosen(chips, viewport: max(viewport, now))
+            let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
             HStack(alignment: .bottom, spacing: PigSpacing.l) {
                 GuideDayStripView(chips: chips, chosen: chosen,
-                                  heading: GuideDayStrip.heading(viewport: chosen?.target ?? now, now: now),
+                                  heading: GuideDayStrip.heading(viewport: max(viewport, now), now: now),
                                   choose: { chip in
-                                      chosenDay = chip.kind == .now ? nil : chip.title
                                       goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
                                   }, nowFocus: $headerNowFocused)
                     // #377: Up from any day chip enters the header on the chosen category pill. Focus sections did not
@@ -583,7 +580,6 @@ struct GuideView: View {
 
     /// F3 B: Play/Pause returns to Now.
     private func backToNow() {
-        chosenDay = nil
         goTo(GuideDayStrip.playPauseTarget(now: Date()))
     }
     #endif
@@ -814,6 +810,10 @@ struct GuideView: View {
     /// #360 (G1): the viewport changes without re-evaluating the page; only a new day redraws the header's date.
     private func moveViewport(to date: Date) {
         moment.viewport = date
+        #if os(tvOS)
+        let slot = GuideDayStrip.slot(of: date)
+        if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the committed viewport
+        #endif
         let day = Calendar.current.startOfDay(for: date)
         if day != shownDay {
             shownDay = day
@@ -1058,12 +1058,12 @@ private struct GuideFocusedStrip: View {
     private var text: GuideStripText {
         let channel = focusedChannel
         let programme = focusedProgramme
-        let scheduled = channel.flatMap { c in programme.map { marks.scheduledKeys.contains(ScheduledRecording.key(channel: c.name, start: $0.startTime)) } } ?? false
+        // M4: this airing's own schedule status, as the grid's cells read it.
+        let status = channel.flatMap { c in programme.flatMap { marks.statusByKey[ScheduledRecording.key(channel: c.name, start: $0.startTime)] } }
         return GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
                                    programme: programme,
                                    current: programme == nil ? channel.flatMap { OnNowRow.make(programmes: $0.programmes, now: clock.now).current } : nil,
-                                   scheduled: scheduled, recordingNow: channel.map { marks.recordingChannels.contains($0.name) } ?? false,
-                                   now: clock.now)
+                                   status: status, now: clock.now)
     }
 
     var body: some View {
@@ -1106,11 +1106,10 @@ private struct GuideFocusedPanel: View {
         let programme = moment.focus?.start.flatMap { start in channel?.programmes.first { $0.startTime == start } }
         let current = programme == nil ? channel.flatMap { OnNowRow.make(programmes: $0.programmes, now: clock.now).current } : nil
         let shown = programme ?? current
-        let scheduled = channel.flatMap { c in shown.map { marks.scheduledKeys.contains(ScheduledRecording.key(channel: c.name, start: $0.startTime)) } } ?? false
+        // M4: this airing's own schedule status, as the grid's cells read it.
+        let status = channel.flatMap { c in shown.flatMap { marks.statusByKey[ScheduledRecording.key(channel: c.name, start: $0.startTime)] } }
         let text = GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
-                                       programme: shown, scheduled: scheduled,
-                                       recordingNow: channel.map { marks.recordingChannels.contains($0.name) } ?? false,
-                                       now: clock.now)
+                                       programme: shown, status: status, now: clock.now)
         GuideFocusPanel(text: text, live: shown?.isLive(at: clock.now) ?? false, channel: channel?.name)
     }
 }

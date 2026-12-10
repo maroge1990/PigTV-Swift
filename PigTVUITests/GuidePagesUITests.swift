@@ -224,5 +224,49 @@ final class GuidePagesUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { field.exists && self.focusedLabel(app) == result }, "Back did not return to the result: \(focusedLabel(app))")
     }
+
+    /// Codex round 1, M1: Jump to's Show guide on the Search page (opened from the header's Search pill) moves the Guide
+    /// to the chosen day and hour. It waited for focus to return to a tool the round 53 header no longer has, and the
+    /// chosen time was dropped.
+    @MainActor
+    func testShowGuideFromTheHeadersSearchMovesTheGuide() throws {
+        let app = launch()
+        enterFirstRow(app)
+        let heading = app.descendants(matching: .any)["guide.days.heading"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertTrue(heading.label.hasPrefix("Today"), heading.label)
+        moveFocus(app, to: app.buttons["page.header.search"], "Search")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["search.field"].waitForExistence(timeout: 5), "no search page")
+        // Two days on (Jump to's third day chip), at 9 pm.
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: Date()))!
+        let chip = app.buttons[day.formatted(.dateTime.weekday(.abbreviated).day())]
+        moveFocus(app, to: chip, "the day chip")
+        XCUIRemote.shared.press(.select)
+        let nine = calendar.date(bySettingHour: 21, minute: 0, second: 0, of: day)!.formatted(.dateTime.hour())
+        moveFocus(app, to: app.buttons[nine], "the 9 pm button")
+        XCUIRemote.shared.press(.select)
+        moveFocus(app, to: app.buttons["Show guide"], "Show guide")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.collectionViews["guide.grid"].waitForExistence(timeout: 5), "Show guide did not return to the Guide")
+        let weekday = calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1]
+        XCTAssertTrue(waitUntil { heading.label.hasPrefix(weekday) }, "the Guide did not move to \(weekday): \(heading.label)")
+        XCTAssertTrue(app.buttons["guide.day.\(weekday)"].isSelected, "the strip does not choose \(weekday)")
+    }
+
+    /// Moves focus onto `target` by its frame (as BrandDepthUITests does).
+    private func moveFocus(_ app: XCUIApplication, to target: XCUIElement, _ name: String) {
+        XCTAssertTrue(target.waitForExistence(timeout: 5), "no \(name)")
+        for _ in 0..<20 {
+            if target.hasFocus { return }
+            let a = focused(app).frame, b = target.frame
+            if abs(a.midY - b.midY) > max(25, b.height / 2) {
+                XCUIRemote.shared.press(a.midY < b.midY ? .down : .up)
+            } else { XCUIRemote.shared.press(a.midX < b.midX ? .right : .left) }
+            for _ in 0..<15 where !target.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        XCTAssertTrue(target.hasFocus, "could not focus \(name) (focus on \(focusedID(app)) \(focusedLabel(app)))")
+    }
 }
 #endif

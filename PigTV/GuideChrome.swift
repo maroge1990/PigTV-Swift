@@ -60,8 +60,10 @@ nonisolated struct GuideStripText: Equatable, Sendable {
     /// D-85: the rose recording mark beside the title: a ring when set to record, filled while it records.
     var mark: PigRecordingState? = nil
 
+    /// `status`: the programme's own schedule status (`ScheduleMarks.statusByKey`, Codex round 1 M4): the mark and the
+    /// word come from it through PigScheduleMark, as the grid's cells (466), never from the channel or the clock.
     static func make(channel: String?, number: Int?, programme: GuideProgramme?, current: GuideProgramme? = nil,
-                     scheduled: Bool, recordingNow: Bool, now: Date,
+                     status: String?, now: Date,
                      calendar: Calendar = .current) -> GuideStripText {
         guard let channel else { return GuideStripText(title: "Choose a programme", times: nil, detail: "", recording: false) }
         let channelText = [channel, number.map { String($0) }].compactMap { $0 }.joined(separator: " ")
@@ -78,17 +80,12 @@ nonisolated struct GuideStripText: Equatable, Sendable {
         if !calendar.isDate(programme.start, inSameDayAs: now) {
             times = "\(DetailText.day(programme.start, now: now, calendar: calendar)) \(times)"
         }
-        let status: String?
-        if scheduled && recordingNow && live { status = "Recording" }
-        else if scheduled { status = "Recording scheduled" }
-        else if live { status = "On now" }
-        else if programme.end <= now { status = "Ended" }
-        else { status = nil }
+        let word = PigScheduleMark.words(status: status) ?? (live ? "On now" : programme.end <= now ? "Ended" : nil)
         let description = programme.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let detail = [channelText, status, description?.isEmpty == false ? description : nil]
+        let detail = [channelText, word, description?.isEmpty == false ? description : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        let mark: PigRecordingState? = !scheduled ? nil : (recordingNow && live ? .recording : programme.end <= now ? .recorded : .willRecord)
-        return GuideStripText(title: programme.title, times: times, detail: detail, recording: scheduled, mark: mark)
+        let mark = PigScheduleMark.state(status: status)
+        return GuideStripText(title: programme.title, times: times, detail: detail, recording: mark != nil, mark: mark)
     }
 }
 

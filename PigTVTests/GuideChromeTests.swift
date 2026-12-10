@@ -47,29 +47,54 @@ final class GuideChromeTests: XCTestCase {
 
     func testTheStripReadsTheFocusedProgramme() {
         let live = programme("Australia v India · 1st Test, Day 1", -600, 3000, description: "Live from Perth Stadium.")
-        let text = GuideStripText.make(channel: "Fox Cricket", number: 501, programme: live, scheduled: true,
-                                       recordingNow: true, now: now, calendar: utc)
+        let text = GuideStripText.make(channel: "Fox Cricket", number: 501, programme: live, status: "recording",
+                                       now: now, calendar: utc)
         XCTAssertEqual(text.title, "Australia v India · 1st Test, Day 1")
         XCTAssertEqual(text.times, live.timeRange)
         XCTAssertEqual(text.detail, "Fox Cricket 501 · Recording · Live from Perth Stadium.")
         XCTAssertTrue(text.recording, "the mark goes with the word")
         XCTAssertEqual(text.mark, .recording, "D-85: recording now is the rose filled mark")
         let later = programme("Four Corners", 3600, 7200)
-        let plain = GuideStripText.make(channel: "ABC TV", number: nil, programme: later, scheduled: false,
-                                        recordingNow: false, now: now, calendar: utc)
+        let plain = GuideStripText.make(channel: "ABC TV", number: nil, programme: later, status: nil,
+                                        now: now, calendar: utc)
         XCTAssertEqual(plain.detail, "ABC TV")
         XCTAssertFalse(plain.recording)
         XCTAssertNil(plain.mark)
         let tomorrow = programme("Rage", 20 * 3600, 21 * 3600)
-        let set = GuideStripText.make(channel: "ABC TV", number: nil, programme: tomorrow, scheduled: true,
-                                      recordingNow: false, now: now, calendar: utc)
+        let set = GuideStripText.make(channel: "ABC TV", number: nil, programme: tomorrow, status: "scheduled",
+                                      now: now, calendar: utc)
         XCTAssertTrue(set.times?.hasPrefix("Tomorrow ") == true)
         XCTAssertEqual(set.mark, .willRecord, "D-85: set to record is the rose ring")
-        XCTAssertEqual(GuideStripText.make(channel: nil, number: nil, programme: nil, scheduled: false, recordingNow: false,
+        XCTAssertEqual(GuideStripText.make(channel: nil, number: nil, programme: nil, status: nil,
                                            now: now).detail, "")
-        let tile = GuideStripText.make(channel: "ABC TV", number: 2, programme: nil, current: live, scheduled: false,
-                                       recordingNow: false, now: now)
+        let tile = GuideStripText.make(channel: "ABC TV", number: 2, programme: nil, current: live, status: nil,
+                                       now: now)
         XCTAssertEqual(tile.title, "ABC TV")
         XCTAssertEqual(tile.detail, "On now · Australia v India · 1st Test, Day 1")
+    }
+
+    /// Codex round 1, M4: the strip and the TV panel read the airing's own schedule status (PigScheduleMark, as the
+    /// grid's cells), not the channel's recording flag and the clock.
+    func testTheStripReadsTheAiringsOwnScheduleStatus() {
+        let live = programme("Australia v India · 1st Test, Day 1", -600, 3000)
+        // Waiting: its slot has begun, capture has not: no mark, the words.
+        let waiting = GuideStripText.make(channel: "Fox Cricket", number: nil, programme: live, status: "waiting", now: now, calendar: utc)
+        XCTAssertNil(waiting.mark)
+        XCTAssertFalse(waiting.recording)
+        XCTAssertEqual(waiting.detail, "Fox Cricket · Waiting to record")
+        // Another airing captures on the same channel: this one is only set to record.
+        let next = programme("Stumps", 3000, 4800)
+        let other = GuideStripText.make(channel: "Fox Cricket", number: nil, programme: next, status: "scheduled", now: now, calendar: utc)
+        XCTAssertEqual(other.mark, .willRecord, "another airing recording on the channel does not fill this one's mark")
+        XCTAssertEqual(other.detail, "Fox Cricket · Set to record")
+        // Capture runs on past the guide's end: still recording, not Ended or Recorded.
+        let over = programme("Rain delay", -7200, -600)
+        let running = GuideStripText.make(channel: "Fox Cricket", number: nil, programme: over, status: "recording", now: now, calendar: utc)
+        XCTAssertEqual(running.mark, .recording)
+        XCTAssertEqual(running.detail, "Fox Cricket · Recording")
+        // No schedule for this airing: nothing, though the clock says on now.
+        let none = GuideStripText.make(channel: "Fox Cricket", number: nil, programme: live, status: nil, now: now, calendar: utc)
+        XCTAssertNil(none.mark)
+        XCTAssertEqual(none.detail, "Fox Cricket · On now")
     }
 }
