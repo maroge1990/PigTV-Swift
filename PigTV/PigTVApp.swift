@@ -448,7 +448,11 @@ private struct DesignTestScreen: View {
     private func screenContent(_ browse: BrowseModel) -> some View {
         let channel = browse.guide[2]
         let now = Date()
-        let onNow = channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
+        // Codex validation of 479 (finding A): PIGTV_UI_TEST_LATER=none opens the channel's last listed programme, so
+        // Later on has no rows (its heading and Full schedule only).
+        let onNow = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LATER"] == "none"
+            ? channel.programmes.max { $0.startTime < $1.startTime } ?? channel.programmes[0]
+            : channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
         // Codex review of 478 (finding A): PIGTV_UI_TEST_SHORT_DESCRIPTION=1 drops the description, so the hero is
         // shorter than Later on (the remote must still reach Full schedule).
         let live = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SHORT_DESCRIPTION"] == "1"

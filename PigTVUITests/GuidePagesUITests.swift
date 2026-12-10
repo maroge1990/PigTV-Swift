@@ -280,34 +280,50 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(target.hasFocus, "could not focus \(name) (focus on \(focusedID(app)) \(focusedLabel(app)))")
     }
 
-    /// Codex review of 478 (finding A): under a short hero (no description) the Later on column is the taller one; it
-    /// adds to the page's scroll height, so the remote walks its rows down to Full schedule and the page scrolls it on
-    /// screen (as an overlay it hung past the content and its last rows could not be reached).
+    /// Codex review of 478 and validation of 479 (finding A): Later on is a sibling column whose focus section spans the
+    /// hero's height, so Right alone (no Up) moves from the hero's last action into it, with six later rows under a short
+    /// hero and with none (only its heading and Full schedule); the remote then reaches Full schedule and the page
+    /// scrolls it on screen.
     @MainActor
-    func testFullScheduleIsReachableUnderAShortHero() throws {
+    func testRightFromTheLastHeroActionReachesLaterOnWithSixRows() throws {
+        rightReachesLaterOn(["PIGTV_UI_TEST_SHORT_DESCRIPTION": "1"], rows: true, shot: "Programme page, short hero")
+    }
+
+    @MainActor
+    func testRightFromTheLastHeroActionReachesLaterOnWithNoRows() throws {
+        rightReachesLaterOn(["PIGTV_UI_TEST_LATER": "none"], rows: false, shot: "Programme page, nothing later")
+    }
+
+    private func rightReachesLaterOn(_ environment: [String: String], rows: Bool, shot: String) {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "programme"
-        app.launchEnvironment["PIGTV_UI_TEST_SHORT_DESCRIPTION"] = "1"
+        for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launch()
         let full = app.buttons["details.fullSchedule"]
         XCTAssertTrue(full.waitForExistence(timeout: 15), "no Full schedule on the programme page")
-        XCTAssertTrue(app.buttons["details.later.row"].firstMatch.exists, "no Later on rows")
-        XCTAssertTrue(waitUntil { self.focused(app).exists }, "nothing focused")
         let row = app.buttons["details.later.row"].firstMatch
+        XCTAssertEqual(row.exists, rows, rows ? "no Later on rows" : "the fixture still lists later rows")
         let hero = app.descendants(matching: .any)["programme.hero"]
-        let layout = "hero \(hero.frame), first row \(row.frame), Full schedule \(full.frame)"
-        // Right across the hero's actions into the column (Up first where the last action sits below the column's rows).
+        XCTAssertTrue(waitUntil { self.focused(app).exists && hero.frame.contains(self.focused(app).frame) },
+                      "focus does not start on a hero action: \(focusedID(app))")
+        let layout = "hero \(hero.frame), first row \(row.exists ? row.frame : .zero), Full schedule \(full.frame)"
+        let column: Set<String> = ["details.later.row", "details.fullSchedule"]
+        // Right only: across the hero's actions, then from the last one into the column.
         var path: [String] = [focusedID(app)]
-        for _ in 0..<8 where focusedID(app) != "details.later.row" && !full.hasFocus {
-            let before = focusedID(app)
-            XCUIRemote.shared.press(.right); path.append(focusedID(app))
-            if focusedID(app) == before { XCUIRemote.shared.press(.up); path.append(focusedID(app)) }
+        var last = ""
+        for _ in 0..<8 where !column.contains(focusedID(app)) {
+            last = focusedID(app)
+            XCUIRemote.shared.press(.right)
+            _ = waitUntil(1) { self.focusedID(app) != last }
+            path.append(focusedID(app))
         }
+        XCTAssertTrue(column.contains(focusedID(app)), "Right never left the hero for Later on: \(path); \(layout)")
+        XCTAssertFalse(column.contains(last), "the move came from a hero action: \(path)")
         for _ in 0..<10 where !full.hasFocus { XCUIRemote.shared.press(.down); path.append(focusedID(app)) }
         XCTAssertTrue(waitUntil { full.hasFocus }, "the remote did not reach Full schedule: \(path); \(layout)")
         let screen = app.windows.firstMatch.frame
         XCTAssertTrue(waitUntil { screen.contains(full.frame) }, "Full schedule is focused but off screen: \(full.frame) in \(screen)")
-        attach(app, "Programme page, short hero")
+        attach(app, shot)
     }
 }
 #endif

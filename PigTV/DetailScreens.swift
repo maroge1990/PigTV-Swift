@@ -146,10 +146,16 @@ struct ProgrammeDetails: View {
                 // channel page; README 4: no Channel schedule button). Codex review of 478 (finding A): sibling columns,
                 // not an overlay, so the taller one sets the scroll height and the remote reaches Full schedule under a
                 // short hero.
+                // Codex validation of 479 (finding A): the column's focus section spans the row's full height (the
+                // hero's, when that is taller), so Right from the hero's last action always lands in it, even when Later
+                // on is only its heading and Full schedule.
                 HStack(alignment: .top, spacing: DetailMetrics.tvColumnGap) {
                     column.frame(width: DetailMetrics.tvHeroWidth, alignment: .topLeading)
                     laterOn(now: now)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .focusSection()
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 #else
                 column
                 #endif

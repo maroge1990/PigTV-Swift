@@ -29,6 +29,8 @@ final class ScoreDelaySetting: ObservableObject {
     @Published private(set) var shown = true
     let client: APIClient
     @Published private var fixture = false
+    /// Moves when a save begins: a load that began before it does not apply its answer.
+    private var saves = 0
 
     init(client: APIClient, fixture: Bool = false) {
         self.client = client
@@ -55,7 +57,14 @@ final class ScoreDelaySetting: ObservableObject {
             shown = false
             return
         }
-        do { preferences = try await client.request("sports/preferences") }
+        let started = saves
+        do {
+            let answer: SportsPreferences = try await client.request("sports/preferences")
+            // Codex validation of 479 (finding B): a read that began before a save, or that answers an older revision
+            // than the one held, is dropped, so a slow refresh never undoes the value just saved.
+            guard started == saves, answer.revision >= (preferences?.revision ?? .min) else { return }
+            preferences = answer
+        }
         catch where error as? PigTVError == .http(404) { shown = false }
         catch { if !UserMessage.isCancellation(error) && preferences == nil { message = "The score delay could not be loaded." } }
     }
@@ -71,6 +80,7 @@ final class ScoreDelaySetting: ObservableObject {
             return
         }
         saving = true
+        saves += 1
         defer { saving = false }
         do {
             preferences = try await client.request("sports/preferences", method: "PUT",
