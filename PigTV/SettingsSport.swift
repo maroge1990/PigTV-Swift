@@ -29,8 +29,6 @@ final class ScoreDelaySetting: ObservableObject {
     @Published private(set) var shown = true
     let client: APIClient
     @Published private var fixture = false
-    /// Moves when a save begins: a load that began before it does not apply its answer.
-    private var saves = 0
 
     init(client: APIClient, fixture: Bool = false) {
         self.client = client
@@ -57,13 +55,9 @@ final class ScoreDelaySetting: ObservableObject {
             shown = false
             return
         }
-        let started = saves
         do {
-            let answer: SportsPreferences = try await client.request("sports/preferences")
-            // Codex validation of 479 (finding B): a read that began before a save, or that answers an older revision
-            // than the one held, is dropped, so a slow refresh never undoes the value just saved.
-            guard started == saves, answer.revision >= (preferences?.revision ?? .min) else { return }
-            preferences = answer
+            // Codex validation of 479 (finding B): a slow read never undoes a save (`apply`: older revisions are dropped).
+            apply(try await client.request("sports/preferences"))
         }
         catch where error as? PigTVError == .http(404) { shown = false }
         catch { if !UserMessage.isCancellation(error) && preferences == nil { message = "The score delay could not be loaded." } }
@@ -80,17 +74,23 @@ final class ScoreDelaySetting: ObservableObject {
             return
         }
         saving = true
-        saves += 1
         defer { saving = false }
         do {
-            preferences = try await client.request("sports/preferences", method: "PUT",
-                                                   body: Change(revision: current.revision, scoreDelaySeconds: next))
+            apply(try await client.request("sports/preferences", method: "PUT",
+                                           body: Change(revision: current.revision, scoreDelaySeconds: next)))
         } catch {
             message = error as? PigTVError == .http(409)
                 ? "Changed on another device: this is the delay now."
                 : "Not saved: \(UserMessage.text(for: error) ?? "the change was cancelled.")"
-            if let fresh: SportsPreferences = try? await client.request("sports/preferences") { preferences = fresh }
+            if let fresh: SportsPreferences = try? await client.request("sports/preferences") { apply(fresh) }
         }
+    }
+
+    /// Codex validation of 480 (finding B): one monotonic rule for every answer (a read, a save, the re-read after a
+    /// refused save), whatever order they come back in: it applies only when its revision is at least the one held.
+    private func apply(_ answer: SportsPreferences) {
+        guard answer.revision >= (preferences?.revision ?? .min) else { return }
+        preferences = answer
     }
 }
 

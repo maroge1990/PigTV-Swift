@@ -12,6 +12,8 @@ private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var gets = 0
     /// Seconds the next GET waits before it answers (with the value stored when it arrived); 0: at once.
     nonisolated(unsafe) static var holdNextGet: Double = 0
+    /// What the held GET answers instead of the stored value (another device's later save); nil: the stored value.
+    nonisolated(unsafe) static var heldReply: String?
     private var held: (status: Int, reply: Data)?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -21,7 +23,8 @@ private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {
         if request.httpMethod == "GET", Self.holdNextGet > 0 {
             let hold = Self.holdNextGet
             Self.holdNextGet = 0
-            held = (Self.getStatus, Data(Self.stored.utf8))
+            held = (Self.getStatus, Data((Self.heldReply ?? Self.stored).utf8))
+            Self.heldReply = nil
             Self.lock.unlock()
             let thread = Thread.current
             DispatchQueue.global().asyncAfter(deadline: .now() + hold) { [self] in
@@ -72,6 +75,7 @@ final class SettingsSportTests: XCTestCase {
         PreferencesRoutes.puts = []
         PreferencesRoutes.gets = 0
         PreferencesRoutes.holdNextGet = 0
+        PreferencesRoutes.heldReply = nil
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PreferencesRoutes.self]
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
@@ -173,6 +177,23 @@ final class SettingsSportTests: XCTestCase {
         await refresh.value
         XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 40, "the old read did not undo the save")
         XCTAssertEqual(delay.preferences?.revision, 4)
+    }
+
+    /// Codex validation of 480 (finding B): the rule is the revision, not the order: a read that began before the save
+    /// but answers another device's later save (revision 5, after our revision 4) is kept.
+    func testAReadStartedBeforeASaveThatAnswersANewerRevisionIsKept() async throws {
+        let delay = try setting()
+        await delay.load()
+        PreferencesRoutes.holdNextGet = 1.5
+        PreferencesRoutes.heldReply = #"{"avoidSpoilers":false,"scoreDelaySeconds":90,"revision":5}"#
+        let refresh = Task { await delay.load() }
+        let sent = await waitFor { PreferencesRoutes.gets == 2 }
+        XCTAssertTrue(sent, "the refresh's GET was not sent")
+        await delay.step(10)
+        XCTAssertEqual(delay.preferences?.revision, 4, "control: our save applied first")
+        await refresh.value
+        XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 90, "the newer revision is shown")
+        XCTAssertEqual(delay.preferences?.revision, 5)
     }
 
     private func waitFor(_ condition: () -> Bool) async -> Bool {
