@@ -235,6 +235,10 @@ final class GuidePagesUITests: XCTestCase {
         let heading = app.descendants(matching: .any)["guide.days.heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5))
         XCTAssertTrue(heading.label.hasPrefix("Today"), heading.label)
+        // Review of 481: Right from a pill that is not the last moves to the next pill, not to Search.
+        moveFocus(app, to: app.buttons["guide.filter.all"], "All")
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil { self.focusedID(app) == "guide.filter.favourites" }, "Right from All went to \(focusedID(app))")
         moveFocus(app, to: app.buttons["page.header.search"], "Search")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.descendants(matching: .any)["search.field"].waitForExistence(timeout: 5), "no search page")

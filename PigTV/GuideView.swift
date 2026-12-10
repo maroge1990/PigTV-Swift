@@ -364,10 +364,8 @@ struct GuideView: View {
                 guard let date = pendingJump else { return }
                 pendingJump = nil
                 #if os(tvOS)
-                // The date now; focus once the pop has restored it to Search (below).
-                goTo(date, focusGrid: false)
-                gridClaimAfterPop = Date().addingTimeInterval(2)
-                if headerSearchFocused { gridClaimAfterPop = nil; goTo(date) } // already restored
+                // The date once (its viewport and any reload); focus once the pop has restored it to Search (below).
+                for step in GuideJumpReturn.steps(jump: date, searchFocused: headerSearchFocused) { perform(step) }
                 #else
                 goTo(date)
                 #endif
@@ -376,7 +374,7 @@ struct GuideView: View {
             .onChange(of: headerSearchFocused) { _, focused in
                 guard focused, let deadline = gridClaimAfterPop else { return }
                 gridClaimAfterPop = nil
-                if Date() < deadline { goTo(viewport) } // the committed viewport again, now with the grid's focus
+                if Date() < deadline { for step in GuideJumpReturn.stepsOnSearchFocus() { perform(step) } }
             }
             #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
@@ -842,6 +840,19 @@ struct GuideView: View {
             GuidePerf.dayChanged() // #362: the one body evaluation a move may cause (the header's date)
         }
     }
+    #if os(tvOS)
+    /// Show guide's return (GuideJumpReturn).
+    private func perform(_ step: GuideJumpReturn.Step) {
+        switch step {
+        case .moveTo(let date): goTo(date, focusGrid: false)
+        case .awaitSearchFocus: gridClaimAfterPop = Date().addingTimeInterval(2)
+        case .focusGrid:
+            // Focus only: the committed viewport, no setViewport, so no second reload.
+            gridRequest = GuideGridRequest(viewport: viewport, focus: true)
+            claimGridFocus()
+        }
+    }
+    #endif
     private func shift(_ seconds: Double) { goTo(viewport.addingTimeInterval(seconds), focusGrid: false) }
     /// Moves SwiftUI focus into the UIKit grid; the grid then focuses the
     /// cell it chose (its pending focus). UIKit's own focus requests are
@@ -1165,4 +1176,27 @@ private struct CategoryContentFade: ViewModifier {
                 } else { Color.pigMediaCanvas.padding(.vertical, -PigFocus.clearance) }
             }
     }
+}
+
+/// Show guide's return to the TV Guide (review of 481): the chosen time is applied once (its viewport and, beyond the
+/// loaded window, its one reload); grid focus is a separate, focus-only request once the pop has put focus back on the
+/// header's Search pill (its restoration wins over an earlier claim, fe766dc). Applying the time twice queued a second
+/// reload that superseded the first and threw away its usable response.
+nonisolated enum GuideJumpReturn {
+    enum Step: Equatable {
+        /// The viewport (and its reload when it is outside the loaded window), without focus.
+        case moveTo(Date)
+        /// Claim grid focus when Search is focused (within a short deadline).
+        case awaitSearchFocus
+        /// A focus-only grid request at the committed viewport.
+        case focusGrid
+    }
+
+    /// On the Guide's return with a pending jump; `searchFocused`: the pop has already restored focus to Search.
+    static func steps(jump: Date, searchFocused: Bool) -> [Step] {
+        [.moveTo(jump), searchFocused ? .focusGrid : .awaitSearchFocus]
+    }
+
+    /// When the pop's restoration then focuses Search.
+    static func stepsOnSearchFocus() -> [Step] { [.focusGrid] }
 }
