@@ -611,6 +611,10 @@ struct GuideView: View {
                 Spacer(minLength: 0)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
             }
+            // #377 (Codex round 2 on 494-500): the whole band, edge to edge, is one focus section, so Down from any
+            // header pill lands on a day chip. The strip alone is narrower than the header: from a pill above the
+            // display-only panel (More beside a long chosen name) Down skipped to the grid or stayed put.
+            .focusSection()
         }
     }
 

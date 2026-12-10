@@ -10,13 +10,19 @@ import XCTest
 final class GuideHeaderPillsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private func launch(filter: String? = nil, many: Bool = false) -> XCUIApplication {
+    /// `filter`: the Guide starts on it, stored as a choice (so a category chosen through More in one test never carries
+    /// into the next). `categories`: only the first n "Category" ones and no long name (two rows, no More).
+    private func launch(filter: String = "all", many: Bool = false, categories: Int? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
         app.launchEnvironment["PIGTV_UI_TEST_LONG_CATEGORIES"] = "1"
-        app.launchEnvironment["PIGTV_UI_TEST_VERY_LONG_CATEGORY"] = "1"
+        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = filter
+        if let categories {
+            app.launchEnvironment["PIGTV_UI_TEST_CATEGORY_COUNT"] = "\(categories)"
+        } else {
+            app.launchEnvironment["PIGTV_UI_TEST_VERY_LONG_CATEGORY"] = "1"
+        }
         if many { app.launchEnvironment["PIGTV_UI_TEST_MANY_CATEGORIES"] = "1" }
-        if let filter { app.launchArguments += ["-pigtv.guide.filter", filter] }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["TV Guide"].waitForExistence(timeout: 15))
         for _ in 0..<3 where !app.tabBars.buttons["TV Guide"].hasFocus {
@@ -25,7 +31,11 @@ final class GuideHeaderPillsUITests: XCTestCase {
         }
         XCTAssertTrue(app.tabBars.buttons["TV Guide"].hasFocus, "could not reach the TV Guide tab")
         XCTAssertTrue(app.buttons["guide.filter.all"].waitForExistence(timeout: 15), "no header pills")
-        XCTAssertTrue(app.buttons[Self.more].waitForExistence(timeout: 15), "the categories never came (no More)")
+        if let categories {
+            XCTAssertTrue(app.buttons["guide.filter.1:review-\(categories)"].waitForExistence(timeout: 15), "the categories never came")
+        } else {
+            XCTAssertTrue(app.buttons[Self.more].waitForExistence(timeout: 15), "the categories never came (no More)")
+        }
         return app
     }
 
@@ -278,6 +288,33 @@ final class GuideHeaderPillsUITests: XCTestCase {
         for _ in 0..<3 where focused(app).frame.midY > app.buttons["guide.filter.all"].frame.maxY { _ = press(app, .up) }
         XCTAssertTrue(focusedID(app).hasPrefix("guide.filter."), "not on a top-row pill: \(focusedID(app))")
         assertUpReachesTheTabBar(app)
+    }
+
+    /// Codex round 2 on 494-500: More beside a long chosen name sits over the display-only panel, right of the day strip;
+    /// Down from it still lands on a day chip (the band is one focus section).
+    @MainActor
+    func testDownFromMoreBesideTheLongNameReachesTheDayStrip() {
+        let app = launch(filter: "1:review-wide")
+        XCTAssertEqual(upFromTheDayStrip(app), "guide.filter.1:review-wide")
+        XCTAssertEqual(press(app, .right), Self.more, "Right from the long pill goes to More")
+        let strip = press(app, .down)
+        XCTAssertTrue(strip?.hasPrefix("guide.day.") == true, "Down from More reaches the day strip: \(strip ?? "stayed")")
+    }
+
+    /// Two rows and no More: Down from the bottom row's rightmost pill lands on a day chip.
+    @MainActor
+    func testDownFromTheRightmostBottomPillWithoutMoreReachesTheDayStrip() {
+        let app = launch(categories: 6)
+        XCTAssertEqual(upFromTheDayStrip(app), "guide.filter.all")
+        let pills = shownPills(app)
+        XCTAssertFalse(pills.contains { $0.id == Self.more }, "More shows: \(pills.map(\.id))")
+        XCTAssertEqual(Set(pills.map { Self.row($0.frame) }).count, 2, "not two rows: \(pills.map(\.id))")
+        let rightmost = pills.last!.id
+        _ = press(app, .down)
+        for _ in 0..<12 where focusedID(app) != rightmost { _ = press(app, .right) }
+        XCTAssertEqual(focusedID(app), rightmost, "could not reach the bottom row's rightmost pill")
+        let strip = press(app, .down)
+        XCTAssertTrue(strip?.hasPrefix("guide.day.") == true, "Down from \(rightmost) reaches the day strip: \(strip ?? "stayed")")
     }
 }
 #endif
