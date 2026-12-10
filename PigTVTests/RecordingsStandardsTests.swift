@@ -41,8 +41,10 @@ final class RecordingsStandardsTests: XCTestCase {
     func testClashesAndNoticesAreATintNotAnOutline() throws {
         XCTAssertEqual(PigStateMetrics.noticeTint, 0.14)
         for name in ["RecordingsView.swift", "ScheduledPage.swift", "PageStateViews.swift", "SignInView.swift", "SettingsView.swift"] {
-            XCTAssertFalse(try source(name).contains("strokeBorder(Color.pigWarning"), "\(name): S7, no warning outline")
-            XCTAssertFalse(try source(name).contains("strokeBorder(Color.pigDanger"), "\(name): S7, no danger outline")
+            // 504: read outside the assertion, so a skip (no sources on Xcode Cloud) skips instead of failing inside it.
+            let text = try source(name)
+            XCTAssertFalse(text.contains("strokeBorder(Color.pigWarning"), "\(name): S7, no warning outline")
+            XCTAssertFalse(text.contains("strokeBorder(Color.pigDanger"), "\(name): S7, no danger outline")
         }
     }
 
@@ -54,7 +56,8 @@ final class RecordingsStandardsTests: XCTestCase {
 
     func testTheTelevisionDrawsNoCancelOrBackButton() throws {
         // N5: the Record page's Cancel and sign-in's Back are touch-only (Menu goes back on the TV).
-        XCTAssertTrue(try source("RecordPage.swift").contains("// N5 (D-85): no Cancel button on the television"))
-        XCTAssertTrue(try source("SignInView.swift").contains("// N5 (D-85): no Back button on the television"))
+        let record = try source("RecordPage.swift"), signIn = try source("SignInView.swift")
+        XCTAssertTrue(record.contains("// N5 (D-85): no Cancel button on the television"))
+        XCTAssertTrue(signIn.contains("// N5 (D-85): no Back button on the television"))
     }
 }
