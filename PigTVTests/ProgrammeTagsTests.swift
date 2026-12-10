@@ -86,9 +86,7 @@ final class ProgrammeTagsTests: XCTestCase {
         XCTAssertEqual(ended.spoken(), "live broadcast")
         XCTAssertEqual(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 999)).spoken(), "live broadcast")
         XCTAssertEqual(ProgrammeTags(programme, now: Date(timeIntervalSince1970: 1500)).spoken(), "live")
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("PigTV/ProgrammeTags.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SourceFiles.text("ProgrammeTags.swift")
         XCTAssertFalse(text.contains("pigDanger"), "no red capsule: the live marker is PigLiveLabel")
         XCTAssertFalse(text.contains("strokeBorder"), "S7: New is a tint, no outline")
     }

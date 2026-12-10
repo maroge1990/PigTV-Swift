@@ -8,15 +8,13 @@ import ImageIO
 // now draws and saves the images in Display P3, converted from the sRGB brand colours, so they show the exact pink; the
 // launch frame and the splash's first frame then measure (249,124,171) and (249,123,171). Fails on 324's sRGB images.
 final class LaunchImageTests: XCTestCase {
-    private static let imageset = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV/Assets.xcassets/LaunchBrand.imageset")
-
     func testTheLaunchImagesAreDisplayP3HoldingTheBrandPink() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.imageset.path).filter { $0.hasSuffix(".png") }
+        let imageset = try SourceFiles.url("Assets.xcassets/LaunchBrand.imageset")
+        let names = try FileManager.default.contentsOfDirectory(atPath: imageset.path).filter { $0.hasSuffix(".png") }
         XCTAssertEqual(names.count, 6, "tv @2x, phone @2x and @3x, light and dark")
         let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         for name in names {
-            let source = try XCTUnwrap(CGImageSourceCreateWithURL(Self.imageset.appendingPathComponent(name) as CFURL, nil))
+            let source = try XCTUnwrap(CGImageSourceCreateWithURL(imageset.appendingPathComponent(name) as CFURL, nil))
             let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
             XCTAssertEqual(image.colorSpace?.name, CGColorSpace.displayP3, "\(name) is drawn in Display P3")
             // In sRGB, the pig's body is the brand pink.

@@ -6,9 +6,6 @@ import XCTest
 /// scale (§6), and the kit's lockup files instead of a pig and wordmark put together by hand (§3). It reads the files in
 /// `PigTV/` from the checkout, so it runs on the simulator with no app state.
 final class BrandRulesTests: XCTestCase {
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    private static let sources = root.appendingPathComponent("PigTV")
-
     /// The file that defines the shared roles (the radius scale and the one artwork-colour initialiser).
     private static let rolesFile = "PigBrandRoles.swift"
 
@@ -50,10 +47,10 @@ final class BrandRulesTests: XCTestCase {
     private struct Line { let file: String; let number: Int; let text: String }
 
     private func sourceLines() throws -> [Line] {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.sources.path).filter { $0.hasSuffix(".swift") }.sorted()
-        XCTAssertGreaterThan(names.count, 50, "the PigTV sources were not found at \(Self.sources.path)")
+        let names = try SourceFiles.swiftFiles()
+        XCTAssertGreaterThan(names.count, 50, "the PigTV sources were not found at \(SourceFiles.folder.path)")
         return try names.flatMap { name -> [Line] in
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             return text.components(separatedBy: "\n").enumerated().compactMap { index, raw in
                 // Comments are not code: drop `//` comments (a URL's "://" never starts one here).
                 let code = raw.range(of: "//").map { String(raw[..<$0.lowerBound]) } ?? raw
@@ -89,14 +86,14 @@ final class BrandRulesTests: XCTestCase {
             matches(#"\b(Color|UIColor)\.(black|white)\b"#, $0.text) || matches(#"[(:?,]\s*\.(black|white)\b"#, $0.text)
         }, "a literal black or white (use a Pig colour role)")
         for name in Self.blackWhiteAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.sources.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
         }
     }
 
     // §5: every tab page sits on the canvas with the corner bloom.
     func testEveryTabRootDrawsThePageCanvas() throws {
         for name in Self.tabRootFiles {
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             XCTAssertTrue(text.contains(".pigPageBackdrop()"), "\(name) draws no page canvas")
         }
     }
@@ -107,7 +104,7 @@ final class BrandRulesTests: XCTestCase {
         let lines = try sourceLines().filter { Self.playerFiles.contains($0.file) }
         XCTAssertEqual(Set(lines.map(\.file)), Self.playerFiles, "a player file is missing")
         let raw = try Self.playerFiles.flatMap { name in
-            try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8).components(separatedBy: "\n")
+            try SourceFiles.text(name).components(separatedBy: "\n")
                 .enumerated().map { (name, $0.offset + 1, $0.element) }
         }
         let scrims = Set(raw.filter { $0.2.contains("brand: scrim") }.map { "\($0.0):\($0.1)" })
@@ -130,7 +127,7 @@ final class BrandRulesTests: XCTestCase {
         report(literal, "a literal corner radius (use PigRadius.compact/card/hero/inner)")
         // The allowlist names only files that exist and still need it.
         for name in Self.radiusAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.sources.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
         }
     }
 
@@ -138,7 +135,7 @@ final class BrandRulesTests: XCTestCase {
     // one exception is the splash (#342, Mark's option C): its name fades in alone under the launch pig, placed where the
     // stacked lockup has it (BrandLayout.stackedWordmark*), so pig and name together are the kit's stacked lockup.
     func testKitLockupsAreInTheCatalog() throws {
-        let catalog = Self.sources.appendingPathComponent("Assets.xcassets")
+        let catalog = try SourceFiles.url("Assets.xcassets")
         for (set, stem) in [("LockupHorizontal", "lockup-horizontal"), ("LockupStacked", "lockup-stacked"),
                             ("BrandWordmark", "wordmark")] {
             let folder = catalog.appendingPathComponent("\(set).imageset")
@@ -353,7 +350,7 @@ final class BrandRulesTests: XCTestCase {
             !Self.focusEffectAllowlist.contains($0.file) && matches(#"\.(focusEffectDisabled|hoverEffectDisabled)\("#, $0.text)
         }, "the system focus effect switched off outside the players")
         for name in Self.focusEffectAllowlist {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.sources.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
         }
     }
 
@@ -449,7 +446,7 @@ final class BrandRulesTests: XCTestCase {
         }
         report(found, "television text under \(Int(Self.tvMinimumText)) pt (use PigType's roles, and .pigMinimumScale(_:size:) for a scale factor)")
         for name in Self.scaleAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.sources.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
         }
     }
 
@@ -720,10 +717,10 @@ final class BrandRulesTests: XCTestCase {
     // television's focus lift, a countdown's clock, the placeholders' pulse). Before Apple 206 the views used ten
     // durations from 0.12 to 0.25 s, three bare `withAnimation {}` and six slides that ignored Reduce Motion.
     func testAnimationsComeFromTheTwoNamedOnes() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.sources.path).filter { $0.hasSuffix(".swift") }
+        let names = try SourceFiles.swiftFiles()
         var found: [Line] = []
         for name in names where name != "PigMotion.swift" {
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             for (index, raw) in text.components(separatedBy: "\n").enumerated() where !raw.contains("// motion:") {
                 let code = raw.range(of: "//").map { String(raw[..<$0.lowerBound]) } ?? raw
                 if Self.handPickedAnimation(code) { found.append(Line(file: name, number: index + 1, text: code)) }
@@ -957,7 +954,7 @@ final class BrandRulesTests: XCTestCase {
 
     /// The colorset's components by appearance ("light", "dark"), read from the catalogue's source.
     private func colorset(_ name: String) throws -> [String: [Double]] {
-        let url = Self.sources.appendingPathComponent("Assets.xcassets/\(name).colorset/Contents.json")
+        let url = try SourceFiles.url("Assets.xcassets/\(name).colorset/Contents.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], name)
         var out: [String: [Double]] = [:]
         for entry in try XCTUnwrap(json["colors"] as? [[String: Any]]) {
@@ -974,7 +971,7 @@ final class BrandRulesTests: XCTestCase {
         let dark = try XCTUnwrap(c["dark"]), light = try XCTUnwrap(c["light"])
         for (got, want) in zip(dark, [0.952941, 0.443137, 0.443137, 1]) { XCTAssertEqual(got, want, accuracy: 0.0005, "dark") }
         for (got, want) in zip(light, [0.643137, 0.180392, 0.145098, 1]) { XCTAssertEqual(got, want, accuracy: 0.0005, "light") }
-        let roles = try String(contentsOf: Self.sources.appendingPathComponent(Self.rolesFile), encoding: .utf8)
+        let roles = try SourceFiles.text(Self.rolesFile)
         XCTAssertTrue(roles.contains("static let pigLiveText = Color.pigDangerText"))
     }
 

@@ -8,10 +8,8 @@ import XCTest
 // behavioural test stays in. A source scan itself, so the
 // cloud plan leaves it out too. (No test plans: fails on Apple 335.)
 final class TestPlanTests: XCTestCase {
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-
     private func skipped(_ plan: String) throws -> [String: [String]] {
-        let data = try Data(contentsOf: Self.root.appendingPathComponent(plan))
+        let data = try Data(contentsOf: SourceFiles.repositoryURL(plan))
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let targets = try XCTUnwrap(json["testTargets"] as? [[String: Any]])
         var result: [String: [String]] = [:]
@@ -23,7 +21,7 @@ final class TestPlanTests: XCTestCase {
     }
 
     private func text(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
+        try String(contentsOf: SourceFiles.repositoryURL(path), encoding: .utf8)
     }
 
     func testTheFullPlanRunsEverythingAndTheMacAndGitHubNameIt() throws {

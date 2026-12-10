@@ -7,9 +7,6 @@ import XCTest
 /// 168 wide) on the right; Settings has none. The splash lands on the pig (#342, unchanged: it reads the mark's frame).
 @MainActor
 final class PigRootHeaderTests: XCTestCase {
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     func testTheRootHeaderSizes() {
         #if os(tvOS) // the type roles are the television's (the header is the TV's)
         XCTAssertEqual(PigRootHeaderMetrics.markHeight, 66)
@@ -27,9 +24,9 @@ final class PigRootHeaderTests: XCTestCase {
     }
 
     func testTheSplashLandsOnTheRootPigAndSettingsHasNoSearch() throws {
-        let header = try String(contentsOf: Self.sources.appendingPathComponent("PigRootHeader.swift"), encoding: .utf8)
+        let header = try SourceFiles.text("PigRootHeader.swift")
         XCTAssertTrue(header.contains(".splashLandingSpot(title)"))
-        let settings = try String(contentsOf: Self.sources.appendingPathComponent("SettingsView.swift"), encoding: .utf8)
+        let settings = try SourceFiles.text("SettingsView.swift")
         XCTAssertTrue(settings.contains("PigRootHeader(title: \"Settings\", search: false)"))
     }
 

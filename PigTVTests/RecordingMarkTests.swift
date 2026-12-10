@@ -17,9 +17,7 @@ final class RecordingMarkTests: XCTestCase {
     }
 
     func testTheMarkFileDrawsNoRed() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("PigTV/PigRecordingMark.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SourceFiles.text("PigRecordingMark.swift")
         let mark = try XCTUnwrap(text.range(of: "struct PigRecordingMark: View"))
         let end = try XCTUnwrap(text.range(of: "struct PigHalfDisc", range: mark.upperBound..<text.endIndex))
         XCTAssertFalse(text[mark.upperBound..<end.lowerBound].contains("pigDanger"), "a recording mark is never red")

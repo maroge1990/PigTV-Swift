@@ -24,9 +24,7 @@ final class PigButtonRestTests: XCTestCase {
     }
 
     func testTouchSecondaryHasNoOutline() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("PigTV/TVActionStyle.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try SourceFiles.text("TVActionStyle.swift")
         let start = try XCTUnwrap(text.range(of: "struct PigSecondaryButtonStyle"))
         let end = try XCTUnwrap(text.range(of: "struct PigSurfaceButtonStyle", range: start.upperBound..<text.endIndex))
         let body = String(text[start.upperBound..<end.lowerBound])

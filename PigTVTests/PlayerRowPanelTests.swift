@@ -7,11 +7,8 @@ import XCTest
 /// them, the touch buttons were outlined and the Top Shelf card drew a LIVE capsule.
 @MainActor
 final class PlayerRowPanelTests: XCTestCase {
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     private func source(_ name: String) throws -> String {
-        try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+        try SourceFiles.text(name)
     }
 
     func testTouchDrawsNoRingForPlaying() {

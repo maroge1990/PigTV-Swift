@@ -17,9 +17,6 @@ final class GuideDayStripTests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
 
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     func testTheChipsAtLunchtime() {
         // Wed 9 Dec 2026, 12:40 pm (the mock's sample time)
         let now = date(9, 12, 40)
@@ -64,7 +61,7 @@ final class GuideDayStripTests: XCTestCase {
     /// is the last one, so the categories arriving while Favourites is focused do not replace its button. The modifier
     /// applies onMoveCommand unconditionally and checks `isLast` inside, with no branch on it.
     func testTheLastPillModifierKeepsThePillsIdentity() throws {
-        let source = try String(contentsOf: Self.sources.appendingPathComponent("PigRootHeader.swift"), encoding: .utf8)
+        let source = try SourceFiles.text("PigRootHeader.swift")
         let start = try XCTUnwrap(source.range(of: "private struct PigRootLastPill: ViewModifier {"))
         let end = try XCTUnwrap(source.range(of: "\n}\n", range: start.upperBound..<source.endIndex))
         let body = String(source[start.lowerBound..<end.upperBound])
@@ -130,12 +127,12 @@ final class GuideDayStripTests: XCTestCase {
     func testPlayPauseReturnsToNow() throws {
         let now = date(9, 12, 40)
         XCTAssertEqual(GuideDayStrip.playPauseTarget(now: now), now)
-        let text = try String(contentsOf: Self.sources.appendingPathComponent("GuideView.swift"), encoding: .utf8)
+        let text = try SourceFiles.text("GuideView.swift")
         XCTAssertTrue(text.contains(".onPlayPauseCommand { backToNow() }"))
     }
 
     func testTheFocusPanelIsDisplayOnlyAndTheToolsAreGone() throws {
-        let strip = try String(contentsOf: Self.sources.appendingPathComponent("GuideDayStrip.swift"), encoding: .utf8)
+        let strip = try SourceFiles.text("GuideDayStrip.swift")
         let panel = try XCTUnwrap(strip.range(of: "struct GuideFocusPanel"))
         let body = strip[panel.lowerBound...]
         XCTAssertFalse(body.contains("Button"), "F2 A: no button in the panel")

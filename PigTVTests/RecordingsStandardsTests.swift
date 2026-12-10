@@ -8,11 +8,8 @@ import XCTest
 /// Cancel and Back buttons.
 @MainActor
 final class RecordingsStandardsTests: XCTestCase {
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     private func source(_ name: String) throws -> String {
-        try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+        try SourceFiles.text(name)
     }
 
     func testARecordingBeingMadeIsTheRoseMarkAndSentenceCase() throws {

@@ -7,9 +7,6 @@ import XCTest
 /// (Q1 A). Before build 463 these were red (`pigDanger`) or did not exist.
 @MainActor
 final class GuideStatusMarkTests: XCTestCase {
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     func testRecordingNowIsRose() {
         XCTAssertEqual(GuideStatusMarkView.colour(.recording), Color.pigAccent)
         XCTAssertEqual(GuideStatusMarkView.colour(.unreliable), Color.pigWarning)
@@ -50,9 +47,9 @@ final class GuideStatusMarkTests: XCTestCase {
     }
 
     func testStatusPillsAreGone() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.sources.path).filter { $0.hasSuffix(".swift") }
+        let names = try SourceFiles.swiftFiles()
         for name in names {
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             XCTAssertFalse(text.contains("StatusPill("), "\(name): N9 removed the StatusPill")
         }
     }

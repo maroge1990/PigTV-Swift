@@ -9,9 +9,6 @@ import XCTest
 // Before 206 none of these types existed (each test fails to compile on 205).
 @MainActor
 final class PolishTests: XCTestCase {
-    private static let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV/Assets.xcassets")
-
     // MARK: 1. Words: no system text, status or code on screen
 
     func testAnErrorIsShownInPlainWordsNeverTheSystemsTextOrACode() {
@@ -106,7 +103,7 @@ final class PolishTests: XCTestCase {
 
     /// Every appearance's colour in a colorset, read from the catalogue's source.
     private func appearances(_ name: String) throws -> [[Double]] {
-        let url = Self.catalog.appendingPathComponent("\(name).colorset/Contents.json")
+        let url = try SourceFiles.url("Assets.xcassets/\(name).colorset/Contents.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], name)
         let colors = try XCTUnwrap(json["colors"] as? [[String: Any]])
         return try colors.map { entry in

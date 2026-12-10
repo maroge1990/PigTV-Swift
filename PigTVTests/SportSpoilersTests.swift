@@ -71,15 +71,12 @@ final class SportSpoilersTests: XCTestCase {
 
     private struct Line { let file: String; let number: Int; let text: String }
 
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     /// Every `PigTV/*.swift` line with `//` comments dropped, except the function's own definition.
     private func sourceLines() throws -> [Line] {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.sources.path).filter { $0.hasSuffix(".swift") }.sorted()
-        XCTAssertGreaterThan(names.count, 50, "the PigTV sources were not found at \(Self.sources.path)")
+        let names = try SourceFiles.swiftFiles()
+        XCTAssertGreaterThan(names.count, 50, "the PigTV sources were not found at \(SourceFiles.folder.path)")
         return try names.flatMap { name -> [Line] in
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             var inDefinition = false
             return text.components(separatedBy: "\n").enumerated().compactMap { index, raw in
                 if raw.hasPrefix("nonisolated enum SportSpoilers") || raw.hasPrefix("enum SportSpoilers") { inDefinition = true }

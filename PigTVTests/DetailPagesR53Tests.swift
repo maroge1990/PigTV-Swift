@@ -15,7 +15,14 @@ final class DetailPagesR53Tests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!.timeIntervalSince1970 * 1000
     }
 
-    func testTheProgrammeKickerAndLine() {
+    func testTheProgrammeKickerAndLine() throws {
+        // The kicker's day word (DetailText.day) reads Calendar.current, not the calendar given, so the device's zone is set
+        // to the test's for this test: Xcode Cloud's simulator is not in Sydney, and there 7:30 pm Sydney was "Tomorrow"
+        // (tf/502, #377). Restored after.
+        let zone = NSTimeZone.default
+        NSTimeZone.default = calendar.timeZone
+        defer { NSTimeZone.default = zone }
+        XCTAssertEqual(Calendar.current.timeZone.identifier, "Australia/Sydney", "the device zone is the test's")
         let game = GuideProgramme(title: "A-League Men: Sydney FC v Melbourne Victory", description: nil,
                                   startTime: ms(9, 19, 30), endTime: ms(9, 21, 45))
         let now = Date(timeIntervalSince1970: ms(9, 12, 40) / 1000)

@@ -1,0 +1,99 @@
+import Foundation
+import XCTest
+
+/// The source scans' one way to the checkout (maroge1990/PigTV#377). Xcode Cloud builds on one machine and runs the tests
+/// on another that has only the build products, no source tree (#351), so a test that reads `PigTV/` there skips. Where the
+/// `PigTV/` folder is (the Mac, GitHub CI) every file named must be there: a renamed or deleted file is a failure, never a
+/// skip, so a scan cannot pass having read nothing. tf/502's Test - iOS failed 26 scans that read `#filePath` directly.
+enum SourceFiles {
+    /// The repository root: this file is `PigTVTests/Support/SourceFiles.swift`.
+    static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    /// The app's sources, `PigTV/`.
+    static let folder = repository.appendingPathComponent("PigTV")
+
+    static let skipReason = "sources not available where these tests run (Xcode Cloud)"
+
+    struct Missing: Error, CustomStringConvertible {
+        let path: String
+        var description: String { "\(path) is missing from the checkout (renamed or deleted?): the scan that reads it cannot run" }
+    }
+
+    /// The decision, apart from the real checkout so it can be tested: no `sources` folder skips; a missing file fails.
+    static func resolve(_ path: String, from base: URL, sources: URL, fileManager: FileManager = .default) throws -> URL {
+        var isFolder: ObjCBool = false
+        guard fileManager.fileExists(atPath: sources.path, isDirectory: &isFolder), isFolder.boolValue else {
+            throw XCTSkip(skipReason)
+        }
+        let url = base.appendingPathComponent(path)
+        guard fileManager.fileExists(atPath: url.path) else { throw Missing(path: url.path) }
+        return url
+    }
+
+    /// A file or folder under `PigTV/`, e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
+    static func url(_ path: String) throws -> URL { try resolve(path, from: folder, sources: folder) }
+
+    /// A file at the repository root, e.g. "XcodeCloud.xctestplan" (skips with the sources: it is the same checkout).
+    static func repositoryURL(_ path: String) throws -> URL { try resolve(path, from: repository, sources: folder) }
+
+    /// The text of a file under `PigTV/`.
+    static func text(_ path: String) throws -> String { try String(contentsOf: url(path), encoding: .utf8) }
+
+    /// The names of the `.swift` files in `PigTV/`, sorted.
+    static func swiftFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: url("").path).filter { $0.hasSuffix(".swift") }.sorted()
+    }
+}
+
+/// The helper's decision on a made-up checkout: no sources folder skips; a sources folder without the file fails.
+final class SourceFilesTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("SourceFilesTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    func testNoSourcesFolderSkips() {
+        let sources = root.appendingPathComponent("PigTV")
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources)) { error in
+            XCTAssertTrue(error is XCTSkip, "\(error)")
+        }
+    }
+
+    func testAFileWhereTheSourcesFolderShouldBeStillSkips() throws {
+        let sources = root.appendingPathComponent("PigTV")
+        try Data().write(to: sources)
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources)) { error in
+            XCTAssertTrue(error is XCTSkip, "\(error)")
+        }
+    }
+
+    func testAMissingFileInThePresentFolderFailsNotSkips() throws {
+        let sources = root.appendingPathComponent("PigTV")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try SourceFiles.resolve("Renamed.swift", from: sources, sources: sources)) { error in
+            XCTAssertFalse(error is XCTSkip, "a missing file is a failure")
+            XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
+        }
+        // The same for a repository-root file when the sources are there.
+        XCTAssertThrowsError(try SourceFiles.resolve("Gone.xctestplan", from: root, sources: sources)) { error in
+            XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
+        }
+    }
+
+    func testAPresentFileResolves() throws {
+        let sources = root.appendingPathComponent("PigTV")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: sources.appendingPathComponent("GuideView.swift"))
+        XCTAssertEqual(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources).lastPathComponent, "GuideView.swift")
+    }
+
+    /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it.
+    func testTheRealCheckoutIsFoundWhereItExists() throws {
+        _ = try SourceFiles.url("GuideView.swift")
+        XCTAssertGreaterThan(try SourceFiles.swiftFiles().count, 50)
+    }
+}

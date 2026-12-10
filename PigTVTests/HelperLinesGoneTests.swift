@@ -4,9 +4,6 @@ import XCTest
 /// maroge1990/PigTV#341: lines that repeat what the control already says are gone. The source is checked, as in
 /// SelectionFlatTests: none of these strings may come back into the app's views.
 final class HelperLinesGoneTests: XCTestCase {
-    private static let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("PigTV")
-
     private static let removed = [
         "Clocks and scores follow it", "0–300 seconds", "Select one to change its leagues and teams",
         "your order, playing now on top", "Hidden while Hide scores is on", "Hide scores is on",
@@ -22,10 +19,10 @@ final class HelperLinesGoneTests: XCTestCase {
     ]
 
     func testTheHelperLinesAreGone() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: Self.sources.path).filter { $0.hasSuffix(".swift") }
+        let names = try SourceFiles.swiftFiles()
         var found: [String] = []
         for name in names {
-            let text = try String(contentsOf: Self.sources.appendingPathComponent(name), encoding: .utf8)
+            let text = try SourceFiles.text(name)
             for line in text.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 for string in Self.removed where line.contains(string) { found.append("\(name): \(string)") }
             }
@@ -34,7 +31,7 @@ final class HelperLinesGoneTests: XCTestCase {
     }
 
     func testTheKeptLinesStay() throws {
-        let record = try String(contentsOf: Self.sources.appendingPathComponent("RecordPage.swift"), encoding: .utf8)
+        let record = try SourceFiles.text("RecordPage.swift")
         for kept in ["It has started: only the rest of it is recorded."] {
             XCTAssertTrue(record.contains(kept), kept)
         }
