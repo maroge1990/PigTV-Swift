@@ -424,7 +424,8 @@ nonisolated enum PlayerGames {
     /// any channel on air, not only the preferred one).
     /// `sportOrder` (Codex review of 465, finding 7; rule 48): the server's sport order (`sportOrder`), leagues or sports
     /// in the household's order. Within the followed group and the rest, games take that order; ties and older servers
-    /// (nil) keep the feed's order. The Sport build decodes `SportFront.sportOrder`; until then callers pass nil.
+    /// (nil) keep the feed's order. The production callers (`current`, `TopShelfGames`) pass
+    /// the answer's `SportFront.sportOrder`.
     static func list(_ front: SportFront?, hidden: Bool, labels: [String: String] = [:], sportOrder: [String]? = nil,
                      calendar: Calendar = .current, now: Date = Date()) -> [PlayerGame] {
         guard let front else { return [] }
@@ -656,7 +657,7 @@ extension PlayerGames {
     /// The list from the models as they are now (the TV player's remote reads it at the moment of a press).
     @MainActor static func current(front: SportFrontModel, preferences: F1PageModel) -> [PlayerGame] {
         let hidden = SportSpoilers.hidden(preference: preferences.hidesSpoilers, answer: front.front?.spoilerFree, page: false)
-        return list(front.front, hidden: hidden, labels: front.labels)
+        return list(front.front, hidden: hidden, labels: front.labels, sportOrder: front.front?.sportOrder)
     }
 }
 

@@ -73,6 +73,38 @@ final class TopShelfGamesTests: XCTestCase {
         XCTAssertEqual(Array(ids.prefix(4)), ["g10", "g11", "g12", "g13"], "followed first, even past the cap")
     }
 
+    /// Rule 48: the answer's `sportOrder` (the account's order, unlike the feed's) orders the player's live list and the
+    /// capped Top Shelf list, through the production path (the models as the app holds them).
+    func testTheAccountsSportOrderOrdersThePlayerListAndTheCappedTopShelf() throws {
+        let feed = (0..<6).map { Self.game("nfl\($0)") } + (0..<6).map { Self.game("afl\($0)", league: "AFL") }
+            + (0..<2).map { Self.game("epl\($0)", league: "EPL") }
+        let json: [String: Any] = ["now": Self.ms, "spoilerFree": false, "scores": "fresh",
+                                   "sports": [["league": "NFL", "live": 6, "line": "live", "sport": "American football"],
+                                              ["league": "AFL", "live": 6, "line": "live", "sport": "Australian football"],
+                                              ["league": "EPL", "live": 2, "line": "live", "sport": "Football"]],
+                                   "sportOrder": ["Football", "Cricket", "Australian football", "American football"],
+                                   "follows": [], "rails": [], "games": feed]
+        let front = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(front.sportOrder, ["Football", "Cricket", "Australian football", "American football"])
+        let expected = ["epl0", "epl1"] + (0..<6).map { "afl\($0)" } + (0..<6).map { "nfl\($0)" }
+
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client())
+        browse.sportFront.setFixture(front, answeredAt: Self.now)
+        XCTAssertEqual(PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page).map(\.id), expected)
+        let shelf = try XCTUnwrap(browse.topShelfGames(now: Self.now)).map(\.id)
+        XCTAssertEqual(shelf, Array(expected.prefix(TopShelfSnapshot.gameLimit)), "the cap keeps the account's first sports")
+        XCTAssertFalse(shelf.contains("nfl5"))
+
+        // An older server (no sportOrder): the feed's order.
+        var old = json
+        old.removeValue(forKey: "sportOrder")
+        let older = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(older.sportOrder)
+        XCTAssertEqual(games(older).map(\.id), Array(feed.compactMap { $0["id"] as? String }.prefix(TopShelfSnapshot.gameLimit)))
+    }
+
     func testNothingLiveOrNoRecentAnswerGivesNoGames() throws {
         let quiet = try Self.front([Self.game("later", status: "scheduled"), Self.game("done", status: "finished")])
         XCTAssertNil(TopShelfGames.games(quiet, answeredAt: Self.now, hidden: false, now: Self.now), "nothing live")

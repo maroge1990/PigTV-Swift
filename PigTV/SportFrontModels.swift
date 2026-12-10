@@ -130,6 +130,9 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
     /// live first); nil from an older server (the client's own order then).
     var sections: [Priority]? = nil
     var more: [Priority]? = nil
+    /// Round 50 (rule 48, C-AA): the account's sport priority order (sport names: followed sports first, then the
+    /// others); nil from an older server (the feed's order then). The player's live list and Top Shelf follow it.
+    var sportOrder: [String]? = nil
 
     /// A `sections` or `more` entry.
     nonisolated struct Priority: Decodable, Equatable, Sendable {
@@ -155,7 +158,7 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
         }
     }
 
-    enum CodingKeys: String, CodingKey { case now, timezone, spoilerFree, scores, sports, follows, hero, rails, games, sections, more }
+    enum CodingKeys: String, CodingKey { case now, timezone, spoilerFree, scores, sports, follows, hero, rails, games, sections, more, sportOrder }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -170,6 +173,7 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
         games = ((try? c.decodeIfPresent(LossyList<SportsGame>.self, forKey: .games)) ?? nil)?.items ?? []
         sections = ((try? c.decodeIfPresent(LossyList<Priority>.self, forKey: .sections)) ?? nil)?.items
         more = ((try? c.decodeIfPresent(LossyList<Priority>.self, forKey: .more)) ?? nil)?.items
+        sportOrder = (try? c.decodeIfPresent([String].self, forKey: .sportOrder)) ?? nil
     }
 
     func game(_ id: String?) -> SportsGame? {

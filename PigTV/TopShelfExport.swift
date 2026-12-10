@@ -82,7 +82,9 @@ nonisolated enum TopShelfGames {
     static func games(_ front: SportFront?, answeredAt: Date?, hidden: Bool, labels: [String: String] = [:], now: Date,
                       calendar: Calendar = .current) -> [TopShelfSnapshot.Game]? {
         guard let front, let answeredAt, now.timeIntervalSince(answeredAt) < TopShelfSnapshot.gamesMaxAge else { return nil }
-        let rows = PlayerGames.list(front, hidden: hidden, labels: labels, calendar: calendar, now: now)
+        // Rule 48: the account's sport order, before the cap (the shelf keeps the household's first sports).
+        let rows = PlayerGames.list(front, hidden: hidden, labels: labels, sportOrder: front.sportOrder,
+                                    calendar: calendar, now: now)
             .prefix(TopShelfSnapshot.gameLimit)
         return rows.isEmpty ? nil : rows.map { Self.game($0) }
     }
