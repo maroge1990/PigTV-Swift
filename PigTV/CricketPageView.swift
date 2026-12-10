@@ -85,6 +85,9 @@ struct CricketPageView: View {
     /// Round 50: the skeleton's focus (strip chips, rows) on the Apple TV.
     @FocusState private var skeletonFocus: SportFocusKey?
     @State private var skeletonOpened = false
+    /// Round 2 M2 (validation): the recordings list from the shared refresh (fresh), nil until it answers: the tour's
+    /// finished-match chips stay buttons until then.
+    @State private var freshRecordings: [Recording]?
     /// D-43: under a sport page's banner: no header, no scroll view of its own.
     let embedded: Bool
     /// D-43: the league the sport page's banner selected (its lead, tour and matches first; the other leagues' below).
@@ -220,7 +223,8 @@ struct CricketPageView: View {
                 SportStrip(title: lead.label ?? lead.competition ?? label, detail: [lead.venue, lead.city].compactMap { $0 }.first,
                            chipsAct: CricketSkeletonRules.chipsAct(periods),
                            acting: CricketSkeletonRules.actingChips(periods, series: page.series, front: browse.sportFront.front,
-                                                                    recordings: browse.recordings),
+                                                                    recordings: freshRecordings ?? browse.recordings,
+                                                                    confirmed: freshRecordings != nil, now: now),
                            periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
                     choose(period, series: page.series, league: scope.league)
                 }
@@ -274,6 +278,10 @@ struct CricketPageView: View {
             }
         }
         .task(id: scope.league) {
+            guard CricketSkeletonRules.chipsAct(periods) else { return }
+            freshRecordings = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge)
+        }
+        .task(id: scope.league) {
             guard !skeletonOpened else { return }
             try? await Task.sleep(for: .milliseconds(250))
             skeletonOpened = true
@@ -290,7 +298,8 @@ struct CricketPageView: View {
     /// recording once over. (A Test's day chips are status only: the scoreboard is the lead's day.)
     private func choose(_ period: SportPeriod, series: CricketSeries?, league: String) {
         guard let press = CricketSkeletonRules.seriesPress(period, series: series, front: browse.sportFront.front,
-                                                           recordings: browse.recordings) else { return }
+                                                           recordings: freshRecordings ?? browse.recordings,
+                                                           confirmed: freshRecordings != nil, now: Date()) else { return }
         SportCardActions.select(card: press.card, event: nil, app: app, presenter: presenter, cardID: press.cardID,
                                 finished: press.finished)
     }

@@ -54,6 +54,23 @@ nonisolated enum SportFixtureSkeletonRules {
         return FixtureText.round(nil, in: fixture).map(RoundView.games) ?? missing
     }
 
+    /// Round 2 M1 (validation): off-season or the page. An answer that selects a server period it has no round for
+    /// (zero rounds, or the selected one left out by an upstream timeout) is the page with the round's loading or
+    /// Try again, never off-season; a round sent with no games is the page's "No games in this round"; an empty answer
+    /// with nothing selected, or one marked off-season with every round empty, is off-season.
+    enum Main: Equatable, Sendable { case offSeason, page }
+
+    static func main(_ fixture: FixtureLeague, committed: String?, empty: Bool) -> Main {
+        if fixture.skeleton.periods?.isEmpty == false {
+            let shown = periods(fixture, chosen: chosen(fixture, committed: committed, local: nil))
+            // The answer's (or the committed) selection only: not the strip's fallback to its first period.
+            if let selected = shown.first(where: \.selected),
+               !fixture.rounds.contains(where: { $0.key == selected.key || $0.label == selected.label }) { return .page }
+        }
+        if empty { return .offSeason }
+        return fixture.skeleton.offSeason != nil && fixture.rounds.allSatisfy({ $0.games.isEmpty }) ? .offSeason : .page
+    }
+
     /// Round 2 M1: the strip's chosen period: with the server's periods, the one the shown answer was asked for
     /// (committed with it); without them, the answer's own round chosen on the device.
     static func chosen(_ fixture: FixtureLeague, committed: String?, local: String?) -> String? {
@@ -254,7 +271,11 @@ struct SportFixtureSkeleton: View {
                         PigStaleNotice(since: since, retry: retry, identifier: "sport.fixture.stale")
                             .padding(.bottom, PigSpacing.s)
                     }
-                    offSeason(fixture)
+                    if let fixture, SportFixtureSkeletonRules.main(fixture, committed: committedPeriod, empty: true) == .page {
+                        page(fixture)
+                    } else {
+                        offSeason(fixture)
+                    }
                 }
             case .content, .stale:
                 VStack(alignment: .leading, spacing: 0) {
@@ -264,7 +285,7 @@ struct SportFixtureSkeleton: View {
                             .padding(.bottom, PigSpacing.s)
                     }
                     if let fixture {
-                        if fixture.skeleton.offSeason != nil && fixture.rounds.allSatisfy({ $0.games.isEmpty }) {
+                        if SportFixtureSkeletonRules.main(fixture, committed: committedPeriod, empty: false) == .offSeason {
                             offSeason(fixture)
                         } else if fullList && listKind == .table {
                             fullTable(fixture)
