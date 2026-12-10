@@ -1,0 +1,423 @@
+import SwiftUI
+
+// Round 53, F4 B (TV-TABS-DECISIONS.md, R53TvRecordings, R53TvRecEmpty): the Apple TV Recordings tab. Under the root
+// header (All / Sport / Shows pills, Search) a banner hero (Continue, else the newest), then "Latest" as Sport's 116 pt
+// two-line rows in two columns (the 196 pt status column, the mark top-right) ending on "All N recordings ›", and
+// "Coming up" as a side column of 84 pt rows ending on "All N scheduled ›", a clash on the warning tint. The iPad keeps
+// its own layout (RecordingsView). What it lists is `RecordingsTV` (pure, RecordingsTVTests).
+
+nonisolated enum RecordingsTV {
+    /// The header's pills.
+    enum Filter: String, CaseIterable, Identifiable, Sendable {
+        case all, sport, shows
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .all: "All"
+            case .sport: "Sport"
+            case .shows: "Shows"
+            }
+        }
+    }
+
+    /// Latest shows five recordings (three and two), the sixth cell is "All N recordings ›".
+    static let latestCount = 5
+    /// Coming up shows four schedules, then "All N scheduled ›".
+    static let comingUpCount = 4
+
+    /// The Sport game a recording is of: the one it links to (#345 `gameId`), else a loaded game whose two competitors
+    /// are the title's two sides.
+    static func game(for item: Recording, in games: [SportsGame]) -> SportsGame? {
+        if let id = item.gameId, let linked = games.first(where: { $0.id == id }) { return linked }
+        guard let (a, b) = RecordingTeams.sides(item.title) else { return nil }
+        return games.first { game in
+            guard game.competitors.count == 2,
+                  let first = game.competitors.first(where: { RecordingTeams.same($0.name, a) }),
+                  let second = game.competitors.first(where: { RecordingTeams.same($0.name, b) }) else { return false }
+            return first.id != second.id
+        }
+    }
+
+    /// The league the row names (R53: "Premier League"), when the recording's game is known.
+    static func league(_ item: Recording, games: [SportsGame]) -> String? { game(for: item, in: games)?.league }
+
+    /// Sport or a show: the server's sport metadata first (a game link, or a loaded game it is of); "A v B" in the
+    /// title only as the fallback.
+    static func isSport(_ item: Recording, games: [SportsGame] = []) -> Bool {
+        item.gameId != nil || game(for: item, in: games) != nil || RecordingTeams.sides(item.title) != nil
+    }
+
+    static func filtered(_ items: [Recording], _ filter: Filter, games: [SportsGame] = []) -> [Recording] {
+        switch filter {
+        case .all: items
+        case .sport: items.filter { isSport($0, games: games) }
+        case .shows: items.filter { !isSport($0, games: games) }
+        }
+    }
+
+    /// The row's status column: its first line (strong) and its second (grey): the league when known (R53), else the
+    /// channel.
+    static func status(_ item: Recording, progress: RecordingProgress, league: String? = nil, now: Date,
+                       calendar: Calendar = .current) -> (String, String?) {
+        let channel = league ?? item.channel_name
+        let day = item.started.map { date(of: $0, now: now, calendar: calendar) }
+        if item.status == "recording" { return (RecordingsHome.recordingWord, channel) }
+        if item.isPreparingForPlayback { return ("Preparing", channel) }
+        if progress.watched { return ("Watched", day) }
+        return (day ?? channel ?? "Recorded", day == nil ? nil : channel)
+    }
+
+    /// "Today", "Yesterday", else "Fri 4 Dec".
+    static func date(of date: Date, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        return GuideDayStrip.date(date, calendar: calendar)
+    }
+
+    /// The row's mark (N9: top-right): filled while it records and when not yet watched, half when partly watched,
+    /// none once watched.
+    static func mark(_ item: Recording, progress: RecordingProgress) -> PigRecordingState? {
+        if item.status == "recording" { return .recording }
+        if progress.watched { return nil }
+        return progress.fraction == nil ? .recorded : .partlyWatched
+    }
+
+    /// Latest's heading words: "1 recording now · 3 not watched".
+    static func latestSummary(_ items: [Recording], progress: (Recording) -> RecordingProgress) -> String? {
+        let now = items.filter { $0.status == "recording" }.count
+        let fresh = items.filter { $0.status != "recording" && !progress($0).watched }.count
+        let parts = [now > 0 ? "\(now) recording now" : nil, fresh > 0 ? "\(fresh) not watched" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Coming up's heading words: "1 clash", "2 clashes".
+    static func clashSummary(_ items: [ScheduledRecording]) -> String? {
+        let clashes = items.filter(RecordingsHome.clashes).count
+        return clashes == 0 ? nil : clashes == 1 ? "1 clash" : "\(clashes) clashes"
+    }
+
+    /// A Coming up row's time: "7:30 pm" today, "Thu 7:30 pm" within the week, else "Sat 8 Nov 11:30 pm".
+    static func time(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        let day = RecordingsHome.day(date, now: now, calendar: calendar)
+        // R53: the weekday for tomorrow too ("Thu 7:30 pm"), as every other day of the week.
+        let weekday = calendar.shortWeekdaySymbols[calendar.component(.weekday, from: date) - 1]
+        return "\(day == "Tomorrow" ? weekday : day) \(time)"
+    }
+
+    /// The banner's kicker, in sentence case: "Continue · Sun 6 Dec".
+    static func kicker(_ item: Recording, progress: RecordingProgress, now: Date, calendar: Calendar = .current) -> String {
+        let lead = item.status == "recording" ? "Recording now" : progress.fraction != nil ? "Continue" : "Recorded"
+        guard let started = item.started else { return lead }
+        return "\(lead) · \(date(of: started, now: now, calendar: calendar))"
+    }
+
+    /// A team's monogram disc: its first three letters.
+    static func monogram(_ name: String) -> String {
+        String(name.filter { $0.isLetter }.prefix(3)).uppercased()
+    }
+}
+
+/// Sizes (R53TvRecordings, in points).
+enum RecordingsTVMetrics {
+    static let bannerHeight: CGFloat = 284
+    static let rowHeight: CGFloat = 116
+    static let statusWidth: CGFloat = 196
+    static let comingUpWidth: CGFloat = 570
+    static let comingUpRowHeight: CGFloat = 84
+    static let columnGap: CGFloat = 24
+    static let disc: CGFloat = 60
+}
+
+#if os(tvOS)
+/// The banner hero: Continue (else the newest) over its art, with Resume, Start again and Delete.
+struct RecordingsTVBanner: View {
+    let item: Recording
+    let progress: RecordingProgress
+    let teams: [RecordTeam]?
+    let client: APIClient
+    let canWatchFromStart: Bool
+    let play: (_ fromStart: Bool) -> Void
+    let playFromLive: () -> Void
+    /// The recording's page (never lost: the banner's recording is not among Latest's rows).
+    let details: () -> Void
+    let delete: () -> Void
+    @FocusState private var primaryFocused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            Text(RecordingsTV.kicker(item, progress: progress, now: Date()))
+                .font(.system(size: PigType.secondary, weight: .semibold)).foregroundStyle(Color.pigText)
+            Text(item.title).font(.system(size: PigType.hero, weight: .heavy)).lineLimit(1)
+                .pigMinimumScale(0.7, size: PigType.hero)
+            Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures()
+                .foregroundStyle(Color.pigText).lineLimit(1)
+            if let fraction = progress.fraction {
+                PigProgressBar(fraction: fraction, height: 6).frame(width: 640)
+            }
+            HStack(spacing: PigSpacing.m) {
+                if item.playLabel != nil {
+                    Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
+                        .pigPrimaryButton().focused($primaryFocused)
+                        .accessibilityIdentifier("recordings.featured.play")
+                    if progress.fraction != nil {
+                        Button("Start again") { play(true) }.pigSecondaryButton()
+                            .accessibilityIdentifier("recordings.featured.startAgain")
+                    }
+                } else if canWatchFromStart {
+                    Button("Watch from start", systemImage: "play.fill") { play(true) }
+                        .pigPrimaryButton().focused($primaryFocused)
+                        .accessibilityIdentifier("recordings.featured.watchFromStart")
+                    Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
+                        .pigSecondaryButton()
+                        .accessibilityIdentifier("recordings.featured.playFromLive")
+                }
+                Button("Details") { details() }
+                    .pigSecondaryButton()
+                    .accessibilityLabel("Details of \(item.title)")
+                    .accessibilityIdentifier("recordings.featured.details")
+                Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDangerText) }
+                    .pigSecondaryButton()
+                    .accessibilityLabel("Delete \(item.title)")
+                    .accessibilityIdentifier("recordings.featured.delete")
+            }
+            .padding(.top, PigSpacing.s)
+            .defaultFocus($primaryFocused, true)
+        }
+        .padding(.horizontal, PigSpacing.xl).padding(.vertical, PigSpacing.l)
+        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight, alignment: .leading)
+        .background {
+            ZStack(alignment: .trailing) {
+                Color.pigSurface
+                RecordingArt(item: item, teams: teams, client: client, badge: RecordingsMetrics.featuredBadge)
+                    .frame(width: 900)
+                LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45), .init(color: Color.pigSurface.opacity(0), location: 0.85)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .clipShape(shape)
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(RecordingLabel.text(item, progress: progress))
+        .accessibilityIdentifier("recordings.featured")
+    }
+}
+
+/// A Latest row: the title (a game's two teams on two lines, each with its disc) left, the 196 pt status column right,
+/// the mark top-right; a watched recording is dimmed.
+struct RecordingsTVRow: View {
+    let item: Recording
+    let progress: RecordingProgress
+    let teams: [RecordTeam]?
+    var league: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        let status = RecordingsTV.status(item, progress: progress, league: league, now: Date())
+        Button(action: action) {
+            HStack(spacing: PigSpacing.m) {
+                Group {
+                    if let teams, teams.count == 2 {
+                        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                            ForEach(teams, id: \.name) { team in
+                                HStack(spacing: PigSpacing.s) {
+                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy)).lineLimit(1).fixedSize()
+                                        .frame(width: RecordingsTVMetrics.disc, height: RecordingsTVMetrics.disc)
+                                        .background(Color.pigRaised, in: Circle())
+                                    Text(team.name).lineLimit(1)
+                                }
+                            }
+                        }
+                    } else {
+                        Text(item.title).lineLimit(2)
+                    }
+                }
+                .font(.system(size: PigType.cardTitle, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Color.pigBorder).frame(width: 1, height: 60)
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                    Text(status.0).font(.system(size: PigType.cardTitle, weight: .semibold)).lineLimit(1)
+                    if let second = status.1 {
+                        Text(second).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    }
+                }
+                .pigFigures()
+                .frame(width: RecordingsTVMetrics.statusWidth - PigSpacing.m, alignment: .leading)
+            }
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.rowHeight, maxHeight: RecordingsTVMetrics.rowHeight)
+            .opacity(progress.watched ? 0.55 : 1)
+            .overlay(alignment: .topTrailing) {
+                if let mark = RecordingsTV.mark(item, progress: progress) {
+                    PigRecordingMark(state: mark).padding(PigSpacing.m).accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row, restingFill: .clear))
+        .accessibilityLabel(RecordingLabel.text(item, progress: progress))
+        .accessibilityValue(RecordingsTV.mark(item, progress: progress)?.words ?? "")
+        .accessibilityIdentifier("recordings.row")
+    }
+}
+
+/// "All N recordings ›", "All N scheduled ›".
+struct RecordingsTVAllRow: View {
+    let title: String
+    let height: CGFloat
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(.system(size: PigType.cardTitle, weight: .semibold)).pigFigures()
+                    .foregroundStyle(Color.pigSecondary)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: PigType.secondary, weight: .semibold))
+                    .foregroundStyle(Color.pigSecondary)
+            }
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row, restingFill: .clear))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A section heading: "Latest  1 recording now · 3 not watched".
+struct RecordingsTVHeading: View {
+    let title: String
+    let detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
+            Text(title).font(.system(size: PigType.sectionTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
+            if let detail { Text(detail).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).pigFigures() }
+        }
+    }
+}
+
+/// Latest: five rows in two columns (three, then two and "All N recordings ›").
+struct RecordingsTVLatest: View {
+    let items: [Recording]
+    let total: Int
+    let summary: String?
+    let progress: (Recording) -> RecordingProgress
+    let teams: (Recording) -> [RecordTeam]?
+    var league: (Recording) -> String? = { _ in nil }
+    let open: (Recording) -> Void
+    let openAll: () -> Void
+
+    var body: some View {
+        let shown = Array(items.prefix(RecordingsTV.latestCount))
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            RecordingsTVHeading(title: "Latest", detail: summary)
+            HStack(alignment: .top, spacing: RecordingsTVMetrics.columnGap) {
+                column(Array(shown.prefix(3)), all: false)
+                column(Array(shown.dropFirst(3)), all: true)
+            }
+        }
+    }
+
+    private func column(_ rows: [Recording], all: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
+                if index < rows.count - 1 || all { Rectangle().fill(Color.pigBorder).frame(height: 1) }
+            }
+            if all {
+                RecordingsTVAllRow(title: total == 1 ? "All 1 recording" : "All \(total) recordings",
+                                   height: RecordingsTVMetrics.rowHeight, identifier: "recordings.all", action: openAll)
+            }
+        }
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .top)
+        .focusSection()
+    }
+}
+
+/// Coming up: the side column (84 pt rows, a ring top-right; a clash on the warning tint with the word "Clash").
+struct RecordingsTVComingUp: View {
+    let items: [ScheduledRecording]
+    let open: () -> Void
+
+    var body: some View {
+        let now = Date()
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            RecordingsTVHeading(title: "Coming up", detail: RecordingsTV.clashSummary(items))
+            VStack(spacing: 0) {
+                if items.isEmpty {
+                    Text("Nothing scheduled").font(.system(size: PigType.body)).foregroundStyle(Color.pigSecondary)
+                        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.comingUpRowHeight)
+                }
+                ForEach(items.prefix(RecordingsTV.comingUpCount)) { item in
+                    let clash = RecordingsHome.clashes(item)
+                    Button(action: open) {
+                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                            HStack(spacing: PigSpacing.s) {
+                                Text(RecordingsTV.time(item.start, now: now)).fontWeight(.semibold).pigFigures()
+                                if clash { Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarning) }
+                            }
+                            .font(.system(size: PigType.cardTitle))
+                            Text(item.title).font(.system(size: PigType.secondary)).lineLimit(1)
+                        }
+                        .padding(.horizontal, PigSpacing.l)
+                        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.comingUpRowHeight, alignment: .leading)
+                        .overlay(alignment: .topTrailing) {
+                            if let mark = item.markState { PigRecordingMark(state: mark).padding(PigSpacing.m).accessibilityHidden(true) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row,
+                                                       restingFill: clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint) : .clear))
+                    .accessibilityLabel("\(item.title), \(RecordingsHome.chip(item, now: now))")
+                    .accessibilityIdentifier("recordings.comingUp.item")
+                    Rectangle().fill(Color.pigBorder).frame(height: 1)
+                }
+                RecordingsTVAllRow(title: "All \(items.count) scheduled", height: RecordingsTVMetrics.comingUpRowHeight,
+                                   identifier: "recordings.comingUp.all", action: open)
+                    .accessibilityLabel("All scheduled recordings")
+            }
+            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        }
+        .frame(width: RecordingsTVMetrics.comingUpWidth)
+        .focusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recordings.comingUp")
+    }
+}
+
+/// "All N recordings": every recording (of the pill chosen) as Latest's rows, two columns.
+struct RecordingsTVAllPage: View {
+    let items: [Recording]
+    let progress: (Recording) -> RecordingProgress
+    let teams: (Recording) -> [RecordTeam]?
+    var league: (Recording) -> String? = { _ in nil }
+    let open: (Recording) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: PigSpacing.l) {
+                Text("All recordings").font(.system(size: PigType.pageTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: RecordingsTVMetrics.columnGap),
+                                    GridItem(.flexible())], spacing: PigSpacing.s) {
+                    ForEach(items) { item in
+                        RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
+                            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                    }
+                }
+            }
+            .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.vertical, PigSpacing.l)
+        }
+        .pigPageBackdrop()
+        .accessibilityIdentifier("recordings.allPage")
+    }
+}
+#endif

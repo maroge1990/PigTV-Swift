@@ -52,7 +52,7 @@ struct PigTVApp: App {
             GuideTestScreen()
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "home" {
             HomeTestScreen()
-        } else if ["tab-guide", "tab-recordings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
+        } else if ["tab-guide", "tab-recordings", "tab-settings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
             // The library fixture inside the tab bar, opened on that tab (design checks).
             HomeTestScreen(initialTab: String((ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "").dropFirst(4)))
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "splash" {
@@ -448,7 +448,18 @@ private struct DesignTestScreen: View {
     private func screenContent(_ browse: BrowseModel) -> some View {
         let channel = browse.guide[2]
         let now = Date()
-        let live = channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
+        // Codex validation of 479 (finding A): PIGTV_UI_TEST_LATER=none opens the channel's last listed programme, so
+        // Later on has no rows (its heading and Full schedule only).
+        let onNow = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LATER"] == "none"
+            ? channel.programmes.max { $0.startTime < $1.startTime } ?? channel.programmes[0]
+            : channel.programmes.first { $0.isLive(at: now) } ?? channel.programmes[0]
+        // Codex review of 478 (finding A): PIGTV_UI_TEST_SHORT_DESCRIPTION=1 drops the description, so the hero is
+        // shorter than Later on (the remote must still reach Full schedule).
+        let live = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SHORT_DESCRIPTION"] == "1"
+            ? GuideProgramme(title: onNow.title, description: nil, startTime: onNow.startTime, endTime: onNow.endTime,
+                             liveBroadcast: onNow.liveBroadcast, isNew: onNow.isNew, subtitle: onNow.subtitle,
+                             episode: onNow.episode, image: onNow.image)
+            : onNow
         let later = GuideFixtures.scheduledProgramme(in: browse.guide)
         switch screen {
         case "programme", "record":

@@ -242,9 +242,12 @@ struct OnboardingView: View {
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.isEmpty || model.username.isEmpty || model.password.isEmpty)
                     .accessibilityIdentifier("signin.submit")
+                #if os(iOS)
+                // N5 (D-85): no Back button on the television; Menu goes back.
                 Button("Back", systemImage: "chevron.left") { go(.method) }
                     .disabled(model.authBusy)
                     .accessibilityIdentifier("signin.back")
+                #endif
                 if model.authBusy { ProgressView("Connecting…") }
             }
             #if os(tvOS)
@@ -328,11 +331,9 @@ struct SignInErrorNote: View {
         }
         .padding(PigSpacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // S7 (D-85): the warning tint, no outline.
+        .background(Color.pigWarning.opacity(PigStateMetrics.noticeTint), in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-                .strokeBorder(Color.pigWarning, lineWidth: PigStateMetrics.noticeBorder).allowsHitTesting(false)
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signin.error")
     }
@@ -374,7 +375,7 @@ private struct SignInTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SignInMetrics.tileInner) {
             if recommended {
-                Text("RECOMMENDED").font(SignInType.badge).tracking(1)
+                Text("Recommended").font(SignInType.badge)
                     .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
                     .pigTranslucentBackground(Capsule())
                     .foregroundStyle(Color.pigAccentText)
@@ -390,20 +391,36 @@ private struct SignInTile: View {
 }
 
 /// A sign-in tile: the recommended one is the screen's one rose primary. Focused (tvOS), the shared focus treatment
-/// (PigFocus.swift; the primary keeps its rose fill); pressed (touch), the pink fill and a small press.
-private struct SignInTileStyle: ButtonStyle {
+/// (PigFocus.swift); pressed (touch), the pink fill and a small press. S5 (D-85): on the television the recommended tile
+/// rests translucent white like the other and turns rose only when focused; on touch it stays rose at rest.
+struct SignInTileStyle: ButtonStyle {
     let primary: Bool
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
 
+    static func rose(primary: Bool, focused: Bool) -> Bool {
+        #if os(tvOS)
+        return primary && focused
+        #else
+        return primary
+        #endif
+    }
+
+    #if os(tvOS)
+    static let restFill = Color.pigFillSecondary
+    #else
+    static let restFill = Color.pigRaised
+    #endif
+
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: SignInMetrics.tileRadius, style: .continuous)
         let lit = focused || configuration.isPressed
+        let rose = Self.rose(primary: primary, focused: focused)
         configuration.label
             .padding(SignInMetrics.tilePadding)
             .pigTarget()
-            .foregroundStyle(primary ? Color.pigOnAccent : Color.pigText)
-            .background(primary ? Color.pigAccent : lit ? PigFocus.fill : Color.pigRaised, in: shape)
+            .foregroundStyle(rose ? Color.pigOnAccent : Color.pigText)
+            .background(rose ? Color.pigAccent : lit ? PigFocus.fill : Self.restFill, in: shape)
             #if os(tvOS)
             .pigFocus(focused, in: shape, lift: .card)
             .opacity(enabled ? 1 : 0.5)

@@ -163,12 +163,12 @@ struct TuningCard: View {
                          client: browse?.client, name: playback.channel.name)
                     .frame(width: PlayerMetrics.tuningLogo.width, height: PlayerMetrics.tuningLogo.height)
                 Text(playback.channel.name).font(.system(size: PlayerMetrics.tuningName, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(Color.pigMediaText)
                 Text(programme?.title ?? "No programme information")
                     .font(.system(size: PlayerMetrics.tuningTitle, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
                 if let programme {
                     Text(PlayerInfoText.timeRange(programme))
-                        .font(.system(size: PlayerMetrics.tuningDetail, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: PlayerMetrics.tuningDetail, weight: .medium)).foregroundStyle(Color.pigMediaText)
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.25))
@@ -178,16 +178,16 @@ struct TuningCard: View {
                     }.frame(width: PlayerMetrics.tuningBar, height: 6)
                 }
                 if let next = PlayerInfoText.next(next) {
-                    Text(next).font(.system(size: PlayerMetrics.tuningNext)).foregroundStyle(.white.opacity(0.65))
+                    Text(next).font(.system(size: PlayerMetrics.tuningNext)).foregroundStyle(Color.pigMediaText)
                         .multilineTextAlignment(.center)
                 }
                 HStack(spacing: PigSpacing.s) {
                     ProgressView().tint(.white)
-                    Text(message).font(.system(size: PlayerMetrics.tuningNext, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+                    Text(message).font(.system(size: PlayerMetrics.tuningNext, weight: .medium)).foregroundStyle(Color.pigMediaText)
                 }
                 .padding(.top, PigSpacing.xs)
                 if let hint = TuningText.hint(elapsed: context.date.timeIntervalSince(shownAt)) {
-                    Text(hint).font(.system(size: PlayerMetrics.tuningNext)).foregroundStyle(.white.opacity(0.75))
+                    Text(hint).font(.system(size: PlayerMetrics.tuningNext)).foregroundStyle(Color.pigMediaText)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("tuning.slow")
                 }
@@ -237,7 +237,7 @@ struct PlayerChannelRow: View {
                 .frame(width: PlayerMetrics.rowLogo.width, height: PlayerMetrics.rowLogo.height)
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
-                    Text(channel.name).font(.system(size: PlayerMetrics.rowName)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    Text(channel.name).font(.system(size: PlayerMetrics.rowName)).foregroundStyle(Color.pigMediaText).lineLimit(1)
                     if let number = channel.numberText {
                         ChannelNumberText(number: number, font: .system(size: PlayerMetrics.rowNumber, weight: .medium), onDark: true)
                     }
@@ -304,17 +304,28 @@ struct PlayerRowPanel: ViewModifier {
     let highlighted: Bool
     let playing: Bool
 
+    /// S7 and rule 26 (D-85): only the TV's remote cursor (its focus) draws the tint and ring; on touch no row is drawn
+    /// as selected, the playing one keeps its rose play glyph and its selected trait.
+    static func drawsHighlight(_ highlighted: Bool) -> Bool {
+        #if os(tvOS)
+        highlighted
+        #else
+        false
+        #endif
+    }
+
     func body(content: Content) -> some View {
+        let lit = Self.drawsHighlight(highlighted)
         content
             .foregroundStyle(.white)
             .padding(.horizontal, PlayerMetrics.rowPadding.width).padding(.vertical, PlayerMetrics.rowPadding.height)
-            .background(highlighted ? Color.pigMediaAccent.opacity(0.14) : Color.clear,
+            .background(lit ? Color.pigMediaAccent.opacity(0.14) : Color.clear,
                         in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
             .background(Color.pigMediaPanel,
                         in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
-                    .strokeBorder(highlighted ? Color.pigMediaAccent : .clear, lineWidth: 3)
+                    .strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3)
             }
             #if os(tvOS)
             .scaleEffect(highlighted ? Self.lift : 1, anchor: .leading)
@@ -342,10 +353,54 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
     let clock: String
     /// Both competitors in the server's order; nil for a game without two (a race): its title and clock only.
     let sides: [Side]?
-    /// Someone in the household is recording it: "Recording" shows and no score does (D-66).
+    /// The household has a schedule for it: no score is drawn (D-66). The mark comes from `recordingStatus`.
     let recording: Bool
+    /// S1, N7 (D-85): under way (the red dot and red clock); false for coverage on air before play (grey, no dot).
+    var live: Bool = true
+    /// S4: the sides the household follows (the follow tint and a star after the name).
+    var followedSides: [Int] = []
+    /// The channel it plays on now (the status column's detail: "League · channel"): the playable airing's, not the
+    /// first listed (Codex review of 465, finding 5).
+    var channel: String? = nil
+    /// Codex review of 465 (finding 3): the schedule's status ("scheduled", "waiting", "recording", "completed"); the mark
+    /// and the spoken words come from it: a ring when set, the words while waiting, filled only while it captures.
+    var recordingStatus: String? = nil
 
     var id: String { game.id }
+
+    /// The rose mark in the row's corner, from the schedule's status.
+    var recordingMark: PigRecordingState? { PigScheduleMark.state(status: recordingStatus) }
+    /// What the row says about its recording ("Set to record", "Waiting to record", "Recording").
+    var recordingWords: String? { PigScheduleMark.words(status: recordingStatus) }
+
+    /// Q7 C (D-85): the status column: the clock (red with the dot while live), then "League · channel", or
+    /// "League · Watching" for the game playing.
+    func status(playing: Bool) -> SportSkeletonStatus {
+        SportSkeletonStatus(text: Self.statusText(clock, live: live), tone: live ? .live : .upcoming,
+                            detail: Self.statusDetail(league: league, channel: channel, playing: playing))
+    }
+
+    /// Codex review of 478 (finding E): a waiting schedule says so above the sides ("Waiting to record"), so the status
+    /// column keeps the channel that will play the game.
+    var waitingLine: String? { recordingStatus == "waiting" ? PigScheduleMark.waitingWords : nil }
+
+    /// The status column's first line. Codex review of 465 (finding 6): the column is 124 pt on touch, so coverage on air
+    /// before play says "Starts 3:10 pm" (it was "On air · starts 3:10 pm", clipped); N2: the Sport fallback word in
+    /// sentence case.
+    static func statusText(_ clock: String, live: Bool) -> String {
+        if clock.caseInsensitiveCompare("live") == .orderedSame { return "Live" }
+        guard !live, let range = clock.range(of: "starts ", options: .caseInsensitive) else { return clock }
+        let rest = clock[range.upperBound...]
+        return "Starts \(rest)"
+    }
+
+    /// The status column's detail. "Watching" leads for the game playing, so a truncated line never loses it (finding 6);
+    /// otherwise the league and the channel it plays on, also while its schedule waits (that is `waitingLine`, Codex
+    /// review of 478, finding E).
+    static func statusDetail(league: String, channel: String?, playing: Bool) -> String {
+        if playing { return ["Watching", league].joined(separator: " · ") }
+        return [league, channel].compactMap { $0 }.joined(separator: " · ")
+    }
     var title: String { game.title }
 }
 
@@ -367,19 +422,39 @@ nonisolated enum PlayerGames {
     /// still hides here. `labels`: the catalogue's league names.
     /// `now`: a game none of whose channels airs it now (a cached answer) is left out (`SportFrontText.playable`, #345:
     /// any channel on air, not only the preferred one).
-    static func list(_ front: SportFront?, hidden: Bool, labels: [String: String] = [:],
+    /// `sportOrder` (Codex review of 465, finding 7; rule 48): the server's sport order (`sportOrder`), leagues or sports
+    /// in the household's order. Within the followed group and the rest, games take that order; ties and older servers
+    /// (nil) keep the feed's order. The Sport build decodes `SportFront.sportOrder`; until then callers pass nil.
+    static func list(_ front: SportFront?, hidden: Bool, labels: [String: String] = [:], sportOrder: [String]? = nil,
                      calendar: Calendar = .current, now: Date = Date()) -> [PlayerGame] {
         guard let front else { return [] }
         let live = front.games.filter {
             SportFrontText.showsLive($0) && !$0.channels.isEmpty && SportFrontText.playable($0, at: now) != nil
         }
-        let ordered = live.filter { $0.followed == true } + live.filter { $0.followed != true }
+        let sportOf = Dictionary(front.sports.map { ($0.league, $0.sportName) }, uniquingKeysWith: { first, _ in first })
+        let ordered = ordered(live.filter { $0.followed == true }, sportOrder: sportOrder, sportOf: sportOf)
+            + ordered(live.filter { $0.followed != true }, sportOrder: sportOrder, sportOf: sportOf)
         let withheld = SportSpoilers.hidden(preference: hidden, answer: front.spoilerFree, page: false)
-        return ordered.map { row($0, in: front, hidden: withheld, labels: labels, calendar: calendar) }
+        return ordered.map { row($0, in: front, hidden: withheld, labels: labels, calendar: calendar, now: now) }
+    }
+
+    /// Rule 48: the games in the server's sport order (by league, else the league's sport), stable: the feed's order for
+    /// ties and for games the order does not name (after those it does).
+    static func ordered(_ games: [SportsGame], sportOrder: [String]?, sportOf: [String: String] = [:]) -> [SportsGame] {
+        guard let sportOrder, !sportOrder.isEmpty else { return games }
+        func rank(_ game: SportsGame) -> Int {
+            if let index = sportOrder.firstIndex(of: game.league) { return index }
+            if let sport = sportOf[game.league], let index = sportOrder.firstIndex(of: sport) { return index }
+            return sportOrder.count
+        }
+        return games.enumerated().sorted { a, b in
+            let (ra, rb) = (rank(a.element), rank(b.element))
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
     }
 
     static func row(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String] = [:],
-                    calendar: Calendar = .current) -> PlayerGame {
+                    calendar: Calendar = .current, now: Date = Date()) -> PlayerGame {
         let recording = game.recording != nil
         let withheld = hidden || recording
         let scores = SportFrontText.drawn(game, in: front, hidden: withheld).scores
@@ -390,9 +465,13 @@ nonisolated enum PlayerGames {
                                 score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil })
             }
         }
+        let followedSides = game.followedSides ?? []
         return PlayerGame(game: game, league: labels[game.league] ?? game.league,
                           clock: SportFrontText.cardClock(game, in: front, hidden: withheld, calendar: calendar),
-                          sides: sides, recording: recording)
+                          sides: sides, recording: recording, live: !game.isOnAir,
+                          followedSides: followedSides,
+                          channel: SportFrontText.playable(game, at: now)?.channels.first?.name ?? game.channels.first?.name,
+                          recordingStatus: game.recording.map { $0.status ?? "scheduled" })
     }
 
     /// The competitor's abbreviation, else the first three letters (or digits) of its name in capitals.
@@ -475,6 +554,15 @@ nonisolated enum PlayerGames {
         }
     }
 
+    /// The heading's count: the games under way (coverage on air before play is not counted).
+    static func liveCount(_ games: [PlayerGame]) -> Int { games.filter(\.live).count }
+
+    /// Q7 C (D-85): the open list's heading: "Live games · 3 live" (the count of games under way), else its title.
+    static func heading(_ section: PlayerListSection, live: Int?) -> String {
+        guard section == .liveGames, let live, live > 0 else { return title(section) }
+        return "\(header) · \(live) live"
+    }
+
     /// The section's title (the panel's and the TV list's heading, the touch player's pill).
     static func title(_ section: PlayerListSection) -> String {
         switch section {
@@ -494,40 +582,64 @@ nonisolated enum PlayerListSection: Hashable, Sendable {
     static let order: [PlayerListSection] = [.liveGames, .otherChannels]
 }
 
-/// The TV list's heading for a play from Sport: the sections side by side, the one shown bright and underlined, the
-/// other dimmed (Left/Right switches); a single section is its title alone.
+/// The TV list's heading for a play from Sport. Q7 C (D-85): the sections as pills (the open one on the rose selection
+/// tint, rule 26 allows it on pills), Left/Right switches; under them the open list's heading, "Live games · 3 live".
 struct PlayerSectionTabs: View {
     let sections: [PlayerListSection]
     let current: PlayerListSection
+    /// The games under way (the heading's count); nil: no count.
+    var live: Int? = nil
+    /// Touch (Codex review of 465, finding 10): the pills are buttons that switch the list in place; nil on the TV
+    /// (Left/Right switches).
+    var choose: ((PlayerListSection) -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: PigSpacing.l) {
-            ForEach(sections, id: \.self) { section in
-                let selected = section == current
-                Text(PlayerGames.title(section))
-                    #if os(tvOS)
-                    .font(.system(size: PigType.cardTitle, weight: .semibold))
-                    #else
-                    .font(.headline)
-                    #endif
-                    .foregroundStyle(.white.opacity(selected ? 1 : 0.55))
-                    .padding(.bottom, PigSpacing.xs)
-                    .overlay(alignment: .bottom) {
-                        if selected { Capsule().fill(Color.pigMediaAccent).frame(height: 4) }
-                    }
-                    .accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
-            }
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
             if sections.count > 1 {
-                Image(systemName: "arrow.left.and.right")
-                    #if os(tvOS)
-                    .font(.system(size: PigType.caption, weight: .semibold))
-                    #endif
-                    .foregroundStyle(.white.opacity(0.55))
-                    .accessibilityHidden(true)
+                HStack(spacing: PigSpacing.s) {
+                    ForEach(sections, id: \.self) { section in
+                        let selected = section == current
+                        let pill = Text(PlayerGames.title(section))
+                            .font(PlayerSectionTabs.pillFont.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(Color.pigMediaText)
+                            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
+                            .background(selected ? Color.pigMediaAccent.opacity(0.22) : Color.pigMediaText.opacity(0.1),
+                                        in: Capsule())
+                        if let choose {
+                            Button { choose(section) } label: { pill.pigTouchTarget() }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                                .accessibilityIdentifier("player.section.\(section == .liveGames ? "liveGames" : "otherChannels")")
+                        } else {
+                            pill.accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
+                        }
+                    }
+                    if choose == nil {
+                        Image(systemName: "arrow.left.and.right")
+                            #if os(tvOS)
+                            .font(.system(size: PigType.caption, weight: .semibold))
+                            #endif
+                            .foregroundStyle(Color.pigMediaText)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
+            Text(PlayerGames.heading(current, live: live))
+                .font(PlayerSectionTabs.headingFont)
+                .foregroundStyle(Color.pigMediaText)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("player.list.heading")
         }
         .lineLimit(1)
     }
+
+    #if os(tvOS)
+    static let pillFont: Font = .system(size: PigType.body)
+    static let headingFont: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    #else
+    static let pillFont: Font = .subheadline
+    static let headingFont: Font = .headline
+    #endif
 }
 
 /// #334: reads the live games for the player's list from the Sport front page's model and the account's preference,
@@ -548,10 +660,12 @@ extension PlayerGames {
     }
 }
 
-/// #334 (D-67): one row of the player's live games list. The channel row's panel exactly (`PlayerRowPanel`); only the
-/// content differs: a score bug in fixed columns (badge, code, score for each side, two lines), a divider at the same x
-/// on every row, then the league, the Recording tag and the playing marker, and where the game is up to. A game without
-/// two sides (a race) has its title in the bug's place.
+/// #334, Q7 C (D-85): one row of the player's live games list, in the Sport game row's design
+/// (`SportSkeletonRowLabel`: 116 pt on the TV, 92 on touch): each side's disc, name (a star after a followed one, the row
+/// on the follow tint) and score, a thin line, then the status column: the clock in red with the red dot while live
+/// (grey, no dot, on air before play), and "League · channel" or "League · Watching". A recording is the rose mark in the
+/// top-trailing corner. No row is drawn as selected (rule 26); on the TV the remote's cursor is its focus: the ring and
+/// the lift. A game without two sides (a race) has its title in the sides' place.
 struct PlayerGameRow: View {
     let game: PlayerGame
     let client: APIClient?
@@ -559,49 +673,33 @@ struct PlayerGameRow: View {
     let playing: Bool
 
     var body: some View {
-        HStack(spacing: PlayerMetrics.rowPadding.width) {
-            Group {
-                if let sides = game.sides {
-                    VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        ForEach(Array(sides.enumerated()), id: \.offset) { _, side in sideLine(side) }
-                    }
-                } else {
-                    Text(game.title).font(.system(size: PlayerMetrics.rowName, weight: .semibold)).lineLimit(2)
+        let lit = PlayerRowPanel.drawsHighlight(highlighted)
+        let shape = RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
+        SportSkeletonRowLabel(sides: Self.sides(game), league: game.game.league, status: game.status(playing: playing),
+                              kicker: game.waitingLine, client: client)
+            .overlay(alignment: .topTrailing) {
+                if let mark = game.recordingMark {
+                    PigRecordingMark(state: mark, disc: true, overVideo: true).padding(PigSpacing.s)
                 }
             }
-            .frame(width: PlayerMetrics.gameBug, height: PlayerMetrics.rowLogo.height, alignment: .leading)
-            Rectangle().fill(Color.white.opacity(0.3))
-                .frame(width: PlayerMetrics.gameDivider, height: PlayerMetrics.rowLogo.height)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
-                    Text(game.league).font(.system(size: PlayerMetrics.rowName)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                    if game.recording {
-                        Label(PlayerGames.recordingTag, systemImage: "record.circle.fill")
-                            .font(.system(size: PlayerMetrics.rowName, weight: .semibold)).foregroundStyle(Color.pigDanger)
-                            .lineLimit(1)
-                    }
-                    if playing {
-                        Image(systemName: "play.fill").font(.system(size: PlayerMetrics.rowIcon)).foregroundStyle(Color.pigMediaAccent)
-                    }
-                }
-                Text(game.clock).font(.system(size: PlayerMetrics.rowTitle, weight: .semibold)).pigFigures().lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .modifier(PlayerRowPanel(highlighted: highlighted, playing: playing))
+            .background(Color.pigMediaPanel, in: shape)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3) }
+            #if os(tvOS)
+            .scaleEffect(lit ? PlayerRowPanel.lift : 1, anchor: .leading)
+            #endif
+            .environment(\.colorScheme, .dark)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(playing ? .isSelected : [])
+            .accessibilityValue([game.waitingLine == nil ? game.recordingWords : nil, playing ? "Watching" : nil]
+                .compactMap { $0 }.joined(separator: ", "))
     }
 
-    private func sideLine(_ side: PlayerGame.Side) -> some View {
-        HStack(spacing: PigSpacing.s) {
-            SportBadge(name: side.name, logo: side.logo, league: game.game.league, client: client, size: PlayerMetrics.gameBadge,
-                       monogram: PlayerGames.monogram(side))
-                .frame(width: PlayerMetrics.gameBadge)
-            Text(side.code).font(.system(size: PlayerMetrics.rowName, weight: .semibold)).lineLimit(1)
-                .frame(width: PlayerMetrics.gameCode, alignment: .leading)
-                .accessibilityLabel(side.name)
-            Text(side.score ?? "").font(.system(size: PlayerMetrics.rowTitle, weight: .bold)).pigFigures().lineLimit(1)
-                .frame(width: PlayerMetrics.gameScore, alignment: .trailing)
+    /// The rows' sides: both competitors, or the title alone (no badge) for a game without two.
+    static func sides(_ game: PlayerGame) -> [SportSkeletonSide] {
+        guard let sides = game.sides else { return [SportSkeletonSide(name: game.title, badge: false)] }
+        return sides.enumerated().map { index, side in
+            SportSkeletonSide(name: side.name, logo: side.logo, score: side.score, followed: game.followedSides.contains(index))
         }
     }
 }
@@ -723,9 +821,9 @@ nonisolated struct PlayerSeekWindow: Equatable, Sendable {
         return clamp(x / width)
     }
 
-    /// "LIVE", or "2:15 behind live" / "1 h 05 min behind live".
+    /// "Live", or "2:15 behind live" / "1 h 05 min behind live" (S1, N2: sentence case).
     func readout(at fraction: Double) -> String {
-        isLive(at: fraction) ? "LIVE" : "\(PlayerTimeMath.behindText(behindLive(at: fraction))) behind live"
+        isLive(at: fraction) ? "Live" : "\(PlayerTimeMath.behindText(behindLive(at: fraction))) behind live"
     }
 
     private static func clamp(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }

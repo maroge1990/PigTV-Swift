@@ -42,6 +42,8 @@ final class BrowseModel: ObservableObject {
     private(set) var scheduleAlready: String?
     var actionError: String? { get { actions.actionError } set { actions.change(\.actionError, to: newValue) } }
     var scheduledKeys: Set<String> { marks.scheduledKeys }
+    /// Codex review of 465: each airing's schedule status (the grid's marks).
+    var scheduleStatuses: [String: String] { marks.statusByKey }
     var recordingChannels: Set<String> { marks.recordingChannels }
     private var initialGuideLoad: Task<Void, Never>?
     /// Set only by the offline UI fixtures: Home then makes no requests.
@@ -883,6 +885,11 @@ final class BrowseModel: ObservableObject {
     // Matched on the stable identity (server 0097): one favourite covers every
     // listing of a cross-listed channel, as it does on the server.
     func isFavourite(_ channel: Channel) -> Bool {
+        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+    }
+
+    /// The same for a guide row (Q1 A, D-85: the guide's channel column marks favourites).
+    func isFavourite(_ channel: GuideChannel) -> Bool {
         favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
     }
 

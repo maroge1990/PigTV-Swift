@@ -27,6 +27,9 @@ import AVFoundation
 struct PlayerChannelPanel: View {
     let app: AppModel
     var section: PlayerListSection = .liveGames
+    /// The live games, as the panel's header counts them: `PlayerSidePanel` observes the models once for both (Codex
+    /// review of 478, finding F).
+    var games: [PlayerGame] = []
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -39,7 +42,7 @@ struct PlayerChannelPanel: View {
     }
 
     private func gamesList(_ browse: BrowseModel) -> some View {
-        PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+        Group {
             let playing = PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: app.playback?.channel.id)
             let gameChannels = app.playerGameChannels
             let current = app.playback?.channel.id
@@ -135,14 +138,34 @@ struct PlayerChannelPanel: View {
 /// #334: on iPhone (`bottom`) the same see-through panel rises from the bottom edge, in place of the opaque system sheet.
 struct PlayerSidePanel: View {
     let app: AppModel
-    /// A play from Sport: which of its two lists this is (Live games or the game's Other channels).
+    /// A play from Sport: which of its two lists this opens on (Live games or the game's Other channels).
     var section: PlayerListSection = .liveGames
     var bottom = false
     let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Codex review of 465 (finding 10): the list shown; the section pills switch it without closing the panel.
+    @State private var shown: PlayerListSection?
 
+    private var current: PlayerListSection { shown ?? section }
     /// The section's title for a play from Sport ("Live games", #334; "Other channels", #348), else "Channels".
-    private var title: String { app.playerShowsGames ? PlayerGames.title(section) : PlayerGames.channelsHeader }
+    private var title: String { app.playerShowsGames ? PlayerGames.title(current) : PlayerGames.channelsHeader }
+    /// Q7 C on touch: the sections and the count of games under way (pre-game coverage is not counted).
+    private func sections(_ games: [PlayerGame]) -> [PlayerListSection] {
+        let playing = PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: app.playback?.channel.id)
+        return PlayerGames.sections(games, playing: playing, gameChannels: app.playerGameChannels)
+    }
+
+    /// Codex review of 478 (finding F): the header (its pills and live count) and the rows read one observed snapshot
+    /// of the live games, so a refreshed Sport answer redraws both (the header read the models unobserved, and went
+    /// stale while the rows moved on).
+    @ViewBuilder
+    private func observingGames<Content: View>(@ViewBuilder _ content: @escaping ([PlayerGame]) -> Content) -> some View {
+        if app.playerShowsGames, let browse = app.browse {
+            PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page, content: content)
+        } else {
+            content([])
+        }
+    }
 
     var body: some View {
         ZStack(alignment: bottom ? .bottom : .leading) {
@@ -150,16 +173,21 @@ struct PlayerSidePanel: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(title).font(.title2.bold())
+            observingGames { games in VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    if app.playerShowsGames {
+                        PlayerSectionTabs(sections: sections(games), current: current,
+                                          live: PlayerGames.liveCount(games)) { shown = $0 }
+                    } else {
+                        Text(title).font(.title2.bold())
+                    }
                     Spacer()
                     Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title2).pigTouchTarget() }
                         .accessibilityLabel("Close \(title.lowercased())")
                 }
                 .padding(.horizontal, bottom ? PigSpacing.l : PigSpacing.xl).padding(.top, PigSpacing.l).padding(.bottom, PigSpacing.xs)
-                PlayerChannelPanel(app: app, section: section, close: close)
-            }
+                PlayerChannelPanel(app: app, section: current, games: games, close: close)
+            } }
             .foregroundStyle(.white)
             .frame(width: bottom ? nil : Self.rowsWidth)
             .frame(maxWidth: bottom ? .infinity : nil, maxHeight: .infinity)
@@ -476,7 +504,7 @@ struct TouchPlayerChrome: View {
                     HStack(spacing: PigSpacing.s) {
                         if let programme {
                             Text("\(PlayerInfoText.timeRange(programme)) · \(PlayerInfoText.remaining(programme, at: watching))")
-                                .font(regular ? .subheadline : .footnote).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                                .font(regular ? .subheadline : .footnote).foregroundStyle(Color.pigMediaText).lineLimit(1)
                         }
                         // D-67: the measured quality when known, else the decoded picture's height (as the Apple TV's).
                         PlayerQualityBadge(measured: browse.measured(for: playback.channel) ?? playback.channel.measured,
@@ -484,7 +512,7 @@ struct TouchPlayerChrome: View {
                                            font: (regular ? Font.caption : Font.caption2).weight(.semibold))
                     }
                     if !short, let next = PlayerInfoText.next(next) {
-                        Text(next).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(next).font(.footnote).foregroundStyle(Color.pigMediaText).lineLimit(1)
                     }
                 }
                 .layoutPriority(1)
@@ -539,12 +567,10 @@ struct TouchPlayerChrome: View {
     @ViewBuilder
     private func liveControl(live: Bool) -> some View {
         if live {
-            HStack(spacing: PigSpacing.s) {
-                Circle().fill(Color.pigMediaAccent).frame(width: 9, height: 9)
-                Text("LIVE").font(.footnote.bold())
-            }
-            .padding(.horizontal, PigSpacing.m).frame(minHeight: 44)
-            .accessibilityElement(children: .combine)
+            // S1 (D-85): the red dot and "Live" in the live-text red, no capitals.
+            PigLiveLabel(text: "Live", font: .footnote.weight(.semibold), identifier: "player.live")
+                .environment(\.colorScheme, .dark)
+                .padding(.horizontal, PigSpacing.m).frame(minHeight: 44)
         } else {
             PlayerPillButton(title: "Go to live", icon: "forward.end.fill", compactLabel: true) {
                 touch(); playback.goToLive()
@@ -600,6 +626,15 @@ struct TouchPlayerChrome: View {
 
 }
 
+/// Rule 33 (D-85): the touch player's controls are a translucent white fill (18% at rest, 20% prominent) over the dark
+/// panel, never outlined.
+nonisolated enum PlayerButtonFill {
+    static let restOpacity: Double = 0.18
+    static let prominentOpacity: Double = 0.2
+    @MainActor static var rest: Color { Color.pigMediaText.opacity(restOpacity) }
+    @MainActor static var prominent: Color { Color.pigMediaText.opacity(prominentOpacity) }
+}
+
 /// A round control: white glyph on a dark translucent circle.
 struct PlayerCircleButton: View {
     let icon: String
@@ -611,8 +646,9 @@ struct PlayerCircleButton: View {
             Image(systemName: icon)
                 .font(.system(size: size * 0.4, weight: .semibold))
                 .frame(width: size, height: size)
+                // Rule 33 (D-85): a translucent white fill over the panel, never an outline.
+                .background(Circle().fill(PlayerButtonFill.rest))
                 .background(Circle().fill(Color.pigMediaPanel))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(PlayerPressStyle())
@@ -646,9 +682,9 @@ struct PlayerPillButton: View {
                 }
             }
             .font(prominent ? .body.weight(.semibold) : .subheadline.weight(.semibold))
-            .background(Capsule().fill(prominent ? Color.white.opacity(0.2) : Color.pigMediaPanel))
-            .background(Capsule().fill(.ultraThinMaterial).opacity(prominent ? 1 : 0))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(prominent ? 0.45 : 0.22), lineWidth: 1))
+            // Rule 33 (D-85): a translucent white fill, never an outline.
+            .background(Capsule().fill(prominent ? PlayerButtonFill.prominent : PlayerButtonFill.rest))
+            .background(Capsule().fill(prominent ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.pigMediaPanel)))
             .contentShape(Capsule())
         }
         .buttonStyle(PlayerPressStyle())

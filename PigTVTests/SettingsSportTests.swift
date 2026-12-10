@@ -1,4 +1,5 @@
 import XCTest
+import Foundation
 @testable import PigTV
 
 /// The preferences route as scripted: GET answers the stored value; PUT answers `putStatus` (200 stores the change).
@@ -9,11 +10,29 @@ private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var getStatus = 200
     nonisolated(unsafe) static var puts: [String] = []
     nonisolated(unsafe) static var gets = 0
+    /// Seconds the next GET waits before it answers (with the value stored when it arrived); 0: at once.
+    nonisolated(unsafe) static var holdNextGet: Double = 0
+    /// What the held GET answers instead of the stored value (another device's later save); nil: the stored value.
+    nonisolated(unsafe) static var heldReply: String?
+    private var held: (status: Int, reply: Data)?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.lock.lock()
         if request.httpMethod == "GET" { Self.gets += 1 }
+        if request.httpMethod == "GET", Self.holdNextGet > 0 {
+            let hold = Self.holdNextGet
+            Self.holdNextGet = 0
+            held = (Self.getStatus, Data((Self.heldReply ?? Self.stored).utf8))
+            Self.heldReply = nil
+            Self.lock.unlock()
+            let thread = Thread.current
+            DispatchQueue.global().asyncAfter(deadline: .now() + hold) { [self] in
+                perform(#selector(answerHeld), on: thread, with: nil, waitUntilDone: false,
+                        modes: [RunLoop.Mode.default.rawValue])
+            }
+            return
+        }
         var status = request.httpMethod == "GET" ? Self.getStatus : 200
         if request.httpMethod == "PUT" {
             let body = request.httpBody ?? request.httpBodyStream.map { stream -> Data in
@@ -36,6 +55,13 @@ private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didLoad: reply)
         client?.urlProtocolDidFinishLoading(self)
     }
+    @objc private func answerHeld() {
+        guard let held else { return }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: held.status, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: held.reply)
+        client?.urlProtocolDidFinishLoading(self)
+    }
     override func stopLoading() {}
 }
 
@@ -48,6 +74,8 @@ final class SettingsSportTests: XCTestCase {
         PreferencesRoutes.getStatus = 200
         PreferencesRoutes.puts = []
         PreferencesRoutes.gets = 0
+        PreferencesRoutes.holdNextGet = 0
+        PreferencesRoutes.heldReply = nil
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [PreferencesRoutes.self]
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
@@ -131,6 +159,49 @@ final class SettingsSportTests: XCTestCase {
         XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 40)
         XCTAssertEqual(delay.preferences?.revision, 4)
         XCTAssertEqual(delay.message, "")
+    }
+
+    /// Codex validation of 479 (finding B): a read that began before a save and answers after it (the old value and
+    /// revision) leaves the saved value and revision in place.
+    func testAnOldReadAnsweringAfterASaveLeavesTheSavedValue() async throws {
+        let delay = try setting()
+        await delay.load()
+        XCTAssertEqual(delay.preferences?.revision, 3)
+        PreferencesRoutes.holdNextGet = 1.5
+        let refresh = Task { await delay.load() }
+        let sent = await waitFor { PreferencesRoutes.gets == 2 }
+        XCTAssertTrue(sent, "the refresh's GET was not sent")
+        await delay.step(10)
+        XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 40, "control: the save applied")
+        XCTAssertEqual(delay.preferences?.revision, 4)
+        await refresh.value
+        XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 40, "the old read did not undo the save")
+        XCTAssertEqual(delay.preferences?.revision, 4)
+    }
+
+    /// Codex validation of 480 (finding B): the rule is the revision, not the order: a read that began before the save
+    /// but answers another device's later save (revision 5, after our revision 4) is kept.
+    func testAReadStartedBeforeASaveThatAnswersANewerRevisionIsKept() async throws {
+        let delay = try setting()
+        await delay.load()
+        PreferencesRoutes.holdNextGet = 1.5
+        PreferencesRoutes.heldReply = #"{"avoidSpoilers":false,"scoreDelaySeconds":90,"revision":5}"#
+        let refresh = Task { await delay.load() }
+        let sent = await waitFor { PreferencesRoutes.gets == 2 }
+        XCTAssertTrue(sent, "the refresh's GET was not sent")
+        await delay.step(10)
+        XCTAssertEqual(delay.preferences?.revision, 4, "control: our save applied first")
+        await refresh.value
+        XCTAssertEqual(delay.preferences?.scoreDelaySeconds, 90, "the newer revision is shown")
+        XCTAssertEqual(delay.preferences?.revision, 5)
+    }
+
+    private func waitFor(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<100 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
     }
 
     func testARefusedStepReadsTheDelayAgainAndSaysSo() async throws {

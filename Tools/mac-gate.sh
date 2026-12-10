@@ -4,6 +4,9 @@
 #   sh Tools/mac-gate.sh [tier]              tier = fast | push (default) | visual | all | perf | profile | ios; tests the commit (HEAD, via git archive)
 #   sh Tools/mac-gate.sh [tier] --worktree   test the working tree (tracked + untracked) for a pre-commit run
 #   sh Tools/mac-gate.sh push --only "PigTVTests/CacheTests"   rerun just those tests (xcodebuild -only-testing ids)
+#   sh Tools/mac-gate.sh visual --shots <dir>   and copy the screenshots back: the UI tests save to PIGTV_SCREENSHOT_DIR
+#                                    (TEST_RUNNER_PIGTV_SCREENSHOT_DIR, a folder on the Mac), which comes back into <dir>
+#   --dest "<xcodebuild destination>"  with --only: another simulator (an iPad for the touch screenshots)
 #
 # PIGTV_MAC_HOST (default mac) and PIGTV_MAC_SSH_OPTS (e.g. "-o HostName=<ip>") say how to reach the Mac.
 # PIGTV_GUIDEPERF_* (numeric Guide speed budgets, #362) are passed on to the tests there (unset: record only).
@@ -11,13 +14,15 @@
 # The build folders and DerivedData the run created are deleted at the end, and the simulators are shut down.
 set -u
 cd "$(dirname "$0")/.."
-REPO=apple; MODE=commit; ONLY=""; TIER=push
+REPO=apple; MODE=commit; ONLY=""; TIER=push; SHOTS=""; DEST=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --worktree) MODE=worktree ;;
         --only) ONLY="${2:-}"; shift ;;
+        --shots) SHOTS="${2:-}"; shift; [ -n "$SHOTS" ] || { echo "mac-gate: --shots needs a folder" >&2; exit 2; } ;;
+        --dest) DEST="${2:-}"; shift ;;
         fast|push|visual|all|perf|profile|ios) TIER="$1" ;;
-        *) echo "usage: sh Tools/mac-gate.sh [fast|push|visual|all|perf|profile|ios] [--worktree] [--only \"Target/Suite ...\"]" >&2; exit 2 ;;
+        *) echo "usage: sh Tools/mac-gate.sh [fast|push|visual|all|perf|profile|ios] [--worktree] [--only \"Target/Suite ...\"] [--shots <dir>] [--dest \"<destination>\"]" >&2; exit 2 ;;
     esac
     shift
 done
@@ -73,20 +78,38 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 for v in $(env | sed -n 's/^\(PIGTV_GUIDEPERF_[A-Z_]*\)=[0-9.]*$/\1/p'); do eval "export TEST_RUNNER_$v=\"\$$v\""; done
 export PATH=/opt/homebrew/bin:$PATH
 cd "$REPO_G/src" || exit 1
+# --shots: the screenshot folder on the Mac (emptied first), passed to the UI test runner
+if [ -n "$SHOTS_G" ]; then rm -rf "$SHOTS_G"; mkdir -p "$SHOTS_G"; export TEST_RUNNER_PIGTV_SCREENSHOT_DIR="$SHOTS_G"; fi
+[ -n "$DEST_G" ] && export PIGTV_TEST_DESTINATION="$DEST_G"
 RC=0
 if [ -n "$ONLY" ]; then
     # same destination and plan as Tools/test.sh, only the named tests
     ARGS=""; for t in $ONLY; do ARGS="$ARGS -only-testing:$t"; done
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV \
-        -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=27.0' test $ARGS || RC=1
+    rm -rf "$REPO_G/only.xcresult"
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -resultBundlePath "$REPO_G/only.xcresult" \
+        -destination "${PIGTV_TEST_DESTINATION:-platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=27.0}" test $ARGS || RC=1
     xcrun simctl shutdown all >/dev/null 2>&1
+    # The quiet run prints no assert text: on a failure, each failing test's messages from the result bundle.
+    if [ $RC != 0 ] && [ -d "$REPO_G/only.xcresult" ]; then
+        echo "== failure messages"
+        xcrun xcresulttool get test-results tests --path "$REPO_G/only.xcresult" 2>/dev/null | python3 -c '
+import json, sys
+def walk(node, test):
+    kind = node.get("nodeType")
+    if kind == "Test Case": test = node.get("name")
+    if kind == "Failure Message": print("FAILURE", test, "::", node.get("name", "")[:600])
+    for child in node.get("children", []): walk(child, test)
+for node in json.load(sys.stdin).get("testNodes", []): walk(node, None)
+' || echo "(no failure messages read)"
+    fi
 else
     sh Tools/test.sh "$T" || RC=1
 fi
 [ $RC = 0 ] && echo "GATE-RESULT PASS" || echo "GATE-RESULT FAIL"
 exit $RC
 REMOTE
-    mac "$BUDGETS REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' sh $G/gate-run.sh </dev/null" </dev/null
+    SHOTS_G=""; [ -n "$SHOTS" ] && SHOTS_G="$G/shots"
+    mac "$BUDGETS REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
 } >"$LOG" 2>&1
 RC=$?
 SECS=$(( $(date +%s) - START ))
@@ -113,6 +136,20 @@ if [ "${TIER%%+*}" = perf ] && [ -z "$ONLY" ]; then
     [ -n "$PERF_NOTE" ] && echo "$PERF_NOTE" >> "$LOG"
 fi
 
+# --shots: the screenshots come back (also after a failed run: they show what failed), before the cleanup.
+SHOTS_NOTE=""
+if [ -n "$SHOTS" ]; then
+    mkdir -p "$SHOTS"
+    # shellcheck disable=SC2086
+    if mac "test -d $G/shots" && scp -q $SSH_OPTS "$HOST:pigtv-build/gate-$REPO/shots/*.png" "$SHOTS/" 2>/dev/null; then
+        SHOTS_NOTE="screenshots: $(ls "$SHOTS"/*.png 2>/dev/null | wc -l | tr -d ' ') in $SHOTS"
+    else
+        SHOTS_NOTE="mac-gate: NO SCREENSHOTS came back (none saved, or the copy failed)"
+    fi
+    echo "$SHOTS_NOTE" >> "$LOG"
+    mac "rm -rf $G/shots" >/dev/null 2>&1
+fi
+
 if [ $RC = 0 ] && grep -q "^GATE-RESULT PASS" "$LOG"; then RES=PASS; else RES=FAIL; RC=1; fi
 # failed tests: the "Failing tests:" block xcodebuild ends with (tab-indented names), else per-test failure lines
 FAILED="$(awk '/^Failing tests:/{f=1;next} f&&/^\t/{sub(/^\t+/,"");print;next} f{f=0}' "$LOG" | awk '!s[$0]++' | head -10 | paste -sd'|' -)"
@@ -127,4 +164,5 @@ echo "mac-gate $REPO $WHAT $TIER: $RES in ${SECS}s ${COUNTS:+($COUNTS)}"
 [ -n "$FAILED" ] && echo "failed: $FAILED"
 echo "log: $LOG"
 [ -n "$PERF_NOTE" ] && echo "$PERF_NOTE" >&2
+[ -n "$SHOTS_NOTE" ] && echo "$SHOTS_NOTE"
 exit $RC

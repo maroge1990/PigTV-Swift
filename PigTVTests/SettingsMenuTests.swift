@@ -78,4 +78,39 @@ final class SettingsMenuTests: XCTestCase {
         XCTAssertEqual(SettingsMenu.sportFacts(follows), ["Football: Arsenal, Liverpool", "Cricket"])
         XCTAssertEqual(SettingsMenu.sportFacts(nil), ["Your sport loads when the page opens"])
     }
+
+    /// Round 53, F5 A (R53TvSettings): the TV summary is plain lines: each sport with its starred teams, its leagues, or
+    /// "No follows" (muted), then Hide scores.
+    func testTheSportSummaryLines() {
+        let follows = SportFollows(spoilerFree: false, sports: [
+            .init(sport: "Football", leagues: ["EPL"], teams: ["Sydney FC", "Arsenal"]),
+            .init(sport: "Cricket", leagues: ["Tests"]),
+            .init(sport: "Tennis", leagues: [])])
+        XCTAssertEqual(SettingsMenu.sportLines(follows), [
+            SettingsSummaryLine(label: "Football", starred: ["Sydney FC", "Arsenal"]),
+            SettingsSummaryLine(label: "Cricket", value: "Tests"),
+            SettingsSummaryLine(label: "Tennis", value: "No follows", muted: true),
+            SettingsSummaryLine(label: "Hide scores", value: "Off")])
+        XCTAssertEqual(SettingsMenu.sportLines(follows)[0].spoken, "Football: Sydney FC, Arsenal")
+        XCTAssertEqual(SettingsMenu.sportLines(nil), [SettingsSummaryLine(label: "Your sport loads when the page opens")])
+        XCTAssertEqual(SettingsMenu.sportLines(follows, scoreDelay: 30).last, SettingsSummaryLine(label: "Score delay", value: "30 s"),
+                       "R53: Score delay under Hide scores once sports/preferences answered")
+    }
+
+    /// Codex review of 478 (finding C): with five sports the summary's six lines keep Hide scores and Score delay; the
+    /// sports share what is left, the last line saying how many more.
+    func testFiveSportsKeepHideScoresAndScoreDelayInTheSummary() {
+        let follows = SportFollows(spoilerFree: true, sports: ["Football", "Cricket", "Tennis", "Golf", "Rugby"].map {
+            SportFollows.Entry(sport: $0, leagues: ["L"])
+        })
+        let lines = SettingsMenu.sportLines(follows, scoreDelay: 40)
+        XCTAssertLessThanOrEqual(lines.count, SettingsMenu.summaryLines)
+        XCTAssertEqual(lines.map(\.label), ["Football", "Cricket", "Tennis", "and 2 more", "Hide scores", "Score delay"])
+        XCTAssertEqual(lines.last, SettingsSummaryLine(label: "Score delay", value: "40 s"))
+        // Without a score delay one more sport fits; four sports with a delay all fit.
+        XCTAssertEqual(SettingsMenu.sportLines(follows).map(\.label), ["Football", "Cricket", "Tennis", "Golf", "Rugby", "Hide scores"])
+        let four = SportFollows(spoilerFree: false, sports: Array(follows.sports.prefix(4)))
+        XCTAssertEqual(SettingsMenu.sportLines(four, scoreDelay: 0).map(\.label),
+                       ["Football", "Cricket", "Tennis", "Golf", "Hide scores", "Score delay"])
+    }
 }

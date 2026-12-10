@@ -146,6 +146,20 @@ struct GuideView: View {
     // tvOS: the header's Now button, where Up from the grid's top row
     // lands (the grid hands focus over through `leaveUp`).
     @FocusState private var headerNowFocused: Bool
+    #if os(tvOS)
+    /// #377: the header pill Up from the day strip lands on (the chosen category). The engine alone sent Up from the Now
+    /// chip, under the pig and the title with no pill above it, past the header to the tab bar.
+    @FocusState private var headerPillFocus: String?
+    /// The header's Search pill, where the pop from the Search page puts focus back.
+    @FocusState private var headerSearchFocused: Bool
+    /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
+    /// wins over an earlier claim, fe766dc). A deadline, so a later visit to Search is never pulled into the grid.
+    @State private var gridClaimAfterPop: Date?
+    #endif
+    /// Round 53, F3 B (Codex round 1, M3): the day strip's slot of the committed viewport (its day, or its evening from
+    /// 6 pm), so the strip's chosen chip and heading follow the viewport. The viewport itself is not observed (#360 G1);
+    /// this changes only when the chosen chip can.
+    @State private var stripSlot = GuideDayStrip.slot(of: Date())
     /// D-44 (Apple 107): the long-press menu card, open beside a programme.
     @State private var menu: GuideMenuTarget?
     /// #257: the live event whose channels "Watch on…" lists.
@@ -200,12 +214,19 @@ struct GuideView: View {
                             // #280: the guide failed: the header, then the error (no strip or chips over nothing).
                             if state.failure == nil {
                                 staleNotice(state)
+                                #if os(tvOS)
+                                // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
+                                tvBand.padding(.horizontal, PigSpacing.l)
+                                #else
                                 // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
                                 if !compact { focusStrip.padding(.horizontal, PigSpacing.l) }
                                 filters(compact: compact)
+                                #endif
                             } else if state.failure == PageWords.favouritesFailed {
                                 // #355: only the favourites failed: the chips stay, so another chip shows the channels.
+                                #if !os(tvOS)
                                 filters(compact: compact)
+                                #endif
                             }
                         }
                     }
@@ -335,19 +356,31 @@ struct GuideView: View {
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
-            // Jump to's Show guide: once the page has popped, the grid moves there and takes focus. On the TV that is when
-            // the pop has put focus back on the tool that opened the page (taking it before then loses it to that
-            // restoration); touch has no focus, so there it is when the Guide is back on screen.
-            #if os(tvOS)
-            .onChange(of: pageToolFocus) { _, tool in
-                if tool != nil, let date = pendingJump { pendingJump = nil; goTo(date) }
-            }
-            #else
+            // Jump to's Show guide: once the page has popped and the Guide is back on screen, the grid moves there.
+            // Codex round 1, M1: on the TV this waited for focus to come back to the tool that opened the page, and the
+            // round 53 header's Search pill is not one of those tools, so the chosen time was dropped. It no longer
+            // depends on which control has focus.
             .onAppear {
-                if let date = pendingJump { pendingJump = nil; goTo(date) }
+                guard let date = pendingJump else { return }
+                pendingJump = nil
+                #if os(tvOS)
+                // The date once (its viewport and any reload); focus once the pop has restored it to Search (below).
+                for step in GuideJumpReturn.steps(jump: date, searchFocused: headerSearchFocused) { perform(step) }
+                #else
+                goTo(date)
+                #endif
+            }
+            #if os(tvOS)
+            .onChange(of: headerSearchFocused) { _, focused in
+                guard focused, let deadline = gridClaimAfterPop else { return }
+                gridClaimAfterPop = nil
+                if Date() < deadline { for step in GuideJumpReturn.stepsOnSearchFocus() { perform(step) } }
             }
             #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
+            #if os(tvOS)
+            .onPlayPauseCommand { backToNow() }
+            #endif
             .closesForOutsidePlay { path = []; menu = nil } // #179
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
@@ -443,7 +476,7 @@ struct GuideView: View {
                 GuideClockReader(clock: clock) { now in
                 GuideGridView(rows: rows, rowsVersion: rowsVersion, model: model, origin: model.window,
                     loadedDuration: model.guideLoadedUntil.timeIntervalSince(model.window), clock: now,
-                    scheduled: model.scheduledKeys, recording: model.recordingChannels,
+                    scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
                     menuOpen: menu != nil,
                     actions: GuideGridActions(
@@ -504,11 +537,72 @@ struct GuideView: View {
         }
     }
 
+    @ViewBuilder
     private var regularHeader: some View {
+        #if os(tvOS)
+        // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
+        // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
+        PigRootHeader(title: "TV Guide") {
+            ScrollView(.horizontal) {
+                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                    let chips = GuideChips.make(categories: app.categories)
+                    ForEach(chips) { chip in
+                        Button { filter = chip.id } label: { Text(chip.title) }
+                            .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
+                            .accessibilityIdentifier("guide.filter.\(chip.id)")
+                            .focused($headerPillFocus, equals: chip.id)
+                            .pigRootLastPill(chip.id == chips.last?.id)
+                    }
+                }
+                .padding(PigFocus.clearance)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .padding(-PigFocus.clearance)
+        }
+        .searchFocus($headerSearchFocused)
+        .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
+        #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
                       subtitle: PigHeaderDate.text(shownDay))
+        #endif
     }
+
+    #if os(tvOS)
+    /// Round 53: the day strip (F3 B) and the focused programme's display-only panel (F2 A).
+    private var tvBand: some View {
+        _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)
+        return GuideClockReader(clock: clock) { now in
+            let starts = marks.scheduledKeys.compactMap { key in
+                key.split(separator: "|").last.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
+            }
+            let chips = GuideDayStrip.chips(now: now, scheduled: starts, recordingNow: !marks.recordingChannels.isEmpty)
+            let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
+            HStack(alignment: .bottom, spacing: PigSpacing.l) {
+                GuideDayStripView(chips: chips, chosen: chosen,
+                                  heading: GuideDayStrip.heading(viewport: max(viewport, now), now: now),
+                                  choose: { chip in
+                                      goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
+                                  }, nowFocus: $headerNowFocused)
+                    // #377: Up from any day chip enters the header on the chosen category pill. Focus sections did not
+                    // catch Up from the Now chip (nothing focusable above it), which went to the tab bar instead.
+                    .onMoveCommand { direction in
+                        guard direction == .up else { return }
+                        let pills = GuideChips.make(categories: app.categories)
+                        headerPillFocus = (pills.first { GuideChips.isSelected($0, filter: filter, in: app.categories) } ?? pills.first)?.id
+                    }
+                Spacer(minLength: 0)
+                GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
+            }
+        }
+    }
+
+    /// F3 B: Play/Pause returns to Now.
+    private func backToNow() {
+        goTo(GuideDayStrip.playPauseTarget(now: Date()))
+    }
+    #endif
 
     /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
     /// lands on Now (`leaveUp`).
@@ -736,12 +830,29 @@ struct GuideView: View {
     /// #360 (G1): the viewport changes without re-evaluating the page; only a new day redraws the header's date.
     private func moveViewport(to date: Date) {
         moment.viewport = date
+        #if os(tvOS)
+        let slot = GuideDayStrip.slot(of: date)
+        if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the committed viewport
+        #endif
         let day = Calendar.current.startOfDay(for: date)
         if day != shownDay {
             shownDay = day
             GuidePerf.dayChanged() // #362: the one body evaluation a move may cause (the header's date)
         }
     }
+    #if os(tvOS)
+    /// Show guide's return (GuideJumpReturn).
+    private func perform(_ step: GuideJumpReturn.Step) {
+        switch step {
+        case .moveTo(let date): goTo(date, focusGrid: false)
+        case .awaitSearchFocus: gridClaimAfterPop = Date().addingTimeInterval(2)
+        case .focusGrid:
+            // Focus only: the committed viewport, no setViewport, so no second reload.
+            gridRequest = GuideGridRequest(viewport: viewport, focus: true)
+            claimGridFocus()
+        }
+    }
+    #endif
     private func shift(_ seconds: Double) { goTo(viewport.addingTimeInterval(seconds), focusGrid: false) }
     /// Moves SwiftUI focus into the UIKit grid; the grid then focuses the
     /// cell it chose (its pending focus). UIKit's own focus requests are
@@ -980,12 +1091,12 @@ private struct GuideFocusedStrip: View {
     private var text: GuideStripText {
         let channel = focusedChannel
         let programme = focusedProgramme
-        let scheduled = channel.flatMap { c in programme.map { marks.scheduledKeys.contains(ScheduledRecording.key(channel: c.name, start: $0.startTime)) } } ?? false
+        // M4: this airing's own schedule status, as the grid's cells read it.
+        let status = channel.flatMap { c in programme.flatMap { marks.statusByKey[ScheduledRecording.key(channel: c.name, start: $0.startTime)] } }
         return GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
                                    programme: programme,
                                    current: programme == nil ? channel.flatMap { OnNowRow.make(programmes: $0.programmes, now: clock.now).current } : nil,
-                                   scheduled: scheduled, recordingNow: channel.map { marks.recordingChannels.contains($0.name) } ?? false,
-                                   now: clock.now)
+                                   status: status, now: clock.now)
     }
 
     var body: some View {
@@ -1002,7 +1113,8 @@ private struct GuideFocusedStrip: View {
                 #if os(iOS)
                 // D-44 (Apple 107): touch has no long press on the strip; its … opens the same menu.
                 Button { more(channel, programme, moreFrame) } label: {
-                    Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 28)
+                    // Rule 27 (D-85): a 44 pt target (it was 28).
+                    Image(systemName: "ellipsis").pigTouchTarget()
                 }
                 .accessibilityLabel("More for this programme")
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moreFrame = $0 }
@@ -1011,6 +1123,30 @@ private struct GuideFocusedStrip: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Round 53, F2 A: the focused programme's panel, observing the focus alone (as GuideFocusedStrip, #360 G1). Display
+/// only: no button, never a focus stop.
+private struct GuideFocusedPanel: View {
+    @ObservedObject var moment: GuideMoment
+    let guideStore: GuideStore
+    let marks: ScheduleMarks
+    let model: BrowseModel
+    @ObservedObject var clock: GuideClock
+
+    var body: some View {
+        let channel = moment.focus.flatMap { model.guideChannel(id: $0.channel) }
+        let programme = moment.focus?.start.flatMap { start in channel?.programmes.first { $0.startTime == start } }
+        let current = programme == nil ? channel.flatMap { OnNowRow.make(programmes: $0.programmes, now: clock.now).current } : nil
+        let shown = programme ?? current
+        // M4: this airing's own schedule status, as the grid's cells read it.
+        let status = channel.flatMap { c in shown.flatMap { marks.statusByKey[ScheduledRecording.key(channel: c.name, start: $0.startTime)] } }
+        let text = GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
+                                       programme: shown, status: status, now: clock.now)
+        GuideFocusPanel(text: text, live: shown?.isLive(at: clock.now) ?? false, channel: channel?.name)
+    }
+}
+#endif
 
 // Fade the rendered chips, not the scrolling/focus container. No coloured
 // paint is laid over the page, and clipped chips remain focusable/scrollable.
@@ -1040,4 +1176,27 @@ private struct CategoryContentFade: ViewModifier {
                 } else { Color.pigMediaCanvas.padding(.vertical, -PigFocus.clearance) }
             }
     }
+}
+
+/// Show guide's return to the TV Guide (review of 481): the chosen time is applied once (its viewport and, beyond the
+/// loaded window, its one reload); grid focus is a separate, focus-only request once the pop has put focus back on the
+/// header's Search pill (its restoration wins over an earlier claim, fe766dc). Applying the time twice queued a second
+/// reload that superseded the first and threw away its usable response.
+nonisolated enum GuideJumpReturn {
+    enum Step: Equatable {
+        /// The viewport (and its reload when it is outside the loaded window), without focus.
+        case moveTo(Date)
+        /// Claim grid focus when Search is focused (within a short deadline).
+        case awaitSearchFocus
+        /// A focus-only grid request at the committed viewport.
+        case focusGrid
+    }
+
+    /// On the Guide's return with a pending jump; `searchFocused`: the pop has already restored focus to Search.
+    static func steps(jump: Date, searchFocused: Bool) -> [Step] {
+        [.moveTo(jump), searchFocused ? .focusGrid : .awaitSearchFocus]
+    }
+
+    /// When the pop's restoration then focuses Search.
+    static func stepsOnSearchFocus() -> [Step] { [.focusGrid] }
 }

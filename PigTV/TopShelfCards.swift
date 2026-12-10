@@ -41,7 +41,8 @@ nonisolated enum TopShelfCardLayout {
     /// The largest the logo may be drawn, in points.
     static let logoBox = CGSize(width: 520, height: 210)
     /// Bumped whenever the design changes, so every card is redrawn.
-    static let version = 1
+    /// 2: D-85 (S1 live marker, S6 solid text): every cached card is drawn again.
+    static let version = 2
 
     /// The logo's drawn size in points: its native pixel size at the render
     /// scale (one logo pixel per card pixel), reduced to fit `box` keeping
@@ -132,7 +133,7 @@ nonisolated struct TopShelfCardContent: Equatable, Sendable {
     var channel: String
     /// The programme (nil: a channel card).
     var title: String?
-    /// "LIVE" is drawn before this line when set.
+    /// S1 (D-85): the red live dot and "Live" are drawn before this line when set.
     var live: Bool
     /// "7:30 – 9:00 pm" (empty on a channel card).
     var line: String
@@ -196,7 +197,7 @@ struct TopShelfCardView: View {
             VStack(spacing: PigSpacing.m) {
                 PigBrandMark(width: 84, height: 68).opacity(0.85)
                 if content.title != nil {
-                    Text(content.channel).font(.system(size: PigType.sectionTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText.opacity(0.8))
+                    Text(content.channel).font(.system(size: PigType.sectionTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText)
                         .lineLimit(1)
                 }
             }
@@ -214,17 +215,13 @@ struct TopShelfCardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: PigSpacing.s) {
                 if content.live {
-                    Text("LIVE")
-                        .font(.system(size: PigType.secondary, weight: .heavy))
-                        .tracking(1)
-                        .foregroundStyle(Color.pigMediaText)
-                        .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xxs)
-                        .background(Color.pigMediaText.opacity(0.18), in: Capsule())
+                    // S1 (D-85): the red dot and "Live" in the live-text red, no badge.
+                    PigLiveLabel(text: "Live", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
                 }
                 if !content.line.isEmpty {
                     Text(content.line)
                         .font(.system(size: PigType.body, weight: .medium))
-                        .foregroundStyle(Color.pigMediaText.opacity(0.72))
+                        .foregroundStyle(Color.pigMediaText)
                         .lineLimit(1)
                 }
             }
@@ -279,7 +276,7 @@ struct TopShelfGameCardView: View {
                         badge(sides[0], logo: logos.first ?? nil)
                         Text("v")
                             .font(.system(size: PigType.pageTitle, weight: .semibold))
-                            .foregroundStyle(Color.pigMediaText.opacity(0.6))
+                            .foregroundStyle(Color.pigMediaText)
                             .frame(height: TopShelfCardLayout.gameBadge)
                         badge(sides[1], logo: logos.count > 1 ? logos[1] : nil)
                     }

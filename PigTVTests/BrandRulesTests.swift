@@ -214,7 +214,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "SportBannerCardStyle", "PigDisplayRowLook",
+        "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle",
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
@@ -983,6 +983,64 @@ final class BrandRulesTests: XCTestCase {
         let c = try colorset("PigFillSecondary")
         XCTAssertEqual(c["dark"], [1, 1, 1, 0.1])
         XCTAssertEqual(c["light"], [0, 0, 0, 0.06])
+    }
+
+    /// The Sport builders' files (rebuilt in their own batch, APP-STANDARDS-ROLLOUT.md): the D-85 scans below skip them.
+    private static func isSportFile(_ name: String) -> Bool {
+        ["Sport", "Cricket", "F1", "NFLPage", "LeaguePage"].contains { name.hasPrefix($0) }
+    }
+
+    /// Files the D-85 scans below allow, each with its reason.
+    private static let liveWordAllowlist: [String: String] = [
+        "GuideFixtures.swift": "synthetic programme titles (\"LIVE: Premier League\"), as a provider sends them",
+    ]
+    private static let redRecordingAllowlist: [String: String] = [
+        "RecordingDownloadsView.swift": "a failed download's red (an error, not a recording mark)",
+    ]
+    private static let outlineAllowlist: [String: String] = [
+        "PigContrast.swift": "the Increase Contrast boundary (#280), an accessibility border, not a state",
+        "PigFocus.swift": "the shared focus ring",
+        "PigRecordingMark.swift": "the recording mark's own ring shape (rule 41)",
+        "ContentView.swift": "the tuning progress ring, a figure, not a control",
+        "DetailComponents.swift": "pigField: a text field's edge, not a control state (§7)",
+        "RecordPage.swift": "the record sheet's option cards' hairline edge, not a state",
+    ]
+
+    // S1 / N2 (D-85): no LIVE badge words. "Live" is a red dot and sentence-case words (PigLiveLabel).
+    func testNoLiveBadgeWords() throws {
+        let lines = try sourceLines().filter { !Self.isSportFile($0.file) && Self.liveWordAllowlist[$0.file] == nil }
+        report(lines.filter { matches(#""[^"\n]*\bLIVE\b[^"\n]*""#, $0.text) },
+               "a LIVE badge word (S1: PigLiveLabel(text: \"Live\"), a red dot and sentence case)")
+    }
+
+    // Rules 13, 14, 41 (D-85): a recording mark is rose; red means live only. A line drawing `pigDanger` with a recording
+    // word on it or just above it is a red recording mark (failed downloads, errors and Delete keep their red).
+    func testRecordingMarksAreRose() throws {
+        let lines = try sourceLines().filter { !Self.isSportFile($0.file) && Self.redRecordingAllowlist[$0.file] == nil }
+        let marker = #"(record\.circle|"recording"|"Recording|recordingNow|recordThis|\bREC\b|isRecording|\.recording\b)"#
+        var found: [Line] = []
+        for (index, line) in lines.enumerated() where line.text.contains("pigDanger") {
+            let window = lines[max(0, index - 3)...index].filter { $0.file == line.file }
+            if window.contains(where: { matches(marker, $0.text) }) { found.append(line) }
+        }
+        report(found, "a red recording mark (use PigRecordingMark: rose ring, dot or half)")
+    }
+
+    // S7 / rule 33 (D-85): only focus draws a ring. A stroke that does not follow focus (`focused`, `highlighted`, the
+    // player's cursor) is a state drawn as an outline: use a fill, a dot, a star or words.
+    func testNoOutlinedControls() throws {
+        let lines = try sourceLines().filter { !Self.isSportFile($0.file) && Self.outlineAllowlist[$0.file] == nil }
+        report(lines.filter {
+            matches(#"\.(strokeBorder|stroke)\("#, $0.text) && !matches(#"\b(focused|isFocused|highlighted|lit)\b"#, $0.text)
+        }, "an outline that is not focus (S7: state is a fill, dot, star or words; rule 33: controls are never outlined)")
+    }
+
+    // S6 (D-85): text over video and on the Top Shelf's coloured card is solid white; hierarchy is size and weight.
+    func testNoTranslucentTextOnMedia() throws {
+        let files = Self.playerFiles.union(["TopShelfCards.swift"])
+        let lines = try sourceLines().filter { files.contains($0.file) }
+        report(lines.filter { matches(#"\.foregroundStyle\([^\n]*(white|pigMediaText)\.opacity\("#, $0.text) },
+               "translucent text over video or a coloured card (S6: solid pigMediaText, smaller or lighter instead)")
     }
 
     func testOpacityParser() {

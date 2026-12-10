@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import Combine
 @testable import PigTV
 
 /// #334 (D-67): a live play started from Sport lists the other live games in the player (not the channels). The list is
@@ -106,6 +107,33 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(row.sides?.map(\.score), [nil, nil])
     }
 
+    /// Codex review of 478 (finding F): the touch panel's header (its section pills and "· N live") and its rows come
+    /// from one snapshot of the observed Sport model. A refresh that turns a pre-game fixture live tells the observers
+    /// (`objectWillChange`, which `PlayerGamesReader` follows) and the snapshot then has the Live games pill and the new
+    /// count.
+    func testARefreshThatTurnsAPreGameLiveReachesTheHeader() throws {
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let browse = BrowseModel(client: try server.client())
+        var later = Self.game("later", status: "scheduled")
+        later["start"] = Self.now + 600_000
+        browse.sportFront.setFixture(try Self.front([Self.game("g"), later]))
+        func header() -> (sections: [PlayerListSection], live: Int) {
+            let games = PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+            let playing = PlayerGames.playing(games, eventID: "g", channelID: nil)
+            return (PlayerGames.sections(games, playing: playing, gameChannels: []), PlayerGames.liveCount(games))
+        }
+        XCTAssertEqual(header().sections, [], "control: before the refresh only the game playing is listed")
+        XCTAssertEqual(header().live, 1)
+        var told = 0
+        let watch = browse.sportFront.objectWillChange.sink { _ in told += 1 }
+        defer { watch.cancel() }
+        browse.sportFront.setFixture(try Self.front([Self.game("g"), Self.game("later")]))
+        XCTAssertGreaterThan(told, 0, "the refresh tells the observers, so the reader redraws the header with the rows")
+        XCTAssertEqual(header().sections, [.liveGames], "the Live games pill appears")
+        XCTAssertEqual(header().live, 2, "the live count follows the refreshed rows")
+    }
+
     // MARK: Team codes, races
 
     func testTheCodeIsTheAbbreviationElseTheFirstThreeLetters() throws {
@@ -137,6 +165,90 @@ final class PlayerGamesTests: XCTestCase {
     func testTheClockIsWhereTheGameIsUpTo() throws {
         let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g")]), hidden: false).first)
         XCTAssertEqual(row.clock, "Q2 5:00")
+    }
+
+    // Q7 C, S1, N7 (D-85): the row's status column is the clock in red with the dot while the game is under way (grey, no
+    // dot, for coverage on air before play), then "League · channel", or "League · Watching" for the game playing.
+    func testALiveGamesClockIsRedWithADot() throws {
+        let games = PlayerGames.list(try Self.front([Self.game("g"), Self.game("pre", status: "scheduled", onAir: true)]),
+                                     hidden: false)
+        let live = try XCTUnwrap(games.first { $0.id == "g" })
+        XCTAssertTrue(live.live)
+        XCTAssertEqual(live.status(playing: false), SportSkeletonStatus(text: "Q2 5:00", tone: .live, detail: "NFL · Channel g"))
+        XCTAssertEqual(live.status(playing: true).detail, "Watching · NFL", "Codex 465 (6): Watching leads, never truncated away")
+        let pre = try XCTUnwrap(games.first { $0.id == "pre" })
+        XCTAssertFalse(pre.live, "N7: on air before play is not live")
+        XCTAssertEqual(pre.status(playing: false).tone, .upcoming)
+    }
+
+    // Codex review of 465 (finding 3): the mark follows the schedule status: a ring when set, the words while waiting,
+    // filled only while it captures; scores stay withheld for every status.
+    func testTheRecordingMarkFollowsTheScheduleStatus() throws {
+        func row(_ status: String) throws -> PlayerGame {
+            try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", recording: ["scheduleId": 4, "status": status])]),
+                                           hidden: false).first)
+        }
+        XCTAssertEqual(try row("scheduled").recordingMark, .willRecord)
+        XCTAssertEqual(try row("scheduled").recordingWords, "Set to record")
+        XCTAssertNil(try row("waiting").recordingMark)
+        XCTAssertEqual(try row("waiting").recordingWords, "Waiting to record")
+        XCTAssertEqual(try row("waiting").status(playing: false).detail, "NFL · Channel g",
+                       "Codex 478 (E): the channel stays in the status column")
+        XCTAssertEqual(try row("waiting").waitingLine, "Waiting to record")
+        XCTAssertNil(try row("scheduled").waitingLine)
+        XCTAssertEqual(try row("recording").recordingMark, .recording)
+        XCTAssertEqual(try row("recording").recordingWords, "Recording")
+        for status in ["scheduled", "waiting", "recording"] { XCTAssertEqual(try row(status).sides?.map(\.score), [nil, nil]) }
+    }
+
+    // Codex review of 465 (finding 5): staggered airings: the status column names the channel airing it now.
+    func testTheStatusNamesTheChannelAiringItNow() throws {
+        var ended = Self.channel("a", "Early Channel")
+        ended["start"] = Self.now - 7_200_000
+        ended["end"] = Self.now - 60_000
+        var on = Self.channel("b", "Late Channel")
+        on["start"] = Self.now - 1_800_000
+        on["end"] = Self.now + 3_600_000
+        let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on])]), hidden: false).first)
+        XCTAssertEqual(row.channel, "Late Channel")
+        XCTAssertEqual(row.status(playing: false).detail, "NFL · Late Channel")
+        // Codex review of 478 (finding E): a waiting schedule keeps the playable channel in the status column and says
+        // it waits on its own line.
+        let waiting = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", channels: [ended, on],
+                                                                                 recording: ["scheduleId": 4, "status": "waiting"])]),
+                                                     hidden: false).first)
+        XCTAssertEqual(waiting.status(playing: false).detail, "NFL · Late Channel")
+        XCTAssertEqual(waiting.waitingLine, "Waiting to record")
+        XCTAssertEqual(waiting.recordingWords, "Waiting to record")
+    }
+
+    // Codex review of 465 (finding 6): coverage before play fits the 124 pt touch column.
+    func testThePreGameStatusIsShort() {
+        XCTAssertEqual(PlayerGame.statusText("On air · starts 3:10 pm", live: false), "Starts 3:10 pm")
+        XCTAssertEqual(PlayerGame.statusText("LIVE", live: true), "Live")
+        XCTAssertEqual(PlayerGame.statusText("Q4 0:17", live: true), "Q4 0:17")
+    }
+
+    // Codex review of 465 (finding 7, rule 48): the server sport order within each group; feed order for ties and
+    // without an order. Opposite orders give opposite lists (the player and Top Shelf share PlayerGames.list).
+    func testTheServersSportOrderOrdersEachGroup() throws {
+        let front = try Self.front([Self.game("nfl1"), Self.game("afl1", league: "AFL"), Self.game("nfl2"),
+                                    Self.game("f-afl", league: "AFL", followed: true), Self.game("f-nfl", followed: true)])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false).map(\.id), ["f-afl", "f-nfl", "nfl1", "afl1", "nfl2"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: ["NFL", "AFL"]).map(\.id),
+                       ["f-nfl", "f-afl", "nfl1", "nfl2", "afl1"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: ["AFL", "NFL"]).map(\.id),
+                       ["f-afl", "f-nfl", "afl1", "nfl1", "nfl2"])
+        XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: []).map(\.id), ["f-afl", "f-nfl", "nfl1", "afl1", "nfl2"])
+    }
+
+    // S4 (D-85): a followed side takes the star after its name and the row the follow tint.
+    func testAFollowedSideIsMarked() throws {
+        var game = Self.game("g", followed: true)
+        game["followedSides"] = [1]
+        let row = try XCTUnwrap(PlayerGames.list(try Self.front([game]), hidden: false).first)
+        XCTAssertEqual(row.followedSides, [1])
+        XCTAssertEqual(PlayerGameRow.sides(row).map(\.followed), [false, true])
     }
 
     // MARK: The playing row, the notice, selection

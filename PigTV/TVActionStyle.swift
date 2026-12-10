@@ -62,22 +62,28 @@ private struct PigOptionalContrastBorder<S: InsettableShape>: ViewModifier {
 /// #243: the one secondary action (Record beside Watch, Channel schedule, Details, Delete, Open …, Cancel). Only a
 /// screen's one primary action has the accent fill (`pigPrimaryButton()`). On tvOS a dark capsule with the shared focus
 /// ring (also the app-wide default there); on touch a neutral capsule with secondary text, never the accent.
+/// D-85 (rule 33, S5, N10): it rests on the translucent `pigFillSecondary` on every platform, never outlined; on the
+/// television its words are 26 pt semibold and it is at least 56 pt high (`pigTarget()` in the shared surface).
 struct PigSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
+
+    /// Rule 33: the fill at rest, on every platform.
+    static let restFill = Color.pigFillSecondary
+
     func makeBody(configuration: Configuration) -> some View {
         #if os(tvOS)
         configuration.label
+            .font(PigButtonType.tv)
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
-            .modifier(PigFocusSurface(focused: focused, scheme: scheme, shape: Capsule(), lift: .control))
+            .modifier(PigFocusSurface(focused: focused, scheme: scheme, shape: Capsule(), restingFill: Self.restFill, lift: .control))
         #else
         configuration.label
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
             .foregroundStyle(Color.pigSecondary)
-            .background(Color.pigRaised, in: Capsule())
-            .overlay { Capsule().strokeBorder(Color.pigBorder, lineWidth: 1) }
+            .background(Self.restFill, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.45)
             .contentShape(Capsule())
         #endif
@@ -165,7 +171,7 @@ struct PigPrimaryButtonStyle: ButtonStyle {
     /// S5: the fill and the label for a focus state (tvOS); touch is always the rose.
     static func fill(focused: Bool) -> Color {
         #if os(tvOS)
-        return focused ? .pigAccent : Color.pigText.opacity(restOpacity)
+        return focused ? .pigAccent : PigSecondaryButtonStyle.restFill
         #else
         return .pigAccent
         #endif
@@ -179,15 +185,12 @@ struct PigPrimaryButtonStyle: ButtonStyle {
         #endif
     }
 
-    /// S5: how strong the resting white is.
-    static let restOpacity: Double = 0.16
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             #if os(tvOS)
             // One size with the capsules beside it (build 28); .headline
             // was 38 pt on tvOS and dwarfed its neighbours.
-            .font(.system(size: PigType.cardTitle, weight: .semibold))
+            .font(PigButtonType.tv)
             .padding(.horizontal, PigSpacing.xl).padding(.vertical, PigSpacing.s)
             #else
             .font(.headline)
@@ -204,6 +207,15 @@ struct PigPrimaryButtonStyle: ButtonStyle {
             .pigAnimation(value: focused, moves: true)
             #endif
     }
+}
+
+/// N10 (D-85): every television button's words are 26 pt semibold (and the shared focus styles make it at least 56 pt high).
+nonisolated enum PigButtonType {
+    static let tvSize: CGFloat = PigType.cardTitle
+    static let tvWeight: Font.Weight = .semibold
+    static var tv: Font { .system(size: tvSize, weight: tvWeight) }
+    /// N10: a TV button is at least this high.
+    static let tvMinHeight: CGFloat = 56
 }
 
 extension View {
@@ -309,6 +321,10 @@ struct PigPageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
+        #if os(tvOS)
+        // Round 53, F1 B: on the television every tab root takes the pig-led root header (pig 66, 46 pt title).
+        PigRootHeader(title: title, subtitle: subtitle, pills: { EmptyView() }) { trailing }
+        #else
         HStack(spacing: PigPageHeaderMetrics.spacing) {
             PigBrandMark(width: PigPageHeaderMetrics.markWidth, height: PigPageHeaderMetrics.markHeight)
                 .splashLandingSpot(title) // #342: the splash's pig lands here
@@ -325,6 +341,7 @@ struct PigPageHeader<Trailing: View>: View {
         }
         .frame(height: PigPageHeaderMetrics.rowHeight)
         .padding(.horizontal, PigPageHeaderMetrics.edge)
+        #endif
     }
 }
 
@@ -409,8 +426,9 @@ struct SportTabHeader: View {
 
 nonisolated enum PigPageHeaderMetrics {
     #if os(tvOS)
-    static let markWidth: CGFloat = 58
-    static let markHeight: CGFloat = 48
+    // Round 53, F1 B: the television's tab header is PigRootHeader (these are its sizes).
+    static let markWidth: CGFloat = PigRootHeaderMetrics.markWidth
+    static let markHeight: CGFloat = PigRootHeaderMetrics.markHeight
     /// The row is the pig's height on every tab, whatever the trailing controls need.
     static let rowHeight: CGFloat = markHeight
     static let spacing: CGFloat = PigSpacing.s

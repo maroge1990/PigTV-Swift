@@ -45,6 +45,9 @@ struct ProgrammeDetails: View {
     @State private var ruleAdded = false
     private enum Control: Hashable { case watch, record }
     @FocusState private var focus: Control?
+    /// N5 (Codex review of 465, finding 1): the action that opened the Record page; focus returns to it when the page
+    /// closes (Menu: the TV draws no Cancel).
+    @State private var returnFocus: Control?
 
     private var schedule: ScheduledRecording? { model.activeSchedule(channel: channel, programme: programme) }
 
@@ -64,14 +67,14 @@ struct ProgrammeDetails: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let now = context.date
                 let live = programme.isLive(at: now)
-                VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
+                let column = VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
                     ProgrammeHero(logo: model.logo(for: channel), client: model.client, channelName: channel.name,
                                   channelLine: channelLine, kicker: eyebrow(now: now, live: live),
                                   kickerColour: programme.end <= now ? .pigSecondary : .pigAccentText,
                                   title: programme.title, meta: meta(now: now),
                                   progress: live ? now.timeIntervalSince(programme.start) / programme.end.timeIntervalSince(programme.start) : nil,
                                   remaining: live ? "\(DetailText.duration(programme.end.timeIntervalSince(now).rounded(.up))) left" : nil,
-                                  description: programme.description, tags: ProgrammeTags(programme), status: status) {
+                                  description: programme.description, tags: ProgrammeTags(programme, now: now), status: status) {
                         // One rose primary: Watch while it is on, else Record.
                         if live {
                             Button("Watch live", systemImage: "play.fill", action: watch)
@@ -90,6 +93,7 @@ struct ProgrammeDetails: View {
                             // Apple 114 (R5-Programme-*): Change recording opens the record page on this schedule; Cancel
                             // recording (with Undo) is there.
                             let button = Button("Change recording", systemImage: "record.circle.fill") {
+                                returnFocus = .record
                                 presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
                             }
                             .disabled(model.mutationBusy)
@@ -114,9 +118,11 @@ struct ProgrammeDetails: View {
                             .disabled(model.mutationBusy)
                             .accessibilityIdentifier("details.recordSeries")
                         }
+                        #if !os(tvOS)
                         if let openSchedule {
                             Button("Channel schedule", systemImage: "list.bullet.rectangle", action: openSchedule)
                         }
+                        #endif
                         FavouriteButton(model: model, channel: model.asChannel(channel))
                     
                     }
@@ -131,15 +137,41 @@ struct ProgrammeDetails: View {
                     if let error = model.actionError {
                         Text(error).font(DetailType.meta).foregroundStyle(.secondary)
                     }
+                    #if !os(tvOS)
                     alsoOn(now: now)
+                    #endif
                 }
+                #if os(tvOS)
+                // Round 53 (R53TvProgramme): "Later on <channel>" beside the hero, ending on "Full schedule ›" (the
+                // channel page; README 4: no Channel schedule button). Codex review of 478 (finding A): sibling columns,
+                // not an overlay, so the taller one sets the scroll height and the remote reaches Full schedule under a
+                // short hero.
+                // Codex validation of 479 (finding A): the column's focus section spans the row's full height (the
+                // hero's, when that is taller), so Right from the hero's last action always lands in it, even when Later
+                // on is only its heading and Full schedule.
+                HStack(alignment: .top, spacing: DetailMetrics.tvColumnGap) {
+                    column.frame(width: DetailMetrics.tvHeroWidth, alignment: .topLeading)
+                    laterOn(now: now)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .focusSection()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                #else
+                column
+                #endif
             }
         }
         .interactiveDismissDisabled(model.mutationBusy)
         .onAppear { model.actionError = nil; model.actionMessage = nil }
+        .onChange(of: presenter.presented == nil) { _, closed in
+            guard closed, let back = returnFocus else { return }
+            returnFocus = nil
+            Task { @MainActor in focus = back }
+        }
         #if DEBUG
         .task {
             if ["record", "record-change"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
+                returnFocus = .record
                 presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
             }
         }
@@ -149,6 +181,7 @@ struct ProgrammeDetails: View {
     @ViewBuilder
     private func recordButton(primary: Bool) -> some View {
         let button = Button("Record", systemImage: "record.circle") {
+            returnFocus = .record
             presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
         }
             .disabled(model.mutationBusy)
@@ -181,9 +214,9 @@ struct ProgrammeDetails: View {
     @ViewBuilder
     private var statusPill: some View {
         if let schedule {
-            StatusPill(text: schedule.statusWord, colour: schedule.status == "waiting" ? .pigWarning : .pigDanger)
+            RecordingStatusMark(state: schedule.markState, words: schedule.statusWord)
         } else if recorded != nil {
-            StatusPill(text: "Recorded", colour: .pigSuccess)
+            RecordingStatusMark(state: .recorded, words: "Recorded")
         }
     }
 
@@ -209,16 +242,71 @@ struct ProgrammeDetails: View {
         }
     }
 
+    #if os(tvOS)
+    /// Round 53: six rows of 84 (time and length over the title, the ring when set to record), then "Full schedule ›".
+    private func laterOn(now: Date) -> some View {
+        let next = Array(ProgrammeLaterOn.programmes(after: programme,
+                                                     in: model.guideChannel(id: channel.id)?.programmes ?? channel.programmes))
+        return VStack(alignment: .leading, spacing: PigSpacing.m) {
+            Text("Later on \(channel.name)").font(.system(size: PigType.sectionTitle, weight: .bold)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(next, id: \.startTime) { other in
+                    let set = model.marks.scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: other.startTime))
+                    Button { openProgramme?(other) } label: {
+                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                            HStack(spacing: PigSpacing.s) {
+                                Text(GuideDayStrip.time(other.start, calendar: .current)).fontWeight(.semibold)
+                                Text(other.durationText).foregroundStyle(Color.pigSecondary)
+                            }
+                            .font(.system(size: PigType.cardTitle)).pigFigures()
+                            Text(other.title).font(.system(size: PigType.secondary)).lineLimit(1)
+                        }
+                        .padding(.horizontal, PigSpacing.l)
+                        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.comingUpRowHeight, alignment: .leading)
+                        .overlay(alignment: .topTrailing) {
+                            if set { PigRecordingMark(state: .willRecord).padding(PigSpacing.m).accessibilityHidden(true) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row, restingFill: .clear))
+                    .disabled(openProgramme == nil)
+                    .accessibilityValue(set ? PigRecordingState.willRecord.words : "")
+                    .accessibilityIdentifier("details.later.row")
+                    Rectangle().fill(Color.pigBorder).frame(height: 1)
+                }
+                if let openSchedule {
+                    RecordingsTVAllRow(title: "Full schedule", height: RecordingsTVMetrics.comingUpRowHeight,
+                                       identifier: "details.fullSchedule", action: openSchedule)
+                }
+            }
+            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        }
+        .frame(width: RecordingsTVMetrics.comingUpWidth, alignment: .leading)
+        // The rows keep their 84: the column sizes to its rows, not to the hero beside it.
+        .fixedSize(horizontal: false, vertical: true)
+        .focusSection()
+    }
+    #endif
+
     private func eyebrow(now: Date, live: Bool) -> String {
+        #if os(tvOS)
+        // Round 53: "Today · 7:30 pm · set to record" (sentence case, the schedule's words last).
+        return ProgrammeLaterOn.kicker(programme, now: now, live: live, scheduled: schedule != nil)
+        #else
         if live { return "On now" }
         if programme.end <= now { return "Ended" }
         if programme.start.timeIntervalSince(now) <= 3600 { return "Starts \(Countdown.text(to: programme.start, now: now))" }
         return DetailText.day(programme.start, now: now)
+        #endif
     }
 
-    /// "Mon 3 Nov · 10:20 pm – 11:20 pm · 1 h".
+    /// "Mon 3 Nov · 10:20 pm – 11:20 pm · 1 h"; round 53 on the TV: "Ends 9:45 pm · 2 h 15 min".
     private func meta(now: Date) -> String {
-        [programme.start.formatted(PigHeaderDate.format), programme.timeRange, programme.durationText].joined(separator: " · ")
+        #if os(tvOS)
+        return ProgrammeLaterOn.meta(programme)
+        #endif
+        return [programme.start.formatted(PigHeaderDate.format), programme.timeRange, programme.durationText].joined(separator: " · ")
     }
 }
 
@@ -321,12 +409,12 @@ struct ChannelPageView: View {
         return ProgrammeHero(
             logo: model.logo(for: channel), client: model.client, channelName: channel.name,
             channelLine: [channel.name, model.number(for: channel).map { String($0) }].compactMap { $0 }.joined(separator: " · "),
-            kicker: recordingNow ? "On now · REC" : "On now", kickerColour: recordingNow ? .pigDanger : .pigAccentText,
+            kicker: "On now", kickerColour: .pigAccentText,
             recording: recordingNow, title: current?.title,
             meta: current.map { [$0.start.formatted(PigHeaderDate.format), $0.timeRange, $0.durationText].joined(separator: " · ") } ?? "",
             progress: current == nil ? nil : row.progress,
             remaining: current.map { "\(DetailText.duration($0.end.timeIntervalSince(now).rounded(.up))) left" },
-            description: current?.description, tags: current.map { ProgrammeTags($0) },
+            description: current?.description, tags: current.map { ProgrammeTags($0, now: now) },
             beside: row.next.map { AnyView(upNext($0, now: now)) }
         ) {
             Button("Watch live", systemImage: "play.fill", action: watch)
@@ -390,7 +478,7 @@ private struct ScheduleRow: View {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 HStack(spacing: PigSpacing.s) {
                     Text(programme.title).font(DetailType.rowTitle).lineLimit(1)
-                    if scheduled { StatusPill(text: "REC") }
+                    if scheduled { PigRecordingMark(state: .willRecord) }
                 }
                 if let description = programme.description, !description.isEmpty {
                     Text(description).font(DetailType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -409,5 +497,33 @@ private struct ScheduleRow: View {
         #endif
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+
+/// Round 53 (R53TvProgramme): the TV programme page's words and its "Later on" list. Pure (ProgrammeLaterOnTests).
+nonisolated enum ProgrammeLaterOn {
+    /// Six rows under "Later on <channel>".
+    static let count = 6
+
+    /// The programmes after this one on the channel, the next six, one per start (a guide can list a slot twice).
+    static func programmes(after programme: GuideProgramme, in programmes: [GuideProgramme]) -> ArraySlice<GuideProgramme> {
+        var seen = Set<Double>()
+        return programmes.filter { $0.startTime >= programme.endTime }.sorted { $0.startTime < $1.startTime }
+            .filter { seen.insert($0.startTime).inserted }.prefix(count)
+    }
+
+    /// "Today · 7:30 pm · set to record", "On now", "Ended".
+    static func kicker(_ programme: GuideProgramme, now: Date, live: Bool, scheduled: Bool, calendar: Calendar = .current) -> String {
+        let lead: [String]
+        if live { lead = ["On now"] }
+        else if programme.end <= now { lead = ["Ended"] }
+        else { lead = [DetailText.day(programme.start, now: now), GuideDayStrip.time(programme.start, calendar: calendar)] }
+        return (lead + (scheduled && programme.end > now ? ["set to record"] : [])).joined(separator: " · ")
+    }
+
+    /// "Ends 9:45 pm · 2 h 15 min".
+    static func meta(_ programme: GuideProgramme, calendar: Calendar = .current) -> String {
+        "Ends \(GuideDayStrip.time(programme.end, calendar: calendar)) · \(programme.durationText)"
     }
 }

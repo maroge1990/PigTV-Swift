@@ -228,7 +228,7 @@ struct RecordingPlayerView: View {
                             Text(date.formatted(date: .abbreviated, time: .shortened)).pigFigures()
                         }
                     }
-                    .font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText)
                     Text(recording.title).font(.system(size: chrome == .info ? PigType.hero : PigType.sectionTitle, weight: .bold)).lineLimit(2)
                 }
                 Spacer()

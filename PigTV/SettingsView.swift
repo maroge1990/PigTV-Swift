@@ -63,6 +63,28 @@ nonisolated enum SettingsMenu {
     }
 
     /// The Sport section's facts for the television's summary (#279): each sport with its names.
+    /// Round 53, F5 A (R53TvSettings): the Sport summary's plain lines: each followed sport and its teams (starred), "No
+    /// follows" where it has none, then Hide scores and Score delay.
+    /// Codex review of 478 (finding C): the summary draws `summaryLines` lines; Hide scores and Score delay are always
+    /// among them, and the sports share the rest (the last one says how many more when they do not all fit).
+    static func sportLines(_ follows: SportFollows?, scoreDelay: Int? = nil) -> [SettingsSummaryLine] {
+        guard let follows else { return [SettingsSummaryLine(label: "Your sport loads when the page opens")] }
+        let settings = [SettingsSummaryLine(label: "Hide scores", value: follows.spoilerFree ? "On" : "Off")]
+            + (scoreDelay.map { [SettingsSummaryLine(label: "Score delay", value: ScoreDelay.text($0))] } ?? [])
+        let room = summaryLines - settings.count
+        let shown = follows.sports.count > room ? room - 1 : follows.sports.count
+        let sports = follows.sports.prefix(shown).map { entry in
+            if !entry.teams.isEmpty { return SettingsSummaryLine(label: entry.sport, starred: entry.teams) }
+            if !entry.leagues.isEmpty { return SettingsSummaryLine(label: entry.sport, value: entry.leagues.joined(separator: ", ")) }
+            return SettingsSummaryLine(label: entry.sport, value: "No follows", muted: true)
+        }
+        let rest = follows.sports.count > shown ? [SettingsSummaryLine(label: "and \(follows.sports.count - shown) more")] : []
+        return sports + rest + settings
+    }
+
+    /// Round 53, F5 A: the most lines a TV Settings summary draws.
+    static let summaryLines = 6
+
     static func sportFacts(_ follows: SportFollows?) -> [String] {
         guard let follows else { return ["Your sport loads when the page opens"] }
         let sports = follows.sports.prefix(3).map { entry in
@@ -152,6 +174,10 @@ struct LibrarySettings: View {
     /// #368: the follows the Sport row's sub text is built from; filled by the model's own answers (`.onReceive` below),
     /// so the menu shows them without the Sport page having been opened.
     @State private var sportFollows: SportFollows?
+    /// Round 53, F5 A: the account's score delay for the TV summary, read from `sports/preferences` when Settings opens
+    /// (nil: not loaded, or the server keeps none). Codex review of 478 (finding B): it follows the Sport model's own
+    /// `scoreDelay`, the one the Sport page edits, so a change shows in the summary on Back.
+    @State private var scoreDelay: Int?
     /// The iPhone's pushed page (a fixture may push one).
     @State private var phonePath: [SettingsPage] = []
     #if os(tvOS)
@@ -174,6 +200,16 @@ struct LibrarySettings: View {
         #endif
     }
 
+    #if os(tvOS)
+    /// The Sport model's score delay as the summary shows it: its seconds, nil until read or when the server keeps none.
+    private var scoreDelayAnswers: AnyPublisher<Int?, Never> {
+        guard let delay = model.browse?.sportFollows.scoreDelay else { return Empty().eraseToAnyPublisher() }
+        return delay.$preferences.combineLatest(delay.$shown)
+            .map { preferences, shown in shown ? preferences?.scoreDelaySeconds : nil }
+            .eraseToAnyPublisher()
+    }
+    #endif
+
     var body: some View {
         content
             .onAppear(perform: open)
@@ -181,9 +217,15 @@ struct LibrarySettings: View {
             .task(id: model.browse?.sportFollowsEnabled == true) {
                 guard let follows = model.browse?.sportFollows, model.browse?.sportFollowsEnabled == true else { return }
                 sportFollows = follows.follows
+                #if os(tvOS)
+                await follows.scoreDelay.load()
+                #endif
                 await follows.loadFollowsIfNeeded()
             }
             .onReceive(model.browse?.sportFollows.$follows.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { sportFollows = $0 }
+            #if os(tvOS)
+            .onReceive(scoreDelayAnswers) { scoreDelay = $0 }
+            #endif
             .onChange(of: pages) { _, now in if let page, !now.contains(page) { self.page = SettingsMenu.opening(now, compact: compact) } }
             // #280: a page asked for from elsewhere (the Sport page's "Choose your sport") opens as a press on its row would.
             .onChange(of: model.requestedSettingsPage, initial: true) { _, requested in
@@ -263,7 +305,12 @@ struct LibrarySettings: View {
         Group {
             VStack(alignment: .leading, spacing: 0) {
                 // At the page's corner like every tab's header (it insets itself).
+                #if os(tvOS)
+                // Round 53, F1 B: the pig-led root header, with no Search pill on Settings (README departure 3).
+                PigRootHeader(title: "Settings", search: false)
+                #else
                 PigPageHeader(title: "Settings")
+                #endif
                 // tvOS 27's NavigationSplitView inside the tab bar drew its sidebar across the whole screen and never the
                 // page beside it (checked on the simulator), so the TV puts the two columns side by side itself, each a
                 // focus section: Right from the menu enters the page, Left from the page returns to the menu.
@@ -362,23 +409,28 @@ struct LibrarySettings: View {
         }
     }
 
-    /// Two to five plain facts about a section, from what the app already holds (no request is made for them).
-    private func facts(_ item: SettingsPage) -> [String] {
+    /// Round 53, F5 A: a section's plain lines (a grey label, its value), from what the app already holds (no request is
+    /// made for them).
+    private func facts(_ item: SettingsPage) -> [SettingsSummaryLine] {
         switch item {
         case .sport:
-            return SettingsMenu.sportFacts(sportFollows)
+            return SettingsMenu.sportLines(sportFollows, scoreDelay: scoreDelay)
         case .account:
-            return [(model.user?.username).map { "Signed in as \($0)" } ?? "Not signed in", "Server \(model.serverText)"]
+            return [SettingsSummaryLine(label: "Signed in as", value: model.user?.username ?? "Not signed in"),
+                    SettingsSummaryLine(label: "Server", value: model.serverText)]
         case .appearance:
-            return ["Using \(SettingsMenu.appearanceSummary(appearance)) appearance"]
+            return [SettingsSummaryLine(label: "Appearance", value: SettingsMenu.appearanceSummary(appearance))]
         case .labs:
             return Labs.toggles.map { toggle in
-                "\(toggle.title): \((toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")"
+                SettingsSummaryLine(label: toggle.title,
+                                    value: (toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")
             }
         case .diagnostics:
-            return ["Whether the Top Shelf snapshot was written", "Whether tvOS asked the Top Shelf extension for it"]
+            return [SettingsSummaryLine(label: "Top Shelf snapshot", value: "Written or not"),
+                    SettingsSummaryLine(label: "Top Shelf request", value: "Asked by tvOS or not")]
         case .about:
-            return ["App \(Self.appVersion) (\(Self.appBuild))", "Server \(model.serverInfo?.identity ?? "unknown")"]
+            return [SettingsSummaryLine(label: "App", value: "\(Self.appVersion) (\(Self.appBuild))"),
+                    SettingsSummaryLine(label: "Server", value: model.serverInfo?.identity ?? "unknown")]
         }
     }
     #endif
@@ -442,21 +494,25 @@ struct LibrarySettings: View {
     private var appearanceRows: some View {
         ForEach(["system", "light", "dark"], id: \.self) { value in
             Button { appearance = value } label: {
+                // Q3 A, rule 26 (D-85): the chosen one is a rose tick and rose name, never a tinted row.
                 HStack {
                     Text(value.capitalized)
                         .foregroundStyle(appearance == value ? Color.pigAccentText : Color.pigText)
                     Spacer()
+                    if appearance == value {
+                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.pigAccentText)
+                            .accessibilityHidden(true)
+                    }
                 }
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-                .background(appearance == value ? Color.pigSelection : .clear, in: RoundedRectangle(cornerRadius: PigRadius.compact))
                 #endif
                 .contentShape(Rectangle())
             }
             #if os(iOS)
             .buttonStyle(.borderless)
-            .listRowBackground(appearance == value ? Color.pigSelection : Color.pigRaised)
+            .listRowBackground(Color.pigRaised)
             #else
             .buttonStyle(PigSurfaceButtonStyle())
             #endif
@@ -495,29 +551,58 @@ nonisolated enum SettingsMetrics {
 
 /// #279 (Apple TV): the focused section's read-only summary beside the menu: its name, the menu's one line and a few
 /// facts. Nothing in it is focusable; pressing the row opens the page.
+/// Round 53, F5 A: one plain line of a Settings summary: a grey label, then its value (or starred follows).
+nonisolated struct SettingsSummaryLine: Equatable, Sendable {
+    var label: String
+    var value: String? = nil
+    var starred: [String] = []
+    var muted = false
+
+    /// What VoiceOver reads.
+    var spoken: String {
+        [label, value, starred.isEmpty ? nil : starred.joined(separator: ", ")].compactMap { $0 }.joined(separator: ": ")
+    }
+}
+
+/// #279 / round 53 F5 A: beside the TV menu, the focused section's read-only summary as plain lines (label, value,
+/// a hairline under each); no heading, no card. Select on the row opens the page.
 struct SettingsSummaryView: View {
     let page: SettingsPage
     let line: String?
-    let facts: [String]
+    let facts: [SettingsSummaryLine]
+
+    static let labelWidth: CGFloat = 220
+    static let rowHeight: CGFloat = 70
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            HStack(spacing: PigSpacing.m) {
-                Image(systemName: page.systemImage).font(.system(size: PigType.sectionTitle, weight: .semibold))
-                    .foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
-                Text(page.title).font(SettingsType.pageTitle).accessibilityAddTraits(.isHeader)
-            }
-            if let line { Text(line).font(SettingsType.menuTitle).foregroundStyle(Color.pigSecondary).lineLimit(2) }
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                ForEach(Array(facts.prefix(5).enumerated()), id: \.offset) { _, fact in
-                    Text(fact).font(SettingsType.menuTitle.weight(.regular)).lineLimit(2)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(facts.prefix(SettingsMenu.summaryLines).enumerated()), id: \.offset) { _, fact in
+                HStack(spacing: PigSpacing.l) {
+                    Text(fact.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        .frame(width: fact.value == nil && fact.starred.isEmpty ? nil : Self.labelWidth, alignment: .leading)
+                    if let value = fact.value {
+                        Text(value).fontWeight(fact.muted ? .regular : .semibold)
+                            .foregroundStyle(fact.muted ? Color.pigSecondary : Color.pigText).lineLimit(1)
+                    }
+                    ForEach(fact.starred, id: \.self) { name in
+                        HStack(spacing: PigSpacing.xs) {
+                            Text(name).fontWeight(.semibold).lineLimit(1)
+                            Image(systemName: "star.fill").font(.system(size: PigType.caption))
+                                .foregroundStyle(Color.pigAccentText).accessibilityHidden(true)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
+                .font(SettingsType.menuTitle.weight(.regular))
+                .frame(height: Self.rowHeight)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.pigBorder).frame(height: 1) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fact.spoken)
             }
-            .padding(.top, PigSpacing.s)
         }
         .padding(.horizontal, SettingsMetrics.pagePadding)
-        .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.summary.\(page.rawValue)")
     }
 }
@@ -644,7 +729,8 @@ private struct SportSettingsPage: View {
     let showsTitle: Bool
     let me: String?
     let frontFollows: [SportFront.Follow]
-    @StateObject private var delay: ScoreDelaySetting
+    /// The model's own score delay (Codex review of 478, finding B: the TV summary reads the same one).
+    @ObservedObject private var delay: ScoreDelaySetting
     @State private var route: SportSettingsRoute?
 
     init(model: SportFollowSettingsModel, title: String, showsTitle: Bool, me: String?, frontFollows: [SportFront.Follow]) {
@@ -653,7 +739,7 @@ private struct SportSettingsPage: View {
         self.showsTitle = showsTitle
         self.me = me
         self.frontFollows = frontFollows
-        _delay = StateObject(wrappedValue: ScoreDelaySetting(client: model.client, fixture: model.isFixture))
+        _delay = ObservedObject(wrappedValue: model.scoreDelay)
     }
 
     var body: some View {
@@ -835,13 +921,12 @@ struct SettingsAccountPage: View {
         .padding(SettingsMetrics.confirmPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
+        // S7 (D-85): a surface card; the red title says what it is, no outline.
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger.opacity(0.45), lineWidth: 2) }
         // Menu answers "Stay signed in".
         .onExitCommand { close() }
         #else
-        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface)
-            .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigDanger, lineWidth: 2) })
+        .listRowBackground(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSurface))
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.account.confirm")

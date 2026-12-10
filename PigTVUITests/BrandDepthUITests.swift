@@ -134,9 +134,15 @@ final class BrandDepthUITests: XCTestCase {
             var app = launch("record", mode)
             XCTAssertTrue(app.buttons["record.schedule"].waitForExistence(timeout: 10))
             shot(app, "record-options-\(mode)")
-            focus(app, label: "Cancel")
-            XCUIRemote.shared.press(.select)
-            XCTAssertFalse(app.buttons["record.schedule"].exists)
+            // N5 (D-85; Codex review of 465, finding 1): the TV draws no Cancel; Menu closes the page, and focus goes
+            // back to the programme's Record action that opened it.
+            XCTAssertFalse(app.buttons["record.close"].exists, "no Cancel on the TV")
+            XCTAssertFalse(app.buttons["Cancel"].exists, "no Cancel on the TV")
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(5) { !app.buttons["record.schedule"].exists }, "Menu closes the Record page")
+            let record = app.buttons["details.record"]
+            XCTAssertTrue(record.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(waitUntil(5) { record.hasFocus }, "focus back on Record: \(app.debugDescription)")
             shot(app, "record-cancel-return-\(mode)")
             app.terminate()
             app = launch("recording", mode)
@@ -177,7 +183,11 @@ final class BrandDepthUITests: XCTestCase {
     func testScheduledRecordingCancellationAndSettingsFooter() throws {
         for mode in ["light", "dark"] {
             let app = launch("recordings", mode)
-            // D-44 (Apple 119): Scheduled opens from Coming up's All ›.
+            // D-44 (Apple 119): Scheduled opens from Coming up's All ›. Round 53 (F4 B): Coming up is the column right of
+            // Latest, so across into it first.
+            let focusedNow = { app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")).identifier }
+            for _ in 0..<3 where !focusedNow().hasPrefix("recordings.row") { XCUIRemote.shared.press(.down) }
+            for _ in 0..<4 where !focusedNow().hasPrefix("recordings.comingUp") { XCUIRemote.shared.press(.right) }
             focus(app, label: "All scheduled recordings")
             XCUIRemote.shared.press(.select)
             shot(app, "recordings-scheduled-\(mode)")

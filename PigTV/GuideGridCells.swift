@@ -12,12 +12,22 @@ struct GuideGridProgrammeInfo: Equatable {
     var programme: GuideProgramme?
     /// Channel name on the now-playing cell when the tile shows a logo.
     var caption: String?
-    var scheduled: Bool
+    /// Codex review of 465: the airing's schedule status ("scheduled", "waiting", "recording", "completed"), nil when
+    /// none. The mark and the spoken state come from it, never from the clock.
+    var scheduleStatus: String?
+    var scheduled: Bool { scheduleStatus != nil }
     /// maroge1990/PigTV#360 (G5): what the time changes in the drawing, not the time itself (a new clock in every cell's
     /// info rebuilt every visible cell at each 30 s tick). Finished: dimmed.
     var finished: Bool
     /// On air: the progress bar's fill (0...1, to the thousandth); nil otherwise.
     var progress: Double?
+
+    /// D-85: the rose mark of a programme set to record: a ring before it starts, filled while it is on (recording).
+    var recordingMark: PigRecordingState? { PigScheduleMark.state(status: scheduleStatus) }
+    /// Round 53: how much darker the on-air programme's elapsed part is.
+    static let elapsedShade: Double = 0.28
+    /// What the cell says about its schedule (its accessibility value; "Waiting to record" is also drawn).
+    var scheduleWords: String? { PigScheduleMark.words(status: scheduleStatus) }
 
     /// The on-air programme's progress at `now`, rounded to the thousandth (a step of 30 s for any programme up to 8 h).
     static func progress(of programme: GuideProgramme, at now: Date) -> Double? {
@@ -53,6 +63,19 @@ struct GuideGridProgrammeView: View {
             .offset(x: shift)
             .padding(.horizontal, PigSpacing.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            #if os(tvOS)
+            // Round 53: the on-air programme's elapsed part is darker (in place of the progress bar), above the cell fill and under the words.
+            .background(alignment: .leading) {
+                if let progress = info.progress, !focused {
+                    GeometryReader { geometry in
+                        Rectangle().fill(Color.pigCanvas.opacity(GuideGridProgrammeInfo.elapsedShade))
+                            .frame(width: geometry.size.width * progress)
+                    }
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+                }
+            }
+            #endif
             .background(focused ? PigFocus.fill : Color.guideCell(scheme), in: shape)
             #if os(tvOS)
             .clipShape(Rectangle())
@@ -68,17 +91,51 @@ struct GuideGridProgrammeView: View {
     }
 
     @ViewBuilder private var content: some View {
+        #if os(tvOS)
+        if let programme = info.programme {
+            // Round 53 (R53TvGuide): the title, then the line: the live dot and "Live" while on air, the times, "New"
+            // and the episode in grey words. The recording mark sits top-right (N9).
+            VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
+                HStack(spacing: PigSpacing.s) {
+                    if let caption = info.caption { Text(caption).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1) }
+                    Text(programme.title).lineLimit(1).truncationMode(.tail)
+                }
+                .font(GuideTypography.body.weight(.semibold))
+                .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+                HStack(spacing: PigSpacing.s) {
+                    let tags = ProgrammeTags(programme, onAir: info.progress != nil)
+                    if tags.live { ProgrammeTagBadge(badge: .live, onAir: tags.onAir) }
+                    Text(programme.timeRange).pigFigures()
+                    if tags.new { Text("·"); Text(ProgrammeTags.Badge.new.rawValue) }
+                    if let episode = tags.episodeLine(title: programme.title) { Text("·"); Text(episode).truncationMode(.tail) }
+                    if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
+                }
+                .font(GuideTypography.small).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                if let mark = info.recordingMark { PigRecordingMark(state: mark).padding(.top, PigSpacing.s) }
+            }
+        } else {
+            Text("No programme information — watch live")
+                .font(GuideTypography.body).foregroundStyle(.primary).lineLimit(1)
+                .fixedSize()
+        }
+        #else
         if let programme = info.programme {
             VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
                 HStack(spacing: PigSpacing.s) {
                     if let caption = info.caption { Text(caption).lineLimit(1).layoutPriority(1) }
                     Text(programme.start, style: .time)
-                    if info.scheduled {
-                        Image(systemName: "record.circle.fill").foregroundStyle(Color.pigDanger)
+                    if let mark = info.recordingMark {
+                        // D-85 (rules 14, 41): rose, a ring until it records, filled only while it captures.
+                        PigRecordingMark(state: mark)
+                    } else if info.scheduleStatus == "waiting" {
+                        Text(PigScheduleMark.waitingWords).lineLimit(1)
                     }
-                    // #56: LIVE / NEW and the episode, after the time (the title keeps its lines).
-                    let tags = ProgrammeTags(programme)
-                    ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0) }
+                    // #56: Live / New and the episode, after the time (the title keeps its lines).
+                    let tags = ProgrammeTags(programme, onAir: info.progress != nil)
+                    ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0, onAir: tags.onAir) }
                     if let episode = tags.episodeLine(title: programme.title) {
                         Text(episode).lineLimit(1).truncationMode(.tail)
                     }
@@ -98,6 +155,7 @@ struct GuideGridProgrammeView: View {
                 .font(GuideTypography.body).foregroundStyle(.primary).lineLimit(1)
                 .fixedSize()
         }
+        #endif
     }
 }
 
@@ -112,9 +170,11 @@ struct GuideGridTileView: View {
     let focused: Bool
     /// #265: UHD or SD only (`BrowseModel.guideQuality`).
     var quality: SportQuality? = nil
+    /// Q1 A (D-85 S4): a favourite channel takes the follow tint and a rose star after its name.
+    var favourite = false
 
     var body: some View {
-        ChannelTile(name: channel.name, logo: logo, client: client, focused: focused)
+        ChannelTile(name: channel.name, logo: logo, client: client, focused: focused, favourite: favourite)
             .overlay(alignment: .bottomTrailing) {
                 if let quality { GuideQualityBadge(quality: quality).padding(PigSpacing.xs) }
             }
@@ -159,10 +219,13 @@ struct GuideStatusMarkView: View {
     /// The mark's side: the dots' 12 pt footprint and a little more, so the shape reads (the grid keeps its density).
     var side: CGFloat = GuideStatusMarkMetrics.side
 
+    /// D-85 (rules 13, 41): recording now is the rose recording mark; red means live only.
+    static func colour(_ mark: GuideStatusMark) -> Color { mark == .unreliable ? .pigWarning : .pigAccent }
+
     var body: some View {
         Image(systemName: mark.symbol).resizable().scaledToFit()
             .frame(width: side, height: side)
-            .foregroundStyle(mark == .unreliable ? Color.pigWarning : Color.pigDanger)
+            .foregroundStyle(Self.colour(mark))
             .accessibilityLabel(mark.words)
     }
 }
@@ -236,10 +299,11 @@ final class GuideGridProgrammeCell: UICollectionViewCell {
         }
         .margins(.all, 0)
         accessibilityLabel = info.programme.map { programme in
-            ["\(info.channelName), \(programme.title)", ProgrammeTags(programme).spoken(title: programme.title)]
+            ["\(info.channelName), \(programme.title)", ProgrammeTags(programme, onAir: info.progress != nil).spoken(title: programme.title)]
                 .compactMap { $0 }.joined(separator: ", ")
         }
             ?? "No programme information — watch live"
+        accessibilityValue = info.scheduleWords
     }
 }
 
@@ -252,6 +316,7 @@ final class GuideGridTileCell: UICollectionViewCell {
         var flaky: Bool
         var recording: Bool
         var quality: SportQuality? = nil
+        var favourite = false
     }
     var info: Info? {
         didSet { if info != oldValue { setNeedsUpdateConfiguration() } }
@@ -293,12 +358,12 @@ final class GuideGridTileCell: UICollectionViewCell {
         contentConfiguration = UIHostingConfiguration {
             GuideGridTileView(channel: channel, logo: info.logo, client: client,
                               flaky: info.flaky, recording: info.recording, focused: state.isFocused || state.isHighlighted,
-                              quality: info.quality)
+                              quality: info.quality, favourite: info.favourite)
                 .environment(lifetime)
         }
         .margins(.all, 0)
         accessibilityLabel = info.number.map { "\($0) \(channel.name)" } ?? channel.name
-        accessibilityValue = [info.quality?.spoken, info.flaky ? GuideStatusMark.unreliable.words : nil,
+        accessibilityValue = [info.favourite ? "Favourite" : nil, info.quality?.spoken, info.flaky ? GuideStatusMark.unreliable.words : nil,
                               info.recording ? GuideStatusMark.recording.words : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
@@ -412,7 +477,9 @@ final class GuideGridTimeHeader: UIView {
     }
 }
 
-/// #265: the guide's quality badge, smaller than a picker's: UHD in pink, SD faint and outlined.
+/// #265: the guide's quality badge, smaller than a picker's. D-85 (S7, relayed 10 Dec): UHD and SD are both neutral,
+/// grey words on the raised fill (opaque: it sits over a logo); rose means follow, selection or recording, and only focus
+/// draws a ring.
 struct GuideQualityBadge: View {
     let quality: SportQuality
     var body: some View {
@@ -423,10 +490,8 @@ struct GuideQualityBadge: View {
             .font(.caption2.weight(.bold)).monospaced()
             #endif
             .padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)
-            .foregroundStyle(quality == .uhd ? Color.pigOnAccent : Color.secondary)
-            .background(quality == .uhd ? Color.pigAccent : Color.clear, in: Capsule())
-            .overlay { Capsule().strokeBorder(quality == .uhd ? Color.clear : Color.secondary.opacity(0.5), lineWidth: 1) }
-            .opacity(quality == .sd ? 0.8 : 1)
+            .foregroundStyle(Color.pigSecondary)
+            .background(Color.pigRaised, in: Capsule())
             .accessibilityHidden(true)
             .accessibilityIdentifier("guide.quality.\(quality.rawValue)")
     }

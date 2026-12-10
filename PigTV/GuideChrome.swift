@@ -55,11 +55,15 @@ nonisolated struct GuideStripText: Equatable, Sendable {
     let times: String?
     /// After the times: channel and number, the status word, the description.
     let detail: String
-    /// A recording is scheduled or running: the red dot, always beside a word in `detail`.
+    /// A recording is scheduled or running: the rose mark, always beside a word in `detail`.
     let recording: Bool
+    /// D-85: the rose recording mark beside the title: a ring when set to record, filled while it records.
+    var mark: PigRecordingState? = nil
 
+    /// `status`: the programme's own schedule status (`ScheduleMarks.statusByKey`, Codex round 1 M4): the mark and the
+    /// word come from it through PigScheduleMark, as the grid's cells (466), never from the channel or the clock.
     static func make(channel: String?, number: Int?, programme: GuideProgramme?, current: GuideProgramme? = nil,
-                     scheduled: Bool, recordingNow: Bool, now: Date,
+                     status: String?, now: Date,
                      calendar: Calendar = .current) -> GuideStripText {
         guard let channel else { return GuideStripText(title: "Choose a programme", times: nil, detail: "", recording: false) }
         let channelText = [channel, number.map { String($0) }].compactMap { $0 }.joined(separator: " ")
@@ -76,20 +80,16 @@ nonisolated struct GuideStripText: Equatable, Sendable {
         if !calendar.isDate(programme.start, inSameDayAs: now) {
             times = "\(DetailText.day(programme.start, now: now, calendar: calendar)) \(times)"
         }
-        let status: String?
-        if scheduled && recordingNow && live { status = "Recording" }
-        else if scheduled { status = "Recording scheduled" }
-        else if live { status = "On now" }
-        else if programme.end <= now { status = "Ended" }
-        else { status = nil }
+        let word = PigScheduleMark.words(status: status) ?? (live ? "On now" : programme.end <= now ? "Ended" : nil)
         let description = programme.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let detail = [channelText, status, description?.isEmpty == false ? description : nil]
+        let detail = [channelText, word, description?.isEmpty == false ? description : nil]
             .compactMap { $0 }.joined(separator: " · ")
-        return GuideStripText(title: programme.title, times: times, detail: detail, recording: scheduled)
+        let mark = PigScheduleMark.state(status: status)
+        return GuideStripText(title: programme.title, times: times, detail: detail, recording: mark != nil, mark: mark)
     }
 }
 
-/// The slim strip above the grid: title (with the red dot and a word when it records), times, channel, status and a
+/// The slim strip above the grid: title (with the rose recording mark and a word when it records), times, channel, status and a
 /// short description on one line, then Details.
 struct GuideFocusStrip<Trailing: View>: View {
     let text: GuideStripText
@@ -99,9 +99,8 @@ struct GuideFocusStrip<Trailing: View>: View {
         HStack(spacing: Self.spacing) {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 HStack(spacing: PigSpacing.s) {
-                    if text.recording {
-                        Circle().fill(Color.pigDanger).frame(width: Self.dot, height: Self.dot)
-                            .accessibilityHidden(true)
+                    if let mark = text.mark {
+                        PigRecordingMark(state: mark, size: Self.dot).accessibilityHidden(true)
                     }
                     Text(text.title).font(Self.titleFont).lineLimit(1).truncationMode(.tail)
                 }

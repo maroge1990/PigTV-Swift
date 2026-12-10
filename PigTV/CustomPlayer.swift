@@ -402,7 +402,7 @@ struct CustomPlayerView: View {
                         .frame(width: 180, height: 100)
                     HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
                         Text(playback.channel.name)
-                            .font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                            .font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText)
                         // C-A, build 29: the number small and muted after the name.
                         if let number = playback.channel.numberText {
                             ChannelNumberText(number: number, font: .system(size: PigType.secondary, weight: .medium), onDark: true)
@@ -414,7 +414,7 @@ struct CustomPlayerView: View {
                         Text("\(programme.start.formatted(date: .omitted, time: .shortened)) — \(programme.end.formatted(date: .omitted, time: .shortened))")
                             .font(.system(size: PigType.cardTitle, weight: .medium)).pigFigures()
                         if let description = programme.description, !description.isEmpty {
-                            Text(description).font(.system(size: PigType.body)).foregroundStyle(.white.opacity(0.85))
+                            Text(description).font(.system(size: PigType.body)).foregroundStyle(Color.pigMediaText)
                                 .lineLimit(2).frame(maxWidth: 1000, alignment: .leading)
                         }
                     }
@@ -500,7 +500,7 @@ struct CustomPlayerView: View {
                 let highlighted = allTracks.indices.contains(trackCursor) && allTracks[trackCursor].id == track.id
                 HStack(spacing: PigSpacing.m) {
                     Image(systemName: track.selected ? "circle.inset.filled" : "circle")
-                        .foregroundStyle(track.selected ? Color.pigMediaAccent : Color.white.opacity(0.5))
+                        .foregroundStyle(track.selected ? Color.pigMediaAccent : Color.pigMediaText)
                     Text(track.name).font(.system(size: PigType.body, weight: .medium))
                     Spacer(minLength: 0)
                 }
@@ -543,8 +543,15 @@ struct CustomPlayerView: View {
                     Text(programme?.start.formatted(date: .omitted, time: .shortened) ?? "").pigFigures()
                     Spacer()
                     HStack(spacing: PigSpacing.xs) {
-                        if !paused && !playback.behindLive { Circle().fill(Color.pigMediaAccent).frame(width: 12, height: 12) }
-                        Text(paused || playback.behindLive ? "BEHIND LIVE" : "LIVE").foregroundStyle(paused || playback.behindLive ? Color.white : Color.pigMediaAccent)
+                        // S1 (D-85): at the edge the red dot and "Live" in the live-text red; behind it, white words
+                        // ("2:15 behind live"), no dot.
+                        if !paused && !playback.behindLive {
+                            PigLiveLabel(text: "Live", font: .system(size: PigType.body, weight: .semibold), identifier: "player.live")
+                                .environment(\.colorScheme, .dark)
+                        } else {
+                            Text("\(PlayerTimeMath.behindText(playback.secondsBehindLive() ?? 0)) behind live").pigFigures()
+                                .accessibilityIdentifier("player.behindLive")
+                        }
                         Text(now.formatted(date: .omitted, time: .shortened)).pigFigures()
                     }
                 }.font(.system(size: PigType.body, weight: .semibold))
@@ -572,13 +579,11 @@ struct CustomPlayerView: View {
                 Image(systemName: seekForward ? "goforward.15" : "gobackward.15")
                     .font(.system(size: PigType.display, weight: .semibold))
                 Text(playback.channel.name).font(.system(size: PigType.cardTitle, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    .foregroundStyle(Color.pigMediaText).lineLimit(1)
                 Spacer()
                 if live {
-                    HStack(spacing: PigSpacing.xs) {
-                        Circle().fill(Color.pigMediaAccent).frame(width: 12, height: 12)
-                        Text("LIVE").foregroundStyle(Color.pigMediaAccent)
-                    }
+                    PigLiveLabel(text: "Live", font: .system(size: PigType.body, weight: .semibold), identifier: "player.live")
+                        .environment(\.colorScheme, .dark)
                 } else {
                     Text("\(PlayerTimeMath.behindText(behind)) behind live").pigFigures()
                 }
@@ -607,7 +612,7 @@ struct CustomPlayerView: View {
                         // A play from Sport has two lists (Mark, 8 Dec 2026): the game's other channels (#348) and the
                         // other live games (#334); the heading says which is open, Left/Right switches.
                         PlayerSectionTabs(sections: PlayerGames.tabs(open: listSection, available: available),
-                                          current: listSection)
+                                          current: listSection, live: PlayerGames.liveCount(games))
                             .padding(.top, PigSpacing.tvSafeTop)
                         listColumn {
                             if listSection == .otherChannels {
@@ -683,7 +688,7 @@ private struct StreamInfoLine: View {
     var body: some View {
         Text(stats?.line ?? " ")
             .font(.system(size: PigType.caption, weight: .medium)).pigFigures()
-            .foregroundStyle(.white.opacity(0.8))
+            .foregroundStyle(Color.pigMediaText)
             .lineLimit(1).pigMinimumScale(0.7, size: PigType.caption)
             .frame(maxWidth: 1100, alignment: .leading)
             .accessibilityIdentifier("player.streamInfo")

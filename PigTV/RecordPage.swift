@@ -761,7 +761,7 @@ struct RecordPage: View {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 // Mark's iPhone design: no kicker line; the league leads the date line.
                 if !compact {
-                    Text(kicker).font(Metrics.kicker).tracking(2).foregroundStyle(Color.pigSecondary).lineLimit(2)
+                    Text(kicker).font(Metrics.kicker).tracking(Self.kickerTracking).foregroundStyle(Color.pigSecondary).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(request.title).font(Metrics.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -774,13 +774,40 @@ struct RecordPage: View {
         }
     }
 
-    private var kicker: String {
-        ["RECORD", (leagueLabel ?? request.league)?.uppercased()].compactMap { $0 }.joined(separator: " · ")
+    private var kicker: String { Self.kicker(league: leagueLabel ?? request.league) }
+
+    /// Round 53, F6 A: the TV kicker is the word "Record" in sentence case (the league is on the date line); the iPad
+    /// keeps "RECORD · LEAGUE".
+    static func kicker(league: String?) -> String {
+        #if os(tvOS)
+        "Record"
+        #else
+        ["RECORD", league?.uppercased()].compactMap { $0 }.joined(separator: " · ")
+        #endif
+    }
+    #if os(tvOS)
+    static let kickerTracking: CGFloat = 0
+    #else
+    static let kickerTracking: CGFloat = 2
+    #endif
+
+    /// F6 A: the chosen option's name is rose on its 14% rose tint (TV).
+    static func optionNameColor(chosen: Bool) -> Color {
+        #if os(tvOS)
+        chosen ? Color.pigAccentText : Color.primary
+        #else
+        Color.primary
+        #endif
     }
 
     private func metaLine(now: Date) -> String? {
         guard let when = RecordPlan.when(request, airing: airing, now: now) else { return nil }
-        guard compact, let league = leagueLabel ?? request.league else { return when }
+        #if os(tvOS)
+        let leads = true // F6 A: the league leads the date line on the TV too (the kicker is "Record")
+        #else
+        let leads = compact
+        #endif
+        guard leads, let league = leagueLabel ?? request.league else { return when }
         return "\(league) · \(when)"
     }
 
@@ -981,7 +1008,7 @@ struct RecordPage: View {
                         .frame(width: Metrics.tickWidth)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                        Text(name).font(Metrics.channelName).lineLimit(1)
+                        Text(name).font(Metrics.channelName).lineLimit(1).foregroundStyle(Self.optionNameColor(chosen: on))
                         if let detail {
                             Text(detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
                         }
@@ -1261,6 +1288,8 @@ struct RecordPage: View {
             .accessibilityIdentifier("record.cancelRecording")
             if compact { button.buttonStyle(PigPressStyle()).pigTouchTarget() } else { button }
         } else {
+            // N5 (D-85): no Cancel button on the television; Menu closes the page.
+            #if os(iOS)
             let button = Button { close() } label: {
                 Text("Cancel").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
             }
@@ -1268,6 +1297,7 @@ struct RecordPage: View {
             .focused($focus, equals: .cancel)
             .accessibilityIdentifier("record.close")
             if compact { button.buttonStyle(PigPressStyle()).foregroundStyle(Color.pigAccentText).pigTouchTarget() } else { button }
+            #endif
         }
     }
 
@@ -1365,8 +1395,9 @@ struct RecordPage: View {
         static let segmentOn: Font = .system(size: PigType.cardTitle, weight: .bold)
         static let segmentPad: CGFloat = 18
         static let segmentTrack = Color.pigCanvas
-        static let segmentOnFill = Color.pigText
-        static let segmentOnText = Color.pigCanvas
+        /// D-85 (relayed 10 Dec): the chosen segment is the rose selection tint, not solid white.
+        static let segmentOnFill = Color.pigSelection
+        static let segmentOnText = Color.pigAccentText
         static let groupFill = Color.pigRaised
         static let groupBorder = false
         static let listFill = Color.clear

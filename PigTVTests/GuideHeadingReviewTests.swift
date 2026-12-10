@@ -139,7 +139,7 @@ final class GuideHeadingReviewTests: XCTestCase {
         let layout = try XCTUnwrap(collection.collectionViewLayout as? GuideGridLayout)
         let model = try browse(rows)
         let view = GuideGridView(rows: rows, rowsVersion: 1, model: model, origin: layout.origin,
-                                 loadedDuration: layout.loadedDuration, clock: Date(), scheduled: [], recording: [],
+                                 loadedDuration: layout.loadedDuration, clock: Date(), scheduled: [:], recording: [],
                                  request: GuideGridRequest(viewport: Date(), focus: true), resetToken: 0,
                                  actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in },
                                                            viewportChanged: { _ in }))

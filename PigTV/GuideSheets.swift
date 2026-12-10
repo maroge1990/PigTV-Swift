@@ -695,7 +695,11 @@ private struct SearchResultRow: View {
                 #if os(tvOS)
                 HStack(spacing: PigSpacing.s) {
                     Text(programme.title).font(DetailType.rowTitle).lineLimit(1)
-                    if ProgrammeTags.showsOnNow(live: live, tags: tags) { StatusPill(text: "On now", colour: .pigAccent).fixedSize() }
+                    if ProgrammeTags.showsOnNow(live: live, tags: tags) {
+                        // N9 (D-85): plain words, no dot (a rose dot means recording only).
+                        Text("On now").font(DetailType.rowDetail).foregroundStyle(Color.pigSecondary).fixedSize()
+                            .accessibilityIdentifier("search.onNow")
+                    }
                 }
                 ProgrammeTagsRow(tags: tags, title: programme.title, font: DetailType.rowDetail)
                 #else

@@ -39,7 +39,8 @@ nonisolated enum PigStateMetrics {
     private static var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     #endif
     /// The stale notice's outline.
-    static let noticeBorder: CGFloat = 2
+    /// S7 (D-85): a notice's warning tint (it was a 2 pt warning outline).
+    static let noticeTint: Double = 0.14
 }
 
 /// #280 (one rule on every page, Apple TV; review of 204–205, M5): a state's button never takes focus from a control that
@@ -98,13 +99,17 @@ struct PigEmptyState: View {
     let text: String
     var action: PigStateAction? = nil
     var identifier: String = "page.empty"
+    /// Round 53 (R53TvRecEmpty): the TV Recordings banner draws the words alone, without the pig.
+    var showsMark = true
     #if os(tvOS)
     @FocusState private var focused: Bool
     #endif
 
     var body: some View {
         VStack(spacing: PigSpacing.m) {
-            PigBrandMark(width: PigStateMetrics.emptyMark, height: PigStateMetrics.emptyMark * 797 / 1000)
+            if showsMark {
+                PigBrandMark(width: PigStateMetrics.emptyMark, height: PigStateMetrics.emptyMark * 797 / 1000)
+            }
             Text(title).font(PigStateMetrics.title).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text(text).font(PigStateMetrics.text).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
@@ -251,12 +256,9 @@ struct PigStaleNotice: View {
         }
         .padding(.leading, PigSpacing.l).padding(.trailing, PigSpacing.s).padding(.vertical, PigSpacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // S7 (D-85): the warning tint, no outline.
+        .background(Color.pigWarning.opacity(PigStateMetrics.noticeTint), in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-                .strokeBorder(Color.pigWarning, lineWidth: PigStateMetrics.noticeBorder)
-                .allowsHitTesting(false)
-        }
         #if os(tvOS)
         .focusSection()
         #endif
