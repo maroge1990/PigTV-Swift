@@ -297,6 +297,37 @@ nonisolated enum GuideGridMath {
         verticalTarget(in: programmes.filter { drawnWidth($0) >= 1 }, anchor: anchor, now: now)
     }
 
+    /// #377: the handoff of a Down from the day strip to the grid's entry cell. After a handoff that failed (focus not
+    /// in the grid half a second later), Down from outside is never refused until focus lands in the grid: UIKit may
+    /// ask several times per move, so asking (`mayRefuse`) changes nothing.
+    struct EntryHandoff {
+        private(set) var pending: IndexPath?
+        private(set) var failed = false
+
+        var mayRefuse: Bool { !failed }
+
+        /// Starts a handoff to `entry`; false when it is already under way (a repeated ask for the same move).
+        mutating func begin(_ entry: IndexPath) -> Bool {
+            guard pending != entry else { return false }
+            pending = entry
+            return true
+        }
+
+        /// The half-second check on the handoff to `entry`: true when it failed.
+        mutating func expire(_ entry: IndexPath, focusInGrid: Bool) -> Bool {
+            guard pending == entry else { return false }
+            pending = nil
+            if !focusInGrid { failed = true }
+            return failed
+        }
+
+        /// Focus is in the grid: the handoff is over, and Down from outside may be refused again.
+        mutating func landed() {
+            pending = nil
+            failed = false
+        }
+    }
+
     enum LeftStep: Equatable {
         /// Leave focus on the channel tile (the grid is at the live baseline).
         case tile

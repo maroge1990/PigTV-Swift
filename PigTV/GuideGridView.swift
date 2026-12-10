@@ -109,10 +109,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     /// Target of a redirected focus move (Left onto a hidden programme, a
     /// corrected Up/Down move, a restore after reload).
     private var pendingFocus: IndexPath?
-    /// #377: the entry cell a Down from the day strip was handed to, until focus reaches the grid (or half a second).
-    private var entryHandoff: IndexPath?
-    /// #377: the last handoff never reached the grid: the next Down from outside goes where UIKit sends it.
-    private var entryHandoffFailed = false
+    /// #377: a Down from the day strip handed to the entry cell.
+    private var entryHandoff = GuideGridMath.EntryHandoff()
     /// Viewport the current focus move should end at (nil: keep).
     private var plannedViewport: Date?
     private var plannedRow: Int?
@@ -815,30 +813,21 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             // #377: the day strip's Now chip sits above the channel column (since 468), so Down from the strip went to the
             // channel tile, and every Up/Down after that stayed in the tile column. Coming down from outside, focus goes
             // to the entry cell instead: refuse the engine's choice, make the entry the pending focus and let GuideView
-            // move SwiftUI focus into the grid (as `leaveUp` does the other way). Nothing on screen: the tile, as usual.
-            // Nothing drawn to take it: UIKit's move goes ahead (the tile). A handoff that has not reached the grid
-            // half a second later is dropped (no stale pending focus) and lets the next Down through, so focus can never
+            // move SwiftUI focus into the grid (as `leaveUp` does the other way). Nothing drawn to take it: UIKit's move
+            // goes ahead (the tile). A handoff that has not reached the grid half a second later drops its pending focus,
+            // and every Down from outside goes through until focus lands in the grid (`EntryHandoff`), so focus can never
             // be stuck on the strip. UIKit may ask more than once for one move: the same handoff is not made twice.
-            if context.focusHeading.contains(.down) {
-                if entryHandoffFailed {
-                    entryHandoffFailed = false
-                    return true
-                }
-                if let entry = entryTarget(), entry != next, let actions {
-                    pendingFocus = entry
-                    if entryHandoff != entry {
-                        entryHandoff = entry
-                        DispatchQueue.main.async { actions.enterFromAbove() }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                            guard let self, self.entryHandoff == entry else { return }
-                            self.entryHandoff = nil
-                            guard self.focused == nil else { return }
-                            if self.pendingFocus == entry { self.pendingFocus = nil }
-                            self.entryHandoffFailed = true
-                        }
+            if context.focusHeading.contains(.down), entryHandoff.mayRefuse, let entry = entryTarget(), entry != next,
+               let actions {
+                pendingFocus = entry
+                if entryHandoff.begin(entry) {
+                    DispatchQueue.main.async { actions.enterFromAbove() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                        guard let self, self.entryHandoff.expire(entry, focusInGrid: self.focused != nil) else { return }
+                        if self.pendingFocus == entry { self.pendingFocus = nil }
                     }
-                    return false
                 }
+                return false
             }
             #endif
             return true
@@ -897,7 +886,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         // on a row on screen without asking shouldUpdateFocus, so a row planned before the swipe clamped the landing
         // scroll all the way back to it.
         plannedRow = nil
-        if focused != nil { entryHandoff = nil; entryHandoffFailed = false }
+        if focused != nil { entryHandoff.landed() }
         guard let next = focused, store.rows.indices.contains(next.section) else {
             pendingFocus = nil
             return

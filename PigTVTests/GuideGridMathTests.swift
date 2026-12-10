@@ -147,6 +147,25 @@ final class GuideGridMathTests: XCTestCase {
                                                now: now, drawnWidth: drawn))
     }
 
+    /// #377 (Codex on 497): after a failed handoff, every Down proposal before focus lands in the grid goes through
+    /// (UIKit may ask several times per move); only the landing makes Down refusable again.
+    func testEntryHandoffFallbackHoldsUntilFocusLands() {
+        var handoff = GuideGridMath.EntryHandoff()
+        let entry = IndexPath(item: 2, section: 1)
+        XCTAssertTrue(handoff.mayRefuse)
+        XCTAssertTrue(handoff.begin(entry))
+        XCTAssertFalse(handoff.begin(entry), "a repeated ask for the same move hands off once")
+        XCTAssertTrue(handoff.expire(entry, focusInGrid: false), "the claim failed")
+        for _ in 0..<3 { XCTAssertFalse(handoff.mayRefuse, "repeated Down proposals before the landing") }
+        handoff.landed()
+        XCTAssertTrue(handoff.mayRefuse)
+        // A handoff that landed is no failure.
+        XCTAssertTrue(handoff.begin(entry))
+        handoff.landed()
+        XCTAssertFalse(handoff.expire(entry, focusInGrid: true))
+        XCTAssertTrue(handoff.mayRefuse)
+    }
+
     func testLeftStepAtAndAheadOfTheBaseline() {
         let now = at(10)
         let row = [programme(-30, 20), programme(20, 60), programme(60, 150), programme(150, 200)]
