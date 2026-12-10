@@ -196,6 +196,8 @@ struct SportStrip: View {
     var eventDone = false
     /// Round 2 M2: false when the chips only show a status (a Test's days): text, not buttons.
     var chipsAct = true
+    /// Round 2 M2 (validation): the keys of the chips that do something (nil: every chip); the others are status text.
+    var acting: Set<String>? = nil
     let periods: [SportPeriod]
     let selected: String?
     let now: Date
@@ -229,7 +231,8 @@ struct SportStrip: View {
                 .tvFocusSection()
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now, acts: chipsAct) { onSelect(period) }
+                        SportStripChip(period: period, selected: period.key == selected, now: now,
+                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
                             .focused(focus, equals: .chip(period.key))
                     }
                 }
@@ -248,7 +251,8 @@ struct SportStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now, sized: true, acts: chipsAct) { onSelect(period) }
+                        SportStripChip(period: period, selected: period.key == selected, now: now, sized: true,
+                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
                             .frame(minWidth: SportSkeletonMetrics.statusWidth)
                             .id(period.key)
                     }
@@ -353,7 +357,8 @@ nonisolated enum SportSkeletonRowText {
     /// Round 2 M8: a game stopped without a result (C-T `done` with detail "Suspended", or the status itself): never
     /// "Finished", no result placeholders, no loser.
     static func suspended(_ game: FixtureLeague.Game) -> Bool {
-        game.status == "suspended" || (game.status == "done" && game.detail?.lowercased().hasPrefix("suspend") == true)
+        game.status == "suspended"
+            || (["done", "break", "live"].contains(game.status) && game.detail?.lowercased().hasPrefix("suspend") == true)
     }
 
     /// Hidden or the scores feed missing: neutral words, no live detail or situation (it would be stale or a spoiler).

@@ -719,9 +719,20 @@ nonisolated enum CricketSkeletonRules {
         let finished: Bool
     }
 
-    static func seriesPress(_ period: SportPeriod, series: CricketSeries?, front: SportFront?) -> SeriesPress? {
+    /// Validation: worked out before the chip is drawn: the front card if the feed has it; else (outside the front
+    /// feed's window) a playable recording of it (by the card id); else nil, and the chip is status text.
+    static func seriesPress(_ period: SportPeriod, series: CricketSeries?, front: SportFront?,
+                            recordings: [Recording]) -> SeriesPress? {
         guard let match = series?.matches.first(where: { $0.id == period.key }), let id = match.card else { return nil }
-        return SeriesPress(card: front?.game(id), cardID: id, finished: match.status == .done)
+        if let card = front?.game(id) { return SeriesPress(card: card, cardID: id, finished: match.status == .done) }
+        guard SportCardRules.recording(ofGameId: id, in: recordings) != nil else { return nil }
+        return SeriesPress(card: nil, cardID: id, finished: true)
+    }
+
+    /// The strip's chips that do something (the others are status text).
+    static func actingChips(_ periods: [SportPeriod], series: CricketSeries?, front: SportFront?, recordings: [Recording]) -> Set<String> {
+        guard chipsAct(periods) else { return [] }
+        return Set(periods.filter { seriesPress($0, series: series, front: front, recordings: recordings) != nil }.map(\.key))
     }
 
     /// M5: "Also today" on a fixed layout keeps four (two columns of two) and "All N matches ›"; the iPhone every one.

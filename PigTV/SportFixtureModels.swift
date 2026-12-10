@@ -181,7 +181,11 @@ nonisolated enum FixtureText {
         case "scheduled": return nil
         case "postponed": return "Postponed"
         case "cancelled": return "Cancelled"
-        case "live", "break": return spoilerFree ? "Live" : (detail ?? "Live")
+        // Round 2 M8: an in-play suspension (`break`, "Suspended") is no result and not live: kept before the spoiler
+        // filter, which would make it "Live".
+        case "live", "break":
+            if detail?.lowercased().hasPrefix("suspend") == true { return "Suspended" }
+            return spoilerFree ? "Live" : (detail ?? "Live")
         default:
             // #278: a game suspended and put to another day is `done` with this detail; it has no result to hide or call final.
             if detail == "Suspended" { return "Suspended" }

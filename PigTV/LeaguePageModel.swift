@@ -11,6 +11,27 @@ nonisolated struct SportRequestTicket: Equatable, Sendable {
     let period: String?
 }
 
+/// Codex round 2 M1 (validation): the last page request's own state, apart from the committed period: in flight, or
+/// failed (an error, or "not ready yet"); a cancelled one is neither.
+nonisolated struct SportPeriodRequest: Equatable, Sendable {
+    var key: String? = nil
+    var inFlight = false
+    var failed = false
+
+    static func asked(_ key: String?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: true) }
+
+    /// Its answer came: `ok` true (a page published for it), false (failed or not ready), nil (cancelled, or none).
+    func answered(ok: Bool?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: false, failed: ok == false) }
+
+    static func outcome<T>(_ result: Result<T, Error>?, available: (T) -> Bool) -> Bool? {
+        switch result {
+        case .success(let answer): return available(answer)
+        case .failure(let failure): return UserMessage.isCancellation(failure) ? nil : false
+        case nil: return nil
+        }
+    }
+}
+
 @MainActor
 final class LeaguePageModel: ObservableObject {
     static let refreshInterval: Duration = .seconds(60)
@@ -29,6 +50,8 @@ final class LeaguePageModel: ObservableObject {
     @Published private(set) var periods: [String: String] = [:]
     /// H2: the period of each page shown (nil: the server's current one), committed with the page.
     @Published private(set) var shownPeriods: [String: String] = [:]
+    /// Round 2 M1: each league's last request (in flight, failed), apart from the committed period.
+    @Published private(set) var requests: [String: SportPeriodRequest] = [:]
     private var generations: [String: Int] = [:]
     var isFixture = false
     let client: APIClient
@@ -65,11 +88,13 @@ final class LeaguePageModel: ObservableObject {
     /// publishes, so a late answer for an earlier period (or an earlier poll) never replaces a newer one.
     func begin(_ league: String) -> SportRequestTicket {
         generations[league, default: 0] += 1
+        requests[league] = .asked(periods[league])
         return SportRequestTicket(generation: generations[league] ?? 0, period: periods[league])
     }
 
     func publish(_ result: Result<LeaguePage, Error>?, league: String, ticket: SportRequestTicket) {
         guard generations[league] == ticket.generation else { return }
+        requests[league] = (requests[league] ?? .asked(ticket.period)).answered(ok: SportPeriodRequest.outcome(result) { $0.available })
         switch result {
         case .success(let answer):
             // #280: "not ready yet" keeps a page already on screen, which is then out of date (the notice says so).
@@ -157,6 +182,9 @@ final class LeaguePageModel: ObservableObject {
         case "unavailable": pages[league] = .init(available: false); loaded.insert(league)
         case "empty": pages[league] = .init(available: true); loaded.insert(league)
         case "stale": stale.insert(league); updatedAt[league] = Date().addingTimeInterval(-25 * 60)
+        case "emptyStale":
+            pages[league] = .init(available: true); loaded.insert(league)
+            stale.insert(league); updatedAt[league] = Date().addingTimeInterval(-25 * 60)
         default: break
         }
     }

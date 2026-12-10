@@ -130,10 +130,10 @@ struct SportFixtureContent: View {
     }
 
     /// Round 2 M1: the period of the answer shown and the one asked for last.
-    private var periods: (committed: String?, asked: String?) {
+    private var periods: (committed: String?, request: SportPeriodRequest) {
         switch source {
-        case .nfl: return (nfl.shownPeriod, nfl.period)
-        case .league(let league): return (leagues.shownPeriods[league], leagues.periods[league])
+        case .nfl: return (nfl.shownPeriod, nfl.request)
+        case .league(let league): return (leagues.shownPeriods[league], leagues.requests[league] ?? SportPeriodRequest())
         }
     }
 
@@ -167,7 +167,7 @@ struct SportFixtureContent: View {
                              fixture: fixture, nflPage: source == .nfl ? nfl.page : nil, following: following, front: front,
                              hidden: hidesSpoilers, now: now, flow: flow, fullList: fullList, schedule: schedule,
                              retry: retry, selectPeriod: selectPeriod, navigation: navigation, listKind: listKind, listGroup: listGroup,
-                             committedPeriod: periods.committed, pendingPeriod: periods.asked)
+                             committedPeriod: periods.committed, periodRequest: periods.request)
         #else
         legacyContent(now: now)
         #endif

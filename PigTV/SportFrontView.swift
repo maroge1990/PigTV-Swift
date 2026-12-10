@@ -93,6 +93,13 @@ struct SportFrontView: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 navigation.path.append(SportRoute(sport: sport, league: league))
             }
+            // Round 2 M5: PIGTV_UI_TEST_OPEN_LIST=<league>|<kind>[|<event>] opens that full list.
+            if let spec = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_OPEN_LIST"]?.components(separatedBy: "|"),
+               spec.count >= 2, let kind = SportListRoute.Kind(rawValue: spec[1]) {
+                try? await Task.sleep(for: .milliseconds(1200))
+                navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: spec[0], kind: kind,
+                                                                                    event: spec.count > 2 ? spec[2] : nil)))
+            }
         }
         #endif
     }

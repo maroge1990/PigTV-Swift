@@ -218,7 +218,10 @@ struct CricketPageView: View {
         SportSkeletonLayout {
             if let lead = page.lead {
                 SportStrip(title: lead.label ?? lead.competition ?? label, detail: [lead.venue, lead.city].compactMap { $0 }.first,
-                           chipsAct: CricketSkeletonRules.chipsAct(periods), periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
+                           chipsAct: CricketSkeletonRules.chipsAct(periods),
+                           acting: CricketSkeletonRules.actingChips(periods, series: page.series, front: browse.sportFront.front,
+                                                                    recordings: browse.recordings),
+                           periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
                     choose(period, series: page.series, league: scope.league)
                 }
                 SportHeadingLine(title: [lead.label ?? lead.competition ?? label, lead.day].compactMap { $0 }.joined(separator: " · "),
@@ -286,7 +289,8 @@ struct CricketPageView: View {
     /// Round 2 M2: a series match's chip opens its match as its row would: its front card (Watch, Record), its
     /// recording once over. (A Test's day chips are status only: the scoreboard is the lead's day.)
     private func choose(_ period: SportPeriod, series: CricketSeries?, league: String) {
-        guard let press = CricketSkeletonRules.seriesPress(period, series: series, front: browse.sportFront.front) else { return }
+        guard let press = CricketSkeletonRules.seriesPress(period, series: series, front: browse.sportFront.front,
+                                                           recordings: browse.recordings) else { return }
         SportCardActions.select(card: press.card, event: nil, app: app, presenter: presenter, cardID: press.cardID,
                                 finished: press.finished)
     }

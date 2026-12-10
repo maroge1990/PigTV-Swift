@@ -727,7 +727,7 @@ final class SportSkeletonTests: XCTestCase {
         } as CricketPage
         let chip = SportPeriod(key: "1525661", label: "3rd Test", state: .live, start: nil, selected: false)
         XCTAssertTrue(CricketSkeletonRules.chipsAct([chip]), "a tour's match chips act")
-        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: withCard.series, front: front))
+        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: withCard.series, front: front, recordings: []))
         XCTAssertEqual(press.card, card)
         XCTAssertFalse(press.finished)
         XCTAssertEqual(SportCardActions.route(card: press.card, event: nil, cardID: press.cardID, finished: press.finished), .card(card),
@@ -745,12 +745,13 @@ final class SportSkeletonTests: XCTestCase {
                                     SportPeriod(key: "w15", label: "Week 15", state: .upcoming, start: nil, selected: false)]
         XCTAssertEqual(SportFixtureSkeletonRules.chosen(fixture, committed: nil, local: "w15"), nil, "the shown answer's, not the chip pressed")
         let asked = SportFixtureSkeletonRules.periods(fixture, chosen: "w15")
-        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: true, failed: false), .loading)
-        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: true, failed: true), .retry)
-        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, pending: false, failed: false), .empty,
-                       "never week 14's games under week 15")
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, inFlight: true), .loading)
+        // Validation: the server answered with week 15 selected but its round left out (an upstream timeout): a retry,
+        // never "No games in this round" and never week 14's games under it.
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: asked, inFlight: false), .retry)
         let shown = SportFixtureSkeletonRules.periods(fixture, chosen: "w14")
-        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: shown, pending: false, failed: false), .games(fixture.rounds[0]))
+        XCTAssertEqual(SportFixtureSkeletonRules.roundView(fixture, periods: shown, inFlight: false), .games(fixture.rounds[0]),
+                       "a round sent empty is confirmed empty: No games in this round")
 
         let json = #"{"available":true,"weeks":[{"number":15,"key":"2:15","label":"Week 15","current":true,"games":[]}]}"#
         let page = try JSONDecoder().decode(NFLPage.self, from: Data(json.utf8))
@@ -771,5 +772,75 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(league.pages["EPL"], page, "the live answer stays")
         guard case .stale(let since) = league.state("EPL", label: "EPL") else { return XCTFail("not stale") }
         XCTAssertNotNil(since, "with its age")
+    }
+
+    /// Round 2 M1 (validation): a request's in-flight and failed states are its own, apart from the committed period:
+    /// a failed chip request leaves the cached round shown with the stale notice and no "loading"; a retry is in flight
+    /// again; a cancelled one is neither.
+    @MainActor
+    func testAPeriodRequestTracksInFlightAndFailedApartFromTheCommittedKey() throws {
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture")
+        let league = LeaguePageModel(client: client)
+        let page = try SportPagesFixture.part(["leagues", "EPL"]) as LeaguePage
+        league.publish(.success(page), league: "EPL", ticket: league.begin("EPL"))
+        XCTAssertEqual(league.requests["EPL"], SportPeriodRequest(key: nil, inFlight: false, failed: false))
+        let ticket = league.begin("EPL")
+        XCTAssertEqual(league.requests["EPL"]?.inFlight, true)
+        league.publish(.failure(URLError(.timedOut)), league: "EPL", ticket: ticket)
+        XCTAssertEqual(league.requests["EPL"], SportPeriodRequest(key: nil, inFlight: false, failed: true), "failed, not loading")
+        XCTAssertEqual(league.pages["EPL"], page, "the cached round stays")
+        let again = league.begin("EPL")
+        XCTAssertEqual(league.requests["EPL"]?.inFlight, true, "Try again is in flight")
+        league.publish(.failure(URLError(.cancelled)), league: "EPL", ticket: again)
+        XCTAssertEqual(league.requests["EPL"], SportPeriodRequest(key: nil, inFlight: false, failed: false), "cancelled: neither")
+        let nfl = NFLPageModel(client: client)
+        let week = nfl.begin()
+        nfl.publish(.success(NFLPage(available: false)), ticket: week)
+        XCTAssertEqual(nfl.request.failed, true, "not ready yet counts as failed")
+    }
+
+    /// Round 2 M8 (validation): an in-play suspension arrives as `break` with detail "Suspended"; spoiler-free must not
+    /// turn it into "Live" (row and VoiceOver), shown or hidden.
+    func testAnInPlaySuspensionIsSuspendedShownAndHidden() {
+        XCTAssertEqual(FixtureText.detail("Suspended", status: "break", spoilerFree: true), "Suspended")
+        XCTAssertEqual(FixtureText.detail("Suspended", status: "break", spoilerFree: false), "Suspended")
+        func side(_ name: String, _ score: String?) -> FixtureLeague.Side { .init(id: name, abbr: name, name: name, score: score, followed: false) }
+        for spoilerFree in [false, true] {
+            let game = FixtureLeague.Game(id: "b", start: SportPagesFixture.now.timeIntervalSince1970 * 1000, status: "break",
+                                          detail: FixtureText.detail("Suspended", status: "break", spoilerFree: spoilerFree),
+                                          situation: nil, home: side("Burnley", spoilerFree ? nil : "1"),
+                                          away: side("Fulham", spoilerFree ? nil : "0"), channels: [])
+            let status = SportSkeletonRowText.status(game, now: SportPagesFixture.now, channel: "Optus Sport 1", hidden: spoilerFree,
+                                                     calendar: SportPagesFixture.utc)
+            XCTAssertEqual(status.text, "Suspended", "spoiler-free \(spoilerFree)")
+            XCTAssertNotEqual(status.tone, .live)
+            let spoken = SportSkeletonRowText.spoken(game, awayFirst: false, hidden: spoilerFree, missing: false, now: SportPagesFixture.now,
+                                                     channel: "Optus Sport 1", calendar: SportPagesFixture.utc)
+            XCTAssertTrue(spoken.contains("Suspended") && !spoken.contains("Live"), spoken)
+        }
+    }
+
+    /// Round 2 M2 (validation): a tour match outside the front feed's window has no card: with a playable recording its
+    /// chip plays that; with neither it is status text, never a button that does nothing.
+    func testATourChipWithNoCardIsARecordingOrStatusText() throws {
+        let page = try SportPagesFixture.part(["cricket"]) { json in
+            var series = json["series"] as? [String: Any] ?? [:]
+            var matches = series["matches"] as? [[String: Any]] ?? []
+            for index in matches.indices { matches[index]["card"] = "espn:cricket:old\(index)" }
+            series["matches"] = matches
+            json["series"] = series
+        } as CricketPage
+        let front = try SportPagesFixture.front()
+        let done = try XCTUnwrap(page.series?.matches.first { $0.status == .done })
+        let chip = SportPeriod(key: done.id, label: "1st Test", state: .finished, start: nil, selected: false)
+        XCTAssertNil(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: []), "no card, no recording")
+        XCTAssertTrue(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, recordings: []).isEmpty, "status text")
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(
+            #"{"id":9,"title":"1st Test","status":"completed","is_partial":0,"duration_sec":3600,"gameId":"\#(done.card ?? "")"}"#.utf8))
+        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [recording]))
+        XCTAssertNil(press.card)
+        XCTAssertTrue(press.finished)
+        XCTAssertEqual(SportCardActions.route(card: nil, event: nil, cardID: press.cardID, finished: true), .recording(done.card))
+        XCTAssertEqual(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, recordings: [recording]), [done.id])
     }
 }

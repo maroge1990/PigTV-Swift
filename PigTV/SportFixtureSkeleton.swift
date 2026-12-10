@@ -41,12 +41,13 @@ nonisolated enum SportFixtureSkeletonRules {
     }
 
     /// Round 2 M1: what the main area shows for the selected period. The selection is the committed answer's period
-    /// (never a chip still being asked for); a selected period the answer has no round for is loading while its request
-    /// is out, a retry once that request failed, else empty; never another round's games under its chip.
-    enum RoundView: Equatable, Sendable { case games(FixtureLeague.Round), loading, retry, empty }
+    /// (never a chip still being asked for). A selected period the answer has no round for (not yet asked, or left out
+    /// by an upstream timeout) is loading while a request is in flight, else a retry; never another round's games under
+    /// its chip. "No games in this round" is only a round the answer sent empty (`games` with none).
+    enum RoundView: Equatable, Sendable { case games(FixtureLeague.Round), loading, retry }
 
-    static func roundView(_ fixture: FixtureLeague, periods: [SportPeriod], pending: Bool, failed: Bool) -> RoundView {
-        let missing: RoundView = failed ? .retry : pending ? .loading : .empty
+    static func roundView(_ fixture: FixtureLeague, periods: [SportPeriod], inFlight: Bool) -> RoundView {
+        let missing: RoundView = inFlight ? .loading : .retry
         if let selected = SportSkeletonText.selected(periods) {
             return fixture.rounds.first { $0.key == selected.key || $0.label == selected.label }.map(RoundView.games) ?? missing
         }
@@ -229,10 +230,11 @@ struct SportFixtureSkeleton: View {
     @State private var group: String?
     /// M9, M10: the group (or conference) the full table was opened on.
     var listGroup: String? = nil
-    /// Round 2 M1: the period of the answer shown (committed with it) and whether another is being asked for.
+    /// Round 2 M1: the period of the answer shown (committed with it), and the last request's own state.
     var committedPeriod: String? = nil
-    var pendingPeriod: String? = nil
-    private var pending: Bool { pendingPeriod != committedPeriod }
+    var periodRequest = SportPeriodRequest()
+    /// Another period is being asked for (in flight now, not failed).
+    private var asking: Bool { periodRequest.inFlight && periodRequest.key != committedPeriod }
     @Environment(\.sportShape) private var shape
 
     private var scoresMissing: Bool { front?.scoresUnavailable == true }
@@ -246,7 +248,14 @@ struct SportFixtureSkeleton: View {
                 PigErrorState(failure: failure, retry: retry, identifier: "sport.fixture.error", schedule: schedule)
                     .frame(maxWidth: .infinity)
             case .empty, .emptyStale:
-                offSeason(fixture)
+                VStack(alignment: .leading, spacing: 0) {
+                    // Round 2 M6 (validation): a failed refresh after an empty answer has its age and Try again too.
+                    if case .emptyStale(let since) = state {
+                        PigStaleNotice(since: since, retry: retry, identifier: "sport.fixture.stale")
+                            .padding(.bottom, PigSpacing.s)
+                    }
+                    offSeason(fixture)
+                }
             case .content, .stale:
                 VStack(alignment: .leading, spacing: 0) {
                     // Round 2 M6: a failed refresh keeps the page with its age and Try again (never silently stale).
@@ -277,10 +286,9 @@ struct SportFixtureSkeleton: View {
         let periods = SportFixtureSkeletonRules.periods(fixture, chosen: SportFixtureSkeletonRules.chosen(
             fixture, committed: committedPeriod, local: navigation.periods[league]))
         let server = fixture.skeleton.periods?.isEmpty == false
-        let shown = SportFixtureSkeletonRules.roundView(fixture, periods: periods, pending: server && pending,
-                                                        failed: server && pending && state.isStale)
+        let shown = SportFixtureSkeletonRules.roundView(fixture, periods: periods, inFlight: server && periodRequest.inFlight)
         let round: FixtureLeague.Round? = { if case .games(let round) = shown { return round }; return nil }()
-        let asked = server && pending ? fixture.skeleton.periods?.first { $0.key == pendingPeriod }?.label : nil
+        let asked = server && asking ? fixture.skeleton.periods?.first { $0.key == periodRequest.key }?.label : nil
         let selected = periods.first(where: \.selected)?.key ?? round?.key
         let trimmed = SportFixtureSkeletonRules.trim(round?.games ?? [], slots: shape.slots)
         let rows: [Row] = trimmed.shown.map { .game($0) } + (trimmed.trimmed ? [.more(trimmed.total)] : [])

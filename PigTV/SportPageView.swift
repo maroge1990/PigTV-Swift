@@ -253,11 +253,19 @@ struct SportPageView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if DEBUG
+        // Round 2 M5: PIGTV_UI_TEST_SHORT_PAGE=<points>, a short window (Split View, Stage Manager) for the UI tests.
+        .frame(maxHeight: Self.testHeight, alignment: .top)
+        #endif
         #if os(iOS)
         .padding(.horizontal, PigSpacing.xl)
         .padding(.top, PigSpacing.m)
         #endif
     }
+
+    #if DEBUG
+    static let testHeight: CGFloat? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SHORT_PAGE"].flatMap(Double.init).map { CGFloat($0) }
+    #endif
 
     /// The leagues the skeleton draws without scrolling (round 50, phase 2).
     private func skeletonDrawn(_ league: String) -> Bool {

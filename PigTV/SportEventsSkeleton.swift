@@ -747,14 +747,9 @@ struct SportEventsFullList: View {
         let columns = shape.fullList(items)
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
             SportHeadingLine(title: title, note: note, identifier: "sport.list.heading")
-            if shape.fullListScrolls(items.count) {
-                // M7: past what the screen holds, a bounded scroll; each row focusable, so the remote reaches the last.
-                ScrollView(.vertical) { gridColumns(columns, row: row) }
-                    .scrollClipDisabled()
-                    .accessibilityIdentifier("sport.list.scroll")
-            } else {
-                gridColumns(columns, row: row)
-            }
+            // Round 2 M5 (validation): bounded by the height it is given, not a count: a short window scrolls even 7 rows;
+            // each row takes focus, so touch and the remote reach the last.
+            SportBounded(identifier: "sport.list.scroll") { _ in gridColumns(columns, row: row) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.list.\(league)")

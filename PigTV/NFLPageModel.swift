@@ -22,6 +22,8 @@ final class NFLPageModel: ObservableObject {
     @Published private(set) var period: String?
     /// H2: the period of the page shown (nil: the server's current one), committed with the page.
     @Published private(set) var shownPeriod: String?
+    /// Round 2 M1: the last request (in flight, failed), apart from the committed period.
+    @Published private(set) var request = SportPeriodRequest()
     private var generation = 0
     var isFixture = false
     let client: APIClient
@@ -78,11 +80,13 @@ final class NFLPageModel: ObservableObject {
     /// late answer for an earlier week (or an earlier poll) never replaces a newer one.
     func begin() -> SportRequestTicket {
         generation += 1
+        request = .asked(period)
         return SportRequestTicket(generation: generation, period: period)
     }
 
     func publish(_ result: Result<NFLPage, Error>?, ticket: SportRequestTicket) {
         guard generation == ticket.generation else { return }
+        request = request.answered(ok: SportPeriodRequest.outcome(result) { $0.available })
         switch result {
         case .success(let answer):
             // "Not ready yet" keeps what is on screen; a later load has it. #280: what is kept is then out of date.

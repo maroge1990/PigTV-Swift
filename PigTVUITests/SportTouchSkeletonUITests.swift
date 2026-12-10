@@ -36,7 +36,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: nfl)
     }
 
-    private func launch(_ idiom: UIUserInterfaceIdiom, sport: String?, landscape: Bool = false) throws -> XCUIApplication {
+    private func launch(_ idiom: UIUserInterfaceIdiom, sport: String?, landscape: Bool = false, list: String? = nil,
+                        shortPage: Int? = nil) throws -> XCUIApplication {
         guard UIDevice.current.userInterfaceIdiom == idiom else { throw XCTSkip("\(idiom == .pad ? "iPad" : "iPhone") only") }
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         let fixtures = try UIFixture.folder()
@@ -52,6 +53,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         if let sport { app.launchEnvironment["PIGTV_UI_TEST_OPEN_SPORT"] = sport }
+        if let list { app.launchEnvironment["PIGTV_UI_TEST_OPEN_LIST"] = list }
+        if let shortPage { app.launchEnvironment["PIGTV_UI_TEST_SHORT_PAGE"] = String(shortPage) }
         let nfl = try Data(contentsOf: fixtures.appendingPathComponent("nfl-page-0379.json"))
         app.launchEnvironment["PIGTV_UI_TEST_NFL_JSON"] = try Self.sixteenGames(nfl).base64EncodedString()
         app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
@@ -81,6 +84,21 @@ final class SportTouchSkeletonUITests: XCTestCase {
     /// The iPad, both ways round: the front (rule 48), football, the NFL's nine and "All 16 games", its full list (8 + 8
     /// in portrait) and back by the title, and golf; nothing past the window's foot.
     @MainActor
+    /// Codex round 2 M5 (validation): in a short iPad window a fight night's full list of 7 bouts (under 17) scrolls in
+    /// its bounds and the last bout can be reached.
+    func testAShortIPadWindowScrollsAShortFullListToItsLastRow() throws {
+        let app = try launch(.pad, sport: "Combat", landscape: true, list: "UFC|bouts|espn:mma/ufc:600061420", shortPage: 420)
+        XCTAssertTrue(any()["sport.list.heading"].waitForExistence(timeout: 15), "the bouts' full list")
+        let bouts = any().matching(NSPredicate(format: "identifier BEGINSWITH 'sport.bout.'")).allElementsBoundByIndex
+        XCTAssertEqual(bouts.count, 7, "fewer than 17")
+        let scroll = any()["sport.list.scroll"]
+        XCTAssertTrue(scroll.exists, "bounded by the height, not the count")
+        let last = try XCTUnwrap(bouts.max { $0.frame.maxY < $1.frame.maxY })
+        for _ in 0..<6 where !last.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(last.isHittable, "the last bout is reached")
+        shot(app, "r50-ipadl-short-bouts")
+    }
+
     func testTheIPadSportPagesInBothOrientations() throws {
         for landscape in [true, false] {
             let tag = landscape ? "l" : "p"
