@@ -170,6 +170,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertGreaterThan(delayRow.frame.minY, hide.frame.maxY, "Score delay follows Hide scores")
         XCTAssertGreaterThan(yourSport.frame.minY, delayRow.frame.maxY, "then Your sport")
         XCTAssertGreaterThan(football.frame.minY, yourSport.frame.maxY)
+        // README departure 3: no "Sport" page title beside the menu (the selected menu row says it).
+        let pageTitles = app.staticTexts.matching(NSPredicate(format: "label == 'Sport'")).allElementsBoundByIndex
+            .filter { $0.frame.minX >= hide.frame.minX - 1 && $0.frame.minY > app.tabBars.firstMatch.frame.maxY }
+        XCTAssertTrue(pageTitles.isEmpty, "a page title: \(pageTitles.map(\.frame))")
         attach(app, "settings-sport-r53")
         for _ in 0..<14 where !delayRow.hasFocus {
             XCUIRemote.shared.press(.down)

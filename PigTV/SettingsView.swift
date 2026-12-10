@@ -743,7 +743,13 @@ private struct SportSettingsPage: View {
     }
 
     var body: some View {
-        SettingsPageBody(title: title, showsTitle: showsTitle) {
+        // Round 53 (README departure 3, N12): no page title on the TV; the selected menu row already says Sport.
+        #if os(tvOS)
+        let drawsTitle = false
+        #else
+        let drawsTitle = showsTitle
+        #endif
+        SettingsPageBody(title: title, showsTitle: drawsTitle) {
             SportSettingsSection(model: model, me: me, frontFollows: frontFollows, delay: delay, route: $route)
         }
         #if os(iOS)
