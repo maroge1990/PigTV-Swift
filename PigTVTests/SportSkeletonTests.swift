@@ -727,8 +727,8 @@ final class SportSkeletonTests: XCTestCase {
         } as CricketPage
         let chip = SportPeriod(key: "1525661", label: "3rd Test", state: .live, start: nil, selected: false)
         XCTAssertTrue(CricketSkeletonRules.chipsAct([chip]), "a tour's match chips act")
-        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: withCard.series, front: front, recordings: [],
-                                                                   confirmed: true, now: SportPagesFixture.now))
+        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: withCard.series, front: front,
+                                                                   now: SportPagesFixture.now))
         XCTAssertEqual(press.card, card)
         XCTAssertFalse(press.finished)
         XCTAssertEqual(SportCardActions.route(card: press.card, event: nil, cardID: press.cardID, finished: press.finished), .card(card),
@@ -821,9 +821,10 @@ final class SportSkeletonTests: XCTestCase {
         }
     }
 
-    /// Round 2 M2 (validation): a tour match outside the front feed's window has no card: with a playable recording its
-    /// chip plays that; with neither it is status text, never a button that does nothing.
-    func testATourChipWithNoCardIsARecordingOrStatusText() throws {
+    /// Round 2 M2 (validation): a finished tour match's chip is always a button, whatever recordings were cached: in
+    /// or outside the front feed's window, with or without a finished card. Its press looks the recording up fresh.
+    func testAFinishedTourChipIsAlwaysAButtonThatLooksUpFresh() throws {
+        let now = SportPagesFixture.now
         let page = try SportPagesFixture.part(["cricket"]) { json in
             var series = json["series"] as? [String: Any] ?? [:]
             var matches = series["matches"] as? [[String: Any]] ?? []
@@ -834,58 +835,49 @@ final class SportSkeletonTests: XCTestCase {
         let front = try SportPagesFixture.front()
         let done = try XCTUnwrap(page.series?.matches.first { $0.status == .done })
         let chip = SportPeriod(key: done.id, label: "1st Test", state: .finished, start: nil, selected: false)
-        let now = SportPagesFixture.now
-        // Validation: the recording is outside the initial cache: a button until the fresh list answers.
-        XCTAssertNotNil(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [], confirmed: false, now: now),
-                        "unknown: still a button")
-        XCTAssertEqual(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, recordings: [], confirmed: false, now: now),
-                       [done.id])
-        XCTAssertNil(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [], confirmed: true, now: now),
-                     "the fresh list has none: no card, no recording")
-        XCTAssertTrue(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, recordings: [], confirmed: true, now: now)
-            .isEmpty, "status text")
-        let recording = try JSONDecoder().decode(Recording.self, from: Data(
-            #"{"id":9,"title":"1st Test","status":"completed","is_partial":0,"duration_sec":3600,"gameId":"\#(done.card ?? "")"}"#.utf8))
-        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [recording],
-                                                                   confirmed: true, now: now))
+        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, now: now),
+                                  "no card in the window: still a button")
         XCTAssertNil(press.card)
         XCTAssertTrue(press.finished)
-        XCTAssertEqual(SportCardActions.route(card: nil, event: nil, cardID: press.cardID, finished: true), .recording(done.card))
-        XCTAssertEqual(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, recordings: [recording],
-                                                        confirmed: true, now: now), [done.id])
-    }
+        XCTAssertEqual(CricketSkeletonRules.actingChips([chip], series: page.series, front: front, now: now), [done.id])
 
-    /// Round 2 M2 (validation): a finished match's front card acts only with a playable recording: with the fresh list
-    /// confirming none it is status text (before, any matching card made the chip a button that did nothing).
-    func testAFinishedTourCardWithNoRecordingIsStatusText() throws {
-        // The fixture's front has no finished game: its first one made finished.
-        let front = try SportPagesFixture.part(["front"]) { json in
+        // A finished front card (the fixture's first game made finished): a button too, pressed as a finished game.
+        let finishedFront = try SportPagesFixture.part(["front"]) { json in
             var games = json["games"] as? [[String: Any]] ?? []
             if !games.isEmpty { games[0]["status"] = "finished" }
             json["games"] = games
         } as SportFront
-        let card = try XCTUnwrap(front.games.first { $0.terminal })
-        let page = try SportPagesFixture.part(["cricket"]) { json in
+        let card = try XCTUnwrap(finishedFront.games.first { $0.terminal })
+        let carded = try SportPagesFixture.part(["cricket"]) { json in
             var series = json["series"] as? [String: Any] ?? [:]
             var matches = series["matches"] as? [[String: Any]] ?? []
             for index in matches.indices { matches[index]["card"] = card.id }
             series["matches"] = matches
             json["series"] = series
         } as CricketPage
-        let done = try XCTUnwrap(page.series?.matches.first { $0.status == .done })
-        let chip = SportPeriod(key: done.id, label: "1st Test", state: .finished, start: nil, selected: false)
-        let now = SportPagesFixture.now
-        XCTAssertNil(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [], confirmed: true, now: now),
-                     "a finished card with no recording does nothing: status text")
-        XCTAssertNotNil(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [], confirmed: false, now: now),
-                        "still a button while the recordings are unknown")
-        let recording = try JSONDecoder().decode(Recording.self, from: Data(
-            #"{"id":9,"title":"1st Test","status":"completed","is_partial":0,"duration_sec":3600,"gameId":"\#(card.id)"}"#.utf8))
-        let press = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: page.series, front: front, recordings: [recording],
-                                                                   confirmed: true, now: now))
-        XCTAssertTrue(press.finished)
-        XCTAssertEqual(SportCardActions.route(card: press.card, event: nil, cardID: press.cardID, finished: press.finished),
+        let cardPress = try XCTUnwrap(CricketSkeletonRules.seriesPress(chip, series: carded.series, front: finishedFront, now: now))
+        XCTAssertTrue(cardPress.finished)
+        XCTAssertEqual(SportCardActions.route(card: cardPress.card, event: nil, cardID: cardPress.cardID, finished: true),
                        .recording(card.id))
+    }
+
+    /// Round 2 M2 (validation): a finished chip's press is never silent. The fresh list without its recording says
+    /// "No recording of this match."; a failed lookup says so with Try again; a recording added while the page is open
+    /// plays on the next press (the lookup is made at the press, from no snapshot).
+    func testAFinishedTourChipPressSaysWhyNothingPlayed() throws {
+        let gameId = "espn:cricket:old0"
+        XCTAssertEqual(SportCardRules.finishedResult(SportCardRules.finished(gameId: gameId, recordings: [])), .noRecording)
+        XCTAssertEqual(CricketSkeletonRules.chipNotice(.noRecording, key: "m1"),
+                       CricketSkeletonRules.ChipNotice(key: "m1", text: "No recording of this match.", retry: false))
+        XCTAssertEqual(SportCardRules.finishedResult(nil), .failed, "the lookup failed")
+        XCTAssertEqual(CricketSkeletonRules.chipNotice(.failed, key: "m1"),
+                       CricketSkeletonRules.ChipNotice(key: "m1", text: "Recordings didn’t load.", retry: true))
+        let added = try JSONDecoder().decode(Recording.self, from: Data(
+            #"{"id":9,"title":"1st Test","status":"completed","is_partial":0,"duration_sec":3600,"gameId":"\#(gameId)"}"#.utf8))
+        let choice = SportCardRules.finished(gameId: gameId, recordings: [added])
+        XCTAssertEqual(choice, .playRecording(9))
+        XCTAssertEqual(SportCardRules.finishedResult(choice), .played)
+        XCTAssertNil(CricketSkeletonRules.chipNotice(.played, key: "m1"), "played: nothing to say")
     }
 
     /// Round 2 M1 (validation): an answer that selects a server period with no round for it is the round's Try again,

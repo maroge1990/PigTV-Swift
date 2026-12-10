@@ -85,9 +85,8 @@ struct CricketPageView: View {
     /// Round 50: the skeleton's focus (strip chips, rows) on the Apple TV.
     @FocusState private var skeletonFocus: SportFocusKey?
     @State private var skeletonOpened = false
-    /// Round 2 M2 (validation): the recordings list from the shared refresh (fresh), nil until it answers: the tour's
-    /// finished-match chips stay buttons until then.
-    @State private var freshRecordings: [Recording]?
+    /// Validation: a finished tour chip's press that played nothing says so (no recording, or Try again).
+    @State private var chipNotice: CricketSkeletonRules.ChipNotice?
     /// D-43: under a sport page's banner: no header, no scroll view of its own.
     let embedded: Bool
     /// D-43: the league the sport page's banner selected (its lead, tour and matches first; the other leagues' below).
@@ -223,10 +222,19 @@ struct CricketPageView: View {
                 SportStrip(title: lead.label ?? lead.competition ?? label, detail: [lead.venue, lead.city].compactMap { $0 }.first,
                            chipsAct: CricketSkeletonRules.chipsAct(periods),
                            acting: CricketSkeletonRules.actingChips(periods, series: page.series, front: browse.sportFront.front,
-                                                                    recordings: freshRecordings ?? browse.recordings,
-                                                                    confirmed: freshRecordings != nil, now: now),
+                                                                    now: now),
                            periods: periods, selected: periods.first(where: \.selected)?.key, now: now, focus: $skeletonFocus) { period in
                     choose(period, series: page.series, league: scope.league)
+                }
+                if let notice = chipNotice, let period = periods.first(where: { $0.key == notice.key }) {
+                    HStack(spacing: PigSpacing.m) {
+                        SportSkeletonNote(text: notice.text, identifier: "cricket.chip.notice")
+                        if notice.retry {
+                            Button("Try again") { choose(period, series: page.series, league: scope.league) }
+                                .buttonStyle(PigPrimaryButtonStyle())
+                                .accessibilityIdentifier("cricket.chip.retry")
+                        }
+                    }
                 }
                 SportHeadingLine(title: [lead.label ?? lead.competition ?? label, lead.day].compactMap { $0 }.joined(separator: " · "),
                                  note: spoilerFree ? nil : lead.seriesLine, identifier: "cricket.lead.title")
@@ -278,10 +286,6 @@ struct CricketPageView: View {
             }
         }
         .task(id: scope.league) {
-            guard CricketSkeletonRules.chipsAct(periods) else { return }
-            freshRecordings = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge)
-        }
-        .task(id: scope.league) {
             guard !skeletonOpened else { return }
             try? await Task.sleep(for: .milliseconds(250))
             skeletonOpened = true
@@ -298,10 +302,20 @@ struct CricketPageView: View {
     /// recording once over. (A Test's day chips are status only: the scoreboard is the lead's day.)
     private func choose(_ period: SportPeriod, series: CricketSeries?, league: String) {
         guard let press = CricketSkeletonRules.seriesPress(period, series: series, front: browse.sportFront.front,
-                                                           recordings: freshRecordings ?? browse.recordings,
-                                                           confirmed: freshRecordings != nil, now: Date()) else { return }
-        SportCardActions.select(card: press.card, event: nil, app: app, presenter: presenter, cardID: press.cardID,
-                                finished: press.finished)
+                                                           now: Date()) else { return }
+        chipNotice = nil
+        guard press.finished else {
+            SportCardActions.select(card: press.card, event: nil, app: app, presenter: presenter, cardID: press.cardID,
+                                    finished: false)
+            return
+        }
+        // Validation: looked up fresh at the press (never a snapshot); what played nothing is said, shown and spoken.
+        Task {
+            guard let result = await SportGamePress.playFinishedReporting(gameId: press.cardID, app: app),
+                  let notice = CricketSkeletonRules.chipNotice(result, key: period.key) else { return }
+            chipNotice = notice
+            AccessibilityNotification.Announcement(notice.text).post()
+        }
     }
 
     /// M5: the league's every other match today ("All N matches ›"), in the full list's columns.

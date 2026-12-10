@@ -195,6 +195,17 @@ enum SportGamePress {
         return choose(from: browse, app: app) { SportCardRules.finished(gameId: gameId, recordings: $0) }
     }
 
+    /// Validation (cricket tour chips): a finished game's press that reports what happened (`SportCardRules.FinishedResult`),
+    /// so the caller can say it. Nil when the session changed meanwhile.
+    static func playFinishedReporting(gameId: String, app: AppModel) async -> SportCardRules.FinishedResult? {
+        guard let browse = app.browse else { return .failed }
+        let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge)
+        guard app.browse === browse else { return nil }
+        let choice = fresh.map { SportCardRules.finished(gameId: gameId, recordings: $0) }
+        if let choice, let fresh { play(choice, app: app, in: fresh) }
+        return SportCardRules.finishedResult(choice)
+    }
+
     /// A finished game's choice from a fresh recordings answer (none: nothing is chosen from a stale list), dropped when
     /// the session changed meanwhile (signed out, or another account or server: #345, Codex sign-off).
     @discardableResult
