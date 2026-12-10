@@ -492,6 +492,7 @@ struct GuideView: View {
                         },
                         viewportChanged: { setViewport($0) },
                         leaveUp: { headerNowFocused = true },
+                        enterFromAbove: { claimGridFocus() },
                         menu: { openMenu($0, $1, anchor: $2) }))
                 }
                     .focused($gridHasFocus)

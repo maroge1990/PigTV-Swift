@@ -119,6 +119,21 @@ final class GuideGridMathTests: XCTestCase {
         XCTAssertEqual(GuideGridMath.anchor(for: row[3], viewport: origin), at(90))
     }
 
+    /// #377 (Codex round 1 of 495, M1): focus coming down from the day strip takes an on-screen programme. In a sparse
+    /// schedule at a midnight viewport, an airing that ended at 23:55 is nearer the anchor than a visible 00:30 one, but
+    /// it is hidden under the pinned column, so the 00:30 one wins.
+    func testEntryTargetTakesOnlyAnOnScreenProgramme() {
+        let now = at(-24 * 60) // the day before: nothing has finished
+        let midnight = at(0)
+        let row = [programme(-90, -5, "Late film"), programme(30, 90, "Early news")]
+        XCTAssertEqual(GuideGridMath.verticalTarget(in: row, anchor: midnight, now: now)?.title, "Late film")
+        XCTAssertEqual(GuideGridMath.entryTarget(in: row, anchor: midnight, viewport: midnight, visibleDuration: 2 * 3600,
+                                                 now: now)?.title, "Early news")
+        // Nothing on screen: nil (the tile takes focus as usual).
+        XCTAssertNil(GuideGridMath.entryTarget(in: [programme(-90, -5)], anchor: midnight, viewport: midnight,
+                                               visibleDuration: 2 * 3600, now: now))
+    }
+
     func testLeftStepAtAndAheadOfTheBaseline() {
         let now = at(10)
         let row = [programme(-30, 20), programme(20, 60), programme(60, 150), programme(150, 200)]

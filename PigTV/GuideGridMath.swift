@@ -282,6 +282,15 @@ nonisolated enum GuideGridMath {
         return open.min { distance($0) < distance($1) }
     }
 
+    /// #377: the programme focus coming down from the day strip takes in a row: the unfinished one nearest the anchor
+    /// among those at least partly on screen (`viewport` to `viewport + visibleDuration`, right of the pinned column).
+    /// A nearer airing hidden under the column never wins over a visible later one. nil: none on screen.
+    static func entryTarget(in programmes: [GuideProgramme], anchor: Date, viewport: Date, visibleDuration: TimeInterval,
+                            now: Date) -> GuideProgramme? {
+        let edge = viewport.addingTimeInterval(visibleDuration)
+        return verticalTarget(in: programmes.filter { $0.end > viewport && $0.start < edge }, anchor: anchor, now: now)
+    }
+
     enum LeftStep: Equatable {
         /// Leave focus on the channel tile (the grid is at the live baseline).
         case tile

@@ -39,6 +39,9 @@ struct GuideGridActions {
     /// Up from the top row: GuideView focuses its header's Now button
     /// (otherwise the focus engine picks whatever lies above, e.g. Details).
     var leaveUp: () -> Void = {}
+    /// #377: Down from the day strip, refused by the grid so focus goes to its entry cell (the pending focus):
+    /// GuideView moves SwiftUI focus into the grid.
+    var enterFromAbove: () -> Void = {}
     /// D-44 (Apple 107): a long press (Select held on the TV, touch and hold on the iPad) on a programme (nil: the
     /// channel tile), with its visible frame in window coordinates: GuideView opens the menu card beside it.
     var menu: (GuideChannel, GuideProgramme?, CGRect) -> Void = { _, _, _ in }
@@ -667,19 +670,34 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     }
 
     #if os(tvOS)
-    /// #377: where focus coming down from the day strip goes: the remembered programme while its cell is on screen
-    /// (finished meanwhile: what is on now in its row), else the programme under the anchor in the first visible row
-    /// (the placeholder for a row without programmes).
+    /// #377: where focus coming down from the day strip goes: the remembered programme while it is on screen
+    /// (finished meanwhile: what is on now in its row, if that is on screen), else the on-screen programme nearest the
+    /// anchor in the first visible row (the placeholder for a row without programmes). nil: nothing on screen to take
+    /// it, so the tile takes it as usual.
     private func entryTarget() -> IndexPath? {
+        let now = Date()
         if let identity = focusIdentity, identity.start != nil,
            let section = store.rows.firstIndex(where: { $0.id == identity.channel }),
-           var remembered = store.indexPath(section: section, start: identity.start) {
-            if let programme = store.programme(at: remembered), programme.end <= Date() {
-                remembered = target(in: section, at: Date())
-            }
-            if remembered.item > 0, collectionView.cellForItem(at: remembered) != nil { return remembered }
+           collectionView.cellForItem(at: IndexPath(item: 0, section: section)) != nil,
+           let remembered = store.indexPath(section: section, start: identity.start) {
+            if store.isPlaceholder(remembered) { return remembered }
+            if let programme = store.programme(at: remembered), programme.end > now, onScreen(programme) { return remembered }
+            if let entry = entryTarget(in: section, now: now) { return entry }
         }
-        return firstVisibleRow().map { target(in: $0, at: anchor) }
+        return firstVisibleRow().flatMap { entryTarget(in: $0, now: now) }
+    }
+
+    private func entryTarget(in section: Int, now: Date) -> IndexPath? {
+        let list = store.programmes(in: section)
+        if list.isEmpty { return store.isHeading(section) ? nil : IndexPath(item: 1, section: section) }
+        guard let programme = GuideGridMath.entryTarget(in: list, anchor: anchor, viewport: viewport,
+                                                        visibleDuration: layout.metrics.visibleDuration, now: now)
+        else { return nil }
+        return store.indexPath(section: section, start: programme.startTime)
+    }
+
+    private func onScreen(_ programme: GuideProgramme) -> Bool {
+        programme.end > viewport && programme.start < viewport.addingTimeInterval(layout.metrics.visibleDuration)
     }
     #endif
 
@@ -785,7 +803,20 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             return true
         }
         if next == pendingFocus { return true }
-        guard let previous = context.previouslyFocusedIndexPath else { return true }
+        guard let previous = context.previouslyFocusedIndexPath else {
+            #if os(tvOS)
+            // #377: the day strip's Now chip sits above the channel column (since 468), so Down from the strip went to the
+            // channel tile, and every Up/Down after that stayed in the tile column. Coming down from outside, focus goes
+            // to the entry cell instead: refuse the engine's choice, make the entry the pending focus and let GuideView
+            // move SwiftUI focus into the grid (as `leaveUp` does the other way). Nothing on screen: the tile, as usual.
+            if context.focusHeading.contains(.down), let entry = entryTarget(), entry != next, let actions {
+                pendingFocus = entry
+                DispatchQueue.main.async { actions.enterFromAbove() }
+                return false
+            }
+            #endif
+            return true
+        }
         let heading = context.focusHeading
         let now = Date()
         if heading.contains(.left) || heading.contains(.right) {
@@ -844,16 +875,6 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             pendingFocus = nil
             return
         }
-        #if os(tvOS)
-        // #377: the day strip's Now chip sits above the channel column (since 468), so Down from the strip landed on the
-        // channel tile, and every Up/Down after that stayed in the tile column. Focus coming in from above goes on to
-        // the remembered programme, else to the programme under the anchor in the top visible row (N4).
-        if previous == nil, context.focusHeading.contains(.down), next.item == 0, next != pendingFocus,
-           let entry = entryTarget(), entry != next {
-            requestFocus(entry)
-            return
-        }
-        #endif
         if next == pendingFocus { pendingFocus = nil }
         let channel = store.rows[next.section]
         let programme = programme(next)
