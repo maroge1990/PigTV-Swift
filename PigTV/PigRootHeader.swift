@@ -47,6 +47,15 @@ struct PigRootPillStyle: ButtonStyle {
             .background(Self.fill(selected: selected, focused: focused), in: Capsule())
             #if os(tvOS)
             .pigFocus(focused, in: Capsule(), lift: .control)
+            // #377: the focused pill reports where it sits in its row, which slides to keep it in view.
+            .background {
+                if focused {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: PigRootFocusedPillFrame.self,
+                                               value: proxy.frame(in: .named(PigRootPillRowSpace.name)))
+                    }
+                }
+            }
             #endif
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -121,12 +130,14 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             if let subtitle {
                 subtitle.font(.system(size: PigType.body)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
             }
-            HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
-                #if os(tvOS)
+            #if os(tvOS)
+            PigRootPillRow { pills }
                 .focusSection()
                 // #377: the page marks its last pill with `pigRootLastPill(_:)`, which sends Right to Search.
                 .environment(\.pigFocusRootSearch, focusSearch)
-                #endif
+            #else
+            HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
+            #endif
             }
             #if os(tvOS)
             // The pig, the title and the pills are one section: Up from anything under the pig and the title (the
@@ -159,6 +170,57 @@ extension PigRootHeader where Pills == EmptyView, Trailing == EmptyView {
 }
 
 #if os(tvOS)
+/// #377: the focused header pill's frame in its row (nil when no pill in the row has focus).
+struct PigRootFocusedPillFrame: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
+}
+
+nonisolated enum PigRootPillRowSpace {
+    static let name = "pigRootPillRow"
+
+    /// The row's slide that brings `pill` (its frame in the row) into a `width` wide view, from `shift`: never more
+    /// than the overflow, none when the pills fit.
+    static func shift(_ shift: CGFloat, toShow pill: CGRect, width: CGFloat, contentWidth: CGFloat) -> CGFloat {
+        let most = max(0, contentWidth - width)
+        var next = shift
+        if pill.maxX - next > width { next = pill.maxX - width }
+        if pill.minX - next < 0 { next = pill.minX }
+        return min(max(0, next), most)
+    }
+}
+
+/// #377: the header's pills in one row, as wide as the header leaves them. When they do not fit, the row slides so the
+/// focused pill is in view, clipped at the row's edges. Not a ScrollView: with the Guide's pills inside a horizontal
+/// ScrollView (468) the focus engine found nothing above or beside them, so Up from a pill never reached the tab bar,
+/// Left from Search never reached the pills and Down from the tab bar passed over them (every ScrollView setup tried).
+struct PigRootPillRow<Pills: View>: View {
+    @ViewBuilder var pills: Pills
+    @State private var width: CGFloat = 0
+    @State private var contentWidth: CGFloat = 0
+    @State private var shift: CGFloat = 0
+
+    var body: some View {
+        let clearance = PigFocus.clearance
+        HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
+            .coordinateSpace(.named(PigRootPillRowSpace.name))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+            .onPreferenceChange(PigRootFocusedPillFrame.self) { frame in
+                guard let frame else { return }
+                shift = PigRootPillRowSpace.shift(shift, toShow: frame, width: width, contentWidth: contentWidth)
+            }
+            .offset(x: -shift)
+            .pigAnimation(value: shift, moves: true)
+            .padding(clearance)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width - 2 * clearance } action: { width = max(0, $0) }
+            .onChange(of: contentWidth) { _, _ in shift = min(shift, max(0, contentWidth - width)) }
+            .clipped()
+            .padding(-clearance)
+    }
+}
+
 private struct PigFocusRootSearchKey: EnvironmentKey {
     static let defaultValue: (@MainActor () -> Void)? = nil
 }

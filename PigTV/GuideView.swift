@@ -543,22 +543,16 @@ struct GuideView: View {
         // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
         // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
         PigRootHeader(title: "TV Guide") {
-            ScrollView(.horizontal) {
-                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                    let chips = GuideChips.make(categories: app.categories)
-                    ForEach(chips) { chip in
-                        Button { filter = chip.id } label: { Text(chip.title) }
-                            .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
-                            .accessibilityIdentifier("guide.filter.\(chip.id)")
-                            .focused($headerPillFocus, equals: chip.id)
-                            .pigRootLastPill(chip.id == chips.last?.id)
-                    }
-                }
-                .padding(PigFocus.clearance)
+            // #377: plain pills (PigRootPillRow slides them when they overflow): in a ScrollView here, Up from a pill
+            // never reached the tab bar.
+            let chips = GuideChips.make(categories: app.categories)
+            ForEach(chips) { chip in
+                Button { filter = chip.id } label: { Text(chip.title) }
+                    .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
+                    .accessibilityIdentifier("guide.filter.\(chip.id)")
+                    .focused($headerPillFocus, equals: chip.id)
+                    .pigRootLastPill(chip.id == chips.last?.id)
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .padding(-PigFocus.clearance)
         }
         .searchFocus($headerSearchFocused)
         .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
