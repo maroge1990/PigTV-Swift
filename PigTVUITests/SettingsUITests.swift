@@ -9,6 +9,19 @@ final class SettingsUITests: XCTestCase {
         app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
     }
 
+    /// A screenshot to the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (mac-gate --shots).
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let screenshot = app.screenshot()
+        let shot = XCTAttachment(screenshot: screenshot)
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+
     private func launch(page: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
@@ -137,21 +150,27 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { !app.tabBars.buttons["Sport"].exists }, "signing out left the session's tabs")
     }
 
-    /// R5-SetSport-TV, #280: Hide scores first, then your sport with its followed names; Score delay one level down (a
-    /// row with its value that opens its page).
+    /// Round 53 (R53TvSettingsSport): "Scores" first (Hide scores, then Score delay: a row with its value that opens its
+    /// page), then "Your sport" with its followed names, each with a ★ after it (S4).
     @MainActor
-    func testTheSportPageHasYourSportFirstAndScoreDelayOneLevelDown() throws {
+    func testTheSportPageHasTheScoresFirstAndFollowedNamesStarred() throws {
         continueAfterFailure = false
         let app = launch(page: "sport")
         let hide = app.buttons["settings.sport.spoilerFree"]
         XCTAssertTrue(hide.waitForExistence(timeout: 10), app.debugDescription)
+        let scores = app.staticTexts["settings.sport.heading.scores"]
+        let yourSport = app.staticTexts["settings.sport.heading.yourSport"]
+        XCTAssertTrue(scores.exists && yourSport.exists, app.debugDescription)
         let football = app.buttons["settings.sport.row.Football"]
-        XCTAssertTrue(football.label.contains("Arsenal, Liverpool"), football.label)
-        XCTAssertGreaterThan(football.frame.minY, hide.frame.maxY)
-        XCTAssertFalse(app.staticTexts["settings.sport.delay.value"].exists, "Score delay is one level down")
+        XCTAssertEqual(football.value as? String, "Following Arsenal, Liverpool", "the followed names carry the star")
+        XCTAssertFalse(app.staticTexts["settings.sport.delay.value"].exists, "Score delay's stepper is one level down")
         let delayRow = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delayRow.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(delayRow.frame.minY, football.frame.maxY, "Score delay comes after your sport")
+        XCTAssertLessThan(scores.frame.maxY, hide.frame.minY, "Scores comes first")
+        XCTAssertGreaterThan(delayRow.frame.minY, hide.frame.maxY, "Score delay follows Hide scores")
+        XCTAssertGreaterThan(yourSport.frame.minY, delayRow.frame.maxY, "then Your sport")
+        XCTAssertGreaterThan(football.frame.minY, yourSport.frame.maxY)
+        attach(app, "settings-sport-r53")
         for _ in 0..<14 where !delayRow.hasFocus {
             XCUIRemote.shared.press(.down)
             _ = waitUntil(1) { delayRow.hasFocus }

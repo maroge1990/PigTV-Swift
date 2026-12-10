@@ -194,10 +194,10 @@ final class PolishTests: XCTestCase {
 
     // MARK: 9. Settings › Sport: common choices first
 
-    func testSettingsSportPutsWhatYouFollowAndHideScoresFirst() {
+    // Round 53 (R53TvSettingsSport): "Scores" (Hide scores, Score delay) first, then your sport, suggestions, Add a sport.
+    func testSettingsSportPutsTheScoresFirstThenWhatYouFollow() {
         let parts = SettingsSportOrder.parts(empty: false, suggestions: true, canAdd: true, scoreDelay: true)
-        XCTAssertEqual(Array(parts.prefix(2)), [.hideScores, .yourSport])
-        XCTAssertEqual(parts.last, .scoreDelay, "Score delay is one level down, last")
+        XCTAssertEqual(parts, [.hideScores, .scoreDelay, .yourSport, .suggestions, .addSport])
         XCTAssertEqual(SettingsSportOrder.parts(empty: true, suggestions: true, canAdd: true, scoreDelay: false),
                        [.hideScores, .yourSport, .empty], "nothing followed: E1 and its Add a sport")
         XCTAssertFalse(SettingsSportOrder.parts(empty: false, suggestions: false, canAdd: false, scoreDelay: false).contains(.scoreDelay),

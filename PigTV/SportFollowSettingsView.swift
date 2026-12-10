@@ -61,10 +61,11 @@ private extension View {
 
 // MARK: Settings section
 
-/// Settings › Sport (D-44 batch 6, R5-SetSport-*), only with the server's `sportFollows` flag. #280: the choices most
-/// people change come first (`SettingsSportOrder`): Hide scores, then your sport (each with its leagues and its followed teams or people, their logos where
-/// the loaded Sport data has them, else monograms), the league suggestions and Add a sport; Score delay is one level down
-/// (a row with its value that opens its own page). On the TV a sport opens its page as a cover; on iOS it is pushed.
+/// Settings › Sport (D-44 batch 6, R5-SetSport-*), only with the server's `sportFollows` flag. Round 53
+/// (`SettingsSportOrder`): "Scores" first (Hide scores, then Score delay: a row with its value that opens its own page),
+/// then your sport in the account's order (numbered on the TV; each with its leagues and its followed teams or people,
+/// their logos where the loaded Sport data has them, else monograms, a ★ after each), the league suggestions and Add a
+/// sport. On the TV a sport opens its page as a cover; on iOS it is pushed.
 /// A page one level down from Settings › Sport: a cover on the TV, pushed on iOS (by the page, outside its Form).
 enum SportSettingsRoute: Identifiable, Hashable {
     case sport(String)
@@ -134,10 +135,16 @@ struct SportSettingsSection: View {
                 ForEach(SettingsSportOrder.parts(empty: model.state.showsEmpty, suggestions: !model.offline && !model.suggestions.isEmpty,
                                                  canAdd: !model.unfollowedSports.isEmpty, scoreDelay: delay.shown), id: \.self) { part in
                     switch part {
-                    case .hideScores: spoilerRow(follows.spoilerFree).focusSection()
+                    case .hideScores:
+                        // Round 53 (R53TvSettingsSport): "Scores" first, Hide scores then Score delay; no page title
+                        // (the selected menu row already says Sport).
+                        heading("Scores", id: "settings.sport.heading.scores")
+                        spoilerRow(follows.spoilerFree).focusSection()
                     case .yourSport:
                         yourSportsHeading.padding(.top, PigSpacing.xs)
-                        ForEach(follows.sports, id: \.sport) { entry in sportRow(entry) }
+                        ForEach(Array(follows.sports.enumerated()), id: \.element.sport) { index, entry in
+                            sportRow(entry, number: index + 1)
+                        }
                     case .empty:
                         // #280 (E1): Add a sport is its one action.
                         PigEmptyState(title: PageWords.noSportsTitle, text: PageWords.noSportsText,
@@ -145,7 +152,7 @@ struct SportSettingsSection: View {
                                       identifier: "settings.sport.empty")
                     case .suggestions: ForEach(model.suggestions) { SportSuggestionRow(model: model, suggestion: $0) }
                     case .addSport: addSportRow
-                    case .scoreDelay: scoreDelayLink.padding(.top, PigSpacing.xs)
+                    case .scoreDelay: scoreDelayLink
                     }
                 }
             } else { loadingOrFailed }
@@ -153,7 +160,11 @@ struct SportSettingsSection: View {
         #else
         Section { statusLines }
         if let follows = model.follows {
-            Section { spoilerRow(follows.spoilerFree) }
+            // Round 53: the scores first (Hide scores, Score delay), then your sport.
+            Section {
+                spoilerRow(follows.spoilerFree)
+                if delay.shown { scoreDelayLink }
+            }
             Section {
                 // #317 (Mark, 14 Nov 2026): each sport always shows its reorder handle; the drop is saved at once.
                 ForEach(follows.sports, id: \.sport) { entry in sportRow(entry) }
@@ -168,7 +179,6 @@ struct SportSettingsSection: View {
                 Section { ForEach(model.suggestions) { SportSuggestionRow(model: model, suggestion: $0) } }
             }
             if !model.unfollowedSports.isEmpty { Section { addSportRow } }
-            if delay.shown { Section { scoreDelayLink } }
         } else {
             Section { loadingOrFailed }
         }
@@ -180,7 +190,8 @@ struct SportSettingsSection: View {
     private var scoreDelayLink: some View {
         let value = delay.preferences.map { ScoreDelay.text($0.scoreDelaySeconds) }
         #if os(tvOS)
-        SportSurfaceRow(title: "Score delay", detail: nil, value: value, chevron: true) { route = .scoreDelay }
+        // Round 53: the row says its value (the shared ScoreDelaySetting the Settings summary reads) and opens its page.
+        SportSurfaceRow(title: "Score delay", detail: nil, value: value) { route = .scoreDelay }
             .accessibilityIdentifier("settings.sport.delay")
         #else
         Button { route = .scoreDelay } label: {
@@ -230,12 +241,15 @@ struct SportSettingsSection: View {
     }
 
     private var yourSportsHeading: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
-            Text("Your sport").font(SettingsSportType.heading).foregroundStyle(Color.pigText)
-                .accessibilityAddTraits(.isHeader)
-            // #317 (Mark, 14 Nov 2026): no "in your order"; the handles (iOS) show the order can be changed.
-        }
-        .textCase(nil)
+        // #317 (Mark, 14 Nov 2026): no "in your order"; the numbers (TV) and handles (iOS) show the order.
+        heading("Your sport", id: "settings.sport.heading.yourSport")
+    }
+
+    private func heading(_ title: String, id: String) -> some View {
+        Text(title).font(SettingsSportType.heading).foregroundStyle(Color.pigText)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(id)
+            .textCase(nil)
     }
 
     private func spoilerRow(_ on: Bool) -> some View {
@@ -244,7 +258,7 @@ struct SportSettingsSection: View {
             HStack(spacing: PigSpacing.m) {
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                     Text("Hide scores").font(SettingsSportType.tileTitle)
-                    Text("Scores and results stay hidden on every device signed in as you.").font(SettingsSportType.tileDetail)
+                    Text("On every device").font(SettingsSportType.tileDetail)
                         .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -273,24 +287,32 @@ struct SportSettingsSection: View {
         #endif
     }
 
-    private func sportRow(_ entry: SportFollows.Entry) -> some View {
+    /// `number`: the sport's place in the account's order (rule 48), drawn before its name on the TV.
+    private func sportRow(_ entry: SportFollows.Entry, number: Int = 0) -> some View {
         let leagues = entry.leagues.map(model.label).joined(separator: " · ")
         let names = SettingsSportLogos.names(entry, follows: frontFollows)
         #if os(tvOS)
+        // Round 53 (R53TvSettingsSport): the number, the sport over its leagues, then its followed names (★ after each).
         return Button { route = .sport(entry.sport) } label: {
             HStack(spacing: PigSpacing.m) {
-                Text(entry.sport).font(SettingsSportType.tileTitle).frame(width: SettingsSportMetrics.nameWidth, alignment: .leading)
-                    .lineLimit(1)
-                Text(leagues).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                Text("\(number)").font(SettingsSportType.tileTitle).pigFigures().foregroundStyle(Color.pigSecondary)
+                    .frame(width: SettingsSportMetrics.numberWidth, alignment: .leading)
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                    Text(entry.sport).font(SettingsSportType.tileTitle).lineLimit(1)
+                    if !leagues.isEmpty {
+                        Text(leagues).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    }
+                }
                 Spacer(minLength: 12)
                 FollowedNames(names: names, client: model.client)
             }
-            .padding(.horizontal, PigSpacing.l)
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
             .frame(maxWidth: .infinity, minHeight: SettingsSportMetrics.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        .accessibilityLabel([entry.sport, leagues, names.map(\.name).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([entry.sport, leagues].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue(FollowedNames.spoken(names))
         .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
         #else
         // #317: the reorder handle sits where the chevron was (edit mode); a tap anywhere else opens the sport.
@@ -428,26 +450,34 @@ struct SportScoreDelayScreen: View {
     }
 }
 
-/// #280: Settings › Sport's order, the choices most people change first: Hide scores, then what you follow (or E1),
-/// then suggestions and Add a sport; Score delay last, as a row that opens its page. Pure.
+/// Settings › Sport's order (round 53, R53TvSettingsSport): "Scores" first (Hide scores, then Score delay, a row with
+/// its value that opens its page), then what you follow (or E1), then suggestions and Add a sport. Pure.
 nonisolated enum SettingsSportOrder: Hashable, Sendable {
     case hideScores, yourSport, empty, suggestions, addSport, scoreDelay
 
     static func parts(empty: Bool, suggestions: Bool, canAdd: Bool, scoreDelay: Bool) -> [SettingsSportOrder] {
-        var parts: [SettingsSportOrder] = [.hideScores, .yourSport]
+        var parts: [SettingsSportOrder] = [.hideScores]
+        if scoreDelay { parts.append(.scoreDelay) }
+        parts.append(.yourSport)
         if empty { parts.append(.empty) } else {
             if suggestions { parts.append(.suggestions) }
             if canAdd { parts.append(.addSport) }
         }
-        if scoreDelay { parts.append(.scoreDelay) }
         return parts
     }
 }
 
 /// The followed teams or people beside a sport: up to two, each with its cached logo or a monogram, then "+n".
+/// S4 (round 53, TV-TABS-DECISIONS §4): a followed name is on the follow tint with a ★ after it; the name itself is
+/// in the text colour (no rose text) and there is no outline.
 private struct FollowedNames: View {
     let names: [SettingsSportLogos.Name]
     let client: APIClient
+
+    /// What VoiceOver (and the UI tests) read for the names: the star's meaning, then the names.
+    static func spoken(_ names: [SettingsSportLogos.Name]) -> String {
+        names.isEmpty ? "" : "Following " + names.map(\.name).joined(separator: ", ")
+    }
 
     var body: some View {
         HStack(spacing: SettingsSportMetrics.badge * 0.4) {
@@ -455,8 +485,14 @@ private struct FollowedNames: View {
                 HStack(spacing: SettingsSportMetrics.badge * 0.25) {
                     SportBadge(name: name.name, logo: name.logo, league: "", client: client, size: SettingsSportMetrics.badge)
                         .accessibilityHidden(true)
-                    Text(name.name).font(SettingsSportType.follow).foregroundStyle(Color.pigAccentText).lineLimit(1)
+                    (Text(name.name).foregroundStyle(Color.pigText) + Text(" ★").foregroundStyle(Color.pigAccent))
+                        .font(SettingsSportType.follow).lineLimit(1)
                 }
+                .padding(.leading, SettingsSportMetrics.badge * 0.15).padding(.trailing, SettingsSportMetrics.badge * 0.35)
+                .padding(.vertical, SettingsSportMetrics.badge * 0.15)
+                .background(Color.pigAccent.opacity(SportSkeletonMetrics.followTint), in: Capsule())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name.name), following")
             }
             if names.count > 2 {
                 Text("+\(names.count - 2)").font(SettingsSportType.follow).pigFigures().foregroundStyle(Color.pigSecondary)
@@ -483,14 +519,14 @@ private struct SwitchGlyph: View {
 nonisolated enum SettingsSportMetrics {
     #if os(tvOS)
     static let tileHeight: CGFloat = 108
-    static let rowHeight: CGFloat = 62
-    static let nameWidth: CGFloat = 250
+    static let rowHeight: CGFloat = 84
+    static let numberWidth: CGFloat = 36
     static let delayWidth: CGFloat = 76
     static let badge: CGFloat = 30
     #else
     static let tileHeight: CGFloat = 0
     static let rowHeight: CGFloat = 52
-    static let nameWidth: CGFloat = 0
+    static let numberWidth: CGFloat = 0
     static let delayWidth: CGFloat = 46
     static let badge: CGFloat = 22
     #endif

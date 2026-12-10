@@ -263,6 +263,8 @@ final class TouchLayoutUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         let delay = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delay.waitForExistence(timeout: 5), "back on Settings › Sport")
+        // Round 53: Score delay sits with Hide scores at the top.
+        for _ in 0..<6 where !delay.isHittable { app.swipeDown() }
         delay.tap()
         XCTAssertTrue(app.navigationBars["Score delay"].waitForExistence(timeout: 5), "Score delay did not open")
     }
