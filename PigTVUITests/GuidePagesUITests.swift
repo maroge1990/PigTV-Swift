@@ -253,6 +253,13 @@ final class GuidePagesUITests: XCTestCase {
         let weekday = calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1]
         XCTAssertTrue(waitUntil { heading.label.hasPrefix(weekday) }, "the Guide did not move to \(weekday): \(heading.label)")
         XCTAssertTrue(app.buttons["guide.day.\(weekday)"].isSelected, "the strip does not choose \(weekday)")
+        // The exact hour: the grid publishes its committed viewport (ISO time) as its value.
+        let grid = app.collectionViews["guide.grid"]
+        let nineISO = ISO8601DateFormatter().string(from: calendar.date(bySettingHour: 21, minute: 0, second: 0, of: day)!)
+        XCTAssertTrue(waitUntil { (grid.value as? String) == nineISO }, "the grid is not at 9 pm: \((grid.value as? String) ?? "<none>")")
+        // Review of 480: focus goes into the grid once the pop has restored it (not left on Search).
+        XCTAssertTrue(waitUntil { grid.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")).exists },
+                      "a grid cell does not have focus: \(focusedID(app)) \(focusedLabel(app))")
     }
 
     /// Moves focus onto `target` by its frame (as BrandDepthUITests does).

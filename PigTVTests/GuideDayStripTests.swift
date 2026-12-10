@@ -60,6 +60,20 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertNotEqual(GuideDayStrip.slot(of: date(10, 18), calendar: calendar), GuideDayStrip.slot(of: date(9, 12, 30), calendar: calendar))
     }
 
+    /// Review of 480 (structural; no fixture delays the categories): a header pill keeps its view identity whether or not it
+    /// is the last one, so the categories arriving while Favourites is focused do not replace its button. The modifier
+    /// applies onMoveCommand unconditionally and checks `isLast` inside, with no branch on it.
+    func testTheLastPillModifierKeepsThePillsIdentity() throws {
+        let source = try String(contentsOf: Self.sources.appendingPathComponent("PigRootHeader.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private struct PigRootLastPill: ViewModifier {"))
+        let end = try XCTUnwrap(source.range(of: "\n}\n", range: start.upperBound..<source.endIndex))
+        let body = String(source[start.lowerBound..<end.upperBound])
+        XCTAssertTrue(body.contains("content.onMoveCommand"), "the handler is on every pill")
+        XCTAssertTrue(body.contains("if isLast, direction == .right"), "only the last pill sends Right to Search")
+        XCTAssertFalse(body.contains("if isLast {"), "a branch on isLast replaces the pill when it flips")
+        XCTAssertFalse(body.contains("@ViewBuilder"), "no conditional content")
+    }
+
     func testAfterSixThereIsNoTonightChip() {
         let chips = GuideDayStrip.chips(now: date(9, 20, 15), calendar: calendar)
         XCTAssertEqual(chips.prefix(2).map(\.title), ["Now", "Tomorrow"])

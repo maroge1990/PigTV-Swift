@@ -150,6 +150,11 @@ struct GuideView: View {
     /// #377: the header pill Up from the day strip lands on (the chosen category). The engine alone sent Up from the Now
     /// chip, under the pig and the title with no pill above it, past the header to the tab bar.
     @FocusState private var headerPillFocus: String?
+    /// The header's Search pill, where the pop from the Search page puts focus back.
+    @FocusState private var headerSearchFocused: Bool
+    /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
+    /// wins over an earlier claim, fe766dc). A deadline, so a later visit to Search is never pulled into the grid.
+    @State private var gridClaimAfterPop: Date?
     #endif
     /// Round 53, F3 B (Codex round 1, M3): the day strip's slot of the committed viewport (its day, or its evening from
     /// 6 pm), so the strip's chosen chip and heading follow the viewport. The viewport itself is not observed (#360 G1);
@@ -356,8 +361,24 @@ struct GuideView: View {
             // round 53 header's Search pill is not one of those tools, so the chosen time was dropped. It no longer
             // depends on which control has focus.
             .onAppear {
-                if let date = pendingJump { pendingJump = nil; goTo(date) }
+                guard let date = pendingJump else { return }
+                pendingJump = nil
+                #if os(tvOS)
+                // The date now; focus once the pop has restored it to Search (below).
+                goTo(date, focusGrid: false)
+                gridClaimAfterPop = Date().addingTimeInterval(2)
+                if headerSearchFocused { gridClaimAfterPop = nil; goTo(date) } // already restored
+                #else
+                goTo(date)
+                #endif
             }
+            #if os(tvOS)
+            .onChange(of: headerSearchFocused) { _, focused in
+                guard focused, let deadline = gridClaimAfterPop else { return }
+                gridClaimAfterPop = nil
+                if Date() < deadline { goTo(viewport) } // the committed viewport again, now with the grid's focus
+            }
+            #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
             #if os(tvOS)
             .onPlayPauseCommand { backToNow() }
@@ -541,6 +562,7 @@ struct GuideView: View {
             .scrollClipDisabled()
             .padding(-PigFocus.clearance)
         }
+        .searchFocus($headerSearchFocused)
         .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
         #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).

@@ -89,12 +89,23 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     #if os(tvOS)
     @FocusState private var searchFocused: Bool
+    /// The page's own hold on the Search pill's focus (`searchFocus(_:)`), else the header's.
+    var pageSearchFocus: FocusState<Bool>.Binding? = nil
+    private var searchBinding: FocusState<Bool>.Binding { pageSearchFocus ?? $searchFocused }
 
     /// Moves focus to the Search pill (nil when the header has none).
     private var focusSearch: (@MainActor () -> Void)? {
         guard search else { return nil }
-        let focus = $searchFocused
+        let focus = searchBinding
         return { focus.wrappedValue = true }
+    }
+
+    /// The page watches (and can set) the Search pill's focus: the Guide claims its grid once a pop has put focus back
+    /// on Search.
+    func searchFocus(_ binding: FocusState<Bool>.Binding) -> Self {
+        var copy = self
+        copy.pageSearchFocus = binding
+        return copy
     }
     #endif
 
@@ -126,7 +137,7 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             Spacer(minLength: 0)
             trailing
             #if os(tvOS)
-            if search { PigRootSearchPill(focus: $searchFocused) }
+            if search { PigRootSearchPill(focus: searchBinding) }
             #else
             if search { PigRootSearchPill() }
             #endif
@@ -162,17 +173,15 @@ extension EnvironmentValues {
 
 /// #377: on the page's last header pill, Right moves to the header's Search pill. The pills are a focus section of their
 /// own and Search is outside it, so the focus engine alone sent Right from the last pill to the tab bar.
-/// Only the last pill takes the move command: the others keep the engine's own Right to the next pill.
+/// Every pill carries the handler, so a pill keeps its view identity when it becomes or stops being the last one (the
+/// categories arriving while Favourites is focused); a branch here replaced the button and could drop focus. The handler
+/// runs only for the focused pill, and only the last one acts on it: the others keep the engine's Right to the next pill.
 private struct PigRootLastPill: ViewModifier {
     let isLast: Bool
     @Environment(\.pigFocusRootSearch) private var focusSearch
-    @ViewBuilder func body(content: Content) -> some View {
-        if isLast {
-            content.onMoveCommand { direction in
-                if direction == .right { focusSearch?() }
-            }
-        } else {
-            content
+    func body(content: Content) -> some View {
+        content.onMoveCommand { direction in
+            if isLast, direction == .right { focusSearch?() }
         }
     }
 }
