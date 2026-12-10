@@ -11,7 +11,13 @@ enum GuideFixtures {
          Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3),
          Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 1)]
         guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LONG_CATEGORIES"] == "1" else { return base }
-        return base + (1...16).map { Category(rawID: "review-\($0)", sourceId: 1, name: "Category \($0)", channelCount: 0) }
+        let long = (1...16).map { Category(rawID: "review-\($0)", sourceId: 1, name: "Category \($0)", channelCount: 0) }
+        // #377: PIGTV_UI_TEST_VERY_LONG_CATEGORY=1 adds a name wider than the TV's header pill row, in the middle.
+        guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_VERY_LONG_CATEGORY"] == "1" else { return base + long }
+        let wide = Category(rawID: "review-wide", sourceId: 1,
+                            name: "A Category Name From The Server So Long That It Is Wider Than The Whole Row Of Header Pills On The Television, Even With Nothing Else Beside It In That Row",
+                            channelCount: 0)
+        return base + long.prefix(8) + [wide] + long.dropFirst(8)
     }
 
     // Build 33: how far past "now" the fixture's synthetic programmes reach

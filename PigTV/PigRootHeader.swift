@@ -38,7 +38,9 @@ struct PigRootPillStyle: ButtonStyle {
         configuration.label
             .font(.system(size: PigRootHeaderMetrics.pillSize, weight: selected ? .bold : .medium))
             .foregroundStyle(selected && !focused ? Color.pigAccentText : Color.pigText)
-            .lineLimit(1).fixedSize()
+            // #377: one line, cut short with an ellipsis when the row caps a pill at its width (PigRootPillFlow); the
+            // label is the whole name for VoiceOver.
+            .lineLimit(1).truncationMode(.tail)
             .padding(.horizontal, PigRootHeaderMetrics.pillPadding)
             .frame(height: PigRootHeaderMetrics.pillHeight)
             #if os(tvOS)
@@ -47,15 +49,6 @@ struct PigRootPillStyle: ButtonStyle {
             .background(Self.fill(selected: selected, focused: focused), in: Capsule())
             #if os(tvOS)
             .pigFocus(focused, in: Capsule(), lift: .control)
-            // #377: the focused pill reports where it sits in its row, which slides to keep it in view.
-            .background {
-                if focused {
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: PigRootFocusedPillFrame.self,
-                                               value: proxy.frame(in: .named(PigRootPillRowSpace.name)))
-                    }
-                }
-            }
             #endif
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -79,6 +72,7 @@ struct PigRootSearchPill: View {
                 .frame(minWidth: PigRootHeaderMetrics.searchWidth - 2 * PigRootHeaderMetrics.pillPadding)
             }
             .buttonStyle(PigRootPillStyle())
+            .fixedSize()
             .accessibilityIdentifier("page.header.search")
             #if os(tvOS)
             .focused(focus)
@@ -119,8 +113,10 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
     #endif
 
     var body: some View {
-        HStack(spacing: PigRootHeaderMetrics.gap) {
-            HStack(spacing: PigRootHeaderMetrics.gap) {
+        // #377: everything is centred on the pills' first row (`pigRootFirstRow`), so when the pills wrap their further
+        // rows grow the header downwards (the page below it moves down); with one row the header is as before.
+        HStack(alignment: .pigRootFirstRow, spacing: PigRootHeaderMetrics.gap) {
+            HStack(alignment: .pigRootFirstRow, spacing: PigRootHeaderMetrics.gap) {
             PigBrandMark(width: PigRootHeaderMetrics.markWidth, height: PigRootHeaderMetrics.markHeight)
                 .splashLandingSpot(title) // #342: the splash's pig lands here
             Text(title).font(.system(size: PigRootHeaderMetrics.titleSize, weight: .bold)).lineLimit(1)
@@ -132,11 +128,12 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             }
             #if os(tvOS)
             PigRootPillRow { pills }
+                .alignmentGuide(.pigRootFirstRow) { _ in PigRootHeaderMetrics.pillHeight / 2 }
                 .focusSection()
                 // #377: the page marks its last pill with `pigRootLastPill(_:)`, which sends Right to Search.
                 .environment(\.pigFocusRootSearch, focusSearch)
             #else
-            HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
+            HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }.fixedSize(horizontal: true, vertical: false)
             #endif
             }
             #if os(tvOS)
@@ -153,8 +150,16 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             if search { PigRootSearchPill() }
             #endif
         }
-        .frame(height: PigRootHeaderMetrics.rowHeight)
+        .frame(minHeight: PigRootHeaderMetrics.rowHeight, alignment: .top)
     }
+}
+
+extension VerticalAlignment {
+    /// #377: the middle of the root header's first row (the pills' first row when they wrap; else each view's centre).
+    nonisolated private enum PigRootFirstRow: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
+    }
+    static let pigRootFirstRow = VerticalAlignment(PigRootFirstRow.self)
 }
 
 extension PigRootHeader where Trailing == EmptyView {
@@ -169,55 +174,68 @@ extension PigRootHeader where Pills == EmptyView, Trailing == EmptyView {
     }
 }
 
-#if os(tvOS)
-/// #377: the focused header pill's frame in its row (nil when no pill in the row has focus).
-struct PigRootFocusedPillFrame: PreferenceKey {
-    static let defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
-}
+/// #377: the header pills' flow: left to right, `spacing` apart, onto a further row (`spacing` below) when the next pill
+/// does not fit the row's `width`. A pill wider than the row is capped at its width (its label ends in an ellipsis).
+/// Nothing is clipped, slid or hidden: the tvOS focus engine would not move to or from a pill partly clipped or slid
+/// under the row's edge (494's sliding row and three other single-row attempts), so the pills wrap instead.
+nonisolated enum PigRootPillFlow {
+    /// Each pill's frame in the row, from its ideal size. `width` nil or infinite: one row, nothing capped.
+    static func frames(_ sizes: [CGSize], width: CGFloat?, spacing: CGFloat) -> [CGRect] {
+        let limit = width.flatMap { $0.isFinite ? max(0, $0) : nil }
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for size in sizes {
+            let w = limit.map { min(size.width, $0) } ?? size.width
+            if let limit, x > 0, x + w > limit + 0.5 { // 0.5: rounding in the sizes never starts a new row
+                y += rowHeight + spacing
+                x = 0
+                rowHeight = 0
+            }
+            frames.append(CGRect(x: x, y: y, width: w, height: size.height))
+            x += w + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return frames
+    }
 
-nonisolated enum PigRootPillRowSpace {
-    static let name = "pigRootPillRow"
-
-    /// The row's slide that brings `pill` (its frame in the row) into a `width` wide view, from `shift`: never more
-    /// than the overflow, none when the pills fit.
-    static func shift(_ shift: CGFloat, toShow pill: CGRect, width: CGFloat, contentWidth: CGFloat) -> CGFloat {
-        let most = max(0, contentWidth - width)
-        var next = shift
-        if pill.maxX - next > width { next = pill.maxX - width }
-        if pill.minX - next < 0 { next = pill.minX }
-        return min(max(0, next), most)
+    /// The space the frames take (zero for none).
+    static func size(of frames: [CGRect]) -> CGSize {
+        CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
     }
 }
 
-/// #377: the header's pills in one row, as wide as the header leaves them. When they do not fit, the row slides so the
-/// focused pill is in view, clipped at the row's edges. Not a ScrollView: with the Guide's pills inside a horizontal
-/// ScrollView (468) the focus engine found nothing above or beside them, so Up from a pill never reached the tab bar,
-/// Left from Search never reached the pills and Down from the tab bar passed over them (every ScrollView setup tried).
+#if os(tvOS)
+/// The flow as a SwiftUI layout (PigRootPillFlow does the arithmetic).
+struct PigRootPillFlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return PigRootPillFlow.size(of: PigRootPillFlow.frames(sizes, width: proposal.width, spacing: spacing))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let frames = PigRootPillFlow.frames(sizes, width: proposal.width ?? bounds.width, spacing: spacing)
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+}
+
+/// #377: the header's pills, as wide as the header leaves them, wrapping onto further rows when they do not fit (left
+/// aligned, the pill spacing across and down). Not a ScrollView: with the Guide's pills inside a horizontal ScrollView
+/// (468) the focus engine found nothing above or beside them, so Up from a pill never reached the tab bar, Left from
+/// Search never reached the pills and Down from the tab bar passed over them (every ScrollView setup tried).
+/// Wrapped, the pills are a grid to the focus engine: Up and Down move between the rows, Right and Left along a row (Right
+/// at the end of the top row goes on to Search, Left at the start of a row stays), so every pill is reachable.
 struct PigRootPillRow<Pills: View>: View {
     @ViewBuilder var pills: Pills
-    @State private var width: CGFloat = 0
-    @State private var contentWidth: CGFloat = 0
-    @State private var shift: CGFloat = 0
 
     var body: some View {
-        let clearance = PigFocus.clearance
-        HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
-            .coordinateSpace(.named(PigRootPillRowSpace.name))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
-            .onPreferenceChange(PigRootFocusedPillFrame.self) { frame in
-                guard let frame else { return }
-                shift = PigRootPillRowSpace.shift(shift, toShow: frame, width: width, contentWidth: contentWidth)
-            }
-            .offset(x: -shift)
-            .pigAnimation(value: shift, moves: true)
-            .padding(clearance)
-            .fixedSize(horizontal: true, vertical: false)
+        PigRootPillFlowLayout(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width - 2 * clearance } action: { width = max(0, $0) }
-            .onChange(of: contentWidth) { _, _ in shift = min(shift, max(0, contentWidth - width)) }
-            .clipped()
-            .padding(-clearance)
     }
 }
 

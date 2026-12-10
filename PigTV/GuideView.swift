@@ -543,13 +543,14 @@ struct GuideView: View {
         // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
         // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
         PigRootHeader(title: "TV Guide") {
-            // #377: plain pills (PigRootPillRow slides them when they overflow): in a ScrollView here, Up from a pill
-            // never reached the tab bar.
+            // #377: plain pills (PigRootPillRow wraps them onto further rows when they overflow): in a ScrollView here,
+            // Up from a pill never reached the tab bar.
             let chips = GuideChips.make(categories: app.categories)
             ForEach(chips) { chip in
                 Button { filter = chip.id } label: { Text(chip.title) }
                     .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
                     .accessibilityIdentifier("guide.filter.\(chip.id)")
+                    .accessibilityLabel(chip.title) // the whole name, also when the pill shows it cut short
                     .focused($headerPillFocus, equals: chip.id)
                     .pigRootLastPill(chip.id == chips.last?.id)
             }

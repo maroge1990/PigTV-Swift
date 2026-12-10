@@ -33,28 +33,41 @@ final class PigRootHeaderTests: XCTestCase {
         XCTAssertTrue(settings.contains("PigRootHeader(title: \"Settings\", search: false)"))
     }
 
-    #if os(tvOS)
-    /// #377: the pill row slides only to bring the focused pill into view, never past its overflow, and not at all when
-    /// the pills fit.
-    func testThePillRowSlidesToTheFocusedPill() {
-        let width: CGFloat = 600
-        func shift(_ from: CGFloat, _ minX: CGFloat, _ maxX: CGFloat, content: CGFloat = 1000) -> CGFloat {
-            PigRootPillRowSpace.shift(from, toShow: CGRect(x: minX, y: 0, width: maxX - minX, height: 66), width: width,
-                                      contentWidth: content)
-        }
-        XCTAssertEqual(shift(0, 100, 200), 0, "in view: no slide")
-        XCTAssertEqual(shift(0, 650, 750), 150, "past the right edge: slides until its right edge shows")
-        XCTAssertEqual(shift(400, 100, 200), 100, "past the left edge: slides back to its left edge")
-        XCTAssertEqual(shift(0, 900, 1100), 400, "never past the overflow")
-        XCTAssertEqual(shift(0, 500, 700, content: 550), 0, "the pills fit: no slide")
+    /// #377: pills that fit lie in one row, `spacing` apart, untouched.
+    func testPillsThatFitStayInOneRow() {
+        let sizes = [CGSize(width: 100, height: 66), CGSize(width: 150, height: 66), CGSize(width: 80, height: 66)]
+        let frames = PigRootPillFlow.frames(sizes, width: 600, spacing: 12)
+        XCTAssertEqual(frames, [CGRect(x: 0, y: 0, width: 100, height: 66), CGRect(x: 112, y: 0, width: 150, height: 66),
+                                CGRect(x: 274, y: 0, width: 80, height: 66)])
+        XCTAssertEqual(PigRootPillFlow.size(of: frames), CGSize(width: 354, height: 66))
+        XCTAssertEqual(PigRootPillFlow.frames(sizes, width: nil, spacing: 12), frames, "no width: one row")
+        XCTAssertEqual(PigRootPillFlow.frames(sizes, width: .infinity, spacing: 12), frames, "infinite width: one row")
+        XCTAssertEqual(PigRootPillFlow.size(of: PigRootPillFlow.frames([], width: 600, spacing: 12)), .zero, "no pills")
     }
 
-    /// #377: no header pill sits in a ScrollView: from one, Up never reached the tab bar (TabSwitchUITests).
-    func testTheGuidePillsAreNotInAScrollView() throws {
-        let guide = try String(contentsOf: Self.sources.appendingPathComponent("GuideView.swift"), encoding: .utf8)
-        let header = try XCTUnwrap(guide.range(of: "PigRootHeader(title: \"TV Guide\")"))
-        let end = try XCTUnwrap(guide.range(of: ".searchFocus(", range: header.upperBound..<guide.endIndex))
-        XCTAssertFalse(guide[header.upperBound..<end.lowerBound].contains("ScrollView("))
+    /// #377: a pill that does not fit starts a further row at the left, `spacing` below; a pill that ends exactly at the
+    /// row's edge stays on its row.
+    func testPillsWrapLeftAlignedWithThePillSpacing() {
+        let pill = CGSize(width: 100, height: 66)
+        // 100 + 12 + 100 + 12 + 100 = 324: three fit a 324 row exactly, the fourth wraps
+        let frames = PigRootPillFlow.frames(Array(repeating: pill, count: 7), width: 324, spacing: 12)
+        XCTAssertEqual(frames.map(\.minX), [0, 112, 224, 0, 112, 224, 0])
+        XCTAssertEqual(frames.map(\.minY), [0, 0, 0, 78, 78, 78, 156])
+        XCTAssertEqual(PigRootPillFlow.size(of: frames), CGSize(width: 324, height: 222), "three rows: 3 × 66 + 2 × 12")
+        XCTAssertEqual(PigRootPillFlow.frames([pill, pill], width: 323, spacing: 12).map(\.minY), [0, 0],
+                       "212 fits 323")
+        XCTAssertEqual(PigRootPillFlow.frames([pill, pill], width: 211, spacing: 12).map(\.minY), [0, 78],
+                       "212 does not fit 211")
     }
-    #endif
+
+    /// #377 (Codex medium): a name wider than the row is capped at the row's width, on a row of its own.
+    func testAPillWiderThanTheRowIsCappedAtIt() {
+        let sizes = [CGSize(width: 100, height: 66), CGSize(width: 2000, height: 66), CGSize(width: 100, height: 66)]
+        let frames = PigRootPillFlow.frames(sizes, width: 600, spacing: 12)
+        XCTAssertEqual(frames, [CGRect(x: 0, y: 0, width: 100, height: 66), CGRect(x: 0, y: 78, width: 600, height: 66),
+                                CGRect(x: 0, y: 156, width: 100, height: 66)])
+        XCTAssertEqual(PigRootPillFlow.size(of: frames).width, 600, "nothing runs past the row")
+        XCTAssertEqual(PigRootPillFlow.frames([CGSize(width: 2000, height: 66)], width: 600, spacing: 12),
+                       [CGRect(x: 0, y: 0, width: 600, height: 66)], "first in its row: capped, no empty row before it")
+    }
 }
