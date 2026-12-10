@@ -55,6 +55,10 @@ struct PigRootPillStyle: ButtonStyle {
 /// The trailing Search pill (D-66: Search from every tab root but Settings).
 struct PigRootSearchPill: View {
     @Environment(\.pigOpenSearch) private var openSearch
+    #if os(tvOS)
+    /// #377: the header's hold on the pill's focus, so Right from the last pill can land here.
+    var focus: FocusState<Bool>.Binding
+    #endif
 
     var body: some View {
         if let openSearch {
@@ -67,6 +71,9 @@ struct PigRootSearchPill: View {
             }
             .buttonStyle(PigRootPillStyle())
             .accessibilityIdentifier("page.header.search")
+            #if os(tvOS)
+            .focused(focus)
+            #endif
         }
     }
 }
@@ -80,6 +87,16 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
     var search: Bool = true
     @ViewBuilder var pills: Pills
     @ViewBuilder var trailing: Trailing
+    #if os(tvOS)
+    @FocusState private var searchFocused: Bool
+
+    /// Moves focus to the Search pill (nil when the header has none).
+    private var focusSearch: (@MainActor () -> Void)? {
+        guard search else { return nil }
+        let focus = $searchFocused
+        return { focus.wrappedValue = true }
+    }
+    #endif
 
     var body: some View {
         HStack(spacing: PigRootHeaderMetrics.gap) {
@@ -96,6 +113,8 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             HStack(spacing: PigRootHeaderMetrics.pillSpacing) { pills }
                 #if os(tvOS)
                 .focusSection()
+                // #377: the page marks its last pill with `pigRootLastPill(_:)`, which sends Right to Search.
+                .environment(\.pigFocusRootSearch, focusSearch)
                 #endif
             }
             #if os(tvOS)
@@ -106,7 +125,11 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
             #endif
             Spacer(minLength: 0)
             trailing
+            #if os(tvOS)
+            if search { PigRootSearchPill(focus: $searchFocused) }
+            #else
             if search { PigRootSearchPill() }
+            #endif
         }
         .frame(height: PigRootHeaderMetrics.rowHeight)
     }
@@ -123,3 +146,39 @@ extension PigRootHeader where Pills == EmptyView, Trailing == EmptyView {
         self.init(title: title, subtitle: subtitle, search: search, pills: { EmptyView() }) { EmptyView() }
     }
 }
+
+#if os(tvOS)
+private struct PigFocusRootSearchKey: EnvironmentKey {
+    static let defaultValue: (@MainActor () -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// #377: moves focus to the root header's Search pill (PigRootHeader sets it on its pills; nil without Search).
+    var pigFocusRootSearch: (@MainActor () -> Void)? {
+        get { self[PigFocusRootSearchKey.self] }
+        set { self[PigFocusRootSearchKey.self] = newValue }
+    }
+}
+
+/// #377: on the page's last header pill, Right moves to the header's Search pill. The pills are a focus section of their
+/// own and Search is outside it, so the focus engine alone sent Right from the last pill to the tab bar.
+/// Only the last pill takes the move command: the others keep the engine's own Right to the next pill.
+private struct PigRootLastPill: ViewModifier {
+    let isLast: Bool
+    @Environment(\.pigFocusRootSearch) private var focusSearch
+    @ViewBuilder func body(content: Content) -> some View {
+        if isLast {
+            content.onMoveCommand { direction in
+                if direction == .right { focusSearch?() }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// On a root header pill: `isLast` marks the page's last one (see PigRootLastPill).
+    func pigRootLastPill(_ isLast: Bool) -> some View { modifier(PigRootLastPill(isLast: isLast)) }
+}
+#endif

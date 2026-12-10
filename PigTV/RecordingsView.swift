@@ -252,6 +252,7 @@ struct RecordingsView: View {
                         .buttonStyle(PigRootPillStyle(selected: filter == item))
                         .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
                         .accessibilityAddTraits(filter == item ? .isSelected : [])
+                        .pigRootLastPill(item == RecordingsTV.Filter.allCases.last)
                 }
             }
         }

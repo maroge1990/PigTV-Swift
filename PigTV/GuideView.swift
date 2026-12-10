@@ -146,6 +146,11 @@ struct GuideView: View {
     // tvOS: the header's Now button, where Up from the grid's top row
     // lands (the grid hands focus over through `leaveUp`).
     @FocusState private var headerNowFocused: Bool
+    #if os(tvOS)
+    /// #377: the header pill Up from the day strip lands on (the chosen category). The engine alone sent Up from the Now
+    /// chip, under the pig and the title with no pill above it, past the header to the tab bar.
+    @FocusState private var headerPillFocus: String?
+    #endif
     /// Round 53, F3 B: the day chip last chosen (nil: Now, or whichever chip the viewport is in).
     @State private var chosenDay: String?
     /// D-44 (Apple 107): the long-press menu card, open beside a programme.
@@ -524,10 +529,13 @@ struct GuideView: View {
         PigRootHeader(title: "TV Guide") {
             ScrollView(.horizontal) {
                 HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                    ForEach(GuideChips.make(categories: app.categories)) { chip in
+                    let chips = GuideChips.make(categories: app.categories)
+                    ForEach(chips) { chip in
                         Button { filter = chip.id } label: { Text(chip.title) }
                             .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
                             .accessibilityIdentifier("guide.filter.\(chip.id)")
+                            .focused($headerPillFocus, equals: chip.id)
+                            .pigRootLastPill(chip.id == chips.last?.id)
                     }
                 }
                 .padding(PigFocus.clearance)
@@ -560,6 +568,13 @@ struct GuideView: View {
                                       chosenDay = chip.kind == .now ? nil : chip.title
                                       goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
                                   }, nowFocus: $headerNowFocused)
+                    // #377: Up from any day chip enters the header on the chosen category pill. Focus sections did not
+                    // catch Up from the Now chip (nothing focusable above it), which went to the tab bar instead.
+                    .onMoveCommand { direction in
+                        guard direction == .up else { return }
+                        let pills = GuideChips.make(categories: app.categories)
+                        headerPillFocus = (pills.first { GuideChips.isSelected($0, filter: filter, in: app.categories) } ?? pills.first)?.id
+                    }
                 Spacer(minLength: 0)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
             }
