@@ -1033,6 +1033,11 @@ final class AppModel: ChangeSuppressing {
     /// `pageLeagues`, `events`: the C-T leagues and the C-V pages (D-43 sport pages, PIGTV_UI_TEST_PAGES_JSON).
     func injectHomeFixture(sportFront: Bool = false, cricket: Bool = false, sportFollows: Bool = false,
                            pageLeagues: [String] = [], events: Bool = false) {
+        // #377: PIGTV_UI_TEST_GUIDE_FILTER starts the Guide on that filter, stored as a choice would be (a test that
+        // chose a category through More left it chosen for the next test).
+        if let filter = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_FILTER"] {
+            UserDefaults.standard.set(filter, forKey: "pigtv.guide.filter")
+        }
         let leagues = (try? JSONSerialization.data(withJSONObject: pageLeagues)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         let front = (sportFront ? #","sportFront":true,"sportPages":true,"sportPageNfl":true"# : "") + (cricket ? #","sportPageCricket":true"# : "")
             + (sportFollows ? #","sportFollows":true"# : "")

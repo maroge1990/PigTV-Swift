@@ -152,6 +152,9 @@ struct GuideView: View {
     @FocusState private var headerPillFocus: String?
     /// The header's Search pill, where the pop from the Search page puts focus back.
     @FocusState private var headerSearchFocused: Bool
+    /// #377: the header pill row's width (for the two-row cut) and the More pill's category picker.
+    @State private var headerPillRowWidth: CGFloat = 0
+    @State private var showsCategoryPicker = false
     /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
     /// wins over an earlier claim, fe766dc). A deadline, so a later visit to Search is never pulled into the grid.
     @State private var gridClaimAfterPop: Date?
@@ -543,26 +546,39 @@ struct GuideView: View {
         #if os(tvOS)
         // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
         // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
+        let chips = GuideChips.make(categories: app.categories)
+        let header = GuideHeaderPills(chips: chips, width: headerPillRowWidth,
+                                      selected: chips.firstIndex { GuideChips.isSelected($0, filter: filter, in: app.categories) })
         PigRootHeader(title: "TV Guide") {
-            ScrollView(.horizontal) {
-                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                    let chips = GuideChips.make(categories: app.categories)
-                    ForEach(chips) { chip in
-                        Button { filter = chip.id } label: { Text(chip.title) }
-                            .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
-                            .accessibilityIdentifier("guide.filter.\(chip.id)")
-                            .focused($headerPillFocus, equals: chip.id)
-                            .pigRootLastPill(chip.id == chips.last?.id)
-                    }
-                }
-                .padding(PigFocus.clearance)
+            // #377: plain pills (PigRootPillRow wraps them onto further rows): in a ScrollView here, Up from a pill never
+            // reached the tab bar. At most two rows (Codex high on 499): the rest are behind More.
+            ForEach(header.shown) { chip in
+                Button { filter = chip.id } label: { Text(chip.title) }
+                    .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
+                    .frame(maxWidth: header.cap)
+                    .accessibilityIdentifier("guide.filter.\(chip.id)")
+                    .accessibilityLabel(chip.title) // the whole name, also when the pill shows it cut short
+                    .focused($headerPillFocus, equals: chip.id)
+                    .pigRootLastPill(!header.more && chip.id == header.shown.last?.id)
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .padding(-PigFocus.clearance)
+            if header.more {
+                Button { showsCategoryPicker = true } label: { Text(GuideHeaderPills.moreTitle) }
+                    .buttonStyle(PigRootPillStyle())
+                    .accessibilityIdentifier("guide.filter.more")
+                    .accessibilityLabel("More categories")
+                    .focused($headerPillFocus, equals: GuideHeaderPills.moreID)
+                    .pigRootLastPill(true)
+            }
         }
         .searchFocus($headerSearchFocused)
+        .pillRowWidth($headerPillRowWidth)
         .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
+        .sheet(isPresented: $showsCategoryPicker) {
+            GuideCategoryPicker(chips: chips, isSelected: { GuideChips.isSelected($0, filter: filter, in: app.categories) }) { chip in
+                filter = chip.id
+                showsCategoryPicker = false
+            }
+        }
         #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
@@ -596,6 +612,10 @@ struct GuideView: View {
                 Spacer(minLength: 0)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
             }
+            // #377 (Codex round 2 on 494-500): the whole band, edge to edge, is one focus section, so Down from any
+            // header pill lands on a day chip. The strip alone is narrower than the header: from a pill above the
+            // display-only panel (More beside a long chosen name) Down skipped to the grid or stayed put.
+            .focusSection()
         }
     }
 
