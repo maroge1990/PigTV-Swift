@@ -68,14 +68,16 @@ nonisolated enum SportEventsSkeletonRules {
                 bout.fighters = bout.fighters.map { var f = $0; f.winner = nil; return f }
                 return bout
             }
+            let qualifiers = qualifierNames(event)
             event.matches = event.matches.map { match in
                 var match = match
                 match.sets = nil
-                let opening = isOpeningRound(match.round)
                 match.players = match.players.map { player in
                     var player = player
                     player.winner = nil
-                    if !opening { player.name = nil; player.seed = nil; player.country = nil }
+                    if !keepsName(player, round: match.round, qualifiers: qualifiers) {
+                        player.name = nil; player.seed = nil; player.country = nil; player.entry = nil
+                    }
                     return player
                 }
                 return match
@@ -85,16 +87,45 @@ nonisolated enum SportEventsSkeletonRules {
         return page
     }
 
-    /// Round 2 H1: a round is the draw's opening round only by its name, the server's rule (build 0997, ESPN round ids
-    /// 1 and 11): "Round 1", "1st Round", "First Round", "Qualifying 1st Round", "Round Robin". Never "the earliest
-    /// round in this payload": a draw sent from its quarter-finals on would name the quarter-finalists. The server nulls
-    /// the others' players in withheld views (TBD); this is the client's defence in depth for any answer.
-    static let openingRounds: Set<String> = ["round 1", "1st round", "first round", "qualifying 1st round", "round robin"]
+    /// Round 2 H1, the server's rule after Codex's review (defence in depth for any answer): while results are withheld
+    /// a player keeps their name only in an opening round known by its name, never by its place in the payload:
+    /// qualifying's first round, every name; a main-draw first round ("Round 1", "1st Round", "First Round", "Round
+    /// Robin"), only a player who is seeded or has an explicit DA, WC, SE or PR entry, has no Q or LL entry, and plays no
+    /// qualifying round in this answer (a pair, neither partner). Every other name is TBD, whatever the qualifying state.
+    static let mainOpeningRounds: Set<String> = ["round 1", "1st round", "first round", "round robin"]
+    static let qualifyingOpeningRounds: Set<String> = ["qualifying 1st round", "qualifying round 1", "qualifying first round"]
+    static let directEntries: Set<String> = ["DA", "WC", "SE", "PR"]
+
+    static func roundWords(_ name: String?) -> String? {
+        name.map { $0.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ") }
+    }
 
     static func isOpeningRound(_ name: String?) -> Bool {
-        guard let name else { return false }
-        let words = name.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        return openingRounds.contains(words.joined(separator: " "))
+        guard let words = roundWords(name) else { return false }
+        return mainOpeningRounds.contains(words) || qualifyingOpeningRounds.contains(words)
+    }
+
+    static func keepsName(_ player: TennisMatch.Player, round: String?, qualifiers: Set<String>) -> Bool {
+        guard let words = roundWords(round), let name = player.name else { return false }
+        if qualifyingOpeningRounds.contains(words) { return true }
+        guard mainOpeningRounds.contains(words) else { return false }
+        let entry = player.entry?.uppercased()
+        if entry == "Q" || entry == "LL" { return false }
+        guard player.seed != nil || entry.map(directEntries.contains) == true else { return false }
+        return !partners(name).contains { qualifiers.contains($0) }
+    }
+
+    /// The names of everyone in a qualifying round of this answer (each partner of a pair).
+    static func qualifierNames(_ event: SportEventsEvent) -> Set<String> {
+        var names = Set<String>()
+        for match in event.matches where roundWords(match.round)?.hasPrefix("qualif") == true {
+            for player in match.players { if let name = player.name { names.formUnion(partners(name)) } }
+        }
+        return names
+    }
+
+    static func partners(_ name: String) -> [String] {
+        name.components(separatedBy: " / ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     // MARK: Tennis

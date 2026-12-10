@@ -375,8 +375,8 @@ final class SportSkeletonTests: XCTestCase {
         // Round 2 H1: "Round 2" heads this draw's list but is not known to open it: nameless too.
         XCTAssertTrue(try XCTUnwrap(clean.matches.first { $0.round == "Round 2" && $0.draw == "Women's Singles" }).players.allSatisfy { $0.name == nil })
         let other = try XCTUnwrap(SportEventsSkeletonRules.sanitised(page, hidden: false).events.last)
-        let opening = try XCTUnwrap(other.matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
-        XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
+        let opening = try XCTUnwrap(other.matches.first { $0.round == "Round 1" && $0.draw == "Women's Singles" })
+        XCTAssertEqual(opening.players.map(\.name), ["Mananchaya Sawangkaew", nil], "Round 1 by name: the seeded player only")
         XCTAssertTrue(clean.matches.allSatisfy { $0.sets == nil })
         // The account's switch alone does it too; nothing hidden leaves the answer as it is.
         XCTAssertEqual(SportEventsSkeletonRules.sanitised(try SportPagesFixture.events("WTA Tour"), hidden: true).events.first?
@@ -608,9 +608,21 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertTrue(matches.allSatisfy { $0.sets == nil && $0.players.allSatisfy { $0.winner == nil } })
         XCTAssertTrue(matches.filter { $0.round == "Final" || $0.round == "Quarterfinal" || $0.round == "Round 2" }
             .allSatisfy { $0.players.allSatisfy { $0.name == nil } })
-        let opening = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
-        XCTAssertTrue(opening.players.contains { $0.name != nil }, "a round named as the draw's first keeps its names")
-        // The server's rule (0997), by name only.
+        // The server's rule after review: a main-draw Round 1 name only for the seeded (or DA/WC/SE/PR), never Q/LL, never
+        // someone in a qualifying round here (a pair: either partner); qualifying's first round keeps every name.
+        let singles = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Singles" })
+        XCTAssertEqual(singles.players.map(\.name), ["Mananchaya Sawangkaew", nil], "seeded kept, unseeded TBD")
+        let doubles = try XCTUnwrap(matches.first { $0.round == "Round 1" && $0.draw == "Women's Doubles" })
+        XCTAssertTrue(doubles.players.allSatisfy { $0.name == nil }, "the seeded pair has a qualifier (Kobori): TBD; the other unseeded")
+        XCTAssertTrue(try XCTUnwrap(matches.first { $0.round == "Qualifying 1st Round" }).players.allSatisfy { $0.name != nil })
+        XCTAssertTrue(matches.filter { $0.round == "Qualifying Final" }.allSatisfy { $0.players.allSatisfy { $0.name == nil } })
+        typealias P = TennisMatch.Player
+        func keeps(_ p: P, _ round: String = "Round 1") -> Bool { SportEventsSkeletonRules.keepsName(p, round: round, qualifiers: ["Q One"]) }
+        XCTAssertTrue(keeps(P(name: "A", seed: nil, country: nil, winner: nil, entry: "WC")), "a wildcard")
+        XCTAssertFalse(keeps(P(name: "A", seed: 3, country: nil, winner: nil, entry: "LL")), "a lucky loser, even seeded")
+        XCTAssertFalse(keeps(P(name: "Q One", seed: 2, country: nil, winner: nil)), "played qualifying here")
+        XCTAssertTrue(keeps(P(name: "A", seed: 1, country: nil, winner: nil), "Round Robin"))
+        XCTAssertFalse(keeps(P(name: "A", seed: 1, country: nil, winner: nil), "Round of 128"), "not known to open the draw")
         for name in ["Round 1", "1st Round", "First Round", "Qualifying 1st Round", "Round Robin"] {
             XCTAssertTrue(SportEventsSkeletonRules.isOpeningRound(name), name)
         }

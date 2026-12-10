@@ -155,6 +155,8 @@ nonisolated struct TennisMatch: Decodable, Equatable, Identifiable, Sendable {
         var seed: Int?
         var country: String?
         var winner: Bool?
+        /// Round 2 H1: the draw entry ("DA", "WC", "SE", "PR", "Q", "LL"), when the server sends it; nil otherwise.
+        var entry: String? = nil
     }
     var id: String
     var draw: String?
