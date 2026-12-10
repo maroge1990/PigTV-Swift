@@ -666,6 +666,23 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         DispatchQueue.main.async { [weak self] in self?.animationFrame() }
     }
 
+    #if os(tvOS)
+    /// #377: where focus coming down from the day strip goes: the remembered programme while its cell is on screen
+    /// (finished meanwhile: what is on now in its row), else the programme under the anchor in the first visible row
+    /// (the placeholder for a row without programmes).
+    private func entryTarget() -> IndexPath? {
+        if let identity = focusIdentity, identity.start != nil,
+           let section = store.rows.firstIndex(where: { $0.id == identity.channel }),
+           var remembered = store.indexPath(section: section, start: identity.start) {
+            if let programme = store.programme(at: remembered), programme.end <= Date() {
+                remembered = target(in: section, at: Date())
+            }
+            if remembered.item > 0, collectionView.cellForItem(at: remembered) != nil { return remembered }
+        }
+        return firstVisibleRow().map { target(in: $0, at: anchor) }
+    }
+    #endif
+
     func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
         if let pendingFocus { return pendingFocus }
         guard let identity = focusIdentity,
@@ -827,6 +844,16 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             pendingFocus = nil
             return
         }
+        #if os(tvOS)
+        // #377: the day strip's Now chip sits above the channel column (since 468), so Down from the strip landed on the
+        // channel tile, and every Up/Down after that stayed in the tile column. Focus coming in from above goes on to
+        // the remembered programme, else to the programme under the anchor in the top visible row (N4).
+        if previous == nil, context.focusHeading.contains(.down), next.item == 0, next != pendingFocus,
+           let entry = entryTarget(), entry != next {
+            requestFocus(entry)
+            return
+        }
+        #endif
         if next == pendingFocus { pendingFocus = nil }
         let channel = store.rows[next.section]
         let programme = programme(next)

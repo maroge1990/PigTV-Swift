@@ -50,7 +50,10 @@ final class GuideHeadingsUITests: XCTestCase {
         // Up from the first channel leaves the grid (the heading above it is not a stop), and Down comes back.
         let above = press(app, .up)
         XCTAssertFalse(above.contains("Sky Sports Main Event"), "Up stayed in the grid: \(above)")
-        assertOn(press(app, .down), "Sky Sports Main Event", "back down into the grid")
+        // #377: back on a programme (the remembered one), not the channel tile under the day strip's Now chip.
+        let back = press(app, .down)
+        assertOn(back, "Sky Sports Main Event", "back down into the grid")
+        XCTAssertTrue(back.hasPrefix("Sky Sports Main Event, "), "back down landed on the channel tile: \(back)")
         assertOn(press(app, .down, 5), "beIN Sports 1", "down the sports rows")
         assertOn(press(app, .down), "HBO", "Down over MOVIES")
         assertOn(press(app, .up), "beIN Sports 1", "Up over MOVIES")
