@@ -489,6 +489,19 @@ nonisolated enum SportCardRules {
         return select(event, now: now)
     }
 
+    /// Validation (cricket tour chips): what a finished game's press from a fresh lookup did: played, no recording of it
+    /// in the fresh list, or the lookup failed.
+    enum FinishedResult: Equatable, Sendable { case played, noRecording, failed }
+
+    /// The result of a fresh lookup's choice (nil: the lookup failed).
+    static func finishedResult(_ choice: Select?) -> FinishedResult {
+        switch choice {
+        case nil: .failed
+        case .playRecording?, .playRecordingFromStart?: .played
+        default: .noRecording
+        }
+    }
+
     /// A finished game (by its C-R card id): its recording, else nothing; never its channels, which may still air the
     /// coverage after it (a spoiler).
     static func finished(gameId: String?, recordings: [Recording]) -> Select {

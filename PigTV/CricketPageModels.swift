@@ -719,20 +719,37 @@ nonisolated enum CricketSkeletonRules {
         let finished: Bool
     }
 
-    /// Validation: worked out before the chip is drawn: the front card if the feed has it; else (outside the front
-    /// feed's window) a playable recording of it (by the card id); else nil, and the chip is status text.
-    static func seriesPress(_ period: SportPeriod, series: CricketSeries?, front: SportFront?,
-                            recordings: [Recording]) -> SeriesPress? {
+    /// Validation: whether the match's chip acts, worked out before it is drawn. Live or to come: its front card, when
+    /// the card's rule has Watch or Record (else status text). Finished: always a button, never decided from a
+    /// recordings snapshot; its press looks the recording up fresh and plays it, or says why not (`chipNotice`).
+    static func seriesPress(_ period: SportPeriod, series: CricketSeries?, front: SportFront?, now: Date) -> SeriesPress? {
         guard let match = series?.matches.first(where: { $0.id == period.key }), let id = match.card else { return nil }
-        if let card = front?.game(id) { return SeriesPress(card: card, cardID: id, finished: match.status == .done) }
-        guard SportCardRules.recording(ofGameId: id, in: recordings) != nil else { return nil }
-        return SeriesPress(card: nil, cardID: id, finished: true)
+        let card = front?.game(id)
+        if match.status == .done || card?.terminal == true { return SeriesPress(card: card, cardID: id, finished: true) }
+        guard let card, SportCardRules.select(card, now: now, recordings: []) != .none else { return nil }
+        return SeriesPress(card: card, cardID: id, finished: false)
     }
 
     /// The strip's chips that do something (the others are status text).
-    static func actingChips(_ periods: [SportPeriod], series: CricketSeries?, front: SportFront?, recordings: [Recording]) -> Set<String> {
+    static func actingChips(_ periods: [SportPeriod], series: CricketSeries?, front: SportFront?, now: Date) -> Set<String> {
         guard chipsAct(periods) else { return [] }
-        return Set(periods.filter { seriesPress($0, series: series, front: front, recordings: recordings) != nil }.map(\.key))
+        return Set(periods.filter { seriesPress($0, series: series, front: front, now: now) != nil }.map(\.key))
+    }
+
+    /// Validation: what a finished match's chip says when its press plays nothing (never silent): no recording of it in
+    /// the fresh list, or the lookup failed (with Try again). Nil once it played.
+    struct ChipNotice: Equatable, Sendable {
+        let key: String
+        let text: String
+        let retry: Bool
+    }
+
+    static func chipNotice(_ result: SportCardRules.FinishedResult, key: String) -> ChipNotice? {
+        switch result {
+        case .played: nil
+        case .noRecording: ChipNotice(key: key, text: "No recording of this match.", retry: false)
+        case .failed: ChipNotice(key: key, text: "Recordings didn’t load.", retry: true)
+        }
     }
 
     /// M5: "Also today" on a fixed layout keeps four (two columns of two) and "All N matches ›"; the iPhone every one.
