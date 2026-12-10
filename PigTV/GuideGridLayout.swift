@@ -328,16 +328,7 @@ final class GuideGridLayout: UICollectionViewLayout {
     /// Clipped frame of a programme or placeholder; nil when wholly under
     /// the channel column.
     private func programmeAttributes(_ indexPath: IndexPath) -> GuideGridAttributes? {
-        let full: CGRect
-        if store.isPlaceholder(indexPath) {
-            full = GuideGridMath.placeholderFrame(minY: store.geometry.minY(indexPath.section), duration: loadedDuration,
-                                                  metrics: metrics)
-        } else if let programme = store.programme(at: indexPath) {
-            full = GuideGridMath.programmeFrame(start: programme.start, end: programme.end,
-                                                minY: store.geometry.minY(indexPath.section), origin: origin, metrics: metrics)
-        } else {
-            return nil
-        }
+        guard let full = fullFrame(indexPath) else { return nil }
         guard let clipped = GuideGridMath.clipped(full, offsetX: offset.x, metrics: metrics) else { return nil }
         let attributes = GuideGridAttributes(forCellWith: indexPath)
         attributes.frame = clipped.frame
@@ -354,6 +345,24 @@ final class GuideGridLayout: UICollectionViewLayout {
                               width: 0, height: metrics.rowHeight - metrics.gap)
         hidden.isHidden = true
         return hidden
+    }
+
+    /// Unclipped frame of a programme or placeholder (nil for anything else).
+    private func fullFrame(_ indexPath: IndexPath) -> CGRect? {
+        if store.isPlaceholder(indexPath) {
+            return GuideGridMath.placeholderFrame(minY: store.geometry.minY(indexPath.section), duration: loadedDuration,
+                                                  metrics: metrics)
+        }
+        guard let programme = store.programme(at: indexPath) else { return nil }
+        return GuideGridMath.programmeFrame(start: programme.start, end: programme.end,
+                                            minY: store.geometry.minY(indexPath.section), origin: origin, metrics: metrics)
+    }
+
+    /// #377: how much of an item is drawn on the visible timeline right now (`GuideGridMath.drawnWidth`); 0 when hidden.
+    func drawnWidth(of indexPath: IndexPath) -> CGFloat {
+        guard let full = fullFrame(indexPath) else { return 0 }
+        return GuideGridMath.drawnWidth(of: full, offsetX: offset.x, viewWidth: collectionView?.bounds.width ?? 0,
+                                        metrics: metrics)
     }
 
     /// Visible (clipped) width of an item right now.

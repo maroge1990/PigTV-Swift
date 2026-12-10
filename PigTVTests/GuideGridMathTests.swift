@@ -119,19 +119,32 @@ final class GuideGridMathTests: XCTestCase {
         XCTAssertEqual(GuideGridMath.anchor(for: row[3], viewport: origin), at(90))
     }
 
-    /// #377 (Codex round 1 of 495, M1): focus coming down from the day strip takes an on-screen programme. In a sparse
-    /// schedule at a midnight viewport, an airing that ended at 23:55 is nearer the anchor than a visible 00:30 one, but
-    /// it is hidden under the pinned column, so the 00:30 one wins.
-    func testEntryTargetTakesOnlyAnOnScreenProgramme() {
+    /// #377 (Codex on 495/496): focus coming down from the day strip takes a programme drawn on screen, judged by the
+    /// layout's frames. In a sparse schedule at a midnight viewport, an airing ending at 23:55, or a few seconds after
+    /// midnight (a sliver the 8 pt gap and the clipping hide), is nearer the anchor than a visible 00:30 one, which wins.
+    func testEntryTargetTakesOnlyADrawnProgramme() {
         let now = at(-24 * 60) // the day before: nothing has finished
-        let midnight = at(0)
-        let row = [programme(-90, -5, "Late film"), programme(30, 90, "Early news")]
-        XCTAssertEqual(GuideGridMath.verticalTarget(in: row, anchor: midnight, now: now)?.title, "Late film")
-        XCTAssertEqual(GuideGridMath.entryTarget(in: row, anchor: midnight, viewport: midnight, visibleDuration: 2 * 3600,
-                                                 now: now)?.title, "Early news")
-        // Nothing on screen: nil (the tile takes focus as usual).
-        XCTAssertNil(GuideGridMath.entryTarget(in: [programme(-90, -5)], anchor: midnight, viewport: midnight,
-                                               visibleDuration: 2 * 3600, now: now))
+        let midnight = at(0) // the viewport: its left edge is the pinned column's
+        let offsetX = GuideGridMath.x(of: midnight, origin: origin, metrics: m) - m.channelWidth
+        let viewWidth: CGFloat = 1920
+        func drawn(_ p: GuideProgramme) -> CGFloat {
+            GuideGridMath.drawnWidth(of: GuideGridMath.programmeFrame(start: p.start, end: p.end, row: 0, origin: origin,
+                                                                      metrics: m),
+                                     offsetX: offsetX, viewWidth: viewWidth, metrics: m)
+        }
+        let early = programme(30, 90, "Early news")
+        for hidden in [programme(-90, -5, "Late film"), programme(-90, 10.0 / 60, "Overrun")] {
+            let row = [hidden, early]
+            XCTAssertEqual(GuideGridMath.verticalTarget(in: row, anchor: midnight, now: now)?.title, hidden.title)
+            XCTAssertEqual(drawn(hidden), 0, hidden.title)
+            XCTAssertGreaterThan(drawn(early), 1)
+            XCTAssertEqual(GuideGridMath.entryTarget(in: row, anchor: midnight, now: now, drawnWidth: drawn)?.title,
+                           "Early news", hidden.title)
+        }
+        // Past the grid's right edge: not drawn either. Nothing drawn: nil (the tile takes focus as usual).
+        XCTAssertEqual(drawn(programme(24 * 60, 25 * 60)), 0)
+        XCTAssertNil(GuideGridMath.entryTarget(in: [programme(-90, 10.0 / 60), programme(24 * 60, 25 * 60)], anchor: midnight,
+                                               now: now, drawnWidth: drawn))
     }
 
     func testLeftStepAtAndAheadOfTheBaseline() {

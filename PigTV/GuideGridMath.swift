@@ -282,13 +282,19 @@ nonisolated enum GuideGridMath {
         return open.min { distance($0) < distance($1) }
     }
 
+    /// #377: how much of a cell (its full `frame`, gap included) is drawn on the visible timeline: after the layout's
+    /// clipping at the pinned column (`clipped`, the layout's own rule) and left of the grid's right edge. 0: none.
+    static func drawnWidth(of frame: CGRect, offsetX: CGFloat, viewWidth: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
+        guard let drawn = clipped(frame, offsetX: offsetX, metrics: m)?.frame else { return 0 }
+        return max(0, min(drawn.maxX, offsetX + viewWidth) - drawn.minX)
+    }
+
     /// #377: the programme focus coming down from the day strip takes in a row: the unfinished one nearest the anchor
-    /// among those at least partly on screen (`viewport` to `viewport + visibleDuration`, right of the pinned column).
-    /// A nearer airing hidden under the column never wins over a visible later one. nil: none on screen.
-    static func entryTarget(in programmes: [GuideProgramme], anchor: Date, viewport: Date, visibleDuration: TimeInterval,
-                            now: Date) -> GuideProgramme? {
-        let edge = viewport.addingTimeInterval(visibleDuration)
-        return verticalTarget(in: programmes.filter { $0.end > viewport && $0.start < edge }, anchor: anchor, now: now)
+    /// among those drawn at least 1 pt wide on screen (`drawnWidth`). A nearer airing hidden under the pinned column, or
+    /// a sliver lost to the gap, never wins over a visible later one. nil: none drawn.
+    static func entryTarget(in programmes: [GuideProgramme], anchor: Date, now: Date,
+                            drawnWidth: (GuideProgramme) -> CGFloat) -> GuideProgramme? {
+        verticalTarget(in: programmes.filter { drawnWidth($0) >= 1 }, anchor: anchor, now: now)
     }
 
     enum LeftStep: Equatable {
