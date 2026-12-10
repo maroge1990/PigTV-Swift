@@ -102,10 +102,20 @@ final class SportBannerUITests: XCTestCase {
                     XCUIRemote.shared.press(.down); usleep(400_000)
                 }
                 XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.banner."), "focus: \(focused(app).identifier)")
-                let shown = title.label
-                for _ in 0..<14 where title.label == shown { XCUIRemote.shared.press(.right); usleep(500_000) }
+                // Codex validation of 492: Right along Piastri's races (each one it reaches becomes the chosen one) and
+                // past the last, until Arsenal's panel is the one shown, opened on the expected match: the live one,
+                // or (swapped) the partly watched one.
+                let expected = swap ? (index: 1, title: "Arsenal v Brentford") : (index: 2, title: "Arsenal v Real Madrid")
+                let arsenal = any["sport.front.banner.panel.Arsenal"]
+                for _ in 0..<14 where !(arsenal.exists && title.label == expected.title) {
+                    XCUIRemote.shared.press(.right); usleep(500_000)
+                }
+                XCTAssertTrue(arsenal.waitForExistence(timeout: 5), "Arsenal's banner: \(title.label)")
+                XCTAssertTrue(waitUntil(5) { title.label == expected.title }, "Arsenal's chosen match: \(title.label)")
+                let chosen = arsenal.descendants(matching: .any)["sport.front.banner.event.\(expected.index)"]
+                XCTAssertTrue(chosen.waitForExistence(timeout: 5), "Arsenal's tile \(expected.index)")
+                XCTAssertEqual(chosen.value as? String, "Selected", "the chosen tile is \(expected.title)")
                 sleep(1)
-                XCTAssertNotEqual(title.label, shown, "the next follow's banner")
                 attach(app, "\(name)-2")
                 app.terminate()
             }
