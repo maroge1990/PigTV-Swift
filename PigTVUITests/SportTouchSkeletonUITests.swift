@@ -88,6 +88,7 @@ final class SportTouchSkeletonUITests: XCTestCase {
     /// its bounds and the last bout can be reached.
     func testAShortIPadWindowScrollsAShortFullListToItsLastRow() throws {
         let app = try launch(.pad, sport: "Combat", landscape: true, list: "UFC|bouts|espn:mma/ufc:600061420", shortPage: 420)
+        func any() -> XCUIElementQuery { app.descendants(matching: .any) }
         XCTAssertTrue(any()["sport.list.heading"].waitForExistence(timeout: 15), "the bouts' full list")
         let bouts = any().matching(NSPredicate(format: "identifier BEGINSWITH 'sport.bout.'")).allElementsBoundByIndex
         XCTAssertEqual(bouts.count, 7, "fewer than 17")
