@@ -58,6 +58,60 @@ final class SportBannerUITests: XCTestCase {
         return app
     }
 
+    /// The front page with its follow banners (PigTVTests/Fixtures/sport-front-banners.json, times moved to the real
+    /// clock). `swapFeatured`: each banner opens on another tile, so every mark is seen on a chosen and a resting tile.
+    private func launchWithBanners(appearance: String, swapFeatured: Bool) throws -> XCUIApplication {
+        let read = { (name: String) throws -> [String: Any] in
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: UIFixture.url(name))) as? [String: Any])
+        }
+        let clock = Date().timeIntervalSince1970 * 1000
+        let front = try read("sport-front-0427.json")
+        var answer = try read("sport-front-banners.json")
+        if swapFeatured, var banners = answer["banners"] as? [[String: Any]], banners.count >= 2 {
+            banners[0]["featured"] = 2 // Piastri: the set-to-record race chosen, the unwatched one resting
+            banners[1]["featured"] = 1 // Arsenal: the partly watched match chosen
+            answer["banners"] = banners
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = appearance
+        app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(
+            withJSONObject: Self.shifted(front, by: clock - (front["now"] as? Double ?? 0))).base64EncodedString()
+        app.launchEnvironment["PIGTV_UI_TEST_BANNERS_JSON"] = try JSONSerialization.data(
+            withJSONObject: Self.shifted(answer, by: clock - (answer["now"] as? Double ?? 0))).base64EncodedString()
+        app.launch()
+        return app
+    }
+
+    /// Codex round 1 of 487-490 (M2): the banner tiles' recording marks (set to record, recorded not watched, partly
+    /// watched) are the shared mark on its dark disc, so neither the tile nor a chosen tile's rose tint shows through.
+    /// Screenshots of both banners, chosen and resting tiles, dark and light.
+    @MainActor
+    func testTheBannerTilesRecordingMarksSitOnTheirDisc() throws {
+        for appearance in ["dark", "light"] {
+            for swap in [false, true] {
+                let app = try launchWithBanners(appearance: appearance, swapFeatured: swap)
+                let any = app.descendants(matching: .any)
+                let title = any["sport.front.banner.title"].firstMatch
+                XCTAssertTrue(title.waitForExistence(timeout: 15), "the banner (\(appearance))")
+                sleep(2)
+                let name = "banner-marks-\(appearance)-\(swap ? "swapped" : "featured")"
+                attach(app, "\(name)-1")
+                // Into the banner (its buttons, else its tiles: a race still to come has no button).
+                for _ in 0..<6 where !focused(app).identifier.hasPrefix("sport.front.banner.") {
+                    XCUIRemote.shared.press(.down); usleep(400_000)
+                }
+                XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.banner."), "focus: \(focused(app).identifier)")
+                let shown = title.label
+                for _ in 0..<14 where title.label == shown { XCUIRemote.shared.press(.right); usleep(500_000) }
+                sleep(1)
+                XCTAssertNotEqual(title.label, shown, "the next follow's banner")
+                attach(app, "\(name)-2")
+                app.terminate()
+            }
+        }
+    }
+
     /// Down from the tab bar to the sport chips, under the banners and the live row, then along them to `sport`'s.
     private func toChip(_ app: XCUIApplication, _ sport: String) {
         let target = "sport.chip.\(sport)"

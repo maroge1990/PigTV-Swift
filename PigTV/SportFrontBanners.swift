@@ -24,8 +24,6 @@ enum SportFrontMetrics {
     static let tile: CGFloat = 108
     static let openTile: CGFloat = 446
     static let tileLogo: CGFloat = 60
-    static let dot: CGFloat = 24
-    static let ring: CGFloat = 14
     static let sessionWidth: CGFloat = 176
     static let sessionHeight: CGFloat = 128
     static let todayLine = CGSize(width: 4, height: 72)
@@ -68,8 +66,6 @@ enum SportFrontMetrics {
     static let tile: CGFloat = 76
     static let openTile: CGFloat = 300
     static let tileLogo: CGFloat = 42
-    static let dot: CGFloat = 16
-    static let ring: CGFloat = 10
     static let sessionWidth: CGFloat = 116
     static let sessionHeight: CGFloat = 84
     static let todayLine = CGSize(width: 3, height: 50)
@@ -176,8 +172,9 @@ struct SportBannerLogo: View {
     }
 }
 
-/// A tile's corner mark, the shared rose recording mark (rules 13, 14, 41; D-85): a dot (recorded, not watched), a half
-/// (partly watched) or a ring (set to record; red before D-85).
+/// A tile's corner mark, the shared rose recording mark on its dark disc (rules 13, 14, 41; D-85; the 12 pt mark on the
+/// 22 pt disc, as on every tile), so neither the tile's surface nor a chosen tile's rose tint shows through: a dot
+/// (recorded, not watched), a half (partly watched) or a ring (set to record; red before D-85).
 struct SportBannerDotView: View {
     let dot: SportFrontBannerRules.Dot
 
@@ -186,11 +183,11 @@ struct SportBannerDotView: View {
         case .none:
             EmptyView()
         case .unwatched:
-            PigRecordingMark(state: .recorded, size: SportFrontMetrics.dot).accessibilityLabel("Recorded, not watched")
+            PigRecordingMark(state: .recorded, disc: true).accessibilityLabel("Recorded, not watched")
         case .partial:
-            PigRecordingMark(state: .partlyWatched, size: SportFrontMetrics.dot)
+            PigRecordingMark(state: .partlyWatched, disc: true)
         case .scheduled:
-            PigRecordingMark(state: .willRecord, size: SportFrontMetrics.ring)
+            PigRecordingMark(state: .willRecord, disc: true)
         }
     }
 }

@@ -311,7 +311,8 @@ struct SportSettingsSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        .accessibilityLabel([entry.sport, leagues].filter { !$0.isEmpty }.joined(separator: ", "))
+        // The displayed number is read too ("1, Football, …"). The TV cannot reorder by design (#317, see SportFollowScreen).
+        .accessibilityLabel(["\(number)", entry.sport, leagues].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(FollowedNames.spoken(names))
         .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
         #else
@@ -596,7 +597,8 @@ private struct SportSuggestionRow: View {
 // MARK: One sport
 
 /// A followed sport: Stop following, its leagues (unless the catalogue has one), and its teams or people. Its order is
-/// set by dragging in Settings › Sport (iPhone, iPad; Mark, 14 Nov 2026: no Move up / Move down here, so the TV can't).
+/// set by dragging in Settings › Sport on iPhone and iPad only. Reordering on the Apple TV is out by design (Mark, 14 Nov
+/// 2026, #317): no Move up / Move down, here or on the numbered rows; the TV shows the order and the touch devices set it.
 struct SportFollowScreen: View {
     @ObservedObject var model: SportFollowSettingsModel
     /// #278: the recording rules' store (Scheduled's too), so a rule changed or removed there redraws the switches.

@@ -163,6 +163,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(scores.exists && yourSport.exists, app.debugDescription)
         let football = app.buttons["settings.sport.row.Football"]
         XCTAssertEqual(football.value as? String, "Following Arsenal, Liverpool", "the followed names carry the star")
+        // Codex round 1 (M1): the row reads its displayed number, in the account's order.
+        XCTAssertTrue(football.label.hasPrefix("1, Football"), football.label)
+        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].label.hasPrefix("2, Cricket"),
+                      app.buttons["settings.sport.row.Cricket"].label)
         XCTAssertFalse(app.staticTexts["settings.sport.delay.value"].exists, "Score delay's stepper is one level down")
         let delayRow = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delayRow.waitForExistence(timeout: 5))
