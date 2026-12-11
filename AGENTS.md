@@ -59,8 +59,16 @@ push an annotated `tf/<build>` tag on a commit that passed the MacBook gate; the
 `XcodeCloud.xctestplan` (the scheme's default; the Mac and GitHub CI pass `-testPlan PigTV`), archives both apps and
 uploads them. Watch the workflow's check runs on the commit (`gh api repos/maroge1990/PigTV-Swift/commits/<sha>/check-runs`);
 the upload is a post-action only App Store Connect shows. Xcode Cloud numbers builds itself, so a release note gives
-both (Apple 365 = TestFlight 322). One run per finished set (about an hour of the 25 free hours a month), never per
-push. `Tools/testflight.sh` (Mac upload, D-64) is no longer used: its numbers would collide with the cloud's.
+the version and both numbers (1.1.0, Apple 520 / TestFlight 409). One run per finished set (about an hour of the 25 free
+hours a month), never per push. `Tools/testflight.sh` (Mac upload, D-64) is the last fallback, after the API start
+below: it uploads under the project's build number.
+
+The app version (Mark, 11 Dec): `MARKETING_VERSION` is x.y.z in every target and configuration, set with
+`sh Tools/set-version.sh x.y.z` on the release commit before each `tf/` tag. MAJOR: a rework that needs a new server or
+drops support. MINOR: a TestFlight with new features or design changes. PATCH: a fixes-only TestFlight. Every
+TestFlight raises it at least one PATCH, so each version starts a fresh build-number train and the cloud's numbers
+(about 409) and a Mac upload's (the project's, 510) never collide. 1.0 shipped as builds 504 and 510 (Mac uploads); the
+next TestFlight (build 2, the design changes) is 1.1.0.
 
 Pushing the tag (Mark, 11 Dec, after tf/504 and tf/510 never started a run): push `main` first, then the tag **on its
 own about a minute later** (every tag that started nothing went 1–3 s after `main`; App Store Connect had no build run
