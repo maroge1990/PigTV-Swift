@@ -46,6 +46,9 @@ nonisolated enum PigFocusFillLayer: Equatable, Sendable {
 nonisolated enum PigFocusLift {
     /// Cards in a rail (sport games, airings, tiles).
     case card
+    /// Build 2 (D13, M3 option A): the Sport home's game tiles: they lift in place by 8 % with a soft shadow, and
+    /// their row keeps the room for it (`SportLiveTileLayout.liftRoom`).
+    case tile
     /// Buttons and chips.
     case control
     /// Rows in a list (the settings menu, the long-press menu).
@@ -64,6 +67,7 @@ nonisolated enum PigFocusLift {
     var scale: CGFloat {
         switch self {
         case .card: 1.05
+        case .tile: 1.08
         case .control: 1.06
         case .row, .listRow: 1.02
         case .cell: 1
@@ -73,6 +77,7 @@ nonisolated enum PigFocusLift {
     var maxGrowth: CGFloat {
         switch self {
         case .card: 6
+        case .tile: 10
         case .control: 6
         case .row: 4
         case .listRow: 1
@@ -81,7 +86,7 @@ nonisolated enum PigFocusLift {
     }
     var shadowRadius: CGFloat {
         switch self {
-        case .card, .control: 18
+        case .card, .control, .tile: 18
         case .row, .cell: 10
         case .listRow: 3
         }
@@ -89,6 +94,7 @@ nonisolated enum PigFocusLift {
     var shadowY: CGFloat {
         switch self {
         case .card, .control: 10
+        case .tile: 12
         case .row, .cell: 4
         case .listRow: 1
         }

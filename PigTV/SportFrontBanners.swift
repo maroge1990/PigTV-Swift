@@ -29,19 +29,18 @@ enum SportFrontMetrics {
     static let sessionMinWidth: CGFloat = 132
     static let sessionHeight: CGFloat = 128
     static let todayLine = CGSize(width: 4, height: 72)
-    static let rowTodayLine = CGSize(width: 4, height: 126)
+    /// Build 2 (D6): the 4 pt divider between the live tiles and those to come, a tile high.
+    static let rowTodayLine = CGSize(width: 4, height: 170)
     static let backdrop: CGFloat = 340
-    // Round 47 (Mark, 9 Dec 2026: the tiles were cramped): 240 x 140, opening to 580 (140, not the mock's 150, so the
-    // one-screen page fits with the row at its full height).
-    static let miniWidth: CGFloat = 240
-    static let miniOpenWidth: CGFloat = 580
-    static let miniHeight: CGFloat = 140
+    // Build 2 (D6, D13; Q3 option B, M3 option A): one row of 236 x 170 tiles that never widen on focus (before: 240 x
+    // 140, opening to 580); the header row's room went to the taller tiles and the 90 pt sport buttons.
+    static let miniWidth: CGFloat = 236
+    static let miniHeight: CGFloat = 170
     static let rowLabelGap: CGFloat = PigSpacing.s
     static let miniBadge: CGFloat = 36
-    static let miniNames: CGFloat = 300
     static let miniPadding: CGFloat = 16
     static let liveDot: CGFloat = 12
-    static let chip = CGSize(width: 236, height: 72)
+    static let chip = CGSize(width: 236, height: 90)
     static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
     static let title: Font = .system(size: PigType.hero, weight: .heavy)
     static let meta: Font = .system(size: PigType.cardTitle)
@@ -72,13 +71,11 @@ enum SportFrontMetrics {
     static let sessionMinWidth: CGFloat = 88
     static let sessionHeight: CGFloat = 84
     static let todayLine = CGSize(width: 3, height: 50)
-    static let rowTodayLine = CGSize(width: 3, height: 92)
+    static let rowTodayLine = CGSize(width: 3, height: 116)
     static let backdrop: CGFloat = 220
-    static let miniWidth: CGFloat = 160
-    static let miniOpenWidth: CGFloat = 390
-    static let miniHeight: CGFloat = 100
+    static let miniWidth: CGFloat = 170
+    static let miniHeight: CGFloat = 116
     static let miniBadge: CGFloat = 24
-    static let miniNames: CGFloat = 200
     static let miniPadding: CGFloat = 10
     static let liveDot: CGFloat = 8
     static let rowLabelGap: CGFloat = PigSpacing.m

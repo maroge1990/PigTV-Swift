@@ -542,6 +542,35 @@ nonisolated enum SportFrontBannerRules {
         return liveGroups + grouped(soon, front: front, live: false)
     }
 
+    /// Build 2 (D6, Q3 option B): the Apple TV's one game row: every live game, any sport, the most recent start first;
+    /// then the games starting within 12 hours, by start. The same games as `liveRow`, not grouped by sport.
+    struct TVRow: Equatable, Sendable {
+        let live: [SportsGame]
+        let soon: [SportsGame]
+        var isEmpty: Bool { live.isEmpty && soon.isEmpty }
+    }
+
+    static func tvRow(_ front: SportFront) -> TVRow {
+        let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) && inRow($0) }
+        let live = open.filter(SportFrontText.showsLive)
+            .sorted { $0.start != $1.start ? $0.start > $1.start : $0.id < $1.id }
+        let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
+            .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        return TVRow(live: live, soon: soon)
+    }
+
+    /// The row's label: "● 9 live · then starting soon" (the dot drawn beside `live`), "● 9 live" with nothing to
+    /// come, "Starting soon" with nothing live.
+    struct RowLabel: Equatable, Sendable {
+        let live: String?
+        let rest: String?
+    }
+
+    static func rowLabel(live: Int, soon: Bool) -> RowLabel {
+        guard live > 0 else { return RowLabel(live: nil, rest: "Starting soon") }
+        return RowLabel(live: "\(live) live", rest: soon ? "· then starting soon" : nil)
+    }
+
     /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
     /// it is followed or both sides are full members (the twelve Test nations); the associates' games stay on the
     /// Cricket page.

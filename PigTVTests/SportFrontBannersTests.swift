@@ -466,6 +466,57 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(SportFrontLayout.serverDecides(try front()), "no sections: an older server")
     }
 
+    /// Build 2 (D6): the Apple TV's one row: every live game of any sport, the most recent start first, then the games
+    /// starting soon by start; the same games as before, no longer grouped by sport.
+    func testTheTVRowPutsEveryLiveGameFirstMostRecentStartFirst() throws {
+        let front = try self.front { json in
+            let now = json["now"] as? Double ?? 0
+            var games = json["games"] as? [[String: Any]] ?? []
+            // the NBA game started a minute ago, the NFL game an hour ago: the NBA game first, whatever its sport
+            for index in games.indices {
+                if games[index]["id"] as? String == "espn:basketball/nba:1" { games[index]["start"] = now - 60_000 }
+                if games[index]["id"] as? String == "espn:football/nfl:401" { games[index]["start"] = now - 3_600_000 }
+            }
+            json["games"] = games
+        }
+        let row = SportFrontBannerRules.tvRow(front)
+        XCTAssertEqual(Array(row.live.map(\.id).prefix(2)), ["espn:basketball/nba:1", "espn:football/nfl:401"])
+        XCTAssertEqual(row.live.map(\.start), row.live.map(\.start).sorted(by: >), "most recent start first")
+        XCTAssertEqual(row.soon.map(\.start), row.soon.map(\.start).sorted(), "starting soon by start")
+        XCTAssertTrue(row.live.allSatisfy(SportFrontText.showsLive))
+        XCTAssertFalse(row.soon.contains(where: SportFrontText.showsLive))
+        let grouped = SportFrontBannerRules.liveRow(front)
+        XCTAssertEqual(Set(row.live.map(\.id)), Set(grouped.filter(\.live).flatMap(\.games).map(\.id)), "the same live games")
+        XCTAssertEqual(Set(row.soon.map(\.id)), Set(grouped.filter { !$0.live }.flatMap(\.games).map(\.id)), "the same to come")
+        XCTAssertFalse(row.isEmpty)
+    }
+
+    /// Build 2 (D6): "● 9 live · then starting soon"; "Starting soon" with nothing live.
+    func testTheTVRowLabel() {
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 9, soon: true),
+                       SportFrontBannerRules.RowLabel(live: "9 live", rest: "· then starting soon"))
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 2, soon: false), SportFrontBannerRules.RowLabel(live: "2 live", rest: nil))
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true), SportFrontBannerRules.RowLabel(live: nil, rest: "Starting soon"))
+    }
+
+    /// Build 2 (D13, fixes 504 item 36): focusing a tile changes no tile's layout size (the lift is a scale, not a
+    /// frame); the content fits inside the tile's padding, so no part reaches past the tile; a lifted tile and its ring
+    /// stay inside the row's room and never reach a neighbour.
+    func testFocusingATileChangesNoLayoutFrameAndNothingLeavesTheTile() {
+        XCTAssertEqual(SportLiveTileLayout.size(focused: true), SportLiveTileLayout.size(focused: false))
+        XCTAssertEqual(SportLiveTileLayout.size, CGSize(width: SportFrontMetrics.miniWidth, height: SportFrontMetrics.miniHeight))
+        XCTAssertLessThanOrEqual(SportLiveTileLayout.contentHeight,
+                                 SportLiveTileLayout.size.height - 2 * SportFrontMetrics.miniPadding, "the content fits the padding")
+        #if os(tvOS)
+        XCTAssertEqual(SportLiveTileLayout.size, CGSize(width: 236, height: 170), "Q3 option B: tiles 170 high")
+        XCTAssertEqual(PigFocusLift.tile.scale(forWidth: SportLiveTileLayout.size.width), 1.08, accuracy: 0.0001, "M3 option A: 8 %")
+        XCTAssertEqual(SportFrontMetrics.chip.height, 90, "sport buttons 90 high")
+        #endif
+        XCTAssertLessThan(SportLiveTileLayout.liftReach, SportLiveTileLayout.spacing, "a lifted tile never reaches its neighbour")
+        XCTAssertGreaterThanOrEqual(SportLiveTileLayout.liftRoom, SportLiveTileLayout.liftReach,
+                                    "the row keeps room for the first and last tiles' lift")
+    }
+
     /// Mark, 9 Dec 2026 (on 423): three days listed too many games; the row lists the next 12 hours.
     func testTheRowListsOnlyTheNextTwelveHours() throws {
         func moved(_ hours: Double) throws -> [String] {
