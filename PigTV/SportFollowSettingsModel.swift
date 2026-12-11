@@ -251,7 +251,8 @@ final class SportFollowSettingsModel: ObservableObject {
 
     /// Saves the whole list (PUT replaces it) after any earlier change, built by `next` from the state when its turn
     /// comes (nil: nothing to change), then shows what the server kept; on failure "Not saved" and what it has.
-    func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, done: @escaping @MainActor () -> String = { "" }) async {
+    func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
+              done: @escaping @MainActor () -> String = { "" }) async {
         pending += 1
         let previous = queue
         let task = Task { [weak self] in
@@ -265,7 +266,19 @@ final class SportFollowSettingsModel: ObservableObject {
                 return
             }
             do {
-                let answer: SportFollows = try await self.client.request("sports/follows", method: "PUT", body: body)
+                let answer: SportFollows
+                if let order {
+                    // Build 2 D10 (Codex high): a reorder is sent as the order alone, applied to what the server holds
+                    // then, so a follow or Hide scores saved meanwhile on another device is kept. An older server (400:
+                    // it does not know `order`) gets the whole list as before.
+                    do {
+                        answer = try await self.client.request("sports/follows", method: "PUT", body: SportOrderPatch(order: order))
+                    } catch PigTVError.http(400) {
+                        answer = try await self.client.request("sports/follows", method: "PUT", body: body)
+                    }
+                } else {
+                    answer = try await self.client.request("sports/follows", method: "PUT", body: body)
+                }
                 self.answers += 1
                 self.follows = answer
                 self.keepCopy()
@@ -309,7 +322,7 @@ final class SportFollowSettingsModel: ObservableObject {
     /// The sports in `order`, saved at once: a drag's drop (iPhone, iPad) or a move's drop on the Apple TV (build 2
     /// D10/D14). The same whole-list save; a sport `order` does not name keeps its place after them.
     func setSportOrder(_ order: [String]) async {
-        await save { SportFollowLogic.orderSports($0, order) }
+        await save({ SportFollowLogic.orderSports($0, order) }, order: order)
     }
 
     /// A league dragged to a new place on its sport's page (iPhone, iPad; always on, saved at the drop).
@@ -568,3 +581,8 @@ enum SportFollowFixtures {
     }
 }
 #endif
+
+/// Build 2 D10: `PUT sports/follows` with the sports' order alone (server 1022, C-U "Follows order").
+nonisolated struct SportOrderPatch: Encodable, Sendable {
+    let order: [String]
+}
