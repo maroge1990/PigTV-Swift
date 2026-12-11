@@ -638,9 +638,6 @@ struct GuideView: View {
     }
     #endif
 
-    /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
-    /// lands on Now (`leaveUp`).
-    @ViewBuilder
     #if os(tvOS)
     /// Build 2 (Codex round 2): with the header gone, the Guide's own Search and Jump to page (an exact day and hour) is
     /// opened from this pill at the right end of the category line; Right from the last category reaches it.
@@ -653,11 +650,17 @@ struct GuideView: View {
         }
         .buttonStyle(PigRootPillStyle())
         .fixedSize()
+        // Codex fix check: the Guide's return from Jump to (Show guide) waits for this focus to come back, then focuses
+        // the grid at the chosen hour (GuideJumpReturn), as it did for the header's Search pill.
+        .focused($headerSearchFocused)
         .focusSection()
         .accessibilityIdentifier("guide.jump")
     }
     #endif
 
+    /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
+    /// lands on Now (`leaveUp`).
+    @ViewBuilder
     private var tools: some View {
         Button { goTo(Date()) } label: { GuideToolLabel(title: "Now", systemImage: "location.fill") }
             .focused($headerNowFocused)

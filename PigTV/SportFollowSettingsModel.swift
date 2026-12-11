@@ -260,12 +260,19 @@ final class SportFollowSettingsModel: ObservableObject {
             guard let self else { return }
             defer { self.pending -= 1 }
             guard var current = self.follows, !self.offline else { return }
-            // Build 2 (Codex high: Follow from Search): the whole list is built from what the server holds now, read just
-            // before it is sent, so a follow or Hide scores saved meanwhile on another device is not undone. A failed
-            // read keeps this device's copy (as before).
-            if !self.isFixture, order == nil, let fresh: SportFollows = try? await self.client.request("sports/follows") {
-                self.answers += 1
-                current = fresh
+            // Build 2 (Codex highs: Follow from Search): the whole list is built from what the server holds now, read just
+            // before it is sent, so a follow or Hide scores saved meanwhile on another device is not undone. When that read
+            // fails nothing is sent: "Not saved", and the change can be tried again.
+            if !self.isFixture, order == nil {
+                do {
+                    current = try await self.client.request("sports/follows")
+                    self.answers += 1
+                    self.follows = current
+                } catch {
+                    self.answers += 1
+                    self.message = "Not saved: \(UserMessage.text(for: error) ?? "the server could not be read.") Try again."
+                    return
+                }
             }
             guard let body = next(current) else { return }
             if self.isFixture {
