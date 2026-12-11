@@ -62,6 +62,12 @@ the upload is a post-action only App Store Connect shows. Xcode Cloud numbers bu
 both (Apple 365 = TestFlight 322). One run per finished set (about an hour of the 25 free hours a month), never per
 push. `Tools/testflight.sh` (Mac upload, D-64) is no longer used: its numbers would collide with the cloud's.
 
+Pushing the tag (Mark, 11 Dec, after tf/504 and tf/510 never started a run): push `main` first, then the tag **on its
+own about a minute later** (every tag that started nothing went 1–3 s after `main`; App Store Connect had no build run
+for it at all, not even a cancelled one). Then check App Store Connect for the tag's run (`ciProducts/<id>/buildRuns`,
+read with the Mac's key in `~/.pigtv-testflight.env`, never printed): when none exists within 5 minutes, start one
+through the API (`POST /v1/ciBuildRuns` for the "TestFlight release" workflow on that tag) instead of a Mac upload.
+
 ## How changes ship
 
 **Commit to `main`; push once the batch has passed its reviews** (server D-34, D-51). Work on `main`; `git pull --rebase`
