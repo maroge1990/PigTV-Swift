@@ -101,8 +101,7 @@ struct RecordingsView: View {
     @FocusState private var railFocus: String?
     /// The iPhone's card stack: the recording shown.
     @State private var page: Int?
-    /// Round 53, F4 B: the All / Sport / Shows filter (Apple TV). Build 2 (D2) took its pills away with the header, so
-    /// it stays All (open question for Mark: where the filter goes).
+    /// Round 53, F4 B: the All / Sport / Shows filter (Apple TV); build 2 (D2): its pills are a line under the hero.
     @State private var filter: RecordingsTV.Filter = .all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -258,6 +257,18 @@ struct RecordingsView: View {
                                details: { open(featured) },
                                delete: { model.deleteWithUndo(featured, presenter: presenter) })
                 .focusSection()
+        }
+        // Build 2 (D2): the All / Sport / Shows filter lost its header row, so it is one line of pills under the hero.
+        if !isEmptyState {
+            HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                ForEach(RecordingsTV.Filter.allCases) { item in
+                    Button { filter = item } label: { Text(item.title) }
+                        .buttonStyle(PigRootPillStyle(selected: filter == item))
+                        .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
+                        .accessibilityAddTraits(filter == item ? .isSelected : [])
+                }
+            }
+            .focusSection()
         }
         HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
             let rest = RecordingsHome.cards(tvShelf, featured: tvFeatured)
