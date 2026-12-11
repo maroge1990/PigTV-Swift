@@ -49,7 +49,8 @@ final class TabSwitchUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_TABPROBE"] = "1"
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Sport"].waitForExistence(timeout: 15))
-        let tabs = ["Sport", "TV Guide", "Recordings", "Settings"]
+        // Build 2 (D5): Search sits between Recordings and Settings on the Apple TV.
+        let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"]
         var index = 0 // the fixture opens on Sport
         var times: [(String, Double)] = []
         var lines: [String] = []
@@ -104,15 +105,15 @@ final class TabSwitchUITests: XCTestCase {
             proveRemoteActs(in: to)
         }
         for _ in 0..<2 {
-            for _ in 0..<3 { press(.right) }
-            for _ in 0..<3 { press(.left) }
+            for _ in 0..<(tabs.count - 1) { press(.right) }
+            for _ in 0..<(tabs.count - 1) { press(.left) }
         }
         let report = times.map { String(format: "%@ %.0f ms", $0.0, $0.1) }.joined(separator: "\n")
         let attachment = XCTAttachment(string: report)
         attachment.name = "tab-switch-times"
         attachment.lifetime = .keepAlways
         add(attachment)
-        XCTAssertEqual(times.count, 12, "Expected 12 measured switches.")
+        XCTAssertEqual(times.count, 4 * (tabs.count - 1), "Expected every switch measured.")
         let worst = times.map(\.1).max() ?? 0
         let consistent = Self.consistentWorst(times)
         print(String(format: "TABSWITCH worst stall %.0f ms, worst on every lap %.0f ms, mean %.0f ms, budget %.0f ms",

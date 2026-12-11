@@ -38,7 +38,12 @@ final class SportFrontUITests: XCTestCase {
         let app = try launch()
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the app did not open on the Sport front page")
+        #if os(tvOS)
+        // Build 2 (D5): Search is a tab of its own on the Apple TV.
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Sport", "TV Guide", "Recordings", "Search", "Settings"])
+        #else
         XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["Sport", "TV Guide", "Recordings", "Settings"])
+        #endif
         // The Sport tab is the one shown: its page header, and (focus starts in the tab bar) its tab item. A tvOS tab item
         // does not always report isSelected, so focus counts too.
         let sportTab = app.tabBars.buttons["Sport"]
