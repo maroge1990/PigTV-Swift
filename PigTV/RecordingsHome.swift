@@ -162,7 +162,9 @@ nonisolated enum RecordingTeams {
         var seen = Set<String>()
         let all = follows.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) }
             + games.flatMap { game in game.competitors.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) } }
-        return all.filter { $0.logo != nil && seen.insert(fold($0.name)).inserted }
+        // Codex fix check of 508: one entry per name and logo, so a name two teams share (two sports) keeps both logos and
+        // `logo(for:in:)` sees the conflict.
+        return all.filter { $0.logo != nil && seen.insert(fold($0.name) + "\u{0}" + ($0.logo ?? "")).inserted }
     }
 
     /// A side's logo from the teams known by name: the team named exactly, else the one team a whole-word match finds
@@ -172,7 +174,8 @@ nonisolated enum RecordingTeams {
     static func logo(for side: String, in known: [RecordTeam]) -> String? {
         let s = words(side)
         guard !s.isEmpty else { return nil }
-        if let exact = known.first(where: { words($0.name) == s }) { return exact.logo }
+        let exact = Set(known.filter { words($0.name) == s }.compactMap(\.logo))
+        if !exact.isEmpty { return exact.count == 1 ? exact.first : nil }
         let logos = Set(known.filter { team in
             let t = words(team.name)
             return !t.isEmpty && (t.contains(s) || s.contains(t))

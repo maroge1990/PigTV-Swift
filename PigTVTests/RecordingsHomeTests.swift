@@ -119,6 +119,20 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(RecordingTeams.logo(for: "Cowboys", in: known + [RecordTeam(name: "Dallas Cowboys", logo: "/api/logo/dal")]), "/api/logo/dal")
     }
 
+    /// Codex fix check of 508: a followed name two teams share (two sports, two logos) keeps both through `known`, so
+    /// the badge is the monogram whatever the follow order; an exact name with two logos takes none either.
+    func testAFollowedNameTwoTeamsShareKeepsBothLogos() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(SportFront.Follow.self, from: Data(json.utf8)) }
+        let follows = [try decode(#"{"league":"NFL","name":"Giants","logo":"/api/logo/nyg"}"#),
+                       try decode(#"{"league":"AFL","name":"Giants","logo":"/api/logo/gws"}"#)]
+        for order in [follows, follows.reversed()] {
+            let known = RecordingTeams.known(games: [], follows: order)
+            XCTAssertEqual(known.count, 2, "both logos kept")
+            XCTAssertNil(RecordingTeams.logo(for: "Giants", in: known))
+            XCTAssertNil(RecordingTeams.logo(for: "New York Giants", in: known))
+        }
+    }
+
     /// Apple 120: Scheduled lists every active schedule soonest first, names the rule a schedule came from, and sums up
     /// the rules and what needs attention for the iPhone's tiles.
     func testScheduledListsUpcomingRuleChipsAndAttention() throws {
