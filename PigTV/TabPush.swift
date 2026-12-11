@@ -89,6 +89,9 @@ final class TabPushCoordinator {
         return TabPushAnimator(direction: direction)
     }
 
+    /// A push is in flight.
+    var isPushing: Bool { animator != nil }
+
     /// Where `view` is drawn now, sideways (mid-push its presentation; 0 at rest).
     func currentX(of view: UIView?) -> CGFloat {
         guard let view else { return 0 }
@@ -178,11 +181,21 @@ final class TabPushAnimator: NSObject, UIViewControllerAnimatedTransitioning {
             return
         }
         let fromView = context.view(forKey: .from) ?? context.viewController(forKey: .from)?.view
-        // Mid-push the outgoing page is the last push's incoming one: read where it is drawn, then end that push.
-        let outgoingX = coordinator.currentX(of: fromView)
+        // Mid-push (Codex on build 2): what is on screen now, both the leaving snapshot and the arriving page where they
+        // are drawn, is taken as one picture and pushed off whole, so a second hop the same way never uncovers the canvas.
+        // At rest: the outgoing page alone. Taken before the push in flight is ended (that puts its pages back).
+        var outgoingX = coordinator.currentX(of: fromView)
+        var shot: UIView?
+        var frame = fromView?.frame ?? context.finalFrame(for: toController)
+        if coordinator.isPushing, let container = fromView?.superview,
+           let composite = container.snapshotView(afterScreenUpdates: false) {
+            shot = composite
+            frame = container.bounds
+            outgoingX = 0
+        } else {
+            shot = fromView?.snapshotView(afterScreenUpdates: false)
+        }
         coordinator.stop()
-        let shot = fromView?.snapshotView(afterScreenUpdates: false)
-        let frame = fromView?.frame ?? context.finalFrame(for: toController)
         toView.transform = .identity
         toView.frame = context.finalFrame(for: toController)
         if toView.superview !== context.containerView { context.containerView.addSubview(toView) }
