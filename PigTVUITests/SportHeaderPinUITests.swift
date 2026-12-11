@@ -6,7 +6,8 @@ import XCTest
 // (`.scrollClipDisabled()`), over the header. Scrolling the page must leave the header where it was and nothing drawn
 // over it: its frame is unchanged and the screen's pixels across the header's row are the same before and after.
 // #264's strip (the iPhone banner shrunk under the header) went with the redesign (D-84): no page shows it.
-// Runs on tvOS, iPad and iPhone (portrait) on the offline fixtures.
+// Runs on iPad and iPhone (portrait) on the offline fixtures. Build 2 (D2): the Apple TV Sport home has no header row;
+// there the page itself must stay put (the banner where it was) as focus moves down it.
 final class SportHeaderPinUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -58,8 +59,36 @@ final class SportHeaderPinUITests: XCTestCase {
         add(shot)
     }
 
+    #if os(tvOS)
+    /// Build 2 (D2, D7): no header row (no title, Scores or Search pill) on the television; moving focus down the
+    /// one-screen page leaves the banner where it was.
+    @MainActor
+    func testTheTVPageHasNoHeaderAndStaysPut() throws {
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the page")
+        let banners = any["sport.front.banners"]
+        XCTAssertTrue(banners.waitForExistence(timeout: 5), "the banners")
+        XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title")
+            .matching(NSPredicate(format: "label == %@", "Sport")).firstMatch.exists, "no header row")
+        XCTAssertFalse(any["sport.front.scores"].exists, "no Scores pill")
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 1.5)
+        let before = banners.frame
+        attach(app, "b2-before-moving-down")
+        for _ in 0..<10 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "b2-after-moving-down")
+        XCTAssertEqual(banners.frame.minY, before.minY, accuracy: 0.5, "the page moved")
+        XCTAssertFalse(any["sport.front.strip"].exists, "no strip")
+    }
+    #endif
+
     @MainActor
     func testTheHeaderStaysPutAndUncoveredWhileThePageScrolls() throws {
+        #if os(tvOS)
+        throw XCTSkip("build 2 (D2): the television's Sport home has no header row (testTheTVPageHasNoHeaderAndStaysPut)")
+        #else
         let app = try launch()
         let title = app.staticTexts.matching(identifier: "page.header.title")
             .matching(NSPredicate(format: "label == %@", "Sport")).firstMatch
@@ -101,5 +130,6 @@ final class SportHeaderPinUITests: XCTestCase {
         // sport-followed-redesign (D-84, Apple 421): no page has the #264 strip any more; the iPhone's follow cards
         // scroll away under the header like the rest of the page
         XCTAssertFalse(strip.exists, "no strip")
+        #endif
     }
 }

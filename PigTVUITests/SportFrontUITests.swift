@@ -75,6 +75,64 @@ final class SportFrontUITests: XCTestCase {
         sleep(1)
         XCTAssertEqual(title.frame.minY, top, accuracy: 2, "the page did not scroll")
         XCTAssertLessThanOrEqual(chip.frame.maxY, app.frame.maxY, "the chips on the screen")
+
+        // Build 2 (D2, D6, D7): no header row, Scores or Search pill; the banner from the top of the page; ONE row (its
+        // label, 170 pt tiles, the most recent live start first); 90 pt sport buttons clear of the bottom safe margin.
+        XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title")
+            .matching(NSPredicate(format: "label == 'Sport'")).firstMatch.exists, "no header row")
+        XCTAssertFalse(any["sport.front.scores"].exists, "no Scores pill")
+        XCTAssertFalse(app.buttons["page.header.search"].exists, "no Search pill (Search is a tab)")
+        XCTAssertTrue(any["sport.front.row.label"].exists, "the row's label")
+        XCTAssertTrue(any["sport.front.row.label"].label.contains("then starting soon"), any["sport.front.row.label"].label)
+        let banners = any["sport.front.banners"].frame
+        XCTAssertLessThanOrEqual(banners.minY, 160, "the banner starts under the tab bar (y 140): \(banners)")
+        let nba = app.buttons["sport.front.game.espn:basketball/nba:1"].frame
+        let packers = app.buttons["sport.front.game.espn:football/nfl:401"].frame
+        XCTAssertLessThan(nba.minX, packers.minX, "the NBA game started later: it comes first")
+        XCTAssertEqual(packers.height, 170, accuracy: 1, "tiles 170 high")
+        XCTAssertEqual(chip.frame.height, 90, accuracy: 1, "sport buttons 90 high")
+        XCTAssertLessThanOrEqual(chip.frame.maxY, 1020, "the sport buttons clear the bottom safe margin")
+        XCTAssertGreaterThan(chip.frame.minY, packers.maxY, "the sport buttons under the row")
+    }
+
+    /// Build 2 (D13, M3 option A; 504 item 36): focusing a game tile lifts it in place: no tile's layout size changes,
+    /// the gaps between tiles stay the same (neighbours never move apart), and nothing inside a tile reaches past it.
+    @MainActor
+    func testFocusingAGameTileResizesNoTile() throws {
+        let app = try launch()
+        XCTAssertTrue(app.descendants(matching: .any)["sport.front.row"].waitForExistence(timeout: 15), "the row")
+        let tiles = { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).allElementsBoundByIndex }
+        func measure() -> [(id: String, frame: CGRect)] {
+            tiles().map { ($0.identifier, $0.frame) }.sorted { $0.frame.minX < $1.frame.minX }
+        }
+        for _ in 0..<6 where !focused(app).identifier.hasPrefix("sport.front.game.") { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.game."), "focus: \(focused(app).identifier)")
+        var gaps: [CGFloat]?
+        for step in 0..<3 {
+            sleep(1)
+            let lit = focused(app).identifier
+            let now = measure()
+            XCTAssertGreaterThanOrEqual(now.count, 2)
+            for tile in now where tile.id != lit {
+                XCTAssertEqual(tile.frame.width, 236, accuracy: 1, "\(tile.id) at rest (step \(step))")
+                XCTAssertEqual(tile.frame.height, 170, accuracy: 1, "\(tile.id) at rest (step \(step))")
+            }
+            if let focusedTile = now.first(where: { $0.id == lit }) {
+                // the lift may be reported (a scale) but never a wider layout: at most 8 % and centred on its slot
+                XCTAssertLessThanOrEqual(focusedTile.frame.width, 236 * 1.08 + 1, "\(lit) is not widened")
+                let element = app.buttons[lit]
+                for part in element.descendants(matching: .any).allElementsBoundByIndex where !part.frame.isEmpty {
+                    XCTAssertTrue(focusedTile.frame.insetBy(dx: -1, dy: -1).contains(part.frame), "\(part.identifier) leaves \(lit)")
+                }
+            }
+            // centres, so a lift (scale about the centre) changes nothing
+            let centres = now.map(\.frame.midX)
+            let spacing = zip(centres.dropFirst(), centres).map { $0 - $1 }
+            if let gaps { XCTAssertEqual(spacing.count, gaps.count); for (a, b) in zip(spacing, gaps) { XCTAssertEqual(a, b, accuracy: 1) } }
+            gaps = spacing
+            attach(app, "d13-tile-focus-\(step)")
+            XCUIRemote.shared.press(.right)
+        }
     }
 
     /// Codex round 1 (high): a panel with nothing to act on (here built from C-R, its follow with no game) is left with
@@ -165,7 +223,8 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertFalse(any["sport.front.game.espn:football/nfl:401"].label.contains("Set to record"), "only the recorded game")
         for _ in 0..<12 where focused(app).identifier != "sport.front.game.\(id)" {
             let current = focused(app).identifier
-            XCUIRemote.shared.press(current.hasPrefix("sport.front.game.espn:football/nfl") ? .right : .down)
+            // build 2 (D6): one row, the live games (any sport) before the Chiefs game to come
+            XCUIRemote.shared.press(current.hasPrefix("sport.front.game.") ? .right : .down)
         }
         attach(app, "sport-front-recording-clash")
     }
