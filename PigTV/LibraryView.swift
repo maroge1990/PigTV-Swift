@@ -12,9 +12,15 @@ struct LibraryView: View {
     /// so without sport it opens on the TV Guide.
     nonisolated static func openingTab(sportEnabled: Bool) -> String { sportEnabled ? "sport" : "guide" }
     /// D-44: the tab bar's order by tag, as `body` builds it: Sport (when the server has it), TV Guide, Recordings, Settings.
+    /// Build 2 (D5): on the Apple TV, Search is a tab of its own before Settings.
     nonisolated static func tabOrder(sportEnabled: Bool) -> [String] {
-        (sportEnabled ? ["sport"] : []) + ["guide", "recordings", "settings"]
+        (sportEnabled ? ["sport"] : []) + ["guide", "recordings"] + (hasSearchTab ? ["search"] : []) + ["settings"]
     }
+    #if os(tvOS)
+    nonisolated static let hasSearchTab = true
+    #else
+    nonisolated static let hasSearchTab = false
+    #endif
     /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
     nonisolated static let homeLinkTab = "sport"
     /// The tab a request lands on: itself when the bar has it, else the opening tab (`pigtv://home`'s Sport without
@@ -29,6 +35,7 @@ struct LibraryView: View {
         case "sport": "Sport"
         case "guide": "TV Guide"
         case "recordings": "Recordings"
+        case "search": "Search"
         default: "Settings"
         }
     }
@@ -97,6 +104,14 @@ struct LibraryView: View {
                     .tabItem { Label("Recordings", systemImage: "record.circle") }
                     .tag("recordings")
                 .onAppear { PigTVSignpost.tabContentAppeared("recordings") }
+                #if os(tvOS)
+                // Build 2 (D5, D8): Search is its own tab (system keyboard, filter pills, one ranked list).
+                SearchTabPage(app: model, browse: browse)
+                    .id(ObjectIdentifier(browse))
+                    .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                    .tag("search")
+                .onAppear { PigTVSignpost.tabContentAppeared("search") }
+                #endif
             }
             LibrarySettings(model: model, isTab: true)
                 .tabItem { Label("Settings", systemImage: "gearshape") }

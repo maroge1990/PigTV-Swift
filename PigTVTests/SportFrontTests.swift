@@ -410,8 +410,13 @@ final class SportFrontTests: XCTestCase {
     func testTheAppOpensOnSport() {
         XCTAssertEqual(LibraryView.openingTab(sportEnabled: true), "sport")
         XCTAssertEqual(LibraryView.openingTab(sportEnabled: false), "guide")
+        #if os(tvOS)
+        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true), ["sport", "guide", "recordings", "search", "settings"])
+        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: false), ["guide", "recordings", "search", "settings"])
+        #else
         XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true), ["sport", "guide", "recordings", "settings"])
         XCTAssertEqual(LibraryView.tabOrder(sportEnabled: false), ["guide", "recordings", "settings"])
+        #endif
     }
 
     // #214 (Apple 103): selecting Sport (again, or back from another tab) returns its stack to the front page; another
