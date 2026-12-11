@@ -491,6 +491,45 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(row.isEmpty)
     }
 
+    /// Build 2 (D9, D12; M2 option A): the banners are one strip moved by one offset. At every moment of a move each
+    /// card keeps its pitch to the next, and every part of a card keeps the same offset from its card: nothing inside a
+    /// card moves at a different speed. The television's cards are 1712 wide at a 1740 pitch.
+    func testMidTransitionEveryPartKeepsItsCardsOffset() {
+        let container: CGFloat = 1760
+        #if os(tvOS)
+        XCTAssertEqual(SportBannerStrip.cardWidth(container: container), 1712)
+        XCTAssertEqual(SportBannerStrip.pitch(container: container), 1740)
+        #endif
+        let pitch = SportBannerStrip.pitch(container: container)
+        let insets: [CGFloat] = [0, 56, 300, SportBannerStrip.cardWidth(container: container) - 44] // words, buttons, tiles, logo
+        for (from, to) in [(0, 1), (1, 0), (2, 3), (3, 1)] {
+            for progress in stride(from: 0.0, through: 1.0, by: 0.1) {
+                let offset = SportBannerStrip.stripOffset(from: from, to: to, progress: progress, container: container)
+                for index in 0..<5 {
+                    let x = SportBannerStrip.cardX(index: index, stripOffset: offset, container: container)
+                    XCTAssertEqual(SportBannerStrip.cardX(index: index + 1, stripOffset: offset, container: container) - x, pitch,
+                                   accuracy: 0.001, "the strip is rigid (\(from)→\(to) at \(progress))")
+                    for inset in insets {
+                        XCTAssertEqual(SportBannerStrip.partX(index: index, inset: inset, stripOffset: offset, container: container) - x,
+                                       inset, accuracy: 0.001, "a part moves with its card")
+                    }
+                }
+            }
+            // at rest, the current card is in place
+            XCTAssertEqual(SportBannerStrip.cardX(index: to, stripOffset: SportBannerStrip.stripOffset(from: from, to: to, progress: 1,
+                                                                                                    container: container),
+                                                  container: container), 0, accuracy: 0.001)
+        }
+        XCTAssertTrue(SportBannerStrip.dimmed(index: 1, current: 0))
+        XCTAssertFalse(SportBannerStrip.dimmed(index: 2, current: 2))
+        XCTAssertTrue(SportBannerStrip.drawn(index: 2, current: 0), "the one coming in is drawn before it shows")
+        XCTAssertFalse(SportBannerStrip.drawn(index: 3, current: 0))
+        XCTAssertLessThan(SportBannerStrip.neighbourBrightness, 0, "neighbours dimmed by brightness, not opacity")
+        if let source = try? SourceFiles.text("SportFrontBanners.swift") {
+            XCTAssertFalse(source.contains("matchedGeometryEffect"), "no per-part matched geometry")
+        }
+    }
+
     /// Build 2 (D6): "● 9 live · then starting soon"; "Starting soon" with nothing live.
     func testTheTVRowLabel() {
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 9, soon: true),

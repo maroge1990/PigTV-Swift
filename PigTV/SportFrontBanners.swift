@@ -8,13 +8,16 @@ import SwiftUI
 // and the "today" line; the selected tile is open (name and competition, or the date of a game to come), and moving across
 // the tiles changes which event the top shows. Left of the first button, or right of the last session or tile, moves to
 // the previous or next follow. What everything says is pure (`SportFrontBannerRules`). The iPad draws this page too;
-// its peeks are tapped to move.
+// its peeks are tapped to move, and a swipe across the top moves too (504 item 27).
+// Build 2 (D9, D12; M2 option A): the banners are ONE horizontal strip of whole cards (1712 wide, a 1740 pitch on the
+// television) moved by a single offset with one 0.6 s glide; every part of a card is fixed inside it (no per-part
+// fades, offsets or matched geometry), and the neighbours are the same cards, dimmed with brightness and saturation
+// (never opacity, so cards stay solid). `SportBannerStrip` is the layout, pure.
 
 enum SportFrontMetrics {
     #if os(tvOS)
     static let panelHeight: CGFloat = 470
     static let barHeight: CGFloat = 150
-    static let peekGap: CGFloat = PigSpacing.l
     static let topInset = EdgeInsets(top: 30, leading: 56, bottom: 22, trailing: 56)
     static let barInset: CGFloat = 44
     static let ladderWidth: CGFloat = 360
@@ -57,7 +60,6 @@ enum SportFrontMetrics {
     #else
     static let panelHeight: CGFloat = 360
     static let barHeight: CGFloat = 112
-    static let peekGap: CGFloat = PigSpacing.l
     static let topInset = EdgeInsets(top: 24, leading: 32, bottom: 16, trailing: 32)
     static let barInset: CGFloat = 28
     static let ladderWidth: CGFloat = 220
@@ -96,6 +98,66 @@ enum SportFrontMetrics {
     #endif
     /// How faint the follow's logo is behind the panel (round 47: 14% on the team colour).
     static let backdropOpacity = 0.14
+}
+
+/// Build 2 (D9, D12; M2 option A): the banner strip's layout, pure. Every card sits at `index * pitch` inside the strip,
+/// and only the strip moves (`stripOffset`), so at any moment of a move every card, and everything inside it, has the
+/// same offset as every other: no part of a card moves at a different speed.
+nonisolated enum SportBannerStrip {
+    #if os(tvOS)
+    /// M2: a card 1712 wide, the next one 1740 along (a 28 pt gap), so the neighbours peek at the screen's edges.
+    static let boardCard: CGFloat = 1712
+    static let gap: CGFloat = 28
+    #else
+    static let gap: CGFloat = PigSpacing.l
+    #endif
+    /// Cards drawn either side of the current one: the visible neighbours and the ones gliding in or out of sight.
+    static let window = 2
+    /// The neighbours' dimming: opaque treatments only (D9: cards stay solid).
+    static let neighbourBrightness: Double = -0.22
+    static let neighbourSaturation: Double = 0.7
+
+    /// A card's width in a strip `container` wide: the board's 1712 on the television (never wider than the container),
+    /// the container's width on touch (an iPad in landscape).
+    static func cardWidth(container: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        min(boardCard, max(0, container))
+        #else
+        max(0, container)
+        #endif
+    }
+
+    /// From one card's leading edge to the next's.
+    static func pitch(container: CGFloat) -> CGFloat { cardWidth(container: container) + gap }
+
+    /// The strip's one offset with `current` in place.
+    static func stripOffset(current: Int, container: CGFloat) -> CGFloat { -CGFloat(current) * pitch(container: container) }
+
+    /// The strip's offset part-way (`progress` 0...1) through a move from `from` to `to`: what the glide draws.
+    static func stripOffset(from: Int, to: Int, progress: Double, container: CGFloat) -> CGFloat {
+        let start = stripOffset(current: from, container: container)
+        let end = stripOffset(current: to, container: container)
+        return start + (end - start) * CGFloat(progress)
+    }
+
+    /// Card `index`'s place inside the strip: fixed, whatever is current.
+    static func cardOrigin(index: Int, container: CGFloat) -> CGFloat { CGFloat(index) * pitch(container: container) }
+
+    /// Card `index`'s leading edge on screen for the strip's offset.
+    static func cardX(index: Int, stripOffset: CGFloat, container: CGFloat) -> CGFloat {
+        cardOrigin(index: index, container: container) + stripOffset
+    }
+
+    /// A part of card `index` placed `inset` from the card's leading edge, on screen: always the card's x plus `inset`.
+    static func partX(index: Int, inset: CGFloat, stripOffset: CGFloat, container: CGFloat) -> CGFloat {
+        cardX(index: index, stripOffset: stripOffset, container: container) + inset
+    }
+
+    /// Whether card `index` is drawn (the current one and `window` either side).
+    static func drawn(index: Int, current: Int) -> Bool { abs(index - current) <= window }
+
+    /// Whether card `index` is a dimmed neighbour.
+    static func dimmed(index: Int, current: Int) -> Bool { index != current }
 }
 
 /// Where focus is inside the current banner panel.
@@ -153,6 +215,8 @@ private struct SportCarouselEdges: ViewModifier {
 private struct SportCarouselSwipe: ViewModifier {
     let previous: () -> Void
     let next: () -> Void
+    /// Only the current card follows a swipe (the neighbours are the same cards, dimmed).
+    var enabled = true
 
     func body(content: Content) -> some View {
         #if os(iOS)
@@ -162,6 +226,7 @@ private struct SportCarouselSwipe: ViewModifier {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { value in
+                        guard enabled else { return }
                         let across = value.translation.width
                         // Mostly sideways and far enough: a vertical drag is the page's scroll.
                         guard abs(across) > abs(value.translation.height), abs(across) >= 60 else { return }
@@ -287,23 +352,26 @@ struct SportBannerCarousel: View {
                 empty
             } else {
                 GeometryReader { proxy in
-                    let width = proxy.size.width
+                    let container = proxy.size.width
+                    let width = SportBannerStrip.cardWidth(container: container)
+                    // D12: one strip. Each card has its fixed place in it (`cardOrigin`); only the strip moves, by one
+                    // offset with one glide (PigMotion.glide: 0.6 s, no bounce), so every card and every part of it
+                    // moves together. Two cards either side are drawn, so the one leaving glides out of sight and the
+                    // one coming glides in (Mark, 9 Dec 2026, 423); they appear and go without a transition of their own.
                     ZStack(alignment: .topLeading) {
-                        // Mark, 9 Dec 2026 (423): two either side, so the one leaving glides out of sight and the one
-                        // coming glides in, instead of appearing in place.
                         ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
-                            if abs(index - current) <= 2 {
-                                Group {
-                                    if index == current { panel(banner) } else { peek(banner, step: index - current) }
-                                }
-                                .frame(width: width, height: SportFrontMetrics.panelHeight)
-                                .offset(x: CGFloat(index - current) * (width + SportFrontMetrics.peekGap))
+                            if SportBannerStrip.drawn(index: index, current: current) {
+                                card(banner, index: index, width: width)
+                                    .offset(x: SportBannerStrip.cardOrigin(index: index, container: container))
+                                    .transition(.identity)
                             }
                         }
                     }
+                    .frame(width: container, height: SportFrontMetrics.panelHeight, alignment: .topLeading)
+                    .offset(x: SportBannerStrip.stripOffset(current: current, container: container))
+                    .pigGlide(value: current)
                 }
                 .frame(height: SportFrontMetrics.panelHeight)
-                .pigGlide(value: current)
             }
         }
         .onChange(of: focus) { _, value in chose(value) }
@@ -407,22 +475,36 @@ struct SportBannerCarousel: View {
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
     }
 
-    // MARK: A neighbour
+    // MARK: A card in the strip
 
+    /// D9/D12: a whole card. The current one is live; a neighbour is the same card, dimmed (brightness and saturation:
+    /// solid, never faded), out of focus's and VoiceOver's reach. On touch a neighbour is tapped to move to it.
+    private func card(_ banner: SportBanners.Banner, index: Int, width: CGFloat) -> some View {
+        let live = index == current
+        let step = index - current
+        let dim = SportBannerStrip.dimmed(index: index, current: current)
+        return panel(banner, live: live)
+            .frame(width: width, height: SportFrontMetrics.panelHeight)
+            .brightness(dim ? SportBannerStrip.neighbourBrightness : 0)
+            .saturation(dim ? SportBannerStrip.neighbourSaturation : 1)
+            .disabled(!live)
+            .accessibilityHidden(!live)
+            .overlay { peekTap(banner, step: step, live: live) }
+    }
+
+    /// Touch: a neighbour is tapped to move to it. Nothing on tvOS (the edges of the current card move).
     @ViewBuilder
-    private func peek(_ banner: SportBanners.Banner, step: Int) -> some View {
-        // Mark, 9 Dec 2026 (423, round 47): the neighbour in its own team colour, faded.
-        let face = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous).fill(Self.wash(banner))
-            .opacity(0.6)
-            .accessibilityHidden(true)
-        #if os(tvOS)
-        face
+    private func peekTap(_ banner: SportBanners.Banner, step: Int, live: Bool) -> some View {
+        #if os(iOS)
+        if !live {
+            Button { go(step) } label: { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(banner.follow.name)
+                .accessibilityIdentifier("sport.front.banner.peek.\(abs(step) > 1 ? "far" : step < 0 ? "previous" : "next")")
+                .accessibilityHidden(abs(step) > 1)
+        }
         #else
-        Button { go(step) } label: { face }
-            .buttonStyle(.plain)
-            .accessibilityLabel(banner.follow.name)
-            .accessibilityIdentifier("sport.front.banner.peek.\(abs(step) > 1 ? "far" : step < 0 ? "previous" : "next")")
-            .accessibilityHidden(abs(step) > 1)
+        EmptyView()
         #endif
     }
 
@@ -440,12 +522,12 @@ struct SportBannerCarousel: View {
         return LinearGradient(colors: [tint, tint.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
     }
 
-    private func panel(_ banner: SportBanners.Banner) -> some View {
+    private func panel(_ banner: SportBanners.Banner, live: Bool) -> some View {
         let state = shown(banner)
         return VStack(spacing: 0) {
             // Round 47: the top always on the dark base with the team's colour, its words white in light mode too.
             top(banner, state)
-                .modifier(SportCarouselSwipe(previous: { go(-1) }, next: { go(1) }))
+                .modifier(SportCarouselSwipe(previous: { go(-1) }, next: { go(1) }, enabled: live))
                 .background(alignment: .trailing) { backdrop(banner) }
                 .background(Self.wash(banner))
                 .background(Color.pigMediaSolidPanel)
