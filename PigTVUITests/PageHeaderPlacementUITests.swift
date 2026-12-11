@@ -17,7 +17,8 @@ final class PageHeaderPlacementUITests: XCTestCase {
         // #216 (D-44): Sport · TV Guide · Recordings · Settings; the fixture opens on Sport, as the app does.
         let tabs = ["Sport", "TV Guide", "Recordings", "Settings"]
         #if os(tvOS)
-        assertTheCornerPigAndContentTop(app, tabs: tabs)
+        // Build 2 (D5): the Apple TV has Search between Recordings and Settings.
+        assertTheCornerPigAndContentTop(app, tabs: ["Sport", "TV Guide", "Recordings", "Search", "Settings"])
         #else
         var frames: [(String, CGRect)] = []
 

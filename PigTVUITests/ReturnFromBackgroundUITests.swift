@@ -49,7 +49,12 @@ final class ReturnFromBackgroundUITests: XCTestCase {
             if focused(app).exists, frame.maxY <= bar.frame.maxY + 1, frame.height > 0 { break }
             XCUIRemote.shared.press(.up)
         }
-        for _ in 0..<3 { XCUIRemote.shared.press(.right) }
+        // Right until Settings is shown (build 2, D5: Search sits before it on the Apple TV).
+        for _ in 0..<6 where headerTitle(app) != "Settings" {
+            XCUIRemote.shared.press(.right)
+            _ = waitUntil(3) { self.headerTitle(app) != nil }
+            Thread.sleep(forTimeInterval: 0.7) // the push (0.5 s)
+        }
         #else
         // The iPad draws its tabs at the top, not as a tab bar.
         let tab = app.tabBars.buttons["Settings"].firstMatch
