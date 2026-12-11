@@ -217,12 +217,8 @@ struct GuideView: View {
                             if state.failure == nil {
                                 staleNotice(state)
                                 #if os(tvOS)
-                                // A17: the categories, one line that scrolls; build 2 (Codex): Jump to at its right end.
-                                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                                    categoryStrip
-                                    jumpPill
-                                }
-                                .padding(.horizontal, PigSpacing.l)
+                                // A17: the categories, one line that scrolls (build 2: Jump to is the day strip's last chip).
+                                categoryStrip.padding(.horizontal, PigSpacing.l)
                                 // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
                                 tvBand.padding(.horizontal, PigSpacing.l)
                                 #else
@@ -555,8 +551,8 @@ struct GuideView: View {
     #if os(tvOS)
     /// A17 (Mark): every category on one line, scrolled left and right by the remote (the focused pill is scrolled into
     /// view), as the Guide's chip strip did before round 53: no second row, no More. Build 2 (D2): the line is the page's
-    /// first row, at y 140 right under the tab bar, so Up from any pill goes to the tab bar (nothing focusable lies between)
-    /// and Right from the last stays on it (there is no Search pill). A strip of its own, a focus section: a ScrollView
+    /// first row, at y 140 right under the tab bar; Up from a pill under the (centred) bar goes to it,
+    /// and Right from the last goes up to the bar (there is no Search pill). A strip of its own, a focus section: a ScrollView
     /// inside the old header row trapped focus (468, 494). The ring and lift draw past the strip's top and bottom; its
     /// sides clip.
     private var categoryStrip: some View {
@@ -614,7 +610,11 @@ struct GuideView: View {
                                   heading: GuideDayStrip.heading(viewport: max(viewport, now), now: now),
                                   choose: { chip in
                                       goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
-                                  }, nowFocus: $headerNowFocused)
+                                  }, nowFocus: $headerNowFocused,
+                                  // Build 2 (Codex round 2): with the header gone, the Guide's Search and Jump to page is
+                                  // opened from the strip's last chip; Show guide waits for this focus to come back, then
+                                  // focuses the grid at the chosen hour (GuideJumpReturn).
+                                  jump: { path.append(.search(jump: true)) }, jumpFocus: $headerSearchFocused)
                     // #377: Up from any day chip enters the header on the chosen category pill. Focus sections did not
                     // catch Up from the Now chip (nothing focusable above it), which went to the tab bar instead.
                     .onMoveCommand { direction in
@@ -635,26 +635,6 @@ struct GuideView: View {
     /// F3 B: Play/Pause returns to Now.
     private func backToNow() {
         goTo(GuideDayStrip.playPauseTarget(now: Date()))
-    }
-    #endif
-
-    #if os(tvOS)
-    /// Build 2 (Codex round 2): with the header gone, the Guide's own Search and Jump to page (an exact day and hour) is
-    /// opened from this pill at the right end of the category line; Right from the last category reaches it.
-    private var jumpPill: some View {
-        Button { path.append(.search(jump: true)) } label: {
-            HStack(spacing: PigSpacing.s) {
-                Image(systemName: "calendar")
-                Text("Jump to")
-            }
-        }
-        .buttonStyle(PigRootPillStyle())
-        .fixedSize()
-        // Codex fix check: the Guide's return from Jump to (Show guide) waits for this focus to come back, then focuses
-        // the grid at the chosen hour (GuideJumpReturn), as it did for the header's Search pill.
-        .focused($headerSearchFocused)
-        .focusSection()
-        .accessibilityIdentifier("guide.jump")
     }
     #endif
 

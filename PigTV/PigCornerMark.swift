@@ -86,6 +86,13 @@ final class PigTabBarState {
     /// The pig's frame, once the bar has been found.
     var markFrame: CGRect? { bar.isEmpty ? nil : PigCornerMarkLayout.frame(bar: bar) }
 
+    /// The shown tab's name (the pig's DEBUG stand-in names it) and whether the splash has landed (the pig shows only
+    /// then). Read by the watcher, which draws the pig, never by a SwiftUI body.
+    @ObservationIgnored var title = "" { didSet { if title != oldValue { changed?() } } }
+    @ObservationIgnored var landed = true { didSet { if landed != oldValue { changed?() } } }
+    /// The watcher's redraw of the pig.
+    @ObservationIgnored var changed: (@MainActor () -> Void)?
+
     func update(bar: CGRect, opacity: CGFloat) {
         // Rounded so presentation values that differ in the last bits never redraw the pig.
         let bar = CGRect(x: bar.minX.rounded(), y: bar.minY.rounded(), width: bar.width.rounded(), height: bar.height.rounded())
@@ -95,34 +102,45 @@ final class PigTabBarState {
     }
 }
 
-/// D3/D4: the one corner pig, laid over the tab view by LibraryView. `title`: the shown tab's name, the splash's landing key.
+/// D3/D4: the one corner pig, over the tab view. `title`: the shown tab's name, the splash's landing key.
+/// The pig itself is a UIKit view the tab bar watcher places in the tab view and fades with the bar (`PigTabBarWatcher.place`): drawn by
+/// SwiftUI in this overlay, reading the bar's state, it broke focus moves made in code inside the pages (Settings' press
+/// into its page and Menu back to its menu went to the tab bar). SwiftUI only reports the landing spot to the splash,
+/// until the splash's pig has landed there.
 struct PigCornerMark: View {
     let title: String
-    @State private var state = PigTabBarState()
+    /// Kept up to date by `pigTabBarProbe` on the tab view (LibraryView).
+    let state: PigTabBarState
+    @Environment(SplashHandoff.self) private var splash: SplashHandoff?
 
     var body: some View {
-        GeometryReader { geometry in
-            let origin = geometry.frame(in: .global).origin
-            if let mark = state.markFrame {
-                PigBrandMark(width: mark.width, height: mark.height)
-                    .splashLandingSpot(title) // #342, D4: the splash's pig lands here
-                    .opacity(state.opacity)
-                    .position(x: mark.midX - origin.x, y: mark.midY - origin.y)
-                #if DEBUG
-                // The pig's place, shown state and tab for the UI tests (PageHeaderPlacementUITests): the pig itself is
-                // hidden from VoiceOver (brand), so an invisible element of its size stands in for it.
-                Color.clear.frame(width: mark.width, height: mark.height)
-                    .accessibilityElement()
-                    .accessibilityLabel(title)
-                    .accessibilityValue(state.opacity > 0.5 ? "shown" : "hidden")
-                    .accessibilityIdentifier("page.cornerMark")
-                    .position(x: mark.midX - origin.x, y: mark.midY - origin.y)
-                #endif
+        Group {
+            if let splash, !splash.landed {
+                GeometryReader { geometry in
+                    let origin = geometry.frame(in: .global).origin
+                    if let mark = state.markFrame {
+                        Color.clear.frame(width: mark.width, height: mark.height)
+                            .splashLandingSpot(title) // #342, D4: the splash's pig lands here
+                            .position(x: mark.midX - origin.x, y: mark.midY - origin.y)
+                    }
+                }
             }
         }
-        .background { PigTabBarProbe(state: state).frame(width: 0, height: 0).accessibilityHidden(true) }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
+        .onAppear {
+            state.title = title
+            state.landed = splash?.landed ?? true
+        }
+        .onChange(of: title) { _, title in state.title = title }
+        .onChange(of: splash?.landed ?? true) { _, landed in state.landed = landed }
+    }
+}
+
+extension View {
+    /// D3/D4: finds the tab bar and keeps `state` (the corner pig's) up to date; on the tab view's background, never in
+    /// its overlay.
+    func pigTabBarProbe(_ state: PigTabBarState) -> some View {
+        background { PigTabBarProbe(state: state).frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 }
 
@@ -190,13 +208,19 @@ final class PigTabBarWatcher: NSObject {
     private let state: PigTabBarState
     private weak var window: UIWindow?
     private weak var tabs: UITabBarController?
-    private var link: CADisplayLink?
-    private var sampleUntil: CFTimeInterval = 0
+    /// The latest settle read's turn: an earlier one that wakes after a newer sample does nothing.
+    private var generation = 0
     private var observations: [NSKeyValueObservation] = []
     private var focusObserver: NSObjectProtocol?
     private var retries = 0
+    /// The pig: the mark's frame (x 80, 66 high, centred on the bar), its image centred in it.
+    private var pig: UIView?
 
-    init(state: PigTabBarState) { self.state = state }
+    init(state: PigTabBarState) {
+        self.state = state
+        super.init()
+        state.changed = { [weak self] in self?.read() }
+    }
 
     func start(in window: UIWindow) {
         self.window = window
@@ -211,8 +235,9 @@ final class PigTabBarWatcher: NSObject {
     }
 
     func stop() {
-        link?.invalidate()
-        link = nil
+        generation += 1
+        pig?.removeFromSuperview()
+        pig = nil
         observations = []
         if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
         focusObserver = nil
@@ -248,23 +273,21 @@ final class PigTabBarWatcher: NSObject {
         sample(for: 0.5)
     }
 
-    /// Reads the bar now and on every frame for `seconds`.
+    /// Reads the bar now and again once it has settled, `seconds` on (a later call moves that read on). Not on every
+    /// frame: the pig's state changing on each frame of a focus change redrew SwiftUI under it and lost focus moves made
+    /// in code (Settings' press into its page and Menu back to its menu went to the tab bar instead). After a focus
+    /// change the bar ends where it started, so usually nothing changes at all.
     func sample(for seconds: CFTimeInterval) {
         if tabs == nil { find() }
         if let tabs { TabPushCoordinator.shared.install(on: tabs) } // re-installed if SwiftUI replaced the delegate
-        sampleUntil = max(sampleUntil, CACurrentMediaTime() + seconds)
         read()
-        guard link == nil, tabs != nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        read()
-        if CACurrentMediaTime() > sampleUntil {
-            link.invalidate()
-            self.link = nil
+        guard tabs != nil else { return }
+        generation += 1
+        let mine = generation
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, self.generation == mine else { return }
+            self.read()
         }
     }
 
@@ -286,6 +309,47 @@ final class PigTabBarWatcher: NSObject {
         let opacity = PigCornerMarkLayout.opacity(bar: frame, hidden: bar.isHidden || bar.window == nil, alpha: alpha,
                                                   screen: window.bounds)
         state.update(bar: frame, opacity: opacity)
+        place(bar: frame, opacity: opacity, in: tabsView, window: window)
+    }
+
+    /// The pig, the tab view's top subview: over the pages and the push's snapshots (which move inside the tab view's
+    /// own transition view), under anything SwiftUI lays over the tabs (the app's presented pages). The splash's glide
+    /// (a transform on the tab view) is put back before the pig shows (`SplashHandoff.land`), so it never moves it.
+    private func place(bar: CGRect, opacity: CGFloat, in tabsView: UIView, window: UIWindow) {
+        let pig = self.pig ?? makePig()
+        self.pig = pig
+        if pig.superview !== tabsView { tabsView.addSubview(pig) } else if tabsView.subviews.last !== pig { tabsView.bringSubviewToFront(pig) }
+        let rounded = CGRect(x: bar.minX.rounded(), y: bar.minY.rounded(), width: bar.width.rounded(), height: bar.height.rounded())
+        pig.frame = tabsView.convert(PigCornerMarkLayout.frame(bar: rounded), from: window)
+        let shown = state.landed ? (opacity * 100).rounded() / 100 : 0
+        pig.alpha = shown
+        #if DEBUG
+        // The pig's place, shown state and tab for the UI tests (PageHeaderPlacementUITests): the pig is hidden from
+        // VoiceOver (brand) in a release build.
+        pig.isAccessibilityElement = true
+        pig.accessibilityIdentifier = "page.cornerMark"
+        pig.accessibilityLabel = state.title
+        pig.accessibilityValue = shown > 0.5 ? "shown" : "hidden"
+        #endif
+    }
+
+    /// The mark's box with the PigLogo image centred in it, sized as PigBrandMark draws it.
+    private func makePig() -> UIView {
+        let box = UIView()
+        box.isUserInteractionEnabled = false
+        box.backgroundColor = .clear
+        box.isAccessibilityElement = false
+        box.accessibilityElementsHidden = false
+        let image = UIImageView(image: UIImage(named: "PigLogo"))
+        image.contentMode = .scaleAspectFit
+        image.isAccessibilityElement = false
+        let width = PigCornerMarkLayout.width, height = PigCornerMarkLayout.height
+        let side = min(width, height * 1000 / 797) / BrandLayout.markInkFraction
+        image.frame = CGRect(x: (width - side) / 2, y: (height - side) / 2, width: side, height: side)
+        image.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        box.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        box.addSubview(image)
+        return box
     }
 }
 #endif

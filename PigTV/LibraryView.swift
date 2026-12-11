@@ -53,6 +53,11 @@ struct LibraryView: View {
         if tab == "sport" { navigation?.showFront() }
     }
 
+    #if os(tvOS)
+    /// D3/D4: the system tab bar's frame and opacity, for the corner pig.
+    @State private var tabBarState = PigTabBarState()
+    #endif
+
     /// The tab shown: the chosen one, else the opening tab (Settings until signed in).
     private var selection: String {
         tab ?? model.browse.map { initialTab ?? Self.openingTab(sportEnabled: $0.sportEnabled) } ?? "settings"
@@ -123,7 +128,8 @@ struct LibraryView: View {
         #if os(tvOS)
         // Build 2 (D3, D4): the one corner pig, outside the pages, centred on the tab bar and shown with it; the splash lands
         // on it (the opening tab's title is its landing key). A tab switch (D11, TabPush) never moves it.
-        .overlay { PigCornerMark(title: Self.title(of: selection)) }
+        .overlay { PigCornerMark(title: Self.title(of: selection), state: tabBarState) }
+        .pigTabBarProbe(tabBarState)
         #endif
         // #49 groundwork: the app-level presentation layer's page, above every tab.
         .appPresentations(model.presenter, app: model, browse: model.browse)

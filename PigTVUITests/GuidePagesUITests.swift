@@ -77,7 +77,8 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Sports"].exists, "the lone sport category is listed twice")
         // Build 2 (D2): no header and no Search pill above the pills; the line starts at y 140 under the tab bar.
         XCTAssertFalse(app.buttons["page.header.search"].exists, "the header's Search pill is still drawn")
-        XCTAssertEqual(app.buttons["Favourites"].frame.minY, 140, accuracy: 2, "the category line does not start at y 140")
+        // (XCUITest's frame takes in the clear focus ring, 4 pt outside the pill.)
+        XCTAssertEqual(app.buttons["Favourites"].frame.minY, 140 - 4, accuracy: 2, "the category line does not start at y 140")
         XCTAssertGreaterThan(strip(app).frame.minX, app.buttons["guide.day.Now"].frame.maxX, "the panel is right of the strip")
         XCUIRemote.shared.press(.down)
         let below = focusedLabel(app)
@@ -197,11 +198,9 @@ final class GuidePagesUITests: XCTestCase {
     func testSearchAndJumpToShareOnePageAndAResultOpensItsProgramme() throws {
         let app = launch(search: "Highlights")
         enterFirstRow(app)
-        // Round 53: up past the day strip to the header, then right to its Search pill.
+        // Build 2: the header is gone; Jump to, the day strip's last chip, opens the same page: up to the strip, then right.
         var upPath: [String] = [focusedID(app)]
-        // The header row is one focus section: Up lands in it (on a pill or on Search).
-        // Build 2: the header is gone; the category line's Jump to pill opens the same page.
-        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") && focusedID(app) != "guide.jump" {
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.day.") && focusedID(app) != "guide.jump" {
             XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
         }
         for _ in 0..<30 where focusedID(app) != "guide.jump" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }

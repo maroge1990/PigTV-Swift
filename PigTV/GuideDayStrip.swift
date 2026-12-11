@@ -130,6 +130,10 @@ struct GuideDayStripView: View {
     let heading: (title: String, date: String)
     let choose: (GuideDayChip) -> Void
     var nowFocus: FocusState<Bool>.Binding
+    /// Build 2 (Codex): the Guide's Search and Jump to page (an exact day and hour), the strip's last chip, and the focus
+    /// the Guide's return from it (Show guide) waits for.
+    var jump: (() -> Void)? = nil
+    var jumpFocus: FocusState<Bool>.Binding? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
@@ -149,6 +153,7 @@ struct GuideDayStripView: View {
                             .accessibilityIdentifier("guide.day.\(chip.title)")
                         if chip.kind == .now { button.focused(nowFocus) } else { button }
                     }
+                    if let jump { jumpChip(jump) }
                 }
                 .padding(PigFocus.clearance)
             }
@@ -158,6 +163,24 @@ struct GuideDayStripView: View {
             .padding(-PigFocus.clearance)
             .focusSection()
         }
+    }
+
+    @ViewBuilder
+    private func jumpChip(_ jump: @escaping () -> Void) -> some View {
+        let button = Button(action: jump) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Label("Jump to", systemImage: "calendar").font(.system(size: PigType.cardTitle, weight: .bold))
+                Text("A day and hour").font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, PigSpacing.l)
+            .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(GuideDayChipStyle(selected: false))
+        .accessibilityLabel("Jump to")
+        .accessibilityIdentifier("guide.jump")
+        if let jumpFocus { button.focused(jumpFocus) } else { button }
     }
 }
 

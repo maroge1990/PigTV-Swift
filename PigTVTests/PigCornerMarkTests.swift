@@ -68,7 +68,7 @@ final class PigCornerMarkTests: XCTestCase {
     /// D3/D4 (structural): the tab view owns the corner pig and the splash lands on it, not on a page header.
     func testTheTabViewOwnsTheCornerPig() throws {
         let library = try SourceFiles.text("LibraryView.swift")
-        XCTAssertTrue(library.contains("PigCornerMark(title: Self.title(of: selection))"))
+        XCTAssertTrue(library.contains("PigCornerMark(title: Self.title(of: selection), state: tabBarState)"))
         let corner = try SourceFiles.text("PigCornerMark.swift")
         XCTAssertTrue(corner.contains(".splashLandingSpot(title)"))
         XCTAssertFalse(try SourceFiles.text("PigRootHeader.swift").contains(".splashLandingSpot("), "no header pig lands the splash")

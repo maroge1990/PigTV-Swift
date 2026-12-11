@@ -58,7 +58,7 @@ final class SportRedesignShotsUITests: XCTestCase {
     func testTheTelevisionSportSection() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.front.banner.title"].waitForExistence(timeout: 15), "the banner")
+        XCTAssertTrue(any.bannerTitle.waitForExistence(timeout: 15), "the banner")
         sleep(2)
         shot(app, "tv-front")
         let remote = XCUIRemote.shared
@@ -79,10 +79,10 @@ final class SportRedesignShotsUITests: XCTestCase {
         let first = any["sport.front.banner.button.0"]
         for _ in 0..<6 where !first.hasFocus { remote.press(.up); usleep(400_000) }
         XCTAssertTrue(first.hasFocus, "the banner's first button")
-        let title = any["sport.front.banner.title"].firstMatch.label
-        for _ in 0..<10 where any["sport.front.banner.title"].firstMatch.label == title { remote.press(.right); usleep(500_000) }
+        let title = any.bannerTitle.label
+        for _ in 0..<10 where any.bannerTitle.label == title { remote.press(.right); usleep(500_000) }
         sleep(1)
-        XCTAssertNotEqual(any["sport.front.banner.title"].firstMatch.label, title, "the next follow's banner")
+        XCTAssertNotEqual(any.bannerTitle.label, title, "the next follow's banner")
         shot(app, "tv-front-next-follow")
         let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).firstMatch
         if chip.waitForExistence(timeout: 5) {
@@ -107,7 +107,7 @@ final class SportRedesignShotsUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = try launch()
             let name = "\(idiom)-\(orientation == .portrait ? "portrait" : "landscape")"
-            XCTAssertTrue(app.descendants(matching: .any)["sport.front.banner.title"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.descendants(matching: .any).bannerTitle.waitForExistence(timeout: 15))
             sleep(2)
             shot(app, "\(name)-front")
             app.swipeUp(); sleep(1)

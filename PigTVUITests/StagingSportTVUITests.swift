@@ -196,7 +196,7 @@ final class StagingSportTVUITests: XCTestCase {
         let banners = any["sport.front.banners"]
         XCTAssertTrue(banners.waitForExistence(timeout: 30), "no banners")
         Thread.sleep(forTimeInterval: 3)
-        let title = any["sport.front.banner.title"]
+        let title = any.bannerTitle
         let chips = identifiers(app, "sport.chip.").map { String($0.dropFirst("sport.chip.".count)) }
         log.append("front: banner \"\(title.exists ? title.label : "none")\", empty \(any["sport.front.empty"].exists)"
                    + ", row \(any["sport.front.row"].exists), quiet \(any["sport.front.quiet"].exists), chips \(chips)"

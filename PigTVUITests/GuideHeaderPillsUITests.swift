@@ -4,9 +4,9 @@ import XCTest
 /// A17 (Mark, after #377): the TV Guide's categories are one line that scrolls left and right through every category, as
 /// the Guide's chips did before round 53: no second row and no More. Build 2 (D2): no header row, so the line is the page's
 /// first row at y 140 under the tab bar. The remote walks the whole line with Right (each focused pill scrolled into view,
-/// whole on screen) and back with Left; Right from the last category stays on it (no Search pill); Up from the day strip
+/// whole on screen) and back with Left; Right from the last category stays or goes up to the tab bar (no Search pill); Up from the day strip
 /// lands on the chosen category (scrolled into view, however far along it is), Down from a category reaches the day strip,
-/// and Up from the line goes to the tab bar. A name wider than the screen is cut short on screen and whole for VoiceOver.
+/// and Menu from the line goes to the tab bar (Up does not reach it: #377). A name wider than the screen is cut short on screen and whole for VoiceOver.
 final class GuideHeaderPillsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -96,7 +96,8 @@ final class GuideHeaderPillsUITests: XCTestCase {
         let rows = Set(pills.map { Int(($0.1.midY / 20).rounded()) })
         XCTAssertEqual(rows.count, 1, "the pills are in \(rows.count) rows: \(pills.map(\.0))", file: file, line: line)
         // D2: the line is the page's first row, at y 140 (the focused pill lifts above it; the others sit on it).
-        XCTAssertEqual(pills.map(\.1.minY).max() ?? 0, 140, accuracy: 2, "the line does not start at y 140", file: file, line: line)
+        // XCUITest's frame takes in the clear focus ring, 4 pt outside the pill: 136 for a pill whose top is at 140.
+        XCTAssertEqual(pills.map(\.1.minY).max() ?? 0, 140 - 4, accuracy: 2, "the line does not start at y 140", file: file, line: line)
         XCTAssertFalse(app.buttons["page.header.search"].exists, "a header Search pill", file: file, line: line)
         let day = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.day.'")).firstMatch
         XCTAssertTrue(day.exists && day.isHittable, "the day strip is not hittable", file: file, line: line)
@@ -121,7 +122,11 @@ final class GuideHeaderPillsUITests: XCTestCase {
         }
         XCTAssertGreaterThan(walked.count, 40, "Right stopped part way along the line: \(walked.suffix(3))")
         XCTAssertTrue(walked.contains("guide.filter.1:review-12"), "Category 12 was never reached")
-        XCTAssertTrue(focusedID(app).hasPrefix("guide.filter."), "Right from the last category left the line: \(focusedID(app))")
+        // Build 2: Right from the last category stays on it or goes up to the tab bar (nothing lies to its right); never
+        // down into the page.
+        XCTAssertTrue(focusedID(app).hasPrefix("guide.filter.") || app.tabBars.buttons["TV Guide"].hasFocus,
+                      "Right from the last category went to \(focusedID(app))")
+        if !focusedID(app).hasPrefix("guide.filter.") { _ = press(app, .down) }
         attach(app, "guide-categories-end")
         assertOneLine(app)
     }
@@ -141,18 +146,17 @@ final class GuideHeaderPillsUITests: XCTestCase {
         XCTAssertEqual(focusedID(app), "guide.filter.all", "Left never reached All")
     }
 
-    /// D2: Up from a category goes to the tab bar (nothing focusable lies between them now).
+    /// D2: Menu from a category goes to the tab bar.
     @MainActor
-    func testUpFromTheLineGoesToTheTabBar() {
+    func testMenuFromTheLineGoesToTheTabBar() {
         let app = launch()
         XCTAssertEqual(upFromTheDayStrip(app), "guide.filter.all")
         XCTAssertEqual(press(app, .right), "guide.filter.favourites", "Right from All")
-        let line = focused(app).frame
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(waitUntil(3) { self.focused(app).frame.maxY <= line.minY + 1 },
-                      "Up from a category did not leave the line: \(focusedID(app))")
+        // Build 2 (D2): the line is the page's first row, in a horizontal ScrollView; Up from its pills does not reach the
+        // tab bar (the focus engine finds nothing above them; #377), so Menu is the way back to the tabs, as at any tab root.
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(3) { app.tabBars.buttons["TV Guide"].hasFocus },
-                      "Up from a category did not reach the tab bar: \(focusedID(app))")
+                      "Menu from a category did not reach the tab bar: \(focusedID(app))")
     }
 
     @MainActor

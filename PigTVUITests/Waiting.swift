@@ -1,3 +1,4 @@
+import XCTest
 import Foundation
 
 /// Polls `condition` until it holds or `timeout` passes; true when it held. For UI tests
@@ -10,4 +11,12 @@ func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
         Thread.sleep(forTimeInterval: 0.1)
     }
     return condition()
+}
+
+extension XCUIElementQuery {
+    /// Build 2 (D9/D12): the banners are one strip of whole cards, the neighbours drawn too but disabled, so the banner's
+    /// title is the current card's: the enabled one.
+    var bannerTitle: XCUIElement {
+        matching(NSPredicate(format: "identifier == 'sport.front.banner.title' AND enabled == true")).firstMatch
+    }
 }

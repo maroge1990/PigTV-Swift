@@ -11,7 +11,10 @@ final class SportFrontUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     private func focused(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        // Build 2 (D9/D12): mid-glide of the banner strip nothing may hold focus for a moment; wait for it to land.
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        _ = match.waitForExistence(timeout: 2)
+        return match
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
@@ -57,7 +60,7 @@ final class SportFrontUITests: XCTestCase {
         for sport in ["F1", "NFL", "NBA", "Cricket"] {
             XCTAssertTrue(app.buttons["sport.chip.\(sport)"].exists, "the \(sport) chip")
         }
-        let title = any["sport.front.banner.title"]
+        let title = any.bannerTitle
         XCTAssertTrue(title.waitForExistence(timeout: 5), "the banner's title")
         XCTAssertEqual(title.label, "Mexico City Grand Prix", "the first follow (Oscar Piastri): his next race")
         attach(app, "sport-front")
@@ -94,8 +97,10 @@ final class SportFrontUITests: XCTestCase {
         let nba = app.buttons["sport.front.game.espn:basketball/nba:1"].frame
         let packers = app.buttons["sport.front.game.espn:football/nfl:401"].frame
         XCTAssertLessThan(nba.minX, packers.minX, "the NBA game started later: it comes first")
-        XCTAssertEqual(packers.height, 170, accuracy: 1, "tiles 170 high")
-        XCTAssertEqual(chip.frame.height, 90, accuracy: 1, "sport buttons 90 high")
+        XCTAssertEqual(packers.height, 170 + 8, accuracy: 1, "tiles 170 high (and the clear focus ring's 4 pt each side)")
+        // An unfocused one (the focused one lifts), with its clear focus ring's 4 pt each side.
+        let rest = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.' AND hasFocus == false")).firstMatch
+        XCTAssertEqual(rest.frame.height, 90 + 8, accuracy: 1, "sport buttons 90 high")
         XCTAssertLessThanOrEqual(chip.frame.maxY, 1020, "the sport buttons clear the bottom safe margin")
         XCTAssertGreaterThan(chip.frame.minY, packers.maxY, "the sport buttons under the row")
     }
@@ -118,13 +123,15 @@ final class SportFrontUITests: XCTestCase {
             let lit = focused(app).identifier
             let now = measure()
             XCTAssertGreaterThanOrEqual(now.count, 2)
+            // A tile's frame as XCUITest reports it takes in its focus ring's place (4 pt outside the 236 x 170 tile,
+            // drawn clear at rest), so a tile at rest reads 244 x 178.
             for tile in now where tile.id != lit {
-                XCTAssertEqual(tile.frame.width, 236, accuracy: 1, "\(tile.id) at rest (step \(step))")
-                XCTAssertEqual(tile.frame.height, 170, accuracy: 1, "\(tile.id) at rest (step \(step))")
+                XCTAssertEqual(tile.frame.width, 236 + 8, accuracy: 1, "\(tile.id) at rest (step \(step))")
+                XCTAssertEqual(tile.frame.height, 170 + 8, accuracy: 1, "\(tile.id) at rest (step \(step))")
             }
             if let focusedTile = now.first(where: { $0.id == lit }) {
                 // the lift may be reported (a scale) but never a wider layout: at most 8 % and centred on its slot
-                XCTAssertLessThanOrEqual(focusedTile.frame.width, 236 * 1.08 + 1, "\(lit) is not widened")
+                XCTAssertLessThanOrEqual(focusedTile.frame.width, (236 + 8) * 1.08 + 1, "\(lit) is not widened")
                 let element = app.buttons[lit]
                 for part in element.descendants(matching: .any).allElementsBoundByIndex where !part.frame.isEmpty {
                     XCTAssertTrue(focusedTile.frame.insetBy(dx: -1, dy: -1).contains(part.frame), "\(part.identifier) leaves \(lit)")
@@ -154,7 +161,7 @@ final class SportFrontUITests: XCTestCase {
         for _ in 0..<4 where focused(app).identifier != "sport.front.banner.focus" { XCUIRemote.shared.press(.down) }
         XCTAssertEqual(focused(app).identifier, "sport.front.banner.focus", "the first panel's title area takes focus")
         XCUIRemote.shared.press(.right)
-        let title = any["sport.front.banner.title"]
+        let title = any.bannerTitle
         XCTAssertTrue(waitUntil(5) { title.exists && title.label == "Packers v Bears" }, "the next follow")
         XCUIRemote.shared.press(.left)
         XCTAssertTrue(waitUntil(5) { focused(app).identifier == "sport.front.banner.focus" }, "back to the first")

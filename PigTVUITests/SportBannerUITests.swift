@@ -12,7 +12,10 @@ final class SportBannerUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     private func focused(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        // Build 2 (D9/D12): mid-glide of the banner strip nothing may hold focus for a moment; wait for it to land.
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        _ = match.waitForExistence(timeout: 2)
+        return match
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
@@ -92,7 +95,7 @@ final class SportBannerUITests: XCTestCase {
             for swap in [false, true] {
                 let app = try launchWithBanners(appearance: appearance, swapFeatured: swap)
                 let any = app.descendants(matching: .any)
-                let title = any["sport.front.banner.title"].firstMatch
+                let title = any.bannerTitle
                 XCTAssertTrue(title.waitForExistence(timeout: 15), "the banner (\(appearance))")
                 sleep(2)
                 let name = "banner-marks-\(appearance)-\(swap ? "swapped" : "featured")"

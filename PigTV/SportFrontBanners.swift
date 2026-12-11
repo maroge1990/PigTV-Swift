@@ -165,6 +165,9 @@ enum SportBannerFocus: Hashable {
     case button(Int), session(Int), event(Int)
     /// The title area of a panel with nothing else to focus (`SportFrontBannerRules.titleTakesFocus`).
     case title
+    /// D9/D12: what a neighbour card's controls are bound to (never set): only the current card's take the values above,
+    /// so a move to the next card is a change of the control bound to the value, never two controls sharing it.
+    case neighbour
 }
 
 /// Mark, 8 Dec 2026 (sport-followed-redesign): a banner card (an event tile, a session tile) focuses with the shared lift
@@ -429,6 +432,11 @@ struct SportBannerCarousel: View {
         }
     }
 
+    /// Whether `banner` is the current card (its controls bound to the focus values; a neighbour's to `.neighbour`).
+    private func isLive(_ banner: SportBanners.Banner) -> Bool {
+        banners.banners.indices.contains(current) && banners.banners[current].id == banner.id
+    }
+
     /// The previous (-1) or next (1) follow: it opens on its featured event, focus on its first button.
     private func go(_ step: Int) {
         guard let next = SportFrontBannerRules.step(from: current, by: step, count: banners.banners.count) else { return }
@@ -448,7 +456,18 @@ struct SportBannerCarousel: View {
         } else {
             target = nil
         }
-        Task { focus = target }
+        // D9/D12: every card in the strip binds the same focus values (its first button is .button(0) too), so a move
+        // whose target equals the focus held now changed nothing: the card left was disabled under it and focus was lost
+        // (Right then Left came back to a card with nothing focused). Cleared first, then set once the cards have swapped.
+        if target != nil, target == focus {
+            focus = nil
+            Task { @MainActor in
+                await Task.yield()
+                focus = target
+            }
+        } else {
+            Task { focus = target }
+        }
     }
 
     // MARK: Actions
@@ -587,7 +606,7 @@ struct SportBannerCarousel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(SportBannerCardStyle())
-            .focused($focus, equals: .title)
+            .focused($focus, equals: isLive(banner) ? .title : .neighbour)
             .modifier(SportCarouselEdges(left: { go(-1) }, right: { go(1) }))
             .accessibilityIdentifier("sport.front.banner.focus")
         } else {
@@ -637,7 +656,7 @@ struct SportBannerCarousel: View {
                     if index == 0 { press.pigPrimaryButton() } else { press.pigSecondaryButton() }
                 }
                 .lineLimit(1)
-                .focused($focus, equals: .button(index))
+                .focused($focus, equals: isLive(banner) ? .button(index) : .neighbour)
                 .modifier(edges)
                 .accessibilityIdentifier("sport.front.banner.button.\(index)")
             }
@@ -686,7 +705,7 @@ struct SportBannerCarousel: View {
                     }
                 }
                 .buttonStyle(SportBannerCardStyle())
-                .focused($focus, equals: .session(index))
+                .focused($focus, equals: isLive(banner) ? .session(index) : .neighbour)
                 .modifier(SportCarouselEdges(left: index == 0 && state.buttons.isEmpty ? { go(-1) } : nil,
                                              right: index == sessions.count - 1 ? { go(1) } : nil))
                 .contextMenu { menu(session.id, team: banner.follow.name) }
@@ -846,7 +865,7 @@ struct SportBannerCarousel: View {
             }
         }
         .buttonStyle(SportBannerCardStyle())
-        .focused($focus, equals: .event(index))
+        .focused($focus, equals: isLive(banner) ? .event(index) : .neighbour)
         .modifier(SportCarouselEdges(left: index == 0 ? { go(-1) } : nil,
                                      right: index == banner.events.count - 1 ? { go(1) } : nil))
         .contextMenu { menu(event.id, team: banner.follow.name) }

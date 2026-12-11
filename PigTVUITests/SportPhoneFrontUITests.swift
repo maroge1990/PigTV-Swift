@@ -166,16 +166,16 @@ final class SportPhoneFrontUITests: XCTestCase {
             withJSONObject: Self.moved(banners, by: clock - (banners["now"] as? Double ?? 0))).base64EncodedString()
         app.launch()
         let any = app.descendants(matching: .any)
-        let title = any["sport.front.banner.title"]
+        let title = any.bannerTitle
         XCTAssertTrue(title.waitForExistence(timeout: 15), "the first follow's card")
         XCTAssertEqual(title.label, "Bahrain Grand Prix", "Oscar Piastri's featured race")
         title.swipeLeft()
-        XCTAssertTrue(waitUntil(5) { any["sport.front.banner.title"].label == "Arsenal v Real Madrid" },
-                      "Arsenal's card opens on its live game: \(any["sport.front.banner.title"].label)")
+        XCTAssertTrue(waitUntil(5) { any.bannerTitle.label == "Arsenal v Real Madrid" },
+                      "Arsenal's card opens on its live game: \(any.bannerTitle.label)")
         let box = app.buttons["sport.front.banner.event.1"]
         XCTAssertTrue(box.waitForExistence(timeout: 5), "the Brentford box")
         box.tap()
-        XCTAssertTrue(waitUntil(5) { any["sport.front.banner.title"].label == "Arsenal v Brentford" }, "the box's game on top")
+        XCTAssertTrue(waitUntil(5) { any.bannerTitle.label == "Arsenal v Brentford" }, "the box's game on top")
         XCTAssertEqual(any["sport.front.banner.kicker"].label, "Premier League · 34 of 112 min")
         let resume = app.buttons["sport.front.banner.button.0"]
         let fromStart = app.buttons["sport.front.banner.button.1"]
