@@ -211,7 +211,6 @@ struct SearchTabPage: View {
     @State private var followBusy: Set<String> = []
     /// What the account follows: Follow is offered in a followed league only. nil without the server's `sportFollows`.
     @State private var follows: SportFollows?
-    @FocusState private var fieldFocused: Bool
 
     init(app: AppModel, browse: BrowseModel) {
         self.app = app
@@ -231,14 +230,12 @@ struct SearchTabPage: View {
             .scrollClipDisabled()
             .searchable(text: $query, prompt: Text(runner.usesGuide ? "Channel or programme"
                                                                     : "Team, game, programme, channel or recording"))
-            .searchFocused($fieldFocused)
             .onSubmit(of: .search) { remember() }
             .navigationDestination(for: GuideRoute.self) { destination($0) }
         }
         .onAppear {
             recent = RecentSearches().all
-            // Arrival focus: the field (N4 exception: this page's content is the field).
-            if path.isEmpty && trimmed.isEmpty { fieldFocused = true }
+            // Arrival focus: the system search field and keyboard lead the page (N4 exception), so Down from the tab bar lands there.
             // Back from a result's page (or another tab): a search that leaving interrupted runs again.
             runner.resume(query)
         }
@@ -279,7 +276,6 @@ struct SearchTabPage: View {
                           text: results?.source == .server ? PageWords.searchNothingAnywhereText : PageWords.searchNothingText,
                           action: PigStateAction(label: PageWords.clearSearch, prominent: false) {
                               query = ""
-                              fieldFocused = true
                           },
                           identifier: "search.empty")
         } else if let results {

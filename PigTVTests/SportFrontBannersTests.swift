@@ -463,7 +463,7 @@ final class SportFrontBannersTests: XCTestCase {
         }
         XCTAssertFalse(SportFrontLayout.serverDecides(filled))
         XCTAssertEqual(SportFrontBannerRules.sections(filled).map(\.sport), [sport])
-        XCTAssertFalse(SportFrontLayout.serverDecides(try front()), "no sections: an older server")
+        XCTAssertFalse(SportFrontLayout.serverDecides(try self.front()), "no sections: an older server")
     }
 
     /// Build 2 (D6): the Apple TV's one row: every live game of any sport, the most recent start first, then the games

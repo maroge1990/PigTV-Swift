@@ -334,7 +334,7 @@ struct SportSettingsSection: View {
         // The hold lifts the sport; the Button keeps the plain press (open its page, or while moving, the drop).
         .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in lift(entry.sport) })
         .disabled(reorder != nil && !lifted)
-        .modifier(SportReorderLift(lifted: lifted))
+        .modifier(SportReorderLift(lit: lifted))
         .zIndex(lifted ? 1 : 0)
         .onMoveCommand(perform: lifted ? { direction in step(direction) } : nil)
         // Menu while moving puts the sport back and stays in Settings.
@@ -596,7 +596,8 @@ private struct FollowedNames: View {
 /// Build 2 D14 (M4 option A): a sport lifted to move: a rose ring, a deeper shadow and scale 1.03 (no scale under
 /// Reduce Motion). Not a focus look: the row is focused as well, and keeps the shared focus treatment.
 private struct SportReorderLift: ViewModifier {
-    let lifted: Bool
+    /// The row is lifted (lit) to move.
+    let lit: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -610,15 +611,15 @@ private struct SportReorderLift: ViewModifier {
             .overlay {
                 RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
                     .inset(by: -PigFocus.ringOutset)
-                    .strokeBorder(Color.pigAccent, lineWidth: Self.ringWidth)
-                    .opacity(lifted ? 1 : 0)
+                    .strokeBorder(Color.pigAccent, lineWidth: lit ? Self.ringWidth : 0)
+                    .opacity(lit ? 1 : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .shadow(color: lifted ? Color.pigShadow.opacity(scheme == .dark ? 0.6 : 0.28) : .clear,
-                    radius: lifted ? Self.shadowRadius : 0, y: lifted ? Self.shadowY : 0)
-            .scaleEffect(lifted && !reduceMotion ? Self.scale : 1)
-            .pigAnimation(value: lifted, moves: true)
+            .shadow(color: lit ? Color.pigShadow.opacity(scheme == .dark ? 0.6 : 0.28) : .clear,
+                    radius: lit ? Self.shadowRadius : 0, y: lit ? Self.shadowY : 0)
+            .scaleEffect(lit && !reduceMotion ? Self.scale : 1)
+            .pigAnimation(value: lit, moves: true)
     }
 }
 #endif

@@ -216,7 +216,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle",
+        "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
@@ -228,6 +228,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusFillExempt: [String: String] = [
         "PigPrimaryButtonStyle": "S5: the primary action's own fill, translucent white at rest and rose when focused",
         "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
+        "SportGameTileStyle": "build 2 D13 (M3 A, Mark 11 Dec): a game tile lifts in place on its own card fill (scale and shadow)",
     ]
 
     func testEachFocusStylePassesItsRealFocusStateAndTakesTheFill() throws {
