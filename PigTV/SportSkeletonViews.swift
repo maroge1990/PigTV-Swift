@@ -547,16 +547,29 @@ struct SportSideTable: View {
     /// Round 2 M5: in a table that scrolls, each row takes focus (the remote reaches the last).
     var focusableRows = false
     @Environment(\.sportShape) private var shape
+    /// A13: the focused row of a table that scrolls, kept in view.
+    @FocusState private var focusedRow: String?
 
     var body: some View {
         let parts = shape.splitsSide ? shape.table(rows) : [rows]
-        if parts.count > 1 {
-            // The iPad in portrait: the side below the main area, its table in two columns (R50IPadPFootball).
-            HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
-                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in card(part) }
+        // A13 (Apple TV): in a table that scrolls (`SportBounded`), focus moving down the standings scrolls the focused
+        // row into the table's view, so focus never sits on a row below the screen. The reader sits inside the scroll's
+        // content and reaches the scroll view around it; in a table that fits, nothing scrolls.
+        ScrollViewReader { proxy in
+            Group {
+                if parts.count > 1 {
+                    // The iPad in portrait: the side below the main area, its table in two columns (R50IPadPFootball).
+                    HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
+                        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in card(part) }
+                    }
+                } else {
+                    card(rows)
+                }
             }
-        } else {
-            card(rows)
+            .onChange(of: focusedRow) { _, id in
+                guard focusableRows, let id else { return }
+                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: SportTableScroll.anchor(id, in: rows.map(\.id))) }
+            }
         }
     }
 
@@ -599,6 +612,8 @@ struct SportSideTable: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(row.followed ? "Following" : "")
                 .sportDisplayRow(focusableRows)
+                .focused($focusedRow, equals: row.id)
+                .id(row.id)
                 .accessibilityIdentifier("sport.table.row.\(row.id)")
             }
         }
@@ -606,6 +621,18 @@ struct SportSideTable: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+    }
+}
+
+/// A13: where a scrolling table puts its focused row: the first row at the top, the last at the bottom, any other in
+/// the middle (its neighbours in view either side, so the next press never lands on a row out of sight); nil for an id
+/// the table does not hold. Pure.
+nonisolated enum SportTableScroll {
+    static func anchor(_ id: String, in ids: [String]) -> UnitPoint? {
+        guard let index = ids.firstIndex(of: id) else { return nil }
+        if index == 0 { return .top }
+        if index == ids.count - 1 { return .bottom }
+        return .center
     }
 }
 

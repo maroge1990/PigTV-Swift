@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import PigTV
 
@@ -919,5 +920,15 @@ final class SportSkeletonTests: XCTestCase {
         var closed = sent
         closed.skeleton.offSeason = .init(startsAt: nil, label: "Back in August")
         XCTAssertEqual(SportFixtureSkeletonRules.main(closed, committed: "w15", empty: false), .offSeason)
+    }
+
+    /// A13: the focused standings row is scrolled into view: the first to the top, the last to the bottom, any other
+    /// to the middle (so the rows around it show); an id the table does not hold moves nothing.
+    func testTheFocusedStandingsRowIsKeptOnScreen() {
+        let ids = ["a", "b", "c", "d"]
+        XCTAssertEqual(SportTableScroll.anchor("a", in: ids), .top)
+        XCTAssertEqual(SportTableScroll.anchor("c", in: ids), .center)
+        XCTAssertEqual(SportTableScroll.anchor("d", in: ids), .bottom)
+        XCTAssertNil(SportTableScroll.anchor("z", in: ids))
     }
 }

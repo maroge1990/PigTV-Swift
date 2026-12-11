@@ -106,4 +106,17 @@ final class PigRootHeaderTests: XCTestCase {
         XCTAssertEqual(PigRootPillFlow.frames([CGSize(width: 2000, height: 66)], width: 600, spacing: 12),
                        [CGRect(x: 0, y: 0, width: 600, height: 66)], "first in its row: capped, no empty row before it")
     }
+
+    /// A17: the Guide's categories are one line that scrolls: the chosen one is brought into view (the first at the
+    /// leading edge, the last at the trailing edge, any other centred), and a pill never runs wider than a cap.
+    func testTheGuideCategoryLineScrollsToTheChosenOne() {
+        let ids = ["all", "favourites", "sport", "news"]
+        XCTAssertEqual(GuideCategoryStrip.anchor("all", in: ids), .leading)
+        XCTAssertEqual(GuideCategoryStrip.anchor("sport", in: ids), .center)
+        XCTAssertEqual(GuideCategoryStrip.anchor("news", in: ids), .trailing)
+        XCTAssertNil(GuideCategoryStrip.anchor("films", in: ids))
+        XCTAssertEqual(GuideCategoryStrip.width(ideal: 120), 120)
+        XCTAssertEqual(GuideCategoryStrip.width(ideal: 2200), GuideCategoryStrip.maxPill, "a very long name is cut short")
+        XCTAssertEqual(GuideCategoryStrip.width(ideal: -4), 0)
+    }
 }

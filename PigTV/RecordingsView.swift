@@ -129,6 +129,8 @@ struct RecordingsView: View {
     private var comingUp: [ScheduledRecording] { RecordingsHome.comingUp(model.schedules, hidden: store.pendingRemovals) }
     /// The game recordings' teams come from the Sport data already loaded (C-R cards).
     private var games: [SportsGame] { model.sportFront.front?.games ?? [] }
+    /// A18: the teams the Sport data has logos for, for a recording whose game has left the front page's answer.
+    private var knownTeams: [RecordTeam] { RecordingTeams.known(games: games, follows: model.sportFront.front?.follows ?? []) }
 
     private var compact: Bool {
         #if os(iOS)
@@ -146,7 +148,7 @@ struct RecordingsView: View {
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .pigPageBackdrop()
+            .pigTabRootBackdrop() // A19: the canvas is pinned behind the tabs on the TV
             .navigationDestination(for: RecordingsRoute.self) { route in
                 switch route {
                 case .scheduled: ScheduledPage(model: model, presenter: presenter, openGuide: openGuide)
@@ -162,8 +164,8 @@ struct RecordingsView: View {
                 case .all:
                     #if os(tvOS)
                     RecordingsTVAllPage(items: tvShelf, progress: { model.progress(for: $0) },
-                                        teams: { RecordingTeams.match(title: $0.title, games: games) },
-                                        league: { RecordingsTV.league($0, games: games) }, open: open)
+                                        teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
+                                        league: { RecordingsTV.league($0, games: games) }, client: model.client, open: open)
                     #else
                     EmptyView()
                     #endif
@@ -266,7 +268,7 @@ struct RecordingsView: View {
     private var tvContent: some View {
         if let featured = tvFeatured {
             RecordingsTVBanner(item: featured, progress: model.progress(for: featured),
-                               teams: RecordingTeams.match(title: featured.title, games: games),
+                               teams: RecordingTeams.match(featured, games: games, known: knownTeams),
                                client: model.client, canWatchFromStart: featured.canWatchFromStart,
                                play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
                                playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
@@ -279,8 +281,9 @@ struct RecordingsView: View {
             RecordingsTVLatest(items: rest, total: tvShelf.count,
                                summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
                                progress: { model.progress(for: $0) },
-                               teams: { RecordingTeams.match(title: $0.title, games: games) },
+                               teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
                                league: { RecordingsTV.league($0, games: games) },
+                               client: model.client,
                                open: open, openAll: { path.append(.all) })
             RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
         }
@@ -363,7 +366,7 @@ struct RecordingsView: View {
     private var wideContent: some View {
                     if let featured {
                         FeaturedRecording(item: featured, progress: model.progress(for: featured),
-                                          teams: RecordingTeams.match(title: featured.title, games: games),
+                                          teams: RecordingTeams.match(featured, games: games, known: knownTeams),
                                           client: model.client, canWatchFromStart: featured.canWatchFromStart,
                                           play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
                                           playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
@@ -378,7 +381,7 @@ struct RecordingsView: View {
                                 LazyHStack(alignment: .top, spacing: RecordingsMetrics.spacing) {
                                     ForEach(cards) { item in
                                         RecordingCard(item: item, progress: model.progress(for: item),
-                                                      teams: RecordingTeams.match(title: item.title, games: games),
+                                                      teams: RecordingTeams.match(item, games: games, known: knownTeams),
                                                       client: model.client) { open(item) }
                                             .frame(width: RecordingsMetrics.cardWidth)
                                             .focused($railFocus, equals: RecordingsHome.key(item))
@@ -446,7 +449,7 @@ struct RecordingsView: View {
                 TabView(selection: Binding(get: { page ?? all.first?.id }, set: { page = $0 })) {
                     ForEach(all) { item in
                         RecordingStackCard(item: item, progress: model.progress(for: item),
-                                           teams: RecordingTeams.match(title: item.title, games: games), client: model.client,
+                                           teams: RecordingTeams.match(item, games: games, known: knownTeams), client: model.client,
                                            canWatchFromStart: item.canWatchFromStart,
                                            play: { playing = RecordingPlay(recording: item, fromStart: $0) },
                                            details: { open(item) })

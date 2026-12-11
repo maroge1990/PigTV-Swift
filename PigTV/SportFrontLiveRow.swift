@@ -98,10 +98,13 @@ struct SportFrontLiveRow: View {
         let light = scheme == .light
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
             HStack(alignment: .top, spacing: PigSpacing.m) {
-                VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                VStack(alignment: .leading, spacing: SportLiveTileLayout.stackGap) {
                     sides(game, scores: scores, open: open)
                     Spacer(minLength: 0)
-                    // Codex round 47 (medium): the recording mark and the star on the bottom line, never over a score
+                    // Codex round 47 (medium): the recording mark and the star on the bottom line, never over a score.
+                    // A6 (Apple TV): the line has a fixed height and the sides a tighter gap, so the content fits inside
+                    // the tile's padding; it overflowed the 108 pt inside a 140 pt tile by ~6 pt, which pushed the
+                    // time and the star down into the bottom margin (16 pt above, ~10 below).
                     HStack(spacing: PigSpacing.xs) {
                         statusLine(status, live: live)
                         Spacer(minLength: 0)
@@ -110,14 +113,16 @@ struct SportFrontLiveRow: View {
                         // #21 (Codex sign-off, medium): on its own surface disc, so it keeps 3:1 over the selection and
                         // focus fills (2.7:1 in dark mode with Increase Contrast)
                         if followed {
-                            star.padding(PigSpacing.xxs).background(Circle().fill(Color.pigSurface))
+                            star.frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
+                                .background(Circle().fill(Color.pigSurface))
                         }
                         if let mark {
                             SportCardMarkIcon(mark: mark)
-                                .padding(PigSpacing.xxs)
+                                .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
                                 .background(Circle().fill(Color.pigSurface))
                         }
                     }
+                    .frame(height: SportLiveTileLayout.footer)
                 }
                 .frame(width: open ? SportFrontMetrics.miniNames : nil, alignment: .leading)
                 .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -186,7 +191,7 @@ struct SportFrontLiveRow: View {
     @ViewBuilder
     private func sides(_ game: SportsGame, scores: [String]?, open: Bool) -> some View {
         if game.competitors.count == 2 {
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            VStack(alignment: .leading, spacing: SportLiveTileLayout.sidesGap) {
                 ForEach(0..<2, id: \.self) { index in
                     let side = game.competitors[index]
                     HStack(spacing: PigSpacing.s) {
@@ -216,6 +221,23 @@ struct SportFrontLiveRow: View {
         if followed { parts.append("Your team") }
         return parts.joined(separator: ", ")
     }
+}
+
+/// A6: the "Live and starting soon" tile's inner layout. On Apple TV the two 36 pt sides, their gap and the bottom line
+/// fit the 108 pt inside the tile's 16 pt padding (75 + 30), so the time and the star sit 16 pt from the bottom, as the
+/// names sit 16 pt from the top.
+enum SportLiveTileLayout {
+    #if os(tvOS)
+    static let sidesGap: CGFloat = PigSpacing.xxs
+    static let stackGap: CGFloat = 0
+    static let footer: CGFloat = 30
+    static let disc: CGFloat = 30
+    #else
+    static let sidesGap: CGFloat = PigSpacing.xs
+    static let stackGap: CGFloat = PigSpacing.xs
+    static let footer: CGFloat = 22
+    static let disc: CGFloat = 20
+    #endif
 }
 
 struct SportFrontChips: View {

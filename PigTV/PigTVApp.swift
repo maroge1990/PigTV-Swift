@@ -474,6 +474,7 @@ private struct DesignTestScreen: View {
             ChannelPageView(model: browse, presenter: app.presenter, channel: channel, watch: {}, openProgramme: { _ in })
         case "recordings":
             RecordingsView(model: browse, presenter: app.presenter, openGuide: { app.requestedTab = "guide" })
+                .pigPinnedTabBackdrop() // A19: outside the tabs, the canvas the tab view pins behind it
         case "recording-player", "recording-player-golive", "recording-loading", "recording-preparing", "recording-error", "recording-resume":
             RecordingPlayerScreen(recording: browse.recordings[1], client: browse.client)
         case "recording":

@@ -91,11 +91,15 @@ final class BrandRulesTests: XCTestCase {
     }
 
     // §5: every tab page sits on the canvas with the corner bloom.
+    // A19: a tab root's canvas is `pigTabRootBackdrop` (its own on touch; on the TV the one pinned behind the tab view,
+    // so the tab transition never moves it), and the tab view pins that canvas.
     func testEveryTabRootDrawsThePageCanvas() throws {
         for name in Self.tabRootFiles {
             let text = try SourceFiles.text(name)
-            XCTAssertTrue(text.contains(".pigPageBackdrop()"), "\(name) draws no page canvas")
+            XCTAssertTrue(text.contains(".pigTabRootBackdrop("), "\(name) draws no page canvas")
         }
+        XCTAssertTrue(try SourceFiles.text("LibraryView.swift").contains(".pigPinnedTabBackdrop()"),
+                      "the tab view pins no canvas behind the tabs")
     }
 
     // §7: over video, black panels and shades start at 82 %. Shadows are not panels. A line marked `brand: scrim` is a

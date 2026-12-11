@@ -99,14 +99,25 @@ struct PigSurfaceButtonStyle: ButtonStyle {
     var lift: PigFocusLift = .card
     /// The surface at rest (nil: the guide cell's), for a control on a raised tile that needs its own visible surface.
     var restingFill: Color? = nil
+    /// A11: a row inside a card that clips (`SportSkeletonCard`, a side table): the ring's outer edge lies on the row's
+    /// own frame, at `cornerRadius`, and the fill inside it, so the card's clip never cuts the ring into a different shape.
+    var ringInside = false
     @Environment(\.isFocused) private var focused
     @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .modifier(PigFocusSurface(focused: focused, scheme: scheme, shape: RoundedRectangle(cornerRadius: cornerRadius),
+            .modifier(PigFocusSurface(focused: focused, scheme: scheme,
+                                      shape: RoundedRectangle(cornerRadius: cornerRadius)
+                                          .inset(by: PigFocusRing.inset(inside: ringInside)),
                                       drawSurface: drawSurface, restingFill: restingFill, lift: lift))
     }
+}
+
+/// A11: how far a focus shape sits inside its control so the ring (drawn `PigFocus.ringOutset` outside the shape) ends on
+/// the control's own edge: 0 normally (the ring outside), the outset for a row in a clipping card.
+enum PigFocusRing {
+    static func inset(inside: Bool) -> CGFloat { inside ? PigFocus.ringOutset : 0 }
 }
 
 /// Codex round 2 M7: a display-only row. On the Apple TV it is focusable (the remote scrolls a long list to its last
@@ -114,9 +125,11 @@ struct PigSurfaceButtonStyle: ButtonStyle {
 /// touch, the row as it is.
 struct PigDisplayRow: ViewModifier {
     var cornerRadius: CGFloat
+    /// A11: the ring on the row's own edge (a row in a card that clips; `PigSurfaceButtonStyle.ringInside`).
+    var ringInside = false
     func body(content: Content) -> some View {
         #if os(tvOS)
-        PigDisplayRowLook(cornerRadius: cornerRadius) { content }
+        PigDisplayRowLook(cornerRadius: cornerRadius, ringInside: ringInside) { content }
             .focusable()
             .accessibilityElement(children: .combine)
         #else
@@ -128,12 +141,15 @@ struct PigDisplayRow: ViewModifier {
 #if os(tvOS)
 private struct PigDisplayRowLook<Label: View>: View {
     let cornerRadius: CGFloat
+    var ringInside = false
     @ViewBuilder let label: () -> Label
     @Environment(\.isFocused) private var focused
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        label().modifier(PigFocusSurface(focused: focused, scheme: scheme, shape: RoundedRectangle(cornerRadius: cornerRadius),
-                                         drawSurface: false, restingFill: nil, lift: .row))
+        label().modifier(PigFocusSurface(focused: focused, scheme: scheme,
+                                         shape: RoundedRectangle(cornerRadius: cornerRadius)
+                                             .inset(by: PigFocusRing.inset(inside: ringInside)),
+                                         drawSurface: false, restingFill: nil, lift: ringInside ? .cell : .row))
     }
 }
 #endif
@@ -410,17 +426,28 @@ struct SportTabHeader: View {
     }
 
     private var chip: some View {
+        #if os(tvOS)
+        // A8: the Search pill's metrics (PigRootPillStyle at rest: 26 pt medium, 28 pt each side, 66 high, the resting
+        // fill), so the chip and Search beside it are one size; it was 23 pt in a ~51 pt capsule. The text stays
+        // secondary: the chip is a status, not a button.
         chipFace
-            #if os(tvOS)
-            .font(.system(size: PigType.caption))
-            #else
+            .font(.system(size: PigRootHeaderMetrics.pillSize, weight: .medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, PigRootHeaderMetrics.pillPadding)
+            .frame(height: PigRootHeaderMetrics.pillHeight)
+            .background(Color.pigFillSecondary, in: Capsule())
+            .fixedSize()
+            .accessibilityIdentifier("sport.front.scores")
+        #else
+        chipFace
             .font(.footnote)
-            #endif
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
             .background(Color.pigRaised, in: Capsule())
             .accessibilityIdentifier("sport.front.scores")
+        #endif
     }
 }
 

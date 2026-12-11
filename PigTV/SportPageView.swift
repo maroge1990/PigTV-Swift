@@ -211,6 +211,18 @@ struct SportPageView: View {
     /// side column) filling the rest. Focus opens on the league's live row, else its selected chip (rule 11).
     @ViewBuilder
     private func skeleton(now: Date) -> some View {
+        #if os(tvOS)
+        // A12: laid over the page's space from its top. A plain stack taller than the screen is centred by its parent: a
+        // newly chosen league's placeholders (a 21-row table block) overflowed the screen, so the whole page, title and
+        // pills too, moved up while the league loaded and back down when its page (which fits) arrived.
+        Color.clear.overlay(alignment: .topLeading) { skeletonStack(now: now) }
+        #else
+        skeletonStack(now: now)
+        #endif
+    }
+
+    @ViewBuilder
+    private func skeletonStack(now: Date) -> some View {
         let shownLeague = model.front.flatMap { shown(in: $0) }
         VStack(alignment: .leading, spacing: 0) {
             #if os(iOS)

@@ -168,6 +168,76 @@ extension View {
     }
 }
 
+extension PageBackdrop {
+    /// A19: clears the controllers holding a tab root's page up to and including the tab bar controller (its tab's
+    /// hosting and navigation controllers too), so the one canvas pinned behind the tab view (`pigPinnedTabBackdrop()`)
+    /// shows through them. `paint(from:)` leaves them clear (`cleared`).
+    static func clearToTabs(from view: UIView) {
+        var responder: UIResponder? = view
+        while let current = responder {
+            if let controller = current as? UIViewController {
+                cleared.add(controller)
+                controller.viewIfLoaded?.backgroundColor = .clear
+                if controller is UITabBarController { return }
+            }
+            responder = current.next
+        }
+    }
+}
+
+/// A19: a zero-size view behind a tab root's page (tvOS) that keeps its containers, up to the tab bar controller, clear
+/// as soon as it enters a window (before the page's first frame).
+struct TabRootBackdropClearer: UIViewRepresentable {
+    func makeUIView(context: Context) -> ClearView { ClearView() }
+    func updateUIView(_ view: ClearView, context: Context) {}
+
+    final class ClearView: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { PageBackdrop.clearToTabs(from: self) }
+        }
+    }
+}
+
+extension View {
+    /// A19 (Mark: "the background moves in the tab transition, revealing the plain non-pink background"): a tab root's
+    /// page. On the Apple TV the page draws no canvas of its own: each tab's page carried its own canvas and bloom, so
+    /// tvOS's tab transition moved them with the page and showed the flat colour painted on the UIKit containers
+    /// behind it. The canvas is pinned behind the tab view instead (`pigPinnedTabBackdrop()`, LibraryView) and the
+    /// containers are kept clear, so the page moves over a canvas that stays put. Elsewhere (touch, or a Settings shown
+    /// outside the tabs: `isTabRoot` false) the page's own canvas, as `pigPageBackdrop()`.
+    @ViewBuilder
+    func pigTabRootBackdrop(_ isTabRoot: Bool = true) -> some View {
+        #if os(tvOS)
+        if isTabRoot {
+            background { TabRootBackdropClearer().frame(width: 0, height: 0).accessibilityHidden(true) }
+        } else {
+            pigPageBackdrop()
+        }
+        #else
+        pigPageBackdrop()
+        #endif
+    }
+
+    /// A19: the canvas pinned behind the tab view on the Apple TV: it does not take part in the tab transition. The
+    /// tab roots draw none of their own (`pigTabRootBackdrop()`). Nothing on touch.
+    @ViewBuilder
+    func pigPinnedTabBackdrop() -> some View {
+        #if os(tvOS)
+        background { PigPageBackground() }
+        #else
+        self
+        #endif
+    }
+}
+
 extension View {
     /// The page canvas, except on a page embedded under a sport page's banner (D-43), which already sits on one.
     @ViewBuilder

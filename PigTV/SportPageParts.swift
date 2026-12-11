@@ -518,11 +518,21 @@ struct SportTableCard<Content: View>: View {
     }
 }
 
+/// A11: a sport row's focus shape: the radius of the card it sits in.
+enum SportRowFocus {
+    static let radius: CGFloat = PigRadius.card
+}
+
 extension View {
     /// B2: a row inside a card of rows: nothing at rest; focused, the shared lift, ring and fill (tvOS); pressed (touch).
     /// Codex round 2 M7: a row that only shows something (a tennis match, a bout, a golfer): focusable on the Apple TV,
     /// never a button with nothing to do.
-    func sportDisplayRow() -> some View { modifier(PigDisplayRow(cornerRadius: SportPageMetrics.radius)) }
+    /// A11 (Apple TV): rows sit in cards that clip to `PigRadius.card` (`SportSkeletonCard`, `SportSideTable`), which cut
+    /// the ring drawn outside a 20 pt row shape (and the lift) into a different shape from the row. The ring now lies on
+    /// the row's own frame at the card's radius, with no scale, so nothing of it is clipped.
+    func sportDisplayRow() -> some View {
+        modifier(PigDisplayRow(cornerRadius: SportRowFocus.radius, ringInside: true))
+    }
 
     /// A display row only when `on` (a table that scrolls).
     @ViewBuilder func sportDisplayRow(_ on: Bool) -> some View {
@@ -531,7 +541,7 @@ extension View {
 
     @ViewBuilder func sportRowButton() -> some View {
         #if os(tvOS)
-        buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportPageMetrics.radius, lift: .row))
+        buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportRowFocus.radius, lift: .cell, ringInside: true))
         #else
         pigPressable()
         #endif

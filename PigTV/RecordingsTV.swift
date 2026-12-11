@@ -215,6 +215,8 @@ struct RecordingsTVRow: View {
     let progress: RecordingProgress
     let teams: [RecordTeam]?
     var league: String? = nil
+    /// A18: loads the teams' logos (the Sport cards' `SportBadge`, through the logo cache and the session).
+    var client: APIClient? = nil
     let action: () -> Void
 
     var body: some View {
@@ -226,9 +228,9 @@ struct RecordingsTVRow: View {
                         VStack(alignment: .leading, spacing: PigSpacing.xs) {
                             ForEach(teams, id: \.name) { team in
                                 HStack(spacing: PigSpacing.s) {
-                                    Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy)).lineLimit(1).fixedSize()
-                                        .frame(width: RecordingsTVMetrics.disc, height: RecordingsTVMetrics.disc)
-                                        .background(Color.pigRaised, in: Circle())
+                                    // A18: the team's logo when the Sport data has one (before, the row only ever drew
+                                    // the three-letter monogram, "ARI", whatever the team's logo); else the monogram disc.
+                                    RecordingsTVTeamDisc(team: team, league: league ?? "", client: client)
                                     Text(team.name).lineLimit(1)
                                 }
                             }
@@ -263,6 +265,25 @@ struct RecordingsTVRow: View {
         .accessibilityLabel(RecordingLabel.text(item, progress: progress))
         .accessibilityValue(RecordingsTV.mark(item, progress: progress)?.words ?? "")
         .accessibilityIdentifier("recordings.row")
+    }
+}
+
+/// A18: a Latest row's team: its logo (`SportBadge`: the logo cache through the signed-in client, its three letters
+/// while it loads or if it fails), else the three-letter monogram disc.
+struct RecordingsTVTeamDisc: View {
+    let team: RecordTeam
+    let league: String
+    let client: APIClient?
+
+    var body: some View {
+        if team.logo != nil {
+            SportBadge(name: team.name, logo: team.logo, league: league, client: client, size: RecordingsTVMetrics.disc,
+                       monogram: RecordingsTV.monogram(team.name))
+        } else {
+            Text(RecordingsTV.monogram(team.name)).font(.system(size: PigType.caption, weight: .heavy)).lineLimit(1).fixedSize()
+                .frame(width: RecordingsTVMetrics.disc, height: RecordingsTVMetrics.disc)
+                .background(Color.pigRaised, in: Circle())
+        }
     }
 }
 
@@ -312,6 +333,8 @@ struct RecordingsTVLatest: View {
     let progress: (Recording) -> RecordingProgress
     let teams: (Recording) -> [RecordTeam]?
     var league: (Recording) -> String? = { _ in nil }
+    /// A18: for the teams' logos.
+    var client: APIClient? = nil
     let open: (Recording) -> Void
     let openAll: () -> Void
 
@@ -329,7 +352,7 @@ struct RecordingsTVLatest: View {
     private func column(_ rows: [Recording], all: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
+                RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item), client: client) { open(item) }
                 if index < rows.count - 1 || all { Rectangle().fill(Color.pigBorder).frame(height: 1) }
             }
             if all {
@@ -400,6 +423,8 @@ struct RecordingsTVAllPage: View {
     let progress: (Recording) -> RecordingProgress
     let teams: (Recording) -> [RecordTeam]?
     var league: (Recording) -> String? = { _ in nil }
+    /// A18: for the teams' logos.
+    var client: APIClient? = nil
     let open: (Recording) -> Void
 
     var body: some View {
@@ -409,7 +434,7 @@ struct RecordingsTVAllPage: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: RecordingsTVMetrics.columnGap),
                                     GridItem(.flexible())], spacing: PigSpacing.s) {
                     ForEach(items) { item in
-                        RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item)) { open(item) }
+                        RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item), client: client) { open(item) }
                             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     }
                 }

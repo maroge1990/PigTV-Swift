@@ -103,6 +103,9 @@ struct LibraryView: View {
                 .tag("settings")
                 .onAppear { PigTVSignpost.tabContentAppeared("settings") }
         }
+        // A19 (Apple TV): the one canvas behind every tab, still while the tab transition moves the pages over it (the
+        // tab roots draw none of their own: `pigTabRootBackdrop()`).
+        .pigPinnedTabBackdrop()
         .environment(\.pigOpenSearch, openSearch)
         .tint(Color("AccentColor"))
         // #49 groundwork: the app-level presentation layer's page, above every tab.

@@ -147,14 +147,10 @@ struct GuideView: View {
     // lands (the grid hands focus over through `leaveUp`).
     @FocusState private var headerNowFocused: Bool
     #if os(tvOS)
-    /// #377: the header pill Up from the day strip lands on (the chosen category). The engine alone sent Up from the Now
-    /// chip, under the pig and the title with no pill above it, past the header to the tab bar.
+    /// #377: the category pill Up from the day strip lands on (the chosen category; A17: in the strip under the header).
     @FocusState private var headerPillFocus: String?
     /// The header's Search pill, where the pop from the Search page puts focus back.
     @FocusState private var headerSearchFocused: Bool
-    /// #377: the header pill row's width (for the two-row cut) and the More pill's category picker.
-    @State private var headerPillRowWidth: CGFloat = 0
-    @State private var showsCategoryPicker = false
     /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
     /// wins over an earlier claim, fe766dc). A deadline, so a later visit to Search is never pulled into the grid.
     @State private var gridClaimAfterPop: Date?
@@ -218,6 +214,8 @@ struct GuideView: View {
                             if state.failure == nil {
                                 staleNotice(state)
                                 #if os(tvOS)
+                                // A17: the categories, one line that scrolls.
+                                categoryStrip.padding(.horizontal, PigSpacing.l)
                                 // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
                                 tvBand.padding(.horizontal, PigSpacing.l)
                                 #else
@@ -227,7 +225,9 @@ struct GuideView: View {
                                 #endif
                             } else if state.failure == PageWords.favouritesFailed {
                                 // #355: only the favourites failed: the chips stay, so another chip shows the channels.
-                                #if !os(tvOS)
+                                #if os(tvOS)
+                                categoryStrip.padding(.horizontal, PigSpacing.l)
+                                #else
                                 filters(compact: compact)
                                 #endif
                             }
@@ -297,7 +297,7 @@ struct GuideView: View {
             .buttonStyle(GuideFilterStyle())
             // The app's page behind the guide (build 28): tvOS otherwise
             // shows its blurred system backdrop in dark mode.
-            .pigPageBackdrop()
+            .pigTabRootBackdrop() // A19: the canvas is pinned behind the tabs on the TV
             .whileVisible {
                 // #362: the speed probe records only while the Guide is on screen (measurement only).
                 GuidePerf.guideVisible(true)
@@ -546,39 +546,12 @@ struct GuideView: View {
         #if os(tvOS)
         // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
         // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
-        let chips = GuideChips.make(categories: app.categories)
-        let header = GuideHeaderPills(chips: chips, width: headerPillRowWidth,
-                                      selected: chips.firstIndex { GuideChips.isSelected($0, filter: filter, in: app.categories) })
-        PigRootHeader(title: "TV Guide") {
-            // #377: plain pills (PigRootPillRow wraps them onto further rows): in a ScrollView here, Up from a pill never
-            // reached the tab bar. At most two rows (Codex high on 499): the rest are behind More.
-            ForEach(header.shown) { chip in
-                Button { filter = chip.id } label: { Text(chip.title) }
-                    .buttonStyle(PigRootPillStyle(selected: GuideChips.isSelected(chip, filter: filter, in: app.categories)))
-                    .frame(maxWidth: header.cap)
-                    .accessibilityIdentifier("guide.filter.\(chip.id)")
-                    .accessibilityLabel(chip.title) // the whole name, also when the pill shows it cut short
-                    .focused($headerPillFocus, equals: chip.id)
-                    .pigRootLastPill(!header.more && chip.id == header.shown.last?.id)
-            }
-            if header.more {
-                Button { showsCategoryPicker = true } label: { Text(GuideHeaderPills.moreTitle) }
-                    .buttonStyle(PigRootPillStyle())
-                    .accessibilityIdentifier("guide.filter.more")
-                    .accessibilityLabel("More categories")
-                    .focused($headerPillFocus, equals: GuideHeaderPills.moreID)
-                    .pigRootLastPill(true)
-            }
-        }
-        .searchFocus($headerSearchFocused)
-        .pillRowWidth($headerPillRowWidth)
-        .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
-        .sheet(isPresented: $showsCategoryPicker) {
-            GuideCategoryPicker(chips: chips, isSelected: { GuideChips.isSelected($0, filter: filter, in: app.categories) }) { chip in
-                filter = chip.id
-                showsCategoryPicker = false
-            }
-        }
+        // A17 (Mark): the category pills are no longer in the header (they wrapped onto two rows and a More menu): they are
+        // one line under it that scrolls left and right through every category (`categoryStrip`), as the Guide's chips
+        // did before round 53.
+        PigRootHeader(title: "TV Guide")
+            .searchFocus($headerSearchFocused)
+            .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
         #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
@@ -587,6 +560,49 @@ struct GuideView: View {
     }
 
     #if os(tvOS)
+    /// A17 (Mark): every category on one line under the header, scrolled left and right by the remote (the focus engine
+    /// scrolls the focused pill into view), as the Guide's chip strip did before round 53: no second row, no More. The
+    /// pills keep the header's pill style. A strip of its own, not inside the header row: a ScrollView there trapped
+    /// focus (468, 494). The ring and lift draw past the strip's top and bottom; its sides clip.
+    private var categoryStrip: some View {
+        let chips = GuideChips.make(categories: app.categories)
+        let chosen = chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                    ForEach(chips) { chip in
+                        let selected = GuideChips.isSelected(chip, filter: filter, in: app.categories)
+                        Button { filter = chip.id } label: { Text(chip.title) }
+                            .buttonStyle(PigRootPillStyle(selected: selected))
+                            // its own width, a name wider than the screen cut short (whole for VoiceOver)
+                            .frame(width: GuideCategoryStrip.width(ideal: PigRootPillFlow.pillSize(chip.title, selected: selected).width))
+                            .id(chip.id)
+                            .accessibilityIdentifier("guide.filter.\(chip.id)")
+                            .accessibilityLabel(chip.title)
+                            .focused($headerPillFocus, equals: chip.id)
+                            // Right from the last category goes up to Search (#377's rule, kept for the strip)
+                            .pigRootLastPill(chip.id == chips.last?.id)
+                    }
+                }
+                .padding(.horizontal, GuideCategoryStrip.edge)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .mask { Rectangle().padding(.vertical, -GuideCategoryStrip.overdraw) }
+            .frame(height: PigRootHeaderMetrics.pillHeight)
+            // The chosen category in view when the Guide opens and when it changes (it may be far along the line).
+            .onAppear { if let chosen { proxy.scrollTo(chosen, anchor: GuideCategoryStrip.anchor(chosen, in: chips.map(\.id))) } }
+            .onChange(of: chosen) { _, id in
+                guard let id else { return }
+                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: GuideCategoryStrip.anchor(id, in: chips.map(\.id))) }
+            }
+        }
+        .focusSection()
+        .environment(\.pigFocusRootSearch, { headerSearchFocused = true })
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("guide.filters")
+    }
+
     /// Round 53: the day strip (F3 B) and the focused programme's display-only panel (F2 A).
     private var tvBand: some View {
         _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)

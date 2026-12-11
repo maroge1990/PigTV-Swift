@@ -347,7 +347,7 @@ struct LibrarySettings: View {
                 #endif
             }
             // The app's page, not the system's blurred backdrop (build 28).
-            .pigPageBackdrop()
+            .pigTabRootBackdrop(isTab) // A19: pinned behind the tabs on the TV when a tab
         }
     }
 

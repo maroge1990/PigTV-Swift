@@ -59,7 +59,7 @@ struct SportFrontView: View {
                 }
                 #endif
             }
-            .pigPageBackdrop()
+            .pigTabRootBackdrop() // A19: the canvas is pinned behind the tabs on the TV
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif

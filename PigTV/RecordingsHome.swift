@@ -129,8 +129,19 @@ nonisolated enum RecordingTeams {
 
     /// The teams in the title's order, with the logos of the first loaded game whose two competitors are the title's
     /// two sides; without one, the two sides' names (monogram discs). Nil when the title is not "A v B".
-    static func match(title: String, games: [SportsGame]) -> [RecordTeam]? {
+    /// A18: `gameId` (#345, the game the recording was made for) is looked up first, so a linked game gives its logos
+    /// even when the title names the sides differently; and without a whole game (the front page's answer only holds
+    /// recent and coming games, so a game recorded days ago has gone from it), each side takes the logo of a team the
+    /// loaded Sport data knows by that name (`known`: the follows and every loaded game's sides). Before, a recording
+    /// whose game had left the front page always drew monograms.
+    static func match(title: String, games: [SportsGame], gameId: String? = nil, known: [RecordTeam] = []) -> [RecordTeam]? {
         guard let (a, b) = sides(title) else { return nil }
+        if let gameId, let game = games.first(where: { $0.id == gameId }), game.competitors.count == 2 {
+            let names = game.competitors
+            let firstIndex = names.firstIndex { same($0.name, a) } ?? (names.firstIndex { same($0.name, b) }.map { 1 - $0 } ?? 0)
+            let first = names[firstIndex], second = names[1 - firstIndex]
+            return [RecordTeam(name: first.name, logo: first.cachedLogo), RecordTeam(name: second.name, logo: second.cachedLogo)]
+        }
         for game in games where game.competitors.count == 2 {
             let names = game.competitors
             if let first = names.first(where: { same($0.name, a) }), let second = names.first(where: { same($0.name, b) }),
@@ -138,7 +149,37 @@ nonisolated enum RecordingTeams {
                 return [RecordTeam(name: first.name, logo: first.cachedLogo), RecordTeam(name: second.name, logo: second.cachedLogo)]
             }
         }
-        return [RecordTeam(name: a), RecordTeam(name: b)]
+        return [RecordTeam(name: a, logo: logo(for: a, in: known)), RecordTeam(name: b, logo: logo(for: b, in: known))]
+    }
+
+    /// A recording's teams (`match`), with its linked game.
+    static func match(_ item: Recording, games: [SportsGame], known: [RecordTeam] = []) -> [RecordTeam]? {
+        match(title: item.title, games: games, gameId: item.gameId, known: known)
+    }
+
+    /// A18: every team the loaded Sport data has a cached logo for: the follows, then each loaded game's two sides.
+    static func known(games: [SportsGame], follows: [SportFront.Follow]) -> [RecordTeam] {
+        var seen = Set<String>()
+        let all = follows.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) }
+            + games.flatMap { game in game.competitors.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) } }
+        return all.filter { $0.logo != nil && seen.insert(fold($0.name)).inserted }
+    }
+
+    /// A side's logo from the teams known by name: only a whole-word match ("Arizona" in "Arizona Cardinals", never
+    /// "Melbourne City" for "Manchester City"), as one team's logo must never stand for another.
+    static func logo(for side: String, in known: [RecordTeam]) -> String? {
+        let s = words(side)
+        guard !s.isEmpty else { return nil }
+        return known.first { team in
+            let t = words(team.name)
+            return !t.isEmpty && (t.contains(s) || s.contains(t))
+        }?.logo
+    }
+
+    /// " arizona cardinals ": the folded words with a space each side, so a whole-word match is a substring match.
+    private static func words(_ text: String) -> String {
+        let parts = fold(text).split { !$0.isLetter && !$0.isNumber }
+        return parts.isEmpty ? "" : " " + parts.joined(separator: " ") + " "
     }
 
     /// "Man City" is "Manchester City" when one holds the other, or they share their last word ("Kansas City Chiefs" /

@@ -1,74 +1,28 @@
-#if os(tvOS)
 import SwiftUI
 
-/// #377, Codex high on 499: the TV Guide's category pills in at most two rows. When they all fit, every pill shows;
-/// otherwise the first that fit with a More pill after them, the chosen category always among them (it takes the last
-/// place when it would be hidden), and More opens `GuideCategoryPicker` with every category. Unbounded rows pushed the day
-/// strip and the grid off the screen (fifteen rows were about 1,158 of its 1,080 points).
-@MainActor
-struct GuideHeaderPills {
-    static let moreTitle = "More"
-    static let moreID = "more"
+/// A17 (Mark, after #377): the Apple TV Guide's categories are one line under the header that scrolls left and right
+/// through every category (`GuideView.categoryStrip`), as the Guide's chips did before round 53. It replaces the header's
+/// pills, which wrapped onto two rows with the rest behind a More menu (499, 500). The strip's sizes and where it puts the
+/// chosen category, pure.
+nonisolated enum GuideCategoryStrip {
+    /// Inside the strip's clipped sides, before the first pill and after the last: room for a focused pill's ring (4 pt)
+    /// and lift (6 pt), so the end pills are never cut.
+    static let edge: CGFloat = 12
+    /// How far past its top and bottom the strip draws (it clips only its sides): the focused pill's ring, lift and shadow.
+    static let overdraw: CGFloat = 32
+    /// The widest a pill draws: a longer name is cut short with an ellipsis (its label stays whole for VoiceOver), so one
+    /// server name never fills the screen on its own.
+    static let maxPill: CGFloat = 900
 
-    /// The pills shown, in order (the chosen one last when it was moved up).
-    let shown: [GuideChip]
-    /// Whether the More pill follows them.
-    let more: Bool
-    /// The widest a pill may be with More showing: a long name shares its row with More (nil: the row's width).
-    let cap: CGFloat?
+    /// A pill's width from its ideal width (`PigRootPillFlow.pillSize`), capped at `maxPill`.
+    static func width(ideal: CGFloat) -> CGFloat { min(max(0, ideal), maxPill) }
 
-    /// `selected`: the chosen chip's index; `width`: the pill row's (0 before it is laid out: every pill, for one pass).
-    init(chips: [GuideChip], width: CGFloat, selected: Int?) {
-        let spacing = PigRootHeaderMetrics.pillSpacing
-        let sizes = chips.indices.map { PigRootPillFlow.pillSize(chips[$0].title, selected: $0 == selected) }
-        let moreSize = PigRootPillFlow.pillSize(Self.moreTitle, selected: false)
-        let widest = max(moreSize.width, width - moreSize.width - spacing)
-        if width > 0, let indices = PigRootPillFlow.cut(sizes, selected: selected, more: moreSize, width: width,
-                                                         spacing: spacing, cap: widest) {
-            shown = indices.map { chips[$0] }
-            more = true
-            cap = widest
-        } else {
-            shown = chips
-            more = false
-            cap = nil
-        }
+    /// Where the chosen category is scrolled to: the first at the leading edge, the last at the trailing edge, any other
+    /// in the middle (its neighbours in view either side); nil for an id the strip does not hold.
+    static func anchor(_ id: String, in ids: [String]) -> UnitPoint? {
+        guard let index = ids.firstIndex(of: id) else { return nil }
+        if index == 0 { return .leading }
+        if index == ids.count - 1 { return .trailing }
+        return .center
     }
 }
-
-/// #377: More's list of every category, on the remote; the chosen one is a rose tick and rose name (rule 26, D-85, as
-/// Settings' choices). Choosing one sets the filter and closes it; Menu closes it with no change.
-struct GuideCategoryPicker: View {
-    let chips: [GuideChip]
-    let isSelected: (GuideChip) -> Bool
-    let choose: (GuideChip) -> Void
-
-    var body: some View {
-        List {
-            Section("Categories") {
-                ForEach(chips) { chip in
-                    let selected = isSelected(chip)
-                    Button { choose(chip) } label: {
-                        HStack {
-                            Text(chip.title)
-                                .foregroundStyle(selected ? Color.pigAccentText : Color.pigText)
-                            Spacer()
-                            if selected {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.pigAccentText)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .font(.system(size: PigType.body))
-                        .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("guide.category.\(chip.id)")
-                    .accessibilityLabel(chip.title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-        }
-        .accessibilityIdentifier("guide.category.picker")
-    }
-}
-#endif

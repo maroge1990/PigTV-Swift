@@ -120,7 +120,12 @@ struct RecordingView: View {
 
     private var item: Recording { model.recordings.first { $0.id == original.id } ?? original }
     private var progress: RecordingProgress { model.progress(for: item) }
-    private var teams: [RecordTeam]? { RecordingTeams.match(title: item.title, games: model.sportFront.front?.games ?? []) }
+    /// A18: its linked game first, else the title's sides with the logos the Sport data knows (RecordingTeams.match).
+    private var teams: [RecordTeam]? {
+        let front = model.sportFront.front
+        let games = front?.games ?? []
+        return RecordingTeams.match(item, games: games, known: RecordingTeams.known(games: games, follows: front?.follows ?? []))
+    }
 
     private var compact: Bool {
         #if os(iOS)

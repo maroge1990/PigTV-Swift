@@ -66,6 +66,47 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertNil(RecordingTeams.match(title: "Gruen", games: [game]))
     }
 
+    private func game(_ id: String, _ sides: [(String, String?)]) throws -> SportsGame {
+        let competitors = sides.enumerated().map { index, side -> String in
+            let logo = side.1.map { ",\"logo\":\"" + $0 + "\"" } ?? ""
+            return "{\"id\":\"c\(index)\(id)\",\"name\":\"" + side.0 + "\"" + logo + "}"
+        }.joined(separator: ",")
+        return try JSONDecoder().decode(SportsGame.self, from: Data(#"""
+        {"id":"\#(id)","league":"NFL","title":"game","start":1,"status":"scheduled","freshness":"fresh",
+         "progress":{},"availability":"available","broadcastStatus":"confirmed","channels":[],"events":[],"canWatch":false,
+         "competitors":[\#(competitors)]}
+        """#.utf8))
+    }
+
+    /// A18: the recording's linked game (#345 `gameId`) gives its logos even when the title names the sides otherwise.
+    func testALinkedGameGivesItsLogosWhateverTheTitleSays() throws {
+        let linked = try game("g9", [("Philadelphia Eagles", "/api/logo/phi"), ("Arizona Cardinals", "/api/logo/ari")])
+        let teams = RecordingTeams.match(title: "NFL: Cards v Birds", games: [linked], gameId: "g9")
+        XCTAssertEqual(teams?.map(\.logo), ["/api/logo/phi", "/api/logo/ari"], "the linked game's logos")
+        let ordered = RecordingTeams.match(title: "Arizona v Philadelphia", games: [linked], gameId: "g9")
+        XCTAssertEqual(ordered?.map(\.name), ["Arizona Cardinals", "Philadelphia Eagles"], "in the title's order")
+        XCTAssertEqual(ordered?.map(\.logo), ["/api/logo/ari", "/api/logo/phi"])
+        let item = try recording(#"{"id":1,"title":"Cards v Birds","status":"completed","gameId":"g9"}"#)
+        XCTAssertEqual(RecordingTeams.match(item, games: [linked])?.map(\.logo), ["/api/logo/phi", "/api/logo/ari"])
+    }
+
+    /// A18: a recording whose game has left the front page's answer takes each side's logo from a team the Sport data
+    /// knows by that name (a follow, another game's side); only a whole-word match, never a look-alike's logo.
+    func testAGoneGameTakesItsSidesLogosFromTheKnownTeams() throws {
+        let other = try game("g1", [("Arizona Cardinals", "/api/logo/ari"), ("Dallas Cowboys", "https://example.com/dal.png")])
+        let follow = try JSONDecoder().decode(SportFront.Follow.self, from: Data(#"{"league":"NFL","name":"Philadelphia Eagles","logo":"/api/logo/phi"}"#.utf8))
+        let known = RecordingTeams.known(games: [other], follows: [follow])
+        XCTAssertEqual(known.map(\.name), ["Philadelphia Eagles", "Arizona Cardinals"], "the follows first; no uncached logo")
+        let teams = RecordingTeams.match(title: "Arizona v Philadelphia", games: [other], known: known)
+        XCTAssertEqual(teams?.map(\.name), ["Arizona", "Philadelphia"], "no whole game: the title's sides")
+        XCTAssertEqual(teams?.map(\.logo), ["/api/logo/ari", "/api/logo/phi"], "each side's known logo")
+        let city = [RecordTeam(name: "Melbourne City", logo: "/api/logo/mel")]
+        XCTAssertNil(RecordingTeams.logo(for: "Manchester City", in: city), "a shared last word is not the same team")
+        XCTAssertNil(RecordingTeams.logo(for: "Ari", in: [RecordTeam(name: "Arizona", logo: "/api/logo/ari")]),
+                     "part of a word is not the team")
+        XCTAssertEqual(RecordingTeams.match(title: "Packers v Lions", games: [other], known: known)?.map(\.logo), [nil, nil])
+    }
+
     /// Apple 120: Scheduled lists every active schedule soonest first, names the rule a schedule came from, and sums up
     /// the rules and what needs attention for the iPhone's tiles.
     func testScheduledListsUpcomingRuleChipsAndAttention() throws {
