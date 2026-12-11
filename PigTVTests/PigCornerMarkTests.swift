@@ -1,0 +1,76 @@
+import SwiftUI
+import XCTest
+@testable import PigTV
+
+/// Build 2 (D2, D3, D4; BUILD2-SPEC.md › 1): the Apple TV's one corner pig, owned by the tab view: 66 high at x 80,
+/// vertically centred on the system tab bar, shown and hidden with the bar; the splash lands on it; each tab root's content
+/// starts at y 140 under the bar.
+@MainActor
+final class PigCornerMarkTests: XCTestCase {
+    /// The pig: x 80, 66 high (the mark's 80 wide footprint), its middle on the bar's middle.
+    func testThePigSitsAt80CentredOnTheTabBar() {
+        let bar = CGRect(x: 520, y: 36, width: 880, height: 76) // the M1 board's bar
+        let mark = PigCornerMarkLayout.frame(bar: bar)
+        XCTAssertEqual(mark, CGRect(x: 80, y: 41, width: 80, height: 66))
+        XCTAssertEqual(mark.midY, bar.midY, accuracy: 0.5, "centred on the bar")
+        XCTAssertEqual(PigCornerMarkLayout.height, 66)
+        XCTAssertEqual(PigCornerMarkLayout.width, PigRootHeaderMetrics.markWidth)
+        // A whole-width bar view (the capsule centred in it) gives the same middle.
+        XCTAssertEqual(PigCornerMarkLayout.frame(bar: CGRect(x: 0, y: 30, width: 1920, height: 88)).midY, 74, accuracy: 0.5)
+        // The bar sliding up takes the pig with it.
+        XCTAssertEqual(PigCornerMarkLayout.frame(bar: bar.offsetBy(dx: 0, dy: -60)).minY, -19)
+    }
+
+    /// Shown with the bar, at its opacity; hidden when the bar is hidden, has no size or is off the screen.
+    func testThePigShowsAndHidesWithTheBar() {
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let bar = CGRect(x: 0, y: 30, width: 1920, height: 88)
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar, hidden: false, alpha: 1, screen: screen), 1)
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar, hidden: false, alpha: 0.4, screen: screen), 0.4, "fading with the bar")
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar, hidden: true, alpha: 1, screen: screen), 0, "the bar hidden")
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar.offsetBy(dx: 0, dy: -200), hidden: false, alpha: 1, screen: screen), 0,
+                       "the bar slid off the top")
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: .zero, hidden: false, alpha: 1, screen: screen), 0, "no bar")
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar, hidden: false, alpha: 1.5, screen: screen), 1, "never over 1")
+        XCTAssertEqual(PigCornerMarkLayout.opacity(bar: bar.offsetBy(dx: 0, dy: -100), hidden: false, alpha: 1, screen: screen), 1,
+                       "partly on screen: still shown")
+    }
+
+    /// D2: the content starts at y 140 in window coordinates, whatever the page's own top.
+    func testTheContentStartsAt140() {
+        XCTAssertEqual(PigTabRootLayout.contentTop, 140)
+        XCTAssertEqual(PigTabRootLayout.topPadding(pageMinY: 0), 140)
+        XCTAssertEqual(PigTabRootLayout.topPadding(pageMinY: 60), 80)
+        XCTAssertEqual(PigTabRootLayout.topPadding(pageMinY: 140), 0)
+        XCTAssertEqual(PigTabRootLayout.topPadding(pageMinY: 170), -30, "a page starting lower reaches up to 140")
+        XCTAssertEqual(60 + PigTabRootLayout.topPadding(pageMinY: 60.4), 140, accuracy: 0.5)
+    }
+
+    /// D4 (spec test): the splash's landing rect is the corner mark's frame on every tab root it can open on, and the flight
+    /// ends at 66 high.
+    func testTheSplashLandsOnTheCornerMarkOnEveryTabRoot() {
+        let bar = CGRect(x: 0, y: 30, width: 1920, height: 88)
+        let mark = PigCornerMarkLayout.frame(bar: bar)
+        for tab in LibraryView.tabOrder(sportEnabled: true) {
+            let title = LibraryView.title(of: tab)
+            let handoff = SplashHandoff(playing: true, contentRise: 18)
+            handoff.landingTitle = title
+            handoff.report(title: title, frame: mark)
+            XCTAssertEqual(handoff.target, mark, "\(title): the landing rect is the corner mark's frame")
+        }
+        let splash = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let landing = SplashFlight.landing(mark: mark, splash: splash, pigInkWidth: 300)
+        XCTAssertEqual(landing.offset.width, mark.midX - 960, accuracy: 0.01, "ends top-left")
+        XCTAssertEqual(landing.offset.height, mark.midY - 540, accuracy: 0.01)
+        XCTAssertEqual(landing.scale * 300, min(80, 66 * 1000 / 797), accuracy: 0.01, "the 66 high mark's ink")
+    }
+
+    /// D3/D4 (structural): the tab view owns the corner pig and the splash lands on it, not on a page header.
+    func testTheTabViewOwnsTheCornerPig() throws {
+        let library = try SourceFiles.text("LibraryView.swift")
+        XCTAssertTrue(library.contains("PigCornerMark(title: Self.title(of: selection))"))
+        let corner = try SourceFiles.text("PigCornerMark.swift")
+        XCTAssertTrue(corner.contains(".splashLandingSpot(title)"))
+        XCTAssertFalse(try SourceFiles.text("PigRootHeader.swift").contains(".splashLandingSpot("), "no header pig lands the splash")
+    }
+}

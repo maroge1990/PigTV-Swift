@@ -130,8 +130,8 @@ struct PigRootHeader<Pills: View, Trailing: View>: View {
         // rows grow the header downwards (the page below it moves down); with one row the header is as before.
         HStack(alignment: .pigRootFirstRow, spacing: PigRootHeaderMetrics.gap) {
             HStack(alignment: .pigRootFirstRow, spacing: PigRootHeaderMetrics.gap) {
+            // Build 2 (D4): the splash lands on the tab view's corner pig (PigCornerMark), not here.
             PigBrandMark(width: PigRootHeaderMetrics.markWidth, height: PigRootHeaderMetrics.markHeight)
-                .splashLandingSpot(title) // #342: the splash's pig lands here
             Text(title).font(.system(size: PigRootHeaderMetrics.titleSize, weight: .bold)).lineLimit(1)
                 .fixedSize()
                 .accessibilityAddTraits(.isHeader)

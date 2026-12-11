@@ -8,7 +8,8 @@ import SwiftUI
 //             lockup has it, never a second pig) rises 10 pt and fades in under the pig (from 0.95 s, 0.65 s).
 //   2.0 s on  (or later: once start-up has finished and the page Home opens on has its first content in and laid out,
 //             capped at 4 s past that point) the name fades out; the pig glides and shrinks onto the pig mark of
-//             Home's page header (PigPageHeader) while the halo, the bloom and the canvas fade and Home fades in and glides
+//             Home's page header (PigPageHeader; on the Apple TV the tab view's corner pig, PigCornerMark) while the
+//             halo, the bloom and the canvas fade and Home fades in and glides
 //             18 pt up into place; at 3.2 s the header's own mark takes over at the same place and size, so nothing visibly swaps.
 // Home's glide is drawn, never laid out: a UIKit transform on the view that holds Home's tabs (found from the header's
 // landing spot, `SplashGlideProbe`), which SwiftUI's layout never sees. A SwiftUI offset (or visualEffect, or projection)
@@ -275,12 +276,19 @@ private struct SplashLandingSpot: ViewModifier {
     @Environment(SplashHandoff.self) private var handoff: SplashHandoff?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The mark's last frame: build 2's corner pig keeps its place while its title (the shown tab) changes, so a new
+    /// title is reported at the same frame.
+    @State private var frame: CGRect?
 
     func body(content: Content) -> some View {
         content
             .opacity((handoff?.landed ?? true) ? 1 : 0)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                self.frame = frame
                 handoff?.report(title: title, frame: frame)
+            }
+            .onChange(of: title) { _, title in
+                if let frame { handoff?.report(title: title, frame: frame) }
             }
             .background {
                 if let handoff, !handoff.landed {
@@ -290,7 +298,9 @@ private struct SplashLandingSpot: ViewModifier {
     }
 }
 
-/// #342: finds the UIKit view that holds Home's tabs (the tab bar controller's view, above the header) for the glide.
+/// #342: finds the UIKit view that holds Home's tabs (the tab bar controller's view) for the glide: above the mark when the
+/// mark is inside a page (iPhone, iPad), else down from the window's root (build 2's Apple TV corner pig lies over the tab
+/// view, outside it: the pages and the bar glide, the pig the splash lands on does not).
 private struct SplashGlideProbe: UIViewRepresentable {
     let handoff: SplashHandoff
     let rise: CGFloat
@@ -321,6 +331,9 @@ private struct SplashGlideProbe: UIViewRepresentable {
                 if candidate.next is UITabBarController { tabs = candidate; found?(candidate); return }
                 view = candidate.superview
             }
+            #if os(tvOS)
+            if let below = UITabBarController.pigFind(in: window)?.viewIfLoaded { tabs = below; found?(below) }
+            #endif
         }
 
         func detach() {

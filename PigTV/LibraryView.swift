@@ -105,12 +105,20 @@ struct LibraryView: View {
         }
         .environment(\.pigOpenSearch, openSearch)
         .tint(Color("AccentColor"))
+        #if os(tvOS)
+        // Build 2 (D3, D4): the one corner pig, outside the pages, centred on the tab bar and shown with it; the splash lands
+        // on it (the opening tab's title is its landing key). A tab switch (D11, TabPush) never moves it.
+        .overlay { PigCornerMark(title: Self.title(of: selection)) }
+        #endif
         // #49 groundwork: the app-level presentation layer's page, above every tab.
         .appPresentations(model.presenter, app: model, browse: model.browse)
         #if DEBUG
         .overlay(alignment: .bottomTrailing) {
             if TabSwitchProbe.enabled { TabSwitchProbeLabel() }
             if GuidePerfProbe.testHooks { GuidePerfProbeLabel().frame(width: 8, height: 8) } // #362
+            #if os(tvOS)
+            if TabPushProbe.enabled { TabPushProbeLabel() } // D11
+            #endif
         }
         // Deciding the opening tab (nil → a tab) is not a switch.
         .onChange(of: tab) { old, _ in if old != nil && TabSwitchProbe.enabled { TabSwitchProbe.shared.tabChanged() } }
