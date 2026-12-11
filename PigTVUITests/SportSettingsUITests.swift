@@ -67,5 +67,73 @@ final class SportSettingsUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(football.waitForExistence(timeout: 5), "Menu goes back to Settings")
     }
+
+    // MARK: Build 2 D10/D14: moving a sport (hold Select, Up/Down, Select drops, Menu cancels)
+
+    /// Opens Settings › Sport on the fixture (Football, then Cricket) and focuses Cricket, the second sport.
+    @MainActor
+    private func launchOnCricket() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
+        app.launch()
+        let football = app.buttons["settings.sport.row.Football"]
+        let cricket = app.buttons["settings.sport.row.Cricket"]
+        XCTAssertTrue(football.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<16 {
+            if cricket.hasFocus { break }
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up : .down)
+            _ = waitUntil(1) { cricket.hasFocus }
+        }
+        XCTAssertTrue(cricket.hasFocus, "focus never reached Cricket: \(focused(app).identifier)")
+        XCTAssertTrue(label(app, "Football").hasPrefix("1, Football"))
+        XCTAssertTrue(label(app, "Cricket").hasPrefix("2, Cricket"))
+        XCTAssertTrue(app.staticTexts["settings.sport.reorderHint"].exists, "the grey hint under the list")
+        return app
+    }
+
+    private func label(_ app: XCUIApplication, _ sport: String) -> String {
+        app.buttons["settings.sport.row.\(sport)"].label
+    }
+
+    /// Hold Select on the second sport, Up, Select: it is first now, saved, and its page did not open.
+    @MainActor
+    func testHoldUpAndSelectMovesTheSecondSportFirst() throws {
+        continueAfterFailure = false
+        let app = launchOnCricket()
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
+        XCTAssertFalse(app.buttons["settings.sport.stop"].waitForExistence(timeout: 1), "the hold opened the sport's page")
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "Up did not move Cricket: \(label(app, "Cricket"))")
+        XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"), "the other row renumbers live")
+        attach(app, "settings-sport-reorder-lifted")
+        XCUIRemote.shared.press(.select)
+        XCTAssertFalse(app.buttons["settings.sport.stop"].waitForExistence(timeout: 1), "Select drops the sport, it does not open it")
+        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "the drop did not keep the order")
+        XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"))
+        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].hasFocus, "focus stays on the sport moved")
+        // Dropped: Down now moves focus, not the sport.
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(3) { app.buttons["settings.sport.row.Football"].hasFocus }, "focus: \(focused(app).identifier)")
+        XCTAssertTrue(label(app, "Cricket").hasPrefix("1, Cricket"))
+    }
+
+    /// Hold, Up, Menu: the old order comes back and Settings stays open.
+    @MainActor
+    func testMenuCancelsTheMoveAndStaysInSettings() throws {
+        continueAfterFailure = false
+        let app = launchOnCricket()
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
+        XCUIRemote.shared.press(.up)
+        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "Up did not move Cricket: \(label(app, "Cricket"))")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("2, Cricket") }, "Menu did not put Cricket back")
+        XCTAssertTrue(label(app, "Football").hasPrefix("1, Football"))
+        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].exists, "Menu left Settings › Sport")
+        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].hasFocus, "focus stays on the sport")
+        attach(app, "settings-sport-reorder-cancelled")
+    }
 }
 #endif

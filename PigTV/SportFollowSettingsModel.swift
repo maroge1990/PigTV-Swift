@@ -303,7 +303,12 @@ final class SportFollowSettingsModel: ObservableObject {
     /// #256: a sport dragged to a new place in the list (iPhone, iPad; always on, saved at the drop).
     func moveSports(from source: IndexSet, to destination: Int) async {
         guard let shown = follows?.sports.map(\.sport) else { return }
-        let order = SportFollowLogic.moved(shown, from: source, to: destination)
+        await setSportOrder(SportFollowLogic.moved(shown, from: source, to: destination))
+    }
+
+    /// The sports in `order`, saved at once: a drag's drop (iPhone, iPad) or a move's drop on the Apple TV (build 2
+    /// D10/D14). The same whole-list save; a sport `order` does not name keeps its place after them.
+    func setSportOrder(_ order: [String]) async {
         await save { SportFollowLogic.orderSports($0, order) }
     }
 

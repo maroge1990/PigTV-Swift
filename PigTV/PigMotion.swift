@@ -18,6 +18,8 @@ nonisolated enum PigMotion {
     /// Mark, 9 Dec 2026 (TestFlight 423): something large that moves a whole screen-width (the Sport banners): slow and
     /// smooth, no bounce, so it tracks to its place instead of flicking off screen.
     static var glide: Animation { .smooth(duration: 0.6) }
+    /// Build 2 D14 (M4 option A): the rows sliding past a sport being moved in Apple TV Settings › Sport (0.3 s).
+    static var reorder: Animation { .smooth(duration: 0.3) }
 
     /// The animation for a change, or none: under Reduce Motion a change that moves or scales has none (a fade keeps
     /// the standard animation, which moves nothing).

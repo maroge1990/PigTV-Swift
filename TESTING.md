@@ -180,7 +180,9 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
 - `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). `GuideGridNavigationUITests` also covers Jump to… (opens with focus on the day, Show guide, focus back on the grid).
 - `SportSettingsUITests` (#200): Settings › Sport shows a suggestion, Hide scores and the followed sports; a sport opens its
-  page (leagues, Add a league, Record every game, Follow a team…) and Menu returns.
+  page (leagues, Add a league, Record every game, Follow a team…) and Menu returns. Build 2 D10/D14: hold Select on the
+  second sport, Up, Select puts it first (saved, its page not opened); hold, Up, Menu puts it back and stays in Settings.
+  Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `SettingsUITests`, `SignInUITests`, `OfflineUITests` (push tier; D-44 batch 6, Apple 129–133): the Settings menu beside
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,

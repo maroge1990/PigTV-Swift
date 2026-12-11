@@ -101,6 +101,13 @@ struct SportSettingsSection: View {
     #if os(tvOS)
     /// The sport whose page opens once Add a sport has closed.
     @State private var afterClose = PendingUntil<String>()
+    /// Build 2 D10/D14 (M4 option A): the sport being moved (hold Select), nil when none.
+    @State private var reorder: SportReorder?
+    /// The order just dropped, shown until its save answers, so the rows do not jump back while it is sent.
+    @State private var savingOrder: [String]?
+    /// The focused sport row: kept on the lifted one while it moves.
+    @FocusState private var focusedSport: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
 
     var body: some View {
@@ -139,24 +146,34 @@ struct SportSettingsSection: View {
                         // Round 53 (R53TvSettingsSport): "Scores" first, Hide scores then Score delay; no page title
                         // (the selected menu row already says Sport).
                         heading("Scores", id: "settings.sport.heading.scores")
-                        spoilerRow(follows.spoilerFree).focusSection()
+                        spoilerRow(follows.spoilerFree).focusSection().disabled(reorder != nil)
                     case .yourSport:
                         yourSportsHeading.padding(.top, PigSpacing.xs)
-                        ForEach(Array(follows.sports.enumerated()), id: \.element.sport) { index, entry in
+                        // D10/D14: while a sport moves, the rows show the move's order and renumber live.
+                        ForEach(Array(shownSports(follows).enumerated()), id: \.element.sport) { index, entry in
                             sportRow(entry, number: index + 1)
                         }
+                        if model.canEdit, follows.sports.count > 1 { reorderHint }
                     case .empty:
                         // #280 (E1): Add a sport is its one action.
                         PigEmptyState(title: PageWords.noSportsTitle, text: PageWords.noSportsText,
                                       action: model.canEdit ? PigStateAction(label: PageWords.addSport, systemImage: "plus") { route = .addSport } : nil,
                                       identifier: "settings.sport.empty")
-                    case .suggestions: ForEach(model.suggestions) { SportSuggestionRow(model: model, suggestion: $0) }
-                    case .addSport: addSportRow
-                    case .scoreDelay: scoreDelayLink
+                    // While a sport moves, only it takes focus (Up and Down move it, not the focus).
+                    case .suggestions:
+                        ForEach(model.suggestions) { SportSuggestionRow(model: model, suggestion: $0) }.disabled(reorder != nil)
+                    case .addSport: addSportRow.disabled(reorder != nil)
+                    case .scoreDelay: scoreDelayLink.disabled(reorder != nil)
                     }
                 }
             } else { loadingOrFailed }
         }
+        // D14: the other rows slide past the moving sport (0.3 s); none under Reduce Motion.
+        .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
+        .onChange(of: focusedSport) { _, now in
+            if let moving = reorder?.moving, now != moving { focusedSport = moving }
+        }
+        .onDisappear { reorder = nil }
         #else
         Section { statusLines }
         if let follows = model.follows {
@@ -293,12 +310,14 @@ struct SportSettingsSection: View {
         let names = SettingsSportLogos.names(entry, follows: frontFollows)
         #if os(tvOS)
         // Round 53 (R53TvSettingsSport): the number, the sport over its leagues, then its followed names (★ after each).
-        return Button { route = .sport(entry.sport) } label: {
+        // Build 2 D10/D14: hold Select to lift it, Up/Down to move it, Select to drop it (saved), Menu to put it back.
+        let lifted = reorder?.moving == entry.sport
+        return Button { press(entry.sport) } label: {
             HStack(spacing: PigSpacing.m) {
                 Text("\(number)").font(SettingsSportType.tileTitle).pigFigures().foregroundStyle(Color.pigSecondary)
                     .frame(width: SettingsSportMetrics.numberWidth, alignment: .leading)
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    Text(entry.sport).font(SettingsSportType.tileTitle).lineLimit(1)
+                    Text(entry.sport).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
                     if !leagues.isEmpty {
                         Text(leagues).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
                     }
@@ -311,7 +330,16 @@ struct SportSettingsSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        // The displayed number is read too ("1, Football, …"). The TV cannot reorder by design (#317, see SportFollowScreen).
+        .focused($focusedSport, equals: entry.sport)
+        // The hold lifts the sport; the Button keeps the plain press (open its page, or while moving, the drop).
+        .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in lift(entry.sport) })
+        .disabled(reorder != nil && !lifted)
+        .modifier(SportReorderLift(lifted: lifted))
+        .zIndex(lifted ? 1 : 0)
+        .onMoveCommand(perform: lifted ? { direction in step(direction) } : nil)
+        // Menu while moving puts the sport back and stays in Settings.
+        .onExitCommand(perform: lifted ? { cancelMove() } : nil)
+        // The displayed number is read too ("1, Football, …").
         .accessibilityLabel(["\(number)", entry.sport, leagues].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(FollowedNames.spoken(names))
         .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
@@ -333,6 +361,67 @@ struct SportSettingsSection: View {
         .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
         #endif
     }
+
+    #if os(tvOS)
+    /// The sports in the order shown: the move's while a sport is lifted, the dropped order while it saves, else the account's.
+    private func shownSports(_ follows: SportFollows) -> [SportFollows.Entry] {
+        guard let order = reorder?.order ?? savingOrder else { return follows.sports }
+        return SportFollowLogic.orderSports(follows, order).sports
+    }
+
+    /// D14: the grey hint under the list (the move is hidden until you know to hold).
+    private var reorderHint: some View {
+        Text("Hold Select to move a sport · Menu cancels")
+            .font(SettingsSportType.caption).foregroundStyle(Color.pigSecondary)
+            .padding(.leading, PigSpacing.l)
+            .accessibilityIdentifier("settings.sport.reorderHint")
+    }
+
+    /// The hold on a sport: it lifts (one at a time, and only while changes can be saved).
+    private func lift(_ sport: String) {
+        guard reorder == nil, model.canEdit, let follows = model.follows else { return }
+        let order = shownSports(follows).map(\.sport)
+        var next = SportReorder(order: order)
+        guard let index = order.firstIndex(of: sport), next.begin(index) else { return }
+        reorder = next
+        focusedSport = sport
+    }
+
+    /// Select on a sport: its page, or while one is lifted, the drop (the hold's own release is not the drop).
+    private func press(_ sport: String) {
+        guard var current = reorder else { route = .sport(sport); return }
+        switch current.press() {
+        case .release:
+            reorder = current
+        case .drop(let save):
+            reorder = nil
+            guard let save else { return }
+            savingOrder = save
+            Task {
+                await model.setSportOrder(save)
+                if savingOrder == save { savingOrder = nil }
+            }
+        }
+    }
+
+    /// Up or Down while a sport is lifted: it moves one place (not past either end).
+    private func step(_ direction: MoveCommandDirection) {
+        guard var current = reorder else { return }
+        switch direction {
+        case .up: current.move(.up)
+        case .down: current.move(.down)
+        default: return
+        }
+        reorder = current
+    }
+
+    /// Menu while a sport is lifted: it goes back to where it was; nothing is saved.
+    private func cancelMove() {
+        guard var current = reorder else { return }
+        current.cancel()
+        reorder = nil
+    }
+    #endif
 
     private var addSportRow: some View {
         #if os(tvOS)
@@ -503,6 +592,37 @@ private struct FollowedNames: View {
     }
 }
 
+#if os(tvOS)
+/// Build 2 D14 (M4 option A): a sport lifted to move: a rose ring, a deeper shadow and scale 1.03 (no scale under
+/// Reduce Motion). Not a focus look: the row is focused as well, and keeps the shared focus treatment.
+private struct SportReorderLift: ViewModifier {
+    let lifted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+
+    private static let ringWidth: CGFloat = 4
+    private static let scale: CGFloat = 1.03
+    private static let shadowRadius: CGFloat = 17
+    private static let shadowY: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+                    .inset(by: -PigFocus.ringOutset)
+                    .strokeBorder(Color.pigAccent, lineWidth: Self.ringWidth)
+                    .opacity(lifted ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .shadow(color: lifted ? Color.pigShadow.opacity(scheme == .dark ? 0.6 : 0.28) : .clear,
+                    radius: lifted ? Self.shadowRadius : 0, y: lifted ? Self.shadowY : 0)
+            .scaleEffect(lifted && !reduceMotion ? Self.scale : 1)
+            .pigAnimation(value: lifted, moves: true)
+    }
+}
+#endif
+
 /// The Hide scores switch as the TV draws it (tvOS has no Toggle switch): pink and to the right when on.
 private struct SwitchGlyph: View {
     let on: Bool
@@ -597,8 +717,8 @@ private struct SportSuggestionRow: View {
 // MARK: One sport
 
 /// A followed sport: Stop following, its leagues (unless the catalogue has one), and its teams or people. Its order is
-/// set by dragging in Settings › Sport on iPhone and iPad only. Reordering on the Apple TV is out by design (Mark, 14 Nov
-/// 2026, #317): no Move up / Move down, here or on the numbered rows; the TV shows the order and the touch devices set it.
+/// set in Settings › Sport: dragged on iPhone and iPad, held and moved on the Apple TV's numbered rows (build 2 D10/D14).
+/// No Move up / Move down on this page (#317).
 struct SportFollowScreen: View {
     @ObservedObject var model: SportFollowSettingsModel
     /// #278: the recording rules' store (Scheduled's too), so a rule changed or removed there redraws the switches.
