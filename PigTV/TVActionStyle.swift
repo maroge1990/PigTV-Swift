@@ -338,8 +338,9 @@ struct PigPageHeader<Trailing: View>: View {
 
     var body: some View {
         #if os(tvOS)
-        // Round 53, F1 B: on the television every tab root takes the pig-led root header (pig 66, 46 pt title).
-        PigRootHeader(title: title, subtitle: subtitle, pills: { EmptyView() }) { trailing }
+        // Build 2 (D2): no header row on the Apple TV tab roots; the tab view's corner pig (PigCornerMark) and the selected
+        // tab name the page.
+        EmptyView()
         #else
         HStack(spacing: PigPageHeaderMetrics.spacing) {
             PigBrandMark(width: PigPageHeaderMetrics.markWidth, height: PigPageHeaderMetrics.markHeight)
@@ -395,7 +396,8 @@ struct SportTabHeader: View {
             PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now))
         }
         #else
-        PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now))
+        // Build 2 (D2, D7): no header row, date or Scores chip on the Apple TV Sport home.
+        EmptyView()
         #endif
     }
 

@@ -304,11 +304,8 @@ struct LibrarySettings: View {
     private var splitView: some View {
         Group {
             VStack(alignment: .leading, spacing: 0) {
-                // At the page's corner like every tab's header (it insets itself).
-                #if os(tvOS)
-                // Round 53, F1 B: the pig-led root header, with no Search pill on Settings (README departure 3).
-                PigRootHeader(title: "Settings", search: false)
-                #else
+                // At the page's corner like every tab's header (it insets itself). Build 2 (D2): none on the Apple TV.
+                #if !os(tvOS)
                 PigPageHeader(title: "Settings")
                 #endif
                 // tvOS 27's NavigationSplitView inside the tab bar drew its sidebar across the whole screen and never the
@@ -339,13 +336,17 @@ struct LibrarySettings: View {
                     }
                     #endif
                 }
+                #if !os(tvOS)
                 .padding(.top, PigSpacing.m)
+                #endif
                 #if os(tvOS)
                 // #57: Down from the header's magnifier (top right, above a page that may have nothing to focus yet)
                 // enters the two columns as one section, so it lands on the menu instead of going nowhere.
                 .focusSection()
                 #endif
             }
+            // D2: the menu and the page start at y 140 under the tab bar (a tab on the Apple TV).
+            .pigTabRootTop("settings", isTabRoot: isTab)
             // The app's page, not the system's blurred backdrop (build 28).
             .pigTabRootBackdrop(isTab) // A19: pinned behind the tabs on the TV when a tab
         }

@@ -209,7 +209,10 @@ struct GuideView: View {
                         if slim {
                             slimBar
                         } else {
+                            // Build 2 (D2): no header row on the Apple TV; the category line starts at y 140.
+                            #if !os(tvOS)
                             header(compact: compact)
+                            #endif
                             // #280: the guide failed: the header, then the error (no strip or chips over nothing).
                             if state.failure == nil {
                                 staleNotice(state)
@@ -253,7 +256,9 @@ struct GuideView: View {
                         gridView(state)
                     }
                 }
-                // No top inset under the header: it sits at the same corner on every tab (PigPageHeader).
+                // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
+                // header: it sits at the same corner on every tab (PigPageHeader).
+                .pigTabRootTop("guide")
                 .padding(.top, slim ? PigSpacing.xs : 0).padding(.bottom, slim ? PigSpacing.xs : PigSpacing.s)
             }
             .overlay {
@@ -520,15 +525,11 @@ struct GuideView: View {
                           details: { open($0, $1) }, more: { openMenu($0, $1, anchor: $2) })
     }
 
+    #if !os(tvOS)
     private func header(compact: Bool) -> some View {
+        // 18 Oct (test team): an iPhone in portrait fitted the regular header, so "Search" kept its text and
+        // wrapped onto a second line. Compact widths always take the icon-only header.
         Group {
-            #if os(tvOS)
-            // The TV is always wide enough, and ViewThatFits builds and
-            // measures both layouts: part of the first visit's stall.
-            regularHeader
-            #else
-            // 18 Oct (test team): an iPhone in portrait fitted the regular header, so "Search" kept its text and
-            // wrapped onto a second line. Compact widths always take the icon-only header.
             if compact {
                 phoneHeader
             } else {
@@ -537,33 +538,23 @@ struct GuideView: View {
                     phoneHeader
                 }
             }
-            #endif
         }
     }
 
-    @ViewBuilder
     private var regularHeader: some View {
-        #if os(tvOS)
-        // Round 53, F1 B: the pig, "TV Guide", the category pills beside it and Search (the day is the strip's heading).
-        // Search is the Guide's own page, pushed on its stack (LibraryView gives the Guide no app-level Search).
-        // A17 (Mark): the category pills are no longer in the header (they wrapped onto two rows and a More menu): they are
-        // one line under it that scrolls left and right through every category (`categoryStrip`), as the Guide's chips
-        // did before round 53.
-        PigRootHeader(title: "TV Guide")
-            .searchFocus($headerSearchFocused)
-            .environment(\.pigOpenSearch, { path.append(.search(jump: false)) })
-        #else
         // D-44 (Apple 106): the tools moved beside the chips (`tools`).
         PigPageHeader(title: "TV Guide",
                       subtitle: PigHeaderDate.text(shownDay))
-        #endif
     }
+    #endif
 
     #if os(tvOS)
-    /// A17 (Mark): every category on one line under the header, scrolled left and right by the remote (the focus engine
-    /// scrolls the focused pill into view), as the Guide's chip strip did before round 53: no second row, no More. The
-    /// pills keep the header's pill style. A strip of its own, not inside the header row: a ScrollView there trapped
-    /// focus (468, 494). The ring and lift draw past the strip's top and bottom; its sides clip.
+    /// A17 (Mark): every category on one line, scrolled left and right by the remote (the focused pill is scrolled into
+    /// view), as the Guide's chip strip did before round 53: no second row, no More. Build 2 (D2): the line is the page's
+    /// first row, at y 140 right under the tab bar, so Up from any pill goes to the tab bar (nothing focusable lies between)
+    /// and Right from the last stays on it (there is no Search pill). A strip of its own, a focus section: a ScrollView
+    /// inside the old header row trapped focus (468, 494). The ring and lift draw past the strip's top and bottom; its
+    /// sides clip.
     private var categoryStrip: some View {
         let chips = GuideChips.make(categories: app.categories)
         let chosen = chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id
@@ -580,8 +571,6 @@ struct GuideView: View {
                             .accessibilityIdentifier("guide.filter.\(chip.id)")
                             .accessibilityLabel(chip.title)
                             .focused($headerPillFocus, equals: chip.id)
-                            // Right from the last category, and Up from any, goes to Search (#377's rule, kept for the strip)
-                            .pigRootLastPill(chip.id == chips.last?.id, upToSearch: true)
                     }
                 }
                 .padding(.horizontal, GuideCategoryStrip.edge)
@@ -603,7 +592,6 @@ struct GuideView: View {
             }
         }
         .focusSection()
-        .environment(\.pigFocusRootSearch, { headerSearchFocused = true })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guide.filters")
     }

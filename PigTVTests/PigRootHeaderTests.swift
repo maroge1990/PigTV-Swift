@@ -23,11 +23,13 @@ final class PigRootHeaderTests: XCTestCase {
         XCTAssertEqual(PigRootPillStyle.fill(selected: true, focused: true), PigFocus.fill)
     }
 
-    func testTheSplashLandsOnTheRootPigAndSettingsHasNoSearch() throws {
-        let header = try SourceFiles.text("PigRootHeader.swift")
-        XCTAssertTrue(header.contains(".splashLandingSpot(title)"))
-        let settings = try SourceFiles.text("SettingsView.swift")
-        XCTAssertTrue(settings.contains("PigRootHeader(title: \"Settings\", search: false)"))
+    /// Build 2 (D2, D4): no Apple TV tab root draws the root header any more (the tab view's corner pig, PigCornerMark,
+    /// is where the splash lands: PigCornerMarkTests), and the shared page header draws nothing on the TV.
+    func testNoTabRootDrawsTheRootHeader() throws {
+        for file in ["SettingsView.swift", "GuideView.swift", "RecordingsView.swift"] {
+            XCTAssertFalse(try SourceFiles.text(file).contains("PigRootHeader("), "\(file) still draws the root header")
+        }
+        XCTAssertFalse(try SourceFiles.text("PigRootHeader.swift").contains(".splashLandingSpot("))
     }
 
     /// #377: pills that fit lie in one row, `spacing` apart, untouched.

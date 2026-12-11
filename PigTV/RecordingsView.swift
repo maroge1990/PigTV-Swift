@@ -101,7 +101,8 @@ struct RecordingsView: View {
     @FocusState private var railFocus: String?
     /// The iPhone's card stack: the recording shown.
     @State private var page: Int?
-    /// Round 53, F4 B: the header's All / Sport / Shows pill (Apple TV).
+    /// Round 53, F4 B: the All / Sport / Shows filter (Apple TV). Build 2 (D2) took its pills away with the header, so
+    /// it stays All (open question for Mark: where the filter goes).
     @State private var filter: RecordingsTV.Filter = .all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -245,24 +246,6 @@ struct RecordingsView: View {
     private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter, games: games) }
     private var tvFeatured: Recording? { RecordingsHome.featured(tvShelf) { model.progress(for: $0) } }
 
-    /// F1 B: the root header; its pills while there is anything to filter (R53TvRecEmpty has none).
-    @ViewBuilder
-    private var tvHeader: some View {
-        if isEmptyState {
-            PigRootHeader(title: "Recordings")
-        } else {
-            PigRootHeader(title: "Recordings") {
-                ForEach(RecordingsTV.Filter.allCases) { item in
-                    Button { filter = item } label: { Text(item.title) }
-                        .buttonStyle(PigRootPillStyle(selected: filter == item))
-                        .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
-                        .accessibilityAddTraits(filter == item ? .isSelected : [])
-                        .pigRootLastPill(item == RecordingsTV.Filter.allCases.last)
-                }
-            }
-        }
-    }
-
     /// F4 B: the hero banner, then Latest beside Coming up.
     @ViewBuilder
     private var tvContent: some View {
@@ -292,9 +275,8 @@ struct RecordingsView: View {
 
     private var wide: some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
-            #if os(tvOS)
-            tvHeader
-            #else
+            // Build 2 (D2): no header row on the Apple TV; the hero starts at y 140 (`pigTabRootTop`).
+            #if !os(tvOS)
             PigPageHeader(title: "Recordings") { downloadsButton }
             #endif
             status
@@ -347,6 +329,7 @@ struct RecordingsView: View {
             .refreshable { await model.loadRecordings() }
             #endif
         }
+        .pigTabRootTop("recordings")
         #if !os(tvOS)
         .safeAreaInset(edge: .bottom) {
             Group {
