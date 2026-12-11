@@ -225,12 +225,11 @@ final class BrandDepthUITests: XCTestCase {
             app.launch()
             focus(app, label: "All")
             shot(app, "category-focus-start-\(mode)")
-            // #377: the pills wrap onto further rows; Right walks the top row to its last pill (one more would be Search).
+            // A17, build 2: the categories are one scrolling line; Right walks along it.
             let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
             for _ in 0..<12 {
                 XCUIRemote.shared.press(.right)
                 _ = waitUntil(2) { !app.buttons["All"].hasFocus }
-                if app.buttons["page.header.search"].hasFocus { XCUIRemote.shared.press(.left); break }
             }
             _ = waitUntil(2) { focused.label.hasPrefix("Category ") }
             XCTAssertTrue(focused.label.hasPrefix("Category "), focused.label)

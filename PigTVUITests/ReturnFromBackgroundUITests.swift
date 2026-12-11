@@ -23,9 +23,15 @@ final class ReturnFromBackgroundUITests: XCTestCase {
     }
 
     private func headerTitle(_ app: XCUIApplication) -> String? {
+        #if os(tvOS)
+        // Build 2 (D2): no header row on the Apple TV; the corner pig names the shown tab (its DEBUG stand-in).
+        let corner = app.descendants(matching: .any)["page.cornerMark"]
+        return corner.exists ? corner.label : nil
+        #else
         let title = app.descendants(matching: .any).matching(identifier: "page.header.title")
             .allElementsBoundByIndex.first { $0.isHittable }
         return title?.label
+        #endif
     }
 
     #if os(tvOS)

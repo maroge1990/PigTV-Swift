@@ -1,12 +1,12 @@
 import XCTest
 
 #if os(tvOS)
-/// A17 (Mark, after #377): the TV Guide's categories are one line under the header that scrolls left and right through
-/// every category, as the Guide's chips did before round 53: no second row and no More. The remote walks the whole line
-/// with Right (each focused pill scrolled into view, whole on screen) and back with Left; Right from the last category
-/// goes to Search; Up from the day strip lands on the chosen category (scrolled into view, however far along it is), Down
-/// from a category reaches the day strip, and Up from the line leaves it upwards. A name wider than the screen is cut
-/// short on screen and whole for VoiceOver.
+/// A17 (Mark, after #377): the TV Guide's categories are one line that scrolls left and right through every category, as
+/// the Guide's chips did before round 53: no second row and no More. Build 2 (D2): no header row, so the line is the page's
+/// first row at y 140 under the tab bar. The remote walks the whole line with Right (each focused pill scrolled into view,
+/// whole on screen) and back with Left; Right from the last category stays on it (no Search pill); Up from the day strip
+/// lands on the chosen category (scrolled into view, however far along it is), Down from a category reaches the day strip,
+/// and Up from the line goes to the tab bar. A name wider than the screen is cut short on screen and whole for VoiceOver.
 final class GuideHeaderPillsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -73,7 +73,7 @@ final class GuideHeaderPillsUITests: XCTestCase {
         return press(app, .up)
     }
 
-    /// The focused pill is whole on screen, under the header, and (given `row`) on the line's one row.
+    /// The focused pill is whole on screen, under the tab bar, and (given `row`) on the line's one row.
     private func assertFocusedPillShows(_ app: XCUIApplication, row: CGFloat? = nil,
                                         _ file: StaticString = #filePath, _ line: UInt = #line) {
         let pill = focused(app).frame, screen = app.windows.firstMatch.frame
@@ -82,8 +82,8 @@ final class GuideHeaderPillsUITests: XCTestCase {
                                     file: file, line: line)
         XCTAssertLessThanOrEqual(pill.maxX, screen.maxX + slack, "\(focusedID(app)) runs off the screen (\(pill))",
                                  file: file, line: line)
-        XCTAssertGreaterThan(pill.minY + slack, app.staticTexts["page.header.title"].frame.maxY,
-                             "\(focusedID(app)) is not under the header", file: file, line: line)
+        XCTAssertGreaterThan(pill.minY + slack, app.tabBars.firstMatch.frame.maxY,
+                             "\(focusedID(app)) is not under the tab bar", file: file, line: line)
         if let row {
             XCTAssertEqual(pill.midY, row, accuracy: 4, "\(focusedID(app)) is not on the one line", file: file, line: line)
         }
@@ -95,6 +95,9 @@ final class GuideHeaderPillsUITests: XCTestCase {
         XCTAssertFalse(pills.contains { $0.0 == "guide.filter.more" }, "a More pill shows", file: file, line: line)
         let rows = Set(pills.map { Int(($0.1.midY / 20).rounded()) })
         XCTAssertEqual(rows.count, 1, "the pills are in \(rows.count) rows: \(pills.map(\.0))", file: file, line: line)
+        // D2: the line is the page's first row, at y 140 (the focused pill lifts above it; the others sit on it).
+        XCTAssertEqual(pills.map(\.1.minY).max() ?? 0, 140, accuracy: 2, "the line does not start at y 140", file: file, line: line)
+        XCTAssertFalse(app.buttons["page.header.search"].exists, "a header Search pill", file: file, line: line)
         let day = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.day.'")).firstMatch
         XCTAssertTrue(day.exists && day.isHittable, "the day strip is not hittable", file: file, line: line)
         let lowest = pills.map(\.1.maxY).max() ?? 0
@@ -103,7 +106,7 @@ final class GuideHeaderPillsUITests: XCTestCase {
         XCTAssertTrue(grid.exists && grid.isHittable, "the grid is not hittable", file: file, line: line)
     }
 
-    /// Right from All along the whole line to the last category (each whole on screen), then Right to Search.
+    /// Right from All along the whole line to the last category (each whole on screen); Right there stays on it.
     @MainActor
     func testEveryCategoryIsOnOneLineThatScrolls() {
         let app = launch(many: true)
@@ -118,7 +121,7 @@ final class GuideHeaderPillsUITests: XCTestCase {
         }
         XCTAssertGreaterThan(walked.count, 40, "Right stopped part way along the line: \(walked.suffix(3))")
         XCTAssertTrue(walked.contains("guide.filter.1:review-12"), "Category 12 was never reached")
-        XCTAssertEqual(focusedID(app), "page.header.search", "Right from the last category goes to Search")
+        XCTAssertTrue(focusedID(app).hasPrefix("guide.filter."), "Right from the last category left the line: \(focusedID(app))")
         attach(app, "guide-categories-end")
         assertOneLine(app)
     }
@@ -138,8 +141,9 @@ final class GuideHeaderPillsUITests: XCTestCase {
         XCTAssertEqual(focusedID(app), "guide.filter.all", "Left never reached All")
     }
 
+    /// D2: Up from a category goes to the tab bar (nothing focusable lies between them now).
     @MainActor
-    func testUpFromTheLineLeavesItUpwards() {
+    func testUpFromTheLineGoesToTheTabBar() {
         let app = launch()
         XCTAssertEqual(upFromTheDayStrip(app), "guide.filter.all")
         XCTAssertEqual(press(app, .right), "guide.filter.favourites", "Right from All")
@@ -147,6 +151,8 @@ final class GuideHeaderPillsUITests: XCTestCase {
         XCUIRemote.shared.press(.up)
         XCTAssertTrue(waitUntil(3) { self.focused(app).frame.maxY <= line.minY + 1 },
                       "Up from a category did not leave the line: \(focusedID(app))")
+        XCTAssertTrue(waitUntil(3) { app.tabBars.buttons["TV Guide"].hasFocus },
+                      "Up from a category did not reach the tab bar: \(focusedID(app))")
     }
 
     @MainActor

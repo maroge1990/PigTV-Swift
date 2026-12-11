@@ -16,6 +16,9 @@ final class PageHeaderPlacementUITests: XCTestCase {
         app.launch()
         // #216 (D-44): Sport · TV Guide · Recordings · Settings; the fixture opens on Sport, as the app does.
         let tabs = ["Sport", "TV Guide", "Recordings", "Settings"]
+        #if os(tvOS)
+        assertTheCornerPigAndContentTop(app, tabs: tabs)
+        #else
         var frames: [(String, CGRect)] = []
 
         func title(_ name: String) -> XCUIElement {
@@ -57,7 +60,40 @@ final class PageHeaderPlacementUITests: XCTestCase {
             XCTAssertEqual(frame.minY, reference.minY, accuracy: 0.5, "\(name): title y \(frame.minY), Sport \(reference.minY)")
             XCTAssertEqual(frame.height, reference.height, accuracy: 0.5, "\(name): title height \(frame.height), Sport \(reference.height)")
         }
+        #endif
     }
+
+    #if os(tvOS)
+    /// Build 2 (D2, D3): no header row on the Apple TV. Across the tabs the one corner pig stays at x 80, 66 high, centred
+    /// on the tab bar, shown with the bar and naming the shown tab; the TV Guide's, Recordings' and Settings' content
+    /// starts at y 140 (the Sport home's is its own suite's).
+    private func assertTheCornerPigAndContentTop(_ app: XCUIApplication, tabs: [String]) {
+        let corner = app.descendants(matching: .any)["page.cornerMark"]
+        XCTAssertTrue(corner.waitForExistence(timeout: 15), "no corner pig")
+        let bar = app.tabBars.firstMatch
+        let keys = ["TV Guide": "guide", "Recordings": "recordings", "Settings": "settings"]
+        var reference: CGRect?
+        for (index, name) in tabs.enumerated() {
+            if index > 0 { XCUIRemote.shared.press(.right) }
+            XCTAssertTrue(waitUntil(10) { corner.label == name }, "the shown tab is not \(name): \(corner.label)")
+            Thread.sleep(forTimeInterval: 1) // the push (0.5 s) has ended
+            let frame = corner.frame
+            print(String(format: "CORNER %@ x %.1f y %.1f h %.1f bar midY %.1f", name, frame.minX, frame.minY, frame.height,
+                         bar.frame.midY))
+            XCTAssertEqual(frame.minX, 80, accuracy: 0.5, "\(name): the pig's x")
+            XCTAssertEqual(frame.height, 66, accuracy: 0.5, "\(name): the pig's height")
+            XCTAssertEqual(frame.midY, bar.frame.midY, accuracy: 1, "\(name): the pig is not centred on the tab bar \(bar.frame)")
+            XCTAssertEqual(corner.value as? String, "shown", "\(name): the pig is not shown with the bar")
+            if let reference { XCTAssertEqual(frame, reference, "\(name): the pig moved") } else { reference = frame }
+            XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "\(name): a header row")
+            if let key = keys[name] {
+                let top = app.descendants(matching: .any)["page.top.\(key)"]
+                XCTAssertTrue(top.waitForExistence(timeout: 10), "\(name): no content top")
+                XCTAssertEqual(top.frame.minY, 140, accuracy: 1, "\(name): the content starts at \(top.frame.minY)")
+            }
+        }
+    }
+    #endif
 
     /// #243 (6 Nov audit): the Sport front page (C-R, the server's `sportFront`) had no pig-and-title header on tvOS and
     /// iPad, and its date read "Friday 6 November" where the guide's reads "Fri, 6 Nov". Its header sits where the TV
@@ -76,6 +112,14 @@ final class PageHeaderPlacementUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launch()
+        #if os(tvOS)
+        // Build 2 (D2): the Apple TV Sport home has no header row (no title, no date); the corner pig stands for it.
+        XCTAssertTrue(app.descendants(matching: .any)["page.cornerMark"].waitForExistence(timeout: 15), "no corner pig")
+        XCTAssertTrue(app.descendants(matching: .any)["sport.front"].waitForExistence(timeout: 15), "the Sport home")
+        XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "a page title")
+        let today = Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        XCTAssertFalse(app.staticTexts[today].exists, "the header's date")
+        #else
         func title(_ name: String) -> XCUIElement {
             app.staticTexts.matching(identifier: "page.header.title").matching(NSPredicate(format: "label == %@", name)).firstMatch
         }
@@ -98,6 +142,7 @@ final class PageHeaderPlacementUITests: XCTestCase {
         XCTAssertEqual(guide.frame.minX, sportFrame.minX, accuracy: 0.5, "title x: Guide \(guide.frame.minX), Sport \(sportFrame.minX)")
         XCTAssertEqual(guide.frame.minY, sportFrame.minY, accuracy: 0.5, "title y: Guide \(guide.frame.minY), Sport \(sportFrame.minY)")
         XCTAssertEqual(guide.frame.height, sportFrame.height, accuracy: 0.5, "title height")
+        #endif
     }
 
     private static func shifted(_ value: Any, by delta: Double) -> Any {
