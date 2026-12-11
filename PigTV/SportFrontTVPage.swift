@@ -104,6 +104,8 @@ struct SportFrontTVPage: View {
         // Focused cards and the neighbouring banners draw outside the scroll's frame, except at its top (#263).
         .scrollClipDisabled()
         .mask(alignment: .top) { SportPageTopMask(overdraw: SportFrontTVPage.overdraw) }
+        // Build 2 (D2): no header row; the banner starts at y 140 under the tab bar (a no-op off the Apple TV).
+        .pigTabRootTop("sport")
     }
 
     private func stack(now: Date) -> some View {
