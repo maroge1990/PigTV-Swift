@@ -195,22 +195,24 @@ final class GuidePagesUITests: XCTestCase {
     /// guide, and a result opens that programme's page (Back returns to the search).
     @MainActor
     func testSearchAndJumpToShareOnePageAndAResultOpensItsProgramme() throws {
-        try XCTSkipIf(true, "build 2 (D2, D5): the header's Search pill is gone; Search is a tab (re-point this at it)")
         let app = launch(search: "Highlights")
         enterFirstRow(app)
         // Round 53: up past the day strip to the header, then right to its Search pill.
         var upPath: [String] = [focusedID(app)]
         // The header row is one focus section: Up lands in it (on a pill or on Search).
-        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") && focusedID(app) != "page.header.search" {
+        // Build 2: the header is gone; the category line's Jump to pill opens the same page.
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.filter.") && focusedID(app) != "guide.jump" {
             XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
         }
-        for _ in 0..<14 where focusedID(app) != "page.header.search" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
-        XCTAssertEqual(focusedID(app), "page.header.search", "could not reach Search: \(upPath)")
+        for _ in 0..<30 where focusedID(app) != "guide.jump" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
+        XCTAssertEqual(focusedID(app), "guide.jump", "could not reach Jump to: \(upPath)")
         XCUIRemote.shared.press(.select)
         let field = app.descendants(matching: .any)["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")
         let show = app.buttons["Show guide"]
         XCTAssertTrue(show.exists, "Jump to is not on the search page")
+        // The pill opens on Jump to (its day chips); the search field is beside it.
+        moveFocus(app, to: field, "the search field")
         XCTAssertLessThan(field.frame.maxX, show.frame.minX, "Search and Jump to are not side by side")
         let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Programmes · next 24 hours · ")).firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "no programme results")
@@ -232,7 +234,6 @@ final class GuidePagesUITests: XCTestCase {
     /// chosen time was dropped.
     @MainActor
     func testShowGuideFromTheHeadersSearchMovesTheGuide() throws {
-        try XCTSkipIf(true, "build 2 (D2, D5): the header's Search pill is gone; Search is a tab (re-point this at it)")
         let app = launch()
         enterFirstRow(app)
         let heading = app.descendants(matching: .any)["guide.days.heading"]
@@ -242,7 +243,7 @@ final class GuidePagesUITests: XCTestCase {
         moveFocus(app, to: app.buttons["guide.filter.all"], "All")
         XCUIRemote.shared.press(.right)
         XCTAssertTrue(waitUntil { self.focusedID(app) == "guide.filter.favourites" }, "Right from All went to \(focusedID(app))")
-        moveFocus(app, to: app.buttons["page.header.search"], "Search")
+        moveFocus(app, to: app.buttons["guide.jump"], "Jump to")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.descendants(matching: .any)["search.field"].waitForExistence(timeout: 5), "no search page")
         // Two days on (Jump to's third day chip), at 9 pm.

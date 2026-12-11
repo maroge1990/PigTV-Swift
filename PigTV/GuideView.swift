@@ -217,8 +217,12 @@ struct GuideView: View {
                             if state.failure == nil {
                                 staleNotice(state)
                                 #if os(tvOS)
-                                // A17: the categories, one line that scrolls.
-                                categoryStrip.padding(.horizontal, PigSpacing.l)
+                                // A17: the categories, one line that scrolls; build 2 (Codex): Jump to at its right end.
+                                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                                    categoryStrip
+                                    jumpPill
+                                }
+                                .padding(.horizontal, PigSpacing.l)
                                 // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
                                 tvBand.padding(.horizontal, PigSpacing.l)
                                 #else
@@ -637,6 +641,23 @@ struct GuideView: View {
     /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
     /// lands on Now (`leaveUp`).
     @ViewBuilder
+    #if os(tvOS)
+    /// Build 2 (Codex round 2): with the header gone, the Guide's own Search and Jump to page (an exact day and hour) is
+    /// opened from this pill at the right end of the category line; Right from the last category reaches it.
+    private var jumpPill: some View {
+        Button { path.append(.search(jump: true)) } label: {
+            HStack(spacing: PigSpacing.s) {
+                Image(systemName: "calendar")
+                Text("Jump to")
+            }
+        }
+        .buttonStyle(PigRootPillStyle())
+        .fixedSize()
+        .focusSection()
+        .accessibilityIdentifier("guide.jump")
+    }
+    #endif
+
     private var tools: some View {
         Button { goTo(Date()) } label: { GuideToolLabel(title: "Now", systemImage: "location.fill") }
             .focused($headerNowFocused)
