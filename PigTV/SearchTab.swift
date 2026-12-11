@@ -49,7 +49,8 @@ nonisolated enum SearchTabItem: Identifiable, Sendable {
     /// The item's id within its kind.
     var ownID: String {
         switch self {
-        case .team(let team): team.id
+        // Codex on build 2: a team is keyed by its league too (the same team id can come back from two competitions).
+        case .team(let team): "\(team.league)|\(team.id)"
         case .game(let event): event.id
         case .recording(let recording): String(recording.id)
         case .channel(let channel): channel.id
@@ -372,7 +373,7 @@ struct SearchTabPage: View {
 
     private func isFollowed(_ item: SearchTabItem) -> Bool {
         guard case .team(let team) = item else { return false }
-        return team.followed || followedHere.contains(team.id)
+        return team.followed || followedHere.contains(SearchTabItem.team(team).ownID)
     }
 
     /// The sport to follow the team under: nil when its league is not followed (Settings › Sport adds a league first).
@@ -468,7 +469,10 @@ struct SearchTabPage: View {
             }
         case .game(let event):
             if SearchTabList.isLive(event, now: now) {
-                Button("Watch", systemImage: "play.fill") { remember(); actions.watchGame(event) }
+                Button("Watch", systemImage: "play.fill") {
+                    guard SearchTabList.isLive(event, now: Date()) else { return }
+                    remember(); actions.watchGame(event)
+                }
             }
             if event.end > now {
                 Button("Record", systemImage: "record.circle") { remember(); actions.recordGame(event) }
@@ -476,7 +480,10 @@ struct SearchTabPage: View {
         case .programme(let hit):
             Button("Programme details", systemImage: "info.circle") { remember(); open(hit.channel, hit.programme) }
             if hit.programme.isLive(at: now) {
-                Button("Watch", systemImage: "play.fill") { remember(); actions.watchChannel(hit.channel) }
+                Button("Watch", systemImage: "play.fill") {
+                    guard hit.programme.isLive(at: Date()) else { return }
+                    remember(); actions.watchChannel(hit.channel)
+                }
             }
             if hit.programme.end > now && !isScheduled(item) {
                 Button("Record", systemImage: "record.circle") { remember(); actions.recordProgramme(hit.channel, hit.programme) }
@@ -497,6 +504,8 @@ struct SearchTabPage: View {
         case (.team, _):
             break
         case (.game(let event), .watch?):
+            // Codex on build 2: checked again at the press: a row drawn while the game was on never tunes after it ends.
+            guard SearchTabList.isLive(event, now: Date()) else { return }
             remember()
             actions.watchGame(event)
         case (.game(let event), .record?):
@@ -505,6 +514,7 @@ struct SearchTabPage: View {
         case (.game, _):
             break
         case (.programme(let hit), .watch?):
+            guard hit.programme.isLive(at: Date()) else { return }
             remember()
             actions.watchChannel(hit.channel)
         case (.programme(let hit), .record?):
@@ -523,13 +533,14 @@ struct SearchTabPage: View {
     }
 
     private func follow(_ team: LibrarySearchTeam, sport: String) {
-        guard !followBusy.contains(team.id) else { return }
+        let key = SearchTabItem.team(team).ownID
+        guard !followBusy.contains(key) else { return }
         remember()
-        followBusy.insert(team.id)
+        followBusy.insert(key)
         Task {
-            if await browse.sportFollows.follow(sport, team.name) { followedHere.insert(team.id) }
+            if await browse.sportFollows.follow(sport, team.name) { followedHere.insert(key) }
             follows = browse.sportFollows.follows
-            followBusy.remove(team.id)
+            followBusy.remove(key)
         }
     }
 
