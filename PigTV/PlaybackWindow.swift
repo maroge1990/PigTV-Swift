@@ -17,15 +17,25 @@ enum OrientationLock {
     /// launches as a player is shown, in landscape: a portrait launch turned by the player reports its elements' frames
     /// in the portrait space (TouchPlayerButtonsUITests), unlike any viewer's phone, which turns as the player opens.
     private static var launchMask: UIInterfaceOrientationMask {
+        if isPhone { trackDevice() }
         #if DEBUG
         let screen = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? ""
         if screen.hasPrefix("player") || screen.hasPrefix("recording-") { return policy(phone: isPhone, player: true, guide: false) }
+        // tf/509 (Xcode Cloud): the Guide's test screens (`guide`, `tab-guide`) are the Guide, which may turn, from launch
+        // on: their LibraryView reports another tab until its fixture loads, which must not turn the phone upright.
+        if screen == "guide" || screen == "tab-guide" {
+            fixtureGuide = isPhone
+            guideShowing = isPhone
+            return policy(phone: isPhone, player: false, guide: true)
+        }
         #endif
         return defaultMask
     }
     static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     /// The TV Guide tab is the one showing (`LibraryView`).
     private static var guideShowing = false
+    /// A Guide UI test screen: the Guide shows throughout (`launchMask`).
+    private static var fixtureGuide = false
     /// A full-screen player is up (`forcesLandscapeOnPhone`).
     private static var playerShowing = false
 
@@ -39,6 +49,7 @@ enum OrientationLock {
     /// A player went full screen: turn the phone to landscape however it is held.
     static func landscape() {
         guard isPhone else { return }
+        trackDevice()
         playerShowing = true
         mask = policy(phone: true, player: true, guide: guideShowing)
         apply(.landscape)
@@ -49,12 +60,14 @@ enum OrientationLock {
     static func release() {
         guard isPhone else { return }
         playerShowing = false
+        leavingPlayer = true
         update()
     }
 
     /// The TV Guide tab came into view or went out of it.
     static func guide(showing: Bool) {
-        guard isPhone, showing != guideShowing else { return }
+        guard isPhone, !fixtureGuide, showing != guideShowing else { return }
+        trackDevice()
         guideShowing = showing
         // Under a full-screen player the player's landscape stands; its release applies the guide's mask.
         guard !playerShowing else { return }
@@ -65,7 +78,32 @@ enum OrientationLock {
     /// sideways and turns one held upright back to portrait (after the player's forced landscape).
     private static func update() {
         mask = policy(phone: true, player: playerShowing, guide: guideShowing)
-        apply(UIDevice.current.orientation.isLandscape ? mask : .portrait)
+        apply(isLandscape(sceneFallback: !leavingPlayer) ? mask : .portrait)
+        leavingPlayer = false
+    }
+
+    /// Set by `release()` for its `update()`: the scene's landscape then is the player's forced one, not how the phone
+    /// is held, so an unknown reading means upright.
+    private static var leavingPlayer = false
+
+    /// Whether the phone is held sideways: the device's reading (tracked from the first lock call), else, where allowed,
+    /// the scene's own orientation. tf/509: at launch the reading can still be unknown, so a Guide opened sideways was
+    /// turned back to portrait.
+    private static func isLandscape(sceneFallback: Bool) -> Bool {
+        let reading = UIDevice.current.orientation
+        if reading.isLandscape { return true }
+        if reading.isPortrait || !sceneFallback { return false }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.interfaceOrientation.isLandscape == true
+    }
+
+    /// Codex check of 510: `UIDevice.orientation` is valid only while the device generates orientation notifications.
+    /// Started once, on the first lock call, and kept for the app's life (the lock reads it at any later call).
+    private static var tracking = false
+    private static func trackDevice() {
+        guard !tracking else { return }
+        tracking = true
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
     }
 
     private static func apply(_ target: UIInterfaceOrientationMask) {
