@@ -154,6 +154,18 @@ final class SportFollowSettingsModelTests: XCTestCase {
 
     private static let catalogJSON = #"{"sports":[{"sport":"Football","leagues":[{"league":"Premier League","label":"Premier League","heading":null},{"league":"League Cup","label":"League Cup","heading":"Cups"},{"league":"Europa League","label":"Europa League","heading":"Europe"}]}]}"#
 
+    /// The server's PUT (C-U): a whole list replaces what is stored; `{ order }` (server 1022) reorders the stored sports.
+    nonisolated private static func applied(_ body: Data, to stored: String) -> String {
+        guard let patch = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let order = patch["order"] as? [String],
+              var state = try? JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any],
+              let sports = state["sports"] as? [[String: Any]] else { return String(decoding: body, as: UTF8.self) }
+        let named = order.compactMap { name in sports.first { $0["sport"] as? String == name } }
+        state["sports"] = named + sports.filter { s in !order.contains(s["sport"] as? String ?? "") }
+        guard let data = try? JSONSerialization.data(withJSONObject: state) else { return stored }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     private func server(_ account: Account) throws -> LocalHTTPServer {
         let catalog = Self.catalogJSON
         return try LocalHTTPServer { request in
@@ -174,7 +186,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
                     return r
                 }
                 guard account.putStatus.value == 200 else { return .json(#"{"error":"bad"}"#, status: account.putStatus.value) }
-                account.follows.value = String(decoding: request.body, as: UTF8.self)
+                account.follows.value = Self.applied(request.body, to: account.follows.value)
                 var r = LocalHTTPServer.Response.json(account.follows.value)
                 if account.puts.value.count == 1 { r.delay = account.firstPutDelay.value }
                 return r
@@ -277,7 +289,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let reads = http.requests(path: "/api/sports/follows", method: "GET").count
         await model.addLeague("Football", "League Cup")
         XCTAssertTrue(model.message.hasPrefix("Not saved: "), model.message)
-        XCTAssertEqual(http.requests(path: "/api/sports/follows", method: "GET").count, reads + 1, "what the server has is read again")
+        // Build 2: read once just before the save (its list is built from that), and again after the refusal
+        XCTAssertEqual(http.requests(path: "/api/sports/follows", method: "GET").count, reads + 2, "what the server has is read again")
         XCTAssertEqual(model.follows?.entry("Football")?.leagues, ["Premier League"])
     }
 
