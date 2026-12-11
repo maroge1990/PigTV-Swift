@@ -580,8 +580,8 @@ struct GuideView: View {
                             .accessibilityIdentifier("guide.filter.\(chip.id)")
                             .accessibilityLabel(chip.title)
                             .focused($headerPillFocus, equals: chip.id)
-                            // Right from the last category goes up to Search (#377's rule, kept for the strip)
-                            .pigRootLastPill(chip.id == chips.last?.id)
+                            // Right from the last category, and Up from any, goes to Search (#377's rule, kept for the strip)
+                            .pigRootLastPill(chip.id == chips.last?.id, upToSearch: true)
                     }
                 }
                 .padding(.horizontal, GuideCategoryStrip.edge)
@@ -593,6 +593,11 @@ struct GuideView: View {
             // The chosen category in view when the Guide opens and when it changes (it may be far along the line).
             .onAppear { if let chosen { proxy.scrollTo(chosen, anchor: GuideCategoryStrip.anchor(chosen, in: chips.map(\.id))) } }
             .onChange(of: chosen) { _, id in
+                guard let id else { return }
+                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: GuideCategoryStrip.anchor(id, in: chips.map(\.id))) }
+            }
+            // The focused pill whole on screen: the engine's own scroll left a wide pill running off the right edge.
+            .onChange(of: headerPillFocus) { _, id in
                 guard let id else { return }
                 withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: GuideCategoryStrip.anchor(id, in: chips.map(\.id))) }
             }

@@ -165,15 +165,19 @@ nonisolated enum RecordingTeams {
         return all.filter { $0.logo != nil && seen.insert(fold($0.name)).inserted }
     }
 
-    /// A side's logo from the teams known by name: only a whole-word match ("Arizona" in "Arizona Cardinals", never
-    /// "Melbourne City" for "Manchester City"), as one team's logo must never stand for another.
+    /// A side's logo from the teams known by name: the team named exactly, else the one team a whole-word match finds
+    /// ("Arizona" in "Arizona Cardinals", never "Melbourne City" for "Manchester City"), as one team's logo must never
+    /// stand for another. Codex round 1 (medium): when the whole words fit teams with different logos ("Giants": New
+    /// York's and San Francisco's), none is chosen (the monogram), so the badge never depends on which loaded first.
     static func logo(for side: String, in known: [RecordTeam]) -> String? {
         let s = words(side)
         guard !s.isEmpty else { return nil }
-        return known.first { team in
+        if let exact = known.first(where: { words($0.name) == s }) { return exact.logo }
+        let logos = Set(known.filter { team in
             let t = words(team.name)
             return !t.isEmpty && (t.contains(s) || s.contains(t))
-        }?.logo
+        }.compactMap(\.logo))
+        return logos.count == 1 ? logos.first : nil
     }
 
     /// " arizona cardinals ": the folded words with a space each side, so a whole-word match is a substring match.

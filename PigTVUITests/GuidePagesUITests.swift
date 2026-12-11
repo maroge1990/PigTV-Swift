@@ -67,8 +67,8 @@ final class GuidePagesUITests: XCTestCase {
                       "the strip does not read the focused programme: \(strip(app).exists ? strip(app).label : "<no strip>") vs \(title)")
         XCTAssertTrue((strip(app).value as? String)?.contains(tile) == true, "the strip names no channel: \(strip(app).value ?? "")")
         XCTAssertFalse(app.staticTexts["Long press for options"].exists, "#341: no hint under the strip")
-        // Round 53: the category pills sit in the header with Search (F1 B); the day strip replaces Now / Earlier /
-        // Later / Jump to… (F3 B); the panel has no button and is never focused (F2 A).
+        // A17 (TestFlight 504): the category pills are one line under the header, Search above them in the header; the
+        // day strip replaces Now / Earlier / Later / Jump to… (F3 B); the panel has no button and is never focused (F2 A).
         for name in ["All", "Favourites", "Sport", "Movies"] {
             XCTAssertTrue(app.buttons[name].exists, "no \(name) in the header pills")
         }
@@ -76,7 +76,7 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(app.buttons["guide.day.Now"].exists, "no day strip")
         XCTAssertFalse(app.buttons["Sports"].exists, "the lone sport category is listed twice")
         let row = app.buttons["All"].frame.midY
-        XCTAssertEqual(app.buttons["page.header.search"].frame.midY, row, accuracy: 4, "Search is not on the pills' row")
+        XCTAssertLessThan(app.buttons["page.header.search"].frame.maxY, app.buttons["All"].frame.minY, "Search is not above the pills (\(row))")
         XCTAssertGreaterThan(strip(app).frame.minX, app.buttons["guide.day.Now"].frame.maxX, "the panel is right of the strip")
         XCUIRemote.shared.press(.down)
         let below = focusedLabel(app)

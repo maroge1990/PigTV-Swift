@@ -170,7 +170,7 @@ extension View {
 
 extension PageBackdrop {
     /// A19: clears the controllers holding a tab root's page up to and including the tab bar controller (its tab's
-    /// hosting and navigation controllers too), so the one canvas pinned behind the tab view (`pigPinnedTabBackdrop()`)
+    /// hosting and navigation controllers too), so the one canvas pinned behind the tab view (`installTabCanvas`)
     /// shows through them. `paint(from:)` leaves them clear (`cleared`).
     static func clearToTabs(from view: UIView) {
         var responder: UIResponder? = view
@@ -178,10 +178,43 @@ extension PageBackdrop {
             if let controller = current as? UIViewController {
                 cleared.add(controller)
                 controller.viewIfLoaded?.backgroundColor = .clear
-                if controller is UITabBarController { return }
+                if controller is UITabBarController {
+                    if let view = controller.viewIfLoaded { installTabCanvas(in: view) }
+                    return
+                }
             }
             responder = current.next
         }
+    }
+}
+
+extension PageBackdrop {
+    /// A19: the canvas pinned behind the tab view: a SwiftUI `PigPageBackground` hosted as the tab bar controller view's
+    /// bottom subview, so the tab transition moves the pages over it and it stays put. In UIKit, not a SwiftUI
+    /// `.background` on the TabView: that one took the focus out of Settings' pages (SettingsUITests on 507: focus
+    /// stayed on the tab bar). Not interactive, never focusable, hidden from VoiceOver; installed once per tab view.
+    static func installTabCanvas(in view: UIView) {
+        guard !view.subviews.contains(where: { $0 is TabCanvasView }) else { return }
+        let canvas = TabCanvasView(frame: view.bounds)
+        canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.insertSubview(canvas, at: 0)
+    }
+
+    final class TabCanvasView: UIView {
+        private let host = UIHostingController(rootView: PigPageBackground())
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+            accessibilityElementsHidden = true
+            host.view.backgroundColor = .clear
+            host.view.frame = bounds
+            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.view.isUserInteractionEnabled = false
+            addSubview(host.view)
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        override var canBecomeFocused: Bool { false }
     }
 }
 
@@ -210,7 +243,7 @@ extension View {
     /// A19 (Mark: "the background moves in the tab transition, revealing the plain non-pink background"): a tab root's
     /// page. On the Apple TV the page draws no canvas of its own: each tab's page carried its own canvas and bloom, so
     /// tvOS's tab transition moved them with the page and showed the flat colour painted on the UIKit containers
-    /// behind it. The canvas is pinned behind the tab view instead (`pigPinnedTabBackdrop()`, LibraryView) and the
+    /// behind it. The canvas is pinned behind the tab view instead (`PageBackdrop.installTabCanvas`) and the
     /// containers are kept clear, so the page moves over a canvas that stays put. Elsewhere (touch, or a Settings shown
     /// outside the tabs: `isTabRoot` false) the page's own canvas, as `pigPageBackdrop()`.
     @ViewBuilder
@@ -226,8 +259,8 @@ extension View {
         #endif
     }
 
-    /// A19: the canvas pinned behind the tab view on the Apple TV: it does not take part in the tab transition. The
-    /// tab roots draw none of their own (`pigTabRootBackdrop()`). Nothing on touch.
+    /// A19: the canvas behind a page shown outside the tab view (a design fixture), where a tab root's page draws none
+    /// of its own (`pigTabRootBackdrop()`). Inside the tab view it is `PageBackdrop.installTabCanvas`. Nothing on touch.
     @ViewBuilder
     func pigPinnedTabBackdrop() -> some View {
         #if os(tvOS)

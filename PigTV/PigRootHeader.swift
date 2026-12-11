@@ -317,16 +317,22 @@ extension EnvironmentValues {
 /// runs only for the focused pill, and only the last one acts on it: the others keep the engine's Right to the next pill.
 private struct PigRootLastPill: ViewModifier {
     let isLast: Bool
+    /// A17: a pill in a strip under the header (the TV Guide's categories): Up moves to Search too. Search sits at the
+    /// header's right end with nothing focusable above the strip's pills, so the engine alone sent Up to the tab bar.
+    var upToSearch = false
     @Environment(\.pigFocusRootSearch) private var focusSearch
     func body(content: Content) -> some View {
         content.onMoveCommand { direction in
             if isLast, direction == .right { focusSearch?() }
+            if upToSearch, direction == .up { focusSearch?() }
         }
     }
 }
 
 extension View {
     /// On a root header pill: `isLast` marks the page's last one (see PigRootLastPill).
-    func pigRootLastPill(_ isLast: Bool) -> some View { modifier(PigRootLastPill(isLast: isLast)) }
+    func pigRootLastPill(_ isLast: Bool, upToSearch: Bool = false) -> some View {
+        modifier(PigRootLastPill(isLast: isLast, upToSearch: upToSearch))
+    }
 }
 #endif

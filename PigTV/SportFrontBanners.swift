@@ -792,7 +792,10 @@ extension SportGamePress {
             // rule leaves alone) opens Record as "record when it's listed", never nothing.
             if SportFrontBannerRules.recordsWhenListed(game, now: Date()) {
                 app.recordWhenListed(game, team: team, presenter: presenter)
-            } else if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
+            } else if let event = SportFrontText.event(game),
+                      SportCardRules.select(game, now: Date(), recordings: []) == .record || SportFrontText.isNextRound(game) {
+                // Codex round 1 (medium): a next-round card may carry a listing; the cards' rule leaves it alone, but the
+                // banner offers Record for it, so its airing is recorded (never nothing)
                 flow.record(event, game: game, team: team)
             } else {
                 select(game, app: app, presenter: presenter)

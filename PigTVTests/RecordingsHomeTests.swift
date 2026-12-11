@@ -107,6 +107,18 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(RecordingTeams.match(title: "Packers v Lions", games: [other], known: known)?.map(\.logo), [nil, nil])
     }
 
+    /// Codex round 1 (medium): a side whose words fit teams with different logos takes none (the monogram), whatever
+    /// loaded first; the team named exactly still wins.
+    func testAnAmbiguousSideTakesNoKnownLogo() {
+        let known = [RecordTeam(name: "San Francisco Giants", logo: "/api/logo/sfg"), RecordTeam(name: "New York Giants", logo: "/api/logo/nyg")]
+        XCTAssertNil(RecordingTeams.logo(for: "Giants", in: known))
+        XCTAssertNil(RecordingTeams.logo(for: "Giants", in: known.reversed()))
+        XCTAssertEqual(RecordingTeams.logo(for: "New York Giants", in: known), "/api/logo/nyg")
+        XCTAssertEqual(RecordingTeams.logo(for: "Giants", in: known + [RecordTeam(name: "Giants", logo: "/api/logo/gws")]), "/api/logo/gws",
+                       "named exactly")
+        XCTAssertEqual(RecordingTeams.logo(for: "Cowboys", in: known + [RecordTeam(name: "Dallas Cowboys", logo: "/api/logo/dal")]), "/api/logo/dal")
+    }
+
     /// Apple 120: Scheduled lists every active schedule soonest first, names the rule a schedule came from, and sums up
     /// the rules and what needs attention for the iPhone's tiles.
     func testScheduledListsUpcomingRuleChipsAndAttention() throws {

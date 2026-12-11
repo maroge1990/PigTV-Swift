@@ -549,13 +549,16 @@ struct SportSideTable: View {
     @Environment(\.sportShape) private var shape
     /// A13: the focused row of a table that scrolls, kept in view.
     @FocusState private var focusedRow: String?
+    /// The scroll view around the table (`SportBounded`), nil when it fits.
+    @Environment(\.sportScrollTo) private var scrollTo
 
     var body: some View {
         let parts = shape.splitsSide ? shape.table(rows) : [rows]
         // A13 (Apple TV): in a table that scrolls (`SportBounded`), focus moving down the standings scrolls the focused
-        // row into the table's view, so focus never sits on a row below the screen. The reader sits inside the scroll's
-        // content and reaches the scroll view around it; in a table that fits, nothing scrolls.
-        ScrollViewReader { proxy in
+        // row into the table's view, so focus never sits on a row below the screen. Codex round 1 (medium): the reader
+        // must enclose the scroll view, so it is `SportBounded`'s, handed down as `sportScrollTo`; in a table that fits,
+        // there is none and nothing scrolls.
+        Group {
             Group {
                 if parts.count > 1 {
                     // The iPad in portrait: the side below the main area, its table in two columns (R50IPadPFootball).
@@ -567,8 +570,8 @@ struct SportSideTable: View {
                 }
             }
             .onChange(of: focusedRow) { _, id in
-                guard focusableRows, let id else { return }
-                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: SportTableScroll.anchor(id, in: rows.map(\.id))) }
+                guard focusableRows, let id, let scrollTo else { return }
+                scrollTo(id, SportTableScroll.anchor(id, in: rows.map(\.id)))
             }
         }
     }
@@ -688,9 +691,27 @@ struct SportBounded<Content: View>: View {
     var body: some View {
         ViewThatFits(in: .vertical) {
             content(false)
-            ScrollView(.vertical) { content(true) }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    content(true).environment(\.sportScrollTo) { id, anchor in
+                        withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: anchor) }
+                    }
+                }
                 .accessibilityIdentifier(identifier)
+            }
         }
+    }
+}
+
+private struct SportScrollToKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (String, UnitPoint?) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// A13: scrolls the enclosing `SportBounded` scroll view to a row id (nil outside one, or when its content fits).
+    var sportScrollTo: (@MainActor (String, UnitPoint?) -> Void)? {
+        get { self[SportScrollToKey.self] }
+        set { self[SportScrollToKey.self] = newValue }
     }
 }
 

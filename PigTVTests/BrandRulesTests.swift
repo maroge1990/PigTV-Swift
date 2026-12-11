@@ -98,7 +98,8 @@ final class BrandRulesTests: XCTestCase {
             let text = try SourceFiles.text(name)
             XCTAssertTrue(text.contains(".pigTabRootBackdrop("), "\(name) draws no page canvas")
         }
-        XCTAssertTrue(try SourceFiles.text("LibraryView.swift").contains(".pigPinnedTabBackdrop()"),
+        // 508: the pinned canvas is UIKit's (a SwiftUI background on the TabView kept Settings' focus on the tab bar).
+        XCTAssertTrue(try SourceFiles.text("PageBackdrop.swift").contains("installTabCanvas(in: view)"),
                       "the tab view pins no canvas behind the tabs")
     }
 
