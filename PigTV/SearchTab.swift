@@ -155,7 +155,8 @@ nonisolated enum SearchTabList {
     }
 
     /// A game is live (Watch) while it is on and has a channel to watch it on.
-    static func isLive(_ event: SportEvent, now: Date) -> Bool { event.isLive(at: now) && !event.channels.isEmpty }
+    /// Codex on build 2: live means a channel airing it now (each channel's own airing, `SportCardRules.playable`).
+    static func isLive(_ event: SportEvent, now: Date) -> Bool { SportCardRules.playable(event, now: now) != nil }
 
     /// What Select does. `followed`: the team is followed; `canFollow`: its league is followed (Follow is offered);
     /// `scheduled`: the programme is already set to record. nil: the row only opens (a programme) or does nothing.
@@ -470,8 +471,9 @@ struct SearchTabPage: View {
         case .game(let event):
             if SearchTabList.isLive(event, now: now) {
                 Button("Watch", systemImage: "play.fill") {
-                    guard SearchTabList.isLive(event, now: Date()) else { return }
-                    remember(); actions.watchGame(event)
+                    // Only the channels airing it at the press, best first (never one whose airing has ended).
+                    guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
+                    remember(); actions.watchGame(onAir)
                 }
             }
             if event.end > now {
@@ -505,9 +507,9 @@ struct SearchTabPage: View {
             break
         case (.game(let event), .watch?):
             // Codex on build 2: checked again at the press: a row drawn while the game was on never tunes after it ends.
-            guard SearchTabList.isLive(event, now: Date()) else { return }
+            guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
             remember()
-            actions.watchGame(event)
+            actions.watchGame(onAir)
         case (.game(let event), .record?):
             remember()
             actions.recordGame(event)
