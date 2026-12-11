@@ -64,8 +64,8 @@ struct SportFrontTVPage: View {
         #if os(tvOS)
         // Build 2 (D2, D7): no header row on the television. The tab container starts the page under the tab bar (y 140)
         // and draws the corner pig; Sport home has no Scores pill (scores live in Settings › Sport › Scores) and no
-        // Search pill (Search is a tab).
-        page(now: now)
+        // Search pill (Search is a tab). Every state (loading, error, content, stale) starts at y 140 (Codex on build 2).
+        page(now: now).pigTabRootTop("sport")
         #else
         // An iPad in landscape: #243's header every tab draws (its date; no Scores chip since build 2, D7).
         VStack(alignment: .leading, spacing: PigSpacing.s) {
@@ -104,8 +104,6 @@ struct SportFrontTVPage: View {
         // Focused cards and the neighbouring banners draw outside the scroll's frame, except at its top (#263).
         .scrollClipDisabled()
         .mask(alignment: .top) { SportPageTopMask(overdraw: SportFrontTVPage.overdraw) }
-        // Build 2 (D2): no header row; the banner starts at y 140 under the tab bar (a no-op off the Apple TV).
-        .pigTabRootTop("sport")
     }
 
     private func stack(now: Date) -> some View {
