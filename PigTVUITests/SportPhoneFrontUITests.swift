@@ -52,7 +52,7 @@ final class SportPhoneFrontUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front.carousel"].waitForExistence(timeout: 15), "the follows' carousel")
         XCTAssertTrue(any["sport.front.follow.0"].exists, "the first follow's card")
-        XCTAssertEqual(any["sport.front.scores"].label, "Scores shown")
+        XCTAssertFalse(any["sport.front.scores"].exists, "build 2 (D7): no Scores chip on Sport home")
         XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.group.'")).count >= 2, "a card per sport")
         XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).count >= 2, "fixture rows")
         let header = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.rail.header.'")).firstMatch
@@ -67,7 +67,7 @@ final class SportPhoneFrontUITests: XCTestCase {
         let app = try launch(spoilers: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front.carousel"].waitForExistence(timeout: 15))
-        XCTAssertEqual(any["sport.front.scores"].label, "Scores hidden")
+        XCTAssertFalse(any["sport.front.scores"].exists, "build 2 (D7): no Scores chip; hidden scores show by their absence")
         let scored = any.matching(NSPredicate(format: "label MATCHES '.*[0-9]+–[0-9]+.*'"))
         XCTAssertEqual(scored.count, 0, "no score anywhere: \(scored.allElementsBoundByIndex.map(\.label))")
     }

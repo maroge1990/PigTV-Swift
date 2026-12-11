@@ -374,80 +374,33 @@ nonisolated enum PigHeaderDate {
     static func text(_ date: Date) -> Text { Text(date, format: format) }
 }
 
-/// #243: the Sport tab's header on every device: the shared page header with today's date, and whether scores show.
+/// #243: the Sport tab's header on every device: the shared page header with today's date. Build 2 (D7): no Scores
+/// chip; scores on or off lives only in Settings › Sport › Scores (the scores being shown or not shows the state).
 struct SportTabHeader: View {
     let now: Date
-    let hidden: Bool
     #if os(iOS)
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     var body: some View {
         #if os(iOS)
-        // #298: at the accessibility text sizes the title, the date and the chip do not fit on one line ("S… We… Sc…"):
-        // the header keeps the title, and the date and the chip go on a line of their own beneath it (under each other
-        // when they do not fit side by side).
+        // #298: at the accessibility text sizes the title and the date do not fit on one line ("S… We…"): the header
+        // keeps the title, and the date goes on a line of its own beneath it.
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 PigPageHeader(title: "Sport")
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: PigSpacing.m) { date; chip }
-                    VStack(alignment: .leading, spacing: PigSpacing.xs) { date; chip }
-                }
-                .padding(.horizontal, PigPageHeaderMetrics.edge)
+                date.padding(.horizontal, PigPageHeaderMetrics.edge)
             }
         } else {
-            PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now)) { chip }
+            PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now))
         }
         #else
-        PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now)) { chip }
+        PigPageHeader(title: "Sport", subtitle: PigHeaderDate.text(now))
         #endif
     }
 
     private var date: some View {
         PigHeaderDate.text(now).font(GuideTypography.body).foregroundStyle(.secondary).lineLimit(1)
-    }
-
-    @ViewBuilder
-    private var chipFace: some View {
-        #if os(iOS)
-        // #57: on a compact iPhone the header also holds the magnifier, so the chip is its icon (eye / eye.slash) and its
-        // words are what VoiceOver reads; at the accessibility sizes it has its own line and keeps them.
-        if sizeClass == .compact && !typeSize.isAccessibilitySize {
-            Image(systemName: SportPhoneLayout.scoresIcon(hidden: hidden))
-                .accessibilityLabel(SportPhoneLayout.scoresChip(hidden: hidden))
-        } else {
-            Text(SportPhoneLayout.scoresChip(hidden: hidden))
-        }
-        #else
-        Text(SportPhoneLayout.scoresChip(hidden: hidden))
-        #endif
-    }
-
-    private var chip: some View {
-        #if os(tvOS)
-        // A8: the Search pill's metrics (PigRootPillStyle at rest: 26 pt medium, 28 pt each side, 66 high, the resting
-        // fill), so the chip and Search beside it are one size; it was 23 pt in a ~51 pt capsule. The text stays
-        // secondary: the chip is a status, not a button.
-        chipFace
-            .font(.system(size: PigRootHeaderMetrics.pillSize, weight: .medium))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .padding(.horizontal, PigRootHeaderMetrics.pillPadding)
-            .frame(height: PigRootHeaderMetrics.pillHeight)
-            .background(Color.pigFillSecondary, in: Capsule())
-            .fixedSize()
-            .accessibilityIdentifier("sport.front.scores")
-        #else
-        chipFace
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-            .background(Color.pigRaised, in: Capsule())
-            .accessibilityIdentifier("sport.front.scores")
-        #endif
     }
 }
 

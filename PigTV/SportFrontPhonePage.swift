@@ -85,7 +85,7 @@ struct SportFrontPhonePage: View {
     private func content(now: Date) -> some View {
         // #263: the header stays put above the page, as the TV Guide's does.
         VStack(alignment: .leading, spacing: PigSpacing.m) {
-            SportTabHeader(now: now, hidden: hidden)
+            SportTabHeader(now: now)
             page(now: now)
         }
     }

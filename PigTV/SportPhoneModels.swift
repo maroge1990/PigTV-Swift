@@ -218,10 +218,9 @@ nonisolated enum SportPhoneLayout {
         league.count <= 3 ? league.uppercased() : String(league.filter { !$0.isWhitespace }.prefix(3)).uppercased()
     }
 
-    /// The header chip: what spoiler-free does to the page.
+    /// A sport page's chip (the iPhone's pushed sport page): what spoiler-free does to the page. Build 2 (D7): Sport
+    /// home has none.
     static func scoresChip(hidden: Bool) -> String { hidden ? "Scores hidden" : "Scores shown" }
-    /// The chip's icon, alone on a compact iPhone header (beside the title and the magnifier); its words are its label.
-    static func scoresIcon(hidden: Bool) -> String { hidden ? "eye.slash" : "eye" }
 
     /// "1 of 10 follows".
     static func position(_ index: Int, of count: Int) -> String {

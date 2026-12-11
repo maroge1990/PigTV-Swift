@@ -59,12 +59,20 @@ struct SportFrontTVPage: View {
         .sportRecordFlow(flow, app: app)
     }
 
+    @ViewBuilder
     private func content(now: Date) -> some View {
+        #if os(tvOS)
+        // Build 2 (D2, D7): no header row on the television. The tab container starts the page under the tab bar (y 140)
+        // and draws the corner pig; Sport home has no Scores pill (scores live in Settings › Sport › Scores) and no
+        // Search pill (Search is a tab).
+        page(now: now)
+        #else
+        // An iPad in landscape: #243's header every tab draws (its date; no Scores chip since build 2, D7).
         VStack(alignment: .leading, spacing: PigSpacing.s) {
-            // #243: the header every tab draws, where the TV Guide draws it
-            SportTabHeader(now: now, hidden: hidden)
+            SportTabHeader(now: now)
             page(now: now)
         }
+        #endif
     }
 
     @ViewBuilder
@@ -76,11 +84,10 @@ struct SportFrontTVPage: View {
         if model.state.isStale {
             scrolling(now: now)
         } else {
-            // Laid over the space the header leaves, from its top: a page a few points taller than that must not push
-            // the header up (a plain stack is centred, which moved the pig and title 11 pt off where every tab draws them)
+            // Laid over the page's space from its top (build 2: the banner starts at the page's top, y 140): a stack a few
+            // points taller than the space must not be centred up under the tab bar.
             Color.clear.overlay(alignment: .topLeading) {
                 stack(now: now)
-                    .padding(.top, SportPageTopMask.clearance)
             }
         }
         #else

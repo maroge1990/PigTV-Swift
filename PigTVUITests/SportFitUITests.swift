@@ -146,8 +146,8 @@ final class SportFitUITests: XCTestCase {
         }
     }
 
-    /// An iPhone at the largest text size: the Sport header's title, date and scores chip and the sports' titles stay
-    /// whole and on screen (before, "S… We… Sc…").
+    /// An iPhone at the largest text size: the Sport header's title and date and the sports' titles stay whole and on
+    /// screen (before, "S… We… Sc…"). Build 2 (D7): the header has no Scores chip.
     @MainActor
     func testTheIPhoneSportHeaderAtTheLargestTextSize() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
@@ -160,12 +160,9 @@ final class SportFitUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "298-iphone-ax5-header")
         let window = app.windows.firstMatch.frame
-        let chip = any["sport.front.scores"]
-        print("WIDTH298 header title \(title.frame) chip \(chip.frame) window \(window)")
-        XCTAssertLessThanOrEqual(chip.frame.maxX, window.maxX + 0.5, "the scores chip ends on screen")
-        if chip.frame.minY < title.frame.maxY && chip.frame.maxY > title.frame.minY {
-            XCTAssertGreaterThanOrEqual(chip.frame.minX, title.frame.maxX, "the chip overlaps the title")
-        }
+        print("WIDTH298 header title \(title.frame) window \(window)")
+        XCTAssertLessThanOrEqual(title.frame.maxX, window.maxX + 0.5, "the title ends on screen")
+        XCTAssertFalse(any["sport.front.scores"].exists, "build 2 (D7): no Scores chip")
         // The sports' titles further down.
         let page = app.scrollViews.containing(.any, identifier: "sport.front").firstMatch
         for step in 0..<3 {

@@ -37,12 +37,11 @@ final class SportSpoilersTests: XCTestCase {
         return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    /// The preference known and off, the answer spoiler-free: the page hides scores, and its header chip says so.
+    /// The preference known and off, the answer spoiler-free: the page hides scores (build 2, D7: no header chip).
     func testTVFrontPageHonoursTheAnswersSpoilerFree() throws {
         let hiddenFront = try front(spoilerFree: true)
         let decision = SportFrontTVPage.scoresHidden(preference: false, front: hiddenFront)
         XCTAssertTrue(decision, "the answer says spoiler-free: the Apple TV front page must hide scores")
-        XCTAssertEqual(SportPhoneLayout.scoresChip(hidden: decision), "Scores hidden", "the header chip")
 
         XCTAssertFalse(SportFrontTVPage.scoresHidden(preference: false, front: try front(spoilerFree: false)))
         XCTAssertTrue(SportFrontTVPage.scoresHidden(preference: true, front: try front(spoilerFree: false)))
