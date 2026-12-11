@@ -259,7 +259,15 @@ final class SportFollowSettingsModel: ObservableObject {
             await previous?.value
             guard let self else { return }
             defer { self.pending -= 1 }
-            guard let current = self.follows, !self.offline, let body = next(current) else { return }
+            guard var current = self.follows, !self.offline else { return }
+            // Build 2 (Codex high: Follow from Search): the whole list is built from what the server holds now, read just
+            // before it is sent, so a follow or Hide scores saved meanwhile on another device is not undone. A failed
+            // read keeps this device's copy (as before).
+            if !self.isFixture, order == nil, let fresh: SportFollows = try? await self.client.request("sports/follows") {
+                self.answers += 1
+                current = fresh
+            }
+            guard let body = next(current) else { return }
             if self.isFixture {
                 self.follows = body
                 self.showDone(done())
@@ -268,14 +276,10 @@ final class SportFollowSettingsModel: ObservableObject {
             do {
                 let answer: SportFollows
                 if let order {
-                    // Build 2 D10 (Codex high): a reorder is sent as the order alone, applied to what the server holds
-                    // then, so a follow or Hide scores saved meanwhile on another device is kept. An older server (400:
-                    // it does not know `order`) gets the whole list as before.
-                    do {
-                        answer = try await self.client.request("sports/follows", method: "PUT", body: SportOrderPatch(order: order))
-                    } catch PigTVError.http(400) {
-                        answer = try await self.client.request("sports/follows", method: "PUT", body: body)
-                    }
+                    // Build 2 D10 (Codex highs): a reorder is sent as the order alone, applied to what the server holds
+                    // then, so a follow or Hide scores saved meanwhile on another device is kept. Never the whole list
+                    // in its place: an older server that does not know `order` refuses it (400), and "Not saved" shows.
+                    answer = try await self.client.request("sports/follows", method: "PUT", body: SportOrderPatch(order: order))
                 } else {
                     answer = try await self.client.request("sports/follows", method: "PUT", body: body)
                 }
