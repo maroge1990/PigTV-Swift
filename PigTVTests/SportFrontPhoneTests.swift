@@ -77,7 +77,7 @@ final class SportFrontPhoneTests: XCTestCase {
         XCTAssertEqual(plain.eventIndex, 1, "the server's featured race")
         XCTAssertNil(plain.session)
         XCTAssertEqual(plain.markedSession, 1, "the race, the last session played")
-        XCTAssertEqual(plain.top?.kicker, "Race · recorded, not watched")
+        XCTAssertEqual(plain.top?.kicker, "Last race · recorded, not watched")
 
         let key = SportFrontBannerRules.sessionKey(piastri, race)
         let fp3 = SportFrontBannerRules.shown(piastri, chosenEvent: nil, chosenSessions: [key: 0], front: front, hidden: false,

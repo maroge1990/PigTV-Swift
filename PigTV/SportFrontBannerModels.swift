@@ -27,15 +27,21 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         var logo: String? = nil
         /// The team's (a driver's team's) ESPN colour, six hex digits (C-Z since server 0928), for the banner's tint.
         var color: String? = nil
+        /// TestFlight 504 (A21): the series' logo (a logo-cache path), F1 driver follows only; absent from older servers.
+        /// Drawn where an F1 tile or backdrop has no art of its own.
+        var seriesLogo: String? = nil
 
         /// Only cached same-server logos (as `SportFront.Follow.cachedLogo`).
         var cachedLogo: String? { SportBanners.cached(logo) }
+        var cachedSeriesLogo: String? { SportBanners.cached(seriesLogo) }
         var key: String { "\(league)|\(name)" }
 
-        enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo, color }
+        enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo, color, seriesLogo }
 
-        init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil, color: String? = nil) {
+        init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil, color: String? = nil,
+             seriesLogo: String? = nil) {
             self.name = name; self.league = league; self.sport = sport; self.kind = kind; self.logo = logo; self.color = color
+            self.seriesLogo = seriesLogo
         }
 
         init(from decoder: Decoder) throws {
@@ -46,6 +52,7 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             kind = c.bannerText(.kind).flatMap(Kind.init(rawValue:)) ?? .team
             logo = c.bannerText(.logo)
             color = c.bannerText(.color)
+            seriesLogo = c.bannerText(.seriesLogo)
         }
     }
 
@@ -201,15 +208,21 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         var featured: Int? = nil
         var ladder: Ladder? = nil
         var events: [Event] = []
+        /// TestFlight 504 (A2): the follow has nothing ahead this season (false when absent, as from an older server).
+        var offSeason = false
+        /// When the next season starts (ms), with `offSeason`; nil when not known.
+        var nextSeasonStart: Double? = nil
 
         var id: String { follow.key }
         /// The featured index when it points at an event.
         var featuredIndex: Int? { featured.flatMap { events.indices.contains($0) ? $0 : nil } }
 
-        enum CodingKeys: String, CodingKey { case follow, featured, ladder, events }
+        enum CodingKeys: String, CodingKey { case follow, featured, ladder, events, offSeason, nextSeasonStart }
 
-        init(follow: Follow, featured: Int? = nil, ladder: Ladder? = nil, events: [Event] = []) {
+        init(follow: Follow, featured: Int? = nil, ladder: Ladder? = nil, events: [Event] = [], offSeason: Bool = false,
+             nextSeasonStart: Double? = nil) {
             self.follow = follow; self.featured = featured; self.ladder = ladder; self.events = events
+            self.offSeason = offSeason; self.nextSeasonStart = nextSeasonStart
         }
 
         init(from decoder: Decoder) throws {
@@ -219,6 +232,8 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             let ladder = (try? c.decodeIfPresent(Ladder.self, forKey: .ladder)) ?? nil
             self.ladder = ladder.flatMap { $0.rows.isEmpty ? nil : $0 }
             events = ((try? c.decodeIfPresent(LossyList<Event>.self, forKey: .events)) ?? nil)?.items ?? []
+            offSeason = ((try? c.decodeIfPresent(Bool.self, forKey: .offSeason)) ?? nil) ?? false
+            nextSeasonStart = offSeason ? c.bannerOptionalTime(.nextSeasonStart) : nil
         }
     }
 

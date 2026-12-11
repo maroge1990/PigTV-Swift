@@ -181,7 +181,9 @@ struct SportFollowCards: View {
     /// The follow's logo (a driver's: the circuit of the event shown), faded, at the card's top right.
     @ViewBuilder
     private func backdrop(_ banner: SportBanners.Banner, _ state: SportFrontBannerRules.Shown) -> some View {
-        let logo = banner.follow.kind == .driver ? state.event?.cachedLogo : banner.follow.cachedLogo
+        // A21: a weekend with no circuit map shows the series' logo
+        let logo = banner.follow.kind == .driver ? SportFrontBannerRules.tileArt(state.event, follow: banner.follow)
+            : banner.follow.cachedLogo
         if let logo, let client {
             ChannelArtwork(logo: logo, client: client, fill: true)
                 .frame(width: SportPhoneMetrics.backdrop, height: SportPhoneMetrics.backdrop)
@@ -209,7 +211,8 @@ struct SportFollowCards: View {
             Text(banner.follow.name).font(.title2.weight(.bold)).lineLimit(2).pigMinimumScale(0.8, size: PigType.display)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(identifier("title", card: index))
-            Text(PageWords.nothingSoonTitle).font(.footnote).foregroundStyle(Color.pigMediaText)
+            Text(SportFrontBannerRules.offSeasonKicker(banner) ?? PageWords.nothingSoonTitle).font(.footnote)
+                .foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier(identifier("meta", card: index))
         }
     }
@@ -306,7 +309,8 @@ struct SportFollowCards: View {
         return Button {
             pigWithAnimation(reduceMotion: reduceMotion) { chosenEvent[banner.id] = index }
         } label: {
-            SportBannerLogo(logo: event.cachedLogo, client: client, size: SportPhoneMetrics.boxLogo)
+            SportBannerLogo(logo: SportFrontBannerRules.tileArt(event, follow: banner.follow), client: client,
+                            size: SportPhoneMetrics.boxLogo)
                 .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box)
                 // #344: the chosen box is shaded (pigSelection), never outlined; S7 (D-85): a game ahead is on the
                 // resting fill, not an outline.

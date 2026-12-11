@@ -25,6 +25,8 @@ enum SportFrontMetrics {
     static let openTile: CGFloat = 446
     static let tileLogo: CGFloat = 60
     static let sessionWidth: CGFloat = 176
+    /// TestFlight 504 (A9): the narrowest a session tile gets when a weekend's five do not fit beside the words.
+    static let sessionMinWidth: CGFloat = 132
     static let sessionHeight: CGFloat = 128
     static let todayLine = CGSize(width: 4, height: 72)
     static let rowTodayLine = CGSize(width: 4, height: 126)
@@ -67,6 +69,7 @@ enum SportFrontMetrics {
     static let openTile: CGFloat = 300
     static let tileLogo: CGFloat = 42
     static let sessionWidth: CGFloat = 116
+    static let sessionMinWidth: CGFloat = 88
     static let sessionHeight: CGFloat = 84
     static let todayLine = CGSize(width: 3, height: 50)
     static let rowTodayLine = CGSize(width: 3, height: 92)
@@ -142,6 +145,32 @@ private struct SportCarouselEdges: ViewModifier {
             default: break
             }
         }
+        #else
+        content
+        #endif
+    }
+}
+
+/// TestFlight 504 (A14): on touch (an iPad in landscape), a swipe left or right across the panel's top moves to the next
+/// or previous panel, as tapping a peek does. Only the top: the bar's tiles scroll sideways themselves. Nothing on tvOS.
+private struct SportCarouselSwipe: ViewModifier {
+    let previous: () -> Void
+    let next: () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .contentShape(Rectangle())
+            // simultaneous: the page's vertical scroll (the iPad page scrolls) and the buttons keep working
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        let across = value.translation.width
+                        // Mostly sideways and far enough: a vertical drag is the page's scroll.
+                        guard abs(across) > abs(value.translation.height), abs(across) >= 60 else { return }
+                        if across < 0 { next() } else { previous() }
+                    }
+            )
         #else
         content
         #endif
@@ -419,6 +448,7 @@ struct SportBannerCarousel: View {
         return VStack(spacing: 0) {
             // Round 47: the top always on the dark base with the team's colour, its words white in light mode too.
             top(banner, state)
+                .modifier(SportCarouselSwipe(previous: { go(-1) }, next: { go(1) }))
                 .background(alignment: .trailing) { backdrop(banner) }
                 .background(Self.wash(banner))
                 .background(Color.pigMediaSolidPanel)
@@ -439,7 +469,7 @@ struct SportBannerCarousel: View {
     @ViewBuilder
     private func backdrop(_ banner: SportBanners.Banner) -> some View {
         // The follow's logo, faded, at the right of the top.
-        if let logo = banner.follow.cachedLogo, let client {
+        if let logo = SportFrontBannerRules.backdropArt(banner.follow), let client {
             ChannelArtwork(logo: logo, client: client, fill: true)
                 .frame(width: SportFrontMetrics.backdrop, height: SportFrontMetrics.backdrop)
                 .opacity(SportFrontMetrics.backdropOpacity)
@@ -458,7 +488,9 @@ struct SportBannerCarousel: View {
                 buttons(banner, state, last: sessions.isEmpty)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !sessions.isEmpty { sessionTiles(banner, state, sessions) }
+            // A9: the sessions take their room first (the words give way and scale), so the tiles are never squeezed
+            // into each other
+            if !sessions.isEmpty { sessionTiles(banner, state, sessions).layoutPriority(1) }
         }
         .padding(SportFrontMetrics.topInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -505,7 +537,9 @@ struct SportBannerCarousel: View {
             Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
-            Text(PageWords.nothingSoonTitle).font(SportFrontMetrics.meta).foregroundStyle(Color.pigMediaText)
+            // A2: a follow out of season says so
+            Text(SportFrontBannerRules.offSeasonKicker(banner) ?? PageWords.nothingSoonTitle)
+                .font(SportFrontMetrics.meta).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.meta")
         }
     }
@@ -557,10 +591,14 @@ struct SportBannerCarousel: View {
                         } else {
                             Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
                                 .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                                .pigMinimumScale(0.85, size: PigType.caption)
                         }
                     }
                     .padding(PigSpacing.m)
-                    .frame(width: SportFrontMetrics.sessionWidth, height: SportFrontMetrics.sessionHeight, alignment: .topLeading)
+                    // A9: each tile its own width (narrower, never overlapping, when five do not fit)
+                    .frame(minWidth: SportFrontMetrics.sessionMinWidth, idealWidth: SportFrontMetrics.sessionWidth,
+                           maxWidth: SportFrontMetrics.sessionWidth, minHeight: SportFrontMetrics.sessionHeight,
+                           maxHeight: SportFrontMetrics.sessionHeight, alignment: .topLeading)
                     .background(marked ? Color.pigSelection : Color.pigSurface,
                                 in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                     .overlay(alignment: .topTrailing) {
@@ -606,26 +644,48 @@ struct SportBannerCarousel: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sport.front.scoresUnavailable")
-        } else if let ladder = SportFrontBannerRules.showsLadder(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
-            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                ForEach(Array(ladder.rows.prefix(3).enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: PigSpacing.s) {
-                        Text(row.pos).foregroundStyle(Color.pigSecondary)
-                            .frame(width: SportFrontMetrics.ladderPos, alignment: .leading)
-                        Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
-                        Spacer(minLength: PigSpacing.s)
-                        Text(row.value ?? "").fontWeight(.heavy)
-                    }
-                    .font(SportFrontMetrics.ladder).pigFigures()
-                    .padding(.horizontal, PigSpacing.s)
-                    .frame(height: SportFrontMetrics.ladderRow)
-                    .background(row.followed ? Color.pigSelection : Color.clear,
-                                in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
-                }
+        } else {
+            switch SportFrontBannerRules.ladderShown(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
+            case .rows(let rows): ladderRows(rows)
+            case .placeholder: ladderPlaceholder
+            case .nothing: EmptyView()
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("sport.front.banner.ladder")
         }
+    }
+
+    /// A20: a team's ladder held back (an unwatched recording, scores hidden): the same rows, blank, so the bar never
+    /// has a hole. Nothing in them is invented.
+    private var ladderPlaceholder: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+            ForEach(0..<SportFrontBannerRules.ladderRows, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous).fill(Color.pigRaised)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SportFrontMetrics.ladderRow)
+            }
+        }
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("sport.front.banner.ladder.placeholder")
+    }
+
+    private func ladderRows(_ rows: [SportBanners.LadderRow]) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: PigSpacing.s) {
+                    Text(row.pos).foregroundStyle(Color.pigSecondary)
+                        .frame(width: SportFrontMetrics.ladderPos, alignment: .leading)
+                    Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
+                    Spacer(minLength: PigSpacing.s)
+                    Text(row.value ?? "").fontWeight(.heavy)
+                }
+                .font(SportFrontMetrics.ladder).pigFigures()
+                .padding(.horizontal, PigSpacing.s)
+                .frame(height: SportFrontMetrics.ladderRow)
+                .background(row.followed ? Color.pigSelection : Color.clear,
+                            in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sport.front.banner.ladder")
     }
 
     private func tiles(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
@@ -646,6 +706,14 @@ struct SportBannerCarousel: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        // A7 (TestFlight 504): tiles scrolled along stay in their own strip, never sliding under the divider and the
+        // ladder on the left; above, below and on the right a focused tile's lift and ring still draw outside it. The
+        // leading edge gives a little room for the first tile's ring, less than the gap to the divider.
+        .mask {
+            Rectangle().fill(Color.pigAccent) // a mask reads only alpha: any opaque role
+                .padding(EdgeInsets(top: -SportFrontMetrics.barHeight, leading: -PigSpacing.s,
+                                    bottom: -SportFrontMetrics.barHeight, trailing: -SportFrontMetrics.barInset))
+        }
     }
 
     private func tile(_ banner: SportBanners.Banner, _ event: SportBanners.Event, index: Int, open: Bool) -> some View {
@@ -657,12 +725,23 @@ struct SportBannerCarousel: View {
                                                       hidden: hidden || scoresUnavailable, now: now)
         let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
         return Button {
+            #if os(iOS)
+            // A16 (TestFlight 504): touch has no focus to choose a tile with (an iPad in landscape): a tap chooses it,
+            // as focus does on Apple TV, and a tap on the chosen one acts, as a press does there. A game to come with no
+            // action was otherwise impossible to choose.
+            guard open else {
+                chosenEvent[banner.id] = index
+                return
+            }
+            #endif
             if let action {
                 perform(action.action, id: action.id, recordingId: action.recordingId, team: banner.follow.name)
             }
         } label: {
             HStack(spacing: PigSpacing.m) {
-                SportBannerLogo(logo: event.cachedLogo, client: client, size: SportFrontMetrics.tileLogo)
+                // A21: an F1 tile with no art of its own shows the series' logo
+                SportBannerLogo(logo: SportFrontBannerRules.tileArt(event, follow: banner.follow), client: client,
+                                size: SportFrontMetrics.tileLogo)
                 if open {
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                         Text(lines.title).font(SportFrontMetrics.tileTitle).lineLimit(1)
@@ -709,7 +788,11 @@ extension SportGamePress {
             if let game = front.game(id) { select(game, app: app, presenter: presenter) }
         case .record:
             guard let game = front.game(id) else { return }
-            if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
+            // A16 (TestFlight 504): a game to come with no channel yet (a next round among them, which the cards' own
+            // rule leaves alone) opens Record as "record when it's listed", never nothing.
+            if SportFrontBannerRules.recordsWhenListed(game, now: Date()) {
+                app.recordWhenListed(game, team: team, presenter: presenter)
+            } else if let event = SportFrontText.event(game), SportCardRules.select(game, now: Date(), recordings: []) == .record {
                 flow.record(event, game: game, team: team)
             } else {
                 select(game, app: app, presenter: presenter)

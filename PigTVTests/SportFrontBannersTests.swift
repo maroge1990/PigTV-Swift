@@ -161,7 +161,7 @@ final class SportFrontBannersTests: XCTestCase {
         let piastri = try banners().banners[0]
         let race = piastri.events[1]
         let top = SportFrontBannerRules.top(event: race, kind: .driver, hidden: false, now: Self.now)
-        XCTAssertEqual(top.kicker, "Race · recorded, not watched")
+        XCTAssertEqual(top.kicker, "Last race · recorded, not watched", "TestFlight 504 (A2): a race already run reads as past")
         XCTAssertEqual(top.tone, .accent)
         XCTAssertEqual(top.title, "Bahrain Grand Prix")
         XCTAssertTrue(top.meta.hasPrefix("Sakhir · "), top.meta)
@@ -766,6 +766,120 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue(model.stale)
         let answer = try banners()
         XCTAssertEqual(model.reveal, .banner(answer.banners[1].id, event: 2, session: nil))
+    }
+
+    // MARK: TestFlight 504
+
+    private static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private static func dayDate(_ date: Date, _ calendar: Calendar) -> String {
+        date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// A2: a date within the last six days read as the weekday to come ("Mon 12:00 am" for last Monday). Before the fix
+    /// `dateLine` and `shortDate` gave the weekday and time for any date within six days either side.
+    func testAPastDateReadsAsPast() {
+        typealias R = SportFrontBannerRules
+        let calendar = Self.utc
+        let past = Self.now.addingTimeInterval(-2 * 86_400)
+        XCTAssertEqual(R.dateLine(past, now: Self.now, calendar: calendar), Self.dayDate(past, calendar))
+        XCTAssertEqual(R.shortDate(past, now: Self.now, calendar: calendar), Self.dayDate(past, calendar))
+        let longAgo = Self.now.addingTimeInterval(-20 * 86_400)
+        XCTAssertEqual(R.dateLine(longAgo, now: Self.now, calendar: calendar), Self.dayDate(longAgo, calendar), "no time on a past day")
+        // Today and the days to come are as before.
+        let soon = Self.now.addingTimeInterval(2 * 86_400)
+        XCTAssertEqual(R.dateLine(soon, now: Self.now, calendar: calendar), SportFrontText.when(soon, now: Self.now, calendar: calendar))
+        XCTAssertEqual(R.shortDate(soon, now: Self.now, calendar: calendar), SportFrontText.when(soon, now: Self.now, calendar: calendar))
+        let earlierToday = calendar.startOfDay(for: Self.now)
+        XCTAssertEqual(R.dateLine(earlierToday, now: Self.now, calendar: calendar),
+                       SportFrontText.when(earlierToday, now: Self.now, calendar: calendar), "today: its time")
+
+        // A finished game's meta line and a driver's race already run.
+        let start = past.timeIntervalSince1970 * 1000
+        let game = SportBanners.Event(id: "g", name: "Arsenal v Fulham", start: start, status: .finished, venue: "Emirates")
+        XCTAssertEqual(R.top(event: game, kind: .team, hidden: false, now: Self.now, calendar: calendar).meta,
+                       "Emirates · \(Self.dayDate(past, calendar))")
+        let race = SportBanners.Event(id: "r", name: "Abu Dhabi Grand Prix", start: start, status: .finished)
+        let top = R.top(event: race, kind: .driver, hidden: false, now: Self.now, calendar: calendar)
+        XCTAssertEqual(top.kicker, "Last race · not recorded")
+        XCTAssertEqual(top.meta, Self.dayDate(past, calendar))
+        let next = SportBanners.Event(id: "n", name: "Bahrain Grand Prix", start: soon.timeIntervalSince1970 * 1000)
+        XCTAssertEqual(R.top(event: next, kind: .driver, hidden: false, now: Self.now, calendar: calendar).kicker, "Race · next")
+    }
+
+    /// A2: C-Z's `offSeason` and `nextSeasonStart` decode (optional: an older server sends neither) and the kicker says
+    /// "Off season", with the next season's start when known. Before, neither key was read.
+    func testAFollowOutOfSeasonSaysSo() throws {
+        let json = """
+        {"now": 1793410062253, "spoilerFree": false, "scores": "fresh", "banners": [
+          {"follow": {"name": "Arsenal", "league": "EPL"}, "featured": 0, "offSeason": true, "nextSeasonStart": 1796000000000,
+           "events": [{"id": "espn:soccer/eng.1:1", "name": "Arsenal v Fulham", "start": 1793000000000, "status": "finished",
+                       "watch": {"state": "watched"}}]},
+          {"follow": {"name": "Leeds", "league": "EPL"}, "offSeason": true, "nextSeasonStart": "soon", "events": []},
+          {"follow": {"name": "Spurs", "league": "EPL"}, "nextSeasonStart": 1796000000000, "events": []}
+        ]}
+        """
+        let answer = try JSONDecoder().decode(SportBanners.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.banners.map(\.offSeason), [true, true, false])
+        XCTAssertEqual(answer.banners.map(\.nextSeasonStart), [1_796_000_000_000, nil, nil],
+                       "a start that is not a time, or one without offSeason, is left out")
+        let calendar = Self.utc
+        let day = Date(timeIntervalSince1970: 1_796_000_000)
+            .formatted(Date.FormatStyle(timeZone: calendar.timeZone).day().month(.abbreviated))
+        let arsenal = answer.banners[0]
+        XCTAssertEqual(SportFrontBannerRules.offSeasonKicker(arsenal, calendar: calendar), "Off season · next season \(day)")
+        let page = try front()
+        let shown = SportFrontBannerRules.shown(arsenal, chosenEvent: nil, chosenSessions: [:], front: page, hidden: false,
+                                                now: Self.now, calendar: calendar)
+        XCTAssertEqual(shown.top?.kicker, "Off season · next season \(day)")
+        XCTAssertEqual(shown.top?.tone, .plain)
+        XCTAssertEqual(shown.top?.title, "Arsenal v Fulham", "the last game stays on the banner")
+        XCTAssertEqual(SportFrontBannerRules.offSeasonKicker(answer.banners[1]), "Off season")
+        XCTAssertNil(SportFrontBannerRules.offSeasonKicker(answer.banners[2]))
+        // The fixture (no offSeason key): in season.
+        XCTAssertEqual(try banners().banners.map(\.offSeason), [false, false])
+    }
+
+    /// A20: Arsenal's ladder held back by the spoiler guard (`ladder: null`) drew nothing, a hole in the bar. A team's
+    /// missing ladder is now a blank placeholder of the same rows; a driver's is still nothing.
+    func testATeamsHeldBackLadderLeavesNoHole() throws {
+        typealias R = SportFrontBannerRules
+        let answer = try banners()
+        let piastri = answer.banners[0], arsenal = answer.banners[1]
+        XCTAssertNil(arsenal.ladder)
+        XCTAssertEqual(R.ladderShown(arsenal, hidden: false, scoresUnavailable: false), .placeholder)
+        XCTAssertEqual(R.ladderShown(piastri, hidden: false, scoresUnavailable: false),
+                       .rows(Array(piastri.ladder?.rows.prefix(3) ?? [])))
+        XCTAssertEqual(R.ladderShown(piastri, hidden: true, scoresUnavailable: false), .nothing, "a driver's: nothing, as before")
+        var shown = arsenal
+        shown.ladder = SportBanners.Ladder(rows: [.init(pos: "1", name: "Arsenal", value: "30", followed: true)])
+        XCTAssertEqual(R.ladderShown(shown, hidden: false, scoresUnavailable: false),
+                       .rows([.init(pos: "1", name: "Arsenal", value: "30", followed: true)]))
+        XCTAssertEqual(R.ladderShown(shown, hidden: true, scoresUnavailable: false), .placeholder, "scores hidden: blank")
+    }
+
+    /// A21: an F1 tile or backdrop with no art showed nothing; it now shows the series logo (C-Z `follow.seriesLogo`).
+    func testAnF1TileWithNoArtShowsTheSeriesLogo() throws {
+        typealias R = SportFrontBannerRules
+        let driver = try JSONDecoder().decode(SportBanners.Follow.self, from: Data(
+            #"{"name": "Oscar Piastri", "league": "F1", "kind": "driver", "seriesLogo": "/api/logo/f1"}"#.utf8))
+        XCTAssertEqual(driver.cachedSeriesLogo, "/api/logo/f1")
+        let piastri = try banners().banners[0]
+        XCTAssertNil(piastri.follow.seriesLogo, "absent from an older server")
+        XCTAssertNil(R.tileArt(piastri.events[1], follow: piastri.follow), "no art and no series logo: nothing")
+        XCTAssertEqual(R.tileArt(piastri.events[1], follow: driver), "/api/logo/f1", "no circuit map: the series logo")
+        XCTAssertEqual(R.tileArt(piastri.events[0], follow: driver), "/api/logo/circuit-abu", "the circuit map first")
+        XCTAssertEqual(R.tileArt(nil, follow: driver), "/api/logo/f1")
+        XCTAssertEqual(R.backdropArt(driver), "/api/logo/f1", "a driver has no logo of his own")
+        XCTAssertNil(R.backdropArt(piastri.follow))
+        let team = SportBanners.Follow(name: "Arsenal", league: "EPL", logo: "/api/logo/ars", seriesLogo: "/api/logo/epl")
+        XCTAssertEqual(R.backdropArt(team), "/api/logo/ars", "the follow's own logo first")
+        let elsewhere = SportBanners.Follow(name: "Oscar Piastri", league: "F1", kind: .driver, seriesLogo: "https://elsewhere/f1.png")
+        XCTAssertNil(R.tileArt(piastri.events[1], follow: elsewhere), "only a logo-cache path is drawn")
     }
 
     /// The fixture, changed as JSON first.

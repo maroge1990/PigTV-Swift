@@ -124,7 +124,8 @@ nonisolated enum SportFrontBannerRules {
         }
         let state = stateWords(status: event.status, watch: event.watch, recording: event.recording)
         let words = progress && event.status == .finished ? progressWords(event.watch) ?? state.words : state.words
-        let prefix = event.competition ?? (kind == .driver ? "Race" : nil)
+        // TestFlight 504 (A2): a driver's race already run reads as past ("Last race").
+        let prefix = event.competition ?? (kind == .driver ? (event.status == .finished ? "Last race" : "Race") : nil)
         let meta = metaLine(venue: event.venue, score: hidden ? nil : event.score, start: event.start,
                             channel: event.channel, duration: event.watch.durationSec, now: now, calendar: calendar)
         return Top(kicker: kicker(prefix: prefix, words: words), tone: state.tone, title: event.name, meta: meta,
@@ -142,19 +143,46 @@ nonisolated enum SportFrontBannerRules {
         return parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// "5:30 pm" today, "Sat 5:30 pm" within six days either side, else "Sat 6 Dec, 5:30 pm".
+    /// "5:30 pm" today, "Sat 5:30 pm" within the next six days, "Sat 6 Dec" for a day already past, else
+    /// "Sat 6 Dec, 5:30 pm".
     static func dateLine(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        if let past = pastDay(date, now: now, calendar: calendar) { return past }
         if abs(date.timeIntervalSince(now)) < 6 * 86_400 { return SportFrontText.when(date, now: now, calendar: calendar) }
-        let day = date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+        let day = dayDate(date, calendar: calendar)
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
         return "\(day), \(time)"
     }
 
-    /// "Thu 7:00 am" within six days, else "Mon 15 Dec": a game to come on its opened tile.
+    /// "Thu 7:00 am" within the next six days, "Mon 15 Dec" for a day already past or further ahead: a game to come on
+    /// its opened tile, a session's tile.
     static func shortDate(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        if let past = pastDay(date, now: now, calendar: calendar) { return past }
         if abs(date.timeIntervalSince(now)) < 6 * 86_400 { return SportFrontText.when(date, now: now, calendar: calendar) }
-        return date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+        return dayDate(date, calendar: calendar)
     }
+
+    /// TestFlight 504 (A2): a day before today reads as past, its date without a time ("Sun 6 Dec"): "Mon 12:00 am" for
+    /// last Monday read as the Monday to come. Nil for today or later.
+    static func pastDay(_ date: Date, now: Date, calendar: Calendar = .current) -> String? {
+        guard date < now, !calendar.isDate(date, inSameDayAs: now) else { return nil }
+        return dayDate(date, calendar: calendar)
+    }
+
+    /// "Sun 6 Dec".
+    static func dayDate(_ date: Date, calendar: Calendar = .current) -> String {
+        date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// TestFlight 504 (A2): the kicker of a follow with nothing ahead this season (C-Z `offSeason`): "Off season", then
+    /// "· next season 8 Mar" when the server knows when it starts; nil for a follow in season.
+    static func offSeasonKicker(_ banner: SportBanners.Banner, calendar: Calendar = .current) -> String? {
+        guard banner.offSeason else { return nil }
+        guard let start = banner.nextSeasonStart, SportBanners.times.contains(start) else { return offSeasonWords }
+        let day = SportFrontText.date(start).formatted(Date.FormatStyle(timeZone: calendar.timeZone).day().month(.abbreviated))
+        return "\(offSeasonWords) · next season \(day)"
+    }
+
+    static let offSeasonWords = "Off season"
 
     /// How far into a partly watched recording this login is: "34 of 112 min"; nil for any other state, or without a
     /// position and a length (the kicker then says "partly watched").
@@ -276,8 +304,11 @@ nonisolated enum SportFrontBannerRules {
         let chosen = chosenSessions[sessionKey(banner, event)].flatMap { event.sessions.indices.contains($0) ? $0 : nil }
             ?? event.sessions.firstIndex { $0.status == .live }
         let session = chosen.map { event.sessions[$0] }
-        let words = Self.top(event: event, session: session, kind: banner.follow.kind, hidden: hidden, now: now,
+        var words = Self.top(event: event, session: session, kind: banner.follow.kind, hidden: hidden, now: now,
                              calendar: calendar, progress: progress)
+        if let offSeason = offSeasonKicker(banner, calendar: calendar) {
+            words = Top(kicker: offSeason, tone: .plain, title: words.title, meta: words.meta, buttons: words.buttons)
+        }
         let id = session?.id ?? event.id
         return Shown(event: event, eventIndex: index, session: session,
                      markedSession: chosen ?? defaultSession(event.sessions), top: words,
@@ -307,6 +338,46 @@ nonisolated enum SportFrontBannerRules {
     static func showsLadder(_ banner: SportBanners.Banner, hidden: Bool, scoresUnavailable: Bool) -> SportBanners.Ladder? {
         guard !hidden, !scoresUnavailable, let ladder = banner.ladder, !ladder.rows.isEmpty else { return nil }
         return ladder
+    }
+
+    /// How many ladder rows the bar shows.
+    static let ladderRows = 3
+
+    /// What the bar's ladder column draws (once the scores feed is on: without it the column says so).
+    enum LadderShown: Equatable, Sendable {
+        /// The answer's rows, at most `ladderRows`.
+        case rows([SportBanners.LadderRow])
+        /// TestFlight 504 (A20): a team's ladder the server held back (the spoiler guard) or scores hidden: the same
+        /// rows, blank (no name or points invented), so the bar never has a hole.
+        case placeholder
+        /// Nothing (a driver's, a player's or a national side's held-back table).
+        case nothing
+    }
+
+    static func ladderShown(_ banner: SportBanners.Banner, hidden: Bool, scoresUnavailable: Bool) -> LadderShown {
+        if let ladder = showsLadder(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
+            return .rows(Array(ladder.rows.prefix(ladderRows)))
+        }
+        return banner.follow.kind == .team ? .placeholder : .nothing
+    }
+
+    // MARK: Art
+
+    /// TestFlight 504 (A21): an event tile's art: its own logo (a badge, a circuit map; C-Z sends F1's series logo for
+    /// a weekend with no map), else the follow's series logo (F1 drivers); nil draws nothing.
+    static func tileArt(_ event: SportBanners.Event?, follow: SportBanners.Follow) -> String? {
+        event?.cachedLogo ?? follow.cachedSeriesLogo
+    }
+
+    /// The banner's faded backdrop on Apple TV: the follow's logo, else its series logo (A21: a driver has no logo).
+    static func backdropArt(_ follow: SportBanners.Follow) -> String? {
+        follow.cachedLogo ?? follow.cachedSeriesLogo
+    }
+
+    /// TestFlight 504 (A16): Record on a banner's game the guide does not list yet (C-R's card with no channel, a
+    /// next round among them): the record page's "record when it's listed", never nothing.
+    static func recordsWhenListed(_ game: SportsGame, now: Date) -> Bool {
+        SportFrontText.event(game) == nil && SportFutureRecord.offer(game, now: now) != nil
     }
 
     /// Codex round 1 (high), Apple TV: a panel with no button, no session and no event tile (a follow with nothing to
