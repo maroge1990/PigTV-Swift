@@ -212,17 +212,22 @@ struct SportFrontPhonePage: View {
         let followed = game.followed == true
         let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden)
         let words = SportFrontBannerRules.rowStatus(game, in: front, hidden: hidden, now: now)
+        // TestFlight 504: a live row's status in S1's live style (the red dot and red words), as the sport pages draw it.
+        let live = SportFrontText.rowStatusIsLive(game, status: words.status)
         let star: Int? = followed ? SportFrontLayout.followedSide(game, names: front.follows.map(\.name)) ?? 0 : nil
         let mark = SportCardMark(game, waiting: game.recordWhenListed != nil)
-        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
             HStack(spacing: PigSpacing.s) {
                 sides(game, scores: scores, star: star)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Rectangle().fill(Color.pigBorder).frame(width: 1).padding(.vertical, PigSpacing.xxs).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    Text(words.status).font(.subheadline.weight(.bold)).pigFigures().lineLimit(1)
-                        .pigMinimumScale(0.8, size: PigType.secondary)
+                    HStack(spacing: PigSpacing.xs) {
+                        if live { SportLiveDot() }
+                        Text(words.status).font(.subheadline.weight(.bold)).pigFigures().lineLimit(1)
+                            .foregroundStyle(live ? Color.pigLiveText : Color.primary)
+                            .pigMinimumScale(0.8, size: PigType.secondary)
+                    }
                     Text(words.code).font(.caption).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
                 .frame(width: SportPhoneMetrics.statusColumn, alignment: .leading)
@@ -231,13 +236,14 @@ struct SportFrontPhonePage: View {
             .frame(maxWidth: .infinity, minHeight: PigTouch.minTarget, alignment: .leading)
             .contentShape(Rectangle())
             .background {
-                // S4 (D-85): the follow tint, never an outline.
-                if followed { shape.fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint)).accessibilityHidden(true) }
+                // S4 (D-85): the follow tint, never an outline; edge to edge, as the sport pages' rows (the section's
+                // rounded corners clip it), not a rounded shape inside the square row (TestFlight 504).
+                if followed { Rectangle().fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint)).accessibilityHidden(true) }
             }
         }
         .pigPressable()
         .contextMenu { SportCardMenu(flow: flow, game: game) }
-        .accessibilityLabel(label(game, scores: scores, words: words, followed: followed))
+        .accessibilityLabel(label(game, scores: scores, words: words, followed: followed, live: live))
         .accessibilityIdentifier("sport.front.game.\(game.id)")
         // The record mark in the corner, its own element (VoiceOver reads it after the row; a tap goes to the row).
         .overlay(alignment: .topTrailing) {
@@ -276,8 +282,10 @@ struct SportFrontPhonePage: View {
         Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.pigAccentText).accessibilityHidden(true)
     }
 
-    private func label(_ game: SportsGame, scores: [String]?, words: (status: String, code: String), followed: Bool) -> String {
+    private func label(_ game: SportsGame, scores: [String]?, words: (status: String, code: String), followed: Bool,
+                       live: Bool) -> String {
         var parts = [game.title]
+        if live && words.status != "Live" { parts.append("Live") }
         if let scores { parts.append(scores.joined(separator: "–")) }
         parts += [words.status, words.code].filter { !$0.isEmpty }
         if followed { parts.append("Your team") }
@@ -294,6 +302,8 @@ struct SportFrontPhonePage: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s), count: wide ? 4 : 2),
                       alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(sports) { tile in
+                    // TestFlight 504 (FrontPhone mock): each tile in its sport's league colour, as the Apple TV's chips.
+                    let colour = Color(SportFrontText.leagueColorName(tile.league ?? ""))
                     Button { open(tile.sport) } label: {
                         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                             Text(tile.title.isEmpty ? tile.sport : tile.title)
@@ -307,9 +317,13 @@ struct SportFrontPhonePage: View {
                                 }
                             }
                         }
+                        .foregroundStyle(Color.pigOnStatus)
                         .padding(.horizontal, PigSpacing.m).padding(.bottom, PigSpacing.s)
                         .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.moreTile, alignment: .bottomLeading)
-                        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                        .background(LinearGradient(colors: [colour, colour.opacity(0.25)], startPoint: .topLeading,
+                                                   endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                        .background(Color.pigMediaSolidPanel, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     }
                     .pigPressable()
                     .accessibilityLabel(tile.live > 0 ? "\(tile.title.isEmpty ? tile.sport : tile.title), \(tile.live) live" : (tile.title.isEmpty ? tile.sport : tile.title))

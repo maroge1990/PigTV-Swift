@@ -28,5 +28,19 @@ final class OrientationLockTests: XCTestCase {
         }
         wait(for: [done], timeout: 5)
     }
+
+    /// TestFlight 504 (Mark): an iPhone is portrait only, except the full-screen player (landscape) and the TV Guide (it
+    /// may turn); an iPad turns every way everywhere. A large iPhone turned sideways drew the iPad's landscape page.
+    func testAnIPhoneIsPortraitExceptThePlayerAndTheGuide() {
+        XCTAssertEqual(OrientationLock.policy(phone: true, player: false, guide: false), .portrait)
+        XCTAssertEqual(OrientationLock.policy(phone: true, player: false, guide: true), .allButUpsideDown)
+        XCTAssertEqual(OrientationLock.policy(phone: true, player: true, guide: false), .landscape)
+        XCTAssertEqual(OrientationLock.policy(phone: true, player: true, guide: true), .landscape, "the player over the guide")
+        for player in [false, true] {
+            for guide in [false, true] {
+                XCTAssertEqual(OrientationLock.policy(phone: false, player: player, guide: guide), .all, "an iPad")
+            }
+        }
+    }
 }
 #endif

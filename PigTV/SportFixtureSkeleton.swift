@@ -633,19 +633,20 @@ struct SportFixtureSkeleton: View {
                             .frame(width: SportSkeletonMetrics.sideWidth)
                     }
                 case .padLandscape:
-                    HStack(alignment: .top, spacing: 0) {
-                        listColumn(columns.first ?? [], fixture: fixture).frame(maxWidth: .infinity)
-                            .padding(.trailing, SportSkeletonMetrics.columnGap)
-                        listColumn(columns.count > 1 ? columns[1] : [], fixture: fixture).frame(maxWidth: .infinity)
-                            .padding(.trailing, SportSkeletonMetrics.gutter)
+                    // TestFlight 504: three columns of one width (min 0, so a long name cannot widen its column; the
+                    // side column's narrower width made the rows' columns disagree across the screen).
+                    HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
+                        listColumn(columns.first ?? [], fixture: fixture).frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+                        listColumn(columns.count > 1 ? columns[1] : [], fixture: fixture)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                         listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], fixture: fixture)
-                            .frame(width: SportSkeletonMetrics.sideWidth)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                     }
                 case .padPortrait:
-                    // R52bIPadPNFLAll: 8 + 8.
+                    // R52bIPadPNFLAll: 8 + 8, of one width.
                     HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
                         ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                            listColumn(column, fixture: fixture).frame(maxWidth: .infinity)
+                            listColumn(column, fixture: fixture).frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                         }
                     }
                 case .phone:

@@ -7,28 +7,65 @@ import Combine
 #if os(iOS)
 import AVKit
 
-/// The orientations the app allows right now. Normally everything the
-/// Info.plist lists; while a player is full screen on an iPhone, landscape only.
+/// The orientations the app allows right now (`policy`). An iPad: everything. An iPhone (Mark, TestFlight 504): portrait,
+/// except the full-screen player (landscape only) and the TV Guide tab (it may turn). The Info.plist's iPhone keys keep
+/// landscape listed so those two can turn; this mask narrows it everywhere else.
 enum OrientationLock {
-    static var mask: UIInterfaceOrientationMask = defaultMask
-    static var defaultMask: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    static var mask: UIInterfaceOrientationMask = launchMask
+    static var defaultMask: UIInterfaceOrientationMask { policy(phone: isPhone, player: false, guide: false) }
+    /// The mask at launch. A UI test that opens straight into a player (`PIGTV_UI_TEST_SCREEN` player…, recording-…)
+    /// launches as a player is shown, in landscape: a portrait launch turned by the player reports its elements' frames
+    /// in the portrait space (TouchPlayerButtonsUITests), unlike any viewer's phone, which turns as the player opens.
+    private static var launchMask: UIInterfaceOrientationMask {
+        #if DEBUG
+        let screen = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? ""
+        if screen.hasPrefix("player") || screen.hasPrefix("recording-") { return policy(phone: isPhone, player: true, guide: false) }
+        #endif
+        return defaultMask
     }
     static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    /// The TV Guide tab is the one showing (`LibraryView`).
+    private static var guideShowing = false
+    /// A full-screen player is up (`forcesLandscapeOnPhone`).
+    private static var playerShowing = false
+
+    /// The orientations allowed. Pure (tests `OrientationLockTests`).
+    nonisolated static func policy(phone: Bool, player: Bool, guide: Bool) -> UIInterfaceOrientationMask {
+        guard phone else { return .all }
+        if player { return .landscape }
+        return guide ? .allButUpsideDown : .portrait
+    }
 
     /// A player went full screen: turn the phone to landscape however it is held.
     static func landscape() {
         guard isPhone else { return }
-        mask = .landscape
+        playerShowing = true
+        mask = policy(phone: true, player: true, guide: guideShowing)
         apply(.landscape)
     }
 
-    /// The player closed: portrait (and everything else) is allowed again. A
-    /// phone held upright goes back to portrait; one held sideways stays.
+    /// The player closed: back to what the page under it allows. On the TV Guide a phone held sideways stays
+    /// sideways; anywhere else it turns back to portrait.
     static func release() {
         guard isPhone else { return }
-        mask = defaultMask
-        apply(UIDevice.current.orientation.isLandscape ? defaultMask : .portrait)
+        playerShowing = false
+        update()
+    }
+
+    /// The TV Guide tab came into view or went out of it.
+    static func guide(showing: Bool) {
+        guard isPhone, showing != guideShowing else { return }
+        guideShowing = showing
+        // Under a full-screen player the player's landscape stands; its release applies the guide's mask.
+        guard !playerShowing else { return }
+        update()
+    }
+
+    /// Applies the policy: portrait only turns a sideways phone upright; the guide's mask leaves a phone held sideways
+    /// sideways and turns one held upright back to portrait (after the player's forced landscape).
+    private static func update() {
+        mask = policy(phone: true, player: playerShowing, guide: guideShowing)
+        apply(UIDevice.current.orientation.isLandscape ? mask : .portrait)
     }
 
     private static func apply(_ target: UIInterfaceOrientationMask) {

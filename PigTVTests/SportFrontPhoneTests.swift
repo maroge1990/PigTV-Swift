@@ -169,6 +169,19 @@ final class SportFrontPhoneTests: XCTestCase {
                        "without the scores feed a live game says LIVE")
     }
 
+    /// TestFlight 504: a live row's status is drawn live (S1: the red dot and red words); a game to come's time is not.
+    func testALiveRowsStatusIsDrawnLive() throws {
+        let front = try front()
+        let live = try XCTUnwrap(front.game("espn:football/nfl:401"))
+        let later = try XCTUnwrap(front.game("espn:racing/f1:1"))
+        XCTAssertTrue(SportFrontText.showsLive(live), "the fixture's live game")
+        let liveWords = SportFrontBannerRules.rowStatus(live, in: front, hidden: false, now: Self.now)
+        XCTAssertTrue(SportFrontText.rowStatusIsLive(live, status: liveWords.status))
+        let laterWords = SportFrontBannerRules.rowStatus(later, in: front, hidden: false, now: Self.now)
+        XCTAssertFalse(SportFrontText.rowStatusIsLive(later, status: laterWords.status))
+        XCTAssertFalse(SportFrontText.rowStatusIsLive(live, status: ""), "no words, nothing to mark")
+    }
+
     /// Mark (8 Dec, AgreedTV): the row's short times drop ":00" and say the weekday only when it is not today.
     func testCompactTimes() {
         var calendar = Calendar(identifier: .gregorian)

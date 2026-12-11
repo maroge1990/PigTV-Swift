@@ -115,6 +115,11 @@ struct LibraryView: View {
         // Deciding the opening tab (nil → a tab) is not a switch.
         .onChange(of: tab) { old, _ in if old != nil && TabSwitchProbe.enabled { TabSwitchProbe.shared.tabChanged() } }
         #endif
+        #if os(iOS)
+        // TestFlight 504 (Mark): an iPhone is portrait except on the TV Guide (and in the player, `OrientationLock`).
+        .onChange(of: selection, initial: true) { _, shown in OrientationLock.guide(showing: shown == "guide") }
+        .onDisappear { OrientationLock.guide(showing: false) }
+        #endif
         // D-39: the opening tab is written when the session's browse model and its sport availability are known, and again
         // only if that availability changes before the viewer has chosen a tab: a chosen tab is never overridden.
         .onChange(of: openingKey, initial: true) {

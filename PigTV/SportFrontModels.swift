@@ -284,6 +284,10 @@ nonisolated enum SportFrontText {
     /// The live dot (and Watch, and a place among live): a game under way, or on air before play (#203).
     static func showsLive(_ game: SportsGame) -> Bool { SportStatus.underWay(game.status) || game.isOnAir }
 
+    /// TestFlight 504: a front page game row's status (its clock, "Live") is drawn in S1's live style, the red dot and
+    /// red words, while the game shows live; a row with no status words has nothing to mark.
+    static func rowStatusIsLive(_ game: SportsGame, status: String) -> Bool { !status.isEmpty && showsLive(game) }
+
     /// #218: a game of a weekly league's next round (C-R `nextRound`, past the 72 hours).
     static func isNextRound(_ game: SportsGame) -> Bool { game.nextRound == true && game.status == "scheduled" }
 
@@ -641,6 +645,7 @@ nonisolated enum SportFrontLayout {
     /// its own name, however many of them are followed — as the web does. The sport page, its full-list screen, the
     /// front's chips and section titles, on every platform.
     static func sportTitle(_ sport: String, in front: SportFront? = nil, labels: [String: String] = [:]) -> String {
+        if let title = clientTitles[sport] { return title }
         guard let league = oneLeagueSports[sport] else { return sport }
         return SportLabels.label(league, in: labels)
     }
@@ -650,6 +655,10 @@ nonisolated enum SportFrontLayout {
     static let oneLeagueSports: [String: String] = [
         "American football": "NFL", "Ice hockey": "NHL", "Baseball": "MLB", "Combat": "UFC", "Netball": "Super Netball"
     ]
+
+    /// TestFlight 504 (Mark): sports the app titles by a short name of its own though the catalogue lists several leagues
+    /// ("Australian football" holds AFL and AFLW; the chip and heading read "AFL").
+    static let clientTitles: [String: String] = ["Australian football": "AFL"]
 
     /// The sport a league belongs to: the rail's own, else its `sports[]` entry's, else the league itself.
     static func sport(of league: String, railSport: String? = nil, in front: SportFront) -> String {

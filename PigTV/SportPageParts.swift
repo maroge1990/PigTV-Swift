@@ -225,8 +225,6 @@ extension EnvironmentValues {
 // landscape; an iPad in portrait stacks the columns; the iPhone scrolls.
 
 enum SportB2Metrics {
-    /// Round 50 (rule 51): the full list's back chevron, this far into the margin before the title.
-    static let backInset: CGFloat = 36
     #if os(tvOS)
     static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
     static let pill: Font = .system(size: PigType.cardTitle, weight: .semibold)
@@ -327,15 +325,16 @@ struct SportPageHeader: View {
         layout {
             if let back {
                 Button(action: back) {
-                    titleText
-                        .overlay(alignment: .leading) {
-                            Image(systemName: "chevron.left").font(SportB2Metrics.pill.weight(.bold))
-                                .foregroundStyle(Color.pigAccentText)
-                                .offset(x: -SportB2Metrics.backInset)
-                                .accessibilityHidden(true)
-                        }
-                        .pigTouchTarget(alignment: .leading)
-                        .contentShape(Rectangle())
+                    // TestFlight 504: the chevron sits before the title, inside the page's margin; drawn 36 pt into a
+                    // 24 pt margin it fell off the iPad's screen and the full list had no back control to see.
+                    HStack(spacing: PigSpacing.s) {
+                        Image(systemName: "chevron.left").font(SportB2Metrics.pill.weight(.bold))
+                            .foregroundStyle(Color.pigAccentText)
+                            .accessibilityHidden(true)
+                        titleText
+                    }
+                    .pigTouchTarget(alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back, \(title)")

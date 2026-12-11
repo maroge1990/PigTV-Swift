@@ -251,6 +251,14 @@ final class SportSkeletonTests: XCTestCase {
                        "Motorsport")
     }
 
+    /// TestFlight 504 (Mark): Australian football (AFL and AFLW in the catalogue) reads "AFL" on its chip and heading.
+    func testAustralianFootballIsTitledAFL() throws {
+        let front = try SportFrontLayoutTests.front()
+        XCTAssertEqual(SportFrontLayout.sportTitle("Australian football"), "AFL")
+        XCTAssertEqual(SportFrontLayout.sportTitle("Australian football", in: front, labels: ["AFL": "Australian Football League"]), "AFL")
+        XCTAssertEqual(SportFrontBannerRules.chip("Australian football", in: front).title, "AFL")
+    }
+
     /// Round 50: an "Also today" cricket status splits into two short lines, never "Resumes Sat 10:30 am" on one.
     func testCricketOtherStatusIsShort() throws {
         var calendar = Calendar(identifier: .gregorian)
