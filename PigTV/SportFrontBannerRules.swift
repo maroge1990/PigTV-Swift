@@ -527,8 +527,9 @@ nonisolated enum SportFrontBannerRules {
         let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         // M11 (rule 48): with the server's sections, its priority order within live and within to come (the same order
-        // as the chips); an older server's answer: the sports with most live first.
-        if front.sections?.isEmpty == false {
+        // as the chips); an older server's answer: the sports with most live first. D1: an empty list is still the
+        // server's answer.
+        if usesServerLists(front) {
             let rank = Dictionary(priorityOrder(front).enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
             func ordered(_ groups: [Group]) -> [Group] {
                 groups.enumerated().sorted { (rank[$0.element.sport] ?? Int.max, $0.offset) < (rank[$1.element.sport] ?? Int.max, $1.offset) }
@@ -623,6 +624,8 @@ nonisolated enum SportFrontBannerRules {
         var league: String? = nil
         /// Round 50: the chip's words (`SportFrontLayout.sportTitle`: one league, its name).
         var title: String = ""
+        /// D1 (build 2): the sport's earliest next start (`more[].next`, epoch ms), nil when the server sends none.
+        var next: Double? = nil
         var id: String { sport }
     }
 
@@ -632,9 +635,10 @@ nonisolated enum SportFrontBannerRules {
         priorityOrder(front).map { chip($0, in: front, labels: labels) }
     }
 
-    /// The sports in rule 48's order: the server's sections then more (each once), else every followed sport.
+    /// The sports in rule 48's order: the server's sections then more (each once), else every followed sport. D1: the
+    /// server's lists count when present, even with no sections; only both empty (nothing to order by) falls back.
     static func priorityOrder(_ front: SportFront) -> [String] {
-        guard let sections = front.sections, let more = front.more, !(sections.isEmpty && more.isEmpty) else {
+        guard let sections = front.sections, let more = front.more, usesServerLists(front), !(sections.isEmpty && more.isEmpty) else {
             return SportFrontLayout.sports(front)
         }
         var seen = Set<String>()
@@ -649,7 +653,24 @@ nonisolated enum SportFrontBannerRules {
         let live = front.more?.first { $0.sport == sport }.map { max($0.live, counted) } ?? counted
         let league = entries.first?.league ?? front.sections?.first { $0.sport == sport }?.leagues.first
             ?? front.more?.first { $0.sport == sport }?.leagues.first
-        return Chip(sport: sport, live: live, league: league, title: SportFrontLayout.sportTitle(sport, in: front, labels: labels))
+        return Chip(sport: sport, live: live, league: league, title: SportFrontLayout.sportTitle(sport, in: front, labels: labels),
+                    next: front.more?.first { $0.sport == sport }?.next)
+    }
+
+    /// D1 (build 2): a More sports tile's (and an Apple TV sport button's) next date while nothing of the sport is live:
+    /// "Next 7:15 pm" today, "Next Sat 7 pm" within six days, else "Next Sun 20 Dec". Nil without a date from the
+    /// server, or for one already past (a stale answer).
+    static func nextWords(_ next: Double?, now: Date, calendar: Calendar = .current) -> String? {
+        guard let next else { return nil }
+        let date = SportFrontText.date(next)
+        guard date > now else { return nil }
+        if date.timeIntervalSince(now) < 6 * 86_400 { return "Next \(compactWhen(date, now: now, calendar: calendar))" }
+        return "Next \(dayDate(date, calendar: calendar))"
+    }
+
+    /// The tile's second line: the live count while live, else the next date (nil: the name alone).
+    static func chipLine(_ chip: Chip, now: Date, calendar: Calendar = .current) -> String? {
+        chip.live > 0 ? "\(chip.live) live" : nextWords(chip.next, now: now, calendar: calendar)
     }
 
     /// N8 (Mark, 10 Dec): a section's heading opens its sport's page only when no chip or tile on the page already
@@ -710,8 +731,9 @@ nonisolated enum SportFrontBannerRules {
             games[group.sport, default: []] += group.games
             if group.live { live[group.sport, default: 0] += group.games.count }
         }
-        // Rule 48: the server's four sections, in its (priority) order; a "fill" sport shows its rails' games.
-        if let server = front.sections, !server.isEmpty {
+        // Rule 48: the server's sections, in its (priority) order; a "fill" sport (an older server) shows its rails'
+        // games. D1: an empty list means nothing qualifies: no sections, never the client's own.
+        if let server = front.sections, usesServerLists(front) {
             return server.map { entry in
                 var list = games[entry.sport] ?? []
                 if list.isEmpty {
@@ -725,10 +747,16 @@ nonisolated enum SportFrontBannerRules {
         return order.map { Section(sport: $0, live: live[$0] ?? 0, games: Array((games[$0] ?? []).prefix(max(0, rows)))) }
     }
 
+    /// Whether the page takes the server's `sections` and `more`: when they decide (`SportFrontLayout.serverDecides`,
+    /// an empty list included), or an older server's non-empty (filled) list, as before build 2.
+    static func usesServerLists(_ front: SportFront) -> Bool {
+        SportFrontLayout.serverDecides(front) || front.sections?.isEmpty == false
+    }
+
     /// "More sports": the followed sports (C-R's order) with nothing live or in the next three days.
     static func moreSports(_ front: SportFront, sections: [Section]) -> [String] {
         let shown = Set(sections.map(\.sport))
-        if let more = front.more, front.sections?.isEmpty == false {
+        if let more = front.more, usesServerLists(front) {
             return more.map(\.sport).filter { !shown.contains($0) }
         }
         return SportFrontLayout.sports(front).filter { !shown.contains($0) }
@@ -737,7 +765,7 @@ nonisolated enum SportFrontBannerRules {
     /// Rule 48: "More sports" as tiles with their live counts, live first (the server's `more` already is).
     static func moreTiles(_ front: SportFront, sections: [Section], labels: [String: String] = [:]) -> [Chip] {
         let tiles = moreSports(front, sections: sections).map { chip($0, in: front, labels: labels) }
-        if front.more != nil && front.sections?.isEmpty == false { return tiles }
+        if front.more != nil && usesServerLists(front) { return tiles }
         return tiles.filter { $0.live > 0 } + tiles.filter { $0.live == 0 }
     }
 

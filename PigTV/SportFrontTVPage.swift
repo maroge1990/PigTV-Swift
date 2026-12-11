@@ -143,7 +143,7 @@ struct SportFrontTVPage: View {
         let chips = SportFrontBannerRules.chips(front, labels: model.labels)
         if !chips.isEmpty {
             // Rule 40: every sport button carries its live count.
-            SportFrontChips(chips: chips, showsLive: true, open: open)
+            SportFrontChips(chips: chips, showsLive: true, now: now, open: open)
         }
     }
 

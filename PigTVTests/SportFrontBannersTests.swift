@@ -434,6 +434,38 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(groups.flatMap(\.games).contains { $0.id == "espn:football/nfl:405" }, "a result is not in the row")
     }
 
+    /// D1 (build 2, the server's Codex review): with `sections: []` from a 1017+ server, an elapsed NBA card the
+    /// server calls "unknown" makes no Basketball section; Basketball stays in More sports (the server's `more`).
+    func testAnEmptySectionsListIsNotRebuiltFromTheCards() throws {
+        let base = try front()
+        let sport = SportFrontLayout.sport(of: "NBA", in: base)
+        let front = try self.front { json in
+            let now = json["now"] as? Double ?? 0
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices where games[index]["id"] as? String == "espn:basketball/nba:1" {
+                games[index]["status"] = "unknown"
+                games[index]["start"] = now - 2 * 3_600_000
+            }
+            json["games"] = games
+            json["sections"] = [[String: Any]]()
+            json["more"] = [["sport": sport, "live": 0, "leagues": ["NBA"]]]
+        }
+        XCTAssertTrue(SportFrontLayout.serverDecides(front))
+        let parts = SportFrontBannerRules.sections(front)
+        XCTAssertFalse(parts.contains { $0.sport == sport }, "no section the server left out")
+        XCTAssertEqual(parts, [])
+        XCTAssertEqual(SportFrontBannerRules.moreSports(front, sections: parts), [sport])
+        XCTAssertEqual(SportFrontBannerRules.moreTiles(front, sections: parts).map(\.sport), [sport])
+        // An older server's filled list keeps the old behaviour (its sections drawn, "fill" included).
+        let filled = try self.front { json in
+            json["sections"] = [["sport": sport, "reason": "fill", "leagues": ["NBA"]]]
+            json["more"] = [[String: Any]]()
+        }
+        XCTAssertFalse(SportFrontLayout.serverDecides(filled))
+        XCTAssertEqual(SportFrontBannerRules.sections(filled).map(\.sport), [sport])
+        XCTAssertFalse(SportFrontLayout.serverDecides(try front()), "no sections: an older server")
+    }
+
     /// Mark, 9 Dec 2026 (on 423): three days listed too many games; the row lists the next 12 hours.
     func testTheRowListsOnlyTheNextTwelveHours() throws {
         func moved(_ hours: Double) throws -> [String] {

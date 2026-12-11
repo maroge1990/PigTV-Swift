@@ -141,7 +141,7 @@ struct SportFrontPhonePage: View {
                 sport(part, front: front, hidden: shown, now: now, tiles: more).padding(.horizontal, edge)
             }
         }
-        if !more.isEmpty { moreSports(more) }
+        if !more.isEmpty { moreSports(more, now: now) }
     }
 
     /// A line or two in place of a part of the page (no scores feed; nothing live or soon).
@@ -294,8 +294,9 @@ struct SportFrontPhonePage: View {
 
     // MARK: More sports
 
-    /// The followed sports with nothing on: two across (four on an iPad in portrait), each opening its page.
-    private func moreSports(_ sports: [SportFrontBannerRules.Chip]) -> some View {
+    /// The followed sports with nothing on: two across (four on an iPad in portrait), each opening its page. D1 (build 2):
+    /// a sport with nothing live shows its next date (`more[].next`).
+    private func moreSports(_ sports: [SportFrontBannerRules.Chip], now: Date) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             Text(SportFrontBannerRules.moreSportsTitle).font(.title3.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
@@ -315,6 +316,9 @@ struct SportFrontPhonePage: View {
                                     Circle().fill(Color.pigDanger).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
                                     Text("\(tile.live) live").font(.subheadline.weight(.bold)).pigFigures()
                                 }
+                            } else if let next = SportFrontBannerRules.nextWords(tile.next, now: now) {
+                                Text(next).font(.subheadline.weight(.semibold)).pigFigures().lineLimit(1)
+                                    .pigMinimumScale(0.8, size: PigType.secondary)
                             }
                         }
                         .foregroundStyle(Color.pigOnStatus)
@@ -326,7 +330,8 @@ struct SportFrontPhonePage: View {
                         .background(Color.pigMediaSolidPanel, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
                     }
                     .pigPressable()
-                    .accessibilityLabel(tile.live > 0 ? "\(tile.title.isEmpty ? tile.sport : tile.title), \(tile.live) live" : (tile.title.isEmpty ? tile.sport : tile.title))
+                    .accessibilityLabel([tile.title.isEmpty ? tile.sport : tile.title, SportFrontBannerRules.chipLine(tile, now: now)]
+                        .compactMap { $0 }.joined(separator: ", "))
                     .accessibilityIdentifier("sport.also.\(tile.sport)")
                 }
             }

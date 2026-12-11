@@ -127,7 +127,9 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
     let rails: [Rail]
     let games: [SportsGame]
     /// Round 50 (rule 48, C-AA): the server's four sections by priority and every other followed sport ("More sports",
-    /// live first); nil from an older server (the client's own order then).
+    /// live first); nil from an older server (the client's own order then). D1 (build 2, server 1017): `sections` holds
+    /// only the qualifying sports (live, then starting within 12 h; at most 4, never filled) and may be empty: a present
+    /// list, even an empty one, is the server's answer and is never replaced by the client's own.
     var sections: [Priority]? = nil
     var more: [Priority]? = nil
     /// Round 50 (rule 48, C-AA): the account's sport priority order (sport names: followed sports first, then the
@@ -142,11 +144,14 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
         /// Live games (more only).
         var live: Int = 0
         var leagues: [String] = []
+        /// D1 (build 2, server 1017): the sport's earliest next start, epoch ms (more only); nil when the server knows
+        /// none or is older.
+        var next: Double? = nil
 
-        enum CodingKeys: String, CodingKey { case sport, reason, live, leagues }
+        enum CodingKeys: String, CodingKey { case sport, reason, live, leagues, next }
 
-        init(sport: String, reason: String? = nil, live: Int = 0, leagues: [String] = []) {
-            self.sport = sport; self.reason = reason; self.live = live; self.leagues = leagues
+        init(sport: String, reason: String? = nil, live: Int = 0, leagues: [String] = [], next: Double? = nil) {
+            self.sport = sport; self.reason = reason; self.live = live; self.leagues = leagues; self.next = next
         }
 
         init(from decoder: Decoder) throws {
@@ -155,6 +160,7 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
             reason = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
             live = ((try? c.decodeIfPresent(Int.self, forKey: .live)) ?? nil) ?? 0
             leagues = ((try? c.decodeIfPresent([String].self, forKey: .leagues)) ?? nil) ?? []
+            next = (try? c.decodeIfPresent(Double.self, forKey: .next)) ?? nil
         }
     }
 
@@ -661,6 +667,14 @@ nonisolated enum SportFrontLayout {
     static let clientTitles: [String: String] = ["Australian football": "AFL"]
 
     /// The sport a league belongs to: the rail's own, else its `sports[]` entry's, else the league itself.
+    /// D1 (build 2, server 1017; the server's Codex review): the server's `sections` decide the page when present and
+    /// none is a "fill" (1017+ never fills): an empty list then means no sections (the quiet state) and More sports is
+    /// the server's `more`, never rebuilt from the cards. An older server's filled list keeps the old behaviour.
+    static func serverDecides(_ front: SportFront) -> Bool {
+        guard let sections = front.sections else { return false }
+        return !sections.contains { $0.reason == "fill" }
+    }
+
     static func sport(of league: String, railSport: String? = nil, in front: SportFront) -> String {
         railSport ?? front.sports.first { $0.league == league }?.sport ?? league
     }

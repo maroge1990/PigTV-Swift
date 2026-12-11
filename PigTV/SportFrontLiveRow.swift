@@ -244,6 +244,8 @@ struct SportFrontChips: View {
     let chips: [SportFrontBannerRules.Chip]
     /// Live counts show only while something is live or soon (the quiet row drops them).
     let showsLive: Bool
+    /// D1 (build 2): a sport with nothing live shows its next date (`more[].next`) under its name.
+    var now: Date = Date()
     let open: (String) -> Void
 
     var body: some View {
@@ -264,6 +266,10 @@ struct SportFrontChips: View {
                                     Text("\(chip.live) live").font(SportFrontMetrics.chipText).pigFigures()
                                 }
                                 .accessibilityHidden(true)
+                            } else if chip.live == 0, let next = SportFrontBannerRules.nextWords(chip.next, now: now) {
+                                Text(next).font(SportFrontMetrics.chipText).pigFigures().lineLimit(1)
+                                    .pigMinimumScale(0.8, size: PigType.caption)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .foregroundStyle(Color.pigOnStatus)
@@ -275,8 +281,7 @@ struct SportFrontChips: View {
                         .background(Color.pigMediaSolidPanel, in: RoundedRectangle(cornerRadius: PigRadius.card))
                     }
                     .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.card))
-                    .accessibilityLabel(chip.live > 0 && showsLive ? "\(chip.title.isEmpty ? chip.sport : chip.title), \(chip.live) live"
-                                        : (chip.title.isEmpty ? chip.sport : chip.title))
+                    .accessibilityLabel(Self.label(chip, showsLive: showsLive, now: now))
                     .accessibilityIdentifier("sport.chip.\(chip.sport)")
                 }
             }
@@ -286,5 +291,12 @@ struct SportFrontChips: View {
         .scrollClipDisabled()
         .fixedSize(horizontal: false, vertical: true)
         .tvFocusSection()
+    }
+
+    /// What VoiceOver reads: the sport, then its live count (while counts show) or its next date.
+    static func label(_ chip: SportFrontBannerRules.Chip, showsLive: Bool, now: Date) -> String {
+        let name = chip.title.isEmpty ? chip.sport : chip.title
+        if chip.live > 0 { return showsLive ? "\(name), \(chip.live) live" : name }
+        return [name, SportFrontBannerRules.nextWords(chip.next, now: now)].compactMap { $0 }.joined(separator: ", ")
     }
 }
