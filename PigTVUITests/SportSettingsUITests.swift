@@ -68,6 +68,57 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(football.waitForExistence(timeout: 5), "Menu goes back to Settings")
     }
 
+    /// 1.3.1 (Mark's photo): with a full account the page scrolls, and the tab bar stays on screen over it: nothing of the
+    /// page shows behind or above the bar (the pixels above the bar are those from before the scroll), and the menu and
+    /// the rows stay inside the side edges.
+    @MainActor
+    func testAFullPageScrollsUnderTheTabBarUnseen() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
+        app.launch()
+        let first = app.buttons["settings.sport.spoilerFree"]
+        let last = app.buttons["settings.sport.row.Golf"]
+        XCTAssertTrue(app.buttons["settings.sport.row.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        walk(app, to: first)
+        Thread.sleep(forTimeInterval: 1) // the focus move settles
+        attach(app, "settings-sport-many-top")
+        let top = first.frame.minY
+        let before = try XCTUnwrap(band(app))
+        walk(app, to: last)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "settings-sport-many-scrolled")
+        XCTAssertLessThan(first.frame.minY, top - 50, "the page did not scroll, so this proves nothing")
+        XCTAssertEqual(try XCTUnwrap(band(app)), before, "the page shows above the tab bar")
+        XCTAssertGreaterThanOrEqual(app.buttons["settings.menu.sport"].frame.minX, 80, "the menu is cut at the left")
+        XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.maxX - 80, "the rows run off the right")
+    }
+
+    /// Down from the tab bar into the page (Select on the menu's Sport) until `target` has focus.
+    @MainActor
+    private func walk(_ app: XCUIApplication, to target: XCUIElement) {
+        for _ in 0..<24 {
+            if target.hasFocus { break }
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up : .down)
+            _ = waitUntil(1) { target.hasFocus }
+        }
+        XCTAssertTrue(target.hasFocus, "focus never reached \(target.identifier): \(focused(app).identifier)")
+    }
+
+    /// The pixels of the strip above the tab bar (full width, the top 40 points), as PNG data.
+    @MainActor
+    private func band(_ app: XCUIApplication) -> Data? {
+        let image = app.screenshot().image
+        guard let cg = image.cgImage else { return nil }
+        let height = 40 * CGFloat(cg.width) / image.size.width
+        guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: height)) else { return nil }
+        return UIImage(cgImage: crop).pngData()
+    }
+
     // MARK: Build 2 D10/D14: moving a sport (hold Select, Up/Down, Select drops, Menu cancels)
 
     /// Opens Settings › Sport on the fixture (Football, then Cricket) and focuses Cricket, the second sport.

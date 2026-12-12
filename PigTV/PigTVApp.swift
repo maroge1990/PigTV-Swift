@@ -564,7 +564,7 @@ private struct TopShelfCardsTestScreen: View {
 /// #280: the other pages' states for the simulator and UI tests, in the style of PIGTV_UI_TEST_SPORT_STATE:
 /// PIGTV_UI_TEST_GUIDE_STATE=loading|empty|failed|stale (the TV Guide, and Search, which looks through it),
 /// PIGTV_UI_TEST_RECORDINGS_STATE=loading|empty|failed|stale (Recordings and Scheduled),
-/// PIGTV_UI_TEST_SETTINGS_SPORT_STATE=loading|empty|failed|stale (Settings › Sport) and
+/// PIGTV_UI_TEST_SETTINGS_SPORT_STATE=loading|empty|failed|stale|many (Settings › Sport) and
 /// PIGTV_UI_TEST_SIGNIN_ERROR=server|password|pairing|saved (Sign in's inline note), on the fixtures that show them.
 enum PageStateFixtures {
     static func apply(_ app: AppModel) {

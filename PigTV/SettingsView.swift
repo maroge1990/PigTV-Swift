@@ -362,6 +362,12 @@ struct LibrarySettings: View {
                 // #57: Down from the header's magnifier (top right, above a page that may have nothing to focus yet)
                 // enters the two columns as one section, so it lands on the menu instead of going nowhere.
                 .focusSection()
+                // 1.3.1 (Mark's photo): the tab bar stays on screen while a page scrolls (Settings › Sport with many sports),
+                // so both columns end just under it, as the Sport page's content does (#263), instead of showing through.
+                .mask(alignment: .top) {
+                    SportPageTopMask(overdraw: SportFrontTVPage.overdraw)
+                        .padding(.top, isTab ? -SettingsMetrics.barClearance : -SportFrontTVPage.overdraw)
+                }
                 #endif
             }
             // D2: the menu and the page start at y 140 under the tab bar (a tab on the Apple TV).
@@ -555,6 +561,8 @@ struct LibrarySettings: View {
 nonisolated enum SettingsMetrics {
     #if os(tvOS)
     static let menuWidth: CGFloat = 460
+    /// What a focused first row may draw over the page's top (its lift and ring) before the fade under the tab bar.
+    static let barClearance: CGFloat = 22
     static let columnSpacing: CGFloat = 40
     static let menuSpacing: CGFloat = 10
     static let menuPadding = EdgeInsets(top: 8, leading: 12, bottom: 24, trailing: 12)

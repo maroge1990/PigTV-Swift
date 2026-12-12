@@ -644,6 +644,9 @@ final class SportFollowSettingsModel: ObservableObject {
             suggestions = []
         case "stale":
             offline = true
+        case "many": // a full account: the page scrolls, and its rows hold long names
+            follows = SportFollowFixtures.many
+            suggestions = []
         default: break
         }
     }
@@ -690,6 +693,19 @@ enum SportFollowFixtures {
     static let follows = SportFollows(spoilerFree: true, sports: [
         .init(sport: "Football", leagues: ["Premier League", "Champions League"], teams: ["Arsenal", "Liverpool"]),
         .init(sport: "Cricket", leagues: ["Cricket"], teams: ["Australia"])
+    ])
+
+    /// 1.3.1 (Mark's photo): more sports than the page is high, the longest names in each.
+    static let many = SportFollows(spoilerFree: true, sports: [
+        .init(sport: "Football", leagues: ["Premier League", "Champions League", "Internationals", "A-League"],
+              teams: ["Wolverhampton Wanderers", "Western Sydney Wanderers", "Borussia Mönchengladbach", "Arsenal"]),
+        .init(sport: "Cricket", leagues: ["Cricket", "BBL"], teams: ["Royal Challengers Bengaluru", "Sunrisers Eastern Cape", "Australia"]),
+        .init(sport: "Rugby league", leagues: ["NRL"], teams: ["Canterbury-Bankstown Bulldogs", "South Sydney Rabbitohs", "Brisbane Broncos"]),
+        .init(sport: "Tennis", leagues: ["Grand Slams", "ATP Tour", "WTA Tour"], teams: ["Alejandro Davidovich Fokina", "Botic van de Zandschulp"]),
+        .init(sport: "Basketball", leagues: ["NBA"], teams: ["Minnesota Timberwolves", "Oklahoma City Thunder"]),
+        .init(sport: "Baseball", leagues: ["MLB"], teams: ["Arizona Diamondbacks", "Philadelphia Phillies"]),
+        .init(sport: "Motorsport", leagues: ["F1"], teams: ["Andrea Kimi Antonelli", "Max Verstappen"]),
+        .init(sport: "Golf", leagues: ["PGA Tour"], teams: ["Christiaan Bezuidenhout"])
     ])
 
     static func apply(to model: SportFollowSettingsModel?) {
