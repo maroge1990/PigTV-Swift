@@ -99,8 +99,8 @@ final class BrandRulesTests: XCTestCase {
             XCTAssertTrue(text.contains(".pigTabRootBackdrop("), "\(name) draws no page canvas")
         }
         // 508: the pinned canvas is UIKit's (a SwiftUI background on the TabView kept Settings' focus on the tab bar).
-        XCTAssertTrue(try SourceFiles.text("PageBackdrop.swift").contains("installTabCanvas(in: view)"),
-                      "the tab view pins no canvas behind the tabs")
+        let backdrop = try SourceFiles.text("PageBackdrop.swift")
+        XCTAssertTrue(backdrop.contains("installTabCanvas(in: view)"), "the tab view pins no canvas behind the tabs")
     }
 
     // §7: over video, black panels and shades start at 82 %. Shadows are not panels. A line marked `brand: scrim` is a

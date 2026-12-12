@@ -71,6 +71,7 @@ final class PigCornerMarkTests: XCTestCase {
         XCTAssertTrue(library.contains("PigCornerMark(title: Self.title(of: selection), state: tabBarState)"))
         let corner = try SourceFiles.text("PigCornerMark.swift")
         XCTAssertTrue(corner.contains(".splashLandingSpot(title)"))
-        XCTAssertFalse(try SourceFiles.text("PigRootHeader.swift").contains(".splashLandingSpot("), "no header pig lands the splash")
+        let header = try SourceFiles.text("PigRootHeader.swift")
+        XCTAssertFalse(header.contains(".splashLandingSpot("), "no header pig lands the splash")
     }
 }

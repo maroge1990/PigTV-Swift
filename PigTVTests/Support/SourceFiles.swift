@@ -91,6 +91,23 @@ final class SourceFilesTests: XCTestCase {
         XCTAssertEqual(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources).lastPathComponent, "GuideView.swift")
     }
 
+    /// tf/532: a source read inside an assertion (`XCTAssertFalse(try SourceFiles.text(...))`) turns the skip it throws
+    /// on Xcode Cloud into a failure: the assertion catches the error. Each read goes in a `let` (or `_ =`) first.
+    func testNoAssertionWrapsASourceRead() throws {
+        let tests = try SourceFiles.repositoryURL("PigTVTests")
+        let wrapped = try NSRegularExpression(pattern: #"XCT[A-Za-z]+\(\s*try[?!]?\s+SourceFiles\."#)
+        var found: [String] = []
+        let files = FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        for file in files where file.pathExtension == "swift" && file.lastPathComponent != "SourceFiles.swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for (index, line) in text.components(separatedBy: "\n").enumerated()
+            where wrapped.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+                found.append("\(file.lastPathComponent):\(index + 1)")
+            }
+        }
+        XCTAssertEqual(found, [], "source reads inside an assertion fail on Xcode Cloud instead of skipping")
+    }
+
     /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it.
     func testTheRealCheckoutIsFoundWhereItExists() throws {
         _ = try SourceFiles.url("GuideView.swift")

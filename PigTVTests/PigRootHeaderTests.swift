@@ -27,9 +27,11 @@ final class PigRootHeaderTests: XCTestCase {
     /// is where the splash lands: PigCornerMarkTests), and the shared page header draws nothing on the TV.
     func testNoTabRootDrawsTheRootHeader() throws {
         for file in ["SettingsView.swift", "GuideView.swift", "RecordingsView.swift"] {
-            XCTAssertFalse(try SourceFiles.text(file).contains("PigRootHeader("), "\(file) still draws the root header")
+            let text = try SourceFiles.text(file) // read first: inside the assertion a skip would fail (tf/532)
+            XCTAssertFalse(text.contains("PigRootHeader("), "\(file) still draws the root header")
         }
-        XCTAssertFalse(try SourceFiles.text("PigRootHeader.swift").contains(".splashLandingSpot("))
+        let header = try SourceFiles.text("PigRootHeader.swift")
+        XCTAssertFalse(header.contains(".splashLandingSpot("))
     }
 
     /// #377: pills that fit lie in one row, `spacing` apart, untouched.
