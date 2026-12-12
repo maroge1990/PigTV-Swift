@@ -1,0 +1,377 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+// The Apple TV players' redesign (app 1.3.0, maroge1990/PigTV#378; player review SPEC P-D1..P-D7, Mark 12 Dec 2026): the
+// rules behind the three players' remote, transport, switcher stack and info card grid, pure so they are tested without a
+// player (`PlayerTVModelTests`). The views are `PlayerInfoCard`, `PlayerSwitcher`, `PlayerScrubStrip` and
+// `PlayerRemoteInput` (PlayerTVViews.swift, PlayerRemoteInput.swift).
+
+// MARK: Remote map (SPEC §6)
+
+/// What a press of the remote does with nothing on screen.
+nonisolated enum PlayerRemoteMap {
+    /// Mark, 12 Dec 2026 04:50Z (decision card): Down from the picture opens the info card, as Apple's swipe down; Up stays
+    /// the switcher. `false` makes Down open the switcher again (the 1.2.0 behaviour): this one line.
+    static let downOpensInfo = true
+
+    enum Action: Equatable, Sendable { case info, switcher, nothing }
+
+    /// Up (`up`) or Down with nothing on screen. `hasSwitcher`: the player has a switcher (live TV and a Sport play; a
+    /// recording has none, so Up and Down open its info); `canSwitch`: it has somewhere to go now. K20: with nowhere to go
+    /// the press does nothing (no words).
+    static func vertical(up: Bool, hasSwitcher: Bool, canSwitch: Bool) -> Action {
+        guard hasSwitcher else { return .info }
+        if !up && downOpensInfo { return .info }
+        return canSwitch ? .switcher : .nothing
+    }
+}
+
+// MARK: Transport (SPEC §4, P-D6: Apple's player)
+
+/// Fast forward, rewind and scrubbing, as Apple's player does them: a click of Left/Right skips 10 s; press and hold scans,
+/// and each further press in the same direction cycles 2×, 3×, 4× (the other direction turns round at 2×); Play/Pause or
+/// Select plays from where the scan is. Paused, a swipe on the touch surface scrubs: the target moves (with its thumbnail),
+/// the picture stays until Play/Pause or Select commits it; Back returns to where you were. Live TV uses the same inside
+/// its rewind buffer (the upper bound is the live point). Positions are the player item's seconds.
+nonisolated struct PlayerTransport: Equatable, Sendable {
+    /// A click of Left/Right.
+    static let step: Double = 10
+    /// How long Left/Right is held before it scans.
+    static let holdDelay: TimeInterval = 0.45
+    /// The scan speeds, in order; a press in the scan's direction moves to the next (after the last, the first).
+    static let speeds = [2, 3, 4]
+    /// How often a scan moves the picture (seconds of real time).
+    static let tick: TimeInterval = 0.25
+    /// A swipe across the whole touch surface, in the pan's points (device check: tune on the Siri Remote).
+    static let swipeWidth: Double = 1000
+    /// What a whole swipe moves: a tenth of the range, at least a minute.
+    static func swipeSpan(range: Double) -> Double { max(60, range * 0.1) }
+    /// Below this speed (points a second) a swipe is the fine control: a quarter of the distance.
+    static let fineVelocity: Double = 300
+    static let fineGain: Double = 0.25
+
+    /// Where the play may go: `lower`…`upper` (a recording: 0 to its end; live: the buffer's start to the live point).
+    struct Bounds: Equatable, Sendable {
+        let lower: Double
+        let upper: Double
+        let current: Double
+
+        init?(lower: Double, upper: Double, current: Double) {
+            guard lower.isFinite, upper.isFinite, current.isFinite, upper > lower else { return nil }
+            self.lower = lower; self.upper = upper; self.current = min(max(current, lower), upper)
+        }
+
+        var range: Double { upper - lower }
+        func clamp(_ time: Double) -> Double { min(max(time, lower), upper) }
+        func fraction(_ time: Double) -> Double { min(1, max(0, (time - lower) / range)) }
+    }
+
+    enum Mode: Equatable, Sendable {
+        case idle
+        case scanning(forward: Bool, speed: Int)
+        /// `origin`: where the play was (Back returns there); `target`: where the knob is.
+        case scrubbing(origin: Double, target: Double)
+    }
+
+    /// What the player does after a press.
+    enum Effect: Equatable, Sendable {
+        case none
+        /// Seek to this time (a click, a scan's step); the play keeps its state.
+        case seek(Double)
+        /// A scan began: pause the picture and step it every `tick`.
+        case startScan
+        /// The scan ended: play from where it is.
+        case endScan
+        /// A scan reached an end: forward, the live point or the recording's end (play from there); back, the start.
+        case reachedEnd(forward: Bool, at: Double)
+        /// The scrub target moved (draw the knob and the thumbnail there).
+        case preview(Double)
+        /// Play from this time (a scrub committed).
+        case commit(Double)
+        /// Back to where the scrub began, still paused.
+        case cancel(Double)
+    }
+
+    private(set) var mode: Mode = .idle
+
+    init() {}
+
+    var scanning: Bool { if case .scanning = mode { return true }; return false }
+    var scrubbing: Bool { if case .scrubbing = mode { return true }; return false }
+    /// The knob's time while scrubbing.
+    var target: Double? { if case .scrubbing(_, let target) = mode { return target }; return nil }
+
+    /// "2×" while scanning (the strip's rate badge), else nil.
+    var rateText: String? {
+        guard case .scanning(_, let speed) = mode else { return nil }
+        return "\(speed)×"
+    }
+
+    /// The scan's direction, while scanning.
+    var scanForward: Bool? { if case .scanning(let forward, _) = mode { return forward }; return nil }
+
+    /// A click of Left (`forward` false) or Right.
+    mutating func click(forward: Bool, in bounds: Bounds) -> Effect {
+        switch mode {
+        case .idle:
+            return .seek(bounds.clamp(bounds.current + (forward ? Self.step : -Self.step)))
+        case .scanning(let direction, let speed):
+            mode = .scanning(forward: forward, speed: direction == forward ? Self.next(after: speed) : Self.speeds[0])
+            return .none
+        case .scrubbing(let origin, let target):
+            let moved = bounds.clamp(target + (forward ? Self.step : -Self.step))
+            mode = .scrubbing(origin: origin, target: moved)
+            return .preview(moved)
+        }
+    }
+
+    /// Left or Right held past `holdDelay`: a scan at the first speed (while scanning, as a press).
+    mutating func hold(forward: Bool, in bounds: Bounds) -> Effect {
+        switch mode {
+        case .idle:
+            mode = .scanning(forward: forward, speed: Self.speeds[0])
+            return .startScan
+        case .scanning:
+            return click(forward: forward, in: bounds)
+        case .scrubbing:
+            return .none
+        }
+    }
+
+    /// A scan's step, every `tick`.
+    mutating func tick(in bounds: Bounds) -> Effect {
+        guard case .scanning(let forward, let speed) = mode else { return .none }
+        let moved = bounds.current + (forward ? 1 : -1) * Double(speed) * Self.tick
+        if forward, moved >= bounds.upper { mode = .idle; return .reachedEnd(forward: true, at: bounds.upper) }
+        if !forward, moved <= bounds.lower { mode = .idle; return .reachedEnd(forward: false, at: bounds.lower) }
+        return .seek(moved)
+    }
+
+    /// Play/Pause. Nil: an ordinary pause or play (the caller toggles).
+    mutating func playPause() -> Effect? {
+        switch mode {
+        case .idle: return nil
+        case .scanning: mode = .idle; return .endScan
+        case .scrubbing(_, let target): mode = .idle; return .commit(target)
+        }
+    }
+
+    /// Select. Nil: not the transport's (the caller opens the info, skips a break…).
+    mutating func select() -> Effect? { mode == .idle ? nil : playPause() }
+
+    /// Back. Nil: not the transport's (the caller closes what is open, or the player).
+    mutating func back() -> Effect? {
+        switch mode {
+        case .idle: return nil
+        case .scanning: mode = .idle; return .endScan
+        case .scrubbing(let origin, _): mode = .idle; return .cancel(origin)
+        }
+    }
+
+    /// A swipe on the touch surface while paused moved `dx` points since the last call, at `velocity` points a second.
+    mutating func pan(dx: Double, velocity: Double, in bounds: Bounds) -> Effect {
+        guard dx.isFinite, velocity.isFinite else { return .none }
+        let origin: Double, from: Double
+        switch mode {
+        case .scanning: return .none
+        case .idle: origin = bounds.current; from = bounds.current
+        case .scrubbing(let o, let t): origin = o; from = t
+        }
+        let gain = abs(velocity) < Self.fineVelocity ? Self.fineGain : 1
+        let moved = bounds.clamp(from + dx / Self.swipeWidth * Self.swipeSpan(range: bounds.range) * gain)
+        mode = .scrubbing(origin: origin, target: moved)
+        return .preview(moved)
+    }
+
+    /// The play changed under the transport (a new item, a channel change, the player closed): forget it.
+    mutating func reset() { mode = .idle }
+
+    static func next(after speed: Int) -> Int {
+        guard let at = speeds.firstIndex(of: speed) else { return speeds[0] }
+        return speeds[(at + 1) % speeds.count]
+    }
+}
+
+// MARK: Switcher stack (SPEC §3, P-D1..P-D3, P-D7)
+
+/// The short stack bottom-left: the cursor row at a fixed place, one dimmed peek above and one below (Mark 04:50Z: always
+/// three rows). Browsing moves the rows past the cursor, nothing tunes until Select.
+nonisolated enum PlayerSwitcherStack {
+    /// Mark, 12 Dec 2026 04:50Z: always 3 rows (peek, cursor, peek).
+    static let visibleRows = 3
+
+    /// K4: Up from the picture opens on the row above the one playing (the next channel or game is 2 presses); with
+    /// nothing playing in the list, the first row.
+    static func openingRow(playing: Int?, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        guard let playing, (0..<count).contains(playing) else { return 0 }
+        return count == 1 ? 0 : (playing - 1 + count) % count
+    }
+
+    /// Up (-1) or Down (+1) in the stack, wrapping.
+    static func step(_ cursor: Int, by delta: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return ((cursor + delta) % count + count) % count
+    }
+
+    /// A row of the list and its place in the stack: 0 the cursor, -1 the peek above, +1 the peek below, ±2 waiting
+    /// just outside (drawn clear, so a row moving in or out travels the same curve as the rest).
+    struct Slot: Equatable, Sendable {
+        let index: Int
+        let place: Int
+    }
+
+    /// The rows drawn for `cursor` in a list of `count`, each row once (a short list never draws a row twice): the
+    /// nearest places first.
+    static func slots(cursor: Int, count: Int) -> [Slot] {
+        guard count > 0 else { return [] }
+        var taken = Set<Int>()
+        var result: [Slot] = []
+        for place in [0, -1, 1, -2, 2] {
+            let index = step(cursor, by: place, count: count)
+            if taken.insert(index).inserted { result.append(Slot(index: index, place: place)) }
+        }
+        return result.sorted { $0.place < $1.place }
+    }
+
+    /// Whether a row at `place` shows (the cursor and its two peeks).
+    static func visible(_ place: Int) -> Bool { abs(place) <= visibleRows / 2 }
+}
+
+/// The stack's geometry in screen points (1920 × 1080), from the agreed board (round2/PFinal.png).
+nonisolated enum PlayerSwitcherLayout {
+    /// The stack's left edge.
+    static let left: CGFloat = 48
+    /// The section pills: top edge and height (Sport only).
+    static let pillTop: CGFloat = 728
+    static let pillHeight: CGFloat = 48
+    /// The cursor row: a game row 116 high (S14), a channel row 84, both 640 wide.
+    static let rowWidth: CGFloat = 640
+    static func rowHeight(game: Bool) -> CGFloat { game ? 116 : 84 }
+    /// The peeks: 560 wide, 70 high, on darker glass.
+    static let peekWidth: CGFloat = 560
+    static let peekHeight: CGFloat = 70
+    /// The gap between a peek and the cursor row.
+    static let gap: CGFloat = 12
+    /// The cursor row's centre (a game stack sits under its pills; a channel stack has none).
+    static func cursorCentre(game: Bool) -> CGFloat { game ? 934 : 920 }
+    /// From one row's centre to the next.
+    static func pitch(game: Bool) -> CGFloat { (rowHeight(game: game) + peekHeight) / 2 + gap }
+    /// A row's centre at `place`, relative to the cursor row's centre.
+    static func offset(place: Int, game: Bool) -> CGFloat { CGFloat(place) * pitch(game: game) }
+    /// How far below its place the stack starts (and ends) when it rises from the bottom edge (P-D7): its top
+    /// (the pills, or the peek above) clears the screen.
+    static func riseDistance(game: Bool) -> CGFloat {
+        let top = game ? pillTop : cursorCentre(game: false) - pitch(game: false) - peekHeight / 2
+        return 1080 - top + gap
+    }
+}
+
+/// The player's switcher sections on the Apple TV (P-D2): a Sport play has Live games and This game (the same match on its
+/// other channels); live TV has one list of channels and no pills.
+nonisolated enum PlayerSwitcherText {
+    static let liveGames = "Live games"
+    static let thisGame = "This game"
+
+    static func title(_ section: PlayerListSection) -> String {
+        switch section {
+        case .liveGames: liveGames
+        case .otherChannels: thisGame
+        }
+    }
+}
+
+// MARK: Info card grid (SPEC §2, P-D5)
+
+/// The info card's one grid, in screen points (1920 × 1080), shared by the live sport, live general, recorded sport and
+/// recorded general versions.
+nonisolated enum PlayerInfoGrid {
+    /// The card.
+    static let card = CGRect(x: 60, y: 730, width: 1800, height: 290)
+    /// The left edge of what it holds.
+    static let left: CGFloat = 100
+    /// The centre line: team logos, score digits, button circles.
+    static let centreLine: CGFloat = 820
+    /// Button labels hang from here.
+    static let labelTop: CGFloat = 862
+    /// The grey line's centre.
+    static let greyLine: CGFloat = 919
+    /// The progress row's centre.
+    static let progressLine: CGFloat = 976
+
+    // Live
+    static let textColumn: ClosedRange<CGFloat> = 432...1128
+    static let buttonsRight: CGFloat = 1820
+    static let buttonCell: CGFloat = 124
+    static let buttonGap: CGFloat = 8
+    static let buttonCircle: CGFloat = 68
+    static let startTime: CGFloat = 100
+    static let bar: ClosedRange<CGFloat> = 232...1128
+    static let barHeight: CGFloat = 10
+    static let liveSlot: ClosedRange<CGFloat> = 1168...1352
+    static let divider: CGFloat = 1364
+    static let nextSlot: ClosedRange<CGFloat> = 1390...1820
+
+    // Sport (live): logos 88 at the outer edges, the score centred between them.
+    static let logo: CGFloat = 88
+    static let homeLogo: CGFloat = 100
+    static let awayLogo: CGFloat = 1040
+    static let scoreCentre: CGFloat = 614
+    static let scoreWidth: CGFloat = 124
+    /// Names stop (home) or start (away) this far from the score.
+    static let nameGap: CGFloat = 28
+    static let clockCentre: CGFloat = 864
+
+    // General: the artwork slot and the text column beside it, exactly as high.
+    static let artwork = CGSize(width: 300, height: 169)
+
+    // Recordings: buttons right-aligned to x 1820, a wider text column.
+    static let recordingTextColumn: ClosedRange<CGFloat> = 432...1392
+    static let recordingAwayLogo: CGFloat = 1304
+    static let recordingScore: ClosedRange<CGFloat> = 666...826
+    static let remaining: CGFloat = 1168
+    static let skipBreakSlot: ClosedRange<CGFloat> = 1342...1592
+    static let goLiveSlot: ClosedRange<CGFloat> = 1608...1820
+
+    /// The left edge of button `index` of `count`, right-aligned to `buttonsRight` (cells of 124 with gaps of 8: five
+    /// fill x 1168…1820; three sit at 1432, 1564, 1696).
+    static func buttonLeft(_ index: Int, of count: Int) -> CGFloat {
+        let width = CGFloat(count) * buttonCell + CGFloat(max(0, count - 1)) * buttonGap
+        return buttonsRight - width + CGFloat(index) * (buttonCell + buttonGap)
+    }
+
+    /// A point on the card from a screen point (the card's views are placed in its own space).
+    static func local(x: CGFloat) -> CGFloat { x - card.minX }
+    static func local(y: CGFloat) -> CGFloat { y - card.minY }
+}
+
+/// The scrub strip (SPEC §4): a glass strip across the bottom, the thumbnail riding above the knob.
+nonisolated enum PlayerScrubLayout {
+    static let strip = CGRect(x: 60, y: 900, width: 1800, height: 120)
+    static let thumbnail = CGSize(width: 320, height: 180)
+    /// The track inside the strip, in screen points.
+    static let track: ClosedRange<CGFloat> = 360...1560
+    /// The thumbnail's left edge for a knob at `fraction`, kept on the screen.
+    static func thumbnailLeft(fraction: Double) -> CGFloat {
+        let knob = track.lowerBound + CGFloat(min(1, max(0, fraction))) * (track.upperBound - track.lowerBound)
+        return min(max(knob - thumbnail.width / 2, strip.minX), strip.maxX - thumbnail.width)
+    }
+}
+
+// MARK: Recording sport card
+
+/// The recorded sport card's score slot (SPEC §2, Fable review 3): "v" while scores are hidden; the final score with "Full
+/// time" only when allowed; never a clock.
+nonisolated enum PlayerRecordingScore {
+    static let hiddenMark = "v"
+    static let fullTime = "Full time"
+
+    /// The score to draw, or nil for "v". `hidden`: the household hides scores (or it is unknown: fail closed);
+    /// `final`: the game is over; `scores`: both sides' scores as the server sent them.
+    static func shown(hidden: Bool, final: Bool, scores: [String]?) -> String? {
+        guard !hidden, final, let scores, scores.count == 2, scores.allSatisfy({ !$0.isEmpty }) else { return nil }
+        return "\(scores[0]) – \(scores[1])"
+    }
+}

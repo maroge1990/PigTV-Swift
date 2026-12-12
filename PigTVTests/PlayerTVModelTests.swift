@@ -1,0 +1,197 @@
+import XCTest
+@testable import PigTV
+
+/// maroge1990/PigTV#378 (player review SPEC P-D1..P-D7, app 1.3.0): the Apple TV players' remote map, Apple's transport,
+/// the three-row switcher stack and the info card's one grid. Before: Left/Right skipped 15 s and nothing else (no hold, no
+/// swipe, no thumbnails), Up and Down both opened a full-height list on the row playing, and each card had its own layout.
+final class PlayerTVModelTests: XCTestCase {
+    private func bounds(_ current: Double, _ lower: Double = 0, _ upper: Double = 7200) -> PlayerTransport.Bounds {
+        PlayerTransport.Bounds(lower: lower, upper: upper, current: current)!
+    }
+
+    // MARK: Remote map
+
+    func testDownFromThePictureOpensTheInfoAndUpTheSwitcher() {
+        XCTAssertTrue(PlayerRemoteMap.downOpensInfo, "Mark 12 Dec 04:50Z: Down opens the info card")
+        XCTAssertEqual(PlayerRemoteMap.vertical(up: false, hasSwitcher: true, canSwitch: true), .info)
+        XCTAssertEqual(PlayerRemoteMap.vertical(up: true, hasSwitcher: true, canSwitch: true), .switcher)
+    }
+
+    func testWithNowhereToSwitchUpDoesNothingAndSaysNothing() {
+        XCTAssertEqual(PlayerRemoteMap.vertical(up: true, hasSwitcher: true, canSwitch: false), .nothing, "K20: no words")
+    }
+
+    func testARecordingOpensItsInfoBothWays() {
+        XCTAssertEqual(PlayerRemoteMap.vertical(up: true, hasSwitcher: false, canSwitch: false), .info)
+        XCTAssertEqual(PlayerRemoteMap.vertical(up: false, hasSwitcher: false, canSwitch: false), .info)
+    }
+
+    // MARK: Transport
+
+    func testAClickSkipsTenSecondsInsideTheBounds() {
+        var transport = PlayerTransport()
+        XCTAssertEqual(transport.click(forward: true, in: bounds(100)), .seek(110))
+        XCTAssertEqual(transport.click(forward: false, in: bounds(100)), .seek(90))
+        XCTAssertEqual(transport.click(forward: false, in: bounds(4)), .seek(0))
+        XCTAssertEqual(transport.click(forward: true, in: bounds(7195)), .seek(7200))
+        XCTAssertEqual(transport.mode, .idle)
+    }
+
+    func testHoldScansAndPressesCycleTwoThreeFourTimes() {
+        var transport = PlayerTransport()
+        XCTAssertEqual(transport.hold(forward: true, in: bounds(100)), .startScan)
+        XCTAssertEqual(transport.rateText, "2×")
+        _ = transport.click(forward: true, in: bounds(100))
+        XCTAssertEqual(transport.rateText, "3×")
+        _ = transport.click(forward: true, in: bounds(100))
+        XCTAssertEqual(transport.rateText, "4×")
+        _ = transport.click(forward: true, in: bounds(100))
+        XCTAssertEqual(transport.rateText, "2×", "after 4× the cycle starts again")
+        _ = transport.click(forward: false, in: bounds(100))
+        XCTAssertEqual(transport.mode, .scanning(forward: false, speed: 2), "the other way turns round at 2×")
+    }
+
+    func testAScanStepsAtItsSpeedAndStopsAtTheEnds() {
+        var transport = PlayerTransport()
+        _ = transport.hold(forward: true, in: bounds(100))
+        XCTAssertEqual(transport.tick(in: bounds(100)), .seek(100 + 2 * PlayerTransport.tick))
+        XCTAssertEqual(transport.tick(in: bounds(7199.9)), .reachedEnd(forward: true, at: 7200), "live: the live point")
+        XCTAssertEqual(transport.mode, .idle)
+        _ = transport.hold(forward: false, in: bounds(0.2))
+        XCTAssertEqual(transport.tick(in: bounds(0.2)), .reachedEnd(forward: false, at: 0))
+    }
+
+    func testPlayPauseSelectAndBackEndAScanWhereItIs() {
+        for press in 0..<3 {
+            var transport = PlayerTransport()
+            _ = transport.hold(forward: true, in: bounds(100))
+            let effect = press == 0 ? transport.playPause() : press == 1 ? transport.select() : transport.back()
+            XCTAssertEqual(effect, .endScan)
+            XCTAssertEqual(transport.mode, .idle)
+        }
+    }
+
+    func testPausedSwipeScrubsAndPlayPauseCommits() {
+        var transport = PlayerTransport()
+        let span = PlayerTransport.swipeSpan(range: 7200) // 720 s for a whole swipe
+        XCTAssertEqual(transport.pan(dx: PlayerTransport.swipeWidth / 2, velocity: 2000, in: bounds(1000)), .preview(1000 + span / 2))
+        XCTAssertEqual(transport.target, 1000 + span / 2)
+        XCTAssertEqual(transport.playPause(), .commit(1000 + span / 2))
+        XCTAssertEqual(transport.mode, .idle)
+    }
+
+    func testASlowSwipeIsTheFineControl() {
+        var transport = PlayerTransport()
+        let span = PlayerTransport.swipeSpan(range: 7200)
+        let effect = transport.pan(dx: PlayerTransport.swipeWidth, velocity: 100, in: bounds(1000))
+        XCTAssertEqual(effect, .preview(1000 + span * PlayerTransport.fineGain))
+    }
+
+    func testBackReturnsToWhereTheScrubBegan() {
+        var transport = PlayerTransport()
+        _ = transport.pan(dx: 300, velocity: 2000, in: bounds(1000))
+        _ = transport.pan(dx: 300, velocity: 2000, in: bounds(1000))
+        XCTAssertEqual(transport.back(), .cancel(1000))
+        XCTAssertNil(transport.back(), "nothing left for Back: the player's own")
+    }
+
+    func testAClickWhileScrubbingMovesTheKnobTenSeconds() {
+        var transport = PlayerTransport()
+        _ = transport.pan(dx: 0, velocity: 2000, in: bounds(1000))
+        XCTAssertEqual(transport.click(forward: true, in: bounds(1000)), .preview(1010))
+        XCTAssertEqual(transport.select(), .commit(1010))
+    }
+
+    func testAScrubStaysInTheBuffer() {
+        var transport = PlayerTransport()
+        XCTAssertEqual(transport.pan(dx: 100_000, velocity: 9000, in: bounds(200, 100, 430)), .preview(430), "live: up to the live point")
+    }
+
+    func testIdleSelectAndPlayPauseAreThePlayersOwn() {
+        var transport = PlayerTransport()
+        XCTAssertNil(transport.select())
+        XCTAssertNil(transport.playPause())
+    }
+
+    func testBoundsRefuseNothingToScrub() {
+        XCTAssertNil(PlayerTransport.Bounds(lower: 0, upper: 0, current: 0))
+        XCTAssertNil(PlayerTransport.Bounds(lower: 0, upper: .nan, current: 0))
+    }
+
+    // MARK: Switcher stack
+
+    func testTheStackOpensOneRowAboveTheOnePlaying() {
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 5, count: 10), 4, "K4: the next row is one press away")
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 0, count: 10), 9, "it wraps")
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: nil, count: 10), 0)
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 0, count: 1), 0)
+    }
+
+    func testTheStackAlwaysShowsThreeRows() {
+        XCTAssertEqual(PlayerSwitcherStack.visibleRows, 3, "Mark 12 Dec 04:50Z: always 3 rows")
+        let slots = PlayerSwitcherStack.slots(cursor: 4, count: 10)
+        XCTAssertEqual(slots.map(\.place), [-2, -1, 0, 1, 2])
+        XCTAssertEqual(slots.map(\.index), [2, 3, 4, 5, 6])
+        XCTAssertEqual(slots.filter { PlayerSwitcherStack.visible($0.place) }.count, 3)
+    }
+
+    func testAShortListNeverDrawsARowTwice() {
+        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 2).map(\.index).sorted(), [0, 1])
+        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 1), [.init(index: 0, place: 0)])
+        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 0), [])
+    }
+
+    func testUpAndDownWrap() {
+        XCTAssertEqual(PlayerSwitcherStack.step(0, by: -1, count: 4), 3)
+        XCTAssertEqual(PlayerSwitcherStack.step(3, by: 1, count: 4), 0)
+    }
+
+    // P-D7: one piece on one clock: every part of the stack is placed from the cursor row's one centre, and it rises from
+    // below the screen as a whole.
+    func testTheStackIsOnePieceThatClearsTheScreenWhenItRises() {
+        for game in [true, false] {
+            XCTAssertEqual(PlayerSwitcherLayout.offset(place: 1, game: game), PlayerSwitcherLayout.pitch(game: game))
+            XCTAssertEqual(PlayerSwitcherLayout.offset(place: -1, game: game), -PlayerSwitcherLayout.pitch(game: game))
+            XCTAssertGreaterThan(PlayerSwitcherLayout.riseDistance(game: game), 1080 - PlayerSwitcherLayout.cursorCentre(game: game))
+        }
+        XCTAssertEqual(PlayerSwitcherLayout.pitch(game: true), 105)
+        XCTAssertEqual(PlayerSwitcherLayout.pitch(game: false), 89)
+    }
+
+    func testTheSportSectionsAreLiveGamesAndThisGame() {
+        XCTAssertEqual(PlayerSwitcherText.title(.liveGames), "Live games")
+        XCTAssertEqual(PlayerSwitcherText.title(.otherChannels), "This game", "P-D2")
+    }
+
+    // MARK: Info card grid
+
+    func testFiveButtonsFillTheirCellsAndThreeSitRightAligned() {
+        XCTAssertEqual(PlayerInfoGrid.buttonLeft(0, of: 5), 1168)
+        XCTAssertEqual(PlayerInfoGrid.buttonLeft(4, of: 5) + PlayerInfoGrid.buttonCell, 1820)
+        XCTAssertEqual((0..<3).map { PlayerInfoGrid.buttonLeft($0, of: 3) }, [1432, 1564, 1696], "Fable review 3")
+    }
+
+    func testTheGridKeepsTheAgreedLines() {
+        XCTAssertEqual(PlayerInfoGrid.card, CGRect(x: 60, y: 730, width: 1800, height: 290))
+        XCTAssertEqual(PlayerInfoGrid.centreLine, 820)
+        XCTAssertEqual(PlayerInfoGrid.progressLine, 976)
+        XCTAssertEqual((PlayerInfoGrid.homeLogo + PlayerInfoGrid.awayLogo + PlayerInfoGrid.logo) / 2, PlayerInfoGrid.scoreCentre,
+                       "the score sits midway between the logos")
+        XCTAssertEqual(PlayerInfoGrid.artwork.height, 169, "the text column is exactly as high as the artwork")
+    }
+
+    func testTheThumbnailStaysOnTheScreen() {
+        XCTAssertEqual(PlayerScrubLayout.thumbnailLeft(fraction: 0), PlayerScrubLayout.track.lowerBound - 160)
+        XCTAssertEqual(PlayerScrubLayout.thumbnailLeft(fraction: 1), PlayerScrubLayout.track.upperBound - 160)
+        XCTAssertGreaterThanOrEqual(PlayerScrubLayout.thumbnailLeft(fraction: -3), PlayerScrubLayout.strip.minX)
+    }
+
+    // MARK: Recorded sport
+
+    func testARecordedGamesScoreShowsOnlyWhenAllowed() {
+        XCTAssertNil(PlayerRecordingScore.shown(hidden: true, final: true, scores: ["2", "1"]), "scores hidden: v")
+        XCTAssertNil(PlayerRecordingScore.shown(hidden: false, final: false, scores: ["2", "1"]), "never a game in play")
+        XCTAssertNil(PlayerRecordingScore.shown(hidden: false, final: true, scores: nil))
+        XCTAssertEqual(PlayerRecordingScore.shown(hidden: false, final: true, scores: ["2", "1"]), "2 – 1")
+    }
+}
