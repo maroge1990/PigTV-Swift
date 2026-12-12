@@ -6,7 +6,7 @@ import SwiftUI
 /// `pigFocus(_:in:lift:)`; BrandRulesTests fails on a style that reads focus and draws it any other way.
 enum PigFocus {
     /// The ring's outer edge sits this far outside the control (§6: "a ring that extends 4 px beyond a control").
-    static let ringOutset: CGFloat = 4
+    nonisolated static let ringOutset: CGFloat = 4
     /// The ring's width, inside that outset (so 1 pt of the background shows between the control and the ring).
     static let ringWidth: CGFloat = 3
     /// The unclipped room a focused control needs around it (§6: "at least 6 px"): scroll views and rails keep it.

@@ -66,6 +66,8 @@ struct ChannelArtwork: View {
     var fill = false
     /// C10 (the Guide's details panel): the image whole in its frame (fitted), and nothing while it loads.
     var whole = false
+    /// Called with the logo string when it could not be fetched or decoded (never for a cancelled fetch).
+    var failed: (@MainActor (String) -> Void)? = nil
 
     /// The decoded thumbnail, if the guide has drawn this logo (build 32:
     /// the Top Shelf cards' last resort).
@@ -147,7 +149,8 @@ struct ChannelArtwork: View {
         .accessibilityHidden(true)
         // The lifetime is read only while nothing is drawn, so a tile with its logo is not updated when it leaves the screen.
         .task(id: FetchID(logo: logo, wanted: decoded == nil && (lifetime?.isDisplayed ?? true))) {
-            guard decoded == nil, lifetime?.isDisplayed ?? true, let logo, let client, let key = Self.key(logo, client) else { return }
+            guard decoded == nil, lifetime?.isDisplayed ?? true, let logo else { return }
+            guard let client, let key = Self.key(logo, client) else { failed?(logo); return }
             // Decoded meanwhile by another view: drawn from the cache from now on (counted: drawn a frame late).
             if let cached = Self.cache.object(forKey: key as NSString) {
                 GuidePerf.logoLateHit()
@@ -155,7 +158,8 @@ struct ChannelArtwork: View {
                 return
             }
             let result = await Self.decodedLogo(key: key, logo: logo, client: client, cancellable: true)
-            guard !Task.isCancelled, let result else { return }
+            guard !Task.isCancelled else { return }
+            guard let result else { failed?(logo); return }
             fetched = Fetched(logo: logo, image: result)
         }
     }

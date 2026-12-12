@@ -106,5 +106,23 @@ final class GuideCategoriesTests: XCTestCase {
         XCTAssertEqual(GuideDayStripMetrics.stripWidth, 4 * 206 + 3 * 16, "four day chips wide")
         XCTAssertLessThanOrEqual(GuideDayStripMetrics.stripWidth, GuideCategoryMetrics.halfWidth)
     }
+
+    /// 1.4.1 (item 2): the strip kept 6 pt round its chips and cut the focus ring of Now and Jump to.
+    func testTheStripHoldsAFocusedChipsLiftAndRing() {
+        let reach = PigFocusLift.control.maxGrowth + PigFocus.ringOutset
+        XCTAssertGreaterThanOrEqual(GuideDayStripMetrics.endRoom, reach)
+        XCTAssertGreaterThanOrEqual(GuideDayStripMetrics.verticalRoom, reach + PigFocusLift.control.shadowRadius)
+        XCTAssertLessThanOrEqual(GuideDayStripMetrics.endRoom, GuideDayStripMetrics.chipSpacing, "the next chip never shows in it")
+        XCTAssertLessThanOrEqual(GuideDayStripMetrics.endRoom, GuideCategoryMetrics.gap, "nor does it reach under the panel")
+    }
+
+    /// 1.4.1 (item 3): artwork that could not be loaded left an empty box; the logo tile takes its place.
+    func testArtworkThatFailsGivesWayToTheLogoTile() {
+        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/a", failed: nil), "/api/logo/a")
+        XCTAssertNil(GuidePanelArtwork.artwork("/api/logo/a", failed: "/api/logo/a"))
+        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/b", failed: "/api/logo/a"), "/api/logo/b", "another programme's is tried")
+        XCTAssertNil(GuidePanelArtwork.artwork(nil, failed: nil))
+        XCTAssertNil(GuidePanelArtwork.artwork("", failed: nil))
+    }
     #endif
 }

@@ -117,6 +117,14 @@ nonisolated enum GuideDayStripMetrics {
     static let chipWidth: CGFloat = 206
     static let chipHeight: CGFloat = 62
     static let chipSpacing: CGFloat = 16
+    /// What a focused chip needs past its edge: the control lift's growth and the ring (10 pt). 1.4.1: the strip kept
+    /// only `PigFocus.clearance` (6), so it cut the ring off the first and last chips.
+    static var focusReach: CGFloat { PigFocusLift.control.maxGrowth + PigFocus.ringOutset }
+    /// The strip's room at its ends: the whole gap between chips (and to the panel), which holds the reach. No more: the
+    /// next chip would show in it.
+    static var endRoom: CGFloat { chipSpacing }
+    /// The strip's room above and below: the reach and the focus shadow.
+    static var verticalRoom: CGFloat { focusReach + PigFocusLift.control.shadowRadius + PigFocusLift.control.shadowY }
     /// C8: the focused programme's panel, the band's right half (872 × 140).
     static let panelWidth: CGFloat = 872
     static let panelHeight: CGFloat = 140
@@ -174,12 +182,14 @@ struct GuideDayStripView: View {
                     }
                     if let jump { jumpChip(jump) }
                 }
-                .padding(PigFocus.clearance)
+                .padding(.horizontal, GuideDayStripMetrics.endRoom)
+                .padding(.vertical, GuideDayStripMetrics.verticalRoom)
             }
             .scrollIndicators(.hidden)
             // Four chips wide (C8: x 80-952), clipped there so later days scroll in rather than run under the panel.
-            .frame(width: GuideDayStripMetrics.stripWidth + 2 * PigFocus.clearance, alignment: .leading)
-            .padding(-PigFocus.clearance)
+            .frame(width: GuideDayStripMetrics.stripWidth + 2 * GuideDayStripMetrics.endRoom, alignment: .leading)
+            .padding(.horizontal, -GuideDayStripMetrics.endRoom)
+            .padding(.vertical, -GuideDayStripMetrics.verticalRoom)
             .focusSection()
         }
     }
@@ -273,20 +283,29 @@ struct GuideFocusPanel: View {
 }
 
 /// C10: the panel's artwork slot (206 × 116, radius 12): 16:9 art fills it; a poster sits whole in the middle over a
-/// blurred, darkened copy of itself; no art: the channel's logo on its logo tile.
+/// blurred, darkened copy of itself; no art, or art that cannot be loaded (1.4.1: it left an empty box): the channel's
+/// logo on its logo tile.
 struct GuidePanelArtwork: View {
     let image: String?
     let logo: String?
     let name: String
     let client: APIClient?
+    /// The artwork that could not be loaded: another programme's is tried again.
+    @State private var failed: String?
+
+    /// The artwork to draw, or nil for the logo tile. Pure.
+    nonisolated static func artwork(_ image: String?, failed: String?) -> String? {
+        guard let image, !image.isEmpty, image != failed else { return nil }
+        return image
+    }
 
     var body: some View {
         ZStack {
-            if let image {
+            if let image = Self.artwork(image, failed: failed) {
                 ChannelArtwork(logo: image, client: client, fill: true)
                     .blur(radius: 16, opaque: true)
                     .overlay(Color.pigCanvas.opacity(0.35))
-                ChannelArtwork(logo: image, client: client, whole: true)
+                ChannelArtwork(logo: image, client: client, whole: true, failed: { failed = $0 })
             } else {
                 ChannelLogoTile(logo: logo, client: client, name: name, size: GuideCategoryMetrics.art)
             }
