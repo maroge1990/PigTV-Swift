@@ -90,6 +90,35 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(RecordingTeams.match(item, games: [linked])?.map(\.logo), ["/api/logo/phi", "/api/logo/ari"])
     }
 
+    /// 1.3.1 (recording 214, Arsenal v Real Madrid): the server's `teams` give both sides and their logos first, before
+    /// a loaded linked game and the known teams; before, only a team the Sport data knew (Arsenal) had a logo.
+    func testTheServersTeamsGiveBothSidesAndLogosFirst() throws {
+        let item = try recording(#"""
+        {"id":214,"title":"Arsenal v Real Madrid","status":"completed","gameId":"espn:soccer/uefa.champions:401915367",
+         "teams":[{"name":"Real Madrid","logo":"/api/logo/rma"},{"name":"Arsenal","logo":"/api/logo/ars"}]}
+        """#)
+        let known = [RecordTeam(name: "Arsenal", logo: "/api/logo/ars-known")]
+        let teams = RecordingTeams.match(item, games: [], known: known)
+        XCTAssertEqual(teams?.map(\.name), ["Arsenal", "Real Madrid"], "in the title's order")
+        XCTAssertEqual(teams?.map(\.logo), ["/api/logo/ars", "/api/logo/rma"], "the server's logos, with no game loaded")
+        let linked = try game("espn:soccer/uefa.champions:401915367", [("Arsenal", "/api/logo/ars-card"), ("Real Madrid", nil)])
+        XCTAssertEqual(RecordingTeams.match(item, games: [linked], known: known)?.map(\.logo), ["/api/logo/ars", "/api/logo/rma"],
+                       "before the loaded linked game")
+        let mixed = try recording(#"""
+        {"id":2,"title":"Arsenal v Real Madrid","status":"completed",
+         "teams":[{"name":"Arsenal","logo":null},{"name":"Real Madrid","logo":"https://example.com/rma.png"}]}
+        """#)
+        XCTAssertEqual(RecordingTeams.match(mixed, games: [], known: known)?.map(\.logo), ["/api/logo/ars-known", nil],
+                       "only cached same-server logos; a side without one takes a known team's")
+        let none = try recording(#"{"id":3,"title":"Arsenal v Real Madrid","status":"completed","teams":null}"#)
+        XCTAssertNil(none.teams)
+        let bad = try recording(#"{"id":4,"title":"Arsenal v Real Madrid","status":"completed","teams":"Arsenal"}"#)
+        XCTAssertEqual(bad.teams?.sides, [], "a malformed field never fails the recording")
+        XCTAssertEqual(RecordingTeams.match(bad, games: [], known: known)?.map(\.logo), ["/api/logo/ars-known", nil], "as before")
+        let cached = try JSONDecoder().decode(Recording.self, from: JSONEncoder().encode(item))
+        XCTAssertEqual(cached.teams, item.teams, "kept through the recordings cache")
+    }
+
     /// A18: a recording whose game has left the front page's answer takes each side's logo from a team the Sport data
     /// knows by that name (a follow, another game's side); only a whole-word match, never a look-alike's logo.
     func testAGoneGameTakesItsSidesLogosFromTheKnownTeams() throws {

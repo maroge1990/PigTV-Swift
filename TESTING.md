@@ -108,7 +108,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   up, whose All › opens Scheduled; Scheduled's rules and Needs attention beside Coming up and the clash choice (#12); a
   card opening View recording on the tab's stack; Remove acting at once with the Undo toast (focus on Undo, Select puts
   it back). `RecordingsHomeTests` (unit) covers what the tab, Scheduled and View recording list and say, and the team
-  match; `RecordingUndoTests` the held server call (hidden at once, nothing sent on Undo, waits for a change in flight,
+  match (the server's `teams` first, 1.3.1); `RecordingUndoTests` the held server call (hidden at once, nothing sent on Undo, waits for a change in flight,
   a refused call comes back with its error). `PhoneGuideFilterUITests.testAFailedOnNowMenuActionSaysWhy` (iOS, #219).
 - `GuideHeadingsUITests` (push tier, #372): on the headings fixture (`PIGTV_UI_TEST_GUIDE_SHAPE=headings`: a heading first, one
   beside the channel with no programmes, two in a row, one last) Up and Down pass over every heading and Left/Right stay in the

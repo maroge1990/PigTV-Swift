@@ -134,13 +134,18 @@ nonisolated enum RecordingTeams {
     /// recent and coming games, so a game recorded days ago has gone from it), each side takes the logo of a team the
     /// loaded Sport data knows by that name (`known`: the follows and every loaded game's sides). Before, a recording
     /// whose game had left the front page always drew monograms.
-    static func match(title: String, games: [SportsGame], gameId: String? = nil, known: [RecordTeam] = []) -> [RecordTeam]? {
+    /// 1.3.1: the server's `teams` (the linked game's two sides with their logo-cache paths) come before all of that,
+    /// so a game the loaded Sport data does not hold (recording 214, Arsenal v Real Madrid, drew no Real Madrid logo)
+    /// still draws both logos; a side the server has no logo for takes a known team's.
+    static func match(title: String, games: [SportsGame], gameId: String? = nil, teams: RecordingSides? = nil,
+                      known: [RecordTeam] = []) -> [RecordTeam]? {
         guard let (a, b) = sides(title) else { return nil }
+        if let served = teams?.sides, served.count == 2,
+           served.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            return ordered(served.map { RecordTeam(name: $0.name, logo: $0.cachedLogo ?? logo(for: $0.name, in: known)) }, a: a, b: b)
+        }
         if let gameId, let game = games.first(where: { $0.id == gameId }), game.competitors.count == 2 {
-            let names = game.competitors
-            let firstIndex = names.firstIndex { same($0.name, a) } ?? (names.firstIndex { same($0.name, b) }.map { 1 - $0 } ?? 0)
-            let first = names[firstIndex], second = names[1 - firstIndex]
-            return [RecordTeam(name: first.name, logo: first.cachedLogo), RecordTeam(name: second.name, logo: second.cachedLogo)]
+            return ordered(game.competitors.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) }, a: a, b: b)
         }
         for game in games where game.competitors.count == 2 {
             let names = game.competitors
@@ -152,9 +157,15 @@ nonisolated enum RecordingTeams {
         return [RecordTeam(name: a, logo: logo(for: a, in: known)), RecordTeam(name: b, logo: logo(for: b, in: known))]
     }
 
-    /// A recording's teams (`match`), with its linked game.
+    /// A recording's teams (`match`), with the server's sides and its linked game.
     static func match(_ item: Recording, games: [SportsGame], known: [RecordTeam] = []) -> [RecordTeam]? {
-        match(title: item.title, games: games, gameId: item.gameId, known: known)
+        match(title: item.title, games: games, gameId: item.gameId, teams: item.teams, known: known)
+    }
+
+    /// A game's two sides in the title's order: the one the title names first leads, else as given.
+    private static func ordered(_ two: [RecordTeam], a: String, b: String) -> [RecordTeam] {
+        let firstIndex = two.firstIndex { same($0.name, a) } ?? (two.firstIndex { same($0.name, b) }.map { 1 - $0 } ?? 0)
+        return [two[firstIndex], two[1 - firstIndex]]
     }
 
     /// A18: every team the loaded Sport data has a cached logo for: the follows, then each loaded game's two sides.

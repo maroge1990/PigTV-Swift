@@ -291,6 +291,9 @@ nonisolated struct Recording: Codable, Identifiable, Equatable, Sendable {
     var image: String? = nil
     /// #345: the Sport game (C-R card id) this recording is of, or nil (not a sport game's, or an older server).
     var gameId: String? = nil
+    /// 1.3.1 (recording 214 drew no Real Madrid logo): the server's two sides of the linked game, in the card's
+    /// competitor order, with their logo-cache paths; nil when the server does not know the game (or an older server).
+    var teams: RecordingSides? = nil
     /// "Watch from start" applies: still recording, and the server says so.
     var canWatchFromStart: Bool { status == "recording" && watch_live == true }
     /// Finished, but the server is still getting it ready to play.
@@ -298,6 +301,25 @@ nonisolated struct Recording: Codable, Identifiable, Equatable, Sendable {
         status == "completed" && (native_status == "pending" || native_status == "preparing")
     }
     var started: Date? { started_at.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// 1.3.1: a recording's `teams` (`[{ name, logo }]`, the linked game's two sides). Decoded leniently: anything else is
+/// no sides, never a failed recording list.
+nonisolated struct RecordingSides: Codable, Equatable, Sendable {
+    struct Side: Codable, Equatable, Sendable {
+        let name: String
+        var logo: String? = nil
+        /// Only a same-server logo-cache path (as `SportsGame.Competitor.cachedLogo`).
+        var cachedLogo: String? { FixtureText.cached(logo) }
+    }
+    let sides: [Side]
+
+    init(_ sides: [Side]) { self.sides = sides }
+    init(from decoder: Decoder) throws { sides = (try? decoder.singleValueContainer().decode([Side].self)) ?? [] }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(sides)
+    }
 }
 
 nonisolated struct RecordingMarkers: Decodable, Sendable {

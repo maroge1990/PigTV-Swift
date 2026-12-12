@@ -145,7 +145,7 @@ controls are not used for live play.
   Scheduled on the tab's `NavigationStack(path:)` (`RecordingsRoute`). The iPad pins the strip at the bottom; the
   iPhone shows the recordings as a paged card stack and Coming up as a fixed card at the bottom that opens Scheduled
   (the board's card wins over D-44's "pull-up sheet" wording). A game recording ("A v B") draws its two teams
-  (`RecordingTeams`: the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
+  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
   recordings are on Scheduled only. **Scheduled** (`ScheduledPage.swift`): Coming up (every active schedule with its
   day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
   rules (`RecordingsStore.rules`, `reloadRules`; on/off and Remove) and Needs attention (missed/failed with Delete); on
