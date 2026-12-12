@@ -68,7 +68,7 @@ final class GuideCategoriesUITests: XCTestCase {
         let button = app.buttons["guide.category"]
         XCTAssertEqual(button.label, "All")
         XCTAssertGreaterThan(button.frame.minY, app.tabBars.firstMatch.frame.maxY - 12, "the button is under the tab bar")
-        XCTAssertEqual(button.frame.width, 872, accuracy: 12, "C8: half the band")
+        XCTAssertEqual(button.frame.width, 872, accuracy: 16, "C8: half the band (the frame takes in the focus lift)")
         let now = app.buttons["guide.day.Now"]
         XCTAssertTrue(now.exists)
         XCTAssertGreaterThan(now.frame.minY, button.frame.maxY - 12, "the days sit under the button")
@@ -186,7 +186,9 @@ final class GuideCategoriesUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { movies.exists && movies.label.hasPrefix("3, ") && news.label.hasPrefix("2, ") },
                       "the move was not kept: \(movies.label) / \(news.label)")
         // Menu during a move puts the row back.
-        for _ in 0..<6 where !news.hasFocus { XCUIRemote.shared.press(.up); _ = waitUntil(1) { news.hasFocus } }
+        // The page opens on its first row (Sports), above News.
+        XCTAssertTrue(waitUntil(3) { self.focusedID(app).hasPrefix("settings.categories.row.") }, "focus: \(focusedID(app))")
+        for _ in 0..<4 where !news.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { news.hasFocus } }
         XCTAssertTrue(news.hasFocus, "could not reach News: \(focusedID(app))")
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         XCUIRemote.shared.press(.down)
