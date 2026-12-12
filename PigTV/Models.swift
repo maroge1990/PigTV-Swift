@@ -52,6 +52,8 @@ struct ServerInfo: Decodable {
         // C-AB (server 1025): per-account Guide categories: `library/categories?all=1` and `PUT me/guide-categories`
         // (Settings › TV Guide › Categories, the Guide list card's "Edit categories…").
         var guideCategories: Bool? = nil
+        // #378: `GET recordings/{id}/thumbnails` and its sprite sheets, a finished recording's scrub previews.
+        var recordingThumbnails: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.

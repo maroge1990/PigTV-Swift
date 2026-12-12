@@ -77,6 +77,9 @@ final class RecordingPlayerModel: ObservableObject {
     private let download: RecordingOfflineMedia?
     /// Positions go to the server unless this is an offline play.
     private var savesToServer: Bool { download?.offline != true }
+    /// #378: scrub previews, only for a finished recording played from the server on one that makes them (nil
+    /// otherwise: the player shows the time only). Started once playback is ready, stopped with the player.
+    let thumbnails: PlayerThumbnailStore?
 
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
          fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil) {
@@ -88,6 +91,8 @@ final class RecordingPlayerModel: ObservableObject {
         self.fromLive = fromLive && !noLive
         self.noLive = noLive
         self.liveJoinPending = fromLive && !noLive
+        self.thumbnails = recording.status == "completed" && download == nil && client.recordingThumbnailsEnabled
+            ? PlayerThumbnailStore(client: client, recordingID: recording.id) : nil
         player.allowsExternalPlayback = false
     }
 
@@ -391,6 +396,12 @@ final class RecordingPlayerModel: ObservableObject {
         }
         ready = true
         player.play()
+        thumbnails?.start()
+        // K18: the item's audio and subtitle choices, once it plays (nothing is awaited before play()).
+        Task { [weak self] in
+            guard let self, !self.stopped, self.generation == generation else { return }
+            await self.loadTracks()
+        }
     }
 
     /// Saves the current time (local key and the server). Never 0.
@@ -534,6 +545,76 @@ final class RecordingPlayerModel: ObservableObject {
         objectWillChange.send()
     }
 
+    // MARK: Audio and subtitle tracks (K18, as PlaybackModel's R09)
+
+    @Published private(set) var audioTracks: [PlaybackModel.MediaTrack] = []
+    @Published private(set) var subtitleTracks: [PlaybackModel.MediaTrack] = []
+    private var audioGroup: AVMediaSelectionGroup?
+    private var subtitleGroup: AVMediaSelectionGroup?
+    private var trackOptions: [String: AVMediaSelectionOption] = [:]
+    /// A choice worth showing: more than one audio option, or any subtitles (else the button stays hidden).
+    var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
+
+    /// Reads the current item's audio and subtitle options (called once playback begins; the view may call it again).
+    func loadTracks() async {
+        guard let item = player.currentItem else { return }
+        let asset = item.asset
+        let audio = try? await asset.loadMediaSelectionGroup(for: .audible)
+        let legible = try? await asset.loadMediaSelectionGroup(for: .legible)
+        // The item may have been replaced (a retry, the live playlist ending) while these loaded.
+        guard player.currentItem === item else { return }
+        audioGroup = audio
+        subtitleGroup = legible
+        rebuildTracks(item: item)
+    }
+
+    /// The same ids, names and order as `PlaybackModel.rebuildTracks`.
+    private func rebuildTracks(item: AVPlayerItem) {
+        let selection = item.currentMediaSelection
+        trackOptions.removeAll()
+        var audio: [PlaybackModel.MediaTrack] = []
+        if let group = audioGroup {
+            for option in group.options {
+                let key = "audio." + option.displayName
+                trackOptions[key] = option
+                audio.append(PlaybackModel.MediaTrack(id: key, name: option.displayName,
+                                                      selected: selection.selectedMediaOption(in: group) == option))
+            }
+        }
+        audioTracks = audio
+        var subs: [PlaybackModel.MediaTrack] = []
+        if let group = subtitleGroup, !group.options.isEmpty {
+            let current = selection.selectedMediaOption(in: group)
+            subs.append(PlaybackModel.MediaTrack(id: PlaybackModel.subtitleOffID, name: "Off", selected: current == nil))
+            for option in group.options {
+                let key = "sub." + option.displayName
+                trackOptions[key] = option
+                subs.append(PlaybackModel.MediaTrack(id: key, name: option.displayName, selected: current == option))
+            }
+        }
+        subtitleTracks = subs
+    }
+
+    /// Chooses an audio option, a subtitle option or `PlaybackModel.subtitleOffID`.
+    func selectTrack(_ id: String) {
+        guard let item = player.currentItem else { return }
+        if id == PlaybackModel.subtitleOffID {
+            if let group = subtitleGroup { item.select(nil, in: group) }
+        } else if let option = trackOptions[id] {
+            if let group = audioGroup, group.options.contains(option) { item.select(option, in: group) }
+            else if let group = subtitleGroup { item.select(option, in: group) }
+        }
+        rebuildTracks(item: item)
+    }
+
+    private func clearTracks() {
+        audioTracks = []
+        subtitleTracks = []
+        audioGroup = nil
+        subtitleGroup = nil
+        trackOptions.removeAll()
+    }
+
     /// Releases the item. Returns the position it was at (never 0 or junk),
     /// which is also saved to the local key.
     @discardableResult
@@ -546,6 +627,7 @@ final class RecordingPlayerModel: ObservableObject {
         ready = false
         hasPlayed = false
         breaks = []
+        clearTracks()
         markersTask?.cancel()
         markersTask = nil
         rateObservation = nil
@@ -566,6 +648,7 @@ final class RecordingPlayerModel: ObservableObject {
 
     func stop() async {
         stopped = true
+        thumbnails?.stop()
         let pending = startupTask
         pending?.cancel()
         let final = clearPlayer()

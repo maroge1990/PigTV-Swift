@@ -354,6 +354,58 @@ final class APIClient {
         }
     }
 
+    /// #378: the server makes scrub previews for finished recordings (`/api/info` flag `recordingThumbnails`; missing is off).
+    var recordingThumbnailsEnabled: Bool { info?.features.recordingThumbnails == true }
+
+    /// #378: a finished recording's preview manifest. 200 is `.ready` (only a usable manifest), 202 and 503 (the share
+    /// not answering) are `.preparing`; 404, 409, 500, any other refusal and a server without the flag are
+    /// `.unavailable`. A failed connection, a cancel or a refused sign-in throws.
+    func recordingThumbnails(id: Int) async throws -> RecordingThumbnailsAnswer {
+        guard recordingThumbnailsEnabled else { return .unavailable }
+        let result: Response
+        do {
+            result = try await response("recordings/\(id)/thumbnails", timeout: 15)
+        } catch PigTVError.http(503) {
+            return .preparing(retryAfter: 10)
+        } catch PigTVError.http {
+            return .unavailable
+        }
+        switch result.status {
+        case 200:
+            guard let manifest = try? JSONDecoder().decode(RecordingThumbnails.self, from: result.data),
+                  manifest.isUsable else { return .unavailable }
+            return .ready(manifest)
+        case 202:
+            let pending = try? JSONDecoder().decode(RecordingPreparing.self, from: result.data)
+            let raw = pending?.retryAfterSec ?? result.retryAfter ?? 5
+            return .preparing(retryAfter: raw.isFinite && raw > 0 ? min(30, max(1, raw)) : 5)
+        default:
+            return .unavailable
+        }
+    }
+
+    /// #378: one preview sprite sheet (JPEG), from a manifest's `sheets`: on this server only, under `/api/recordings/`,
+    /// the token as a Bearer header (never in the URL), redirects refused (this client's session).
+    func recordingThumbnailSheet(path: String) async throws -> Data {
+        guard let url = URL(string: path, relativeTo: address.url)?.absoluteURL,
+              address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
+              url.path.hasSuffix(".jpg"), !url.path.contains("..") else {
+            throw PigTVError.message("The server returned a preview address outside its recordings.")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("image/jpeg", forHTTPHeaderField: "Accept")
+        request.setValue(ClientIdentity.current, forHTTPHeaderField: ClientIdentity.headerField)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw PigTVError.http(0) }
+        guard http.statusCode == 200 else { throw PigTVError.http(http.statusCode) }
+        // A sheet is a few hundred kilobytes; anything far larger is not one.
+        guard !data.isEmpty, data.count <= 16 * 1024 * 1024 else { throw PigTVError.decoding }
+        return data
+    }
+
     /// R11: asks the server to start the stream for `body`'s channel ahead of
     /// a play (the same body resolve sends). Nil for 204 (setting off, nothing
     /// free, already watching it, any server-side failure: do nothing). The
