@@ -322,15 +322,14 @@ struct SportFollowCards: View {
                         .accessibilityIdentifier(identifier("event.\(index).title", card: card))
                     if !lines.details.isEmpty {
                         // Codex 1.4.0 round 2: the longest detail that fits on one line; else the cup stage over the time,
-                        // each wrapping or shrinking in the box's width, so neither is dropped
+                        // each wrapping in full in the box's width at any text size (the row is as tall as it needs)
                         ViewThatFits(in: .horizontal) {
                             ForEach(lines.oneLine, id: \.self) { line in
                                 Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             }
                             VStack(spacing: 0) {
                                 ForEach(lines.stacked, id: \.self) { line in
-                                    Text(line).lineLimit(2).multilineTextAlignment(.center)
-                                        .pigMinimumScale(0.7, size: PigType.body)
+                                    Text(line).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
