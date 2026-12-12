@@ -10,6 +10,18 @@ import XCTest
 final class GuideCategoriesUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    /// The Guide's filter is stored on the simulator (pigtv.guide.filter): a test here that chose Favourites left the
+    /// next suites' Guide on it. Each test ends by launching once on All.
+    override func tearDown() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
+        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = "all"
+        app.launch()
+        _ = app.tabBars.firstMatch.waitForExistence(timeout: 10)
+        app.terminate()
+        super.tearDown()
+    }
+
     private func focused(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
     }
