@@ -357,35 +357,39 @@ final class APIClient {
     /// #378: the server makes scrub previews for finished recordings (`/api/info` flag `recordingThumbnails`; missing is off).
     var recordingThumbnailsEnabled: Bool { info?.features.recordingThumbnails == true }
 
-    /// #378: a finished recording's preview manifest. 200 is `.ready` (only a usable manifest), 202 and 503 (the share
-    /// not answering) are `.preparing`; 404, 409, 500, any other refusal and a server without the flag are
-    /// `.unavailable`. A failed connection, a cancel or a refused sign-in throws.
+    /// #378: a finished recording's preview manifest. 200 is `.ready` (only a usable manifest); 202 (being made) and 503
+    /// (a capture running, the share or worker not answering) are `.preparing`, honouring `retryAfterSec` or
+    /// `Retry-After`; 404, 409, 500, any other refusal and a server without the flag are `.unavailable`. A failed
+    /// connection, a cancel, a refused sign-in (401, 403) or a rate limit (429) throws. Its own request (not
+    /// `response(_:)`, which drops a 503's headers): the token as a Bearer header, this client's no-redirect session.
     func recordingThumbnails(id: Int) async throws -> RecordingThumbnailsAnswer {
         guard recordingThumbnailsEnabled else { return .unavailable }
-        let result: Response
-        do {
-            result = try await response("recordings/\(id)/thumbnails", timeout: 15)
-        } catch PigTVError.http(503) {
-            return .preparing(retryAfter: 10)
-        } catch PigTVError.http {
-            return .unavailable
-        }
-        switch result.status {
-        case 200:
-            guard let manifest = try? JSONDecoder().decode(RecordingThumbnails.self, from: result.data),
-                  manifest.isUsable else { return .unavailable }
-            return .ready(manifest)
-        case 202:
-            let pending = try? JSONDecoder().decode(RecordingPreparing.self, from: result.data)
-            let raw = pending?.retryAfterSec ?? result.retryAfter ?? 5
-            return .preparing(retryAfter: raw.isFinite && raw > 0 ? min(30, max(1, raw)) : 5)
+        var request = URLRequest(url: try requestURL("recordings/\(id)/thumbnails"))
+        request.timeoutInterval = 15
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(ClientIdentity.current, forHTTPHeaderField: ClientIdentity.headerField)
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return .unavailable }
+        let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+        switch http.statusCode {
+        case 401:
+            // #54: as `response(_:)` does: the token's owner (AppModel) confirms the refusal. Never logged.
+            if token != nil, let handler = unauthorisedHandler { await handler(self) }
+            throw PigTVError.unauthorised
+        case 403:
+            throw PigTVError.forbidden
+        case 429:
+            throw PigTVError.rateLimited(retryAfterSec: max(1, retryAfter.flatMap { Int($0) } ?? 60))
         default:
-            return .unavailable
+            return RecordingThumbnails.answer(status: http.statusCode, body: data, retryAfterHeader: retryAfter)
         }
     }
 
     /// #378: one preview sprite sheet (JPEG), from a manifest's `sheets`: on this server only, under `/api/recordings/`,
-    /// the token as a Bearer header (never in the URL), redirects refused (this client's session).
+    /// the token as a Bearer header (never in the URL), redirects refused (this client's session). Throws `.http(status)`
+    /// for a refusal (404: a superseded generation) and `.decoding` for a body that is not a JPEG or is too large.
     func recordingThumbnailSheet(path: String) async throws -> Data {
         guard let url = URL(string: path, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
@@ -398,12 +402,18 @@ final class APIClient {
         request.setValue("image/jpeg", forHTTPHeaderField: "Accept")
         request.setValue(ClientIdentity.current, forHTTPHeaderField: ClientIdentity.headerField)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw PigTVError.http(0) }
-        guard http.statusCode == 200 else { throw PigTVError.http(http.statusCode) }
-        // A sheet is a few hundred kilobytes; anything far larger is not one.
-        guard !data.isEmpty, data.count <= 16 * 1024 * 1024 else { throw PigTVError.decoding }
-        return data
+        // Off the main actor, read as it streams: refused at a non-200, a type other than image/jpeg, or once it passes
+        // `maxSheetBytes` (a sheet is a few hundred kilobytes). The load is cancelled with the caller.
+        let session = session, limit = RecordingThumbnails.maxSheetBytes
+        let load = Task.detached(priority: .utility) {
+            try await RecordingThumbnailSheetDownload.load(request, session: session, limit: limit)
+        }
+        let outcome = try await withTaskCancellationHandler { try await load.value } onCancel: { load.cancel() }
+        switch outcome {
+        case .data(let data): return data
+        case .status(let status): throw PigTVError.http(status) // a 404 is a superseded generation (the store refetches)
+        case .refused: throw PigTVError.decoding
+        }
     }
 
     /// R11: asks the server to start the stream for `body`'s channel ahead of
