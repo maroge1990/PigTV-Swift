@@ -899,7 +899,7 @@ nonisolated struct RecordingSportCard: Equatable, Sendable {
         // can be another meeting of the same sides (another round), so it gives the league and the logos, never a score.
         let linked = recording.gameId.flatMap { id in context.games.first { $0.id == id } }
         let score = PlayerRecordingScore.shown(hidden: context.hidesScores, final: linked?.status == "done",
-                                               scores: linked.flatMap { Self.scores(of: $0, inOrderOf: teams) })
+                                               scores: linked.flatMap { Self.scores(of: $0, title: recording.title) })
         var recorded: String?
         if let date = recording.started {
             // "Sat 6 Dec" (SPEC §2): built from its parts, as the locale's pattern adds a comma.
@@ -922,12 +922,14 @@ nonisolated struct RecordingSportCard: Equatable, Sendable {
     }
 
     /// Codex round 2: the game's scores follow its competitors' order, the card's teams the title's; each score goes with
-    /// its own side, and when the sides cannot be paired by name none is shown.
-    static func scores(of game: SportsGame, inOrderOf teams: [RecordTeam]) -> [String]? {
-        guard let scores = game.scores, scores.count == 2, game.competitors.count == 2, teams.count == 2 else { return nil }
+    /// its own side, paired against the title's own two sides (never the names the card took from the game), and when
+    /// either side matches no competitor or both, none is shown.
+    static func scores(of game: SportsGame, title: String) -> [String]? {
+        guard let scores = game.scores, scores.count == 2, game.competitors.count == 2,
+              let (a, b) = RecordingTeams.sides(title) else { return nil }
         let names = game.competitors.map(\.name)
-        let first = names.indices.filter { RecordingTeams.same(names[$0], teams[0].name) }
-        let second = names.indices.filter { RecordingTeams.same(names[$0], teams[1].name) }
+        let first = names.indices.filter { RecordingTeams.same(names[$0], a) }
+        let second = names.indices.filter { RecordingTeams.same(names[$0], b) }
         guard first.count == 1, second.count == 1, first[0] != second[0] else { return nil }
         return [scores[first[0]], scores[second[0]]]
     }

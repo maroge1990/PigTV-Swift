@@ -372,8 +372,8 @@ final class APIClient {
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Codex round 2: off the main actor, read as it streams and abandoned past `maxManifestBytes`; only a 200, 202 or
         // 503 body is read at all.
-        let session = session, limit = RecordingThumbnails.maxManifestBytes, request = request
-        let load = Task.detached(priority: .utility) { () throws -> (status: Int, body: Data, retryAfter: String?) in
+        let session = session, limit = RecordingThumbnails.maxManifestBytes
+        let load = Task.detached(priority: .utility) { [request] () throws -> (status: Int, body: Data, retryAfter: String?) in
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else { bytes.task.cancel(); return (0, Data(), nil) }
             let status = http.statusCode, retryAfter = http.value(forHTTPHeaderField: "Retry-After")
@@ -423,8 +423,8 @@ final class APIClient {
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Off the main actor, read as it streams: refused at a non-200, a type other than image/jpeg, or once it passes
         // `maxSheetBytes` (a sheet is a few hundred kilobytes). The load is cancelled with the caller.
-        let session = session, limit = RecordingThumbnails.maxSheetBytes, request = request
-        let load = Task.detached(priority: .utility) {
+        let session = session, limit = RecordingThumbnails.maxSheetBytes
+        let load = Task.detached(priority: .utility) { [request] in
             try await RecordingThumbnailSheetDownload.load(request, session: session, limit: limit)
         }
         let outcome = try await withTaskCancellationHandler { try await load.value } onCancel: { load.cancel() }

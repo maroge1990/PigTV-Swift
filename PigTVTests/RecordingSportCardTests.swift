@@ -61,6 +61,12 @@ final class RecordingSportCardTests: XCTestCase {
                                            context: RecordingSportContext(games: [try game(status: "done")], hidesScores: false))
         XCTAssertEqual(card?.home.name, "Carlton")
         XCTAssertEqual(card?.score, "75 – 88")
+        // Codex fix check: a linked game whose sides the title does not name gives its logos, never a score.
+        let unpaired = RecordingSportCard.make(recording("AFL: Magpies v Blues"),
+                                               context: RecordingSportContext(games: [try game(status: "done")], hidesScores: false))
+        XCTAssertNotNil(unpaired)
+        XCTAssertNil(unpaired?.score)
+        XCTAssertNil(RecordingSportCard.scores(of: try game(status: "done"), title: "Collingwood v Collingwood"), "ambiguous")
     }
 
     func testAShowIsTheGeneralCard() {

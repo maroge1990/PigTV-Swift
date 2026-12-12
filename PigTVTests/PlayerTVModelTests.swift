@@ -62,8 +62,14 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(queue.inFlight, exact?.id)
         XCTAssertNil(queue.waiting)
         XCTAssertNil(queue.finished(exact!.id))
+        let old = queue.request(35, exact: true)!
         queue.reset()
-        XCTAssertNotNil(queue.request(40, exact: false), "a new item starts with nothing in flight")
+        let fresh = queue.request(40, exact: true)
+        XCTAssertNotNil(fresh, "a new item starts with nothing in flight")
+        XCTAssertNil(queue.request(41, exact: false))
+        XCTAssertNil(queue.finished(old.id), "the old item's late completion changes nothing")
+        XCTAssertEqual(queue.inFlight, fresh?.id)
+        XCTAssertEqual(queue.waiting, 41)
     }
 
     func testAScrubKeepsItsCeilingSoBackReturnsNearTheEdge() {

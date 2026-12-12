@@ -298,7 +298,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                guard self.player.currentItem === item else { self.transportSeekQueue.reset(); return }
+                guard self.player.currentItem === item else { return } // the queue was reset with the item
                 if let next = self.transportSeekQueue.finished(send.id) { self.sendTransportSeek(next) }
             }
         }
@@ -666,6 +666,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 self.updateCatchUp()
             }
         }
+        transportSeekQueue.reset()
         player.replaceCurrentItem(with: item)
         ready = true
         player.play()
@@ -1061,6 +1062,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         itemPlayed = false
         recordingPrompt = nil
         player.pause()
+        transportSeekQueue.reset()
         player.replaceCurrentItem(with: nil)
         ready = false
     }
