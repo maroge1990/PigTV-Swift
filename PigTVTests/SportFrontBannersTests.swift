@@ -1255,7 +1255,34 @@ final class SportFrontBannersTests: XCTestCase {
 
     private static func dayDate(_ date: Date, _ calendar: Calendar) -> String {
         date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+            .replacingOccurrences(of: ",", with: "")
     }
+
+    /// 1.4.1: a date reads "Thu 25 Mar", never "Thu, 25 Mar" (an Apple TV in Australia showed "Next Thu, 25 Mar").
+    func testADayAndDateHasNoComma() {
+        let calendar = Self.utc
+        for days in 0..<14 {
+            let date = Self.now.addingTimeInterval(Double(days) * 86_400)
+            XCTAssertFalse(SportFrontBannerRules.dayDate(date, calendar: calendar).contains(","))
+        }
+        let later = Self.now.addingTimeInterval(20 * 86_400)
+        XCTAssertEqual(SportFrontBannerRules.nextWords(later.timeIntervalSince1970 * 1000, now: Self.now, calendar: calendar),
+                       "Next \(Self.dayDate(later, calendar))")
+    }
+
+    #if os(tvOS)
+    /// 1.4.1: the longest next date fits a sport button at full size; "Next Sun 1:20 pm" was cut to "Next Sun 1:20 p…".
+    func testASportButtonHoldsTheLongestNextDate() {
+        let base = UIFont.monospacedDigitSystemFont(ofSize: PigType.caption, weight: .heavy)
+        let font = UIFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: PigType.caption)
+        let room = SportFrontMetrics.chip.width - 2 * PigSpacing.m
+        let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        for words in days.flatMap({ ["Next \($0) 12:45 pm", "Next \($0) 25 Sept"] }) {
+            let width = (words as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width.rounded(.up), room, "\(words) is \(width) wide")
+        }
+    }
+    #endif
 
     /// A2: a date within the last six days read as the weekday to come ("Mon 12:00 am" for last Monday). Before the fix
     /// `dateLine` and `shortDate` gave the weekday and time for any date within six days either side.

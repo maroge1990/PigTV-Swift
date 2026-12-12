@@ -169,9 +169,10 @@ nonisolated enum SportFrontBannerRules {
         return dayDate(date, calendar: calendar)
     }
 
-    /// "Sun 6 Dec".
+    /// "Sun 6 Dec": no comma, whatever the region writes (Australia's own form is "Sun, 6 Dec"; 1.4.1).
     static func dayDate(_ date: Date, calendar: Calendar = .current) -> String {
         date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
+            .replacingOccurrences(of: ",", with: "")
     }
 
     /// TestFlight 504 (A2): the kicker of a follow with nothing ahead this season (C-Z `offSeason`): "Off season", then

@@ -43,7 +43,9 @@ enum SportFrontMetrics {
     static let miniBadge: CGFloat = 36
     static let miniPadding: CGFloat = 16
     static let liveDot: CGFloat = 12
-    static let chip = CGSize(width: 236, height: 90)
+    /// 1.4.1: wide enough for the longest next date at full size ("Next Wed 12:45 pm", 223 pt; 236 cut it off). The text
+    /// is at the brand's television minimum already, so the button grows, not the text down (SportFrontBannersTests).
+    static let chip = CGSize(width: 264, height: 90)
     static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
     static let title: Font = .system(size: PigType.hero, weight: .heavy)
     static let meta: Font = .system(size: PigType.cardTitle)
