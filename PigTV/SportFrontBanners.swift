@@ -459,6 +459,8 @@ struct SportBannerCarousel: View {
         // D9/D12: every card in the strip binds the same focus values (its first button is .button(0) too), so a move
         // whose target equals the focus held now changed nothing: the card left was disabled under it and focus was lost
         // (Right then Left came back to a card with nothing focused). Cleared first, then set once the cards have swapped.
+        // At once (a yield): waiting a frame or more (tried after Codex on 531) let the system move the cleared focus to
+        // the tab bar first, and the next Left then moved along the bar.
         if target != nil, target == focus {
             focus = nil
             Task { @MainActor in

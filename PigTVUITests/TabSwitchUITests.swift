@@ -73,7 +73,13 @@ final class TabSwitchUITests: XCTestCase {
             }
             let result = XCTWaiter.wait(for: [expectation(for: below, evaluatedWith: nil)], timeout: 5)
             XCTAssertEqual(result, .completed, "After switching to \(tab) the remote could not act: Down did not move focus below the tab bar (focused: \(focused()?.debugDescription ?? "nothing")).")
-            // Back to the bar for the next switch.
+            // Back to the bar for the next switch. Build 2 (D2): from the TV Guide, Menu (its category line, the page's
+            // first row, does not pass Up on to the bar: #377).
+            if tab == "TV Guide" {
+                XCUIRemote.shared.press(.menu)
+                _ = waitUntil(3) { (focused()?.frame.maxY ?? .infinity) <= tabBar.frame.maxY + 1 }
+                return
+            }
             for _ in 0..<4 {
                 XCUIRemote.shared.press(.up)
                 if let element = focused(), element.frame.maxY <= tabBar.frame.maxY + 1 { break }

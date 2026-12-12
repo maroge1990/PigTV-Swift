@@ -208,8 +208,8 @@ final class PigTabBarWatcher: NSObject {
     private let state: PigTabBarState
     private weak var window: UIWindow?
     private weak var tabs: UITabBarController?
-    /// The latest settle read's turn: an earlier one that wakes after a newer sample does nothing.
-    private var generation = 0
+    private var link: CADisplayLink?
+    private var sampleUntil: CFTimeInterval = 0
     private var observations: [NSKeyValueObservation] = []
     private var focusObserver: NSObjectProtocol?
     private var retries = 0
@@ -235,7 +235,8 @@ final class PigTabBarWatcher: NSObject {
     }
 
     func stop() {
-        generation += 1
+        link?.invalidate()
+        link = nil
         pig?.removeFromSuperview()
         pig = nil
         observations = []
@@ -273,21 +274,26 @@ final class PigTabBarWatcher: NSObject {
         sample(for: 0.5)
     }
 
-    /// Reads the bar now and again once it has settled, `seconds` on (a later call moves that read on). Not on every
-    /// frame: the pig's state changing on each frame of a focus change redrew SwiftUI under it and lost focus moves made
-    /// in code (Settings' press into its page and Menu back to its menu went to the tab bar instead). After a focus
-    /// change the bar ends where it started, so usually nothing changes at all.
+    /// Reads the bar now and on every frame for `seconds` (a later call extends it). Each frame moves only the UIKit pig;
+    /// SwiftUI's state follows the bar only until the splash has landed (its landing spot): the pig redrawn by SwiftUI on
+    /// each frame of a focus change lost focus moves made in code (Settings' press into its page and Menu back to its
+    /// menu went to the tab bar).
     func sample(for seconds: CFTimeInterval) {
         if tabs == nil { find() }
         if let tabs { TabPushCoordinator.shared.install(on: tabs) } // re-installed if SwiftUI replaced the delegate
+        sampleUntil = max(sampleUntil, CACurrentMediaTime() + seconds)
         read()
-        guard tabs != nil else { return }
-        generation += 1
-        let mine = generation
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard let self, self.generation == mine else { return }
-            self.read()
+        guard link == nil, tabs != nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        read()
+        if CACurrentMediaTime() > sampleUntil {
+            link.invalidate()
+            self.link = nil
         }
     }
 
@@ -308,7 +314,7 @@ final class PigTabBarWatcher: NSObject {
         let alpha = CGFloat((bar.layer.presentation() ?? bar.layer).opacity)
         let opacity = PigCornerMarkLayout.opacity(bar: frame, hidden: bar.isHidden || bar.window == nil, alpha: alpha,
                                                   screen: window.bounds)
-        state.update(bar: frame, opacity: opacity)
+        if !state.landed { state.update(bar: frame, opacity: opacity) } // the splash's landing spot only
         place(bar: frame, opacity: opacity, in: tabsView, window: window)
     }
 
