@@ -67,4 +67,15 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTVMetrics.statusWidth, 196)
         XCTAssertEqual(RecordingsTVMetrics.comingUpRowHeight, 84)
     }
+
+    /// 1.3.1: a game row's two stacked team discs and their gap fit the row's height inside its inset. Before, two 60 pt
+    /// discs and the gap (126 pt) overflowed the 116 pt row and the logos were cut off.
+    func testAGameRowsTwoDiscsFitTheRow() {
+        let usable = RecordingsTVMetrics.rowHeight - 2 * RecordingsTVMetrics.rowInset
+        XCTAssertLessThanOrEqual(2 * RecordingsTVMetrics.disc + RecordingsTVMetrics.discGap, usable)
+        XCTAssertGreaterThan(2 * (RecordingsTVMetrics.disc + 1) + RecordingsTVMetrics.discGap, usable, "the largest disc that fits")
+        #if os(tvOS)
+        XCTAssertEqual(RecordingsTVMetrics.disc, 49)
+        #endif
+    }
 }

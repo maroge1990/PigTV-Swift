@@ -130,7 +130,13 @@ enum RecordingsTVMetrics {
     static let comingUpWidth: CGFloat = 570
     static let comingUpRowHeight: CGFloat = 84
     static let columnGap: CGFloat = 24
-    static let disc: CGFloat = 60
+    /// A Latest row's space above and below its content.
+    static let rowInset: CGFloat = PigSpacing.xs
+    /// Between a game row's two team lines.
+    static let discGap: CGFloat = PigSpacing.xs
+    /// 1.3.1: a team disc is what the row leaves for two stacked discs and their gap (tvOS 49 pt); before, two 60 pt
+    /// discs and the gap (126 pt) overflowed the 116 pt row, so the logos were cut off.
+    static let disc: CGFloat = ((rowHeight - 2 * rowInset - discGap) / 2).rounded(.down)
 }
 
 #if os(tvOS)
@@ -225,7 +231,7 @@ struct RecordingsTVRow: View {
             HStack(spacing: PigSpacing.m) {
                 Group {
                     if let teams, teams.count == 2 {
-                        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        VStack(alignment: .leading, spacing: RecordingsTVMetrics.discGap) {
                             ForEach(teams, id: \.name) { team in
                                 HStack(spacing: PigSpacing.s) {
                                     // A18: the team's logo when the Sport data has one (before, the row only ever drew
@@ -251,7 +257,7 @@ struct RecordingsTVRow: View {
                 .pigFigures()
                 .frame(width: RecordingsTVMetrics.statusWidth - PigSpacing.m, alignment: .leading)
             }
-            .padding(.horizontal, PigSpacing.l)
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, RecordingsTVMetrics.rowInset)
             .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.rowHeight, maxHeight: RecordingsTVMetrics.rowHeight)
             .opacity(progress.watched ? 0.55 : 1)
             .overlay(alignment: .topTrailing) {
