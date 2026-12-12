@@ -71,8 +71,11 @@ nonisolated struct GuideCategoriesBody: Encodable, Equatable, Sendable {
 final class GuideCategoriesModel: ObservableObject {
     /// Every category, shown ones first; nil until the first answer.
     @Published private(set) var categories: [Category]?
-    /// The first read failed (nothing to show yet).
+    /// The page's read failed (the list may be out of date: it is not edited).
     @Published private(set) var failed: PageFailure?
+    /// The list was read since the page opened, so an edit never sends an older list over another device's change
+    /// (Codex round 2 on 1.2.0).
+    @Published private(set) var fresh = false
     let client: APIClient
     /// Every category (shown first, then hidden) after every change, at once (`confirmed` false) and again with the
     /// server's answer (`confirmed` true): the Guide's list and its All follow; its stored filter falls back to All only on
@@ -87,22 +90,38 @@ final class GuideCategoriesModel: ObservableObject {
 
     init(client: APIClient) { self.client = client }
 
-    func load() async {
+    /// The page opened: read the list again before it can be edited.
+    func refresh() async {
         #if DEBUG
         if isFixture { return }
+        #endif
+        fresh = false
+        failed = nil
+        await load()
+    }
+
+    /// Reads the list; true when its answer was taken (no change made meanwhile).
+    @discardableResult
+    func load() async -> Bool {
+        #if DEBUG
+        if isFixture { return false }
         #endif
         let started = generation
         do {
             let all: [Category] = try await client.request("library/categories", query: [URLQueryItem(name: "all", value: "1")])
             // A change made meanwhile wins (it saves the whole list), even one already saved.
-            guard latest == nil, generation == started else { return }
+            guard latest == nil, generation == started else { return false }
             let arranged = GuideCategoryList.arranged(all)
             confirmed = arranged
             categories = arranged
             failed = nil
+            fresh = true
+            return true
         } catch {
-            guard !UserMessage.isCancellation(error) else { return }
-            if categories == nil { failed = PageWords.guideCategoriesFailed }
+            guard !UserMessage.isCancellation(error) else { return false }
+            failed = PageWords.guideCategoriesFailed
+            fresh = false
+            return false
         }
     }
 
@@ -133,6 +152,7 @@ final class GuideCategoriesModel: ObservableObject {
         confirmed = arranged
         categories = arranged
         failed = nil
+        fresh = true
     }
     var isFixture = false
     #endif
@@ -168,9 +188,8 @@ final class GuideCategoriesModel: ObservableObject {
                     self.categories = confirmed
                     self.onChanged?(confirmed, true)
                 }
-                let before = self.categories
-                await self.load()
-                if let all = self.categories, all != before { self.onChanged?(all, true) }
+                // Only an answer the read took is confirmed (a change made during it stays unsaved: Codex round 2).
+                if await self.load(), let all = self.categories { self.onChanged?(all, true) }
             }
         }
     }
@@ -371,14 +390,16 @@ struct GuideCategoriesSettingsPage: View {
                 Text("Categories").font(.system(size: PigType.sectionTitle, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, PigSpacing.s)
-                if let categories = model.categories {
+                if let failed = model.failed, !model.fresh {
+                    PigErrorState(failure: failed, retry: { await model.refresh() }, identifier: "settings.categories.error")
+                } else if let categories = model.categories {
                     let rows = shown(categories)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, category in
                         row(category, number: category.hidden ? nil : index + 1)
                             .settingsFirstFocus(index == 0)
                     }
-                } else if let failed = model.failed {
-                    PigErrorState(failure: failed, retry: { await model.load() }, identifier: "settings.categories.error")
+                    // Drawn at once from the app's list; edited once the page's own read is in.
+                    .disabled(!model.fresh)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -395,7 +416,7 @@ struct GuideCategoriesSettingsPage: View {
             if let moving = reorder?.moving, now != moving { focusedRow = moving }
         }
         .onDisappear { if reorder != nil { reorder = nil } }
-        .task { await model.load() }
+        .task { await model.refresh() }
         .accessibilityIdentifier("settings.page")
     }
 

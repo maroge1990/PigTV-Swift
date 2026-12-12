@@ -78,6 +78,7 @@ final class AppModel: ChangeSuppressing {
         guard let browse else { return }
         browse.guideCategories.onChanged = { [weak self, weak browse] all, confirmed in
             guard let self, let browse, self.browse === browse else { return }
+            self.categoriesGeneration += 1
             self.setCategories(all, confirmed: confirmed)
         }
     }
@@ -507,13 +508,20 @@ final class AppModel: ChangeSuppressing {
         guard let client else { return }
         categoriesReading = true
         defer { if self.client === client { categoriesReading = false } }
+        let started = categoriesGeneration
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
+            #if os(tvOS)
             let all = client.info?.features.guideCategories == true
+            #else
+            let all = false // 1.2.0 is the Apple TV's: the iPhone and iPad keep the plain list (Codex round 2)
+            #endif
             let answer: [Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
+            // A change made on Settings meanwhile wins (Codex round 2 on 1.2.0): this answer may predate its save.
+            guard categoriesGeneration == started else { return }
             setCategories(answer)
             categoriesReadAt = Date()
         } catch {
@@ -548,6 +556,8 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var categoriesReadAt: Date?
     /// A read of the categories runs (a failed first read no longer blocks the next: Codex round 1 on 1.2.0).
     @ObservationIgnored private var categoriesReading = false
+    /// Moves on every change from Settings › TV Guide › Categories, so an older read never replaces it.
+    @ObservationIgnored private var categoriesGeneration = 0
 
     /// Apple 163: a guide filter other than All and Favourites names categories (Sport, or one category).
     nonisolated static func guideFilterNeedsCategories(_ filter: String?) -> Bool {

@@ -55,28 +55,31 @@ final class SettingsUITests: XCTestCase {
     func testTheSummaryFollowsTheFocusAndAPressOpensThePage() throws {
         continueAfterFailure = false
         let app = launch(page: "sport")
-        let ids = ["sport", "account", "appearance", "labs", "diagnostics", "about"].map { "settings.menu.\($0)" }
+        // 1.2.0: TV Guide (C-AB guideCategories, which the fixture's server has) sits between Sport and Account.
+        let ids = ["sport", "tvGuide", "account", "appearance", "labs", "diagnostics", "about"].map { "settings.menu.\($0)" }
         let items = ids.map { app.buttons[$0] }
         XCTAssertTrue(items[0].waitForExistence(timeout: 10), app.debugDescription)
         for item in items { XCTAssertTrue(item.exists, "missing \(item)") }
         let tops = items.map(\.frame.minY)
-        XCTAssertEqual(tops, tops.sorted(), "the menu reads Sport, Account, Appearance, Labs, Diagnostics, About")
+        XCTAssertEqual(tops, tops.sorted(), "the menu reads Sport, TV Guide, Account, Appearance, Labs, Diagnostics, About")
         // The fixture opened Sport: its page is beside the menu.
         let football = app.buttons["settings.sport.row.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10))
         XCTAssertGreaterThan(football.frame.minX, items[0].frame.maxX, "the page is beside the menu, not below it")
         intoTheMenu(app)
         XCTAssertTrue(reach(items[0], in: app, from: .up), "focus never reached Sport: \(focused(app).identifier)")
-        // Down two rows: the summary follows, no page opens and Sport stays the selected row.
+        // Down three rows: the summary follows, no page opens and Sport stays the selected row.
         XCUIRemote.shared.press(.down)
         XCTAssertTrue(waitUntil(3) { items[1].hasFocus })
         XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(3) { items[2].hasFocus }, "focus: \(focused(app).identifier)")
+        XCTAssertTrue(waitUntil(3) { items[2].hasFocus })
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(3) { items[3].hasFocus }, "focus: \(focused(app).identifier)")
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(app.buttons["appearance.dark"].exists, "focus opened Appearance's page")
         XCTAssertFalse(app.buttons["settings.account.signOut"].exists, "focus opened Account's page on the way")
         XCTAssertEqual(items[0].value as? String, "Selected", "moving focus never selects")
-        XCTAssertEqual(items[2].value as? String, "")
+        XCTAssertEqual(items[3].value as? String, "")
         let summary = app.descendants(matching: .any)["settings.summary.appearance"]
         XCTAssertTrue(summary.waitForExistence(timeout: 3), "no Appearance summary: \(app.debugDescription)")
         // A press opens the page and focus lands inside it.
@@ -84,11 +87,11 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["appearance.dark"].waitForExistence(timeout: 5), "the press did not open Appearance")
         XCTAssertTrue(waitUntil(5) { focused(app).identifier.hasPrefix("appearance.") },
                       "focus did not move into the page: \(focused(app).identifier)")
-        XCTAssertGreaterThan(focused(app).frame.minX, items[2].frame.maxX)
-        XCTAssertEqual(items[2].value as? String, "Selected")
+        XCTAssertGreaterThan(focused(app).frame.minX, items[3].frame.maxX)
+        XCTAssertEqual(items[3].value as? String, "Selected")
         // Menu: back to the same row, and its summary again.
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil(5) { items[2].hasFocus }, "Menu did not return to Appearance: \(focused(app).identifier)")
+        XCTAssertTrue(waitUntil(5) { items[3].hasFocus }, "Menu did not return to Appearance: \(focused(app).identifier)")
         XCTAssertTrue(summary.waitForExistence(timeout: 3), "no summary after Menu")
         XCTAssertTrue(app.tabBars.buttons["Settings"].exists, "Menu left Settings")
     }

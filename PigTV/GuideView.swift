@@ -801,6 +801,9 @@ struct GuideView: View {
             number: model.number(for: channel), measured: channel.measured?.known)
     }
     private func scheduleRowsRefresh(after delay: Duration) {
+        // Work under way (a row build) is cancelled here: its inputs are forgotten, so the refresh below builds them
+        // again even when nothing else changed (Codex round 2 on 1.2.0: a fallback to All left the old rows).
+        if rowsRefresh != nil { lastRowsInput = nil }
         rowsRefresh?.cancel()
         rowsRefresh = Task { @MainActor in
             do { try await Task.sleep(for: delay) } catch { return }
