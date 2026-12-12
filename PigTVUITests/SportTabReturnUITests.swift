@@ -47,7 +47,9 @@ final class SportTabReturnUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         upToTheTabBar(app)
         XCUIRemote.shared.press(.right) // TV Guide
-        XCTAssertTrue(waitUntil(10) { !any["sport.page.Motorsport"].exists || !any["sport.page.Motorsport"].isHittable },
+        // The Guide's grid, not the sport page's hittability: mid-transition XCUITest cannot place that element and fails
+        // the query outright ("Activation point invalid").
+        XCTAssertTrue(waitUntil(10) { app.collectionViews["guide.grid"].exists || !any["sport.page.Motorsport"].exists },
                       "the TV Guide is shown")
         XCUIRemote.shared.press(.left) // Sport again
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 10), "back on Sport")
