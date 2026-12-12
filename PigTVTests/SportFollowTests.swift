@@ -149,6 +149,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let deleteStatus = Locked(200)
         /// A PUT is kept but answers 500, and the follows can no longer be read (its answer was lost).
         let commitThenFail = Locked(false)
+        /// With `commitThenFail`: the follows can still be read.
+        let stillReadable = Locked(false)
         /// The catalogue's answer waits this long.
         let catalogDelay = Locked<TimeInterval>(0)
     }
@@ -181,7 +183,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
                 account.puts.value.append(request.body)
                 if account.commitThenFail.value {
                     account.follows.value = String(decoding: request.body, as: UTF8.self)
-                    account.followsStatus.value = 500
+                    if !account.stillReadable.value { account.followsStatus.value = 500 }
                     var r = LocalHTTPServer.Response.json(#"{"error":"lost"}"#, status: 500)
                     r.delay = account.firstPutDelay.value
                     return r
@@ -528,6 +530,21 @@ final class SportFollowSettingsModelTests: XCTestCase {
         }
         XCTAssertNotNil(line)
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
+    }
+
+    /// Codex (1.3.1): the Unfollow's answer is lost but the list read again shows it was kept: the rule chosen then goes.
+    func testSearchUnfollowStopsTheRuleWhenTheListReadAgainShowsItWasKept() async throws {
+        let account = Account()
+        account.commitThenFail.value = true
+        account.stillReadable.value = true
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        let line = await model.setFollowed(false, team: "Arsenal", league: "Premier League") { _ in false }
+        XCTAssertNil(line)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, [])
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1)
     }
 
     /// Codex (1.3.1): a rule under another spelling is asked about and stopped although the follows name nothing any more

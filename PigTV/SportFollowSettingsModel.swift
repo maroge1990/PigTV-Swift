@@ -251,8 +251,9 @@ final class SportFollowSettingsModel: ObservableObject {
 
     /// Saves the whole list (PUT replaces it) after any earlier change, built by `next` from the state when its turn
     /// comes (nil: nothing to change), then shows what the server kept; on failure "Not saved" and what it has.
-    /// -> whether the server's list is known to be as `next` leaves it: read just now with nothing to change, or the
-    /// PUT answered (1.3.1, Codex: an older copy is never taken as proof).
+    /// -> whether `follows` is now the server's own list, read after the change: nothing to change, the PUT answered, or
+    /// its answer was lost and the list was read again (1.3.1, Codex: an older copy is never taken as proof). The caller
+    /// checks that the list says what it wanted.
     @discardableResult
     func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
               done: @escaping @MainActor () -> String = { "" }) async -> Bool {
@@ -305,11 +306,13 @@ final class SportFollowSettingsModel: ObservableObject {
             } catch {
                 self.answers += 1
                 self.message = "Not saved: \(UserMessage.text(for: error) ?? "the change was cancelled.")"
+                var readAgain = false
                 if let again: SportFollows = try? await self.client.request("sports/follows") {
                     self.answers += 1
                     if again.spoilerFree != current.spoilerFree { self.onSpoilerFreeChange?() }
                     self.follows = again
                     self.keepCopy()
+                    readAgain = true
                 } else {
                     // Apple 92 Codex round 1 (high): the change may have been kept although its answer was lost, so the
                     // list shown may be old. Nothing more is sent until a load reads the server again (a queued change
@@ -318,7 +321,7 @@ final class SportFollowSettingsModel: ObservableObject {
                     self.onSpoilerFreeChange?()
                     self.message += " The server could not be read again, so nothing more can be changed until it answers."
                 }
-                return false
+                return readAgain
             }
         }
         queue = task
@@ -418,11 +421,11 @@ final class SportFollowSettingsModel: ObservableObject {
             return false
         }
         message = ""
-        await save({ state in
+        let known = await save({ state in
             let next = LibrarySearchFollow.following(state, name: name, sport: sport, league: league)
             return next.error == nil && next.state != state ? next.state : nil
         }, done: { "Following \(name)." })
-        let followed = self.follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) != nil } ?? false
+        let followed = known && (self.follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) != nil } ?? false)
         if followed { PigHaptic.play(.follow) } else if message.isEmpty { message = Self.cannotChange }
         return followed
     }
@@ -481,12 +484,12 @@ final class SportFollowSettingsModel: ObservableObject {
                 }
             }
         }
-        let confirmed = await save({ state in
+        let known = await save({ state in
             let stored = LibrarySearchFollow.followedNames(name, sport: sport, in: state)
             return stored.isEmpty ? nil : SportFollowLogic.removeNames(state, sport, stored)
         })
         let gone = follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) == nil } ?? false
-        guard confirmed, gone, !offline else {
+        guard known, gone, !offline else {
             if message.isEmpty { message = Self.cannotChange }
             return Unfollowed(done: false)
         }
