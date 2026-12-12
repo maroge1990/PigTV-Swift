@@ -377,12 +377,39 @@ nonisolated enum PlayerInfoGrid {
 
     // General: the artwork slot and the text column beside it, exactly as high.
     static let artwork = CGSize(width: 300, height: 169)
+    /// Their top (the agreed mock): 34 below the card's edge, clear of the progress row.
+    static let artworkTop: CGFloat = 764
 
     // Recordings: buttons right-aligned to x 1820, a wider text column.
     static let recordingTextColumn: ClosedRange<CGFloat> = 432...1392
     static let recordingAwayLogo: CGFloat = 1304
     static let recordingScore: ClosedRange<CGFloat> = 666...826
     static let remaining: CGFloat = 1168
+
+    /// The type a score is drawn in: the hero figures, or a smaller step for one that is too long (a Test match's
+    /// "284 & 206 – 390 & 314/6d"), so neither side is ever cut off.
+    enum ScoreType: CaseIterable {
+        case hero, display, sectionTitle
+        /// `PigType`'s size of the same name on the TV.
+        var points: CGFloat { self == .hero ? 56 : self == .display ? 40 : 32 }
+        /// The widest the slot gets; what is left keeps two lines of each name.
+        var maxWidth: CGFloat { self == .hero ? 300 : 440 }
+        /// What `score` needs: at 56 heavy rounded a space is 14 and anything else at most 38.
+        func width(_ score: String) -> CGFloat {
+            (score.reduce(CGFloat(0)) { $0 + ($1 == " " ? 14 : 38) } * points / 56).rounded(.up)
+        }
+    }
+
+    /// The score's type and slot: the grid's own slot for "v" and short scores, wider (about its centre) for what a
+    /// longer one needs; the names beside it give way.
+    static func scoreLayout(_ score: String?, recording: Bool) -> (type: ScoreType, slot: ClosedRange<CGFloat>) {
+        let base = recording ? recordingScore : (scoreCentre - scoreWidth / 2)...(scoreCentre + scoreWidth / 2)
+        guard let score else { return (.hero, base) }
+        let type = ScoreType.allCases.first { $0.width(score) <= $0.maxWidth } ?? .sectionTitle
+        let width = min(type.maxWidth, max(base.upperBound - base.lowerBound, type.width(score)))
+        let centre = (base.lowerBound + base.upperBound) / 2
+        return (type, (centre - width / 2)...(centre + width / 2))
+    }
     static let skipBreakSlot: ClosedRange<CGFloat> = 1342...1592
     static let goLiveSlot: ClosedRange<CGFloat> = 1608...1820
 

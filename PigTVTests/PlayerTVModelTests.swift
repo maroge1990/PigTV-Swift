@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(UIKit)
+import UIKit
+#endif
 @testable import PigTV
 
 /// maroge1990/PigTV#378 (player review SPEC P-D1..P-D7, app 1.3.0): the Apple TV players' remote map, Apple's transport,
@@ -235,6 +238,10 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual((PlayerInfoGrid.homeLogo + PlayerInfoGrid.awayLogo + PlayerInfoGrid.logo) / 2, PlayerInfoGrid.scoreCentre,
                        "the score sits midway between the logos")
         XCTAssertEqual(PlayerInfoGrid.artwork.height, 169, "the text column is exactly as high as the artwork")
+        // The 1.3.0 gate's screenshot: centred on y 820 the artwork touched the card's top edge (735 against 730).
+        XCTAssertEqual(PlayerInfoGrid.artworkTop, 764)
+        XCTAssertGreaterThan(PlayerInfoGrid.progressLine - 28, PlayerInfoGrid.artworkTop + PlayerInfoGrid.artwork.height,
+                             "clear of the progress row's buttons")
     }
 
     func testTheThumbnailStaysOnTheScreen() {
@@ -250,5 +257,35 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertNil(PlayerRecordingScore.shown(hidden: false, final: false, scores: ["2", "1"]), "never a game in play")
         XCTAssertNil(PlayerRecordingScore.shown(hidden: false, final: true, scores: nil))
         XCTAssertEqual(PlayerRecordingScore.shown(hidden: false, final: true, scores: ["2", "1"]), "2 – 1")
+    }
+
+    /// The 1.3.0 gate's screenshot: "21 – 14" was cut to "21 –…" in a slot sized for "2 – 1"; a Test match lost a side.
+    func testTheScoreSlotHoldsTheWholeScore() {
+        XCTAssertEqual(PlayerInfoGrid.scoreLayout(nil, recording: false).slot, 552...676, "v keeps the grid's slot")
+        XCTAssertEqual(PlayerInfoGrid.scoreLayout(nil, recording: true).slot, PlayerInfoGrid.recordingScore)
+        let expected: [(String, PlayerInfoGrid.ScoreType)] = [
+            ("2 – 1", .hero), ("21 – 14", .hero), ("112 – 108", .hero), ("399/9 – 397/9", .display),
+            ("284 & 206 – 390 & 314/6d", .sectionTitle),
+        ]
+        for recording in [false, true] {
+            for (score, type) in expected {
+                let layout = PlayerInfoGrid.scoreLayout(score, recording: recording)
+                XCTAssertEqual(layout.type, type, score)
+                XCTAssertGreaterThanOrEqual((layout.slot.upperBound - layout.slot.lowerBound).rounded(), type.width(score), score)
+                XCTAssertEqual((layout.slot.lowerBound + layout.slot.upperBound) / 2,
+                               recording ? 746 : PlayerInfoGrid.scoreCentre, "it grows about the centre")
+                // Each name keeps room for a word of it ("Bangladesh") at its smallest.
+                let logo = recording ? PlayerInfoGrid.recordingAwayLogo : PlayerInfoGrid.awayLogo
+                XCTAssertGreaterThanOrEqual(logo - 18 - (layout.slot.upperBound + PlayerInfoGrid.nameGap), 150, score)
+            }
+        }
+        #if canImport(UIKit)
+        for (score, type) in expected {
+            let system = UIFont.monospacedDigitSystemFont(ofSize: type.points, weight: .heavy)
+            let font = system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: type.points) } ?? system
+            let drawn = (score as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(drawn, type.width(score), "\(score) fits whole")
+        }
+        #endif
     }
 }

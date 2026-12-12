@@ -21,7 +21,13 @@ enum PlayerGamesFixture {
             let scoreText = scores.map { #","scores":[\#($0.map { "\"\($0)\"" }.joined(separator: ","))]"# } ?? ""
             return #"{"id":"\#(id)","league":"\#(league)","title":"\#(title)","start":\#(ms - 5_400_000),"status":"\#(status)","freshness":"fresh","progress":\#(progress),"availability":"matched","broadcastStatus":"on-tv","channels":[\#(channel(channelID, channelName))],"events":[],"canWatch":true,"competitors":[\#(teams.joined(separator: ","))],"followed":\#(followed)\#(scoreText)\#(extra)}"#
         }
+        // #378: PIGTV_UI_TEST_LONG_SCORE=1 makes the game playing a Test match, the longest score the card draws.
+        let test = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LONG_SCORE"] == "1"
         let games = [
+            test ? game(playing, league: "Cricket", title: "Bangladesh v South Africa", followed: true,
+                        teams: [team("25", "Bangladesh", "BAN"), team("3", "South Africa", "SA")],
+                        scores: ["284 & 206 (86.5 ov)", "390 & 314/6d"], progress: "{}",
+                        channelID: "pos_3", channelName: "Sports One HD") :
             game(playing, league: "NFL", title: "Packers v Bears", followed: true,
                  teams: [team("9", "Green Bay Packers", "GB"), team("3", "Chicago Bears", "CHI")], scores: ["21", "17"],
                  progress: #"{"clock":"2:14","period":4}"#, channelID: "pos_3", channelName: "Sports One HD"),

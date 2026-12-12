@@ -146,8 +146,9 @@ struct PlayerSportLead<Detail: View>: View {
     var body: some View {
         let grid = PlayerInfoGrid.self
         let awayLogo = recording ? grid.recordingAwayLogo : grid.awayLogo
-        let scoreLeft = recording ? grid.recordingScore.lowerBound : grid.scoreCentre - grid.scoreWidth / 2
-        let scoreRight = recording ? grid.recordingScore.upperBound : grid.scoreCentre + grid.scoreWidth / 2
+        let layout = grid.scoreLayout(shortScore, recording: recording)
+        let slot = layout.slot
+        let scoreLeft = slot.lowerBound, scoreRight = slot.upperBound
         let nameTop = grid.centreLine - PigType.sectionTitle
         ZStack(alignment: .topLeading) {
             badge(home).cardPlaced(x: grid.homeLogo, y: grid.centreLine - grid.logo / 2, width: grid.logo, height: grid.logo)
@@ -160,7 +161,7 @@ struct PlayerSportLead<Detail: View>: View {
                 .cardPlaced(x: scoreRight + grid.nameGap, y: nameTop,
                             width: awayLogo - PigSpacing.m - (scoreRight + grid.nameGap),
                             height: PigType.sectionTitle * 2, alignment: .leading)
-            scoreView
+            scoreView(layout.type)
                 .cardPlaced(x: scoreLeft, y: grid.centreLine - PigType.hero, width: scoreRight - scoreLeft,
                             height: PigType.hero * 2, alignment: .center)
             if let clock {
@@ -193,10 +194,15 @@ struct PlayerSportLead<Detail: View>: View {
             .pigMinimumScale(0.8, size: PigType.sectionTitle)
     }
 
-    @ViewBuilder private var scoreView: some View {
-        if let score {
-            Text(score).font(.system(size: PigType.hero, weight: .heavy)).pigFigures().lineLimit(1)
-                .pigMinimumScale(0.7, size: PigType.hero)
+    /// The sides' scores as drawn: the overs and goals.behinds left out, as the app's other short scores (#254).
+    private var shortScore: String? { score.map(SportScoreText.card) }
+
+    @ViewBuilder private func scoreView(_ type: PlayerInfoGrid.ScoreType) -> some View {
+        if let score, let shortScore {
+            let size = type == .hero ? PigType.hero : type == .display ? PigType.display : PigType.sectionTitle
+            Text(shortScore).font(.system(size: size, weight: .heavy)).pigFigures().lineLimit(1)
+                .pigMinimumScale(0.75, size: size)
+                .accessibilityLabel(score)
                 .accessibilityIdentifier("player.card.score")
         } else {
             // "v" while scores are hidden (S6: solid white, lighter weight for hierarchy).
@@ -223,26 +229,32 @@ struct PlayerGeneralLead<Channel: View>: View {
 
     var body: some View {
         let grid = PlayerInfoGrid.self
-        let top = grid.centreLine - grid.artwork.height / 2
+        let top = grid.artworkTop
         let column = recording ? grid.recordingTextColumn : grid.textColumn
         ZStack(alignment: .topLeading) {
             PlayerArtworkSlot(artwork: artwork, logo: logo, name: channelName, client: client)
                 .cardPlaced(x: grid.left, y: top, width: grid.artwork.width, height: grid.artwork.height)
-            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                channelLine()
-                Text(title).font(.system(size: PigType.display, weight: .bold)).lineLimit(1)
-                    .pigMinimumScale(0.8, size: PigType.display)
-                if let episode, !episode.isEmpty {
-                    Text(episode).font(.system(size: PigType.cardTitle, weight: .semibold)).lineLimit(1)
-                }
-                if let description, !description.isEmpty {
-                    Text(description).font(.system(size: PigType.caption)).lineLimit(2)
-                        .lineSpacing(PigSpacing.xs)
-                }
+            // Two lines of description where they fit the slot's height, else one: never half a line.
+            ViewThatFits(in: .vertical) {
+                words(descriptionLines: 2)
+                words(descriptionLines: 1)
             }
             .cardPlaced(x: column.lowerBound, y: top, width: column.upperBound - column.lowerBound,
                         height: grid.artwork.height, alignment: .topLeading)
-            .clipped()
+        }
+    }
+
+    private func words(descriptionLines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) { // the line heights carry the gaps; 169 holds all five lines
+            channelLine()
+            Text(title).font(.system(size: PigType.display, weight: .bold)).lineLimit(1)
+                .pigMinimumScale(0.8, size: PigType.display)
+            if let episode, !episode.isEmpty {
+                Text(episode).font(.system(size: PigType.cardTitle, weight: .semibold)).lineLimit(1)
+            }
+            if let description, !description.isEmpty {
+                Text(description).font(.system(size: PigType.caption)).lineLimit(descriptionLines)
+            }
         }
     }
 }

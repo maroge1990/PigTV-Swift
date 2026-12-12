@@ -79,6 +79,16 @@ enum GuideFixtures {
             if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_PROGRAMME_TAGS"] == "1" {
                 programmes = programmes.enumerated().map { tagged($0.element, channel: index, position: $0.offset, now: now) }
             }
+            // #378: PIGTV_UI_TEST_PLAYER_EPISODE=1 gives every programme an episode line and a two-line description (the
+            // fullest the player's general card gets).
+            if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_PLAYER_EPISODE"] == "1" {
+                programmes = programmes.map {
+                    GuideProgramme(title: $0.title, description: "A detective races to find a killer who leaves no trace, "
+                                       + "while a colleague quietly questions how far the case should go before it stops.",
+                                   startTime: $0.startTime, endTime: $0.endTime, liveBroadcast: $0.liveBroadcast,
+                                   isNew: $0.isNew, subtitle: "The Fallen Angels", episode: "S3 E4", image: $0.image)
+                }
+            }
             // #280: PIGTV_UI_TEST_STATUS_MARKS=1 marks the second channel unreliable (the guide's status marks).
             let flaky = index == 1 && ProcessInfo.processInfo.environment["PIGTV_UI_TEST_STATUS_MARKS"] == "1"
             return GuideChannel(rawID: "ch\(index)", sourceId: 1, name: name,

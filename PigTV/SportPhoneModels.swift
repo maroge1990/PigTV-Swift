@@ -56,6 +56,16 @@ nonisolated enum SportScoreText {
         return (head, inner)
     }
 
+    /// "284 & 206 (86.5 ov) – 390 & 314/6d" as the player's card draws it: every bracket after a side's score left out
+    /// ("99 & 295 (107.1 ov) (f/o)" has two).
+    static func card(_ score: String) -> String {
+        score.components(separatedBy: " – ").map { side in
+            var text = side
+            while case let (main, detail?) = split(text), !detail.isEmpty { text = main }
+            return text
+        }.joined(separator: " – ")
+    }
+
     /// Two sides' scores: the short score and its detail (nil when nothing was moved).
     static func short(_ scores: [String]) -> (main: String, detail: String?) {
         let parts = scores.map(split)

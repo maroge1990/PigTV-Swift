@@ -69,7 +69,41 @@ final class RolloutShotsUITests: XCTestCase {
         #endif
         sleep(2)
         shoot("player-live-games")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        sleep(1)
+        XCUIRemote.shared.press(.up)
+        shoot("player-games-switcher")
+        #endif
     }
+
+    #if os(tvOS)
+    /// #378: the sport card with the longest score there is (a Test match): both sides whole, the names beside it.
+    @MainActor
+    func testPlayerLongScore() throws {
+        guard FileManager.default.fileExists(atPath: Self.media) else {
+            throw XCTSkip("Generate local review media with Tools/generate-brand-review-media.sh first.")
+        }
+        _ = launch("player-games", ["PIGTV_UI_TEST_MEDIA": Self.media, "PIGTV_UI_TEST_LONG_SCORE": "1"])
+        sleep(6)
+        XCUIRemote.shared.press(.down)
+        shoot("player-long-score")
+    }
+
+    /// #378: the player's general card at its fullest (quality badge, title, episode, two lines of description).
+    @MainActor
+    func testPlayerGeneralCard() throws {
+        guard FileManager.default.fileExists(atPath: Self.media) else {
+            throw XCTSkip("Generate local review media with Tools/generate-brand-review-media.sh first.")
+        }
+        let app = launch("player", ["PIGTV_UI_TEST_MEDIA": Self.media, "PIGTV_UI_TEST_PLAYER_EPISODE": "1",
+                                    "PIGTV_UI_TEST_MEASURED": "1"])
+        XCTAssertTrue(app.buttons["review.livePlayer"].waitForExistence(timeout: 20))
+        sleep(2)
+        XCUIRemote.shared.press(.playPause) // paused, the card stays
+        shoot("player-general-card")
+    }
+    #endif
 
     @MainActor
     func testRecordings() {

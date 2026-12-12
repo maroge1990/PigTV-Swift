@@ -12,9 +12,14 @@ final class BrandDepthUITests: XCTestCase {
         app.launch()
         return app
     }
+    /// A screenshot to the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (mac-gate --shots).
     private func shot(_ app: XCUIApplication, _ name: String) {
         Thread.sleep(forTimeInterval: 1) // Let native presentation and focus transitions settle.
-        let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        let image = app.screenshot()
+        let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? image.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("player-\(name).png"))
+        }
     }
     private func value(_ element: XCUIElement) -> String { element.value as? String ?? "" }
     private func expect(_ element: XCUIElement, _ part: String) {

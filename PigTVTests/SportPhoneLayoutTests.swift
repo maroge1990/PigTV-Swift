@@ -85,6 +85,11 @@ final class SportPhoneLayoutTests: XCTestCase {
         XCTAssertEqual(SportScoreText.split("9.6 (60)").detail, "9.6")
         XCTAssertEqual(SportScoreText.split("3").main, "3")
         XCTAssertNil(SportScoreText.split("3").detail)
+        // #378: the player's card keeps every innings of both sides and leaves the brackets out.
+        XCTAssertEqual(SportScoreText.card("284 & 206 (86.5 ov) – 390 & 314/6d"), "284 & 206 – 390 & 314/6d")
+        XCTAssertEqual(SportScoreText.card("99 & 295 (107.1 ov) (f/o) – 429"), "99 & 295 – 429")
+        XCTAssertEqual(SportScoreText.card("9.6 (60) – 7.5 (47)"), "60 – 47")
+        XCTAssertEqual(SportScoreText.card("2 – 1"), "2 – 1")
         let cricket = SportScoreText.short(["245/6 (48.2)", "180/3 (31.4)"])
         XCTAssertEqual(cricket.main, "245/6–180/3")
         XCTAssertEqual(cricket.detail, "48.2 ov – 31.4 ov")
