@@ -87,6 +87,8 @@ final class GuideCategoriesModel: ObservableObject {
     private var confirmed: [Category]?
     /// Moves on every change made here, so a read that started before one never lands after it (Codex round 1 on 1.2.0).
     private var generation = 0
+    /// The page's own read is under way (`refresh`).
+    private var refreshing = false
 
     init(client: APIClient) { self.client = client }
 
@@ -95,9 +97,12 @@ final class GuideCategoriesModel: ObservableObject {
         #if DEBUG
         if isFixture { return }
         #endif
-        // A save under way answers with the newest list itself: wait for it (a read meanwhile would be dropped).
-        await saving?.value
+        // Not editable from the start until this page's own read is in; a save under way is waited for first (a read
+        // meanwhile would be dropped), and its answer does not lift the gate.
         fresh = false
+        refreshing = true
+        defer { refreshing = false }
+        await saving?.value
         // The error stays up while its retry reads (it runs the retry; its going would cancel the read).
         await load()
     }
@@ -178,7 +183,7 @@ final class GuideCategoriesModel: ObservableObject {
                 self.confirmed = arranged
                 guard self.latest == body else { return }
                 self.categories = arranged
-                self.fresh = true // the server's own answer: the newest list there is
+                if !self.refreshing { self.fresh = true } // the server's own answer; a page reading again waits for its read
                 self.failed = nil
                 self.onChanged?(arranged, true)
                 self.latest = nil
