@@ -402,13 +402,20 @@ struct SearchTabPage: View {
                                           catalog: catalog)
     }
 
+    /// Whether the team row acts. Codex (1.3.1): with no follows read yet (the first read failed, nothing kept) it does
+    /// too: the press reads them again first, and says so when that fails.
+    private func canToggle(_ item: SearchTabItem) -> Bool {
+        guard case .team(let team) = item else { return false }
+        return followToggle(item) != nil || (browse.sportFollowsEnabled && follows == nil && !team.league.isEmpty)
+    }
+
     private func isScheduled(_ item: SearchTabItem) -> Bool {
         guard case .programme(let hit) = item else { return false }
         return browse.activeSchedule(channel: hit.channel, programme: hit.programme) != nil
     }
 
     private func rowAction(_ item: SearchTabItem, now: Date) -> SearchTabAction? {
-        SearchTabList.action(for: item, now: now, followed: isFollowed(item), canFollow: followToggle(item) != nil,
+        SearchTabList.action(for: item, now: now, followed: isFollowed(item), canFollow: canToggle(item),
                              scheduled: isScheduled(item))
     }
 
@@ -484,13 +491,12 @@ struct SearchTabPage: View {
     private func menu(_ item: SearchTabItem, now: Date) -> some View {
         switch item {
         case .team(let team):
-            switch followToggle(item) {
-            case .follow?:
-                Button("Follow \(team.name)", systemImage: "plus") { toggleFollow(team) }
-            case .unfollow?:
-                Button("Unfollow \(team.name)", systemImage: "minus") { toggleFollow(team) }
-            case nil:
-                EmptyView()
+            if canToggle(item) {
+                if isFollowed(item) {
+                    Button("Unfollow \(team.name)", systemImage: "minus") { toggleFollow(team) }
+                } else {
+                    Button("Follow \(team.name)", systemImage: "plus") { toggleFollow(team) }
+                }
             }
         case .game(let event):
             if SearchTabList.isLive(event, now: now) {
@@ -564,33 +570,17 @@ struct SearchTabPage: View {
     private func toggleFollow(_ team: LibrarySearchTeam) {
         let item = SearchTabItem.team(team)
         let key = item.ownID
-        guard !followBusy.contains(key), let toggle = followToggle(item) else { return }
+        guard !followBusy.contains(key), canToggle(item) else { return }
+        let wanted = !isFollowed(item)
         remember()
         followBusy.insert(key)
         followFailure = nil
         let model = browse.sportFollows
         Task {
-            var change = toggle
-            // Codex (1.3.1): a copy that cannot be changed (offline, after a failed read or save) is read again first, and
-            // the press is decided again from what the server holds; nothing is sent while it still cannot be changed.
-            if !model.canEdit {
-                await model.load()
-                follows = model.follows
-                catalog = model.catalog
-                let followed = LibrarySearchFollow.isFollowed(name: team.name, league: team.league, in: model.follows,
-                                                              catalog: model.catalog) ?? team.followed
-                change = LibrarySearchFollow.toggle(name: team.name, league: team.league, followed: followed,
-                                                    follows: model.follows, catalog: model.catalog) ?? toggle
-            }
-            let done: Bool
-            switch change {
-            case .follow(let sport, let league):
-                done = await model.followTeam(team.name, sport: sport, league: league)
-            case .unfollow(let sport, let name):
-                done = await model.unfollowTeam(sport, name, ask: questions.ask)
-            }
+            let line = await model.setFollowed(wanted, team: team.name, league: team.league, ask: questions.ask)
             follows = model.follows
-            if !done { followFailure = model.message.isEmpty ? SportFollowSettingsModel.cannotChange : model.message }
+            catalog = model.catalog
+            followFailure = line
             followBusy.remove(key)
         }
     }

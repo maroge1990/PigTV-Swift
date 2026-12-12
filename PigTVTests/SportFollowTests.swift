@@ -146,6 +146,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let puts = Locked<[Data]>([])
         let rules = Locked(#"[{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":true,"createdByName":"tester"}]"#)
         let rulesStatus = Locked(200)
+        let deleteStatus = Locked(200)
         /// A PUT is kept but answers 500, and the follows can no longer be read (its answer was lost).
         let commitThenFail = Locked(false)
         /// The catalogue's answer waits this long.
@@ -197,6 +198,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
             case ("GET", "/api/recordings/rules"):
                 return account.rulesStatus.value == 200 ? .json(account.rules.value) : .json(#"{"error":"x"}"#, status: 500)
             case ("DELETE", "/api/recordings/rules/3"):
+                guard account.deleteStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: account.deleteStatus.value) }
                 return .json(#"{"success":true,"cancelled":0}"#)
             case ("POST", "/api/recordings/rules"), ("PUT", "/api/recordings/rules/3"):
                 return .json(#"{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":true}"#)
@@ -419,8 +421,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
         await model.load()
         account.putStatus.value = 500
         var asked: [String] = []
-        let done = await model.unfollowTeam("Football", "Arsenal") { asked.append($0.title); return false }
-        XCTAssertFalse(done)
+        let result = await model.unfollowTeam("Football", "Arsenal") { asked.append($0.title); return false }
+        XCTAssertFalse(result.done)
         XCTAssertEqual(asked, ["Keep recording every Arsenal game?"], "the choice is asked before anything is sent")
         XCTAssertEqual(http.requests(path: "/api/sports/follows", method: "PUT").count, 1)
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty, "not unfollowed: the rule stays")
@@ -434,8 +436,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
         defer { http.stop() }
         let model = try model(http)
         await model.load()
-        let done = await model.unfollowTeam("Football", "Arsenal") { _ in false }
-        XCTAssertTrue(done)
+        let result = await model.unfollowTeam("Football", "Arsenal") { _ in false }
+        XCTAssertEqual(result, .init(done: true), "nothing to warn of")
         let order = http.requests.map { "\($0.method) \($0.path)" }
         let put = try XCTUnwrap(order.firstIndex(of: "PUT /api/sports/follows"))
         let delete = try XCTUnwrap(order.firstIndex(of: "DELETE /api/recordings/rules/3"))
@@ -457,12 +459,91 @@ final class SportFollowSettingsModelTests: XCTestCase {
         await model.load()
         XCTAssertTrue(model.offline)
         let unfollowed = await model.unfollowTeam("Football", "Arsenal") { _ in XCTFail("nothing to ask"); return false }
-        XCTAssertFalse(unfollowed)
+        XCTAssertFalse(unfollowed.done)
         let followed = await model.followTeam("Chelsea", sport: "Football", league: "Premier League")
         XCTAssertFalse(followed)
         XCTAssertTrue(http.requests(path: "/api/sports/follows", method: "PUT").isEmpty)
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
         XCTAssertEqual(model.message, SportFollowSettingsModel.cannotChange)
+    }
+
+    /// Codex (1.3.1): an Unfollow the server kept although its answer was lost: the retry is still an Unfollow (it never
+    /// follows the team again), and the rule chosen then is stopped. The same for a Follow.
+    func testSearchRetryAfterALostAnswerKeepsItsMeaning() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        account.commitThenFail.value = true
+        let lost = await model.setFollowed(false, team: "Arsenal", league: "Premier League") { _ in false }
+        XCTAssertNotNil(lost, "not known to be saved")
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
+        account.commitThenFail.value = false
+        account.followsStatus.value = 200
+        let again = await model.setFollowed(false, team: "Arsenal", league: "Premier League") { _ in false }
+        XCTAssertNil(again)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, [], "not followed again")
+        XCTAssertEqual(account.puts.value.count, 1, "already so: nothing more is saved")
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1)
+
+        account.commitThenFail.value = true
+        let lostFollow = await model.setFollowed(true, team: "Chelsea", league: "Premier League") { _ in true }
+        XCTAssertNotNil(lostFollow)
+        account.commitThenFail.value = false
+        account.followsStatus.value = 200
+        let followed = await model.setFollowed(true, team: "Chelsea", league: "Premier League") { _ in true }
+        XCTAssertNil(followed)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Chelsea"], "not unfollowed")
+    }
+
+    /// Codex (1.3.1): unfollowed, but its "Record every game" could not be stopped or read: Search says so.
+    func testSearchSaysWhenARuleCouldNotBeStopped() async throws {
+        for unreadable in [false, true] {
+            let account = Account()
+            let http = try server(account)
+            defer { http.stop() }
+            let model = try model(http)
+            await model.load()
+            if unreadable { account.rulesStatus.value = 500 } else { account.deleteStatus.value = 500 }
+            let line = await model.setFollowed(false, team: "Arsenal", league: "Premier League") { _ in false }
+            XCTAssertEqual(model.follows?.entry("Football")?.teams, [])
+            let said = try XCTUnwrap(line, "unreadable: \(unreadable)")
+            XCTAssertTrue(said.hasPrefix("Unfollowed Arsenal. "), said)
+        }
+    }
+
+    /// Codex (1.3.1): both spellings the server stores of one team go in one Unfollow.
+    func testSearchUnfollowTakesEveryStoredSpelling() async throws {
+        let account = Account()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Atletico Madrid","Arsenal","Atlético Madrid"]}]}"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        let line = await model.setFollowed(false, team: "Atlético Madrid", league: "Premier League") { _ in true }
+        XCTAssertNil(line)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Arsenal"])
+        XCTAssertEqual(account.puts.value.count, 1)
+    }
+
+    /// Codex (1.3.1): the first read failed and nothing is kept: a press reads the follows again, says so while that
+    /// fails, and goes through once the server answers.
+    func testSearchFollowReadsTheFollowsAgainAfterAFailedFirstRead() async throws {
+        let account = Account()
+        account.followsStatus.value = 500
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        XCTAssertNil(model.follows)
+        let failed = await model.setFollowed(true, team: "Chelsea", league: "Premier League") { _ in true }
+        XCTAssertEqual(failed, SportFollowSettingsModel.cannotChange)
+        XCTAssertTrue(account.puts.value.isEmpty)
+        account.followsStatus.value = 200
+        let line = await model.setFollowed(true, team: "Chelsea", league: "Premier League") { _ in true }
+        XCTAssertNil(line)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Arsenal", "Chelsea"])
     }
 
     func testRecordEveryGame() async throws {

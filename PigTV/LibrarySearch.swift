@@ -123,9 +123,14 @@ nonisolated enum LibrarySearchFollow {
     /// (`SportFollowLogic.personKey`: accents, case and punctuation aside), so "Atlético Madrid" from a roster is the
     /// stored "Atletico Madrid". nil: not followed in `sport`.
     static func followedName(_ name: String, sport: String, in follows: SportFollows) -> String? {
+        followedNames(name, sport: sport, in: follows).first
+    }
+
+    /// Every stored spelling of this team (the server keeps "Atletico Madrid" and "Atlético Madrid" as two names).
+    static func followedNames(_ name: String, sport: String, in follows: SportFollows) -> [String] {
         let key = SportFollowLogic.personKey(name)
-        guard !key.isEmpty else { return nil }
-        return follows.entry(sport)?.teams.first { SportFollowLogic.personKey($0) == key }
+        guard !key.isEmpty else { return [] }
+        return follows.entry(sport)?.teams.filter { SportFollowLogic.personKey($0) == key } ?? []
     }
 
     /// Whether the account follows the team: its name is among its league's sport's followed names (C-U: one list for

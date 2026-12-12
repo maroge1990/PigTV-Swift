@@ -422,40 +422,80 @@ final class SportFollowSettingsModel: ObservableObject {
         return followed
     }
 
-    /// 1.3.1 (Codex high): Unfollow from Search, `name` as the follows store it. The "Record every game" choice is
-    /// asked first, then the follows are saved, and only once that save has taken the name out is the rule the user
-    /// chose to stop deleted (that rule, if it is still the one asked about). A save that cannot be sent (`canEdit`) or
-    /// fails leaves the team followed and its rule recording. -> whether it is unfollowed now; when not, `message` says
-    /// why.
+    /// 1.3.1: Search's line for a team whose league neither the follows nor the catalogue know.
+    static func unknownLeague(_ name: String) -> String { "\(name) can't be followed: PigTV has no sport for its league." }
+
+    /// 1.3.1: a press on Search's team row: the team followed, or not, as the row offered (`wanted`). Follows that cannot
+    /// be changed (never read, or offline after a failed read or save) are read again first; the press keeps its meaning
+    /// whatever they say now (Codex: a lost answer's retry never does the opposite). -> the line Search shows, nil when
+    /// all went well.
+    func setFollowed(_ wanted: Bool, team name: String, league: String, ask: Ask) async -> String? {
+        if !canEdit { await load() }
+        guard canEdit else { return Self.cannotChange }
+        guard let change = LibrarySearchFollow.toggle(name: name, league: league, followed: !wanted, follows: follows,
+                                                      catalog: catalog) else { return Self.unknownLeague(name) }
+        switch change {
+        case .follow(let sport, let league):
+            if await followTeam(name, sport: sport, league: league) { return nil }
+            return message.isEmpty ? Self.cannotChange : message
+        case .unfollow(let sport, let stored):
+            let result = await unfollowTeam(sport, stored, ask: ask)
+            if result.done { return result.warning }
+            return message.isEmpty ? Self.cannotChange : message
+        }
+    }
+
+    /// What `unfollowTeam` came to: whether the team is unfollowed, and what to say of a "Record every game" that could
+    /// not be stopped (or read), which must be seen although the team is unfollowed.
+    nonisolated struct Unfollowed: Equatable, Sendable {
+        let done: Bool
+        var warning: String? = nil
+    }
+
+    /// 1.3.1 (Codex high): Unfollow from Search. The "Record every game" choice is asked first, then the follows are
+    /// saved, and only once that save has taken the name out are the rules the user chose to stop deleted (each only if
+    /// it is still the one asked about). A save that cannot be sent (`canEdit`) or fails leaves the team followed and its
+    /// rule recording; `message` then says why. Every stored spelling of the name goes (`personKey`: the server can hold
+    /// both "Atletico" and "Atlético"), found in the list as the save reads it.
     @discardableResult
-    func unfollowTeam(_ sport: String, _ name: String, ask: Ask) async -> Bool {
-        guard canEdit else { message = Self.cannotChange; return false }
+    func unfollowTeam(_ sport: String, _ name: String, ask: Ask) async -> Unfollowed {
+        guard canEdit else { message = Self.cannotChange; return Unfollowed(done: false) }
         message = ""
         var left = SportFollowLogic.Leftover()
-        var stop: Int?
+        var stop: [(name: String, id: Int)] = []
+        let spellings = [name] + (follows.map { LibrarySearchFollow.followedNames(name, sport: sport, in: $0) } ?? [])
         if rulesAvailable, !isFixture {
             await loadRules() // what is set now
             if !rulesKnown {
                 left.unknown = true
-            } else if let rule = rule(sport, name), rule.isOn, !(await ask(SportFollowLogic.keepRecordingQuestion(name))) {
-                stop = rule.id
+            } else {
+                var asked: Set<Int> = []
+                for spelling in spellings {
+                    guard let rule = rule(sport, spelling), rule.isOn, asked.insert(rule.id).inserted else { continue }
+                    let keep = await ask(SportFollowLogic.keepRecordingQuestion(spelling))
+                    if !keep { stop.append((name: spelling, id: rule.id)) }
+                }
             }
         }
-        await save({ SportFollowLogic.removeNames($0, sport, [name]) })
+        await save({ state in
+            let stored = LibrarySearchFollow.followedNames(name, sport: sport, in: state)
+            return stored.isEmpty ? nil : SportFollowLogic.removeNames(state, sport, stored)
+        })
         let gone = follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) == nil } ?? false
         guard gone, !offline else {
             if message.isEmpty { message = Self.cannotChange }
-            return false
+            return Unfollowed(done: false)
         }
-        // Saved: a removal of its rule in Recordings whose Undo is open goes ahead (#301), then the one chosen here.
-        settleRemovedRules(sport, [name])
-        if let stop {
+        // Saved: a removal of its rule in Recordings whose Undo is open goes ahead (#301), then those chosen here.
+        settleRemovedRules(sport, spellings)
+        for chosen in stop {
             do {
-                if try await deleteRule(sport, name, asked: stop) == .rulesUnknown { left.unknown = true }
-            } catch { left.failed.append(name) }
+                if try await deleteRule(sport, chosen.name, asked: chosen.id) == .rulesUnknown { left.unknown = true }
+            } catch { left.failed.append(chosen.name) }
         }
-        showDone(SportFollowLogic.after("Unfollowed \(name).", left))
-        return true
+        let said = SportFollowLogic.after("Unfollowed \(name).", left)
+        showDone(said)
+        return Unfollowed(done: true, warning: left == SportFollowLogic.Leftover() ? nil : said)
     }
 
     func unfollow(_ sport: String, _ name: String, ask: Ask) async {
