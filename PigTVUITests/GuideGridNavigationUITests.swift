@@ -149,9 +149,7 @@ final class GuideGridNavigationUITests: XCTestCase {
         attach(app, "New guide after Now")
         // The live baseline (the current half hour; it may have moved on
         // during the test).
-        let half = (Date().timeIntervalSince1970 / 1800).rounded(.down) * 1800
-        let current = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: half))
-        XCTAssertTrue([baseline, current].contains(viewport(app)), "Now did not return to the live baseline: \(viewport(app))")
+        XCTAssertTrue([baseline, currentHalfHour()].contains(viewport(app)), "Now did not return to the live baseline: \(viewport(app))")
         let now = focusedLabel(app)
         XCTAssertTrue(now.hasPrefix("\(tile), ") && now != later, "focus did not follow the grid to the first row: \(now)")
         // It is the programme on now: everything left of it has finished,
@@ -160,6 +158,12 @@ final class GuideGridNavigationUITests: XCTestCase {
         XCUIRemote.shared.press(.left)
         XCTAssertEqual(focusedLabel(app), tileLabel, "focus after Now was not on the live programme (\(now))")
         XCTAssertEqual(viewport(app), atNow)
+    }
+
+    /// The half hour on now, as `viewport` gives the grid's start.
+    private func currentHalfHour() -> String {
+        let half = (Date().timeIntervalSince1970 / 1800).rounded(.down) * 1800
+        return ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: half))
     }
 
     /// Round 53, F3 B (was build 22's Earlier/Later): Up from the grid's first row lands on the day strip's Now chip; a
@@ -187,7 +191,8 @@ final class GuideGridNavigationUITests: XCTestCase {
         attach(app, "Guide after two day chips")
         XCTAssertEqual(Set(seen).count, 3, "each chip moved the grid: \(seen)")
         XCUIRemote.shared.press(.playPause)
-        XCTAssertTrue(waitUntil(5) { self.viewport(app) == baseline }, "Play/Pause did not return to now: \(viewport(app))")
+        // Now is the half hour at the press: Xcode Cloud run 413 crossed 19:00 in this test (baseline 18:30, back at 19:00).
+        XCTAssertTrue(waitUntil(5) { [baseline, self.currentHalfHour()].contains(self.viewport(app)) }, "Play/Pause did not return to now: \(viewport(app))")
         // Down returns to the grid.
         XCUIRemote.shared.press(.down)
         for _ in 0..<4 where !focusedLabel(app).contains(", ") && focusedLabel(app) != tileLabel { XCUIRemote.shared.press(.down) }
