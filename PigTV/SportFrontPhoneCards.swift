@@ -326,6 +326,9 @@ struct SportFollowCards: View {
                             ForEach(lines.details.dropLast(), id: \.self) { line in
                                 Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             }
+                            if let stacked = lines.stacked {
+                                Text(stacked).multilineTextAlignment(.center).lineLimit(2).fixedSize()
+                            }
                             Text(lines.details.last ?? "").lineLimit(2).multilineTextAlignment(.center)
                                 .pigMinimumScale(0.7, size: PigType.body)
                         }

@@ -300,6 +300,9 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(R.tileWords(cup, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now, calendar: calendar).details,
                        ["Champions League Semifinals - 1st Leg · \(when)", "UCL semi-final · \(when)", when],
                        "the cup stage in short before only the time is left (T3, 13 Dec: the tile had no room for the long one)")
+        XCTAssertEqual(R.tileWords(cup, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now, calendar: calendar).stacked,
+                       "UCL semi-final\n\(when)", "a narrow phone box puts the stage over the time")
+        XCTAssertNil(words.stacked, "a league round stays off")
         XCTAssertEqual(R.shortStage("Semifinals", named: false), "Semi-final")
         XCTAssertEqual(R.shortStage("Quarterfinals - 2nd Leg", named: true), "quarter-final")
         XCTAssertEqual(R.shortStage("Final", named: true), "final")
@@ -712,6 +715,24 @@ final class SportFrontBannersTests: XCTestCase {
                 XCTAssertEqual(Self.drawn(image, outside: tile), 0, "progress \(progress), live \(live): drawn outside the tile")
             }
         }
+    }
+
+    /// T3, 13 Dec: the divider's day is above the line, never over it (an ignored alignment guide put it there); the day
+    /// of a first game to come is in the row's label, as the divider before it stands under that label.
+    func testTheDividersDayIsAboveItsLine() throws {
+        let top: CGFloat = 80
+        func image(_ day: String?) throws -> CGImage {
+            let renderer = ImageRenderer(content: SportRowDivider(day: day).padding(top))
+            renderer.scale = 1
+            return try XCTUnwrap(renderer.cgImage)
+        }
+        let plain = try image(nil), dated = try image("Sun")
+        let above = CGRect(x: 0, y: 0, width: CGFloat(dated.width), height: top - 1)
+        XCTAssertEqual(Self.drawn(dated, outside: above), Self.drawn(plain, outside: above), "nothing of the day beside the line")
+        XCTAssertGreaterThan(Self.drawn(dated, outside: .zero), Self.drawn(plain, outside: .zero), "control: the day is drawn")
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true, day: "Sun").rest, "Starting soon · Sun")
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 1, soon: true, day: "Sun").rest, "· then starting soon · Sun")
+        XCTAssertNil(SportFrontBannerRules.rowLabel(live: 1, soon: false, day: nil).rest)
     }
 
     /// How many pixels of `image` outside `rect` are not transparent.

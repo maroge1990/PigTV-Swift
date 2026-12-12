@@ -55,15 +55,18 @@ struct SportFrontLiveRow: View {
             .accessibilityIdentifier("sport.front.quiet")
         } else {
             VStack(alignment: .leading, spacing: SportFrontMetrics.rowLabelGap) {
-                label(live: row.live.count, soon: !row.soon.isEmpty)
+                label(live: row.live.count, soon: !row.soon.isEmpty, day: row.soon.first.flatMap { days[$0.id] })
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: SportLiveTileLayout.spacing) {
                         ForEach(row.live) { game in tile(game) }
                         ForEach(Array(row.soon.enumerated()), id: \.element.id) { index, game in
                             // The 4 pt divider between the last live tile and the first to come, and one where the
-                            // row crosses midnight; either carries the new day once ("Sun").
-                            if (index == 0 && !row.live.isEmpty) || days[game.id] != nil {
-                                divider(day: days[game.id])
+                            // row crosses midnight, with the new day once ("Sun"). When the first game to come is
+                            // already on another day the row's label says it: there the divider is under the label.
+                            if index == 0 {
+                                if !row.live.isEmpty { SportRowDivider(day: nil) }
+                            } else if let day = days[game.id] {
+                                SportRowDivider(day: day)
                             }
                             tile(game)
                         }
@@ -87,25 +90,9 @@ struct SportFrontLiveRow: View {
         }
     }
 
-    /// The 4 pt divider, a tile high; with `day`, the day's name above it on the label's line.
-    private func divider(day: String?) -> some View {
-        let gap = SportFrontMetrics.rowLabelGap // read here: the guide's closure is not on the main actor
-        return Capsule().fill(Color.pigText)
-            .frame(width: SportFrontMetrics.rowTodayLine.width, height: SportFrontMetrics.miniHeight)
-            .overlay(alignment: .top) {
-                if let day {
-                    Text(day).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        .fixedSize()
-                        .alignmentGuide(.top) { d in d[.bottom] + gap }
-                        .accessibilityIdentifier("sport.front.row.day")
-                }
-            }
-            .accessibilityHidden(true)
-    }
-
-    /// "● 9 live · then starting soon", "● 9 live", or "Starting soon".
-    private func label(live: Int, soon: Bool) -> some View {
-        let words = SportFrontBannerRules.rowLabel(live: live, soon: soon)
+    /// "● 9 live · then starting soon", "● 9 live", or "Starting soon"; the first game's day when it is not today.
+    private func label(live: Int, soon: Bool, day: String?) -> some View {
+        let words = SportFrontBannerRules.rowLabel(live: live, soon: soon, day: day)
         return HStack(spacing: PigSpacing.xs) {
             if let count = words.live {
                 Circle().fill(Color.pigDanger).frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)
@@ -139,6 +126,27 @@ struct SportFrontLiveRow: View {
         .accessibilityLabel(SportRowTile.accessibilityLabel(game, words: words, scores: scores, followed: followed,
                                                             mark: mark))
         .accessibilityIdentifier("sport.front.game.\(game.id)")
+    }
+}
+
+/// The row's 4 pt divider, a tile high; with `day`, the day's name above it on the label's line.
+struct SportRowDivider: View {
+    let day: String?
+
+    var body: some View {
+        Capsule().fill(Color.pigText)
+            .frame(width: SportFrontMetrics.rowTodayLine.width, height: SportFrontMetrics.miniHeight)
+            .overlay(alignment: .top) {
+                if let day {
+                    // no height of its own, its foot on the line's top: an alignment guide was ignored here and the day
+                    // sat on the line (T3, 13 Dec)
+                    Text(day).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        .fixedSize()
+                        .frame(height: 0, alignment: .bottom)
+                        .offset(y: -SportFrontMetrics.rowLabelGap)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

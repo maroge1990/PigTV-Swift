@@ -221,6 +221,8 @@ nonisolated enum SportFrontBannerRules {
         let title: String
         let details: [String]
         let live: Bool
+        /// A cup's short words over the time, for a box too narrow for them on one line ("UCL semi-final", "Wed 7 am").
+        var stacked: String? = nil
         var detail: String? { details.first }
     }
 
@@ -255,7 +257,7 @@ nonisolated enum SportFrontBannerRules {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             if !line.isEmpty && !details.contains(line) { details.append(line) }
         }
-        return TileWords(title: title, details: details, live: live)
+        return TileWords(title: title, details: details, live: live, stacked: short.flatMap { cup in when.map { "\(cup)\n\($0)" } })
     }
 
     /// The other side's name: the server's `opponent` (1.4.0), else (an older server) the side of "Home v Away" that is
@@ -693,9 +695,11 @@ nonisolated enum SportFrontBannerRules {
         let rest: String?
     }
 
-    static func rowLabel(live: Int, soon: Bool) -> RowLabel {
-        guard live > 0 else { return RowLabel(live: nil, rest: "Starting soon") }
-        return RowLabel(live: "\(live) live", rest: soon ? "· then starting soon" : nil)
+    static func rowLabel(live: Int, soon: Bool, day: String? = nil) -> RowLabel {
+        // the first game to come is on another day: "Starting soon · Sun"
+        let on = day.map { " · \($0)" } ?? ""
+        guard live > 0 else { return RowLabel(live: nil, rest: "Starting soon" + on) }
+        return RowLabel(live: "\(live) live", rest: soon ? "· then starting soon" + on : nil)
     }
 
     /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
