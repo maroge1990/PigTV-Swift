@@ -777,8 +777,7 @@ struct AppRootCover: ViewModifier {
         let front = browse.sportFront.front
         let games = front?.games ?? []
         return RecordingSportContext(games: games, known: RecordingTeams.known(games: games, follows: front?.follows ?? []),
-                                     hidesScores: SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers,
-                                                                       answer: front?.spoilerFree, page: false))
+                                     hidesScores: SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers, answer: front?.spoilerFree, page: false))
     }
 
     /// The scene phase changed. `exportOnBackground` is the Top Shelf's background export (tests count it). Returns the

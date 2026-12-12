@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 /// #378: a finished recording's scrub previews (`GET recordings/{id}/thumbnails`, flag `recordingThumbnails`). The
