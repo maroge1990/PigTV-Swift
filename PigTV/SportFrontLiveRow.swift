@@ -1,18 +1,22 @@
 import SwiftUI
 
-// Build 2 (D6, D13; Mark 11 Dec 2026, Q3 option B and M3 option A): under the Apple TV Sport home's banners, ONE game row:
-// every live game first (any sport, the most recent start first), a 4 pt divider, then the games starting in the next
-// 12 hours (by start). Its label: "● N live · then starting soon" ("Starting soon" with nothing live); nothing live or
-// soon: the quiet card (N11). Tiles 170 high: the two sides (badge, code, the score unless hidden; the follow star
-// beside the followed name), the channel line, then the bottom line (a live game's red dot, clock and competition; a
-// game to come's time and competition). Focus lifts the tile in place (scale 1.08 and a soft shadow, PigFocusLift.tile)
-// and fades its channel line in: no tile changes its layout size and neighbours never move (before build 2 the focused
-// tile widened to `miniOpenWidth` and opened a side column, 504 item 36). Selecting a game is the cards' rule
-// (`SportGamePress`), holding it the one menu (`SportCardMenu`, D-44). Then the sport chips, each opening its page.
+// Build 2 (D6; Mark 11 Dec 2026, Q3 option B): under the Apple TV Sport home's banners, ONE game row: every live game
+// first (any sport, the most recent start first), a 4 pt divider, then the games starting in the next 12 hours (by
+// start). Its label: "● N live · then starting soon" ("Starting soon" with nothing live); nothing live or soon: the quiet
+// card (N11). Selecting a game is the cards' rule (`SportGamePress`), holding it the one menu (`SportCardMenu`, D-44).
+// Then the sport chips, each opening its page.
+// 1.4.0 (D1, T1 option A; replaces build 2's D13 lift in place on this row only): a tile at rest (236 x 170) is the two
+// sides (badge, code, score), then the bottom line: the clock (red dot) or the start time ALONE, and the competition
+// badge at the right in that sport's button colour (T3 option A: 34 pt tall, 19 pt heavy text). The day is never on a
+// tile: where the row crosses midnight a divider carries it once ("Sun"). Focused, the tile opens in place to 580 (the
+// 504/510 width): full names, then a side column with the clock or start, the competition in words and the channel;
+// the tiles after it slide right. Fixed against 510 (504 item 36): the open tile's content is laid out at fixed widths
+// and revealed by the tile's own animated width, clipped to its shape (`SportRowTile`, `SportRowTileFace`): the side
+// column never shows ahead of the width, and a live <-> upcoming change never draws outside the tile.
 
 struct SportFrontLiveRow: View {
     let front: SportFront
-    /// Round 50: the catalogue's labels (kept for the callers; the row no longer titles sports).
+    /// Round 50: the catalogue's labels (the open tile's competition in words).
     var labels: [String: String] = [:]
     let hidden: Bool
     let now: Date
@@ -39,6 +43,7 @@ struct SportFrontLiveRow: View {
     private var rows: some View {
         let row = SportFrontBannerRules.tvRow(front)
         let room = SportLiveTileLayout.liftRoom
+        let days = SportRowTile.dayBreaks(row.soon, now: now)
         if row.isEmpty {
             // N11: nothing live or starting soon.
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -54,19 +59,20 @@ struct SportFrontLiveRow: View {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: SportLiveTileLayout.spacing) {
                         ForEach(row.live) { game in tile(game) }
-                        if !row.live.isEmpty && !row.soon.isEmpty {
-                            // The 4 pt divider between the last live tile and the first to come.
-                            Capsule().fill(Color.pigText)
-                                .frame(width: SportFrontMetrics.rowTodayLine.width, height: SportFrontMetrics.miniHeight)
-                                .accessibilityHidden(true)
+                        ForEach(Array(row.soon.enumerated()), id: \.element.id) { index, game in
+                            // The 4 pt divider between the last live tile and the first to come, and one where the
+                            // row crosses midnight; either carries the new day once ("Sun").
+                            if (index == 0 && !row.live.isEmpty) || days[game.id] != nil {
+                                divider(day: days[game.id])
+                            }
+                            tile(game)
                         }
-                        ForEach(row.soon) { game in tile(game) }
                     }
-                    // D13: room inside the scroll for the first and last tiles' lift (and every tile's above and below),
-                    // given back outside so the tiles still line up with the banner.
+                    // room inside the scroll for the focused tile's lift and ring (and every tile's above and below),
+                    // given back outside so the tiles still line up with the banner
                     .padding(room)
-                    // the channel line's fade (nothing moves or resizes on focus)
-                    .pigAnimation(value: focus)
+                    // D1: the open tile's width (and so the tiles after it) follows focus as one animation
+                    .pigAnimation(value: focus, moves: true)
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
@@ -79,6 +85,21 @@ struct SportFrontLiveRow: View {
                 .accessibilityIdentifier("sport.front.row")
             }
         }
+    }
+
+    /// The 4 pt divider, a tile high; with `day`, the day's name above it on the label's line.
+    private func divider(day: String?) -> some View {
+        Capsule().fill(Color.pigText)
+            .frame(width: SportFrontMetrics.rowTodayLine.width, height: SportFrontMetrics.miniHeight)
+            .overlay(alignment: .top) {
+                if let day {
+                    Text(day).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        .fixedSize()
+                        .alignmentGuide(.top) { d in d[.bottom] + SportFrontMetrics.rowLabelGap }
+                        .accessibilityIdentifier("sport.front.row.day")
+                }
+            }
+            .accessibilityHidden(true)
     }
 
     /// "● 9 live · then starting soon", "● 9 live", or "Starting soon".
@@ -98,106 +119,96 @@ struct SportFrontLiveRow: View {
         .accessibilityIdentifier("sport.front.row.label")
     }
 
-    /// One game: the two sides (the follow star beside the followed name), the channel line (always laid out; only its
-    /// opacity follows focus), then the bottom line inside the padding. The tile's size never depends on focus.
+    /// One game: the face (`SportRowTileFace`) at rest or open, the shared lift and ring round it.
     private func tile(_ game: SportsGame) -> some View {
         let open = focus == game.id
         let followed = game.followed == true
-        let live = SportFrontText.showsLive(game)
         let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden)
-        let status = SportFrontBannerRules.miniStatus(game, in: front, hidden: hidden, now: now)
+        let words = SportRowTile.words(game, in: front, hidden: hidden, labels: labels, now: now)
         let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
-        let channel = game.channels.first?.name
-        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let mark = SportCardMark(game, waiting: game.recordWhenListed != nil)
-        let light = scheme == .light
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                sides(game, scores: SportFrontBannerRules.tileScores(scores, open: open), stars: stars, followed: followed)
-                Spacer(minLength: 0)
-                // D13: laid out in every tile (a space without a channel), faded in on focus.
-                Text(channel ?? " ").font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                    .frame(height: SportLiveTileLayout.channelLine, alignment: .leading)
-                    .opacity(open && channel != nil ? 1 : 0)
-                    .accessibilityHidden(true)
-                // 504 item 14: the time sits on the tile's bottom line, inside the padding.
-                HStack(spacing: PigSpacing.xs) {
-                    statusLine(status, live: live)
-                    Text(game.league).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        .pigMinimumScale(0.8, size: PigType.caption)
-                    Spacer(minLength: 0)
-                    if let mark {
-                        SportCardMarkIcon(mark: mark)
-                            .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
-                            .background(Circle().fill(Color.pigSurface))
-                    }
-                }
-                .frame(height: SportLiveTileLayout.footer)
-            }
-            .padding(SportFrontMetrics.miniPadding)
-            .frame(width: SportLiveTileLayout.size.width, height: SportLiveTileLayout.size.height, alignment: .topLeading)
-            // The tile draws its own surface, the whole tile
-            .background {
-                ZStack {
-                    shape.fill(light ? Color.pigSurface : Color.pigRaised)
-                    if followed { shape.fill(Color.pigSelection) }
-                    // the focus fill, on the whole tile
-                    if open { shape.fill(PigFocus.fill) }
-                }
-                .accessibilityHidden(true)
-            }
-            .overlay {
-                if light { shape.strokeBorder(Color.pigBorder, lineWidth: 1.5).accessibilityHidden(true) }
-            }
-            .clipShape(shape) // nothing inside a tile draws past it
+            SportRowTileFace(game: game, words: words, scores: SportFrontBannerRules.tileScores(scores, open: open),
+                             stars: stars, followed: followed, light: scheme == .light, focused: open, mark: mark, client: client, progress: open ? 1 : 0)
         }
-        // D13: the lift in place (scale 1.08, soft shadow) and the ring, drawn round the whole tile
         .buttonStyle(SportGameTileStyle())
         .focused($focus, equals: game.id)
-        .zIndex(open ? 1 : 0) // the lifted tile above its neighbours' edges
+        .zIndex(open ? 1 : 0) // the open tile above its neighbours' edges
         .contextMenu { SportCardMenu(flow: flow, game: game) }
-        .accessibilityLabel(label(game, scores: scores, status: status, live: live, followed: followed, channel: channel))
+        .accessibilityLabel(SportRowTile.accessibilityLabel(game, words: words, scores: scores, followed: followed))
         .accessibilityIdentifier("sport.front.game.\(game.id)")
     }
+}
 
-    private var star: some View {
-        Image(systemName: "star.fill").font(SportFrontMetrics.small).foregroundStyle(Color.pigAccentText)
-            .accessibilityHidden(true)
-    }
+/// 1.4.0 (D1): one row tile's face. Everything is laid out at fixed widths and placed by `progress` (0 at rest, 1
+/// open): the names column widens from the rest tile's inside to the open tile's names column, the side column sits
+/// after it at its full width, and the tile's own width (`SportRowTile`) reveals it through the clip. Nothing is
+/// inserted or removed as the tile opens: the row's one animation moves every frame width, offset and opacity in step,
+/// so the side column can never show ahead of the width, and the clip holds at every frame.
+struct SportRowTileFace: View {
+    let game: SportsGame
+    let words: SportRowTile.Words
+    let scores: [String]?
+    let stars: [Int]
+    let followed: Bool
+    let light: Bool
+    let focused: Bool
+    let mark: SportCardMark?
+    let client: APIClient?
+    var progress: CGFloat
 
-    /// The bottom line's state: a live game's red dot and clock (Live alone without a clock), a game to come's start.
-    @ViewBuilder
-    private func statusLine(_ status: String, live: Bool) -> some View {
-        if live && status.isEmpty {
-            SportBannerChip(text: "Live")
-        } else if live {
-            HStack(spacing: PigSpacing.xs) {
-                Circle().fill(Color.pigDanger).frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)
-                    .accessibilityHidden(true)
-                Text(status).font(SportFrontMetrics.label).pigFigures().lineLimit(1)
-                    .pigMinimumScale(0.85, size: PigType.caption)
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+        let fade = SportRowTile.fade(progress)
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) {
+                sides
+                Spacer(minLength: 0)
+                bottomLine.opacity(1 - fade)
             }
-        } else {
-            Text(status).font(SportFrontMetrics.label).pigFigures().lineLimit(1)
-                .pigMinimumScale(0.85, size: PigType.caption)
+            .frame(width: SportRowTile.namesWidth(progress: progress), height: SportRowTile.inner, alignment: .topLeading)
+            .offset(x: SportRowTile.padding, y: SportRowTile.padding)
+            sideColumn
+                .frame(width: SportRowTile.sideWidth, height: SportRowTile.inner, alignment: .topLeading)
+                .opacity(fade)
+                .offset(x: SportRowTile.sideX(progress: progress), y: SportRowTile.padding)
         }
+        .frame(width: SportRowTile.width(progress: progress), height: SportRowTile.height, alignment: .topLeading)
+        .background {
+            ZStack {
+                shape.fill(light ? Color.pigSurface : Color.pigRaised)
+                if followed { shape.fill(Color.pigSelection) }
+                if focused { shape.fill(PigFocus.fill) }
+            }
+            .accessibilityHidden(true)
+        }
+        .overlay {
+            if light { shape.strokeBorder(Color.pigBorder, lineWidth: 1.5).accessibilityHidden(true) }
+        }
+        .clipShape(shape) // D1 (504 item 36): nothing inside the tile draws past it, at any width
     }
 
-    /// The two sides, one line each: badge, code, the star beside a followed name (centred on its line), the score when
-    /// shown; a race, a session or a tournament: its name.
+    /// The two sides, one line each: badge, code (open: the full name where it fits), the star (dropped before the name
+    /// shortens), the score (never shortened); a race, a session or a tournament: its name.
     @ViewBuilder
-    private func sides(_ game: SportsGame, scores: [String]?, stars: [Int], followed: Bool) -> some View {
+    private var sides: some View {
         if game.competitors.count == 2 {
             VStack(alignment: .leading, spacing: SportLiveTileLayout.sidesGap) {
                 ForEach(0..<2, id: \.self) { index in
                     let side = game.competitors[index]
+                    let code = SportFrontBannerRules.shortName(side)
+                    let star = stars.contains(index)
                     HStack(alignment: .center, spacing: PigSpacing.s) {
                         SportBadge(name: side.name, logo: side.cachedLogo, league: game.league, client: client,
                                    size: SportFrontMetrics.miniBadge, monogram: side.abbreviation)
-                        Text(SportFrontBannerRules.shortName(side))
-                            .font(SportFrontMetrics.name).lineLimit(1)
-                            .pigMinimumScale(0.85, size: PigType.secondary)
-                        if stars.contains(index) { star }
+                        ViewThatFits(in: .horizontal) {
+                            if progress > 0.5 {
+                                name(side.name, star: star)
+                                name(side.name, star: false)
+                            }
+                            name(code, star: star)
+                            Text(code).font(SportFrontMetrics.name).lineLimit(1).pigMinimumScale(0.7, size: PigType.secondary)
+                        }
                         Spacer(minLength: 0)
                         if let scores {
                             // Mark, 12 Dec 2026 (1.3.1): never cut short: its full width, laid out before the name,
@@ -213,19 +224,240 @@ struct SportFrontLiveRow: View {
         } else {
             HStack(alignment: .center, spacing: PigSpacing.s) {
                 Text(game.session ?? game.title).font(SportFrontMetrics.name).lineLimit(2)
-                if followed { star }
+                if followed { starImage }
             }
         }
     }
 
-    private func label(_ game: SportsGame, scores: [String]?, status: String, live: Bool, followed: Bool,
-                       channel: String?) -> String {
+    private func name(_ text: String, star: Bool) -> some View {
+        HStack(spacing: PigSpacing.xs) {
+            Text(text).font(SportFrontMetrics.name).lineLimit(1).fixedSize()
+            if star { starImage }
+        }
+    }
+
+    private var starImage: some View {
+        Image(systemName: "star.fill").font(SportFrontMetrics.small).foregroundStyle(Color.pigAccentText)
+            .accessibilityHidden(true)
+    }
+
+    /// At rest: the clock or the start time alone, the recording mark, and the competition badge at the right.
+    private var bottomLine: some View {
+        HStack(spacing: PigSpacing.xs) {
+            status(words.rest)
+            Spacer(minLength: 0)
+            if let mark {
+                SportCardMarkIcon(mark: mark)
+                    .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
+                    .background(Circle().fill(Color.pigSurface))
+            }
+            SportCompetitionBadge(text: words.badge, colorName: words.badgeColor)
+        }
+        .frame(height: SportLiveTileLayout.footer)
+    }
+
+    /// Open: the clock or the start (with its day), the competition in words, the channel; a hairline before it.
+    private var sideColumn: some View {
+        HStack(alignment: .top, spacing: SportRowTile.gap / 2) {
+            Rectangle().fill(Color.pigBorder).frame(width: 1).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                status(words.open)
+                Text(words.competition).font(SportFrontMetrics.label).lineLimit(2)
+                if let channel = words.channel {
+                    Text(channel).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .padding(.leading, -SportRowTile.gap / 2)
+    }
+
+    /// A live game's red dot and clock ("Live" alone without a clock); a game to come's start.
+    @ViewBuilder
+    private func status(_ text: String) -> some View {
+        if words.live && text.isEmpty {
+            SportBannerChip(text: "Live")
+        } else if words.live {
+            HStack(spacing: PigSpacing.xs) {
+                Circle().fill(Color.pigDanger).frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)
+                    .accessibilityHidden(true)
+                Text(text).font(SportFrontMetrics.label).pigFigures().lineLimit(1)
+                    .pigMinimumScale(0.85, size: PigType.caption)
+            }
+        } else {
+            Text(text).font(SportFrontMetrics.label).pigFigures().lineLimit(1)
+                .pigMinimumScale(0.85, size: PigType.caption)
+        }
+    }
+}
+
+/// 1.4.0 (T3 option A): the competition badge on a row tile: 34 pt tall, 19 pt heavy text, ~10 pt padding, ~8 pt
+/// corners, in the colour of that sport's button below.
+struct SportCompetitionBadge: View {
+    let text: String
+    let colorName: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: SportRowTile.badgeText, weight: .heavy)).lineLimit(1).fixedSize()
+            .foregroundStyle(Color.pigOnStatus)
+            .padding(.horizontal, SportRowTile.badgePadding)
+            .frame(height: SportRowTile.badgeHeight)
+            .background(Color(colorName), in: RoundedRectangle(cornerRadius: SportRowTile.badgeRadius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 1.4.0 (D1): the row tile's geometry and words, pure (`SportFrontBannersTests`). `progress` 0 is the tile at rest, 1
+/// open; every value between is one frame of the opening.
+enum SportRowTile {
+    #if os(tvOS)
+    static let openWidth: CGFloat = 580
+    static let openNames: CGFloat = 300
+    static let badgeHeight: CGFloat = 34
+    static let badgeText: CGFloat = 19
+    static let badgePadding: CGFloat = 10
+    static let badgeRadius: CGFloat = 8
+    #else
+    static let openWidth: CGFloat = 390
+    static let openNames: CGFloat = 200
+    static let badgeHeight: CGFloat = 22
+    static let badgeText: CGFloat = 12
+    static let badgePadding: CGFloat = 6
+    static let badgeRadius: CGFloat = 5
+    #endif
+    static var restWidth: CGFloat { SportFrontMetrics.miniWidth }
+    static var height: CGFloat { SportFrontMetrics.miniHeight }
+    static var padding: CGFloat { SportFrontMetrics.miniPadding }
+    static var gap: CGFloat { PigSpacing.m }
+    /// The content's height inside the padding.
+    static var inner: CGFloat { height - 2 * padding }
+    static var restNames: CGFloat { restWidth - 2 * padding }
+    /// The side column's fixed width: what the open tile leaves after the padding, the names column and the gap.
+    static var sideWidth: CGFloat { openWidth - 2 * padding - openNames - gap }
+
+    static func clamped(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
+    /// The tile's width: 236 at rest to 580 open (Apple TV).
+    static func width(progress: CGFloat) -> CGFloat { restWidth + (openWidth - restWidth) * clamped(progress) }
+    /// The names column's width: the rest tile's inside to the open tile's names column.
+    static func namesWidth(progress: CGFloat) -> CGFloat { restNames + (openNames - restNames) * clamped(progress) }
+    /// Where the side column starts inside the tile: after the names column and the gap.
+    static func sideX(progress: CGFloat) -> CGFloat { padding + namesWidth(progress: progress) + gap }
+    /// How much of the side column the tile's width shows: none at rest, all of it open, never more than the tile has.
+    static func sideShown(progress: CGFloat) -> CGFloat {
+        max(0, min(sideWidth, width(progress: progress) - padding - sideX(progress: progress)))
+    }
+    /// The side column's opacity (and the rest line's, the other way): it fades in with the width, never ahead of it.
+    static func fade(_ progress: CGFloat) -> CGFloat { clamped((clamped(progress) - 0.2) / 0.6) }
+
+    /// How far the open tile's lift and ring reach above it (the row label sits `rowLabelGap` above).
+    static var openLiftAbove: CGFloat {
+        let scale = PigFocusLift.tile.scale(forWidth: openWidth)
+        return height * (scale - 1) / 2 + PigFocus.ringOutset * scale
+    }
+
+    struct Words: Equatable, Sendable {
+        /// At rest: the clock ("Q3 12:04", "62'"; empty: the Live chip alone) or the start time alone ("7:15 pm").
+        let rest: String
+        /// Open: the clock, or the start with its day when not today ("Sun 5 am").
+        let open: String
+        let live: Bool
+        /// "Premier League", "International (men) · 3rd Test": the league in words, a stage that is not a league round.
+        let competition: String
+        let channel: String?
+        /// The badge's short words ("EPL", "TEST", "NBA") and its colour (the sport button's, `leagueColorName`).
+        let badge: String
+        let badgeColor: String
+    }
+
+    static func words(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String], now: Date,
+                      calendar: Calendar = .current) -> Words {
+        let live = SportFrontText.showsLive(game)
+        let rest: String
+        let open: String
+        if live {
+            rest = SportFrontBannerRules.miniStatus(game, in: front, hidden: hidden, now: now, calendar: calendar)
+            open = rest
+        } else if SportFrontText.isNextRound(game) {
+            rest = SportFrontText.startLine(game, now: now, calendar: calendar)
+            open = rest
+        } else {
+            rest = time(SportFrontText.date(game.start), calendar: calendar)
+            open = SportFrontBannerRules.compactStart(game, now: now, calendar: calendar)
+        }
+        var competition = SportLabels.label(game.league, in: labels)
+        if let stage = game.stage?.value, !stage.isEmpty, !leagueRound(stage) { competition += " · \(stage)" }
+        return Words(rest: rest, open: open, live: live, competition: competition, channel: game.channels.first?.name,
+                     badge: badge(game), badgeColor: badgeColorName(game, in: front))
+    }
+
+    /// "7:15 pm", "5 am" (no ":00"): the start time without its day.
+    static func time(_ date: Date, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .omitted, timeZone: calendar.timeZone)
+            .hour(.defaultDigits(amPM: .abbreviated))
+        if calendar.component(.minute, from: date) != 0 { style = style.minute(.twoDigits) }
+        return date.formatted(style)
+    }
+
+    /// A league's numbered round or week ("Round 20", "Week 5"): kept off tiles (D3).
+    static func leagueRound(_ stage: String) -> Bool {
+        stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The badge's words: a cricket match's format ("TEST", "ODI", "T20"), else a short league code, else the league's
+    /// initials.
+    static func badge(_ game: SportsGame) -> String {
+        if let format = game.format?.lowercased(), SportFrontBannerRules.internationalCricket.contains(game.league)
+            || game.league.localizedCaseInsensitiveContains("cricket") {
+            switch format {
+            case "test", "first-class": return "TEST"
+            case "odi", "list-a": return "ODI"
+            case "t20", "t20i": return "T20"
+            default: break
+            }
+        }
+        if let known = shortLeagues[game.league] { return known }
+        if game.league.count <= 5 { return game.league.uppercased() }
+        let initials = game.league.split(whereSeparator: { $0 == " " || $0 == "-" }).compactMap(\.first).map { String($0) }
+        return String(initials.joined().uppercased().prefix(4))
+    }
+
+    static let shortLeagues: [String: String] = ["Champions League": "UCL", "Europa League": "UEL", "A-League": "ALM",
+                                                 "Big Bash": "BBL", "Six Nations": "6N", "Super Rugby": "SR",
+                                                 "Rugby World Cup": "RWC", "Cricket": "INTL", "Women's Cricket": "INTL"]
+
+    /// The colour of the sport button the game's sport has below the row (its first league's), so badge and button match.
+    static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
+        let sport = front.sports.first { $0.league == game.league }?.sportName ?? game.league
+        let chip = SportFrontBannerRules.chip(sport, in: front)
+        return SportFrontText.leagueColorName(chip.league ?? game.league)
+    }
+
+    /// The games (of those to come) a divider goes before: the first of each day after today, with the day's name ("Sun").
+    static func dayBreaks(_ soon: [SportsGame], now: Date, calendar: Calendar = .current) -> [String: String] {
+        var day = calendar.startOfDay(for: now)
+        var out: [String: String] = [:]
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        for game in soon {
+            let start = calendar.startOfDay(for: SportFrontText.date(game.start))
+            guard start > day else { continue }
+            out[game.id] = formatter.string(from: start)
+            day = start
+        }
+        return out
+    }
+
+    /// What VoiceOver reads: the game, the score, live, its start or clock (with its day), the competition, the channel.
+    static func accessibilityLabel(_ game: SportsGame, words: Words, scores: [String]?, followed: Bool) -> String {
         var parts = [game.title]
         if let scores { parts.append(scores.joined(separator: "–")) }
-        if live { parts.append("Live") }
-        if !status.isEmpty { parts.append(status) }
-        parts.append(game.league)
-        if let channel { parts.append(channel) }
+        if words.live { parts.append("Live") }
+        if !words.open.isEmpty { parts.append(words.open) }
+        parts.append(words.competition)
+        if let channel = words.channel { parts.append(channel) }
         if followed { parts.append("Your team") }
         return parts.joined(separator: ", ")
     }
@@ -233,6 +465,7 @@ struct SportFrontLiveRow: View {
 
 /// D13 (build 2, M3 option A): a game tile's focus: the shared lift (`PigFocusLift.tile`: scale 1.08, the soft
 /// shadow) and the ring round the whole tile; the tile draws its own surface and focus fill. Touch: the press dim.
+/// 1.4.0 (D1): the Sport home row's tile opens in place under the same lift (capped to 10 pt an edge at 580 wide).
 struct SportGameTileStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
 
@@ -252,31 +485,28 @@ struct SportGameTileStyle: ButtonStyle {
     }
 }
 
-/// The game tile's inner layout (A6, D13). On Apple TV the two 36 pt sides, the channel line and the bottom line fit the
-/// 138 pt inside the 170 pt tile's 16 pt padding, so the time sits 16 pt from the bottom as the names sit 16 pt from the
-/// top. Pure, for the tests: the tile's size is one constant, whatever is focused.
+/// The game tile's inner layout at rest (A6; 1.4.0 D1: the channel line moved to the open tile's side column). On
+/// Apple TV the two 36 pt sides and the 34 pt bottom line (the competition badge) fit the 138 pt inside the 170 pt
+/// tile's 16 pt padding. Pure, for the tests.
 enum SportLiveTileLayout {
     #if os(tvOS)
     static let sidesGap: CGFloat = PigSpacing.xxs
-    static let footer: CGFloat = 30
-    static let channelLine: CGFloat = 28
+    static let footer: CGFloat = SportRowTile.badgeHeight
     static let disc: CGFloat = 30
     #else
     static let sidesGap: CGFloat = PigSpacing.xs
-    static let footer: CGFloat = 22
-    static let channelLine: CGFloat = 16
+    static let footer: CGFloat = SportRowTile.badgeHeight
     static let disc: CGFloat = 20
     #endif
     /// Between tiles: more than a lifted tile's growth and ring, so a lifted tile never reaches its neighbour.
     static let spacing: CGFloat = PigSpacing.m
 
-    /// Every tile's layout size, focused or not (D13: focus never resizes a tile).
+    /// A tile's layout size at rest (focused, `SportRowTile.width(progress: 1)` wide).
     static var size: CGSize { CGSize(width: SportFrontMetrics.miniWidth, height: SportFrontMetrics.miniHeight) }
-    static func size(focused: Bool) -> CGSize { size }
 
-    /// What the content needs inside the padding: the two sides, the channel line and the bottom line.
+    /// What the content needs inside the padding at rest: the two sides and the bottom line.
     static var contentHeight: CGFloat {
-        2 * SportFrontMetrics.miniBadge + sidesGap + channelLine + footer
+        2 * SportFrontMetrics.miniBadge + sidesGap + footer
     }
 
     /// How far a focused tile's lift and ring reach past its layout frame on each side (the larger of width and height).
@@ -285,7 +515,7 @@ enum SportLiveTileLayout {
         return max(size.width, size.height) * (scale - 1) / 2 + PigFocus.ringOutset * scale
     }
 
-    /// The room the row keeps round its tiles for the lift (D13: the first and last tiles' lift is never clipped).
+    /// The room the row keeps round its tiles for the lift (the first and last tiles' lift is never clipped).
     static var liftRoom: CGFloat { (liftReach + PigFocus.clearance / 2).rounded(.up) }
 }
 

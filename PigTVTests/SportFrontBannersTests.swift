@@ -211,20 +211,80 @@ final class SportFrontBannersTests: XCTestCase {
 
     // MARK: Tiles
 
-    func testAnOpenedTileShowsTheNameAndCompetitionOrTheDate() throws {
+    /// 1.4.0 (D2, T2 option C): an event tile reads "v Opponent" at home, "at Opponent" away, "v" on a neutral or
+    /// unknown ground, never the followed team's own name; line 2 is "when · where", the venue dropped first; the
+    /// follow's usual league is never named; a cup names itself and its stage. Before 1.4.0 the tile showed "Arsenal v
+    /// Fulham" over "Premier League" (`tileLines`).
+    func testAnEventTileNamesTheOpponentOverWhenAndWhere() throws {
+        typealias R = SportFrontBannerRules
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
-        let arsenal = try banners().banners[1]
-        let played = SportFrontBannerRules.tileLines(arsenal.events[0], now: Self.now, calendar: calendar)
-        XCTAssertEqual(played.title, "Arsenal v Fulham")
-        XCTAssertEqual(played.detail, "Premier League")
-        let race = try banners().banners[0].events[1]
-        XCTAssertNil(SportFrontBannerRules.tileLines(race, now: Self.now, calendar: calendar).detail, "no competition: one line")
-        let ahead = SportBanners.Event(id: "x", name: "Arsenal v Bournemouth", start: (Self.now.timeIntervalSince1970 + 20 * 86_400) * 1000)
-        let lines = SportFrontBannerRules.tileLines(ahead, now: Self.now, calendar: calendar)
-        let expected = Date(timeIntervalSince1970: ahead.start / 1000)
-            .formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.abbreviated).day().month(.abbreviated))
-        XCTAssertEqual(lines.detail, expected, "a game to come shows its date")
+        let pies = SportBanners.Follow(name: "Collingwood", league: "AFL", sport: "Australian football", kind: .team)
+        let start = (Self.now.timeIntervalSince1970 + 2 * 86_400) * 1000
+        let when = R.dateLine(SportFrontText.date(start), now: Self.now, calendar: calendar)
+        let away = SportBanners.Event(id: "a", name: "North Melbourne v Collingwood", start: start, venue: "Marvel Stadium",
+                                      opponent: "North Melbourne", homeAway: .away, stage: "Round 20")
+        let words = R.tileWords(away, follow: pies, now: Self.now, calendar: calendar)
+        XCTAssertEqual(words.title, "at North Melbourne")
+        XCTAssertEqual(words.details, ["\(when) · Marvel Stadium", when], "the venue goes first; a league round stays off")
+        XCTAssertFalse(words.live)
+        var home = away; home.homeAway = .home
+        XCTAssertEqual(R.tileWords(home, follow: pies, now: Self.now, calendar: calendar).title, "v North Melbourne")
+        var neutral = away; neutral.homeAway = nil
+        XCTAssertEqual(R.tileWords(neutral, follow: pies, now: Self.now, calendar: calendar).title, "v North Melbourne")
+
+        // An older server (no opponent): the side of "Home v Away" that is not the follow; never the follow itself.
+        let old = SportBanners.Event(id: "o", name: "Collingwood v Carlton", short: "CARL", start: start)
+        XCTAssertEqual(R.tileWords(old, follow: pies, now: Self.now, calendar: calendar).title, "v Carlton")
+        let mine = SportBanners.Event(id: "m", name: "Collingwood v Collingwood", start: start, opponent: "Collingwood")
+        XCTAssertFalse(R.tileWords(mine, follow: pies, now: Self.now, calendar: calendar).title.contains("Collingwood"))
+
+        // Live: the clock (the dot drawn before it); finished: the date; never "AFL" on a Collingwood banner.
+        var live = away; live.status = .live; live.competition = "AFL"
+        let liveWords = R.tileWords(live, follow: pies, clock: "Q3 12:04", now: Self.now, calendar: calendar)
+        XCTAssertEqual(liveWords.details.first, "Q3 12:04 · Marvel Stadium")
+        XCTAssertTrue(liveWords.live)
+        var done = away; done.status = .finished
+        XCTAssertEqual(R.tileWords(done, follow: pies, now: Self.now, calendar: calendar).details.first,
+                       "\(R.dayDate(SportFrontText.date(start), calendar: calendar)) · Marvel Stadium")
+
+        // Arsenal: the Premier League (its usual league, by code or label) is not named; a cup is, with its stage.
+        let arsenal = SportBanners.Follow(name: "Arsenal", league: "EPL", sport: "Football", kind: .team)
+        let league = SportBanners.Event(id: "l", name: "Arsenal v Fulham", start: start, competition: "Premier League",
+                                        opponent: "Fulham", homeAway: .home)
+        XCTAssertEqual(R.tileWords(league, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now,
+                                   calendar: calendar).details.first, when)
+        let cup = SportBanners.Event(id: "c", name: "Real Madrid v Arsenal", start: start, competition: "Champions League",
+                                     opponent: "Real Madrid", homeAway: .away, stage: "Semifinals - 1st Leg")
+        XCTAssertEqual(R.tileWords(cup, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now, calendar: calendar).details,
+                       ["Champions League Semifinals - 1st Leg · \(when)", when])
+
+        // A driver's event keeps its name.
+        let piastri = try banners().banners[0]
+        XCTAssertEqual(R.tileWords(piastri.events[1], follow: piastri.follow, now: Self.now, calendar: calendar).title,
+                       "Bahrain Grand Prix")
+    }
+
+    /// 1.4.0 (D3): the banner hero's line names the stage first when known ("Round 20 · Marvel Stadium · …").
+    func testTheHeroLineNamesTheStage() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let start = (Self.now.timeIntervalSince1970 + 2 * 86_400) * 1000
+        let game = SportBanners.Event(id: "g", name: "North Melbourne v Collingwood", start: start, venue: "Marvel Stadium",
+                                      stage: "Round 20")
+        let top = SportFrontBannerRules.top(event: game, kind: .team, hidden: false, now: Self.now, calendar: calendar)
+        XCTAssertTrue(top.meta.hasPrefix("Round 20 · Marvel Stadium · "), top.meta)
+    }
+
+    /// 1.4.0: C-Z's `opponent`, `homeAway` and `stage` decode; absent (an older server) or of another type they are nil.
+    func testTheNewEventFieldsDecodeTolerantly() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(SportBanners.Event.self, from: Data(json.utf8)) }
+        let full = try decode(#"{"id":"e","name":"A v B","start":1793410062253,"opponent":"B","homeAway":"away","stage":"Round 20"}"#)
+        XCTAssertEqual([full.opponent, full.homeAway?.rawValue, full.stage], ["B", "away", "Round 20"])
+        let old = try decode(#"{"id":"e","name":"A v B","start":1793410062253}"#)
+        XCTAssertNil(old.opponent); XCTAssertNil(old.homeAway); XCTAssertNil(old.stage)
+        let odd = try decode(#"{"id":"e","name":"A v B","start":1793410062253,"opponent":7,"homeAway":"neutral","stage":null}"#)
+        XCTAssertNil(odd.opponent); XCTAssertNil(odd.homeAway); XCTAssertNil(odd.stage)
     }
 
     func testTheTodayLineAndTheDefaults() throws {
@@ -538,22 +598,128 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true), SportFrontBannerRules.RowLabel(live: nil, rest: "Starting soon"))
     }
 
-    /// Build 2 (D13, fixes 504 item 36): focusing a tile changes no tile's layout size (the lift is a scale, not a
-    /// frame); the content fits inside the tile's padding, so no part reaches past the tile; a lifted tile and its ring
-    /// stay inside the row's room and never reach a neighbour.
-    func testFocusingATileChangesNoLayoutFrameAndNothingLeavesTheTile() {
-        XCTAssertEqual(SportLiveTileLayout.size(focused: true), SportLiveTileLayout.size(focused: false))
-        XCTAssertEqual(SportLiveTileLayout.size, CGSize(width: SportFrontMetrics.miniWidth, height: SportFrontMetrics.miniHeight))
-        XCTAssertLessThanOrEqual(SportLiveTileLayout.contentHeight,
-                                 SportLiveTileLayout.size.height - 2 * SportFrontMetrics.miniPadding, "the content fits the padding")
+    /// 1.4.0 (D1, T1 option A; fixes 504 item 36 as 510 had it): focus opens the tile in place to 580 (Apple TV). At
+    /// every frame of the opening the side column lies inside the tile's width (none of it at rest, all of it open,
+    /// growing with the width, never ahead of it), it fades in with the width, the scores' column and the open tile's
+    /// lift never reach the row label above, and the rest content fits the padding. On 510 the side column was inserted
+    /// at its full width while the tile was still 240 wide, with nothing clipping it.
+    func testTheOpenTileRevealsItsSideColumnOnlyWithItsWidth() {
+        typealias T = SportRowTile
         #if os(tvOS)
-        XCTAssertEqual(SportLiveTileLayout.size, CGSize(width: 236, height: 170), "Q3 option B: tiles 170 high")
-        XCTAssertEqual(PigFocusLift.tile.scale(forWidth: SportLiveTileLayout.size.width), 1.08, accuracy: 0.0001, "M3 option A: 8 %")
-        XCTAssertEqual(SportFrontMetrics.chip.height, 90, "sport buttons 90 high")
+        XCTAssertEqual(T.width(progress: 0), 236)
+        XCTAssertEqual(T.width(progress: 1), 580, "the 504/510 open width")
+        XCTAssertEqual(T.height, 170)
+        XCTAssertEqual([T.badgeHeight, T.badgeText], [34, 19], "T3 option A")
         #endif
+        XCTAssertEqual(T.sideShown(progress: 0), 0, "nothing of the side column at rest")
+        XCTAssertEqual(T.sideShown(progress: 1), T.sideWidth, accuracy: 0.001, "all of it open")
+        XCTAssertGreaterThan(T.sideWidth, 0)
+        var previous: CGFloat = 0
+        for step in 0...40 {
+            let p = CGFloat(step) / 40
+            let shown = T.sideShown(progress: p)
+            XCTAssertGreaterThanOrEqual(shown, previous - 0.001, "the side column only grows as the tile opens (\(p))")
+            XCTAssertLessThanOrEqual(T.sideX(progress: p) + shown, T.width(progress: p) - T.padding + 0.001,
+                                     "inside the tile's width at \(p)")
+            XCTAssertLessThanOrEqual(T.padding + T.namesWidth(progress: p), T.sideX(progress: p), "the names column first")
+            if shown == 0 { XCTAssertEqual(T.fade(p), 0, accuracy: 0.25, "no fade ahead of the width (\(p))") }
+            previous = shown
+        }
+        XCTAssertEqual(T.fade(0), 0)
+        XCTAssertEqual(T.fade(1), 1)
+        XCTAssertLessThan(T.openLiftAbove, SportFrontMetrics.rowLabelGap, "the open tile never touches the row label")
+        XCTAssertLessThanOrEqual(SportLiveTileLayout.contentHeight, T.inner, "the rest content fits the padding")
         XCTAssertLessThan(SportLiveTileLayout.liftReach, SportLiveTileLayout.spacing, "a lifted tile never reaches its neighbour")
-        XCTAssertGreaterThanOrEqual(SportLiveTileLayout.liftRoom, SportLiveTileLayout.liftReach,
-                                    "the row keeps room for the first and last tiles' lift")
+        XCTAssertGreaterThanOrEqual(SportLiveTileLayout.liftRoom, SportLiveTileLayout.liftReach)
+    }
+
+    /// 1.4.0 (D1): drawn at frames of the opening (and with a live and a game to come in it), nothing of the tile draws
+    /// outside its own width: a render of the face, every pixel past the tile transparent.
+    func testNothingInTheOpeningTileDrawsOutsideIt() throws {
+        let front = try self.front()
+        let game = try XCTUnwrap(front.games.first { $0.competitors.count == 2 })
+        let inset: CGFloat = 40
+        for progress in [0, 0.1, 0.25, 0.4, 0.6, 0.8, 1] as [CGFloat] {
+            for live in [true, false] {
+                let words = SportRowTile.Words(rest: live ? "Q3 12:04" : "11:30 pm", open: live ? "Q3 12:04" : "Sun 11:30 pm",
+                                               live: live, competition: "Premier League · Semifinals - 1st Leg",
+                                               channel: "Fox Sports 503 HD, a long channel name that runs on and on",
+                                               badge: "EPL", badgeColor: "LeagueEPL")
+                let face = SportRowTileFace(game: game, words: words, scores: ["128", "7"], stars: [0], followed: true,
+                                            light: false, focused: true, mark: nil, client: nil, progress: progress)
+                let canvas = face.padding(inset)
+                    .frame(width: SportRowTile.openWidth + 2 * inset + 200, height: SportRowTile.height + 2 * inset,
+                           alignment: .topLeading)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 1
+                let image = try XCTUnwrap(renderer.cgImage)
+                let tile = CGRect(x: inset, y: inset, width: SportRowTile.width(progress: progress),
+                                  height: SportRowTile.height).insetBy(dx: -2, dy: -2)
+                XCTAssertEqual(Self.drawn(image, outside: tile), 0, "progress \(progress), live \(live): drawn outside the tile")
+            }
+        }
+    }
+
+    /// How many pixels of `image` outside `rect` are not transparent.
+    private static func drawn(_ image: CGImage, outside rect: CGRect) -> Int {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawnCount: Int = pixels.withUnsafeMutableBytes { buffer -> Int in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            var count = 0
+            for y in 0..<height {
+                for x in 0..<width where !rect.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) {
+                    if buffer[(y * width + x) * 4 + 3] > 8 { count += 1 }
+                }
+            }
+            return count
+        }
+        return drawnCount
+    }
+
+    /// 1.4.0 (D1): the tile at rest says the clock or the start time alone (never the day, never the league's words);
+    /// the open tile adds the day; a divider carries the day once where the row crosses midnight; the competition
+    /// badge has short words and its sport button's colour; a league round stays off the open tile.
+    func testARowTileSaysTheTimeAloneAndTheDayOnceOnADivider() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 20))!
+        let front = try self.front { json in
+            let ms = now.timeIntervalSince1970 * 1000
+            json["now"] = ms
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices {
+                games[index]["status"] = "scheduled"
+                games[index]["start"] = ms + Double(index + 1) * 2.5 * 3_600_000 // 22:30, then past midnight
+                games[index]["stage"] = index == 0 ? "Round 20" : "Semifinals - 1st Leg"
+            }
+            json["games"] = games
+        }
+        let soon = front.games.sorted { $0.start < $1.start }
+        XCTAssertGreaterThanOrEqual(soon.count, 3)
+        let first = soon[0], later = soon[1]
+        let rest = SportRowTile.words(first, in: front, hidden: false, labels: [:], now: now, calendar: calendar)
+        XCTAssertEqual(rest.rest, SportRowTile.time(SportFrontText.date(first.start), calendar: calendar))
+        XCTAssertFalse(rest.competition.contains("Round 20"), "a league round stays off the tile")
+        let next = SportRowTile.words(later, in: front, hidden: false, labels: [:], now: now, calendar: calendar)
+        XCTAssertFalse(next.rest.contains("Sun"), "no day on the tile at rest: \(next.rest)")
+        XCTAssertTrue(next.open.hasPrefix("Sun"), "the open tile says the day: \(next.open)")
+        XCTAssertTrue(next.competition.hasSuffix(" · Semifinals - 1st Leg"), next.competition)
+        let days = SportRowTile.dayBreaks(soon, now: now, calendar: calendar)
+        XCTAssertNil(days[first.id], "today: no divider")
+        XCTAssertEqual(days[later.id], "Sun", "the first game after midnight carries the day")
+        XCTAssertEqual(days.count, 1, "the day once")
+        for game in soon {
+            let words = SportRowTile.words(game, in: front, hidden: false, labels: [:], now: now, calendar: calendar)
+            XCTAssertLessThanOrEqual(words.badge.count, 5, words.badge)
+            let sport = front.sports.first { $0.league == game.league }?.sportName ?? game.league
+            XCTAssertEqual(words.badgeColor,
+                           SportFrontText.leagueColorName(SportFrontBannerRules.chip(sport, in: front).league ?? game.league),
+                           "the badge has its sport button's colour")
+        }
     }
 
     /// Mark, 9 Dec 2026 (on 423): three days listed too many games; the row lists the next 12 hours.

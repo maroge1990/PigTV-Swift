@@ -105,10 +105,11 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertGreaterThan(chip.frame.minY, packers.maxY, "the sport buttons under the row")
     }
 
-    /// Build 2 (D13, M3 option A; 504 item 36): focusing a game tile lifts it in place: no tile's layout size changes,
-    /// the gaps between tiles stay the same (neighbours never move apart), and nothing inside a tile reaches past it.
+    /// 1.4.0 (D1, T1 option A; replaces build 2's D13 here): focusing a game tile opens it in place to 580 wide (the
+    /// 504/510 width), the tiles at rest stay 236, the tiles after it slide right clear of it, and nothing inside the open
+    /// tile reaches past it (504 item 36). Screenshots of each step are attached (T3).
     @MainActor
-    func testFocusingAGameTileResizesNoTile() throws {
+    func testFocusingAGameTileOpensItInPlace() throws {
         let app = try launch()
         XCTAssertTrue(app.descendants(matching: .any)["sport.front.row"].waitForExistence(timeout: 15), "the row")
         let tiles = { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).allElementsBoundByIndex }
@@ -117,32 +118,30 @@ final class SportFrontUITests: XCTestCase {
         }
         for _ in 0..<6 where !focused(app).identifier.hasPrefix("sport.front.game.") { XCUIRemote.shared.press(.down); usleep(400_000) }
         XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.game."), "focus: \(focused(app).identifier)")
-        var gaps: [CGFloat]?
+        attach(app, "d1-tile-rest-and-open-0")
         for step in 0..<3 {
             sleep(1)
             let lit = focused(app).identifier
             let now = measure()
             XCTAssertGreaterThanOrEqual(now.count, 2)
-            // A tile's frame as XCUITest reports it takes in its focus ring's place (4 pt outside the 236 x 170 tile,
-            // drawn clear at rest), so a tile at rest reads 244 x 178.
+            // A tile's frame as XCUITest reports it takes in its focus ring's place (4 pt outside the tile), so a tile
+            // at rest reads 244 x 178, the open one about 588 (and its lift, capped at 10 pt an edge).
             for tile in now where tile.id != lit {
                 XCTAssertEqual(tile.frame.width, 236 + 8, accuracy: 1, "\(tile.id) at rest (step \(step))")
                 XCTAssertEqual(tile.frame.height, 170 + 8, accuracy: 1, "\(tile.id) at rest (step \(step))")
             }
-            if let focusedTile = now.first(where: { $0.id == lit }) {
-                // the lift may be reported (a scale) but never a wider layout: at most 8 % and centred on its slot
-                XCTAssertLessThanOrEqual(focusedTile.frame.width, (236 + 8) * 1.08 + 1, "\(lit) is not widened")
-                let element = app.buttons[lit]
-                for part in element.descendants(matching: .any).allElementsBoundByIndex where !part.frame.isEmpty {
-                    XCTAssertTrue(focusedTile.frame.insetBy(dx: -1, dy: -1).contains(part.frame), "\(part.identifier) leaves \(lit)")
+            if let index = now.firstIndex(where: { $0.id == lit }) {
+                let open = now[index].frame
+                XCTAssertGreaterThanOrEqual(open.width, 580 + 8 - 1, "\(lit) opens to 580 (step \(step))")
+                XCTAssertLessThanOrEqual(open.width, 580 + 8 + 2 * 10 + 1, "\(lit) no wider than 580 and its lift")
+                if index + 1 < now.count {
+                    XCTAssertGreaterThan(now[index + 1].frame.minX, open.maxX - 12, "the next tile slid right, clear of \(lit)")
+                }
+                for part in app.buttons[lit].descendants(matching: .any).allElementsBoundByIndex where !part.frame.isEmpty {
+                    XCTAssertTrue(open.insetBy(dx: -1, dy: -1).contains(part.frame), "\(part.identifier) leaves \(lit)")
                 }
             }
-            // centres, so a lift (scale about the centre) changes nothing
-            let centres = now.map(\.frame.midX)
-            let spacing = zip(centres.dropFirst(), centres).map { $0 - $1 }
-            if let gaps { XCTAssertEqual(spacing.count, gaps.count); for (a, b) in zip(spacing, gaps) { XCTAssertEqual(a, b, accuracy: 1) } }
-            gaps = spacing
-            attach(app, "d13-tile-focus-\(step)")
+            attach(app, "d1-tile-open-\(step)")
             XCUIRemote.shared.press(.right)
         }
     }
