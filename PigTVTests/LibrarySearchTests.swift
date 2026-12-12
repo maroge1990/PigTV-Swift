@@ -123,20 +123,20 @@ final class LibrarySearchTests: XCTestCase {
     /// Old code: a followed team's Select did nothing (`case (.team, _): break`), and a team outside a followed league had
     /// no action at all (Follow needed `sport(forLeague:)`, which only knows followed leagues).
     func testSelectOnATeamUnfollowsAFollowedOneAndFollowsAnyOther() {
-        XCTAssertEqual(LibrarySearchFollow.toggle(league: "Premier League", followed: true, follows: followState, catalog: followCatalog),
-                       .unfollow(sport: "Football"), "Select on a followed team unfollows it")
-        XCTAssertEqual(LibrarySearchFollow.toggle(league: "premier league", followed: false, follows: followState, catalog: followCatalog),
+        XCTAssertEqual(LibrarySearchFollow.toggle(name: "arsenal", league: "Premier League", followed: true, follows: followState, catalog: followCatalog),
+                       .unfollow(sport: "Football", name: "Arsenal"), "Select on a followed team unfollows it, as stored")
+        XCTAssertEqual(LibrarySearchFollow.toggle(name: "X", league: "premier league", followed: false, follows: followState, catalog: followCatalog),
                        .follow(sport: "Football", league: "Premier League"))
-        XCTAssertEqual(LibrarySearchFollow.toggle(league: "League Cup", followed: false, follows: followState, catalog: followCatalog),
+        XCTAssertEqual(LibrarySearchFollow.toggle(name: "X", league: "League Cup", followed: false, follows: followState, catalog: followCatalog),
                        .follow(sport: "Football", league: "League Cup"), "a league not followed: Follow adds it")
-        XCTAssertEqual(LibrarySearchFollow.toggle(league: "nrl", followed: false, follows: followState, catalog: followCatalog),
+        XCTAssertEqual(LibrarySearchFollow.toggle(name: "X", league: "nrl", followed: false, follows: followState, catalog: followCatalog),
                        .follow(sport: "Rugby league", league: "NRL"), "a sport not followed: Follow adds it, the catalogue's spelling")
-        XCTAssertNil(LibrarySearchFollow.toggle(league: "WSL", followed: false, follows: followState, catalog: followCatalog),
+        XCTAssertNil(LibrarySearchFollow.toggle(name: "X", league: "WSL", followed: false, follows: followState, catalog: followCatalog),
                      "a league nobody knows: nothing to do")
-        XCTAssertNil(LibrarySearchFollow.toggle(league: "NRL", followed: false, follows: nil, catalog: followCatalog),
+        XCTAssertNil(LibrarySearchFollow.toggle(name: "X", league: "NRL", followed: false, follows: nil, catalog: followCatalog),
                      "the follows not known yet: nothing is sent")
         let team = SearchTabItem.team(LibrarySearchTeam(id: "s", name: "Melbourne Storm", league: "NRL"))
-        let canFollow = LibrarySearchFollow.toggle(league: "NRL", followed: false, follows: followState, catalog: followCatalog) != nil
+        let canFollow = LibrarySearchFollow.toggle(name: "X", league: "NRL", followed: false, follows: followState, catalog: followCatalog) != nil
         XCTAssertEqual(SearchTabList.action(for: team, now: Date(), canFollow: canFollow), .follow)
     }
 
@@ -156,6 +156,28 @@ final class LibrarySearchTests: XCTestCase {
     }
 
     /// Following a team whose league or sport the account does not follow follows them too; unfollowing leaves them.
+    /// Codex (1.3.1): names match as the server's `personKey` matches them (Search's `followed`), not trim-and-lowercase:
+    /// a roster's "Atlético Madrid" is the stored "Atletico Madrid", so it keeps its star, Select unfollows the stored
+    /// spelling and Follow never adds a second one.
+    func testATeamsNameMatchesTheFollowsAsTheServerDoes() {
+        XCTAssertEqual(SportFollowLogic.personKey("  Atlético Madrid "), "atletico madrid")
+        XCTAssertEqual(SportFollowLogic.personKey("Bodø/Glimt"), "bodo glimt")
+        XCTAssertEqual(SportFollowLogic.personKey("Jiří Lehečka"), "jiri lehecka")
+        XCTAssertEqual(SportFollowLogic.personKey("St. Kilda--Saints"), "st kilda saints")
+        XCTAssertEqual(SportFollowLogic.personKey("Brighton & Hove Albion"), "brighton hove albion")
+        XCTAssertEqual(SportFollowLogic.personKey("Æsir 1. FC"), "aesir 1 fc")
+
+        let state = SportFollows(sports: [.init(sport: "Football", leagues: ["La Liga"], teams: ["Atletico Madrid"])])
+        let catalog = SportCatalog(sports: [.init(sport: "Football", leagues: [.init(league: "La Liga")])])
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "Atlético Madrid", league: "La Liga", in: state, catalog: catalog), true)
+        XCTAssertEqual(LibrarySearchFollow.toggle(name: "Atlético Madrid", league: "La Liga", followed: true, follows: state, catalog: catalog),
+                       .unfollow(sport: "Football", name: "Atletico Madrid"), "the stored spelling is what is unfollowed")
+        let again = LibrarySearchFollow.following(state, name: "Atlético Madrid", sport: "Football", league: "La Liga")
+        XCTAssertEqual(again.state, state, "no second spelling")
+        XCTAssertNotNil(again.error)
+        XCTAssertEqual(SportFollowLogic.removeNames(state, "Football", ["Atletico Madrid"]).entry("Football")?.teams, [])
+    }
+
     func testFollowingFromSearchAddsTheLeagueAndSport() {
         let cup = LibrarySearchFollow.following(followState, name: "Chelsea", sport: "Football", league: "League Cup")
         XCTAssertNil(cup.error)

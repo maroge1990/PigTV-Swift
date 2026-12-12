@@ -216,6 +216,8 @@ struct SearchTabPage: View {
     @State private var catalog = SportCatalog()
     /// Unfollowing a team with "Record every game" on asks whether to keep it (as Settings › Sport does).
     @StateObject private var questions = SportQuestionPresenter()
+    /// Why the last Follow or Unfollow pressed here was not saved (shown over the list until the next press).
+    @State private var followFailure: String?
 
     init(app: AppModel, browse: BrowseModel) {
         self.app = app
@@ -246,7 +248,8 @@ struct SearchTabPage: View {
         }
         .task {
             guard browse.sportFollowsEnabled else { return }
-            if browse.sportFollows.follows == nil { await browse.sportFollows.load() }
+            // Codex (1.3.1): also a copy that cannot be changed (offline after a failed read or save) is read again.
+            if browse.sportFollows.follows == nil || !browse.sportFollows.canEdit { await browse.sportFollows.load() }
             follows = browse.sportFollows.follows
             catalog = browse.sportFollows.catalog
         }
@@ -291,6 +294,10 @@ struct SearchTabPage: View {
         } else if let results {
             let shown = SearchTabList.effective(filter, in: results)
             pills(results, shown: shown)
+            if let followFailure {
+                Text(followFailure).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
+                    .accessibilityIdentifier("search.followFailure")
+            }
             if results.serverFailed {
                 Text(PageWords.searchGuideOnly).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
                     .accessibilityIdentifier("search.guideOnly")
@@ -391,7 +398,8 @@ struct SearchTabPage: View {
     /// What Select does on a team row: follow (adding its league and sport when not followed) or unfollow.
     private func followToggle(_ item: SearchTabItem) -> LibrarySearchFollow.FollowChange? {
         guard case .team(let team) = item else { return nil }
-        return LibrarySearchFollow.toggle(league: team.league, followed: isFollowed(item), follows: follows, catalog: catalog)
+        return LibrarySearchFollow.toggle(name: team.name, league: team.league, followed: isFollowed(item), follows: follows,
+                                          catalog: catalog)
     }
 
     private func isScheduled(_ item: SearchTabItem) -> Bool {
@@ -559,15 +567,30 @@ struct SearchTabPage: View {
         guard !followBusy.contains(key), let toggle = followToggle(item) else { return }
         remember()
         followBusy.insert(key)
+        followFailure = nil
         let model = browse.sportFollows
         Task {
-            switch toggle {
+            var change = toggle
+            // Codex (1.3.1): a copy that cannot be changed (offline, after a failed read or save) is read again first, and
+            // the press is decided again from what the server holds; nothing is sent while it still cannot be changed.
+            if !model.canEdit {
+                await model.load()
+                follows = model.follows
+                catalog = model.catalog
+                let followed = LibrarySearchFollow.isFollowed(name: team.name, league: team.league, in: model.follows,
+                                                              catalog: model.catalog) ?? team.followed
+                change = LibrarySearchFollow.toggle(name: team.name, league: team.league, followed: followed,
+                                                    follows: model.follows, catalog: model.catalog) ?? toggle
+            }
+            let done: Bool
+            switch change {
             case .follow(let sport, let league):
-                await model.followTeam(team.name, sport: sport, league: league)
-            case .unfollow(let sport):
-                await model.unfollow(sport, team.name, ask: questions.ask)
+                done = await model.followTeam(team.name, sport: sport, league: league)
+            case .unfollow(let sport, let name):
+                done = await model.unfollowTeam(sport, name, ask: questions.ask)
             }
             follows = model.follows
+            if !done { followFailure = model.message.isEmpty ? SportFollowSettingsModel.cannotChange : model.message }
             followBusy.remove(key)
         }
     }

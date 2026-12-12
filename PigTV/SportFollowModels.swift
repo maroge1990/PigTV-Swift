@@ -211,6 +211,30 @@ nonisolated enum SportFollowLogic {
         a.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == b.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// The server's `personKey` (server/services/textFold.js): a name as follows compare it, lower case, accents and
+    /// punctuation gone, the letters without a combining mark folded by hand ("Atlético Madrid" ~ "atletico madrid",
+    /// "Bodø/Glimt" ~ "bodo glimt"). Search's `followed` is computed with it.
+    static func personKey(_ name: String) -> String {
+        let fold: [Unicode.Scalar: String] = ["ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d",
+                                              "þ": "th", "ı": "i"]
+        var out = ""
+        var gap = false
+        for scalar in name.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .nonspacingMark, .spacingMark, .enclosingMark:
+                continue // an accent: dropped
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber:
+                if gap && !out.isEmpty { out += " " }
+                gap = false
+                if let folded = fold[scalar] { out += folded } else { out.unicodeScalars.append(scalar) }
+            default:
+                gap = true // punctuation and spaces: one space between words, none at the ends
+            }
+        }
+        return out
+    }
+
     /// Spaces collapsed and trimmed, as the server stores a name.
     static func clean(_ name: String) -> String {
         name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")

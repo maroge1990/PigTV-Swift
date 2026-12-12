@@ -398,24 +398,64 @@ final class SportFollowSettingsModel: ObservableObject {
         return followed
     }
 
+    /// 1.3.1: Search's line when its follows cannot be changed now (offline, or never read).
+    static let cannotChange = "Not saved: your follows can't be changed until the server answers. Try again."
+
     /// 1.3.1: Follow from Search. The team's name as the search spells it (the server's rosters), followed in `sport`,
-    /// with the sport and `league` added first when the account does not follow them, in one save. -> whether it is
-    /// followed now.
+    /// with the sport and `league` added first when the account does not follow them, in one save. Nothing is tried
+    /// while the follows cannot be changed (`canEdit`). -> whether it is followed now; when not, `message` says why.
     @discardableResult
     func followTeam(_ name: String, sport: String, league: String) async -> Bool {
-        guard let follows else { return false }
-        if let error = LibrarySearchFollow.following(follows, name: name, sport: sport, league: league).error,
-           entry(sport)?.teams.contains(where: { SportFollowLogic.same($0, name) }) != true {
+        guard let follows, canEdit else { message = Self.cannotChange; return false }
+        if LibrarySearchFollow.followedName(name, sport: sport, in: follows) == nil,
+           let error = LibrarySearchFollow.following(follows, name: name, sport: sport, league: league).error {
             message = error
             return false
         }
+        message = ""
         await save({ state in
             let next = LibrarySearchFollow.following(state, name: name, sport: sport, league: league)
             return next.error == nil && next.state != state ? next.state : nil
         }, done: { "Following \(name)." })
-        let followed = entry(sport)?.teams.contains { SportFollowLogic.same($0, name) } ?? false
-        if followed { PigHaptic.play(.follow) }
+        let followed = self.follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) != nil } ?? false
+        if followed { PigHaptic.play(.follow) } else if message.isEmpty { message = Self.cannotChange }
         return followed
+    }
+
+    /// 1.3.1 (Codex high): Unfollow from Search, `name` as the follows store it. The "Record every game" choice is
+    /// asked first, then the follows are saved, and only once that save has taken the name out is the rule the user
+    /// chose to stop deleted (that rule, if it is still the one asked about). A save that cannot be sent (`canEdit`) or
+    /// fails leaves the team followed and its rule recording. -> whether it is unfollowed now; when not, `message` says
+    /// why.
+    @discardableResult
+    func unfollowTeam(_ sport: String, _ name: String, ask: Ask) async -> Bool {
+        guard canEdit else { message = Self.cannotChange; return false }
+        message = ""
+        var left = SportFollowLogic.Leftover()
+        var stop: Int?
+        if rulesAvailable, !isFixture {
+            await loadRules() // what is set now
+            if !rulesKnown {
+                left.unknown = true
+            } else if let rule = rule(sport, name), rule.isOn, !(await ask(SportFollowLogic.keepRecordingQuestion(name))) {
+                stop = rule.id
+            }
+        }
+        await save({ SportFollowLogic.removeNames($0, sport, [name]) })
+        let gone = follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) == nil } ?? false
+        guard gone, !offline else {
+            if message.isEmpty { message = Self.cannotChange }
+            return false
+        }
+        // Saved: a removal of its rule in Recordings whose Undo is open goes ahead (#301), then the one chosen here.
+        settleRemovedRules(sport, [name])
+        if let stop {
+            do {
+                if try await deleteRule(sport, name, asked: stop) == .rulesUnknown { left.unknown = true }
+            } catch { left.failed.append(name) }
+        }
+        showDone(SportFollowLogic.after("Unfollowed \(name).", left))
+        return true
     }
 
     func unfollow(_ sport: String, _ name: String, ask: Ask) async {

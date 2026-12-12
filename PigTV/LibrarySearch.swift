@@ -119,34 +119,46 @@ nonisolated enum LibrarySearchFollow {
         return nil
     }
 
+    /// The followed name that is this team, as the follows store it: matched as the server matches Search's `followed`
+    /// (`SportFollowLogic.personKey`: accents, case and punctuation aside), so "Atlético Madrid" from a roster is the
+    /// stored "Atletico Madrid". nil: not followed in `sport`.
+    static func followedName(_ name: String, sport: String, in follows: SportFollows) -> String? {
+        let key = SportFollowLogic.personKey(name)
+        guard !key.isEmpty else { return nil }
+        return follows.entry(sport)?.teams.first { SportFollowLogic.personKey($0) == key }
+    }
+
     /// Whether the account follows the team: its name is among its league's sport's followed names (C-U: one list for
     /// the whole sport). nil when that cannot be told (no follows, or the league is unknown): the search's own `followed`
     /// then stands. The search's `followed` is from before the search, so it is not used once the follows are known.
     static func isFollowed(name: String, league: String, in follows: SportFollows?, catalog: SportCatalog) -> Bool? {
         guard let follows, let home = home(ofLeague: league, in: follows, catalog: catalog) else { return nil }
-        return follows.entry(home.sport)?.teams.contains { SportFollowLogic.same($0, name) } ?? false
+        return followedName(name, sport: home.sport, in: follows) != nil
     }
 
     /// What Select on a team row does.
     nonisolated enum FollowChange: Equatable, Sendable {
         /// Follow the name in `sport`, adding the sport and `league` first when the account does not follow them.
         case follow(sport: String, league: String)
-        /// Stop following the name in `sport`; its leagues and the sport stay followed.
-        case unfollow(sport: String)
+        /// Stop following `name` (the spelling the follows store) in `sport`; its leagues and the sport stay followed.
+        case unfollow(sport: String, name: String)
     }
 
     /// 1.3.1: Select on a team row toggles it. `followed`: what the row shows. nil: nothing can be done (the follows are
     /// not known, or neither they nor the catalogue know the team's league).
-    static func toggle(league: String, followed: Bool, follows: SportFollows?, catalog: SportCatalog) -> FollowChange? {
-        guard follows != nil, let home = home(ofLeague: league, in: follows, catalog: catalog) else { return nil }
-        return followed ? .unfollow(sport: home.sport) : .follow(sport: home.sport, league: home.league)
+    static func toggle(name: String, league: String, followed: Bool, follows: SportFollows?,
+                       catalog: SportCatalog) -> FollowChange? {
+        guard let follows, let home = home(ofLeague: league, in: follows, catalog: catalog) else { return nil }
+        guard followed else { return .follow(sport: home.sport, league: home.league) }
+        return .unfollow(sport: home.sport, name: followedName(name, sport: home.sport, in: follows) ?? name)
     }
 
     /// The follows after following `name` in `sport` from a search: the sport is added at the end when not followed, the
     /// league after the sport's own when not among them, then the name (`SportFollowLogic.addName`'s limits). An error
-    /// (followed already, too many names) leaves the state as it was.
+    /// (followed already, in any spelling the server takes for the same name; too many names) leaves the state as it was.
     static func following(_ state: SportFollows, name: String, sport: String,
                           league: String) -> (state: SportFollows, error: String?) {
+        if let stored = followedName(name, sport: sport, in: state) { return (state, "\(stored) is followed already.") }
         var next = state
         if let i = next.sports.firstIndex(where: { $0.sport == sport }) {
             if !next.sports[i].leagues.contains(where: { $0.caseInsensitiveCompare(league) == .orderedSame }) {

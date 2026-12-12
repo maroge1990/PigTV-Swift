@@ -409,6 +409,62 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertTrue(model.message.contains("The recording rules could not be read"), model.message)
     }
 
+    /// Codex high (1.3.1): Search's Unfollow deleted a "Record every game" rule before a follows save that then failed, so
+    /// the team stayed followed and stopped recording. Now the rule goes only after the save has taken the name out.
+    func testSearchUnfollowKeepsTheRuleWhenTheFollowsSaveFails() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        account.putStatus.value = 500
+        var asked: [String] = []
+        let done = await model.unfollowTeam("Football", "Arsenal") { asked.append($0.title); return false }
+        XCTAssertFalse(done)
+        XCTAssertEqual(asked, ["Keep recording every Arsenal game?"], "the choice is asked before anything is sent")
+        XCTAssertEqual(http.requests(path: "/api/sports/follows", method: "PUT").count, 1)
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty, "not unfollowed: the rule stays")
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Arsenal"])
+        XCTAssertTrue(model.message.hasPrefix("Not saved"), model.message)
+    }
+
+    func testSearchUnfollowDeletesTheChosenRuleOnlyAfterTheSave() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        let done = await model.unfollowTeam("Football", "Arsenal") { _ in false }
+        XCTAssertTrue(done)
+        let order = http.requests.map { "\($0.method) \($0.path)" }
+        let put = try XCTUnwrap(order.firstIndex(of: "PUT /api/sports/follows"))
+        let delete = try XCTUnwrap(order.firstIndex(of: "DELETE /api/recordings/rules/3"))
+        XCTAssertLessThan(put, delete, "the rule is deleted after the follows were saved")
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, [])
+        XCTAssertEqual(model.follows?.entry("Football")?.leagues, ["Premier League"], "the league stays followed")
+        XCTAssertEqual(model.message, "Unfollowed Arsenal.")
+    }
+
+    /// Codex medium (1.3.1): an offline copy cannot be changed from Search: nothing is asked, sent or deleted, and the
+    /// reason is given (Search reads the follows again before its next try).
+    func testSearchCannotChangeAnOfflineCopy() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        account.followsStatus.value = 500
+        await model.load()
+        XCTAssertTrue(model.offline)
+        let unfollowed = await model.unfollowTeam("Football", "Arsenal") { _ in XCTFail("nothing to ask"); return false }
+        XCTAssertFalse(unfollowed)
+        let followed = await model.followTeam("Chelsea", sport: "Football", league: "Premier League")
+        XCTAssertFalse(followed)
+        XCTAssertTrue(http.requests(path: "/api/sports/follows", method: "PUT").isEmpty)
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
+        XCTAssertEqual(model.message, SportFollowSettingsModel.cannotChange)
+    }
+
     func testRecordEveryGame() async throws {
         let account = Account()
         account.rules.value = #"[{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":false}]"#
