@@ -244,6 +244,25 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.message, "Added Europa League.")
     }
 
+    /// 1.3.1: Follow from Search on a team whose league is not followed: one PUT through the same queued save, with the
+    /// league added after the sport's and the name after its teams.
+    func testFollowingATeamFromSearchAddsItsLeagueInOneSave() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        let followed = await model.followTeam("Barcelona", sport: "Football", league: "Europa League")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(account.puts.value.count, 1)
+        XCTAssertEqual(leagues(account.puts.value[0]), ["Premier League", "Europa League"])
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Arsenal", "Barcelona"])
+        XCTAssertEqual(model.message, "Following Barcelona.")
+        let again = await model.followTeam("barcelona", sport: "Football", league: "Europa League")
+        XCTAssertTrue(again, "followed already: still followed")
+        XCTAssertEqual(account.puts.value.count, 1, "and nothing is sent")
+    }
+
     /// #250: "Removed <league>." stayed until the next save or a relaunch (the model lives as long as the app).
     func testWhatAChangeDidClearsAfterAWhileButNotSavedStays() async throws {
         let account = Account()

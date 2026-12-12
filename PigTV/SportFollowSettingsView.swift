@@ -55,7 +55,8 @@ private struct SportQuestionAlert: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
+    /// Shows a SportQuestionPresenter's questions as alerts (Settings › Sport, and Search's Unfollow: 1.3.1).
     func sportQuestions(_ presenter: SportQuestionPresenter) -> some View { modifier(SportQuestionAlert(presenter: presenter)) }
 }
 

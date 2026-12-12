@@ -110,6 +110,77 @@ final class LibrarySearchTests: XCTestCase {
         XCTAssertNil(LibrarySearchFollow.sport(forLeague: "AFL", in: nil))
     }
 
+    // MARK: 1.3.1: Select on a team row toggles it
+
+    private let followCatalog = SportCatalog(sports: [
+        .init(sport: "Football", leagues: [.init(league: "Premier League"), .init(league: "League Cup")]),
+        .init(sport: "Rugby league", leagues: [.init(league: "NRL")])
+    ])
+    private let followState = SportFollows(spoilerFree: true, sports: [
+        .init(sport: "Football", leagues: ["Premier League"], teams: ["Arsenal"])
+    ])
+
+    /// Old code: a followed team's Select did nothing (`case (.team, _): break`), and a team outside a followed league had
+    /// no action at all (Follow needed `sport(forLeague:)`, which only knows followed leagues).
+    func testSelectOnATeamUnfollowsAFollowedOneAndFollowsAnyOther() {
+        XCTAssertEqual(LibrarySearchFollow.toggle(league: "Premier League", followed: true, follows: followState, catalog: followCatalog),
+                       .unfollow(sport: "Football"), "Select on a followed team unfollows it")
+        XCTAssertEqual(LibrarySearchFollow.toggle(league: "premier league", followed: false, follows: followState, catalog: followCatalog),
+                       .follow(sport: "Football", league: "Premier League"))
+        XCTAssertEqual(LibrarySearchFollow.toggle(league: "League Cup", followed: false, follows: followState, catalog: followCatalog),
+                       .follow(sport: "Football", league: "League Cup"), "a league not followed: Follow adds it")
+        XCTAssertEqual(LibrarySearchFollow.toggle(league: "nrl", followed: false, follows: followState, catalog: followCatalog),
+                       .follow(sport: "Rugby league", league: "NRL"), "a sport not followed: Follow adds it, the catalogue's spelling")
+        XCTAssertNil(LibrarySearchFollow.toggle(league: "WSL", followed: false, follows: followState, catalog: followCatalog),
+                     "a league nobody knows: nothing to do")
+        XCTAssertNil(LibrarySearchFollow.toggle(league: "NRL", followed: false, follows: nil, catalog: followCatalog),
+                     "the follows not known yet: nothing is sent")
+        let team = SearchTabItem.team(LibrarySearchTeam(id: "s", name: "Melbourne Storm", league: "NRL"))
+        let canFollow = LibrarySearchFollow.toggle(league: "NRL", followed: false, follows: followState, catalog: followCatalog) != nil
+        XCTAssertEqual(SearchTabList.action(for: team, now: Date(), canFollow: canFollow), .follow)
+    }
+
+    /// The star comes from the account's follows once known, so an unfollow made in Search clears it at once (old code
+    /// kept the search's `followed`, from before the search, so the star never went).
+    func testATeamIsFollowedWhenItsSportFollowsItsName() {
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "arsenal ", league: "Premier League", in: followState, catalog: followCatalog), true)
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "Arsenal", league: "League Cup", in: followState, catalog: followCatalog), true,
+                       "one list for the whole sport: followed in every league of it")
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "Chelsea", league: "Premier League", in: followState, catalog: followCatalog), false)
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "Melbourne Storm", league: "NRL", in: followState, catalog: followCatalog), false)
+        let unfollowed = SportFollowLogic.removeNames(followState, "Football", ["Arsenal"])
+        XCTAssertEqual(LibrarySearchFollow.isFollowed(name: "Arsenal", league: "Premier League", in: unfollowed, catalog: followCatalog), false)
+        XCTAssertNil(LibrarySearchFollow.isFollowed(name: "Arsenal", league: "Premier League", in: nil, catalog: followCatalog),
+                     "unknown: the search's own flag stands")
+        XCTAssertNil(LibrarySearchFollow.isFollowed(name: "Arsenal", league: "WSL", in: followState, catalog: followCatalog))
+    }
+
+    /// Following a team whose league or sport the account does not follow follows them too; unfollowing leaves them.
+    func testFollowingFromSearchAddsTheLeagueAndSport() {
+        let cup = LibrarySearchFollow.following(followState, name: "Chelsea", sport: "Football", league: "League Cup")
+        XCTAssertNil(cup.error)
+        XCTAssertEqual(cup.state.entry("Football"), .init(sport: "Football", leagues: ["Premier League", "League Cup"], teams: ["Arsenal", "Chelsea"]))
+        XCTAssertTrue(cup.state.spoilerFree, "the rest of the follows are kept")
+
+        let nrl = LibrarySearchFollow.following(followState, name: "Melbourne  Storm", sport: "Rugby league", league: "NRL")
+        XCTAssertNil(nrl.error)
+        XCTAssertEqual(nrl.state.sports.map(\.sport), ["Football", "Rugby league"], "a new sport goes at the end")
+        XCTAssertEqual(nrl.state.entry("Rugby league"), .init(sport: "Rugby league", leagues: ["NRL"], teams: ["Melbourne Storm"]))
+
+        let same = LibrarySearchFollow.following(followState, name: "Arsenal", sport: "Football", league: "premier league")
+        XCTAssertEqual(same.state, followState, "followed already: nothing changes, and the league is not added twice")
+        XCTAssertNotNil(same.error)
+
+        var full = followState
+        full.sports[0].teams = (1...SportFollowLogic.maxNames).map { "Team \($0)" }
+        let over = LibrarySearchFollow.following(full, name: "Chelsea", sport: "Football", league: "League Cup")
+        XCTAssertEqual(over.state, full, "a refused name adds no league either")
+        XCTAssertNotNil(over.error)
+
+        let unfollowed = SportFollowLogic.removeNames(cup.state, "Football", ["Chelsea"])
+        XCTAssertEqual(unfollowed.entry("Football")?.leagues, ["Premier League", "League Cup"], "unfollowing leaves the league followed")
+    }
+
     // MARK: Running a search
 
     private final class Calls { var fetched: [String] = []; var fallbacks: [String] = [] }

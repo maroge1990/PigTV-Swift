@@ -398,6 +398,26 @@ final class SportFollowSettingsModel: ObservableObject {
         return followed
     }
 
+    /// 1.3.1: Follow from Search. The team's name as the search spells it (the server's rosters), followed in `sport`,
+    /// with the sport and `league` added first when the account does not follow them, in one save. -> whether it is
+    /// followed now.
+    @discardableResult
+    func followTeam(_ name: String, sport: String, league: String) async -> Bool {
+        guard let follows else { return false }
+        if let error = LibrarySearchFollow.following(follows, name: name, sport: sport, league: league).error,
+           entry(sport)?.teams.contains(where: { SportFollowLogic.same($0, name) }) != true {
+            message = error
+            return false
+        }
+        await save({ state in
+            let next = LibrarySearchFollow.following(state, name: name, sport: sport, league: league)
+            return next.error == nil && next.state != state ? next.state : nil
+        }, done: { "Following \(name)." })
+        let followed = entry(sport)?.teams.contains { SportFollowLogic.same($0, name) } ?? false
+        if followed { PigHaptic.play(.follow) }
+        return followed
+    }
+
     func unfollow(_ sport: String, _ name: String, ask: Ask) async {
         settleRemovedRules(sport, [name])
         let left = await forgetRules(sport, [name], ask: ask)

@@ -158,7 +158,7 @@ nonisolated enum SearchTabList {
     /// Codex on build 2: live means a channel airing it now (each channel's own airing, `SportCardRules.playable`).
     static func isLive(_ event: SportEvent, now: Date) -> Bool { SportCardRules.playable(event, now: now) != nil }
 
-    /// What Select does. `followed`: the team is followed; `canFollow`: its league is followed (Follow is offered);
+    /// What Select does. `followed`: the team is followed (Select unfollows); `canFollow`: its sport is known (Follow is offered);
     /// `scheduled`: the programme is already set to record. nil: the row only opens (a programme) or does nothing.
     static func action(for item: SearchTabItem, now: Date, followed: Bool = false, canFollow: Bool = false,
                        scheduled: Bool = false) -> SearchTabAction? {
@@ -208,11 +208,14 @@ struct SearchTabPage: View {
     /// The server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
     @StateObject private var runner: LibrarySearchRunner
     @State private var recent: [String] = []
-    /// Teams followed from this tab (the server's `followed` is from before).
-    @State private var followedHere: Set<String> = []
     @State private var followBusy: Set<String> = []
-    /// What the account follows: Follow is offered in a followed league only. nil without the server's `sportFollows`.
+    /// What the account follows (Settings › Sport's model, kept in step with it): a team row's star, and what Select does.
+    /// nil without the server's `sportFollows`.
     @State private var follows: SportFollows?
+    /// The catalogue: the sport of a team whose league the account does not follow yet.
+    @State private var catalog = SportCatalog()
+    /// Unfollowing a team with "Record every game" on asks whether to keep it (as Settings › Sport does).
+    @StateObject private var questions = SportQuestionPresenter()
 
     init(app: AppModel, browse: BrowseModel) {
         self.app = app
@@ -245,7 +248,12 @@ struct SearchTabPage: View {
             guard browse.sportFollowsEnabled else { return }
             if browse.sportFollows.follows == nil { await browse.sportFollows.load() }
             follows = browse.sportFollows.follows
+            catalog = browse.sportFollows.catalog
         }
+        // 1.3.1: every change to the follows (a save from here or Settings, a load) redraws the stars at once.
+        .onReceive(browse.sportFollows.$follows) { if browse.sportFollowsEnabled { follows = $0 } }
+        .onReceive(browse.sportFollows.$catalog) { if browse.sportFollowsEnabled { catalog = $0 } }
+        .sportQuestions(questions)
         .onChange(of: query) {
             if trimmed.count < LibrarySearchRunner.minimumLength { filter = .all }
             runner.update(query)
@@ -372,15 +380,18 @@ struct SearchTabPage: View {
 
     // MARK: Rows
 
+    /// 1.3.1: from the account's follows once they are known (the server's `followed` is from before the search, so an
+    /// unfollow made here would never clear it); the search's own flag until then.
     private func isFollowed(_ item: SearchTabItem) -> Bool {
         guard case .team(let team) = item else { return false }
-        return team.followed || followedHere.contains(SearchTabItem.team(team).ownID)
+        return LibrarySearchFollow.isFollowed(name: team.name, league: team.league, in: follows, catalog: catalog)
+            ?? team.followed
     }
 
-    /// The sport to follow the team under: nil when its league is not followed (Settings › Sport adds a league first).
-    private func followSport(_ item: SearchTabItem) -> String? {
+    /// What Select does on a team row: follow (adding its league and sport when not followed) or unfollow.
+    private func followToggle(_ item: SearchTabItem) -> LibrarySearchFollow.FollowChange? {
         guard case .team(let team) = item else { return nil }
-        return LibrarySearchFollow.sport(forLeague: team.league, in: follows)
+        return LibrarySearchFollow.toggle(league: team.league, followed: isFollowed(item), follows: follows, catalog: catalog)
     }
 
     private func isScheduled(_ item: SearchTabItem) -> Bool {
@@ -389,7 +400,7 @@ struct SearchTabPage: View {
     }
 
     private func rowAction(_ item: SearchTabItem, now: Date) -> SearchTabAction? {
-        SearchTabList.action(for: item, now: now, followed: isFollowed(item), canFollow: followSport(item) != nil,
+        SearchTabList.action(for: item, now: now, followed: isFollowed(item), canFollow: followToggle(item) != nil,
                              scheduled: isScheduled(item))
     }
 
@@ -465,8 +476,13 @@ struct SearchTabPage: View {
     private func menu(_ item: SearchTabItem, now: Date) -> some View {
         switch item {
         case .team(let team):
-            if !isFollowed(item), let sport = followSport(item) {
-                Button("Follow \(team.name)", systemImage: "plus") { follow(team, sport: sport) }
+            switch followToggle(item) {
+            case .follow?:
+                Button("Follow \(team.name)", systemImage: "plus") { toggleFollow(team) }
+            case .unfollow?:
+                Button("Unfollow \(team.name)", systemImage: "minus") { toggleFollow(team) }
+            case nil:
+                EmptyView()
             }
         case .game(let event):
             if SearchTabList.isLive(event, now: now) {
@@ -501,8 +517,9 @@ struct SearchTabPage: View {
 
     private func perform(_ item: SearchTabItem, _ action: SearchTabAction?) {
         switch (item, action) {
-        case (.team(let team), .follow?):
-            if let sport = followSport(item) { follow(team, sport: sport) }
+        // 1.3.1: Select toggles a team (Following: unfollow; Follow: follow). Before, a followed team's Select did nothing.
+        case (.team(let team), .follow?), (.team(let team), .following?):
+            toggleFollow(team)
         case (.team, _):
             break
         case (.game(let event), .watch?):
@@ -534,14 +551,23 @@ struct SearchTabPage: View {
         }
     }
 
-    private func follow(_ team: LibrarySearchTeam, sport: String) {
-        let key = SearchTabItem.team(team).ownID
-        guard !followBusy.contains(key) else { return }
+    /// Follows or unfollows the team through Settings › Sport's model (its one queued whole-list save); the stars follow
+    /// its `follows` (`onReceive`). Decided from the row as shown at the press.
+    private func toggleFollow(_ team: LibrarySearchTeam) {
+        let item = SearchTabItem.team(team)
+        let key = item.ownID
+        guard !followBusy.contains(key), let toggle = followToggle(item) else { return }
         remember()
         followBusy.insert(key)
+        let model = browse.sportFollows
         Task {
-            if await browse.sportFollows.follow(sport, team.name) { followedHere.insert(key) }
-            follows = browse.sportFollows.follows
+            switch toggle {
+            case .follow(let sport, let league):
+                await model.followTeam(team.name, sport: sport, league: league)
+            case .unfollow(let sport):
+                await model.unfollow(sport, team.name, ask: questions.ask)
+            }
+            follows = model.follows
             followBusy.remove(key)
         }
     }
