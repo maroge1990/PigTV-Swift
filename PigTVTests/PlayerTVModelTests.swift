@@ -42,6 +42,19 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertNil(PlayerTransport.Bounds.live(start: 0, current: 0, liveTarget: 0), "no buffer, no transport")
     }
 
+    func testAScrubKeepsItsCeilingSoBackReturnsNearTheEdge() {
+        // Codex round 1: paused at 590 (nearer the edge than the live point 570), a scrub's preview rewinds the picture
+        // to 400; Back must still reach 590, so the bounds keep the ceiling the scrub began with.
+        var transport = PlayerTransport()
+        let start = PlayerTransport.Bounds.live(start: 0, current: 590, liveTarget: 570)!
+        _ = transport.pan(dx: -1000, velocity: 2000, in: start)
+        let previewed = PlayerTransport.Bounds.live(start: 0, current: 400, liveTarget: 570, ceiling: start.upper)!
+        XCTAssertEqual(previewed.upper, 590)
+        XCTAssertEqual(previewed.clamp(590), 590)
+        XCTAssertEqual(transport.back(), .cancel(590))
+        XCTAssertEqual(PlayerTransport.Bounds.live(start: 0, current: 400, liveTarget: 570)!.upper, 570, "without it, 570")
+    }
+
     func testAClickSkipsTenSecondsInsideTheBounds() {
         var transport = PlayerTransport()
         XCTAssertEqual(transport.click(forward: true, in: bounds(100)), .seek(110))

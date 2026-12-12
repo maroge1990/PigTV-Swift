@@ -48,6 +48,11 @@ final class RecordingSportCardTests: XCTestCase {
         let underway = RecordingSportCard.make(item, context: RecordingSportContext(games: [try game(status: "live")],
                                                                                     hidesScores: false))
         XCTAssertNil(underway?.score, "never a score or a clock before full time")
+        // Codex round 1: a game matched only by the sides' names may be another meeting of the same teams.
+        let unlinked = RecordingSportCard.make(recording("Collingwood v Carlton", gameId: nil),
+                                               context: RecordingSportContext(games: [try game(status: "done")], hidesScores: false))
+        XCTAssertEqual(unlinked?.league, "AFL", "the name match still gives the league and the logos")
+        XCTAssertNil(unlinked?.score, "but never another fixture's score")
     }
 
     func testAShowIsTheGeneralCard() {

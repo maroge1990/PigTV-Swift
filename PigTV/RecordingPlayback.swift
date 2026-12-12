@@ -456,7 +456,12 @@ final class RecordingPlayerModel: ObservableObject {
         let milliseconds = seconds * 1000
         let current = breaks.first { $0.startMs <= milliseconds && milliseconds < $0.endMs }
         if current?.id != inBreak?.id { inBreak = current }
-        if autoSkip, let current, lastSkipped != current.id { skipBreak(current) }
+        // #378 (Codex round 1): auto-skip only in ordinary playback, never while the transport scans or scrubs or one of its
+        // seeks is landing (the observer also fires on those jumps, and would pull the picture off the knob).
+        if autoSkip, let current, lastSkipped != current.id, Self.autoSkipAllowed(rate: player.rate, transportActive: transportActive,
+                                                                                  pendingSeeks: transportSeeks) {
+            skipBreak(current)
+        }
     }
 
     func skipBreak(_ marker: CommercialBreak? = nil) {
@@ -504,7 +509,21 @@ final class RecordingPlayerModel: ObservableObject {
         guard let timeline = timeline(), time.isFinite else { return }
         let target = min(max(0, time), timeline.end)
         let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        transportSeeks += 1
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance,
+                    toleranceAfter: tolerance) { [weak self] _ in
+            Task { @MainActor in if let self { self.transportSeeks = max(0, self.transportSeeks - 1) } }
+        }
+    }
+
+    /// The player's transport is scanning or scrubbing (set by the view): auto-skip waits.
+    var transportActive = false
+    /// The transport's seeks still landing.
+    private var transportSeeks = 0
+
+    /// Auto-skip acts only in ordinary playback: playing, the transport at rest and none of its seeks landing. Pure.
+    nonisolated static func autoSkipAllowed(rate: Float, transportActive: Bool, pendingSeeks: Int) -> Bool {
+        rate != 0 && !transportActive && pendingSeeks == 0
     }
 
     func play() {
@@ -602,8 +621,8 @@ final class RecordingPlayerModel: ObservableObject {
         trackOptions.removeAll()
         var audio: [PlaybackModel.MediaTrack] = []
         if let group = audioGroup {
-            for option in group.options {
-                let key = "audio." + option.displayName
+            for (index, option) in group.options.enumerated() {
+                let key = PlaybackModel.trackKey("audio", index: index)
                 trackOptions[key] = option
                 audio.append(PlaybackModel.MediaTrack(id: key, name: option.displayName,
                                                       selected: selection.selectedMediaOption(in: group) == option))
@@ -614,8 +633,8 @@ final class RecordingPlayerModel: ObservableObject {
         if let group = subtitleGroup, !group.options.isEmpty {
             let current = selection.selectedMediaOption(in: group)
             subs.append(PlaybackModel.MediaTrack(id: PlaybackModel.subtitleOffID, name: "Off", selected: current == nil))
-            for option in group.options {
-                let key = "sub." + option.displayName
+            for (index, option) in group.options.enumerated() {
+                let key = PlaybackModel.trackKey("sub", index: index)
                 trackOptions[key] = option
                 subs.append(PlaybackModel.MediaTrack(id: key, name: option.displayName, selected: current == option))
             }
@@ -856,7 +875,11 @@ nonisolated struct RecordingSportCard: Equatable, Sendable {
             return nil
         }
         let game = RecordingsTV.game(for: recording, in: context.games)
-        let score = PlayerRecordingScore.shown(hidden: context.hidesScores, final: game?.status == "done", scores: game?.scores)
+        // Codex round 1: the score only from the game the recording is linked to (#345 `gameId`). A match by team names
+        // can be another meeting of the same sides (another round), so it gives the league and the logos, never a score.
+        let linked = recording.gameId.flatMap { id in context.games.first { $0.id == id } }
+        let score = PlayerRecordingScore.shown(hidden: context.hidesScores, final: linked?.status == "done",
+                                               scores: linked?.scores)
         var recorded: String?
         if let date = recording.started {
             // "Sat 6 Dec" (SPEC §2): built from its parts, as the locale's pattern adds a comma.

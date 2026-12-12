@@ -267,17 +267,20 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// #378: the transport's bounds (`PlayerTransport.Bounds.live`); `current` overrides where the play is (a scan's own
     /// position, ahead of the seeks it has asked for).
-    func transportBounds(current: Double? = nil) -> PlayerTransport.Bounds? {
+    func transportBounds(current: Double? = nil, ceiling: Double? = nil) -> PlayerTransport.Bounds? {
         guard let window = seekWindow() else { return nil }
         return PlayerTransport.Bounds.live(start: window.start, current: current ?? window.current,
-                                           liveTarget: PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
+                                           liveTarget: PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live),
+                                           ceiling: ceiling.map { min($0, window.end) })
     }
 
     /// #378: seeks to `time` (the item's seconds) inside the transport's bounds: exact for a click, a commit or a cancel;
-    /// within a second for a scan's step or a scrub's preview, so the picture keeps up.
-    func seek(toTime time: Double, exact: Bool = true) {
+    /// within a second for a scan's step or a scrub's preview, so the picture keeps up. `ceiling`: the bound the scan or
+    /// scrub began with (`PlayerTransport.Bounds.live`).
+    func seek(toTime time: Double, exact: Bool = true, ceiling: Double? = nil) {
         guard let window = seekWindow(), time.isFinite else { return }
-        let upper = max(window.current, PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
+        let upper = max(min(ceiling ?? window.current, window.end), window.current,
+                        PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
         let target = min(max(time, window.start), upper)
         let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
@@ -310,6 +313,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
     // option or any subtitles; otherwise the button stays hidden (no dead UI).
     var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
     static let subtitleOffID = "subtitles.off"
+    /// A track's id: its group and its place in the group (#378, Codex round 1: two options with the same display name,
+    /// such as two "English" audio tracks, shared one id, so only the last could be chosen).
+    nonisolated static func trackKey(_ group: String, index: Int) -> String { "\(group).\(index)" }
 
     func loadTracks() async {
         guard let item = player.currentItem else { return }
@@ -322,8 +328,8 @@ final class PlaybackModel: ObservableObject, Identifiable {
     private func rebuildTracks(item: AVPlayerItem) {
         let selection = item.currentMediaSelection
         trackOptions.removeAll()
-        audioTracks = (audioGroup?.options ?? []).map { option in
-            let key = "audio." + (option.displayName)
+        audioTracks = (audioGroup?.options ?? []).enumerated().map { index, option in
+            let key = Self.trackKey("audio", index: index)
             trackOptions[key] = option
             return MediaTrack(id: key, name: option.displayName,
                               selected: selection.selectedMediaOption(in: audioGroup!) == option)
@@ -332,8 +338,8 @@ final class PlaybackModel: ObservableObject, Identifiable {
         if let group = subtitleGroup, !group.options.isEmpty {
             let current = selection.selectedMediaOption(in: group)
             subs.append(MediaTrack(id: Self.subtitleOffID, name: "Off", selected: current == nil))
-            for option in group.options {
-                let key = "sub." + option.displayName
+            for (index, option) in group.options.enumerated() {
+                let key = PlaybackModel.trackKey("sub", index: index)
                 trackOptions[key] = option
                 subs.append(MediaTrack(id: key, name: option.displayName, selected: current == option))
             }

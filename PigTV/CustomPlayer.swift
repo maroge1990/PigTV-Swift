@@ -50,6 +50,8 @@ struct CustomPlayerView: View {
     @State private var transport = PlayerTransport()
     /// Where a scan is (it runs ahead of the seeks it asks for).
     @State private var scanAt: Double?
+    /// The transport's upper bound when its scan or scrub began (`PlayerTransport.Bounds.live`), until it ends.
+    @State private var transportCeiling: Double?
     /// When the paused picture last followed a scrub (live has no thumbnails: the picture is the preview).
     @State private var previewedAt = Date.distantPast
     /// The last section change went right (the switcher's push).
@@ -145,12 +147,12 @@ struct CustomPlayerView: View {
         .onChange(of: playback.hasPlayed) { _, played in if played { focused = true } }
         .task(id: playback.ready) { if playback.ready { await playback.loadTracks() } }
         // A new play (a channel or game switched) starts with the transport at rest.
-        .onChange(of: playback.id) { _, _ in transport.reset(); scanAt = nil }
+        .onChange(of: playback.id) { _, _ in transport.reset(); scanAt = nil; transportCeiling = nil }
         // #378: a scan steps the picture every `PlayerTransport.tick` until it ends.
         .task(id: transport.scanning) {
             while transport.scanning, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(PlayerTransport.tick))
-                guard transport.scanning, let bounds = playback.transportBounds(current: scanAt) else { continue }
+                guard transport.scanning, let bounds = liveBounds() else { continue }
                 apply(transport.tick(in: bounds))
             }
         }
@@ -239,22 +241,34 @@ struct CustomPlayerView: View {
     /// The transport acts only with nothing open or the strip showing; elsewhere Left/Right move a cursor.
     private var transportOwnsArrows: Bool { chrome == .hidden || chrome == .scrub }
 
+    /// The transport's bounds now: from where a scan is, under the ceiling the scan or scrub began with.
+    private func liveBounds(fromScan: Bool = true) -> PlayerTransport.Bounds? {
+        playback.transportBounds(current: fromScan ? scanAt : nil, ceiling: transportCeiling)
+    }
+
     private func click(_ forward: Bool) {
-        guard transportOwnsArrows, let bounds = playback.transportBounds(current: scanAt) else { return }
+        guard transportOwnsArrows, let bounds = liveBounds() else { return }
         touch()
-        apply(transport.click(forward: forward, in: bounds))
+        transportStep(bounds) { $0.click(forward: forward, in: bounds) }
     }
 
     private func hold(_ forward: Bool) {
-        guard transportOwnsArrows, let bounds = playback.transportBounds(current: scanAt) else { return }
+        guard transportOwnsArrows, let bounds = liveBounds() else { return }
         touch()
-        apply(transport.hold(forward: forward, in: bounds))
+        transportStep(bounds) { $0.hold(forward: forward, in: bounds) }
     }
 
     private func pan(_ dx: Double, _ velocity: Double) {
-        guard paused, transportOwnsArrows, let bounds = playback.transportBounds() else { return }
+        guard paused, transportOwnsArrows, let bounds = liveBounds(fromScan: false) else { return }
         touch()
-        apply(transport.pan(dx: dx, velocity: velocity, in: bounds))
+        transportStep(bounds) { $0.pan(dx: dx, velocity: velocity, in: bounds) }
+    }
+
+    /// A press of the transport: when it starts a scan or a scrub, the bounds' ceiling is kept until it ends.
+    private func transportStep(_ bounds: PlayerTransport.Bounds, _ press: (inout PlayerTransport) -> PlayerTransport.Effect) {
+        let effect = press(&transport)
+        if transportCeiling == nil, transport.scanning || transport.scrubbing { transportCeiling = bounds.upper }
+        apply(effect)
     }
 
     private func apply(_ effect: PlayerTransport.Effect) {
@@ -263,30 +277,33 @@ struct CustomPlayerView: View {
             return
         case .seek(let time):
             if transport.scanning { scanAt = time }
-            playback.seek(toTime: time, exact: !transport.scanning)
+            playback.seek(toTime: time, exact: !transport.scanning, ceiling: transportCeiling)
         case .startScan:
             scanAt = playback.seekWindow()?.current
             playback.player.pause()
         case .endScan:
-            if let scanAt { playback.seek(toTime: scanAt) }
+            if let scanAt { playback.seek(toTime: scanAt, ceiling: transportCeiling) }
             scanAt = nil
             play()
-        case .reachedEnd(let forward, let time):
+        case .reachedEnd(_, let time):
+            // Codex round 1: the bounded end itself (never `goToLive`, which would pull a play nearer the edge back).
             scanAt = nil
-            if forward { playback.goToLive(); paused = false } else { playback.seek(toTime: time); play() }
+            playback.seek(toTime: time, ceiling: transportCeiling)
+            play()
         case .preview(let time):
             // No thumbnails on live TV: the paused picture follows the knob, a few times a second.
             let now = Date()
             if now.timeIntervalSince(previewedAt) >= PlayerTransport.tick {
                 previewedAt = now
-                playback.seek(toTime: time, exact: false)
+                playback.seek(toTime: time, exact: false, ceiling: transportCeiling)
             }
         case .commit(let time):
-            playback.seek(toTime: time)
+            playback.seek(toTime: time, ceiling: transportCeiling)
             play()
         case .cancel(let origin):
-            playback.seek(toTime: origin)
+            playback.seek(toTime: origin, ceiling: transportCeiling)
         }
+        if !transport.scanning, !transport.scrubbing { transportCeiling = nil }
         setChrome(.scrub)
     }
 
@@ -599,7 +616,7 @@ struct CustomPlayerView: View {
     /// and how far behind live (or Live at the edge); the knob's time rides above it while scanning or scrubbing.
     private func scrubStrip(now: Date) -> some View {
         let window = playback.seekWindow()
-        let bounds = playback.transportBounds(current: scanAt)
+        let bounds = liveBounds()
         let knob = transport.target ?? scanAt ?? window?.current
         let fraction = bounds.flatMap { bounds in knob.map { bounds.fraction($0) } } ?? playback.bufferPosition() ?? 1
         /// The time of day a point in the buffer was live.

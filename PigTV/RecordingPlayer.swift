@@ -258,6 +258,7 @@ struct RecordingPlayerView: View {
         case .cancel(let origin):
             model.seek(toTime: origin)
         }
+        model.transportActive = transport.scanning || transport.scrubbing
         chrome = .scrub
     }
 

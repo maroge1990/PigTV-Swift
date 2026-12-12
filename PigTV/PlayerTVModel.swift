@@ -64,9 +64,11 @@ nonisolated struct PlayerTransport: Equatable, Sendable {
         }
 
         /// Live TV: the rewind buffer's start to the live point (`liveTarget`, the held offset from the edge); a play still
-        /// building its hold, nearer the edge than that, is never moved back by a forward step (#159).
-        static func live(start: Double, current: Double, liveTarget: Double) -> Bounds? {
-            Bounds(lower: start, upper: max(current, liveTarget), current: current)
+        /// building its hold, nearer the edge than that, is never moved back by a forward step (#159). `ceiling`: the upper
+        /// bound when the scan or scrub began (Codex round 1: kept through its previews, commit and Back, so a preview that
+        /// rewinds the picture never lowers it, and Back still returns to a position nearer the edge than the live point).
+        static func live(start: Double, current: Double, liveTarget: Double, ceiling: Double? = nil) -> Bounds? {
+            Bounds(lower: start, upper: max(ceiling ?? current, current, liveTarget), current: current)
         }
 
         var range: Double { upper - lower }
