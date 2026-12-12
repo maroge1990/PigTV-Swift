@@ -246,6 +246,14 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue(R.stageShown("Fourth Round", competition: "FA Cup"))
         XCTAssertTrue(R.stageShown("Grand Final", competition: "AFL"))
         XCTAssertTrue(R.stageShown("Wild Card", competition: "NFL"))
+        // Codex 1.4.0 fix check: leagues called a shield or a cup series are not cups
+        XCTAssertFalse(R.stageShown("7th Match", competition: "Sheffield Shield"))
+        XCTAssertFalse(R.isCup("NASCAR Cup Series"))
+        XCTAssertTrue(R.isCup("League Cup"))
+        let nascar = SportBanners.Follow(name: "Kyle Larson", league: "NASCAR", sport: "Racing", kind: .team)
+        let race = SportBanners.Event(id: "n", name: "Daytona 500", start: start, competition: "NASCAR Cup")
+        XCTAssertNil(R.cupWords(race, follow: nascar), "the follow's own league before the labels load")
+        XCTAssertNil(R.cupWords(race, follow: nascar, labels: ["NASCAR": "NASCAR Cup"]), "and after")
         // The labels not loaded yet: a Cricket follow's own Test is neither a cup nor given a stage.
         let cricket = SportBanners.Follow(name: "Australia", league: "Cricket", sport: "Cricket", kind: .national)
         let test = SportBanners.Event(id: "t", name: "Australia v England", start: start, competition: "International (men)",

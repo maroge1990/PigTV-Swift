@@ -280,7 +280,8 @@ nonisolated enum SportFrontBannerRules {
         // knockout stage, so a label not yet loaded ("International (men)" on a Cricket follow) is never taken for one
         let usual = [follow.league, SportLabels.label(follow.league, in: labels)]
         let stage = event.stage.flatMap { $0.isEmpty ? nil : $0 }
-        let other = event.competition.flatMap { name in usual.contains { same(name, $0) } ? nil : name }
+        let other = event.competition.flatMap { name in usual.contains { same(name, $0) } || named(name, after: follow.league)
+            ? nil : name }
         let cup = other.flatMap { name in isCup(name) || stage.map(knockout) == true ? name : nil }
         let shownStage = stage.flatMap { stageShown($0, competition: cup ?? event.competition ?? "") ? $0 : nil }
         let words = [cup, shownStage].compactMap { $0 }.joined(separator: " ")
@@ -293,10 +294,17 @@ nonisolated enum SportFrontBannerRules {
         knockout(stage) || isCup(competition)
     }
 
-    /// A cup competition by its name ("FA Cup", "Champions League", "Copa Libertadores", "League Cup").
+    /// A cup competition by its name ("FA Cup", "Champions League", "Copa Libertadores", "League Cup"); never a league
+    /// that is called one ("NASCAR Cup Series", "Sheffield Shield": Codex 1.4.0 fix check).
     static func isCup(_ competition: String) -> Bool {
-        competition.range(of: #"\b(cup|copa|coupe|pokal|coppa|trophy|shield|champions league|europa|conference league|libertadores|sudamericana)\b"#,
+        competition.range(of: #"\b(cup(?!\s+series)|copa|coupe|pokal|coppa|champions league|europa|conference league|libertadores|sudamericana)\b"#,
                           options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The follow's own league in other words ("NASCAR Cup" for "NASCAR", before the labels load).
+    private static func named(_ name: String, after league: String) -> Bool {
+        let league = league.trimmingCharacters(in: .whitespaces)
+        return !league.isEmpty && name.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix(league.lowercased() + " ")
     }
 
     /// A stage that is a cup tie or a final series' ("Semifinals - 1st Leg", "Grand Final", "Wild Card"), never a league
