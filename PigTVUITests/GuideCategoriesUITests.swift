@@ -39,6 +39,7 @@ final class GuideCategoriesUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = filter
         if many {
             app.launchEnvironment["PIGTV_UI_TEST_LONG_CATEGORIES"] = "1"
+            app.launchEnvironment["PIGTV_UI_TEST_VERY_LONG_CATEGORY"] = "1" // the fixture adds the sixty extra after it
             app.launchEnvironment["PIGTV_UI_TEST_MANY_CATEGORIES"] = "1"
         }
         app.launch()
@@ -178,6 +179,21 @@ final class GuideCategoriesUITests: XCTestCase {
         XCTAssertTrue(waitUntil(3) { movies.label.hasPrefix("3, ") && news.label.hasPrefix("2, ") },
                       "the move did not land: \(movies.label) / \(news.label)")
         attach(app, "settings-tv-guide-moved")
+        // Kept: back to the menu and in again, the order holds (the model's list, not the move's drawing).
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(3) { self.focusedID(app) == "settings.menu.tvGuide" }, "Menu: \(focusedID(app))")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { movies.exists && movies.label.hasPrefix("3, ") && news.label.hasPrefix("2, ") },
+                      "the move was not kept: \(movies.label) / \(news.label)")
+        // Menu during a move puts the row back.
+        for _ in 0..<6 where !news.hasFocus { XCUIRemote.shared.press(.up); _ = waitUntil(1) { news.hasFocus } }
+        XCTAssertTrue(news.hasFocus, "could not reach News: \(focusedID(app))")
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
+        XCUIRemote.shared.press(.down)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(3) { news.label.hasPrefix("2, ") && movies.label.hasPrefix("3, ") },
+                      "Menu did not put the row back: \(news.label) / \(movies.label)")
+        XCTAssertTrue(news.exists, "Menu during a move stays on the page")
     }
 }
 #endif

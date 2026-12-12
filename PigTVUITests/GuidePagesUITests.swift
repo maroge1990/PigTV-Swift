@@ -67,18 +67,16 @@ final class GuidePagesUITests: XCTestCase {
                       "the strip does not read the focused programme: \(strip(app).exists ? strip(app).label : "<no strip>") vs \(title)")
         XCTAssertTrue((strip(app).value as? String)?.contains(tile) == true, "the strip names no channel: \(strip(app).value ?? "")")
         XCTAssertFalse(app.staticTexts["Long press for options"].exists, "#341: no hint under the strip")
-        // A17 (TestFlight 504): the category pills are one line (build 2, D2: the page's first row, no header); the
-        // day strip replaces Now / Earlier / Later / Jump to… (F3 B); the panel has no button and is never focused (F2 A).
-        for name in ["All", "Favourites", "Sport", "Movies"] {
-            XCTAssertTrue(app.buttons[name].exists, "no \(name) in the header pills")
-        }
+        // 1.2.0 (C-AB): the band starts with the Category button (the categories are in its card, no pills); the day
+        // strip replaces Now / Earlier / Later / Jump to… (F3 B); the panel has no button and is never focused (F2 A).
+        XCTAssertTrue(app.buttons["guide.category"].exists, "no Category button")
+        for name in ["Favourites", "Sport", "Movies", "Sports"] { XCTAssertFalse(app.buttons[name].exists, "a \(name) pill is drawn") }
         for name in ["Earlier", "Later", "Jump to…", "Details"] { XCTAssertFalse(app.buttons[name].exists, "\(name) is still drawn") }
         XCTAssertTrue(app.buttons["guide.day.Now"].exists, "no day strip")
-        XCTAssertFalse(app.buttons["Sports"].exists, "the lone sport category is listed twice")
-        // Build 2 (D2): no header and no Search pill above the pills; the line starts at y 140 under the tab bar.
+        // Build 2 (D2): no header and no Search pill; the band starts at y 140 under the tab bar.
         XCTAssertFalse(app.buttons["page.header.search"].exists, "the header's Search pill is still drawn")
-        // (XCUITest's frame takes in the clear focus ring, 4 pt outside the pill.)
-        XCTAssertEqual(app.buttons["Favourites"].frame.minY, 140 - 4, accuracy: 2, "the category line does not start at y 140")
+        // (XCUITest's frame takes in the clear focus ring, 4 pt outside the button.)
+        XCTAssertEqual(app.buttons["guide.category"].frame.minY, 140 - 4, accuracy: 4, "the band does not start at y 140")
         XCTAssertGreaterThan(strip(app).frame.minX, app.buttons["guide.day.Now"].frame.maxX, "the panel is right of the strip")
         XCUIRemote.shared.press(.down)
         let below = focusedLabel(app)

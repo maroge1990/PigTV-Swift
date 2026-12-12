@@ -637,8 +637,12 @@ final class GuidePerfTests: XCTestCase {
         for category in categories {
             XCTAssertEqual(channels.filter { $0.matches(category) }.count, category.channelCount, category.name)
         }
+        #if os(tvOS)
         XCTAssertEqual(GuideChips.make(categories: categories).count, 40,
-                       "All, Favourites, Sport and the 37 others: the 3 sport categories are the Sport row (C-AB)")
+                       "All, Favourites, Sport and the 37 others: the 3 sport categories are the Sport row (1.2.0)")
+        #else
+        XCTAssertEqual(GuideChips.make(categories: categories).count, 43, "All, Favourites, Sport and the 40")
+        #endif
     }
 
     func testAnyWindowAgreesWithAnyOther() {

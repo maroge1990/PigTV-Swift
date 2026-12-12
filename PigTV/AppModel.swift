@@ -36,6 +36,9 @@ final class AppModel: ChangeSuppressing {
     private(set) var hiddenCategories: [Category] = []
     /// The categories have been read for this session (the Guide's stored filter falls back to All only after that).
     private(set) var categoriesLoaded = false
+    /// C-AB: the categories are as the server last confirmed them (false while a change made here is being saved: the
+    /// Guide's stored filter falls back to All only on a confirmed list).
+    private(set) var categoriesSettled = true
     var playback: PlaybackModel? { didSet { change(\.hasPlayback, to: playback != nil) } }
     /// #50: whether a live play is on, changed only when that does (a channel change replaces `playback` and leaves this):
     /// what a page that only cares whether the player is up reads, so a zap does not re-evaluate it.
@@ -67,7 +70,17 @@ final class AppModel: ChangeSuppressing {
     // state here lets transport-bar actions open them without resolving media.
     /// A new session (or none) starts with no recording cover counted: one torn down with its session never reports
     /// its close, and would otherwise rest the next session's pages for good (Opus review of Apple 1).
-    private(set) var browse: BrowseModel? { didSet { if browse !== oldValue { recordingPlayers = 0 } } }
+    private(set) var browse: BrowseModel? { didSet { if browse !== oldValue { recordingPlayers = 0; bindCategories() } } }
+
+    /// C-AB: a change on Settings › TV Guide › Categories reaches the Guide at once, for every way a session starts
+    /// (restore, sign-in, pairing, fixtures); a retired session's late answer never lands (Codex round 1 on 1.2.0).
+    private func bindCategories() {
+        guard let browse else { return }
+        browse.guideCategories.onChanged = { [weak self, weak browse] all, confirmed in
+            guard let self, let browse, self.browse === browse else { return }
+            self.setCategories(all, confirmed: confirmed)
+        }
+    }
     private(set) var playbackBusy = false
     // Channels the guide was showing when playback started: the order used
     // for channel up/down inside the player. Falls back to the whole guide.
@@ -144,8 +157,6 @@ final class AppModel: ChangeSuppressing {
             browse?.retirePrivateCaches()
             self.browse = BrowseModel(client: authenticated, accountID: user.id)
             self.browse?.presenter = presenter
-            // C-AB: a change on Settings › TV Guide › Categories reaches the Guide at once.
-            self.browse?.guideCategories.onChanged = { [weak self] all in self?.setCategories(all) }
             self.user = user
             #if os(iOS)
             RecordingDownloads.shared.signedIn(authenticated) // only this account's downloads, offline too
@@ -481,6 +492,8 @@ final class AppModel: ChangeSuppressing {
         categories = []
         hiddenCategories = []
         categoriesLoaded = false
+        categoriesSettled = true
+        categoriesReading = false
         categoriesReadAt = nil
         canRestore = false
         signInError = nil // review of 205 (M3): a note about the last session's sign-in never shows after Sign out
@@ -492,6 +505,8 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var categoriesTask: Task<Void, Never>?
     private func loadCategories() async {
         guard let client else { return }
+        categoriesReading = true
+        defer { if self.client === client { categoriesReading = false } }
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
@@ -507,23 +522,32 @@ final class AppModel: ChangeSuppressing {
         }
     }
 
-    /// C-AB: the account's categories (shown and hidden) as the Guide uses them.
-    func setCategories(_ all: [Category]) {
+    /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
+    /// not yet saved. 1.2.0 is the Apple TV's: the iPhone and iPad keep every category and leave nothing out of All.
+    func setCategories(_ all: [Category], confirmed: Bool = true) {
+        #if os(tvOS)
         categories = all.filter { !$0.hidden }
         hiddenCategories = all.filter(\.hidden)
+        #else
+        categories = all
+        hiddenCategories = []
+        #endif
         categoriesLoaded = true
-        if browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
+        categoriesSettled = confirmed
+        if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
     }
 
     /// C-AB: read the account's categories again when the last read is older than `maxAge` (the Guide coming on screen:
     /// another device of the account may have changed them). Not while a read runs, nor for an offline fixture.
     func reloadCategoriesIfStale(maxAge: TimeInterval = 60) {
-        guard client != nil, browse?.isFixture != true, categoriesTask == nil || categoriesReadAt != nil,
+        guard client != nil, browse?.isFixture != true, !categoriesReading,
               Date().timeIntervalSince(categoriesReadAt ?? .distantPast) > maxAge else { return }
         categoriesTask?.cancel()
         categoriesTask = Task { await self.loadCategories() }
     }
     @ObservationIgnored private var categoriesReadAt: Date?
+    /// A read of the categories runs (a failed first read no longer blocks the next: Codex round 1 on 1.2.0).
+    @ObservationIgnored private var categoriesReading = false
 
     /// Apple 163: a guide filter other than All and Favourites names categories (Sport, or one category).
     nonisolated static func guideFilterNeedsCategories(_ filter: String?) -> Bool {
@@ -1101,7 +1125,6 @@ final class AppModel: ChangeSuppressing {
         setCategories(GuideFixtures.categories())
         model.guideCategories.isFixture = true
         model.guideCategories.useFixture(GuideFixtures.categories())
-        model.guideCategories.onChanged = { [weak self] all in self?.setCategories(all) }
         serverInfo = info
         user = GuideFixtures.user()
     }

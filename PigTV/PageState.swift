@@ -313,6 +313,10 @@ nonisolated enum PageWords {
     static let sportSettingsFailed = PageFailure(reason: .couldNotLoad, title: "Your sport didn’t load",
                                                  message: "PigTV couldn’t get the sports you follow from your server.",
                                                  stillWorks: "Your other settings, the TV Guide and your recordings still work.")
+    /// TV Guide categories (C-AB): Settings › TV Guide › Categories could not read the account's list.
+    static let guideCategoriesFailed = PageFailure(reason: .couldNotLoad, title: "Your categories didn’t load",
+                                                   message: "PigTV couldn’t get your TV Guide categories from your server.",
+                                                   stillWorks: "The TV Guide and your other settings still work.")
     static let noSportsTitle = "No sports followed yet"
     static let noSportsText = "Add a sport to fill the Sport tab with its games."
     static let addSport = "Add a sport"

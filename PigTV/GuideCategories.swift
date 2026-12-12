@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // TV Guide categories (spec of 12 Dec 2026, C1–C10; server C-AB `guideCategories`): each account orders the provider's
@@ -65,19 +66,24 @@ nonisolated struct GuideCategoriesBody: Encodable, Equatable, Sendable {
 }
 
 /// Settings › TV Guide › Categories: the account's categories (`library/categories?all=1`), changed at once and saved in
-/// the order made (each save the whole list; a failed one reads the list again).
+/// the order made (each save the whole list). A failed save puts back the list the server last confirmed, then reads it.
 @MainActor
 final class GuideCategoriesModel: ObservableObject {
     /// Every category, shown ones first; nil until the first answer.
     @Published private(set) var categories: [Category]?
     /// The first read failed (nothing to show yet).
-    @Published private(set) var failed: String?
+    @Published private(set) var failed: PageFailure?
     let client: APIClient
-    /// Every category (shown first, then hidden) after every change, at once and again with the server's answer: the
-    /// Guide's list and its All follow.
-    var onChanged: (([Category]) -> Void)?
+    /// Every category (shown first, then hidden) after every change, at once (`confirmed` false) and again with the
+    /// server's answer (`confirmed` true): the Guide's list and its All follow; its stored filter falls back to All only on
+    /// a confirmed list (Codex round 1 on 1.2.0).
+    var onChanged: (([Category], _ confirmed: Bool) -> Void)?
     private var saving: Task<Void, Never>?
     private var latest: GuideCategoriesBody?
+    /// The list the server last confirmed (read, saved, or the app's own read), put back when a save fails.
+    private var confirmed: [Category]?
+    /// Moves on every change made here, so a read that started before one never lands after it (Codex round 1 on 1.2.0).
+    private var generation = 0
 
     init(client: APIClient) { self.client = client }
 
@@ -85,21 +91,27 @@ final class GuideCategoriesModel: ObservableObject {
         #if DEBUG
         if isFixture { return }
         #endif
+        let started = generation
         do {
             let all: [Category] = try await client.request("library/categories", query: [URLQueryItem(name: "all", value: "1")])
-            guard latest == nil else { return } // a change made meanwhile wins (it saves the whole list)
-            categories = GuideCategoryList.arranged(all)
+            // A change made meanwhile wins (it saves the whole list), even one already saved.
+            guard latest == nil, generation == started else { return }
+            let arranged = GuideCategoryList.arranged(all)
+            confirmed = arranged
+            categories = arranged
             failed = nil
         } catch {
             guard !UserMessage.isCancellation(error) else { return }
-            if categories == nil { failed = UserMessage.text(for: error) }
+            if categories == nil { failed = PageWords.guideCategoriesFailed }
         }
     }
 
     /// The list the app already read (shown and hidden), so the page draws at once; its own read then refreshes it.
     func seed(_ all: [Category]) {
         guard categories == nil, latest == nil else { return }
-        categories = GuideCategoryList.arranged(all)
+        let arranged = GuideCategoryList.arranged(all)
+        confirmed = arranged
+        categories = arranged
     }
 
     /// Select on a row: shown ↔ hidden.
@@ -116,38 +128,50 @@ final class GuideCategoriesModel: ObservableObject {
 
     #if DEBUG
     /// Offline fixtures (UI tests): a list without a server.
-    func useFixture(_ all: [Category]) { categories = GuideCategoryList.arranged(all); failed = nil }
+    func useFixture(_ all: [Category]) {
+        let arranged = GuideCategoryList.arranged(all)
+        confirmed = arranged
+        categories = arranged
+        failed = nil
+    }
     var isFixture = false
     #endif
 
     private func apply(_ next: [Category]) {
+        generation += 1
         categories = next
-        onChanged?(next)
         let body = GuideCategoryList.body(next)
         latest = body
         #if DEBUG
-        if isFixture { return }
+        if isFixture { confirmed = next; onChanged?(next, true); return }
         #endif
+        onChanged?(next, false)
         let previous = saving
         saving = Task { [weak self, client] in
             await previous?.value
             guard let self, self.latest == body else { return } // a newer change saves the whole list itself
             do {
                 let answer: [Category] = try await client.request("me/guide-categories", method: "PUT", body: body)
-                guard self.latest == body else { return }
                 let arranged = GuideCategoryList.arranged(answer)
-                self.categories = arranged
-                self.onChanged?(arranged)
-            } catch {
+                self.confirmed = arranged
                 guard self.latest == body else { return }
-                // Not saved: the account's list as the server has it.
+                self.categories = arranged
+                self.onChanged?(arranged, true)
                 self.latest = nil
                 self.saving = nil
+            } catch {
+                guard self.latest == body else { return }
+                // Not saved: the list the server last confirmed, then the account's list as the server has it now.
+                self.latest = nil
+                self.saving = nil
+                if let confirmed = self.confirmed {
+                    self.categories = confirmed
+                    self.onChanged?(confirmed, true)
+                }
+                let before = self.categories
                 await self.load()
-                if let all = self.categories { self.onChanged?(all) }
-                return
+                if let all = self.categories, all != before { self.onChanged?(all, true) }
             }
-            if self.latest == body { self.latest = nil; self.saving = nil }
         }
     }
 }
@@ -165,6 +189,8 @@ nonisolated enum GuideCategoryMetrics {
     static let cardWidth: CGFloat = 640
     static let cardHeight: CGFloat = 870
     static let cardRadius: CGFloat = 28
+    /// The card's top-left on the screen (x 80, y 140: the Guide content's corner under the tab bar).
+    static let cardOrigin = CGPoint(x: 80, y: 140)
     static let listRow: CGFloat = 64
     /// The page behind the card under about 55 % canvas.
     static let scrim: Double = 0.55
@@ -221,7 +247,8 @@ struct GuideCategoryListCard: View {
     let chips: [GuideChip]
     let chosen: String?
     let choose: (String) -> Void
-    let edit: () -> Void
+    /// "Edit categories…": nil on a server without `guideCategories` (no editor to open).
+    let edit: (() -> Void)?
     let close: () -> Void
     @FocusState private var focused: String?
     private static let editID = "\u{0}edit"
@@ -258,6 +285,7 @@ struct GuideCategoryListCard: View {
                         if let start { proxy.scrollTo(start, anchor: .center) }
                     }
                 }
+                if let edit {
                 Divider().overlay(Color.pigBorder).padding(.horizontal, PigSpacing.l)
                 Button(action: edit) {
                     HStack(spacing: PigSpacing.m) {
@@ -274,6 +302,7 @@ struct GuideCategoryListCard: View {
                 .focused($focused, equals: Self.editID)
                 .accessibilityIdentifier("guide.categories.edit")
                 .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.s)
+                }
             }
             .frame(width: GuideCategoryMetrics.cardWidth, height: GuideCategoryMetrics.cardHeight)
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: GuideCategoryMetrics.cardRadius, style: .continuous))

@@ -248,6 +248,11 @@ struct LibrarySettings: View {
                 guard pages.contains(requested) else { return }
                 opened = true
                 if compact { phonePath = [requested] }
+                #if os(tvOS)
+                // Codex round 1 on 1.2.0: the requested row takes focus, so a row focused before cannot show its summary
+                // in place of the page.
+                focusedPage = requested
+                #endif
                 choose(requested)
             }
     }

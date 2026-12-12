@@ -26,8 +26,13 @@ final class GuideChromeTests: XCTestCase {
         XCTAssertEqual(GuideChips.make(categories: [sports, news]).map(\.title), ["All", "Favourites", "Sport", "News"],
                        "a lone sport category is the Sport chip, not listed twice")
         let espn = Category(rawID: "espn", sourceId: 1, name: "ESPN", channelCount: 1, sport: true)
+        #if os(tvOS)
         XCTAssertEqual(GuideChips.make(categories: [sports, news, espn]).map(\.title), ["All", "Favourites", "Sport", "News"],
-                       "C-AB: every sport category is the Sport row, never listed again")
+                       "1.2.0 (Apple TV): every sport category is the Sport row, never listed again")
+        #else
+        XCTAssertEqual(GuideChips.make(categories: [sports, news, espn]).map(\.title),
+                       ["All", "Favourites", "Sport", "Sports", "News", "ESPN"], "iPhone and iPad: as before 1.2.0")
+        #endif
         XCTAssertEqual(GuideChips.make(categories: [news]).map(\.title), ["All", "Favourites", "News"],
                        "no Sport chip without a sport category")
     }
@@ -43,10 +48,16 @@ final class GuideChromeTests: XCTestCase {
         XCTAssertNil(GuideChips.categories(for: "all", in: [sports, news]))
         XCTAssertTrue(GuideChips.isSelected(GuideChip(id: GuideChips.sport, title: "Sport"), filter: sports.id, in: [sports, news]),
                       "a stored filter on the lone sport category selects the Sport chip")
+        #if os(tvOS)
         XCTAssertTrue(GuideChips.isSelected(GuideChip(id: GuideChips.sport, title: "Sport"), filter: espn.id,
-                                            in: [sports, news, espn]), "C-AB: any sport category selects the Sport row")
+                                            in: [sports, news, espn]), "1.2.0: any sport category selects the Sport row")
         XCTAssertEqual(GuideChips.categories(for: espn.id, in: [sports, news, espn])?.map(\.id), [sports.id, espn.id],
-                       "C-AB: a stored filter on one sport category shows every sport channel")
+                       "1.2.0: a stored filter on one sport category shows every sport channel")
+        #else
+        XCTAssertFalse(GuideChips.isSelected(GuideChip(id: GuideChips.sport, title: "Sport"), filter: espn.id,
+                                             in: [sports, news, espn]), "iPhone and iPad: ESPN keeps its own chip")
+        XCTAssertEqual(GuideChips.categories(for: espn.id, in: [sports, news, espn])?.map(\.id), [espn.id])
+        #endif
     }
 
     func testTheStripReadsTheFocusedProgramme() {

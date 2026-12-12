@@ -24,6 +24,13 @@ nonisolated enum GuideChips {
     /// Every category an admin marked as sport (C-H), as one chip.
     static let sport = "sport"
 
+    /// 1.2.0 (the Apple TV): every sport category is the Sport row. iPhone and iPad keep the earlier rule.
+    #if os(tvOS)
+    static let groupsSport = true
+    #else
+    static let groupsSport = false
+    #endif
+
     /// All, Favourites, Sport (when the data has a sport category), then the other categories in the account's order. The
     /// Sport row stands for every sport category, so none of them is listed again (TV Guide categories, 12 Dec: the
     /// duplicate listing is gone).
@@ -31,20 +38,30 @@ nonisolated enum GuideChips {
         let sport = categories.filter(\.sport)
         var chips = [GuideChip(id: "all", title: "All"), GuideChip(id: "favourites", title: "Favourites")]
         if !sport.isEmpty { chips.append(GuideChip(id: Self.sport, title: "Sport")) }
+        #if os(tvOS)
         return chips + categories.filter { !$0.sport }.map { GuideChip(id: $0.id, title: $0.name) }
+        #else
+        // iPhone and iPad as before 1.2.0: a lone sport category is the Sport chip; several stay listed after it.
+        let listed = sport.count == 1 ? categories.filter { !$0.sport } : categories
+        return chips + listed.map { GuideChip(id: $0.id, title: $0.name) }
+        #endif
     }
 
     /// The categories a filter shows (nil: no category filter, as for All and Favourites).
     static func categories(for filter: String, in categories: [Category]) -> [Category]? {
         // A stored filter naming one sport category (it has no row of its own) shows the Sport row's channels.
-        if filter == sport || categories.contains(where: { $0.sport && $0.id == filter }) { return categories.filter(\.sport) }
+        if filter == sport || (groupsSport && categories.contains(where: { $0.sport && $0.id == filter })) {
+            return categories.filter(\.sport)
+        }
         return categories.first { $0.id == filter }.map { [$0] }
     }
 
     /// Whether `chip` is the selected one: a stored filter naming a sport category (no row of its own) selects Sport.
     static func isSelected(_ chip: GuideChip, filter: String, in categories: [Category]) -> Bool {
         if chip.id == filter { return true }
-        return chip.id == Self.sport && categories.contains { $0.sport && $0.id == filter }
+        let sport = categories.filter(\.sport)
+        guard chip.id == Self.sport else { return false }
+        return groupsSport ? sport.contains { $0.id == filter } : sport.count == 1 && sport[0].id == filter
     }
 }
 

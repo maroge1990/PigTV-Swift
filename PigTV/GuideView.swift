@@ -150,6 +150,8 @@ struct GuideView: View {
     @FocusState private var headerNowFocused: Bool
     /// C4: the Category button's list card is open over the Guide (it holds focus while it is).
     @State private var categoryListOpen = false
+    /// Edit categories… was chosen: Settings opens once the card has gone.
+    @State private var editCategoriesPending = false
     #if os(tvOS)
     /// C4: the Category button, where focus returns when its list card closes.
     @FocusState private var categoryButtonFocused: Bool
@@ -260,8 +262,10 @@ struct GuideView: View {
                     }
                 }
                 #if os(tvOS)
-                // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim.
-                .overlay(alignment: .topLeading) { categoryListCard }
+                // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim. A
+                // cover, so focus and Menu stay in it (Codex round 1 on 1.2.0: the tab bar and the page's own actions
+                // were reachable around an overlay).
+                .fullScreenCover(isPresented: $categoryListOpen, onDismiss: categoryListClosed) { categoryListCard }
                 #endif
                 // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
                 // header: it sits at the same corner on every tab (PigPageHeader).
@@ -325,6 +329,10 @@ struct GuideView: View {
                     clock.now = Date()
                     // Audit F6: the long-press menu's Watch on… reads these; at most ~5 minutes old while the Guide is up.
                     if model.sportEnabled { await model.sport.loadIfStale() }
+                    #if os(tvOS)
+                    // C-AB: a TV left on the Guide picks up another device's change within about a minute.
+                    app.reloadCategoriesIfStale()
+                    #endif
                 }
             }
             .task {
@@ -363,6 +371,7 @@ struct GuideView: View {
             .onChange(of: app.categories) { fallBackIfHidden(); refreshRows() }
             .onChange(of: app.hiddenCategories) { refreshRows() }
             .onChange(of: app.categoriesLoaded) { fallBackIfHidden() }
+            .onChange(of: app.categoriesSettled) { fallBackIfHidden() }
             // Every layout (16 Oct): this was on the iPad/tvOS grid only, so the
             // iPhone's On now list ignored a category change until the Guide
             // reappeared. Coalesced (R18); the grid returns to the top row and
@@ -575,7 +584,7 @@ struct GuideView: View {
             let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
             HStack(alignment: .top, spacing: GuideCategoryMetrics.gap) {
                 VStack(alignment: .leading, spacing: GuideCategoryMetrics.gap) {
-                    GuideCategoryButton(title: categoryTitle) { categoryListOpen = true }
+                    GuideCategoryButton(title: categoryTitle) { setCategoryList(open: true) }
                         .focused($categoryButtonFocused)
                     GuideDayStripView(chips: chips, chosen: chosen,
                                       choose: { chip in
@@ -599,30 +608,45 @@ struct GuideView: View {
             ?? "All"
     }
 
-    /// C4: the list card over the Guide while it is open.
-    @ViewBuilder
+    /// C4: the list card, in its cover over the Guide.
     private var categoryListCard: some View {
-        if categoryListOpen {
-            let chips = GuideChips.make(categories: app.categories)
+        let chips = GuideChips.make(categories: app.categories)
+        return ZStack(alignment: .topLeading) {
+            Color.clear
             GuideCategoryListCard(chips: chips,
                                   chosen: chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id,
                                   choose: { id in
                                       filter = id
-                                      closeCategoryList()
+                                      setCategoryList(open: false)
                                   },
-                                  edit: {
-                                      closeCategoryList(refocus: false)
-                                      // C5: straight to Settings › TV Guide › Categories (no page on the Guide's stack).
-                                      app.openSettings(.tvGuide)
-                                  },
-                                  close: { closeCategoryList() })
-                .padding(.leading, PigSpacing.l)
+                                  // C5: straight to Settings › TV Guide › Categories (no page on the Guide's stack), once
+                                  // the card has gone; only where the server keeps the account's categories.
+                                  edit: model.guideCategoriesEnabled ? {
+                                      editCategoriesPending = true
+                                      setCategoryList(open: false)
+                                  } : nil,
+                                  close: { setCategoryList(open: false) })
+                .padding(.leading, GuideCategoryMetrics.cardOrigin.x).padding(.top, GuideCategoryMetrics.cardOrigin.y)
         }
+        .ignoresSafeArea()
+        .presentationBackground(.clear)
     }
 
-    private func closeCategoryList(refocus: Bool = true) {
-        categoryListOpen = false
-        if refocus { Task { @MainActor in await Task.yield(); categoryButtonFocused = true } }
+    /// The card comes and goes at once (no slide).
+    private func setCategoryList(open: Bool) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { categoryListOpen = open }
+    }
+
+    /// The card has gone: to Settings for Edit categories…, else focus back on the Category button.
+    private func categoryListClosed() {
+        if editCategoriesPending {
+            editCategoriesPending = false
+            app.openSettings(.tvGuide)
+        } else {
+            Task { @MainActor in await Task.yield(); categoryButtonFocused = true }
+        }
     }
 
     /// F3 B: Play/Pause returns to Now.
@@ -796,20 +820,25 @@ struct GuideView: View {
     /// C-AB: a stored filter naming a category the account no longer shows (hidden here or on another device, or gone)
     /// falls back to All once the categories are known.
     private func fallBackIfHidden() {
-        let next = GuideCategoryList.filter(filter, shown: app.categories, loaded: app.categoriesLoaded)
+        #if os(tvOS)
+        // Only on a list the server confirmed: a hide it refuses must not leave the Guide on All.
+        let next = GuideCategoryList.filter(filter, shown: app.categories, loaded: app.categoriesLoaded && app.categoriesSettled)
         if next != filter { filter = next }
+        #endif
     }
 
     private func refreshRows(force: Bool = false) {
-        rowsRefresh?.cancel()
-        rowsRefresh = nil
         if filterResetPending {
             filterResetPending = false
             moveViewport(to: GuideNavigation.rounded(Date()))
             scrollToTop += 1
         }
         let input = rowsInput
+        // The same inputs leave a filtering already under way for them running (Codex round 1 on 1.2.0: a hide changes
+        // two observed lists, and the second call cancelled the first's work on a large guide).
         guard force || input != lastRowsInput else { return }
+        rowsRefresh?.cancel()
+        rowsRefresh = nil
         lastRowsInput = input
         // Favourites match on the stable identity, and a cross-listed channel
         // is shown once in the Favourites filter (server 0097 semantics).
