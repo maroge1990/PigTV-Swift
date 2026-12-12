@@ -77,24 +77,68 @@ final class PlayerButtonsUITests: XCTestCase {
         app.terminate()
     }
 
+    private func position(_ element: XCUIElement) -> Int {
+        state(element).components(separatedBy: "at=").last.flatMap { Int($0.prefix { $0.isNumber }) } ?? -1
+    }
+
+    /// 1.4.1 (R2): the recording's card opens on its progress bar: Left/Right there seek, Up reaches Pause. Before, it
+    /// opened on Pause and Left/Right moved between the buttons.
     @MainActor
-    func testRecordingBreakSelectsSkipBreakOnTheBarAndGoToLiveFollowsIt() throws {
-        let (app, surface) = try launch("recording-player-golive")
-        // The chrome hides after 6 idle seconds; Up brings it back before the break at 10 s.
-        expect(surface, "hidden", timeout: 12)
+    func testTheRecordingCardOpensOnTheBarWhereRightSeeksAndUpReachesPause() throws {
+        let (app, surface) = try launch("recording-player", ["PIGTV_UI_TEST_NO_BREAKS": "1"])
+        expect(surface, "info; action=0; line=track", "the card opens on the bar", timeout: 5)
+        XCUIRemote.shared.press(.playPause)
+        expect(surface, "paused=true")
+        let before = position(surface)
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 1) // the seeks land
+        XCUIRemote.shared.press(.select) // not scrubbing: plays
+        expect(surface, "paused=false", "Select on the bar plays")
+        XCTAssertTrue(waitUntil(3) { self.position(surface) >= before + 19 }, "Right did not seek: \(before), \(state(surface))")
+        expect(surface, "info; action=0; line=track", "still on the bar, the card open")
         XCUIRemote.shared.press(.up)
-        expect(surface, "info; action=0; line=row; button=playPause")
-        expect(surface, "line=bar; button=skipBreak", "a break starting selects Skip break", timeout: 8)
+        expect(surface, "line=row; button=playPause", "Up reaches Pause")
+        XCUIRemote.shared.press(.down)
+        expect(surface, "line=track", "Down returns to the bar")
+        app.terminate()
+    }
+
+    /// The bar's buttons are Down from it; paused inside the break, so nothing hides or ends meanwhile.
+    @MainActor
+    func testSkipBreakAndGoToLiveAreDownFromTheBar() throws {
+        let (app, surface) = try launch("recording-player-golive", ["PIGTV_UI_TEST_SEEK": "12"])
+        expect(surface, "break=1", timeout: 5)
+        XCUIRemote.shared.press(.playPause)
+        expect(surface, "paused=true")
+        expect(surface, "info; action=0; line=track", "a break leaves the remote on the bar")
+        XCUIRemote.shared.press(.down)
+        expect(surface, "line=bar; button=skipBreak", "Down lands on Skip break (the right end's first)")
         XCUIRemote.shared.press(.right)
         expect(surface, "line=bar; button=goLive", "Go to live after Skip break")
+        XCUIRemote.shared.press(.up)
+        expect(surface, "line=track")
         XCUIRemote.shared.press(.up)
         expect(surface, "line=row; button=playPause")
         XCUIRemote.shared.press(.right)
         expect(surface, "line=row; button=autoSkip")
         XCUIRemote.shared.press(.down)
-        expect(surface, "line=bar; button=skipBreak", "Down lands on Skip break (the right end's first)")
+        expect(surface, "line=track")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { !self.state(surface).contains("break=1") }, "Select on the bar skips the break: \(state(surface))")
+        app.terminate()
+    }
+
+    /// With the remote on the row, a break starting still selects Skip break.
+    @MainActor
+    func testABreakStartingSelectsSkipBreakFromTheRow() throws {
+        let (app, surface) = try launch("recording-player-golive", ["PIGTV_UI_TEST_SEEK": "5"])
+        expect(surface, "line=track", timeout: 5)
+        XCUIRemote.shared.press(.up)
+        expect(surface, "line=row; button=playPause")
+        expect(surface, "line=bar; button=skipBreak", "a break starting selects Skip break", timeout: 8)
         XCUIRemote.shared.press(.down)
-        expect(surface, "hidden", "Down from the bar hides")
+        expect(surface, "hidden", "Down from the bar's buttons hides")
         app.terminate()
     }
 }

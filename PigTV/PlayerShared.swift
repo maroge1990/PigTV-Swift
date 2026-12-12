@@ -228,8 +228,8 @@ struct PlayerChannelRow: View {
     let highlighted: Bool
     let playing: Bool
     let now: Date
-    /// #378: the Apple TV switcher's cursor row, on regular glass (no panel, no tint: ring and lift only).
-    var glass = false
+    /// The Apple TV switcher's row: its words alone (the conveyor draws the glass, the ring and the lift, 1.4.1).
+    var bare = false
 
     var body: some View {
         let programmes = browse?.programmes(for: channel) ?? []
@@ -265,7 +265,7 @@ struct PlayerChannelRow: View {
                 QualityBadge(chip: chip, font: .system(size: PlayerMetrics.rowNumber, weight: .bold), onDark: true)
             }
         }
-        .modifier(PlayerRowPanel(highlighted: highlighted, playing: playing, glass: glass))
+        .modifier(PlayerRowPanel(highlighted: highlighted, playing: playing, bare: bare))
     }
 }
 
@@ -289,20 +289,12 @@ struct PlayerQualityBadge: View {
 
 /// The panel every row of the player's list sits on (#334: the channel rows and the live game rows share it, so the two
 /// lists look the same): padding, the black panel, the accent tint and stroke when highlighted, the TV's lift.
-/// A player row's surface: the media panel, or (#378, the Apple TV switcher) regular Liquid Glass.
 struct PlayerRowSurface: ViewModifier {
-    let glass: Bool
+    /// None: the Apple TV switcher draws its rows' glass itself.
+    let bare: Bool
 
     func body(content: Content) -> some View {
-        #if os(tvOS)
-        if glass {
-            content.playerGlass(.regular, in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
-        } else {
-            content.background(Color.pigMediaPanel, in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
-        }
-        #else
-        content.background(Color.pigMediaPanel, in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
-        #endif
+        content.background(bare ? Color.clear : Color.pigMediaPanel, in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
     }
 }
 
@@ -322,8 +314,8 @@ struct PlayerRowPanel: ViewModifier {
 
     let highlighted: Bool
     let playing: Bool
-    /// #378: the TV switcher draws its rows on glass: no panel, no tint, the ring and the lift only.
-    var glass = false
+    /// The TV switcher's rows have no surface of their own (`PlayerSwitcher` draws it).
+    var bare = false
 
     /// S7 and rule 26 (D-85): only the TV's remote cursor (its focus) draws the tint and ring; on touch no row is drawn
     /// as selected, the playing one keeps its rose play glyph and its selected trait.
@@ -340,9 +332,9 @@ struct PlayerRowPanel: ViewModifier {
         content
             .foregroundStyle(.white)
             .padding(.horizontal, PlayerMetrics.rowPadding.width).padding(.vertical, PlayerMetrics.rowPadding.height)
-            .background(lit && !glass ? Color.pigMediaAccent.opacity(0.14) : Color.clear,
+            .background(lit && !bare ? Color.pigMediaAccent.opacity(0.14) : Color.clear,
                         in: RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius))
-            .modifier(PlayerRowSurface(glass: glass))
+            .modifier(PlayerRowSurface(bare: bare))
             .overlay {
                 RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
                     .strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3)
@@ -692,8 +684,8 @@ struct PlayerGameRow: View {
     let client: APIClient?
     let highlighted: Bool
     let playing: Bool
-    /// #378: the TV switcher's rows sit on glass instead of the panel.
-    var glass = false
+    /// The TV switcher's rows have no surface of their own (`PlayerSwitcher` draws it).
+    var bare = false
 
     var body: some View {
         let lit = PlayerRowPanel.drawsHighlight(highlighted)
@@ -705,7 +697,7 @@ struct PlayerGameRow: View {
                     PigRecordingMark(state: mark, disc: true, overVideo: true).padding(PigSpacing.s)
                 }
             }
-            .modifier(PlayerRowSurface(glass: glass))
+            .modifier(PlayerRowSurface(bare: bare))
             .clipShape(shape)
             .overlay { shape.strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3) }
             #if os(tvOS)

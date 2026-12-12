@@ -90,6 +90,7 @@ final class BrandDepthUITests: XCTestCase {
             XCUIRemote.shared.press(.playPause)
             expect(surface, "paused=true")
             shot(app, "recorded-info-\(mode)")
+            XCUIRemote.shared.press(.up) // 1.4.1: the card opens on the bar; the buttons are above it
             XCUIRemote.shared.press(.right)
             XCUIRemote.shared.press(.select)
             expect(surface, "autoSkip=true")

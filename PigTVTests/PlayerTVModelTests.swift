@@ -140,6 +140,19 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(transport.mode, .idle)
     }
 
+    /// 1.4.1 (R2; Mark, 12 Dec 22:33Z): a swipe scrubs while paused, and on the recording card's bar while playing too.
+    func testWhenASwipeScrubs() {
+        XCTAssertTrue(PlayerTransport.barSwipesWhilePlaying)
+        XCTAssertTrue(PlayerTransport.swipes(paused: false, onBar: true))
+        XCTAssertFalse(PlayerTransport.swipes(paused: false, onBar: false))
+        XCTAssertTrue(PlayerTransport.swipes(paused: true, onBar: false))
+        XCTAssertTrue(PlayerTransport.swipes(paused: true, onBar: true))
+        for on in [true, false] {
+            XCTAssertFalse(PlayerTransport.swipes(paused: false, onBar: false, whilePlaying: on), "never over the bare picture")
+            XCTAssertEqual(PlayerTransport.swipes(paused: false, onBar: true, whilePlaying: on), on)
+        }
+    }
+
     func testASlowSwipeIsTheFineControl() {
         var transport = PlayerTransport()
         let span = PlayerTransport.swipeSpan(range: 7200)
@@ -182,28 +195,120 @@ final class PlayerTVModelTests: XCTestCase {
 
     func testTheStackOpensOneRowAboveTheOnePlaying() {
         XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 5, count: 10), 4, "K4: the next row is one press away")
-        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 0, count: 10), 9, "it wraps")
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 0, count: 10), 0, "1.4.1: no wrap, so the first row itself")
+        XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 12, count: 10), 0)
         XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: nil, count: 10), 0)
         XCTAssertEqual(PlayerSwitcherStack.openingRow(playing: 0, count: 1), 0)
     }
 
-    func testTheStackAlwaysShowsThreeRows() {
-        XCTAssertEqual(PlayerSwitcherStack.visibleRows, 3, "Mark 12 Dec 04:50Z: always 3 rows")
-        let slots = PlayerSwitcherStack.slots(cursor: 4, count: 10)
-        XCTAssertEqual(slots.map(\.place), [-2, -1, 0, 1, 2])
-        XCTAssertEqual(slots.map(\.index), [2, 3, 4, 5, 6])
-        XCTAssertEqual(slots.filter { PlayerSwitcherStack.visible($0.place) }.count, 3)
+    /// 1.4.1 (R1): before, Up from the first row went to the last and Down from the last to the first.
+    func testUpAndDownStopAtTheEnds() {
+        XCTAssertEqual(PlayerSwitcherStack.step(0, by: -1, count: 4), 0)
+        XCTAssertEqual(PlayerSwitcherStack.step(3, by: 1, count: 4), 3)
+        XCTAssertEqual(PlayerSwitcherStack.step(1, by: 1, count: 4), 2)
+        XCTAssertEqual(PlayerSwitcherStack.step(9, by: 0, count: 4), 3, "a list that got shorter: its last row")
+        XCTAssertEqual(PlayerSwitcherStack.step(0, by: 1, count: 0), 0)
     }
 
-    func testAShortListNeverDrawsARowTwice() {
-        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 2).map(\.index).sorted(), [0, 1])
-        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 1), [.init(index: 0, place: 0)])
-        XCTAssertEqual(PlayerSwitcherStack.slots(cursor: 0, count: 0), [])
+    // MARK: The conveyor (1.4.1, R1)
+
+    private func places(_ conveyor: PlayerConveyor, at time: TimeInterval, count: Int) -> [Int: Double] {
+        let position = conveyor.position(at: time)
+        return Dictionary(uniqueKeysWithValues: conveyor.window(count: count).map { ($0, Double($0) - position) })
     }
 
-    func testUpAndDownWrap() {
-        XCTAssertEqual(PlayerSwitcherStack.step(0, by: -1, count: 4), 3)
-        XCTAssertEqual(PlayerSwitcherStack.step(3, by: 1, count: 4), 0)
+    /// Mid-move every row is a whole number of pitches from the next and from the one clock's position.
+    func testEveryRowFollowsTheOneClock() {
+        var conveyor = PlayerConveyor(at: 4)
+        conveyor.move(to: 5, at: 100)
+        for game in [true, false] {
+            let pitch = PlayerSwitcherLayout.pitch(game: game)
+            for step in 0...12 {
+                let time = 100 + Double(step) * 0.025
+                let expected = 4 + PlayerConveyor.easeOut(Double(step) * 0.025 / 0.3)
+                XCTAssertEqual(conveyor.position(at: time), expected, accuracy: 1e-6)
+                for (index, place) in places(conveyor, at: time, count: 10) {
+                    XCTAssertEqual(PlayerConveyorSlot(place: place, game: game).offset, CGFloat(Double(index) - expected) * pitch,
+                                   accuracy: 1e-3, "row \(index) at \(time)")
+                }
+            }
+        }
+        XCTAssertTrue(conveyor.settled(at: 100.31))
+        XCTAssertEqual(conveyor.position(at: 200), 5)
+        XCTAssertEqual(PlayerConveyor.restRow, PigMotion.playerDuration, "the stack's own curve and length")
+    }
+
+    func testOnePressEasesOutWithoutABounce() {
+        XCTAssertEqual(PlayerConveyor.easeOut(0), 0)
+        XCTAssertEqual(PlayerConveyor.easeOut(1), 1)
+        XCTAssertEqual(PlayerConveyor.easeOut(0.5), 0.6846, accuracy: 1e-3, "CSS and SwiftUI ease-out at half time")
+        var last = 0.0, lastStep = Double.infinity
+        for step in 1...20 {
+            let value = PlayerConveyor.easeOut(Double(step) / 20)
+            XCTAssertGreaterThan(value, last)
+            XCTAssertLessThanOrEqual(value - last, lastStep + 1e-6, "it only slows down")
+            lastStep = value - last
+            last = value
+        }
+    }
+
+    func testAChainRunsEvenlyAndItsLastRowEasesOut() {
+        var conveyor = PlayerConveyor(at: 0)
+        conveyor.move(to: 4, at: 0)
+        XCTAssertEqual(conveyor.position(at: 0.15), 1, accuracy: 1e-6, "0.15 s a row")
+        XCTAssertEqual(conveyor.position(at: 0.30), 2, accuracy: 1e-6)
+        XCTAssertEqual(conveyor.position(at: 0.45), 3, accuracy: 1e-6)
+        XCTAssertEqual(conveyor.position(at: 0.60), 3 + PlayerConveyor.easeOut(0.5), accuracy: 1e-6)
+        XCTAssertEqual(conveyor.duration, 0.75, accuracy: 1e-9)
+        // Another press on the way goes on from where the rows are, and the other way round turns back.
+        conveyor.move(to: 5, at: 0.15)
+        XCTAssertEqual(conveyor.position(at: 0.15), 1, accuracy: 1e-6, "no jump")
+        conveyor.move(to: 0, at: 0.30)
+        XCTAssertEqual(conveyor.position(at: 0.30), 2, accuracy: 1e-6)
+        XCTAssertEqual(conveyor.position(at: 0.45), 1, accuracy: 1e-6)
+        XCTAssertEqual(conveyor.position(at: 9), 0)
+    }
+
+    func testAHeldArrowNeverLeavesTheRowsFarBehind() {
+        var conveyor = PlayerConveyor(at: 0)
+        var time = 0.0
+        for _ in 0..<100 { // 20 repeats a second, faster than the rows move
+            time += 0.05
+            if conveyor.accepts(conveyor.row + 1, at: time) { conveyor.move(to: conveyor.row + 1, at: time) }
+            XCTAssertLessThanOrEqual(Double(conveyor.row) - conveyor.position(at: time), PlayerConveyor.maxBehind)
+        }
+        XCTAssertLessThanOrEqual(conveyor.duration, 1)
+    }
+
+    /// A peek grows into the full row as it reaches the ring, and the two layouts' words never show together.
+    func testAPeekGrowsIntoTheRowAndTheTextIsNeverDoubled() {
+        for game in [true, false] {
+            let rest = PlayerConveyorSlot(place: 0, game: game), peek = PlayerConveyorSlot(place: 1, game: game)
+            XCTAssertEqual([rest.width, rest.height], [640, game ? 116 : 84])
+            XCTAssertEqual([peek.width, peek.height], [560, 70])
+            XCTAssertEqual([rest.rowOpacity, rest.peekOpacity, rest.opacity], [1, 0, 1])
+            XCTAssertEqual([peek.rowOpacity, peek.peekOpacity, peek.opacity], [0, 1, 1])
+            for step in -200...200 {
+                let slot = PlayerConveyorSlot(place: Double(step) / 100, game: game)
+                XCTAssertEqual(slot.rowOpacity * slot.peekOpacity, 0, "doubled at \(slot.place)")
+                // Neighbours never touch, anywhere on the way.
+                let next = PlayerConveyorSlot(place: slot.place + 1, game: game)
+                XCTAssertGreaterThan(next.offset - next.height / 2, slot.offset + slot.height / 2)
+            }
+            XCTAssertEqual(PlayerConveyorSlot(place: 2, game: game).opacity, 0, "the row after a peek waits unseen")
+            XCTAssertEqual(PlayerConveyorSlot(place: -2, game: game).opacity, 0)
+        }
+    }
+
+    func testTheWindowHoldsTheRowsTheRingPassesAndEndsWithTheList() {
+        XCTAssertEqual(PlayerConveyor(at: 4).window(count: 10), 2..<7)
+        XCTAssertEqual(PlayerConveyor(at: 0).window(count: 10), 0..<3, "nothing above the first row: its peek stays empty")
+        XCTAssertEqual(PlayerConveyor(at: 0).window(count: 1), 0..<1)
+        XCTAssertEqual(PlayerConveyor(at: 0).window(count: 0), 0..<0)
+        XCTAssertEqual(PlayerConveyor(at: 9).window(count: 3), 0..<3, "a list that got much shorter")
+        var conveyor = PlayerConveyor(at: 2)
+        conveyor.move(to: 5, at: 0)
+        XCTAssertEqual(conveyor.window(count: 20), 0..<8)
     }
 
     // P-D7: one piece on one clock: every part of the stack is placed from the cursor row's one centre, and it rises from
@@ -242,6 +347,23 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(PlayerInfoGrid.artworkTop, 764)
         XCTAssertGreaterThan(PlayerInfoGrid.progressLine - 28, PlayerInfoGrid.artworkTop + PlayerInfoGrid.artwork.height,
                              "clear of the progress row's buttons")
+    }
+
+    /// 1.4.1 (item 6): the focused button's ring ended about 4 pt inside the label, which sat 6 pt under the circle.
+    func testAButtonsLabelIsClearOfItsFocusRing() {
+        XCTAssertEqual(PlayerInfoGrid.buttonRingOutset, PigFocus.ringOutset)
+        let ringBottom = PlayerInfoGrid.centreLine + (PlayerInfoGrid.buttonCircle / 2 + PigFocus.ringOutset) * PlayerInfoGrid.buttonLift
+        XCTAssertGreaterThanOrEqual(PlayerInfoGrid.labelTop, ringBottom + 6)
+        // Two lines of label still end above the progress row's pills.
+        XCTAssertLessThanOrEqual(PlayerInfoGrid.labelTop + 2 * 23 * 1.2, PlayerInfoGrid.progressLine - 28)
+    }
+
+    /// 1.4.1 (R2): the recording card's preview follows its own bar and stays over the card.
+    func testTheRecordingCardsPreviewFollowsItsBar() {
+        let bar = PlayerInfoGrid.bar, card = PlayerInfoGrid.card
+        XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 0.5, track: bar, within: card), 520)
+        XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 0, track: bar, within: card), 72)
+        XCTAssertGreaterThanOrEqual(PlayerScrubLayout.previewLeft(fraction: -5, track: 60...100, within: card), card.minX)
     }
 
     func testTheThumbnailStaysOnTheScreen() {

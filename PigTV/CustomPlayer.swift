@@ -40,7 +40,9 @@ struct CustomPlayerView: View {
     @State private var chrome: PlayerChrome = .info
     /// Where the remote is in the row and on the progress row (#58).
     @State private var buttonCursor = PlayerCursor()
+    /// The switcher's row, and how the rows move to it (1.4.1, R1).
     @State private var cursor = 0
+    @State private var conveyor = PlayerConveyor(at: 0)
     @State private var paused = false
     @State private var lastInput = Date()
     @State private var notice: String?
@@ -141,7 +143,7 @@ struct CustomPlayerView: View {
             buttonCursor.open(in: buttons())
             playback.refreshStartOverIfDue(browse: browse, infoOpened: true)
             favourite = browse?.isFavourite(playback.channel) ?? false
-            cursor = channels.firstIndex { $0.id == playback.channel.id } ?? 0
+            placeCursor(channels.firstIndex { $0.id == playback.channel.id } ?? 0)
         }
         // #132: the tuning card held focus until the first picture.
         .onChange(of: playback.hasPlayed) { _, played in if played { focused = true } }
@@ -202,9 +204,9 @@ struct CustomPlayerView: View {
             guard let move = PlayerCursor.Move(direction) else { return }
             if !buttonCursor.move(move, in: buttons()) { setChrome(.hidden) }
         case (.channels, .up):
-            cursor = PlayerSwitcherStack.step(cursor, by: -1, count: listCount)
+            browseRows(by: -1)
         case (.channels, .down):
-            cursor = PlayerSwitcherStack.step(cursor, by: 1, count: listCount)
+            browseRows(by: 1)
         case (.channels, .left):
             switchListSection(step: -1)
         case (.channels, .right):
@@ -218,6 +220,23 @@ struct CustomPlayerView: View {
         case (.tracks, _):
             break
         }
+    }
+
+    /// The switcher at rest on `row` (it opens, or its section changes).
+    private func placeCursor(_ row: Int) {
+        cursor = row
+        conveyor = PlayerConveyor(at: row)
+    }
+
+    /// Up or Down in the switcher: the rows slide through the ring (R1), stopping at the list's ends.
+    private func browseRows(by delta: Int) {
+        let next = PlayerSwitcherStack.step(cursor, by: delta, count: listCount)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard next != cursor else { return }
+        if reduceMotion { placeCursor(next); return }
+        guard conveyor.accepts(next, at: now) else { return }
+        cursor = next
+        conveyor.move(to: next, at: now)
     }
 
     /// Up or Down with nothing open (or only the strip): SPEC §6.
@@ -324,6 +343,8 @@ struct CustomPlayerView: View {
             guard let item = buttonCursor.current(in: buttons()) else { return }
             run(item)
         case .channels:
+            // A list that got shorter while open shows its last row in the ring.
+            cursor = PlayerSwitcherStack.step(cursor, by: 0, count: listCount)
             if gamesMode {
                 if listSection == .otherChannels {
                     let gameChannels = self.gameChannels
@@ -370,10 +391,10 @@ struct CustomPlayerView: View {
             let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
             guard let section = PlayerGames.openingSection(available) else { return }
             listSection = section
-            cursor = openingRow(section: section, games: games, playing: playing, gameChannels: gameChannels)
+            placeCursor(openingRow(section: section, games: games, playing: playing, gameChannels: gameChannels))
         } else {
-            cursor = PlayerSwitcherStack.openingRow(playing: channels.firstIndex { $0.id == playback.channel.id },
-                                                    count: channels.count)
+            placeCursor(PlayerSwitcherStack.openingRow(playing: channels.firstIndex { $0.id == playback.channel.id },
+                                                       count: channels.count))
         }
         setChrome(.channels)
     }
@@ -398,7 +419,7 @@ struct CustomPlayerView: View {
         pushForward = step > 0
         withAnimation(PigMotion.playerStack(reduceMotion: reduceMotion)) {
             listSection = next
-            cursor = openingRow(section: next, games: games, playing: playing, gameChannels: gameChannels)
+            placeCursor(openingRow(section: next, games: games, playing: playing, gameChannels: gameChannels))
         }
     }
 
@@ -646,12 +667,12 @@ struct CustomPlayerView: View {
                 let thisGame = listSection == .otherChannels
                 PlayerSwitcher(sections: PlayerGames.tabs(open: listSection, available: available), current: listSection,
                                liveCount: PlayerGames.liveCount(games), count: thisGame ? gameChannels.count : games.count,
-                               cursor: cursor, gameRows: !thisGame, pushForward: pushForward) { index in
+                               conveyor: conveyor, gameRows: !thisGame, pushForward: pushForward) { index in
                     if thisGame {
                         channelRow(gameChannels, index, now: now)
                     } else if games.indices.contains(index) {
-                        PlayerGameRow(game: games[index], client: browse.client, highlighted: true,
-                                      playing: index == playing, glass: true)
+                        PlayerGameRow(game: games[index], client: browse.client, highlighted: false,
+                                      playing: index == playing, bare: true)
                     }
                 } peek: { index in
                     if thisGame {
@@ -663,7 +684,7 @@ struct CustomPlayerView: View {
             }
         } else {
             let channels = self.channels
-            PlayerSwitcher(sections: [], current: .liveGames, liveCount: 0, count: channels.count, cursor: cursor,
+            PlayerSwitcher(sections: [], current: .liveGames, liveCount: 0, count: channels.count, conveyor: conveyor,
                            gameRows: false, pushForward: true) { index in
                 channelRow(channels, index, now: now)
             } peek: { index in
@@ -674,9 +695,9 @@ struct CustomPlayerView: View {
 
     @ViewBuilder private func channelRow(_ list: [Channel], _ index: Int, now: Date) -> some View {
         if list.indices.contains(index) {
-            // Build 29: the row is shared with the iOS channel panel; on the TV switcher it sits on glass.
-            PlayerChannelRow(channel: list[index], browse: browse, highlighted: true,
-                             playing: list[index].id == playback.channel.id, now: now, glass: true)
+            // Build 29: the row is shared with the iOS channel panel; here the switcher draws its glass and ring.
+            PlayerChannelRow(channel: list[index], browse: browse, highlighted: false,
+                             playing: list[index].id == playback.channel.id, now: now, bare: true)
         }
     }
 

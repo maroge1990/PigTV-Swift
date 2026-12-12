@@ -238,16 +238,23 @@ controls are not used for live play.
 
 - **Apple TV players, app 1.3.0 (maroge1990/PigTV#378; player review SPEC P-D1..P-D7, Mark 12 Dec 2026).** Supersedes
   the overlay descriptions below where they differ. Every surface is Liquid Glass over the picture (`PlayerTVViews.swift`:
-  `playerGlass(.regular/.clear/.peek)`; no black fades, `playerBottomShade` is gone): the **info card** is one grid for the
+  `playerGlass(.regular/.clear)`; no black fades, `playerBottomShade` is gone): the **info card** is one grid for the
   four versions (`PlayerInfoCard` with `PlayerSportLead`/`PlayerGeneralLead`, `PlayerLiveProgress`/`PlayerRecordingProgress`;
   geometry `PlayerInfoGrid`, card x 60-1860, y 730-1020); **switching** is a three-row stack bottom-left
-  (`PlayerSwitcher`: the cursor row on glass, a peek above and below; `PlayerSwitcherStack`, `PlayerSwitcherLayout`), a
+  (`PlayerSwitcher`: the full row in the ring, a peek above and below; `PlayerSwitcherStack`, `PlayerSwitcherLayout`;
+  since 1.4.1 a conveyor: the ring is fixed and Up/Down slide the rows through it, every row placed from one clock,
+  `PlayerConveyor`/`PlayerConveyorSlot`: 0.3 s ease-out for a press, 0.15 s a row in a chain, a hard stop at the ends,
+  fades in place under Reduce Motion), a
   Sport play has two sections (Live games, This game), it rises from the bottom and sections push sideways on
   `PigMotion.player` (0.3 s ease-out); the **transport** is Apple's (`PlayerTransport`, pure, `PlayerTVModel.swift`: click
   +/-10 s, hold scans 2x/3x/4x, paused swipe scrubs, Play/Pause or Select commits, Back cancels), read in UIKit by
   `PlayerRemoteInput` (tap, long press and indirect pan recognisers on the window, only while the player is focused);
   the **scrub strip** (`PlayerScrubStrip`) carries a recording's thumbnails (`PlayerThumbnailStore`, server
   `/api/recordings/:id/thumbnails`); on live TV and before previews are ready the paused picture follows the knob.
+  Since 1.4.1 a recording's card opens on its progress bar (`PlayerCursor.Line.track`): the transport works there with the
+  card open (the preview rides over the card, `PlayerScrubPreview`), a swipe scrubs while it plays too
+  (`PlayerTransport.barSwipesWhilePlaying`: it pauses, and Back plays on from the old spot), Select is Play/Pause (Skip break in a break), Up goes
+  to the buttons, Down to Skip break and Go to live.
   Remote map (`PlayerRemoteMap`): Up opens the switcher (nothing when there is nowhere to go, K20), Down opens the info
   (`downOpensInfo`, one line), Play/Pause pauses with the strip. A sport recording's card comes from
   `RecordingSportCard` (the environment's `pigRecordingSport` reader, set in `AppRootCover`). Tests `PlayerTVModelTests`,
@@ -280,7 +287,8 @@ controls are not used for live play.
   (`BrowseModel.loadRecordings(beganSince:)`), never settled by the cache's age (Apple 408-409).
   Apple TV: every row button is 140 pt wide and always shows its name (`PlayerActionRow`; #369's uneven gap was hidden
   names keeping their width); the bar's buttons are pills (`PlayerBarPill`). The remote (`PlayerCursor`, pure, shared
-  by `CustomPlayerView` and `RecordingPlayerView`): the info opens on the row's first button; Left/Right move in a line;
+  by `CustomPlayerView` and `RecordingPlayerView`; a recording's has the bar itself between the two lines, 1.4.1 above):
+  the live info opens on the row's first button; Left/Right move in a line;
   Down goes to the bar's right end (Skip break before Go to live, else Start over) when the bar has a button; Up returns
   to the row where it was left; Up from the row and Down from the bar (or with an empty bar) hide; a break starting with
   the info up selects Skip break; a row button going moves the selection to the nearest one in the row, and a bar button

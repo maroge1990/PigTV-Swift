@@ -58,7 +58,13 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
         return PlayerButtons(shown)
     }
 
-    func buttons(in line: PlayerCursor.Line) -> [PlayerButton] { line == .row ? row : bar }
+    func buttons(in line: PlayerCursor.Line) -> [PlayerButton] {
+        switch line {
+        case .row: row
+        case .track: []
+        case .bar: bar
+        }
+    }
 }
 
 /// The Apple TV remote's place in the player's two lines of buttons (the players are one full-screen Button that reads
@@ -66,7 +72,9 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
 /// line never moves it; when its own row button goes it moves to the nearest one left in the row, and when its own bar
 /// button goes it returns to the row button it came from. Pure (tests `PlayerButtonsTests`).
 nonisolated struct PlayerCursor: Equatable, Sendable {
-    enum Line: String, Equatable, Sendable { case row, bar }
+    /// `track` (1.4.1, R2): a recording's progress bar itself, between the row above it and the bar's buttons, which are
+    /// Down from it. Left/Right there are the transport's, not the cursor's.
+    enum Line: String, Equatable, Sendable { case row, track, bar }
     enum Move: Equatable, Sendable { case left, right, up, down }
 
     private(set) var line: Line = .row
@@ -77,14 +85,18 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     /// The row position it left for the bar, to return to.
     private var rowIndex = 0
     private var rowButton: PlayerButton?
+    /// The card's progress bar takes the remote (a recording's, 1.4.1).
+    private var hasTrack = false
 
     init() {}
 
-    /// The chrome opens: on the row, its first button (#335: never Go to live).
-    mutating func open(in buttons: PlayerButtons) {
-        line = .row
+    /// The chrome opens: on the row, its first button (#335: never Go to live); with `onTrack` (a recording, 1.4.1) on the
+    /// progress bar.
+    mutating func open(in buttons: PlayerButtons, onTrack: Bool = false) {
+        hasTrack = onTrack
+        line = onTrack ? .track : .row
         index = 0
-        button = buttons.row.first
+        button = onTrack ? nil : buttons.row.first
         rowIndex = 0
         rowButton = nil
     }
@@ -95,6 +107,18 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
         settle(in: buttons)
         let items = buttons.buttons(in: line)
         switch (move, line) {
+        case (.left, .track), (.right, .track):
+            break
+        case (.up, .track):
+            // The nearest button is always the row's first: the whole bar ends left of the row (`PlayerInfoGrid`).
+            guard !buttons.row.isEmpty else { return false }
+            line = .row
+            index = 0
+            button = buttons.row[0]
+        case (.down, .row) where hasTrack:
+            toTrack()
+        case (.up, .bar) where hasTrack:
+            toTrack()
         case (.left, _):
             guard !items.isEmpty else { return true }
             index = max(0, index - 1)
@@ -105,7 +129,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
             button = items[index]
         case (.up, .row), (.down, .bar):
             return false
-        case (.down, .row):
+        case (.down, .row), (.down, .track):
             guard let target = Self.landing(buttons.bar) else { return false }
             rowIndex = index
             rowButton = button
@@ -132,9 +156,10 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     /// one left in the row. Codex review of 406: a bar button that goes (Skip break pressed or its break over, Go to live reached) returns the
     /// selection to the row button it came from, never onto another bar button: Go to live is selected only by a press.
     mutating func settle(in buttons: PlayerButtons) {
+        if line == .track { return }
         let items = buttons.buttons(in: line)
         if let button, let at = items.firstIndex(of: button) { index = at; return }
-        if line == .bar { backToRow(buttons); return }
+        if line == .bar { if hasTrack { toTrack() } else { backToRow(buttons) }; return }
         guard !items.isEmpty else { index = 0; button = nil; return }
         index = min(max(0, index), items.count - 1)
         button = items[index]
@@ -159,6 +184,12 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
         if let skip = bar.firstIndex(of: .skipBreak) { return skip }
         if let live = bar.firstIndex(of: .goLive) { return live }
         return bar.isEmpty ? nil : 0
+    }
+
+    private mutating func toTrack() {
+        line = .track
+        index = 0
+        button = nil
     }
 
     private mutating func backToRow(_ buttons: PlayerButtons) {

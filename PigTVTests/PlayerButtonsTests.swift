@@ -100,6 +100,45 @@ final class PlayerButtonsTests: XCTestCase {
         XCTAssertEqual(cursor.line, .row)
     }
 
+    /// 1.4.1 (R2): a recording's card opens on its progress bar. Before, it opened on Pause.
+    func testARecordingsCardOpensOnTheBarWithTheRowAboveAndItsButtonsBelow() {
+        let making = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true)
+        var cursor = PlayerCursor()
+        cursor.open(in: making, onTrack: true)
+        XCTAssertEqual(cursor.line, .track)
+        XCTAssertNil(cursor.current(in: making), "Select there is the player's")
+        XCTAssertTrue(cursor.move(.left, in: making))
+        XCTAssertTrue(cursor.move(.right, in: making))
+        XCTAssertEqual(cursor.line, .track, "Left and Right are the transport's")
+        XCTAssertTrue(cursor.move(.up, in: making))
+        XCTAssertEqual(cursor.current(in: making), .playPause, "Up reaches Pause")
+        XCTAssertTrue(cursor.move(.right, in: making))
+        XCTAssertTrue(cursor.move(.down, in: making))
+        XCTAssertEqual(cursor.line, .track, "Down from the buttons returns to the bar")
+        XCTAssertTrue(cursor.move(.down, in: making))
+        XCTAssertEqual(cursor.current(in: making), .skipBreak)
+        XCTAssertTrue(cursor.move(.up, in: making))
+        XCTAssertEqual(cursor.line, .track)
+        _ = cursor.move(.up, in: making)
+        XCTAssertFalse(cursor.move(.up, in: making), "Up from the row hides")
+    }
+
+    func testTheBarKeepsTheRemoteWhenItsButtonsGo() {
+        let inBreak = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true)
+        let after = PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: true)
+        var cursor = PlayerCursor()
+        cursor.open(in: inBreak, onTrack: true)
+        _ = cursor.move(.down, in: inBreak) // Skip break
+        cursor.settle(in: after)
+        XCTAssertEqual(cursor.line, .track, "back to the bar, never onto Go to live")
+        let finished = PlayerButtons.recording(inBreak: false, hasBreaks: false, canGoLive: false)
+        cursor.settle(in: finished)
+        XCTAssertEqual(cursor.line, .track)
+        XCTAssertFalse(cursor.move(.down, in: finished), "nothing below: Down hides")
+        cursor.open(in: live)
+        XCTAssertEqual(cursor.line, .row, "live TV is as it was")
+    }
+
     func testABreakStartingSelectsSkipBreak() {
         var cursor = PlayerCursor()
         let before = PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: false)

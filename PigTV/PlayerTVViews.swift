@@ -13,8 +13,6 @@ enum PlayerGlass {
     case regular
     /// A small pill over the picture: clear glass over a local dimming.
     case clear
-    /// The switcher's peeks: regular glass, darker.
-    case peek
 }
 
 extension View {
@@ -27,10 +25,14 @@ extension View {
         case .clear:
             background(Color.pigMediaCanvas.opacity(0.35), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
                 .glassEffect(.clear, in: shape)
-        case .peek:
-            background(Color.pigMediaCanvas.opacity(0.35), in: shape) // brand: scrim (a peek is darker than the cursor row)
-                .glassEffect(.regular, in: shape)
         }
+    }
+
+    /// Regular glass over a local dimming of `dimming`: the switcher's rows, from a peek (0.35) to the full row (0) as they
+    /// move (1.4.1), without changing what the glass is.
+    func playerGlass(dimming: Double, in shape: some Shape) -> some View {
+        background(Color.pigMediaCanvas.opacity(dimming), in: shape) // brand: scrim (a peek is darker than the full row)
+            .glassEffect(.regular, in: shape)
     }
 
     /// Places this view on the info card: a frame `width` × `height` whose top-left is the screen point (`x`, `y`).
@@ -64,7 +66,7 @@ struct PlayerCardButton: View {
     let label: String
     let selected: Bool
     var body: some View {
-        VStack(spacing: PigSpacing.xs) {
+        VStack(spacing: PlayerInfoGrid.buttonLabelGap) {
             Image(systemName: icon)
                 .font(.system(size: PigType.cardTitle, weight: .semibold))
                 .frame(width: PlayerInfoGrid.buttonCircle, height: PlayerInfoGrid.buttonCircle)
@@ -72,9 +74,10 @@ struct PlayerCardButton: View {
                 .foregroundStyle(PlayerBarPill.glyph(selected: selected, destructive: false))
                 .overlay {
                     let lit = selected
-                    Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth).padding(-PigFocus.clearance)
+                    Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
+                        .padding(-PlayerInfoGrid.buttonRingOutset)
                 }
-                .scaleEffect(selected ? 1.1 : 1)
+                .scaleEffect(selected ? PlayerInfoGrid.buttonLift : 1)
             Text(label).font(.system(size: PigType.caption, weight: .semibold))
                 .multilineTextAlignment(.center).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -322,6 +325,8 @@ struct PlayerRecordingProgress<SkipBreak: View, GoLive: View>: View {
     let remaining: String
     let fraction: Double
     let breaks: [ClosedRange<Double>]
+    /// The remote is on the bar (1.4.1, R2).
+    let focused: Bool
     @ViewBuilder let skipBreak: () -> SkipBreak
     @ViewBuilder let goLive: () -> GoLive
 
@@ -329,10 +334,10 @@ struct PlayerRecordingProgress<SkipBreak: View, GoLive: View>: View {
         let grid = PlayerInfoGrid.self
         let lineTop = grid.progressLine - PigButtonType.tvMinHeight / 2
         ZStack(alignment: .topLeading) {
-            Text(elapsed).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+            Text(elapsed).font(.system(size: PigType.caption, weight: focused ? .bold : .semibold)).pigFigures()
                 .cardPlaced(x: grid.left, y: lineTop, width: grid.bar.lowerBound - grid.left - PigSpacing.s,
                             height: PigButtonType.tvMinHeight)
-            PlayerCardTrack(fraction: fraction, knob: true, breaks: breaks)
+            PlayerCardTrack(fraction: fraction, knob: true, breaks: breaks, focused: focused)
                 .cardPlaced(x: grid.bar.lowerBound, y: lineTop, width: grid.bar.upperBound - grid.bar.lowerBound,
                             height: PigButtonType.tvMinHeight)
             Text(remaining).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
@@ -356,25 +361,35 @@ struct PlayerCardTrack: View {
     let knob: Bool
     /// The breaks, as fractions of the track.
     let breaks: [ClosedRange<Double>]
+    /// The remote is on it (a recording's card, 1.4.1): thicker, with a larger rose knob in the focus ring.
+    var focused = false
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let at = min(1, max(0, fraction))
+            let height = focused ? PlayerInfoGrid.focusedBarHeight : PlayerInfoGrid.barHeight
+            let size = focused ? PlayerInfoGrid.focusedKnob : PlayerScrubMetrics.knob
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.pigMediaText.opacity(0.3)).frame(height: PlayerInfoGrid.barHeight)
+                Capsule().fill(Color.pigMediaText.opacity(0.3)).frame(height: height)
                 ForEach(Array(breaks.enumerated()), id: \.offset) { _, range in
                     Capsule().fill(Color.pigWarning)
-                        .frame(width: max(PigSpacing.xs, width * (range.upperBound - range.lowerBound)), height: PlayerInfoGrid.barHeight)
+                        .frame(width: max(PigSpacing.xs, width * (range.upperBound - range.lowerBound)), height: height)
                         .offset(x: width * range.lowerBound)
                 }
                 Capsule().fill(knob ? Color.pigMediaAccent : Color.pigMediaText)
-                    .frame(width: width * at, height: PlayerInfoGrid.barHeight)
+                    .frame(width: width * at, height: height)
                 if knob {
-                    Circle().fill(Color.pigMediaText).frame(width: PlayerScrubMetrics.knob, height: PlayerScrubMetrics.knob)
-                        .offset(x: min(width - PlayerScrubMetrics.knob, max(0, width * at - PlayerScrubMetrics.knob / 2)))
+                    Circle().fill(focused ? Color.pigMediaAccent : Color.pigMediaText).frame(width: size, height: size)
+                        .overlay {
+                            let lit = focused
+                            Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
+                                .padding(-PigFocus.ringOutset)
+                        }
+                        .offset(x: min(width - size, max(0, width * at - size / 2)))
                 }
             }
             .frame(height: geometry.size.height)
+            .pigAnimation(value: focused, moves: true)
         }
     }
 }
@@ -437,26 +452,8 @@ struct PlayerScrubStrip: View {
             .playerGlass(.regular, in: shape)
             .offset(x: strip.minX, y: strip.minY)
             if let knobTime {
-                VStack(spacing: PigSpacing.xs) {
-                    if let thumbnail {
-                        Image(uiImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
-                            .frame(width: PlayerScrubLayout.thumbnail.width, height: PlayerScrubLayout.thumbnail.height)
-                            .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
-                            .overlay {
-                                // The knob's picture is where the remote is: drawn as focus (S7).
-                                let lit = true
-                                RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous).strokeBorder(lit ? Color.pigMediaText : .clear, lineWidth: PigFocus.ringWidth)
-                            }
-                            .accessibilityIdentifier("player.scrub.thumbnail")
-                    }
-                    Text(knobTime).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
-                        .padding(.horizontal, PigSpacing.s)
-                        .playerGlass(.clear, in: Capsule())
-                }
-                .frame(width: PlayerScrubLayout.thumbnail.width)
-                .offset(x: PlayerScrubLayout.thumbnailLeft(fraction: fraction),
-                        y: strip.minY - PigSpacing.s - (thumbnail == nil ? PigType.caption * 1.6
-                                                         : PlayerScrubLayout.thumbnail.height + PigSpacing.xs + PigType.caption * 1.6))
+                PlayerScrubPreview(thumbnail: thumbnail, time: knobTime, bottom: strip.minY - PigSpacing.s,
+                                   left: PlayerScrubLayout.thumbnailLeft(fraction: fraction))
             }
         }
         .foregroundStyle(Color.pigMediaText)
@@ -464,6 +461,40 @@ struct PlayerScrubStrip: View {
         .transition(.opacity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.scrubStrip")
+    }
+}
+
+/// What rides above the knob while the transport moves: the thumbnail (when its preview is ready) and its time, ending at
+/// `bottom` on the screen. The strip's and the recording card's.
+struct PlayerScrubPreview: View {
+    let thumbnail: UIImage?
+    let time: String
+    let bottom: CGFloat
+    let left: CGFloat
+
+    var body: some View {
+        let size = PlayerScrubLayout.thumbnail
+        let height = size.height + PigSpacing.xs + PigType.caption * 1.6
+        VStack(spacing: PigSpacing.xs) {
+            if let thumbnail {
+                Image(uiImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                    .overlay {
+                        // The knob's picture is where the remote is: drawn as focus (S7).
+                        let lit = true
+                        RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous).strokeBorder(lit ? Color.pigMediaText : .clear, lineWidth: PigFocus.ringWidth)
+                    }
+                    .accessibilityIdentifier("player.scrub.thumbnail")
+            }
+            Text(time).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                .padding(.horizontal, PigSpacing.s)
+                .playerGlass(.clear, in: Capsule())
+        }
+        .foregroundStyle(Color.pigMediaText)
+        .environment(\.colorScheme, .dark)
+        .frame(width: size.width, height: height, alignment: .bottom)
+        .offset(x: left, y: bottom - height)
     }
 }
 
@@ -557,9 +588,9 @@ struct PlayerTracksCard: View {
 
 // MARK: Switcher (P-D1, P-D2, P-D3, P-D7)
 
-/// The switcher: the section pills (Sport) and a three-row stack bottom-left, one piece. The cursor row is full size on
-/// regular glass with the ring and the lift; a peek above and below on darker glass. Up/Down move the rows a pitch past the
-/// fixed cursor; a section change pushes the rows sideways under still pills. All on `PigMotion.player`.
+/// The switcher: the section pills (Sport) and a three-row stack bottom-left, one piece: the full row in the ring, a peek
+/// above and below on darker glass. 1.4.1 (R1): a conveyor: the ring stays where it is and the rows slide through it, all
+/// placed from `conveyor`'s one clock (`PlayerConveyorSlot`). A section change pushes the rows sideways under still pills.
 struct PlayerSwitcher<Row: View, Peek: View>: View {
     /// The pills (a Sport play); empty for live TV.
     let sections: [PlayerListSection]
@@ -567,20 +598,51 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
     /// The games under way (the Live games pill's red dot and count).
     let liveCount: Int
     let count: Int
-    let cursor: Int
+    let conveyor: PlayerConveyor
     /// Game rows (116) or channel rows (84).
     let gameRows: Bool
     /// The last section change went right (the push's direction).
     let pushForward: Bool
+    /// A row's words alone: its glass, its ring and its lift are the conveyor's.
     @ViewBuilder let row: (Int) -> Row
     @ViewBuilder let peek: (Int) -> Peek
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private struct Item: Identifiable {
+        let id: Int
+        let row: Row
+        let peek: Peek
+    }
+
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
     var body: some View {
         let layout = PlayerSwitcherLayout.self
-        let rowHeight = layout.rowHeight(game: gameRows)
-        let centre = layout.cursorCentre(game: gameRows)
         ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                // Made once a press, not on every frame: a frame only places them.
+                let items = conveyor.window(count: count).map { Item(id: $0, row: row($0), peek: peek($0)) }
+                if reduceMotion {
+                    still(items)
+                } else {
+                    TimelineView(.animation(paused: conveyor.settled(at: Self.now))) { _ in
+                        // A list that got shorter while open ends at its last row.
+                        let position = min(conveyor.position(at: Self.now), Double(max(0, count - 1)))
+                        ZStack(alignment: .topLeading) {
+                            ForEach(items) { item in
+                                let place = Double(item.id) - position
+                                if abs(place) < 2 { slot(item, at: place) }
+                            }
+                        }
+                        .frame(width: 1920, height: 1080, alignment: .topLeading)
+                    }
+                }
+                if count > 0 { ring }
+            }
+            .frame(width: 1920, height: 1080, alignment: .topLeading)
+            .id(current)
+            .transition(PigMotion.push(forward: pushForward, reduceMotion: reduceMotion))
+            // After the rows: nothing is drawn over the pills.
             if !sections.isEmpty {
                 HStack(spacing: PigSpacing.s) {
                     ForEach(sections, id: \.self) { section in pill(section) }
@@ -588,22 +650,6 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
                 .screenPlaced(x: layout.left, y: layout.pillTop, width: layout.rowWidth, height: layout.pillHeight,
                               alignment: .leading)
             }
-            ZStack(alignment: .topLeading) {
-                ForEach(PlayerSwitcherStack.slots(cursor: cursor, count: count), id: \.index) { slot in
-                    let isCursor = slot.place == 0
-                    let height = isCursor ? rowHeight : layout.peekHeight
-                    Group {
-                        if isCursor { row(slot.index) } else { peek(slot.index) }
-                    }
-                    .frame(width: isCursor ? layout.rowWidth : layout.peekWidth, height: height, alignment: .leading)
-                    .opacity(PlayerSwitcherStack.visible(slot.place) ? 1 : 0)
-                    .offset(x: layout.left, y: centre + layout.offset(place: slot.place, game: gameRows) - height / 2)
-                }
-            }
-            .frame(width: 1920, height: 1080, alignment: .topLeading)
-            .animation(PigMotion.animation(moves: true, reduceMotion: reduceMotion).map { _ in PigMotion.player }, value: cursor)
-            .id(current)
-            .transition(PigMotion.push(forward: pushForward, reduceMotion: reduceMotion))
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .foregroundStyle(Color.pigMediaText)
@@ -611,6 +657,55 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
         .transition(PigMotion.rise(reduceMotion: reduceMotion))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.switcher")
+    }
+
+    /// Reduce Motion: nothing slides; what each place holds fades to the next row, the ring solid.
+    private func still(_ items: [Item]) -> some View {
+        let at = min(conveyor.row, max(0, count - 1))
+        return ZStack(alignment: .topLeading) {
+            ForEach(items.filter { abs($0.id - at) <= 1 }) { item in
+                let place = item.id - at
+                slot(item, at: Double(place)).id("\(item.id) at \(place)").transition(.opacity)
+            }
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .animation(PigMotion.standard, value: at)
+    }
+
+    private func slot(_ item: Item, at place: Double) -> some View {
+        let layout = PlayerSwitcherLayout.self
+        let slot = PlayerConveyorSlot(place: place, game: gameRows)
+        let full = layout.rowHeight(game: gameRows)
+        let shape = RoundedRectangle(cornerRadius: PlayerConveyorSlot.mix(PigRadius.compact, PlayerMetrics.rowRadius, slot.growth),
+                                     style: .continuous)
+        return ZStack(alignment: .leading) {
+            item.row
+                .frame(width: layout.rowWidth, height: full, alignment: .leading)
+                .scaleEffect(slot.height / full, anchor: .leading)
+                .opacity(slot.rowOpacity)
+            item.peek
+                .frame(width: layout.peekWidth, height: layout.peekHeight, alignment: .leading)
+                .opacity(slot.peekOpacity)
+        }
+        .frame(width: slot.width, height: slot.height, alignment: .leading)
+        .clipShape(shape)
+        .playerGlass(dimming: 0.35 * (1 - slot.growth), in: shape)
+        .scaleEffect(1 + (PlayerRowPanel.lift - 1) * slot.growth, anchor: .leading)
+        .opacity(slot.opacity)
+        .offset(x: layout.left, y: layout.cursorCentre(game: gameRows) + slot.offset - slot.height / 2)
+    }
+
+    /// Where the remote is: one fixed place, lifted as the full row in it.
+    private var ring: some View {
+        let layout = PlayerSwitcherLayout.self
+        let height = layout.rowHeight(game: gameRows)
+        let lit = true
+        return RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius, style: .continuous)
+            .strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
+            .frame(width: layout.rowWidth, height: height)
+            .scaleEffect(PlayerRowPanel.lift, anchor: .leading)
+            .offset(x: layout.left, y: layout.cursorCentre(game: gameRows) - height / 2)
+            .accessibilityHidden(true)
     }
 
     /// K7, K8: every pill semibold (only the fill changes, so nothing shifts), no heading line, no arrow; the open one rose.
@@ -634,7 +729,7 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
     }
 }
 
-/// A peek: one line on darker glass: the channel (logo, name, what is on) or the game (names, scores when Scores is on,
+/// A peek: one line (the conveyor draws its darker glass): the channel (logo, name, what is on) or the game (names, scores when Scores is on,
 /// the live clock); the row playing keeps its rose play mark.
 struct PlayerPeek: View {
     let lead: String
@@ -656,7 +751,6 @@ struct PlayerPeek: View {
         }
         .padding(.horizontal, PigSpacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .playerGlass(.peek, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(playing ? .isSelected : [])
     }

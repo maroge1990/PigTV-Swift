@@ -106,6 +106,15 @@ nonisolated struct PlayerTransport: Equatable, Sendable {
 
     init() {}
 
+    /// 1.4.1 (R2; Mark, 12 Dec 2026 22:33Z): a swipe on the recording card's focused bar scrubs while the recording plays
+    /// too (it pauses first, and Back plays on from where it was). `false`: only while paused, as everywhere else (P-D6).
+    static let barSwipesWhilePlaying = true
+
+    /// Whether a swipe scrubs now. `onBar`: the remote is on the recording card's progress bar.
+    static func swipes(paused: Bool, onBar: Bool, whilePlaying: Bool = barSwipesWhilePlaying) -> Bool {
+        paused || (onBar && whilePlaying)
+    }
+
     var scanning: Bool { if case .scanning = mode { return true }; return false }
     var scrubbing: Bool { if case .scrubbing = mode { return true }; return false }
     /// The knob's time while scrubbing.
@@ -254,41 +263,115 @@ nonisolated enum PlayerSwitcherStack {
     static let visibleRows = 3
 
     /// K4: Up from the picture opens on the row above the one playing (the next channel or game is 2 presses); with
-    /// nothing playing in the list, the first row.
+    /// nothing playing in the list, or the first row playing (1.4.1: the list no longer wraps), the first row.
     static func openingRow(playing: Int?, count: Int) -> Int {
-        guard count > 0 else { return 0 }
-        guard let playing, (0..<count).contains(playing) else { return 0 }
-        return count == 1 ? 0 : (playing - 1 + count) % count
+        guard let playing, (0..<max(0, count)).contains(playing) else { return 0 }
+        return max(0, playing - 1)
     }
 
-    /// Up (-1) or Down (+1) in the stack, wrapping.
+    /// Up (-1) or Down (+1) in the stack. 1.4.1 (R1): a hard stop at both ends, no wrap.
     static func step(_ cursor: Int, by delta: Int, count: Int) -> Int {
-        guard count > 0 else { return 0 }
-        return ((cursor + delta) % count + count) % count
+        min(max(0, cursor + delta), max(0, count - 1))
+    }
+}
+
+/// 1.4.1 (R1, Q5 = A): the conveyor. The ring stays in one place and the rows slide through it, all placed from one
+/// number, `position` (the list row at the ring, with its fraction), read from one clock. One press takes
+/// `PigMotion.playerDuration` on the stack's own ease-out; with more rows to go each takes `chainRow`, evenly, and the last
+/// one eases out. Times are the system's uptime. Pure.
+nonisolated struct PlayerConveyor: Equatable, Sendable {
+    /// A row's time when it comes to rest (`PigMotion.playerDuration`; `PlayerTVModelTests` holds them equal).
+    static let restRow: TimeInterval = 0.3
+    /// A row's time in a chain of presses or swipes.
+    static let chainRow: TimeInterval = 0.15
+    /// The rows still to come at most: a held arrow repeats faster than the rows move, and they must stop soon after it
+    /// is let go.
+    static let maxBehind: Double = 5
+
+    /// The row the rows are moving to: the one Select takes.
+    private(set) var row: Int
+    private(set) var from: Double
+    private(set) var began: TimeInterval = 0
+
+    /// At rest on `row`.
+    init(at row: Int) {
+        self.row = row
+        from = Double(row)
     }
 
-    /// A row of the list and its place in the stack: 0 the cursor, -1 the peek above, +1 the peek below, ±2 waiting
-    /// just outside (drawn clear, so a row moving in or out travels the same curve as the rest).
-    struct Slot: Equatable, Sendable {
-        let index: Int
-        let place: Int
+    private var distance: Double { abs(Double(row) - from) }
+    /// The rows before the last one, at the chain's pace.
+    private var chained: Double { max(0, distance - 1) }
+    var duration: TimeInterval { distance == 0 ? 0 : chained * Self.chainRow + Self.restRow }
+
+    func settled(at now: TimeInterval) -> Bool { now - began >= duration }
+
+    /// The list row at the ring.
+    func position(at now: TimeInterval) -> Double {
+        guard !settled(at: now) else { return Double(row) }
+        let elapsed = max(0, now - began), chain = chained * Self.chainRow
+        let gone = elapsed < chain ? elapsed / Self.chainRow
+            : chained + (distance - chained) * Self.easeOut((elapsed - chain) / Self.restRow) // motion: R1 the conveyor's last row
+        return from + (Double(row) < from ? -gone : gone)
     }
 
-    /// The rows drawn for `cursor` in a list of `count`, each row once (a short list never draws a row twice): the
-    /// nearest places first.
-    static func slots(cursor: Int, count: Int) -> [Slot] {
-        guard count > 0 else { return [] }
-        var taken = Set<Int>()
-        var result: [Slot] = []
-        for place in [0, -1, 1, -2, 2] {
-            let index = step(cursor, by: place, count: count)
-            if taken.insert(index).inserted { result.append(Slot(index: index, place: place)) }
+    /// Whether a press to `next` is taken now (`maxBehind`).
+    func accepts(_ next: Int, at now: TimeInterval) -> Bool { abs(Double(next) - position(at: now)) <= Self.maxBehind }
+
+    /// Moves on to `next` from wherever the rows are.
+    mutating func move(to next: Int, at now: TimeInterval) {
+        from = position(at: now)
+        row = next
+        began = now
+    }
+
+    /// The rows drawn at any time of this move, in a list of `count`: what the ring passes and two more each side. A list
+    /// that got shorter ends at its last row.
+    func window(count: Int) -> Range<Int> {
+        guard count > 0 else { return 0..<0 }
+        let end = Double(count - 1)
+        let first = max(0, Int(min(from, Double(row), end).rounded(.down)) - 2)
+        let last = min(count, Int(min(max(from, Double(row)), end).rounded(.up)) + 3)
+        return first..<last
+    }
+
+    /// SwiftUI's `.easeOut`, the curve (0, 0) (0.58, 1), at `x` of its time.
+    static func easeOut(_ x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        var low = 0.0, high = 1.0
+        for _ in 0..<30 {
+            let t = (low + high) / 2
+            if 1.74 * (1 - t) * t * t + t * t * t < x { low = t } else { high = t }
         }
-        return result.sorted { $0.place < $1.place }
+        let t = (low + high) / 2
+        return 3 * (1 - t) * t * t + t * t * t
     }
+}
 
-    /// Whether a row at `place` shows (the cursor and its two peeks).
-    static func visible(_ place: Int) -> Bool { abs(place) <= visibleRows / 2 }
+/// How a row is drawn at `place` rows from the ring (0 in it, -1 the peek above, 1 the peek below, anything between while
+/// moving): it grows from a peek into the full row as it reaches the ring. Pure.
+nonisolated struct PlayerConveyorSlot: Equatable, Sendable {
+    /// Half the window, about the ring's edge (half a row away), in which the peek's words give way to the row's: one is
+    /// gone before the other shows, so no text is ever doubled.
+    static let swap: Double = 0.04
+    /// How far past a peek's place a row has faded out (under the pills, or at the screen's bottom).
+    static let fade: Double = 0.6
+
+    let place: Double
+    let game: Bool
+
+    /// 0 a peek … 1 the full row.
+    var growth: Double { max(0, 1 - abs(place)) }
+    /// The row's centre from the ring's.
+    var offset: CGFloat { CGFloat(place) * PlayerSwitcherLayout.pitch(game: game) }
+    var width: CGFloat { Self.mix(PlayerSwitcherLayout.peekWidth, PlayerSwitcherLayout.rowWidth, growth) }
+    var height: CGFloat { Self.mix(PlayerSwitcherLayout.peekHeight, PlayerSwitcherLayout.rowHeight(game: game), growth) }
+    var rowOpacity: Double { min(1, max(0, (0.5 - abs(place)) / Self.swap)) }
+    var peekOpacity: Double { min(1, max(0, (abs(place) - 0.5) / Self.swap)) }
+    var opacity: Double { min(1, max(0, 1 - (abs(place) - 1) / Self.fade)) }
+
+    static func mix(_ peek: CGFloat, _ row: CGFloat, _ growth: Double) -> CGFloat { peek + (row - peek) * CGFloat(growth) }
 }
 
 /// The stack's geometry in screen points (1920 × 1080), from the agreed board (round2/PFinal.png).
@@ -345,8 +428,8 @@ nonisolated enum PlayerInfoGrid {
     static let left: CGFloat = 100
     /// The centre line: team logos, score digits, button circles.
     static let centreLine: CGFloat = 820
-    /// Button labels hang from here.
-    static let labelTop: CGFloat = 862
+    /// Button labels hang from here: under the focused button's ring.
+    static var labelTop: CGFloat { centreLine + buttonCircle / 2 + buttonLabelGap }
     /// The grey line's centre.
     static let greyLine: CGFloat = 919
     /// The progress row's centre.
@@ -358,9 +441,20 @@ nonisolated enum PlayerInfoGrid {
     static let buttonCell: CGFloat = 124
     static let buttonGap: CGFloat = 8
     static let buttonCircle: CGFloat = 68
+    /// The focused button's scale, and how far its ring then ends below the resting circle (the scale and the ring take no
+    /// layout room).
+    static let buttonLift: CGFloat = 1.1
+    static let buttonRingOutset: CGFloat = 4 // PigFocus.ringOutset (`PlayerTVModelTests` holds them equal)
+    static var buttonRingReach: CGFloat { (buttonCircle / 2 + buttonRingOutset) * buttonLift - buttonCircle / 2 }
+    /// From the circle to its label: 6 clear of the focused ring (1.4.1: the label sat 6 under the circle, so the ring
+    /// crossed the words).
+    static var buttonLabelGap: CGFloat { (buttonRingReach + 6).rounded(.up) }
     static let startTime: CGFloat = 100
     static let bar: ClosedRange<CGFloat> = 232...1128
     static let barHeight: CGFloat = 10
+    /// 1.4.1 (R2): the recording card's bar while the remote is on it.
+    static let focusedBarHeight: CGFloat = 16
+    static let focusedKnob: CGFloat = 34
     static let liveSlot: ClosedRange<CGFloat> = 1168...1352
     static let divider: CGFloat = 1364
     static let nextSlot: ClosedRange<CGFloat> = 1390...1820
@@ -433,8 +527,12 @@ nonisolated enum PlayerScrubLayout {
     static let track: ClosedRange<CGFloat> = 360...1560
     /// The thumbnail's left edge for a knob at `fraction`, kept on the screen.
     static func thumbnailLeft(fraction: Double) -> CGFloat {
+        previewLeft(fraction: fraction, track: track, within: strip)
+    }
+    /// The same for any bar (1.4.1: the recording card's), kept inside `bounds`.
+    static func previewLeft(fraction: Double, track: ClosedRange<CGFloat>, within bounds: CGRect) -> CGFloat {
         let knob = track.lowerBound + CGFloat(min(1, max(0, fraction))) * (track.upperBound - track.lowerBound)
-        return min(max(knob - thumbnail.width / 2, strip.minX), strip.maxX - thumbnail.width)
+        return min(max(knob - thumbnail.width / 2, bounds.minX), bounds.maxX - thumbnail.width)
     }
 }
 
