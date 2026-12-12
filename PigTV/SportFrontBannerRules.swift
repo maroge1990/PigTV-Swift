@@ -612,18 +612,29 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// Mark, 12 Dec 2026 (1.3.1): the scores a row tile draws. At rest a cricket side's current innings only
-    /// (`restScore`), so the 236 pt tile never cuts it short; opened, the whole score.
+    /// (`restScore`), so the 236 pt tile never cuts it short; opened, every innings without the overs (`openScore`;
+    /// Mark, 12 Dec: "326/4 & 120/2" fits the opened tile, the overs stay on the game page).
     static func tileScores(_ scores: [String]?, open: Bool) -> [String]? {
-        open ? scores : scores?.map(restScore)
+        scores?.map { open ? openScore($0) : restScore($0) }
+    }
+
+    /// A score's innings without their overs ("326/4 & 120/2 (35.2 ov)" -> ["326/4", "120/2"]), empty ones dropped.
+    private static func innings(_ score: String) -> [String] {
+        score.split(separator: "&").map {
+            $0.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
     }
 
     /// A cricket score's current innings: its last innings, without the overs ("326/4 & 120/2 (35.2 ov)" -> "120/2",
     /// "245/6 (48.2)" -> "245/6"). Other sports' scores are bare numbers (C-O), left as they are.
     static func restScore(_ score: String) -> String {
-        let innings = score.split(separator: "&").map {
-            $0.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
-        }
-        return innings.last { !$0.isEmpty } ?? score.trimmingCharacters(in: .whitespaces)
+        innings(score).last ?? score.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// An opened tile's score: every innings, without the overs ("326/4 & 120/2 (35.2 ov)" -> "326/4 & 120/2").
+    static func openScore(_ score: String) -> String {
+        let all = innings(score)
+        return all.isEmpty ? score.trimmingCharacters(in: .whitespaces) : all.joined(separator: " & ")
     }
 
     /// The short status an opened scoreboard adds: the live clock ("Q3 4:12", "2nd half 62'"), nothing more than LIVE

@@ -756,7 +756,11 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.restScore("21"), "21", "other sports as they are")
         let scores = ["326/4 & 120/2 (35.2 ov)", "250"]
         XCTAssertEqual(SportFrontBannerRules.tileScores(scores, open: false), ["120/2", "250"])
-        XCTAssertEqual(SportFrontBannerRules.tileScores(scores, open: true), scores, "opened: the whole score")
+        XCTAssertEqual(SportFrontBannerRules.tileScores(scores, open: true), ["326/4 & 120/2", "250"],
+                       "opened: every innings, no overs (Mark, 12 Dec)")
+        XCTAssertEqual(SportFrontBannerRules.openScore("406/5d & 169 (40 ov)"), "406/5d & 169")
+        XCTAssertEqual(SportFrontBannerRules.openScore("21"), "21", "other sports as they are")
+        XCTAssertEqual(SportFrontBannerRules.openScore(""), "")
         XCTAssertNil(SportFrontBannerRules.tileScores(nil, open: false))
     }
 
