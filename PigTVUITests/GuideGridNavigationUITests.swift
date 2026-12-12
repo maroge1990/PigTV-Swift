@@ -52,6 +52,9 @@ final class GuideGridNavigationUITests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENapp.screenshot()_DIR"], !dir.isEmpty {
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+        }
     }
 
     @MainActor

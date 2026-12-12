@@ -101,6 +101,16 @@ final class PlayerButtonsUITests: XCTestCase {
         expect(surface, "line=row; button=playPause", "Up reaches Pause")
         XCUIRemote.shared.press(.down)
         expect(surface, "line=track", "Down returns to the bar")
+        // Holding Right scans: the thumbnail and time ride above the card (a picture to look at: mac-gate --shots).
+        XCUIRemote.shared.press(.right, forDuration: 1.5)
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "recording-card-scan"; attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("recording-card-scan.png"))
+        }
+        expect(surface, "info; action=0; line=track", "a scan on the bar keeps the card open")
         app.terminate()
     }
 
@@ -136,6 +146,13 @@ final class PlayerButtonsUITests: XCTestCase {
         expect(surface, "line=track", timeout: 5)
         XCUIRemote.shared.press(.up)
         expect(surface, "line=row; button=playPause")
+        // The card hides after a few idle seconds, about when the break (at 10 s) starts: presses along the row keep it open.
+        var right = true
+        XCTAssertTrue(waitUntil(8) {
+            XCUIRemote.shared.press(right ? .right : .left)
+            right.toggle()
+            return self.position(surface) >= 8
+        }, "the recording plays up to the break: \(state(surface))")
         expect(surface, "line=bar; button=skipBreak", "a break starting selects Skip break", timeout: 8)
         XCUIRemote.shared.press(.down)
         expect(surface, "hidden", "Down from the bar's buttons hides")
