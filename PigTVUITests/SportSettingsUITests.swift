@@ -69,7 +69,7 @@ final class SportSettingsUITests: XCTestCase {
     }
 
     /// 1.3.1 (Mark's photo): with a full account the page scrolls, and the tab bar stays on screen over it: nothing of the
-    /// page shows behind or above the bar (the pixels above the bar are those from before the scroll), and the menu and
+    /// page shows behind or above the bar (the pixels down to the bar's foot are those from before the scroll), and the menu and
     /// the rows stay inside the side edges.
     @MainActor
     func testAFullPageScrollsUnderTheTabBarUnseen() throws {
@@ -87,12 +87,19 @@ final class SportSettingsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1) // the focus move settles
         attach(app, "settings-sport-many-top")
         let top = first.frame.minY
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.exists && bar.frame.midY > 0 && bar.frame.midY < Self.barFoot, "the tab bar is on screen: \(bar.frame)")
         let before = try XCTUnwrap(band(app))
         walk(app, to: last)
         Thread.sleep(forTimeInterval: 1)
         attach(app, "settings-sport-many-scrolled")
         XCTAssertLessThan(first.frame.minY, top - 50, "the page did not scroll, so this proves nothing")
-        XCTAssertEqual(try XCTUnwrap(band(app)), before, "the page shows above the tab bar")
+        XCTAssertTrue(bar.exists && bar.frame.midY > 0 && bar.frame.midY < Self.barFoot, "the tab bar stays: \(bar.frame)")
+        // Drawn again, a few pixels round differently; a row behind the bar changes thousands (its card, text and switch).
+        let after = try XCTUnwrap(band(app))
+        XCTAssertEqual(after.count, before.count)
+        let changed = zip(after, before).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 8 ? 1 : 0) }
+        XCTAssertLessThan(changed, 400, "the page shows behind or above the tab bar (\(changed) of \(before.count) values changed)")
         XCTAssertGreaterThanOrEqual(app.buttons["settings.menu.sport"].frame.minX, 80, "the menu is cut at the left")
         XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.maxX - 80, "the rows run off the right")
     }
@@ -109,14 +116,25 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(target.hasFocus, "focus never reached \(target.identifier): \(focused(app).identifier)")
     }
 
-    /// The pixels of the strip above the tab bar (full width, the top 40 points), as PNG data.
+    /// The tab bar's lower edge (its pill ends at 113; the page fades in from 118).
+    private static let barFoot: CGFloat = 114
+
+    /// The pixels from the screen's top to the tab bar's foot (full width), four bytes each.
     @MainActor
-    private func band(_ app: XCUIApplication) -> Data? {
+    private func band(_ app: XCUIApplication) -> [UInt8]? {
         let image = app.screenshot().image
         guard let cg = image.cgImage else { return nil }
-        let height = 40 * CGFloat(cg.width) / image.size.width
-        guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: height)) else { return nil }
-        return UIImage(cgImage: crop).pngData()
+        let height = Int(Self.barFoot * CGFloat(cg.width) / image.size.width)
+        guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: height)) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: cg.width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: cg.width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: cg.width, height: height))
+            return true
+        }
+        return drawn ? pixels : nil
     }
 
     // MARK: Build 2 D10/D14: moving a sport (hold Select, Up/Down, Select drops, Menu cancels)
