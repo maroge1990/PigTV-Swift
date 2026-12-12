@@ -334,7 +334,7 @@ struct SportFollowCards: View {
                             VStack(spacing: 0) {
                                 ForEach(Array((narrow ? lines.narrow : lines.stacked).enumerated()), id: \.offset) { _, line in
                                     Text(line).lineLimit(narrow ? 1 : nil).multilineTextAlignment(.center)
-                                        .pigMinimumScale(narrow ? 0.7 : 1, size: PigType.body)
+                                        .pigMinimumScale(narrow ? 0.55 : 1, size: PigType.body) // "Championship" whole on a 375 pt iPhone
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
