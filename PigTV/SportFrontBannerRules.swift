@@ -668,7 +668,7 @@ nonisolated enum SportFrontBannerRules {
         var league: String? = nil
         /// Round 50: the chip's words (`SportFrontLayout.sportTitle`: one league, its name).
         var title: String = ""
-        /// D1 (build 2): the sport's earliest next start (`more[].next`, epoch ms), nil when the server sends none.
+        /// D1 (build 2): the sport's earliest next start (epoch ms, `nextStart`), nil when the server sends none.
         var next: Double? = nil
         var id: String { sport }
     }
@@ -698,7 +698,16 @@ nonisolated enum SportFrontBannerRules {
         let league = entries.first?.league ?? front.sections?.first { $0.sport == sport }?.leagues.first
             ?? front.more?.first { $0.sport == sport }?.leagues.first
         return Chip(sport: sport, live: live, league: league, title: SportFrontLayout.sportTitle(sport, in: front, labels: labels),
-                    next: front.more?.first { $0.sport == sport }?.next)
+                    next: nextStart(sport, in: front))
+    }
+
+    /// A sport's next start (epoch ms). 1.3.1: a sport in `sections` (Football starting soon) has no `more` entry, so
+    /// its leagues' `sports[].next` fill in. `more[].next` (the server's own answer for the sport, D1) wins when sent, so
+    /// a More sports tile is as before; of the leagues' starts, the earliest still to come (a stale past one would hide
+    /// a later league's, as `nextWords` says nothing for a past date).
+    static func nextStart(_ sport: String, in front: SportFront) -> Double? {
+        if let next = front.more?.first(where: { $0.sport == sport })?.next { return next }
+        return front.sports.filter { $0.sportName == sport }.compactMap { $0.next?.start }.filter { $0 > front.now }.min()
     }
 
     /// D1 (build 2): a More sports tile's (and an Apple TV sport button's) next date while nothing of the sport is live:

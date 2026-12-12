@@ -597,6 +597,34 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertNil(try decode(#"{"name":"Arsenal","league":"EPL","color":7}"#).color, "tolerant of a wrong type")
     }
 
+    /// 1.3.1: a sport in `sections` (Football starting soon) has no `more` entry: its chip's next date is its leagues'
+    /// earliest `sports[].next` still to come; `more[].next` wins when sent.
+    func testASectionSportsChipHasItsNextDate() throws {
+        let now = 1_793_410_062_253.0
+        let front = try self.front { json in
+            var sports = json["sports"] as? [[String: Any]] ?? []
+            sports += [["league": "EPL", "sport": "Football", "live": 0, "line": "next",
+                        "next": ["gameId": "e1", "start": now + 7_200_000]],
+                       ["league": "FA Cup", "sport": "Football", "live": 0, "line": "next",
+                        "next": ["gameId": "f1", "start": now + 3_600_000]],
+                       ["league": "UEFA", "sport": "Football", "live": 0, "line": "next",
+                        "next": ["gameId": "u1", "start": now - 60_000]]]
+            json["sports"] = sports
+            json["sections"] = [["sport": "Football", "reason": "soon", "leagues": ["EPL", "FA Cup", "UEFA"]]]
+            json["more"] = [["sport": "F1", "live": 0, "leagues": ["F1"], "next": now + 86_400_000]]
+        }
+        XCTAssertEqual(front.now, now, "control: the fixture's now")
+        XCTAssertEqual(SportFrontBannerRules.chip("Football", in: front).next, now + 3_600_000,
+                       "the earliest league start to come (a past one is skipped)")
+        XCTAssertEqual(SportFrontBannerRules.chip("F1", in: front).next, now + 86_400_000,
+                       "more[].next wins over the league's own (sports[] has F1 two hours ahead)")
+        XCTAssertNil(SportFrontBannerRules.chip("Cricket", in: front).next, "no next anywhere")
+        let chip = SportFrontBannerRules.chip("Football", in: front)
+        XCTAssertEqual(SportFrontBannerRules.chipLine(chip, now: SportFrontText.date(now)),
+                       SportFrontBannerRules.nextWords(now + 3_600_000, now: SportFrontText.date(now)))
+        XCTAssertNotNil(SportFrontBannerRules.chipLine(chip, now: SportFrontText.date(now)), "the chip says Next …")
+    }
+
     func testAChipCarriesItsLeagueForItsColour() throws {
         let chips = SportFrontBannerRules.chips(try front())
         XCTAssertFalse(chips.isEmpty)
