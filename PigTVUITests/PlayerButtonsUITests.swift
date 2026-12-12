@@ -53,6 +53,30 @@ final class PlayerButtonsUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #378 (SPEC §6): from the picture Down opens the info card and Up the switcher; Play/Pause pauses with the scrub
+    /// strip, as Apple's player. Before, Down opened the channel list and Play/Pause opened the info.
+    @MainActor
+    func testDownOpensTheInfoUpTheSwitcherAndPauseTheStrip() throws {
+        let (app, surface) = try launch("player")
+        expect(surface, "info", timeout: 5)
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        XCUIRemote.shared.press(.down)
+        expect(surface, "info; action=0; line=row; button=playPause", "Down opens the info card")
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        XCUIRemote.shared.press(.up)
+        expect(surface, "channels", "Up opens the switcher")
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        XCUIRemote.shared.press(.playPause)
+        expect(surface, "scrub", "Play/Pause pauses and shows the strip")
+        XCUIRemote.shared.press(.playPause)
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        app.terminate()
+    }
+
     @MainActor
     func testRecordingBreakSelectsSkipBreakOnTheBarAndGoToLiveFollowsIt() throws {
         let (app, surface) = try launch("recording-player-golive")

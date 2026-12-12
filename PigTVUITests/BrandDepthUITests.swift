@@ -56,7 +56,7 @@ final class BrandDepthUITests: XCTestCase {
             shot(app, "live-tracks-selected-\(mode)")
             XCUIRemote.shared.press(.menu)
             expect(surface, "hidden")
-            XCUIRemote.shared.press(.down)
+            XCUIRemote.shared.press(.up)
             expect(surface, "channels")
             shot(app, "live-channels-\(mode)")
             let channel = value(surface)
