@@ -89,13 +89,14 @@ struct SportFrontLiveRow: View {
 
     /// The 4 pt divider, a tile high; with `day`, the day's name above it on the label's line.
     private func divider(day: String?) -> some View {
-        Capsule().fill(Color.pigText)
+        let gap = SportFrontMetrics.rowLabelGap // read here: the guide's closure is not on the main actor
+        return Capsule().fill(Color.pigText)
             .frame(width: SportFrontMetrics.rowTodayLine.width, height: SportFrontMetrics.miniHeight)
             .overlay(alignment: .top) {
                 if let day {
                     Text(day).font(SportFrontMetrics.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
                         .fixedSize()
-                        .alignmentGuide(.top) { d in d[.bottom] + SportFrontMetrics.rowLabelGap }
+                        .alignmentGuide(.top) { d in d[.bottom] + gap }
                         .accessibilityIdentifier("sport.front.row.day")
                 }
             }
