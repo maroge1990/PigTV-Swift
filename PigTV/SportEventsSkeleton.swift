@@ -757,20 +757,16 @@ struct SportEventsFullList: View {
 
     @ViewBuilder
     private func gridColumns<T: Identifiable, Row: View>(_ columns: [[T]], @ViewBuilder row: @escaping (T) -> Row) -> some View {
-        let half = (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2
             Group {
                 switch shape {
-                case .tv:
-                    HStack(alignment: .top, spacing: 0) {
-                        listColumn(columns.first ?? [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.columnGap)
-                        listColumn(columns.count > 1 ? columns[1] : [], row: row).frame(width: half).padding(.trailing, SportSkeletonMetrics.gutter)
-                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row).frame(width: SportSkeletonMetrics.sideWidth)
-                    }
-                case .padLandscape:
-                    HStack(alignment: .top, spacing: 0) {
-                        listColumn(columns.first ?? [], row: row).frame(maxWidth: .infinity).padding(.trailing, SportSkeletonMetrics.columnGap)
-                        listColumn(columns.count > 1 ? columns[1] : [], row: row).frame(maxWidth: .infinity).padding(.trailing, SportSkeletonMetrics.gutter)
-                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row).frame(width: SportSkeletonMetrics.sideWidth)
+                case .tv, .padLandscape:
+                    // 1.3.1: three equal columns with equal gaps (before, the main halves and the side: 551 | 24 | 551 | 64 | 570).
+                    SportThreeColumns(width: shape == .tv ? SportSkeletonMetrics.fullListWidth : nil) {
+                        listColumn(columns.first ?? [], row: row)
+                    } second: {
+                        listColumn(columns.count > 1 ? columns[1] : [], row: row)
+                    } third: {
+                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row)
                     }
                 case .padPortrait:
                     HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {

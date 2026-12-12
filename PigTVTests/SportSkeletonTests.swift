@@ -161,6 +161,21 @@ final class SportSkeletonTests: XCTestCase {
         #endif
     }
 
+    /// 1.3.1: the TV's "All games" lists (fixture and events) draw three columns of one width with one gap between
+    /// each, across the main and side columns' width. Before, the main area's halves and the side column measured
+    /// 551 | 24 | 551 | 64 | 570 on the Apple TV.
+    func testTheFullListsThreeColumnsAreEqualWithEqualGaps() {
+        let total = SportSkeletonMetrics.mainWidth + SportSkeletonMetrics.gutter + SportSkeletonMetrics.sideWidth
+        let drawn = 3 * SportSkeletonMetrics.fullListWidth + 2 * SportSkeletonMetrics.columnGap
+        XCTAssertLessThanOrEqual(drawn, total, "the three columns and two gaps fit the width")
+        XCTAssertLessThan(total - drawn, 3, "and fill it, to the point")
+        #if os(tvOS)
+        XCTAssertEqual(SportSkeletonMetrics.fullListWidth, 570)
+        XCTAssertNotEqual(SportSkeletonMetrics.fullListWidth, (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2,
+                          "not the main area's half (551)")
+        #endif
+    }
+
     // MARK: Fixture rules
 
     func testTableColumnsPickPlayedDifferenceAndPoints() {

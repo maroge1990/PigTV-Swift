@@ -250,6 +250,9 @@ nonisolated enum SportSkeletonMetrics {
     static let rowsPerColumn = 5
     /// The full-list screen's column length (TV: 6 + 6 + 4 across the main and side columns).
     static let fullListColumn = 6
+    /// 1.3.1: the full-list screen's column width on the TV (`SportThreeColumns`): three equal columns with `columnGap`
+    /// between each across the main and side columns' width (tvOS 570 pt); before, 551 | 24 | 551 | 64 | 570.
+    static let fullListWidth: CGFloat = ((mainWidth + gutter + sideWidth - 2 * columnGap) / 3).rounded(.down)
     /// The light tint on a followed row (rule 9).
     static let followTint: Double = 0.12
 }

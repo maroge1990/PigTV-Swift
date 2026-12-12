@@ -738,6 +738,34 @@ struct SportTwoColumns<Left: View, Right: View>: View {
     }
 }
 
+/// 1.3.1: a full-list screen's three columns (rule 51; the TV and an iPad in landscape), each one width with one gap
+/// (`columnGap`) between them; shared by the fixture and events lists. Before, the TV's were the main area's two
+/// halves and the side column, 551 | 24 | 551 | 64 | 570.
+struct SportThreeColumns<First: View, Second: View, Third: View>: View {
+    /// Every column's width (the TV's `fullListWidth`); nil shares the width out equally (an iPad).
+    var width: CGFloat? = nil
+    @ViewBuilder let first: () -> First
+    @ViewBuilder let second: () -> Second
+    @ViewBuilder let third: () -> Third
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
+            column(first())
+            column(second())
+            column(third())
+        }
+    }
+
+    /// Min 0 when shared out, so a long name cannot widen its column.
+    @ViewBuilder private func column(_ content: some View) -> some View {
+        if let width {
+            content.frame(width: width, alignment: .topLeading)
+        } else {
+            content.frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
 /// A one-line note in the main area (off-season, scores missing): grey words, no card.
 struct SportSkeletonNote: View {
     let text: String

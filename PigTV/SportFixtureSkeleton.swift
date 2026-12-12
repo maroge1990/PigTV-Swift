@@ -621,26 +621,15 @@ struct SportFixtureSkeleton: View {
             SportBounded(identifier: "sport.list.scroll") { _ in
             Group {
                 switch shape {
-                case .tv:
-                    HStack(alignment: .top, spacing: 0) {
+                case .tv, .padLandscape:
+                    // TestFlight 504 (the iPad) and 1.3.1 (the TV, before 551 | 24 | 551 | 64 | 570): three columns of
+                    // one width with one gap (the side column's narrower width made the rows' columns disagree).
+                    SportThreeColumns(width: shape == .tv ? SportSkeletonMetrics.fullListWidth : nil) {
                         listColumn(columns.first ?? [], fixture: fixture)
-                            .frame(width: (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2)
-                            .padding(.trailing, SportSkeletonMetrics.columnGap)
+                    } second: {
                         listColumn(columns.count > 1 ? columns[1] : [], fixture: fixture)
-                            .frame(width: (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2)
-                            .padding(.trailing, SportSkeletonMetrics.gutter)
+                    } third: {
                         listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], fixture: fixture)
-                            .frame(width: SportSkeletonMetrics.sideWidth)
-                    }
-                case .padLandscape:
-                    // TestFlight 504: three columns of one width (min 0, so a long name cannot widen its column; the
-                    // side column's narrower width made the rows' columns disagree across the screen).
-                    HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
-                        listColumn(columns.first ?? [], fixture: fixture).frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-                        listColumn(columns.count > 1 ? columns[1] : [], fixture: fixture)
-                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], fixture: fixture)
-                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                     }
                 case .padPortrait:
                     // R52bIPadPNFLAll: 8 + 8, of one width.
