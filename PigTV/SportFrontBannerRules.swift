@@ -116,7 +116,7 @@ nonisolated enum SportFrontBannerRules {
         if let session {
             let state = stateWords(status: session.status, watch: session.watch, recording: nil)
             let words = progress && session.status == .finished ? progressWords(session.watch) ?? state.words : state.words
-            let meta = metaLine(venue: event.venue, score: nil, start: session.start, channel: event.channel,
+            let meta = metaLine(stage: event.stage, venue: event.venue, score: nil, start: session.start, channel: event.channel,
                                 duration: session.watch.durationSec, now: now, calendar: calendar)
             return Top(kicker: kicker(prefix: session.name, words: words), tone: state.tone, title: event.name,
                        meta: meta,
@@ -126,19 +126,20 @@ nonisolated enum SportFrontBannerRules {
         let words = progress && event.status == .finished ? progressWords(event.watch) ?? state.words : state.words
         // TestFlight 504 (A2): a driver's race already run reads as past ("Last race").
         let prefix = event.competition ?? (kind == .driver ? (event.status == .finished ? "Last race" : "Race") : nil)
-        let meta = metaLine(venue: event.venue, score: hidden ? nil : event.score, start: event.start,
+        let meta = metaLine(stage: event.stage, venue: event.venue, score: hidden ? nil : event.score, start: event.start,
                             channel: event.channel, duration: event.watch.durationSec, now: now, calendar: calendar)
         return Top(kicker: kicker(prefix: prefix, words: words), tone: state.tone, title: event.name, meta: meta,
                    buttons: buttons(status: event.status, watch: event.watch, recording: event.recording,
                                     noun: kind == .driver ? "race" : nil))
     }
 
-    /// "Sakhir · Mon 2:00 am · Kayo · 1 h 38 m": venue, the score (only as the answer sent it), when, channel, length.
-    /// A start outside `SportBanners.times` (an event made on the device) leaves the date out.
-    static func metaLine(venue: String?, score: String?, start: Double, channel: String?, duration: Double?, now: Date,
-                         calendar: Calendar = .current) -> String {
+    /// "Round 20 · Marvel Stadium · Sat 7:40 pm · Kayo · 1 h 38 m": the stage (1.4.0, D3: always named when known), venue,
+    /// the score (only as the answer sent it), when, channel, length. A start outside `SportBanners.times` (an event made
+    /// on the device) leaves the date out.
+    static func metaLine(stage: String? = nil, venue: String?, score: String?, start: Double, channel: String?,
+                         duration: Double?, now: Date, calendar: Calendar = .current) -> String {
         let when = SportBanners.times.contains(start) ? dateLine(SportFrontText.date(start), now: now, calendar: calendar) : nil
-        let parts: [String?] = [venue, score, when, channel,
+        let parts: [String?] = [stage, venue, score, when, channel,
                                 duration.flatMap(Self.duration)]
         return parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -209,13 +210,86 @@ nonisolated enum SportFrontBannerRules {
 
     // MARK: Event tiles
 
-    /// The words an opened tile shows: the event's name, then its competition (a result or a live game) or, for a game
-    /// to come, its date; nil second line when there is none.
-    static func tileLines(_ event: SportBanners.Event, now: Date, calendar: Calendar = .current) -> (title: String, detail: String?) {
-        if event.status == .scheduled || event.status == .unknown {
-            return (event.name, shortDate(SportFrontText.date(event.start), now: now, calendar: calendar))
+    /// 1.4.0 (D2, T2 option C; D3): what an event tile says, on Apple TV, iPad and iPhone alike.
+    /// `title`: "v North Melbourne" at home, "at North Melbourne" away, "v …" on a neutral or unknown ground, never the
+    /// followed team's own name; a driver's or player's event: its name ("Abu Dhabi Grand Prix").
+    /// `details`: line 2, longest first: "Sat 7:40 pm · Marvel Stadium" (to come), "Q3 12:04 · Marvel Stadium" (live, the
+    /// dot drawn before it: `live`), "Sat 6 Dec · Marvel Stadium" (finished, beside its result chip); a competition that
+    /// is not the follow's usual league leads ("FA Cup Round 3 · …"), with the stage only for cups and finals (league
+    /// rounds stay off tiles). Too long: the venue goes first, then the competition; never the time or the clock.
+    struct TileWords: Equatable, Sendable {
+        let title: String
+        let details: [String]
+        let live: Bool
+        var detail: String? { details.first }
+    }
+
+    static func tileWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:],
+                          clock: String? = nil, now: Date, calendar: Calendar = .current) -> TileWords {
+        let title: String
+        switch follow.kind {
+        case .driver, .player: title = event.name
+        default:
+            if let opponent = opponentName(event, follow: follow) {
+                title = (event.homeAway == .away ? "at " : "v ") + opponent
+            } else {
+                title = mentions(event.name, follow.name) ? (event.status == .finished ? "Last game" : "Next game") : event.name
+            }
         }
-        return (event.name, event.competition)
+        let live = event.status == .live
+        let date = SportFrontText.date(event.start)
+        let timed = SportBanners.times.contains(event.start)
+        let when: String?
+        switch event.status {
+        case .live: when = clock.flatMap { $0.isEmpty ? nil : $0 } ?? "Live"
+        case .finished: when = timed ? dayDate(date, calendar: calendar) : nil
+        default: when = timed ? dateLine(date, now: now, calendar: calendar) : nil
+        }
+        let cup = cupWords(event, follow: follow, labels: labels)
+        var details: [String] = []
+        for parts in [[cup, when, event.venue], [cup, when], [when]] {
+            let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            if !line.isEmpty && !details.contains(line) { details.append(line) }
+        }
+        return TileWords(title: title, details: details, live: live)
+    }
+
+    /// The other side's name: the server's `opponent` (1.4.0), else (an older server) the side of "Home v Away" that is
+    /// not the follow, else the event's `short` code; nil when the follow's side cannot be told. Never the follow.
+    static func opponentName(_ event: SportBanners.Event, follow: SportBanners.Follow) -> String? {
+        if let opponent = event.opponent, !same(opponent, follow.name) { return opponent }
+        let sides = event.name.components(separatedBy: " v ")
+        if sides.count == 2 {
+            let mine = sides.map { same($0, follow.name) }
+            if mine[0] != mine[1] { return mine[0] ? sides[1] : sides[0] }
+        }
+        if let short = event.short, !short.isEmpty, !same(short, follow.name), mentions(event.name, follow.name) { return short }
+        return nil
+    }
+
+    /// The competition when it is not the follow's usual league (never "AFL" on a Collingwood banner), then the stage
+    /// for a cup (any round) or a final, semi or knockout stage of any competition; nil otherwise.
+    static func cupWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:]) -> String? {
+        let usual = [follow.league, SportLabels.label(follow.league, in: labels)]
+        let cup = event.competition.flatMap { name in usual.contains { same(name, $0) } ? nil : name }
+        let stage = event.stage.flatMap { cup != nil || knockout($0) ? $0 : nil }
+        let words = [cup, stage].compactMap { $0 }.joined(separator: " ")
+        return words.isEmpty ? nil : words
+    }
+
+    /// A stage that is a cup tie or a final series' ("Semifinals - 1st Leg", "Grand Final", "Wild Card"), never a league
+    /// round ("Round 20", "Week 5").
+    static func knockout(_ stage: String) -> Bool {
+        stage.range(of: #"\b(final|semi|quarter|round of \d+|play-?off|knockout|elimination|qualif|leg\b|wild card|divisional|conference|super bowl)"#,
+                    options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private static func same(_ a: String, _ b: String) -> Bool {
+        a.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.trimmingCharacters(in: .whitespaces)) == .orderedSame
+    }
+
+    private static func mentions(_ text: String, _ name: String) -> Bool {
+        !name.isEmpty && text.range(of: name, options: .caseInsensitive) != nil
     }
 
     /// The chip at a tile's bottom-left: "Live" for a live event, the result of a finished one (only as the answer sent

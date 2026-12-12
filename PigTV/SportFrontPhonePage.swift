@@ -127,7 +127,7 @@ struct SportFrontPhonePage: View {
             note(SportFrontBannerRules.noScoresTitle, SportFrontBannerRules.noScoresText, "sport.front.scoresUnavailable")
         }
         SportFollowCards(banners: banners, front: front, hidden: shown, now: now, app: app, client: browse.client, flow: flow,
-                         settings: browse.sportFollowsEnabled, wide: wide)
+                         settings: browse.sportFollowsEnabled, wide: wide, labels: model.labels)
         if parts.isEmpty {
             note(SportFrontBannerRules.quietTitle, SportFrontBannerRules.quietText, "sport.front.quiet")
         } else if wide {

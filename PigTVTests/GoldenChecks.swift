@@ -92,6 +92,11 @@ enum GoldenChecks {
         _ = try decode(SportPagePreferences.self, "sports-pages-preferences"); mark("sports-pages-preferences")
         let front = try decode(SportFront.self, "sports-front"); mark("sports-front")
         try expect(!front.games.isEmpty && !front.follows.isEmpty, "sports-front: games and follows")
+        // 1.4.0 (C-Z): the banners, an event with its opponent, ground and stage
+        let banners = try decode(SportBanners.self, "sports-front-banners"); mark("sports-front-banners")
+        try expect(banners.banners.contains { $0.events.contains { $0.opponent != nil && $0.homeAway != nil && $0.stage != nil } },
+                   "sports-front-banners: an event with its opponent, ground and stage")
+        try expect(front.games.contains { $0.stage?.value == "Round 20" }, "sports-front: a card with its stage (1.4.0)")
         let f1 = try decode(F1Page.self, "sports-page-f1"); mark("sports-page-f1")
         try expect(f1.available && f1.weekend != nil && !(f1.weekend?.sessions.isEmpty ?? true), "sports-page-f1: the weekend's sessions")
         let cricket = try decode(CricketPage.self, "sports-page-cricket"); mark("sports-page-cricket")

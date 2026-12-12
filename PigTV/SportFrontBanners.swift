@@ -331,6 +331,8 @@ struct SportBannerCarousel: View {
     let flow: SportRecordFlow
     /// The server has per-account follows (C-U): the empty banner offers Choose teams.
     let settings: Bool
+    /// 1.4.0 (D2): the catalogue's league labels, so a follow's usual league is never named on its tiles.
+    var labels: [String: String] = [:]
     /// A game asked for from outside the page (the Top Shelf, `SportFrontModel.reveal`), and what to call once shown.
     var reveal: SportFrontBannerRules.Reveal? = nil
     var revealed: () -> Void = {}
@@ -818,7 +820,9 @@ struct SportBannerCarousel: View {
 
     private func tile(_ banner: SportBanners.Banner, _ event: SportBanners.Event, index: Int, open: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-        let lines = SportFrontBannerRules.tileLines(event, now: now)
+        // 1.4.0 (D2, D3): "v/at Opponent" over "when · where" (a live game's clock from C-R's card)
+        let clock = event.status == .live ? front.game(event.id).map { SportFrontText.cardClock($0, in: front, hidden: hidden) } : nil
+        let lines = SportFrontBannerRules.tileWords(event, follow: banner.follow, labels: labels, clock: clock, now: now)
         let ahead = event.status == .scheduled || event.status == .unknown
         // Codex sign-off (medium): what the panel's primary would do for this event (a live session's card).
         let action = SportFrontBannerRules.tileAction(banner, event: index, chosenSessions: chosenSession, front: front,
@@ -845,8 +849,15 @@ struct SportBannerCarousel: View {
                 if open {
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                         Text(lines.title).font(SportFrontMetrics.tileTitle).lineLimit(1)
-                        if let detail = lines.detail {
-                            Text(detail).font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        if !lines.details.isEmpty {
+                            HStack(spacing: PigSpacing.xs) {
+                                if lines.live {
+                                    Circle().fill(Color.pigDanger)
+                                        .frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)
+                                        .accessibilityHidden(true)
+                                }
+                                SportTileDetail(details: lines.details)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -922,5 +933,20 @@ extension SportGamePress {
                 app.presenter.present(.recordingPlayer(recording, noLive: true))
             }
         }
+    }
+}
+
+/// 1.4.0 (D2): an event tile's second line, the longest of `details` that fits on one line (the venue goes first, then
+/// the competition; the time or clock always stays).
+struct SportTileDetail: View {
+    let details: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(details, id: \.self) { line in
+                Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary)
     }
 }

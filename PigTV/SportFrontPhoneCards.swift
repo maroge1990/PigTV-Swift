@@ -24,6 +24,8 @@ struct SportFollowCards: View {
     let settings: Bool
     /// An iPad in portrait: wider cards and margins.
     let wide: Bool
+    /// 1.4.0 (D2): the catalogue's league labels (a follow's usual league is never named on its tiles).
+    var labels: [String: String] = [:]
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The card shown, by its follow (a list reordered by the next answer keeps it).
@@ -305,7 +307,7 @@ struct SportFollowCards: View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous)
         let ahead = event.status == .scheduled || event.status == .unknown
         let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
-        let lines = SportFrontBannerRules.tileLines(event, now: now)
+        let lines = SportFrontBannerRules.tileWords(event, follow: banner.follow, labels: labels, now: now)
         return Button {
             pigWithAnimation(reduceMotion: reduceMotion) { chosenEvent[banner.id] = index }
         } label: {

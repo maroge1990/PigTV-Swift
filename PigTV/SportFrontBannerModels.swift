@@ -129,20 +129,32 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         /// C-R's card `recording` (a scheduled or running recording), when there is one.
         var recording: SportsGame.RecordingMark? = nil
         var sessions: [Session] = []
+        /// 1.4.0 (C-Z, D2): the other side's name ("North Melbourne"); nil from an older server or when the server does
+        /// not know the follow's side.
+        var opponent: String? = nil
+        /// 1.4.0 (C-Z, D2): the follow's ground; nil on a neutral ground, when unknown, or from an older server.
+        var homeAway: HomeAway? = nil
+        /// 1.4.0 (C-Z, D3): the stage in ESPN's words ("Round 20", "Semifinals - 1st Leg", "3rd Test"); nil when unknown.
+        var stage: String? = nil
+
+        enum HomeAway: String, Sendable { case home, away }
 
         var cachedLogo: String? { SportBanners.cached(logo) }
 
         enum CodingKeys: String, CodingKey {
             case id, name, short, logo, start, end, status, competition, venue, channel, result, score, watch, recording, sessions
+            case opponent, homeAway, stage
         }
 
         init(id: String, name: String, short: String? = nil, logo: String? = nil, start: Double, end: Double? = nil,
              status: Status = .scheduled, competition: String? = nil, venue: String? = nil, channel: String? = nil,
              result: String? = nil, score: String? = nil, watch: Watch = .none,
-             recording: SportsGame.RecordingMark? = nil, sessions: [Session] = []) {
+             recording: SportsGame.RecordingMark? = nil, sessions: [Session] = [],
+             opponent: String? = nil, homeAway: HomeAway? = nil, stage: String? = nil) {
             self.id = id; self.name = name; self.short = short; self.logo = logo; self.start = start; self.end = end
             self.status = status; self.competition = competition; self.venue = venue; self.channel = channel
             self.result = result; self.score = score; self.watch = watch; self.recording = recording; self.sessions = sessions
+            self.opponent = opponent; self.homeAway = homeAway; self.stage = stage
         }
 
         init(from decoder: Decoder) throws {
@@ -163,6 +175,10 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             recording = ((try? c.decodeIfPresent(SportsGame.RecordingMark.self, forKey: .recording)) ?? nil)
                 .flatMap { $0.isValid ? $0 : nil }
             sessions = ((try? c.decodeIfPresent(LossyList<Session>.self, forKey: .sessions)) ?? nil)?.items ?? []
+            // 1.4.0: absent from an older server; a value of another type or an unknown ground reads as unknown
+            opponent = c.bannerText(.opponent)
+            homeAway = c.bannerText(.homeAway).flatMap(HomeAway.init(rawValue:))
+            stage = c.bannerText(.stage)
         }
     }
 

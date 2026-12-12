@@ -142,7 +142,7 @@ struct SportFrontTVPage: View {
         let barSaysIt = !banners.fallback && !banners.banners.isEmpty
         // Codex round 1 (medium): a Top Shelf game link shows that game (`SportFrontModel.reveal`).
         SportBannerCarousel(banners: banners, front: front, hidden: shown, now: now, app: app, client: browse.client,
-                            flow: flow, settings: browse.sportFollowsEnabled, reveal: model.reveal,
+                            flow: flow, settings: browse.sportFollowsEnabled, labels: model.labels, reveal: model.reveal,
                             revealed: { model.revealed() })
         if front.scoresUnavailable && !barSaysIt { scoresNote }
         SportFrontLiveRow(front: front, labels: model.labels, hidden: shown, now: now, app: app, client: browse.client, flow: flow,

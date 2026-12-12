@@ -55,6 +55,9 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
   /// associate nations' cricket international); the server's counts already leave it out. Absent from an older server
   /// (`SportFrontBannerRules.inRow` judges then); decoded leniently: of another type is absent.
   var inRow: Lenient<Bool>? = nil
+  /// C-O/C-R since 1.4.0 (server, additive): the game's stage in ESPN's words ("Round 20", "3rd Test", "Semifinals - 1st
+  /// Leg"); absent when none or from an older server. Decoded leniently.
+  var stage: Lenient<String>? = nil
 
   /// Record's airings: `slots` when the server sent them, else `channels`.
   var recordSlots: [SportEventChannel] { slots?.value.flatMap { $0.isEmpty ? nil : $0 } ?? channels }
