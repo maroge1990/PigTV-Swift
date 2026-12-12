@@ -30,6 +30,11 @@ final class SettingsMenuTests: XCTestCase {
         XCTAssertEqual(SettingsMenu.sportSummary(SportFollows(spoilerFree: true, sports: [.init(sport: "Golf", leagues: ["PGA"])])),
                        "1 sport · 0 follows")
         XCTAssertNil(SettingsMenu.sportSummary(nil))
+        // 1.4.1: the TV Guide row had no line.
+        XCTAssertEqual(SettingsMenu.guideSummary(5, loaded: true), "5 categories shown")
+        XCTAssertEqual(SettingsMenu.guideSummary(1, loaded: true), "1 category shown")
+        XCTAssertEqual(SettingsMenu.guideSummary(0, loaded: true), "No categories shown")
+        XCTAssertNil(SettingsMenu.guideSummary(0, loaded: false), "before the list is read")
         XCTAssertEqual(SettingsMenu.accountSummary(user: "mark", server: "http://pigtv.local:3000"), "mark · pigtv.local")
         XCTAssertEqual(SettingsMenu.accountSummary(user: nil, server: "http://pigtv.local:3000"), "pigtv.local")
         XCTAssertEqual(SettingsMenu.appearanceSummary("dark"), "Dark")

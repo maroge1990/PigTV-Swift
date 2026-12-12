@@ -107,6 +107,12 @@ nonisolated enum SettingsMenu {
             + (shown.count > room ? [SettingsSummaryLine(label: "and \(shown.count - listed.count) more")] : [])
     }
 
+    /// 1.4.1: the TV Guide row's line, as every other row has one: "5 categories shown". Nil until the list is read.
+    static func guideSummary(_ shown: Int, loaded: Bool) -> String? {
+        guard loaded else { return nil }
+        return shown == 0 ? "No categories shown" : "\(shown) \(shown == 1 ? "category" : "categories") shown"
+    }
+
     /// "mark · pigtv.local": the account and the server's host.
     static func accountSummary(user: String?, server: String) -> String {
         let host = URL(string: server)?.host ?? server
@@ -466,7 +472,7 @@ struct LibrarySettings: View {
     private func summary(_ item: SettingsPage) -> String? {
         switch item {
         case .sport: SettingsMenu.sportSummary(sportFollows)
-        case .tvGuide: nil // C9: the row is its name; the summary beside it lists the categories
+        case .tvGuide: SettingsMenu.guideSummary(model.categories.count, loaded: model.categoriesLoaded)
         case .account: SettingsMenu.accountSummary(user: model.user?.username, server: model.serverText)
         case .appearance: SettingsMenu.appearanceSummary(appearance)
         case .labs: SettingsMenu.labsSummary(Labs.toggles) { key in key == Labs.streamInfo ? streamInfo : Labs.isOn(key) }
