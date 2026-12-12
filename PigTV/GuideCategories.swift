@@ -122,8 +122,9 @@ final class GuideCategoriesModel: ObservableObject {
             let arranged = GuideCategoryList.arranged(all)
             confirmed = arranged
             categories = arranged
-            failed = nil
-            if forRefresh || !refreshing { fresh = true }
+            // While the page reads again, only its own read clears the error and lifts the edit gate (a failed save's
+            // recovery read only shows its list: clearing the error would cancel the error view's retry).
+            if forRefresh || !refreshing { failed = nil; fresh = true }
             return true
         } catch {
             guard !UserMessage.isCancellation(error) else { return false }
