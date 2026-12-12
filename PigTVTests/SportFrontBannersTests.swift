@@ -240,6 +240,21 @@ final class SportFrontBannersTests: XCTestCase {
         let mine = SportBanners.Event(id: "m", name: "Collingwood v Collingwood", start: start, opponent: "Collingwood")
         XCTAssertFalse(R.tileWords(mine, follow: pies, now: Self.now, calendar: calendar).title.contains("Collingwood"))
 
+        // Codex 1.4.0 round 2: D3's stage rule. An ordinary Test, a league round: no stage; a cup round or a final: shown.
+        XCTAssertFalse(R.stageShown("3rd Test", competition: "International (men)"))
+        XCTAssertFalse(R.stageShown("Round 20", competition: "AFL"))
+        XCTAssertTrue(R.stageShown("Fourth Round", competition: "FA Cup"))
+        XCTAssertTrue(R.stageShown("Grand Final", competition: "AFL"))
+        XCTAssertTrue(R.stageShown("Wild Card", competition: "NFL"))
+        // The labels not loaded yet: a Cricket follow's own Test is neither a cup nor given a stage.
+        let cricket = SportBanners.Follow(name: "Australia", league: "Cricket", sport: "Cricket", kind: .national)
+        let test = SportBanners.Event(id: "t", name: "Australia v England", start: start, competition: "International (men)",
+                                      opponent: "England", homeAway: .home, stage: "3rd Test")
+        XCTAssertNil(R.cupWords(test, follow: cricket), "an ordinary Test is not a cup")
+        let worldCup = SportBanners.Event(id: "w", name: "Australia v India", start: start, competition: "ICC World Cup",
+                                          opponent: "India", stage: "Final")
+        XCTAssertEqual(R.cupWords(worldCup, follow: cricket), "ICC World Cup Final")
+
         // Codex 1.4.0 round 1 (medium): a follow named otherwise than in the event ("Spurs", "Tottenham Hotspur v
         // Arsenal") shows the opponent's code, and with no code a plain title; never the event name holding the follow.
         let spurs = SportBanners.Follow(name: "Spurs", league: "EPL", sport: "Football", kind: .team)
@@ -701,6 +716,27 @@ final class SportFrontBannersTests: XCTestCase {
     /// 1.4.0 (D1): the tile at rest says the clock or the start time alone (never the day, never the league's words);
     /// the open tile adds the day; a divider carries the day once where the row crosses midnight; the competition
     /// badge has short words and its sport button's colour; a league round stays off the open tile.
+    /// Codex 1.4.0 round 2: an open row tile names a stage only for a cup or a final (never "3rd Test").
+    func testARowTileNamesAStageOnlyForACupOrAFinal() throws {
+        let cases: [(league: String, stage: String, shown: Bool)] = [
+            ("Cricket", "3rd Test", false), ("AFL", "Round 20", false), ("AFL", "Grand Final", true),
+            ("FA Cup", "Fourth Round", true)]
+        let front = try self.front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            for (index, item) in cases.enumerated() where index < games.count {
+                games[index]["league"] = item.league
+                games[index]["stage"] = item.stage
+            }
+            json["games"] = games
+        }
+        XCTAssertGreaterThanOrEqual(front.games.count, cases.count)
+        for item in cases {
+            let game = try XCTUnwrap(front.games.first { $0.stage?.value == item.stage })
+            let words = SportRowTile.words(game, in: front, hidden: false, labels: [:], now: Self.now).competition
+            XCTAssertEqual(words.hasSuffix(" · \(item.stage)"), item.shown, "\(item.league) \(item.stage): \(words)")
+        }
+    }
+
     func testARowTileSaysTheTimeAloneAndTheDayOnceOnADivider() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

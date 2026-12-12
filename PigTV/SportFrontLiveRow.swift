@@ -135,7 +135,8 @@ struct SportFrontLiveRow: View {
         .focused($focus, equals: game.id)
         .zIndex(open ? 1 : 0) // the open tile above its neighbours' edges
         .contextMenu { SportCardMenu(flow: flow, game: game) }
-        .accessibilityLabel(SportRowTile.accessibilityLabel(game, words: words, scores: scores, followed: followed))
+        .accessibilityLabel(SportRowTile.accessibilityLabel(game, words: words, scores: scores, followed: followed,
+                                                            mark: mark))
         .accessibilityIdentifier("sport.front.game.\(game.id)")
     }
 }
@@ -261,7 +262,17 @@ struct SportRowTileFace: View {
         HStack(alignment: .top, spacing: SportRowTile.gap / 2) {
             Rectangle().fill(Color.pigBorder).frame(width: 1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                status(words.open)
+                // Codex 1.4.0 round 2: the recording mark stays in sight when the tile opens (the footer fades)
+                HStack(spacing: PigSpacing.xs) {
+                    status(words.open)
+                    Spacer(minLength: 0)
+                    if let mark {
+                        SportCardMarkIcon(mark: mark)
+                            .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
+                            .background(Circle().fill(Color.pigSurface))
+                            .accessibilityHidden(true)
+                    }
+                }
                 Text(words.competition).font(SportFrontMetrics.label).lineLimit(2)
                 if let channel = words.channel {
                     Text(channel).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -386,7 +397,10 @@ enum SportRowTile {
             open = SportFrontBannerRules.compactStart(game, now: now, calendar: calendar)
         }
         var competition = SportLabels.label(game.league, in: labels)
-        if let stage = game.stage?.value, !stage.isEmpty, !leagueRound(stage) { competition += " · \(stage)" }
+        if let stage = game.stage?.value, !stage.isEmpty,
+           SportFrontBannerRules.stageShown(stage, competition: competition) || SportFrontBannerRules.stageShown(stage, competition: game.league) {
+            competition += " · \(stage)"
+        }
         return Words(rest: rest, open: open, live: live, competition: competition, channel: game.channels.first?.name,
                      badge: badge(game), badgeColor: badgeColorName(game, in: front))
     }
@@ -451,13 +465,16 @@ enum SportRowTile {
     }
 
     /// What VoiceOver reads: the game, the score, live, its start or clock (with its day), the competition, the channel.
-    static func accessibilityLabel(_ game: SportsGame, words: Words, scores: [String]?, followed: Bool) -> String {
+    static func accessibilityLabel(_ game: SportsGame, words: Words, scores: [String]?, followed: Bool,
+                                   mark: SportCardMark? = nil) -> String {
         var parts = [game.title]
         if let scores { parts.append(scores.joined(separator: "–")) }
         if words.live { parts.append("Live") }
         if !words.open.isEmpty { parts.append(words.open) }
         parts.append(words.competition)
         if let channel = words.channel { parts.append(channel) }
+        // Codex 1.4.0 round 2: the recording and its clash are said whether the tile is at rest or open
+        if let mark { parts.append(mark.label) }
         if followed { parts.append("Your team") }
         return parts.joined(separator: ", ")
     }

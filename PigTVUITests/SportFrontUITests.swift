@@ -237,6 +237,9 @@ final class SportFrontUITests: XCTestCase {
             // build 2 (D6): one row, the live games (any sport) before the Chiefs game to come
             XCUIRemote.shared.press(current.hasPrefix("sport.front.game.") ? .right : .down)
         }
+        // Codex 1.4.0 round 2: open, the tile still says its recording and the clash
+        let open = any["sport.front.game.\(id)"].label
+        XCTAssertTrue(open.contains("Set to record") && open.contains("Clashes with Evening Match"), "the open tile: \(open)")
         attach(app, "sport-front-recording-clash")
     }
 }

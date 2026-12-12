@@ -276,11 +276,27 @@ nonisolated enum SportFrontBannerRules {
     /// The competition when it is not the follow's usual league (never "AFL" on a Collingwood banner), then the stage
     /// for a cup (any round) or a final, semi or knockout stage of any competition; nil otherwise.
     static func cupWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:]) -> String? {
+        // Codex 1.4.0 round 2: a competition is named only when it is a cup (by its own name) or the game is at a
+        // knockout stage, so a label not yet loaded ("International (men)" on a Cricket follow) is never taken for one
         let usual = [follow.league, SportLabels.label(follow.league, in: labels)]
-        let cup = event.competition.flatMap { name in usual.contains { same(name, $0) } ? nil : name }
-        let stage = event.stage.flatMap { cup != nil || knockout($0) ? $0 : nil }
-        let words = [cup, stage].compactMap { $0 }.joined(separator: " ")
+        let stage = event.stage.flatMap { $0.isEmpty ? nil : $0 }
+        let other = event.competition.flatMap { name in usual.contains { same(name, $0) } ? nil : name }
+        let cup = other.flatMap { name in isCup(name) || stage.map(knockout) == true ? name : nil }
+        let shownStage = stage.flatMap { stageShown($0, competition: cup ?? event.competition ?? "") ? $0 : nil }
+        let words = [cup, shownStage].compactMap { $0 }.joined(separator: " ")
         return words.isEmpty ? nil : words
+    }
+
+    /// D3: a stage is shown for a final or knockout stage of any competition, or any stage of a cup ("FA Cup Fourth
+    /// Round"); never a league round, week or an ordinary series match ("Round 20", "Week 5", "3rd Test").
+    static func stageShown(_ stage: String, competition: String) -> Bool {
+        knockout(stage) || isCup(competition)
+    }
+
+    /// A cup competition by its name ("FA Cup", "Champions League", "Copa Libertadores", "League Cup").
+    static func isCup(_ competition: String) -> Bool {
+        competition.range(of: #"\b(cup|copa|coupe|pokal|coppa|trophy|shield|champions league|europa|conference league|libertadores|sudamericana)\b"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// A stage that is a cup tie or a final series' ("Semifinals - 1st Leg", "Grand Final", "Wild Card"), never a league

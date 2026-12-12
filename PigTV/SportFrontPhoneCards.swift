@@ -319,11 +319,17 @@ struct SportFollowCards: View {
                     Text(lines.title).font(.caption.weight(.semibold)).lineLimit(1).pigMinimumScale(0.7, size: PigType.body)
                         .foregroundStyle(Color.pigMediaText)
                         .accessibilityIdentifier(identifier("event.\(index).title", card: card))
-                    if let detail = lines.detail {
-                        Text(detail).font(.caption2).pigFigures().lineLimit(2).multilineTextAlignment(.center)
-                            .pigMinimumScale(0.7, size: PigType.body)
-                            .foregroundStyle(Color.pigMediaText)
-                            .accessibilityIdentifier(identifier("event.\(index).detail", card: card))
+                    if !lines.details.isEmpty {
+                        // Codex 1.4.0 round 2: the longest detail that fits; the last (the time alone) may wrap
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(lines.details.dropLast(), id: \.self) { line in
+                                Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            }
+                            Text(lines.details.last ?? "").lineLimit(2).multilineTextAlignment(.center)
+                                .pigMinimumScale(0.7, size: PigType.body)
+                        }
+                        .font(.caption2).pigFigures().foregroundStyle(Color.pigMediaText)
+                        .accessibilityIdentifier(identifier("event.\(index).detail", card: card))
                     }
                 }
             }
