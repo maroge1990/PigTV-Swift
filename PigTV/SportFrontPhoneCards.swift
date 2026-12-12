@@ -336,6 +336,8 @@ struct SportFollowCards: View {
                         .font(.caption2).pigFigures().foregroundStyle(Color.pigMediaText)
                         .accessibilityIdentifier(identifier("event.\(index).detail", card: card))
                     }
+                    // the chip's own room under the words: it is drawn over the box's bottom corner (Codex fix check)
+                    if let chip { SportBannerChip(text: chip).hidden() }
                 }
             }
                 .padding(.horizontal, selected ? PigSpacing.xs : 0)
