@@ -104,12 +104,13 @@ final class GuideCategoriesModel: ObservableObject {
         defer { refreshing = false }
         await saving?.value
         // The error stays up while its retry reads (it runs the retry; its going would cancel the read).
-        await load()
+        await load(forRefresh: true)
     }
 
-    /// Reads the list; true when its answer was taken (no change made meanwhile).
+    /// Reads the list; true when its answer was taken (no change made meanwhile). While the page reads again
+    /// (`refresh`), only that read lifts the edit gate (a failed save's recovery read only shows its list).
     @discardableResult
-    func load() async -> Bool {
+    func load(forRefresh: Bool = false) async -> Bool {
         #if DEBUG
         if isFixture { return false }
         #endif
@@ -122,7 +123,7 @@ final class GuideCategoriesModel: ObservableObject {
             confirmed = arranged
             categories = arranged
             failed = nil
-            fresh = true
+            if forRefresh || !refreshing { fresh = true }
             return true
         } catch {
             guard !UserMessage.isCancellation(error) else { return false }
