@@ -299,6 +299,7 @@ struct SportFollowCards: View {
                 }
             }
         }
+        .fixedSize(horizontal: false, vertical: true) // every box as tall as the chosen one, which has the words
         .padding(.vertical, PigSpacing.xs)
     }
 
@@ -335,7 +336,7 @@ struct SportFollowCards: View {
             }
                 .padding(.horizontal, selected ? PigSpacing.xs : 0)
                 .padding(.vertical, selected ? PigSpacing.xs : 0)
-                .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box)
+                .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box, maxHeight: .infinity)
                 // #344: the chosen box is shaded (pigSelection), never outlined; S7 (D-85): a game ahead is on the
                 // resting fill, not an outline.
                 .background(selected ? Color.pigSelection : ahead ? Color.pigFillSecondary : Color.pigSurface, in: shape)

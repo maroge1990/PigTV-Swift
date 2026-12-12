@@ -249,7 +249,9 @@ nonisolated enum SportFrontBannerRules {
         }
         let cup = cupWords(event, follow: follow, labels: labels)
         var details: [String] = []
-        for parts in [[cup, when, event.venue], [cup, when], [when]] {
+        // the cup in short ("UCL semi-final") before it goes: a tile names the cup stage wherever that fits
+        let short = cupWords(event, follow: follow, labels: labels, short: true)
+        for parts in [[cup, when, event.venue], [cup, when], [short, when], [when]] {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             if !line.isEmpty && !details.contains(line) { details.append(line) }
         }
@@ -275,7 +277,8 @@ nonisolated enum SportFrontBannerRules {
 
     /// The competition when it is not the follow's usual league (never "AFL" on a Collingwood banner), then the stage
     /// for a cup (any round) or a final, semi or knockout stage of any competition; nil otherwise.
-    static func cupWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:]) -> String? {
+    static func cupWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:],
+                         short: Bool = false) -> String? {
         // Codex 1.4.0 round 2: a competition is named only when it is a cup (by its own name) or the game is at a
         // knockout stage, so a label not yet loaded ("International (men)" on a Cricket follow) is never taken for one
         let usual = [follow.league, SportLabels.label(follow.league, in: labels)]
@@ -284,8 +287,26 @@ nonisolated enum SportFrontBannerRules {
             ? nil : name }
         let cup = other.flatMap { name in isCup(name) || stage.map(knockout) == true ? name : nil }
         let shownStage = stage.flatMap { stageShown($0, competition: cup ?? event.competition ?? "") ? $0 : nil }
-        let words = [cup, shownStage].compactMap { $0 }.joined(separator: " ")
+        let words = [short ? cup.map(shortCup) : cup, short ? shownStage.map { shortStage($0, named: cup != nil) } : shownStage]
+            .compactMap { $0 }.joined(separator: " ")
         return words.isEmpty ? nil : words
+    }
+
+    /// "Champions League" -> "UCL"; a cup without a short name keeps its own.
+    static func shortCup(_ name: String) -> String {
+        for (long, short) in [("Champions League", "UCL"), ("Europa League", "UEL"), ("Conference League", "UECL")]
+        where same(name, long) || same(name, "UEFA \(long)") { return short }
+        return name
+    }
+
+    /// "Semifinals - 1st Leg" -> "semi-final" ("Semi-final" with no cup named before it); any other stage as it is.
+    static func shortStage(_ stage: String, named: Bool) -> String {
+        for (pattern, word) in [(#"^semi[- ]?finals?\b"#, "semi-final"), (#"^quarter[- ]?finals?\b"#, "quarter-final"),
+                                (#"^finals?$"#, "final")]
+        where stage.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
+            return named ? word : word.prefix(1).uppercased() + word.dropFirst()
+        }
+        return stage
     }
 
     /// D3: a stage is shown for a final or knockout stage of any competition, or any stage of a cup ("FA Cup Fourth

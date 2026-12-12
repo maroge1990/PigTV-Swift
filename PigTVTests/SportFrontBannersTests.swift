@@ -298,7 +298,16 @@ final class SportFrontBannersTests: XCTestCase {
         let cup = SportBanners.Event(id: "c", name: "Real Madrid v Arsenal", start: start, competition: "Champions League",
                                      opponent: "Real Madrid", homeAway: .away, stage: "Semifinals - 1st Leg")
         XCTAssertEqual(R.tileWords(cup, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now, calendar: calendar).details,
-                       ["Champions League Semifinals - 1st Leg · \(when)", when])
+                       ["Champions League Semifinals - 1st Leg · \(when)", "UCL semi-final · \(when)", when],
+                       "the cup stage in short before only the time is left (T3, 13 Dec: the tile had no room for the long one)")
+        XCTAssertEqual(R.shortStage("Semifinals", named: false), "Semi-final")
+        XCTAssertEqual(R.shortStage("Quarterfinals - 2nd Leg", named: true), "quarter-final")
+        XCTAssertEqual(R.shortStage("Final", named: true), "final")
+        for kept in ["Grand Final", "Preliminary Final", "Conference Semifinals", "Round of 16", "Fourth Round"] {
+            XCTAssertEqual(R.shortStage(kept, named: true), kept)
+        }
+        XCTAssertEqual(R.shortCup("UEFA Champions League"), "UCL")
+        XCTAssertEqual(R.shortCup("FA Cup"), "FA Cup")
 
         // A driver's event keeps its name.
         let piastri = try banners().banners[0]
