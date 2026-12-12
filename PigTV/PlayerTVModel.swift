@@ -63,6 +63,12 @@ nonisolated struct PlayerTransport: Equatable, Sendable {
             self.lower = lower; self.upper = upper; self.current = min(max(current, lower), upper)
         }
 
+        /// Live TV: the rewind buffer's start to the live point (`liveTarget`, the held offset from the edge); a play still
+        /// building its hold, nearer the edge than that, is never moved back by a forward step (#159).
+        static func live(start: Double, current: Double, liveTarget: Double) -> Bounds? {
+            Bounds(lower: start, upper: max(current, liveTarget), current: current)
+        }
+
         var range: Double { upper - lower }
         func clamp(_ time: Double) -> Double { min(max(time, lower), upper) }
         func fraction(_ time: Double) -> Double { min(1, max(0, (time - lower) / range)) }

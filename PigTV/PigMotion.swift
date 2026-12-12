@@ -21,6 +21,27 @@ nonisolated enum PigMotion {
     /// Build 2 D14 (M4 option A): the rows sliding past a sport being moved in Apple TV Settings › Sport (0.3 s).
     static var reorder: Animation { .smooth(duration: 0.3) }
 
+    /// The Apple TV players' switcher (P-D7, #378): the stack rises from the bottom edge as one piece and goes back down,
+    /// its sections push sideways and its rows move a pitch, all on this one curve (0.3 s, ease-out, no bounce).
+    static let playerDuration: Double = 0.3
+    static var player: Animation { .easeOut(duration: playerDuration) }
+    /// The switcher's open, close and section change: `player`, or the standard fade under Reduce Motion (its
+    /// transitions are fades there).
+    static func playerStack(reduceMotion: Bool) -> Animation { reduceMotion ? standard : player }
+
+    /// The stack's arrival and exit: rising from the bottom edge, or a fade under Reduce Motion.
+    static func rise(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom)
+    }
+
+    /// A section change: Right pushes the old rows out to the left and brings the new ones in from the right; Left mirrors
+    /// it. A fade under Reduce Motion.
+    static func push(forward: Bool, reduceMotion: Bool) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading),
+                           removal: .move(edge: forward ? .leading : .trailing))
+    }
+
     /// The animation for a change, or none: under Reduce Motion a change that moves or scales has none (a fade keeps
     /// the standard animation, which moves nothing).
     static func animation(moves: Bool, momentum: Bool = false, glide: Bool = false, reduceMotion: Bool) -> Animation? {

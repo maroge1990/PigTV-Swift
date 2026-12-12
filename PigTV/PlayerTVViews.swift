@@ -1,0 +1,667 @@
+#if os(tvOS)
+import SwiftUI
+
+// The Apple TV players' surfaces (app 1.3.0, maroge1990/PigTV#378; player review SPEC P-D1..P-D7): Liquid Glass over
+// the video, no black fades (P-D4). Regular glass for the text-heavy pieces (the info card, the switcher's rows, the scrub
+// strip, Audio & subtitles), clear glass over a local 35 % dimming for small pills; no drawn hairline (the system draws
+// the edge), no glass on glass (what sits on a card is a plain fill), rose only on what the remote is on. Reduce
+// Transparency: the system's opaque glass. The rules and the grid are PlayerTVModel.swift.
+
+/// Which glass a player surface is.
+enum PlayerGlass {
+    /// Text-heavy pieces: the info card, the switcher's cursor row, the strip, the tracks card.
+    case regular
+    /// A small pill over the picture: clear glass over a local dimming.
+    case clear
+    /// The switcher's peeks: regular glass, darker.
+    case peek
+}
+
+extension View {
+    /// The player's glass in `shape`.
+    @ViewBuilder
+    func playerGlass(_ kind: PlayerGlass, in shape: some Shape) -> some View {
+        switch kind {
+        case .regular:
+            glassEffect(.regular, in: shape)
+        case .clear:
+            background(Color.pigMediaCanvas.opacity(0.35), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
+                .glassEffect(.clear, in: shape)
+        case .peek:
+            background(Color.pigMediaCanvas.opacity(0.35), in: shape) // brand: scrim (a peek is darker than the cursor row)
+                .glassEffect(.regular, in: shape)
+        }
+    }
+
+    /// Places this view on the info card: a frame `width` × `height` whose top-left is the screen point (`x`, `y`).
+    func cardPlaced(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, alignment: Alignment = .leading) -> some View {
+        frame(width: width, height: height, alignment: alignment)
+            .offset(x: PlayerInfoGrid.local(x: x), y: PlayerInfoGrid.local(y: y))
+    }
+
+    /// Places this view on the screen (1920 × 1080): a frame whose top-left is (`x`, `y`).
+    func screenPlaced(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, alignment: Alignment = .topLeading) -> some View {
+        frame(width: width, height: height, alignment: alignment).offset(x: x, y: y)
+    }
+}
+
+/// The player's chrome layer: the whole screen in its own points, so every surface is placed on the agreed grid.
+struct PlayerScreen<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        ZStack(alignment: .topLeading) { content() }
+            .frame(width: 1920, height: 1080, alignment: .topLeading)
+            .ignoresSafeArea()
+    }
+}
+
+// MARK: Info card (P-D5)
+
+/// One round button of the card: a 68 pt circle on the centre line, its name under it. At rest a translucent white fill
+/// (S5, no glass on glass), rose with the ring and the lift while the remote is on it (S10).
+struct PlayerCardButton: View {
+    let icon: String
+    let label: String
+    let selected: Bool
+    var body: some View {
+        VStack(spacing: PigSpacing.xs) {
+            Image(systemName: icon)
+                .font(.system(size: PigType.cardTitle, weight: .semibold))
+                .frame(width: PlayerInfoGrid.buttonCircle, height: PlayerInfoGrid.buttonCircle)
+                .background(PlayerBarPill.fill(selected: selected, destructive: false), in: Circle())
+                .foregroundStyle(PlayerBarPill.glyph(selected: selected, destructive: false))
+                .overlay {
+                    let lit = selected
+                    Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth).padding(-PigFocus.clearance)
+                }
+                .scaleEffect(selected ? 1.1 : 1)
+            Text(label).font(.system(size: PigType.caption, weight: .semibold))
+                .multilineTextAlignment(.center).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.pigMediaText)
+        }
+        .frame(width: PlayerInfoGrid.buttonCell, alignment: .top)
+        .pigAnimation(value: selected, moves: true)
+    }
+}
+
+/// The info card: one grid for every version (live sport, live general, recorded sport, recorded general). `lead` draws
+/// the left part (teams and score, or artwork and text), `progress` the progress row; the buttons sit right-aligned to
+/// x 1820 on the centre line.
+struct PlayerInfoCard<Lead: View, Progress: View>: View {
+    let buttons: [(icon: String, label: String)]
+    /// The button the remote is on, when it is on the row.
+    let selected: Int?
+    @ViewBuilder let lead: () -> Lead
+    @ViewBuilder let progress: () -> Progress
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        ZStack(alignment: .topLeading) {
+            lead()
+            ForEach(Array(buttons.enumerated()), id: \.offset) { index, item in
+                PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected)
+                    .cardPlaced(x: grid.buttonLeft(index, of: buttons.count),
+                                y: grid.centreLine - grid.buttonCircle / 2, width: grid.buttonCell,
+                                height: grid.card.maxY - (grid.centreLine - grid.buttonCircle / 2) - PigSpacing.xl,
+                                alignment: .top)
+            }
+            progress()
+        }
+        .frame(width: grid.card.width, height: grid.card.height, alignment: .topLeading)
+        .playerGlass(.regular, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .foregroundStyle(Color.pigMediaText)
+        .environment(\.colorScheme, .dark)
+        .offset(x: grid.card.minX, y: grid.card.minY)
+        .transition(.opacity)
+    }
+}
+
+/// A team on the sport card: its badge (88) on the centre line.
+struct PlayerCardTeam: Equatable {
+    let name: String
+    let logo: String?
+    var code: String? = nil
+}
+
+/// The sport version's left part: logos at the outer edges, the names around the score, the score (or "v") on the centre
+/// line, the red dot and clock under it (live only), and the grey line.
+struct PlayerSportLead<Detail: View>: View {
+    let home: PlayerCardTeam
+    let away: PlayerCardTeam
+    let league: String
+    let client: APIClient?
+    /// The score ("2 – 1"); nil draws "v" (scores hidden, or a recording without an allowed final).
+    let score: String?
+    /// Live: where the game is up to, red with the dot. A recording never has one.
+    let clock: String?
+    /// The words under the score of a finished, allowed recording ("Full time").
+    var caption: String? = nil
+    /// The grey line's words ("League · Round · Channel number").
+    let grey: String
+    /// A recording's layout: the away logo at x 1304 and the score slot x 666–826.
+    var recording = false
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let awayLogo = recording ? grid.recordingAwayLogo : grid.awayLogo
+        let scoreLeft = recording ? grid.recordingScore.lowerBound : grid.scoreCentre - grid.scoreWidth / 2
+        let scoreRight = recording ? grid.recordingScore.upperBound : grid.scoreCentre + grid.scoreWidth / 2
+        let nameTop = grid.centreLine - PigType.sectionTitle
+        ZStack(alignment: .topLeading) {
+            badge(home).cardPlaced(x: grid.homeLogo, y: grid.centreLine - grid.logo / 2, width: grid.logo, height: grid.logo)
+            badge(away).cardPlaced(x: awayLogo, y: grid.centreLine - grid.logo / 2, width: grid.logo, height: grid.logo)
+            name(home.name).multilineTextAlignment(.trailing)
+                .cardPlaced(x: grid.homeLogo + grid.logo + PigSpacing.m, y: nameTop,
+                            width: scoreLeft - grid.nameGap - (grid.homeLogo + grid.logo + PigSpacing.m),
+                            height: PigType.sectionTitle * 2, alignment: .trailing)
+            name(away.name)
+                .cardPlaced(x: scoreRight + grid.nameGap, y: nameTop,
+                            width: awayLogo - PigSpacing.m - (scoreRight + grid.nameGap),
+                            height: PigType.sectionTitle * 2, alignment: .leading)
+            scoreView
+                .cardPlaced(x: scoreLeft, y: grid.centreLine - PigType.hero, width: scoreRight - scoreLeft,
+                            height: PigType.hero * 2, alignment: .center)
+            if let clock {
+                PigLiveLabel(text: clock, font: .system(size: PigType.caption, weight: .semibold), identifier: "player.card.clock")
+                    .pigFigures()
+                    .cardPlaced(x: scoreLeft - PigSpacing.xl, y: grid.clockCentre - PigType.caption,
+                                width: scoreRight - scoreLeft + PigSpacing.xl * 2, height: PigType.caption * 2, alignment: .center)
+            } else if let caption {
+                Text(caption).font(.system(size: PigType.caption, weight: .semibold))
+                    .cardPlaced(x: scoreLeft - PigSpacing.xl, y: grid.clockCentre - PigType.caption,
+                                width: scoreRight - scoreLeft + PigSpacing.xl * 2, height: PigType.caption * 2, alignment: .center)
+            }
+            HStack(spacing: PigSpacing.s) {
+                Text(grey).font(.system(size: PigType.caption, weight: .medium)).lineLimit(1)
+                detail()
+            }
+            .cardPlaced(x: grid.left, y: grid.greyLine - PigType.caption,
+                        width: (recording ? grid.recordingTextColumn.upperBound : grid.textColumn.upperBound) - grid.left,
+                        height: PigType.caption * 2)
+        }
+    }
+
+    private func badge(_ team: PlayerCardTeam) -> some View {
+        SportBadge(name: team.name, logo: team.logo, league: league, client: client, size: PlayerInfoGrid.logo,
+                   monogram: team.code)
+    }
+
+    private func name(_ text: String) -> some View {
+        Text(text).font(.system(size: PigType.sectionTitle, weight: .heavy)).lineLimit(2)
+            .pigMinimumScale(0.8, size: PigType.sectionTitle)
+    }
+
+    @ViewBuilder private var scoreView: some View {
+        if let score {
+            Text(score).font(.system(size: PigType.hero, weight: .heavy)).pigFigures().lineLimit(1)
+                .pigMinimumScale(0.7, size: PigType.hero)
+                .accessibilityIdentifier("player.card.score")
+        } else {
+            // "v" while scores are hidden (S6: solid white, lighter weight for hierarchy).
+            Text(PlayerRecordingScore.hiddenMark).font(.system(size: PigType.display, weight: .regular))
+                .accessibilityIdentifier("player.card.versus")
+        }
+    }
+}
+
+/// The general version's left part: the artwork slot (300 × 169) and the text column exactly as high: the channel line,
+/// the title, the episode and two lines of description.
+struct PlayerGeneralLead<Channel: View>: View {
+    /// The programme's artwork (`/api/logo/<key>`); nil falls back to the channel logo tile.
+    let artwork: String?
+    let logo: String?
+    let channelName: String
+    let client: APIClient?
+    let title: String
+    let episode: String?
+    let description: String?
+    /// A recording's wider text column.
+    var recording = false
+    @ViewBuilder let channelLine: () -> Channel
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let top = grid.centreLine - grid.artwork.height / 2
+        let column = recording ? grid.recordingTextColumn : grid.textColumn
+        ZStack(alignment: .topLeading) {
+            PlayerArtworkSlot(artwork: artwork, logo: logo, name: channelName, client: client)
+                .cardPlaced(x: grid.left, y: top, width: grid.artwork.width, height: grid.artwork.height)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                channelLine()
+                Text(title).font(.system(size: PigType.display, weight: .bold)).lineLimit(1)
+                    .pigMinimumScale(0.8, size: PigType.display)
+                if let episode, !episode.isEmpty {
+                    Text(episode).font(.system(size: PigType.cardTitle, weight: .semibold)).lineLimit(1)
+                }
+                if let description, !description.isEmpty {
+                    Text(description).font(.system(size: PigType.caption)).lineLimit(2)
+                        .lineSpacing(PigSpacing.xs)
+                }
+            }
+            .cardPlaced(x: column.lowerBound, y: top, width: column.upperBound - column.lowerBound,
+                        height: grid.artwork.height, alignment: .topLeading)
+            .clipped()
+        }
+    }
+}
+
+/// The Guide panel's artwork rule (guide-categories SPEC C10): 16:9 fills the slot; a poster sits whole over its blurred,
+/// darkened copy; with none, the channel's logo tile.
+struct PlayerArtworkSlot: View {
+    let artwork: String?
+    let logo: String?
+    let name: String
+    let client: APIClient?
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous)
+        Group {
+            if let artwork {
+                ZStack {
+                    ChannelArtwork(logo: artwork, client: client, fill: true)
+                        .blur(radius: PigSpacing.m)
+                        .overlay(Color.pigMediaCanvas.opacity(0.4)) // brand: scrim (darkens the poster's blurred copy)
+                    ChannelArtwork(logo: artwork, client: client)
+                }
+            } else {
+                LogoTile(logo: logo, client: client, name: name)
+            }
+        }
+        .clipShape(shape)
+    }
+}
+
+/// The live card's progress row: start time, the programme bar, Live (or Start over / Go to live), the divider, Next.
+struct PlayerLiveProgress<Live: View, Next: View>: View {
+    let start: String
+    /// Through the programme (white), or the buffer once rewound (rose, with the knob).
+    let fraction: Double
+    let scrubbing: Bool
+    @ViewBuilder let live: () -> Live
+    @ViewBuilder let next: () -> Next
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let lineTop = grid.progressLine - PigButtonType.tvMinHeight / 2
+        ZStack(alignment: .topLeading) {
+            Text(start).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                .cardPlaced(x: grid.startTime, y: lineTop, width: grid.bar.lowerBound - grid.startTime - PigSpacing.s,
+                            height: PigButtonType.tvMinHeight)
+            PlayerCardTrack(fraction: fraction, knob: scrubbing, breaks: [])
+                .cardPlaced(x: grid.bar.lowerBound, y: lineTop, width: grid.bar.upperBound - grid.bar.lowerBound,
+                            height: PigButtonType.tvMinHeight)
+            live()
+                .cardPlaced(x: grid.liveSlot.lowerBound, y: lineTop, width: grid.liveSlot.upperBound - grid.liveSlot.lowerBound,
+                            height: PigButtonType.tvMinHeight)
+            Rectangle().fill(Color.pigMediaText.opacity(0.3)).frame(width: 2, height: PigType.caption)
+                .cardPlaced(x: grid.divider, y: lineTop, width: 2, height: PigButtonType.tvMinHeight, alignment: .center)
+            next()
+                .cardPlaced(x: grid.nextSlot.lowerBound, y: lineTop, width: grid.nextSlot.upperBound - grid.nextSlot.lowerBound,
+                            height: PigButtonType.tvMinHeight)
+        }
+    }
+}
+
+/// A recording card's progress row: elapsed, the bar with its break marks, remaining, then the fixed slots: Skip break
+/// (only in a break) and Go to live (only while it is still being recorded).
+struct PlayerRecordingProgress<SkipBreak: View, GoLive: View>: View {
+    let elapsed: String
+    let remaining: String
+    let fraction: Double
+    let breaks: [ClosedRange<Double>]
+    @ViewBuilder let skipBreak: () -> SkipBreak
+    @ViewBuilder let goLive: () -> GoLive
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let lineTop = grid.progressLine - PigButtonType.tvMinHeight / 2
+        ZStack(alignment: .topLeading) {
+            Text(elapsed).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                .cardPlaced(x: grid.left, y: lineTop, width: grid.bar.lowerBound - grid.left - PigSpacing.s,
+                            height: PigButtonType.tvMinHeight)
+            PlayerCardTrack(fraction: fraction, knob: true, breaks: breaks)
+                .cardPlaced(x: grid.bar.lowerBound, y: lineTop, width: grid.bar.upperBound - grid.bar.lowerBound,
+                            height: PigButtonType.tvMinHeight)
+            Text(remaining).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                .cardPlaced(x: grid.remaining, y: lineTop, width: grid.skipBreakSlot.lowerBound - grid.remaining,
+                            height: PigButtonType.tvMinHeight)
+            skipBreak()
+                .cardPlaced(x: grid.skipBreakSlot.lowerBound, y: lineTop,
+                            width: grid.skipBreakSlot.upperBound - grid.skipBreakSlot.lowerBound,
+                            height: PigButtonType.tvMinHeight, alignment: .trailing)
+            goLive()
+                .cardPlaced(x: grid.goLiveSlot.lowerBound, y: lineTop,
+                            width: grid.goLiveSlot.upperBound - grid.goLiveSlot.lowerBound,
+                            height: PigButtonType.tvMinHeight, alignment: .trailing)
+        }
+    }
+}
+
+/// One track for every bar (P10): 10 pt, rose behind the knob (26), the break marks on it in amber.
+struct PlayerCardTrack: View {
+    let fraction: Double
+    let knob: Bool
+    /// The breaks, as fractions of the track.
+    let breaks: [ClosedRange<Double>]
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let at = min(1, max(0, fraction))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.pigMediaText.opacity(0.3)).frame(height: PlayerInfoGrid.barHeight)
+                ForEach(Array(breaks.enumerated()), id: \.offset) { _, range in
+                    Capsule().fill(Color.pigWarning)
+                        .frame(width: max(PigSpacing.xs, width * (range.upperBound - range.lowerBound)), height: PlayerInfoGrid.barHeight)
+                        .offset(x: width * range.lowerBound)
+                }
+                Capsule().fill(knob ? Color.pigMediaAccent : Color.pigMediaText)
+                    .frame(width: width * at, height: PlayerInfoGrid.barHeight)
+                if knob {
+                    Circle().fill(Color.pigMediaText).frame(width: PlayerScrubMetrics.knob, height: PlayerScrubMetrics.knob)
+                        .offset(x: min(width - PlayerScrubMetrics.knob, max(0, width * at - PlayerScrubMetrics.knob / 2)))
+                }
+            }
+            .frame(height: geometry.size.height)
+        }
+    }
+}
+
+nonisolated enum PlayerScrubMetrics {
+    static let knob: CGFloat = 26
+}
+
+// MARK: Scrub strip (SPEC §4)
+
+/// The transport strip across the bottom while seeking, scanning or paused: the state glyph (pause, or the scan's
+/// direction and speed), elapsed, the track with its break marks, remaining; the thumbnail rides above the knob with
+/// its time under it.
+struct PlayerScrubStrip: View {
+    /// The state glyph: "pause.fill", "forward.fill", "backward.fill" or "play.fill".
+    let glyph: String
+    /// "2×" while scanning.
+    let rate: String?
+    let leading: String
+    let trailing: String
+    /// Where the knob is (the scrub target while scrubbing).
+    let fraction: Double
+    let breaks: [ClosedRange<Double>]
+    /// The thumbnail at the knob, while scrubbing a recording whose previews are ready; else the time alone rides above.
+    let thumbnail: UIImage?
+    /// The knob's time, shown under the thumbnail (or alone) while scrubbing.
+    let knobTime: String?
+    /// Live at the edge: the red dot and "Live" in the trailing place.
+    var atLive = false
+
+    var body: some View {
+        let strip = PlayerScrubLayout.strip
+        let track = PlayerScrubLayout.track
+        let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                HStack(spacing: PigSpacing.xs) {
+                    Image(systemName: glyph)
+                    if let rate { Text(rate).pigFigures() }
+                }
+                .font(.system(size: PigType.cardTitle, weight: .semibold))
+                .screenPlaced(x: 0, y: 0, width: 140, height: strip.height, alignment: .center)
+                Text(leading).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                    .screenPlaced(x: 140, y: 0, width: track.lowerBound - strip.minX - 140 - PigSpacing.m, height: strip.height,
+                                  alignment: .trailing)
+                PlayerCardTrack(fraction: fraction, knob: true, breaks: breaks)
+                    .screenPlaced(x: track.lowerBound - strip.minX, y: 0, width: track.upperBound - track.lowerBound,
+                                  height: strip.height, alignment: .center)
+                Group {
+                    if atLive {
+                        PigLiveLabel(text: "Live", font: .system(size: PigType.caption, weight: .semibold), identifier: "player.live")
+                    } else {
+                        Text(trailing).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                    }
+                }
+                .screenPlaced(x: track.upperBound - strip.minX + PigSpacing.m, y: 0,
+                              width: strip.maxX - track.upperBound - PigSpacing.m * 2, height: strip.height, alignment: .leading)
+            }
+            .frame(width: strip.width, height: strip.height, alignment: .topLeading)
+            .playerGlass(.regular, in: shape)
+            .offset(x: strip.minX, y: strip.minY)
+            if let knobTime {
+                VStack(spacing: PigSpacing.xs) {
+                    if let thumbnail {
+                        Image(uiImage: thumbnail).resizable().aspectRatio(contentMode: .fill)
+                            .frame(width: PlayerScrubLayout.thumbnail.width, height: PlayerScrubLayout.thumbnail.height)
+                            .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+                            .overlay {
+                                // The knob's picture is where the remote is: drawn as focus (S7).
+                                let lit = true
+                                RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous).strokeBorder(lit ? Color.pigMediaText : .clear, lineWidth: PigFocus.ringWidth)
+                            }
+                            .accessibilityIdentifier("player.scrub.thumbnail")
+                    }
+                    Text(knobTime).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
+                        .padding(.horizontal, PigSpacing.s)
+                        .playerGlass(.clear, in: Capsule())
+                }
+                .frame(width: PlayerScrubLayout.thumbnail.width)
+                .offset(x: PlayerScrubLayout.thumbnailLeft(fraction: fraction),
+                        y: strip.minY - PigSpacing.s - (thumbnail == nil ? PigType.caption * 1.6
+                                                         : PlayerScrubLayout.thumbnail.height + PigSpacing.xs + PigType.caption * 1.6))
+            }
+        }
+        .foregroundStyle(Color.pigMediaText)
+        .environment(\.colorScheme, .dark)
+        .transition(.opacity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.scrubStrip")
+    }
+}
+
+// MARK: Pills and notices
+
+/// A pill over the picture that Select acts on (K13: Skip break, "Back to …"): clear glass, rose with the ring because
+/// Select runs it; at the card's place (right 90, bottom 80).
+struct PlayerFloatingPill: View {
+    let icon: String
+    let label: String
+    var identifier = "player.floatingPill"
+    var body: some View {
+        Label(label, systemImage: icon)
+            .font(PigButtonType.tv).lineLimit(1).fixedSize().pigFigures()
+            .padding(.horizontal, PigSpacing.l)
+            .frame(minHeight: PigButtonType.tvMinHeight)
+            .background(Color.pigMediaAccent, in: Capsule())
+            .foregroundStyle(Color.pigOnAccent)
+            .overlay {
+                // Select runs it, so it is drawn as the remote's focus (K13, S10).
+                let lit = true
+                Capsule().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth).padding(-PigFocus.clearance)
+            }
+            .playerGlass(.clear, in: Capsule())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, PigSpacing.tvSafeSide).padding(.bottom, PigSpacing.empty)
+            .transition(.opacity)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// K14: the player's one notice: 26 semibold on clear glass, top 60, never takes focus.
+struct PlayerNotice: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText)
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
+            .playerGlass(.clear, in: Capsule())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, PigSpacing.tvSafeTop)
+            .environment(\.colorScheme, .dark)
+            .transition(.opacity)
+            .accessibilityIdentifier("player.notice")
+    }
+}
+
+// MARK: Audio & subtitles (K16)
+
+/// The tracks card: regular glass at the left, sentence-case grey section names, ✓ for the chosen track (S11), the remote's
+/// row ringed.
+struct PlayerTracksCard: View {
+    let audio: [PlaybackModel.MediaTrack]
+    let subtitles: [PlaybackModel.MediaTrack]
+    /// The id of the row the remote is on.
+    let highlighted: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            Text(PlayerButtonText.label(.tracks)).font(.system(size: PigType.sectionTitle, weight: .bold))
+            if !audio.isEmpty { section("Audio", audio) }
+            if !subtitles.isEmpty { section("Subtitles", subtitles) }
+        }
+        .foregroundStyle(Color.pigMediaText)
+        .frame(width: PlayerSwitcherLayout.rowWidth, alignment: .leading)
+        .padding(PigSpacing.xl)
+        .playerGlass(.regular, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.leading, PigSpacing.section).padding(.bottom, PigSpacing.empty)
+        .transition(.opacity)
+        .accessibilityIdentifier("player.tracks")
+    }
+
+    private func section(_ title: String, _ tracks: [PlaybackModel.MediaTrack]) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            Text(title).font(.system(size: PigType.caption, weight: .semibold)).foregroundStyle(Color.pigSecondary)
+            ForEach(tracks) { track in
+                let lit = track.id == highlighted
+                HStack(spacing: PigSpacing.m) {
+                    Text(track.name).font(.system(size: PigType.body, weight: .medium))
+                    Spacer(minLength: 0)
+                    if track.selected { Image(systemName: "checkmark").font(.system(size: PigType.body, weight: .bold)) }
+                }
+                .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
+                .background(lit ? Color.pigMediaText.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: PigRadius.compact))
+                .overlay { RoundedRectangle(cornerRadius: PigRadius.compact).strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth) }
+                .scaleEffect(lit ? PlayerRowPanel.lift : 1, anchor: .leading)
+            }
+        }
+    }
+}
+
+// MARK: Switcher (P-D1, P-D2, P-D3, P-D7)
+
+/// The switcher: the section pills (Sport) and a three-row stack bottom-left, one piece. The cursor row is full size on
+/// regular glass with the ring and the lift; a peek above and below on darker glass. Up/Down move the rows a pitch past the
+/// fixed cursor; a section change pushes the rows sideways under still pills. All on `PigMotion.player`.
+struct PlayerSwitcher<Row: View, Peek: View>: View {
+    /// The pills (a Sport play); empty for live TV.
+    let sections: [PlayerListSection]
+    let current: PlayerListSection
+    /// The games under way (the Live games pill's red dot and count).
+    let liveCount: Int
+    let count: Int
+    let cursor: Int
+    /// Game rows (116) or channel rows (84).
+    let gameRows: Bool
+    /// The last section change went right (the push's direction).
+    let pushForward: Bool
+    @ViewBuilder let row: (Int) -> Row
+    @ViewBuilder let peek: (Int) -> Peek
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let layout = PlayerSwitcherLayout.self
+        let rowHeight = layout.rowHeight(game: gameRows)
+        let centre = layout.cursorCentre(game: gameRows)
+        ZStack(alignment: .topLeading) {
+            if !sections.isEmpty {
+                HStack(spacing: PigSpacing.s) {
+                    ForEach(sections, id: \.self) { section in pill(section) }
+                }
+                .screenPlaced(x: layout.left, y: layout.pillTop, width: layout.rowWidth, height: layout.pillHeight,
+                              alignment: .leading)
+            }
+            ZStack(alignment: .topLeading) {
+                ForEach(PlayerSwitcherStack.slots(cursor: cursor, count: count), id: \.index) { slot in
+                    let isCursor = slot.place == 0
+                    let height = isCursor ? rowHeight : layout.peekHeight
+                    Group {
+                        if isCursor { row(slot.index) } else { peek(slot.index) }
+                    }
+                    .frame(width: isCursor ? layout.rowWidth : layout.peekWidth, height: height, alignment: .leading)
+                    .opacity(PlayerSwitcherStack.visible(slot.place) ? 1 : 0)
+                    .offset(x: layout.left, y: centre + layout.offset(place: slot.place, game: gameRows) - height / 2)
+                }
+            }
+            .frame(width: 1920, height: 1080, alignment: .topLeading)
+            .animation(PigMotion.animation(moves: true, reduceMotion: reduceMotion).map { _ in PigMotion.player }, value: cursor)
+            .id(current)
+            .transition(PigMotion.push(forward: pushForward, reduceMotion: reduceMotion))
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .foregroundStyle(Color.pigMediaText)
+        .environment(\.colorScheme, .dark)
+        .transition(PigMotion.rise(reduceMotion: reduceMotion))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.switcher")
+    }
+
+    /// K7, K8: every pill semibold (only the fill changes, so nothing shifts), no heading line, no arrow; the open one rose.
+    private func pill(_ section: PlayerListSection) -> some View {
+        let open = section == current
+        return HStack(spacing: PigSpacing.xs) {
+            Text(PlayerSwitcherText.title(section))
+            if section == .liveGames, liveCount > 0 {
+                Circle().fill(Color.pigDanger).frame(width: PigLiveLabelMetrics.dot, height: PigLiveLabelMetrics.dot)
+                Text("\(liveCount)").pigFigures()
+            }
+        }
+        .font(.system(size: PigType.caption, weight: .semibold))
+        .foregroundStyle(open ? Color.pigOnAccent : Color.pigMediaText)
+        .padding(.horizontal, PigSpacing.m)
+        .frame(height: PlayerSwitcherLayout.pillHeight)
+        .background(open ? Color.pigMediaAccent : Color.clear, in: Capsule())
+        .playerGlass(.clear, in: Capsule())
+        .accessibilityAddTraits(open ? [.isHeader, .isSelected] : .isHeader)
+        .accessibilityIdentifier("player.section.\(section == .liveGames ? "liveGames" : "otherChannels")")
+    }
+}
+
+/// A peek: one line on darker glass: the channel (logo, name, what is on) or the game (names, scores when Scores is on,
+/// the live clock); the row playing keeps its rose play mark.
+struct PlayerPeek: View {
+    let lead: String
+    let detail: String?
+    /// The live clock, red with the dot (a game peek).
+    var clock: String? = nil
+    let playing: Bool
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            Text(lead).font(.system(size: PigType.caption, weight: .semibold)).lineLimit(1).pigFigures()
+            if let detail { Text(detail).font(.system(size: PigType.caption)).foregroundStyle(Color.pigSecondary).lineLimit(1) }
+            if playing {
+                Image(systemName: "play.fill").font(.system(size: PigType.caption)).foregroundStyle(Color.pigMediaAccent)
+            }
+            Spacer(minLength: 0)
+            if let clock {
+                PigLiveLabel(text: clock, font: .system(size: PigType.caption, weight: .semibold), identifier: "player.peek.clock")
+            }
+        }
+        .padding(.horizontal, PigSpacing.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .playerGlass(.peek, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(playing ? .isSelected : [])
+    }
+}
+
+extension PlayerPeek {
+    /// A game's peek: "Sydney FC 2–1 Melbourne Victory" (scores only when the row draws them), its live clock.
+    init(game: PlayerGame, playing: Bool) {
+        let sides = game.sides ?? []
+        let lead: String
+        if sides.count == 2 {
+            let middle = (sides[0].score != nil && sides[1].score != nil) ? " \(sides[0].score ?? "")–\(sides[1].score ?? "") " : " v "
+            lead = sides[0].name + middle + sides[1].name
+        } else {
+            lead = game.title
+        }
+        self.init(lead: lead, detail: nil, clock: game.live ? game.clock : nil, playing: playing)
+    }
+}
+#endif

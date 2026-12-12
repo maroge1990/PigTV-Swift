@@ -28,6 +28,20 @@ final class PlayerTVModelTests: XCTestCase {
 
     // MARK: Transport
 
+    func testLiveBoundsEndAtTheLivePointAndNeverPullAPlayBack() {
+        // A buffer 0…600 s whose live point (the held offset) is 570.
+        let rewound = PlayerTransport.Bounds.live(start: 0, current: 300, liveTarget: 570)!
+        XCTAssertEqual(rewound.upper, 570)
+        var transport = PlayerTransport()
+        XCTAssertEqual(transport.click(forward: true, in: PlayerTransport.Bounds.live(start: 0, current: 565, liveTarget: 570)!),
+                       .seek(570), "a click forward stops at the live point")
+        // #159: a play still building its hold (nearer the edge than the live point) is not moved back by a forward step.
+        let building = PlayerTransport.Bounds.live(start: 0, current: 590, liveTarget: 570)!
+        XCTAssertEqual(building.upper, 590)
+        XCTAssertEqual(transport.click(forward: true, in: building), .seek(590))
+        XCTAssertNil(PlayerTransport.Bounds.live(start: 0, current: 0, liveTarget: 0), "no buffer, no transport")
+    }
+
     func testAClickSkipsTenSecondsInsideTheBounds() {
         var transport = PlayerTransport()
         XCTAssertEqual(transport.click(forward: true, in: bounds(100)), .seek(110))

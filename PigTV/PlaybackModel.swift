@@ -265,6 +265,25 @@ final class PlaybackModel: ObservableObject, Identifiable {
         behindLive = !window.isLive(at: fraction)
     }
 
+    /// #378: the transport's bounds (`PlayerTransport.Bounds.live`); `current` overrides where the play is (a scan's own
+    /// position, ahead of the seeks it has asked for).
+    func transportBounds(current: Double? = nil) -> PlayerTransport.Bounds? {
+        guard let window = seekWindow() else { return nil }
+        return PlayerTransport.Bounds.live(start: window.start, current: current ?? window.current,
+                                           liveTarget: PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
+    }
+
+    /// #378: seeks to `time` (the item's seconds) inside the transport's bounds: exact for a click, a commit or a cancel;
+    /// within a second for a scan's step or a scrub's preview, so the picture keeps up.
+    func seek(toTime time: Double, exact: Bool = true) {
+        guard let window = seekWindow(), time.isFinite else { return }
+        let upper = max(window.current, PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
+        let target = min(max(time, window.start), upper)
+        let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+        behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
+    }
+
     // Distance from the live edge, for the scrub readout (R17).
     func secondsBehindLive() -> Double? {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return nil }
