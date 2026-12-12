@@ -285,7 +285,7 @@ struct GuidePanelArtwork: View {
             if let image {
                 ChannelArtwork(logo: image, client: client, fill: true)
                     .blur(radius: 16, opaque: true)
-                    .overlay(Color.black.opacity(0.35))
+                    .overlay(Color.pigCanvas.opacity(0.35))
                 ChannelArtwork(logo: image, client: client, whole: true)
             } else {
                 ChannelLogoTile(logo: logo, client: client, name: name, size: GuideCategoryMetrics.art)

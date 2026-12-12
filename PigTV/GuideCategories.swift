@@ -215,10 +215,10 @@ nonisolated enum GuideCategoryMetrics {
     /// The Category row (872 × 62) over the day chips (206 × 62).
     static let rowHeight: CGFloat = 62
     static let chipWidth: CGFloat = 206
-    /// The list card: x 80–720 (640 wide), about 870 high, radius 28; rows 64 high.
+    /// The list card: x 80–720 (640 wide), about 870 high, the hero radius (the board drew 28; the brand scale has 32); rows 64 high.
     static let cardWidth: CGFloat = 640
     static let cardHeight: CGFloat = 870
-    static let cardRadius: CGFloat = 28
+    static let cardRadius = PigRadius.hero
     /// The card's top-left on the screen (x 80, y 140: the Guide content's corner under the tab bar).
     static let cardOrigin = CGPoint(x: 80, y: 140)
     static let listRow: CGFloat = 64
@@ -232,7 +232,7 @@ nonisolated enum GuideCategoryMetrics {
     static let numberWidth: CGFloat = 44
     /// C10: the details panel's artwork slot.
     static let art = CGSize(width: 206, height: 116)
-    static let artRadius: CGFloat = 12
+    static let artRadius = PigRadius.compact
 }
 
 /// C8: the Category row leading the band: the chosen name (26 heavy) and a chevron; no "Category" word.
@@ -306,8 +306,8 @@ struct GuideCategoryListCard: View {
                     // The soft bottom fade over the last rows (the list scrolls under it).
                     .mask {
                         VStack(spacing: 0) {
-                            Color.black
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 64)
+                            Color.primary
+                            LinearGradient(colors: [Color.primary, .clear], startPoint: .top, endPoint: .bottom).frame(height: 64)
                         }
                     }
                     .onAppear {
