@@ -36,6 +36,30 @@ final class PigCornerMarkTests: XCTestCase {
                        "partly on screen: still shown")
     }
 
+    /// 1.4.1: the splash lands on the bar's settled place. The samples are those the simulator gave (the bar 46...114, then
+    /// the glide's 32.4 pt and the bar laid out 32 pt higher inside the tab view): before, the last one won.
+    func testTheSplashLandsOnTheSettledBarWhateverTheGlideDoes() {
+        let still = CGRect(x: 0, y: 46, width: 1920, height: 68)
+        let raised = still.offsetBy(dx: 0, dy: -32)
+        var landing = PigLandingBar()
+        XCTAssertNil(landing.frame, "no bar yet")
+        landing.sample(bar: still, glide: 0, opacity: 1)
+        landing.sample(bar: still, glide: 32.4, opacity: 1)
+        landing.sample(bar: raised, glide: 32.4, opacity: 1)
+        XCTAssertEqual(landing.frame, still)
+
+        // First seen while it glides: its place on the screen.
+        var late = PigLandingBar()
+        late.sample(bar: raised, glide: 32, opacity: 1)
+        XCTAssertEqual(late.frame, still)
+
+        // Hidden, fading, or sliding up: never the landing spot.
+        landing.sample(bar: still.offsetBy(dx: 0, dy: -150), glide: 0, opacity: 0)
+        landing.sample(bar: still.offsetBy(dx: 0, dy: -60), glide: 0, opacity: 1)
+        landing.sample(bar: still.offsetBy(dx: 0, dy: -20), glide: 0, opacity: 0.4)
+        XCTAssertEqual(landing.frame, still)
+    }
+
     /// D2: the content starts at y 140 in window coordinates, whatever the page's own top.
     func testTheContentStartsAt140() {
         XCTAssertEqual(PigTabRootLayout.contentTop, 140)

@@ -35,4 +35,45 @@ final class SplashPageReadyUITests: XCTestCase {
         shot.name = "landed-on-content"; shot.lifetime = .keepAlways
         add(shot)
     }
+
+    #if os(tvOS)
+    /// 1.4.1 (Mark, on 551): the splash's pig flew to the very top corner, not to where the corner pig sits. It lands on
+    /// the corner pig's own frame, at once and after the tab bar has settled.
+    @MainActor func testTheSplashPigLandsOnTheCornerPig() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_LAUNCH"] = "home"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launch()
+        let splash = app.otherElements["Starting PigTV"]
+        XCTAssertTrue(splash.waitForExistence(timeout: 10), "the splash plays")
+        let began = Date()
+        var shot = 0
+        while Date().timeIntervalSince(began) < 5 {
+            keep(XCUIScreen.main.screenshot(), String(format: "splash-%02d-%.2fs", shot, Date().timeIntervalSince(began)))
+            shot += 1
+        }
+        let landed = app.descendants(matching: .any)["splash.landedAt"]
+        XCTAssertTrue(landed.waitForExistence(timeout: 20), "the splash's pig flew")
+        let corner = app.descendants(matching: .any)["page.cornerMark"]
+        XCTAssertTrue(waitUntil(10) { corner.value as? String == "shown" }, "the corner pig shows")
+        Thread.sleep(forTimeInterval: 1.5) // the tab bar has settled
+        keep(XCUIScreen.main.screenshot(), "splash-settled")
+        let at = landed.frame, pig = corner.frame
+        print("SPLASH landed \(at) corner \(pig) bar \(app.tabBars.firstMatch.frame)")
+        XCTAssertEqual(at.minX, pig.minX, accuracy: 1, "x: landed \(at), the corner pig \(pig)")
+        XCTAssertEqual(at.midY, pig.midY, accuracy: 1, "y: landed \(at), the corner pig \(pig)")
+        XCTAssertEqual(at.height, pig.height, accuracy: 1, "height: landed \(at), the corner pig \(pig)")
+    }
+
+    /// To the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (mac-gate --shots).
+    @MainActor private func keep(_ screenshot: XCUIScreenshot, _ name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+        }
+    }
+    #endif
 }

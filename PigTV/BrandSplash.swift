@@ -154,6 +154,8 @@ final class SplashHandoff {
     /// When each page said its first content was in, in seconds from the splash's first frame (`splashPageReady`).
     @ObservationIgnored private var pagesReadyAt: [String: Double] = [:]
     @ObservationIgnored private var revealing = false
+    /// Where the splash's pig flew to; nil: no flight (the UI tests compare it with the header's own pig).
+    private(set) var flewTo: CGRect?
     /// The view that holds Home's tabs, drawn `contentRise` low until the glide (`SplashGlideProbe`).
     @ObservationIgnored private weak var glideView: UIView?
     /// Reduce Motion is on now (BrandSplashView tells it, its first value included): nothing glides, a fade only.
@@ -249,6 +251,8 @@ final class SplashHandoff {
         guard let landingTitle else { return nil }
         return markFrames[landingTitle]
     }
+
+    func flying(to target: CGRect) { flewTo = target }
 
     /// Home fades in and, when `glides` (Reduce Motion is off now), its tabs glide into place; else they are put back at
     /// once and Home only fades.
@@ -523,6 +527,7 @@ struct BrandSplashView: View {
             try await at(SplashTimeline.flightDelay)
             if fellBack { break }
             if let target = handoff.target {
+                handoff.flying(to: target)
                 let to = SplashFlight.landing(mark: target, splash: frame, pigInkWidth: BrandLayout.pigInkWidth * Self.side)
                 withAnimation(SplashTimeline.flightAnimation) { landing = to }
             }

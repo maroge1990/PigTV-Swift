@@ -29,6 +29,27 @@ nonisolated enum PigCornerMarkLayout {
     }
 }
 
+/// 1.4.1: the tab bar's settled frame, for the splash's landing spot (pure, `PigCornerMarkTests`). While the splash's glide
+/// draws the tab view low (a transform), UIKit lays the bar out higher inside it, so the bar keeps its place on screen:
+/// its frame without the transform is then wrong by the glide (the pig landed 32 pt above the corner pig). So the frame
+/// seen before the glide counts and is kept; with none, the frame on screen, the transform included.
+nonisolated struct PigLandingBar: Equatable, Sendable {
+    private(set) var frame: CGRect?
+    private var seenStill = false
+
+    /// `bar`: the bar's frame without the tab view's transform; `glide`: that transform's y; `opacity`: the corner pig's.
+    /// A bar that is hidden, fading or partly above the screen has no settled place and changes nothing.
+    mutating func sample(bar: CGRect, glide: CGFloat, opacity: CGFloat) {
+        guard opacity >= 1, bar.minY >= 0 else { return }
+        if glide == 0 {
+            frame = bar
+            seenStill = true
+        } else if !seenStill {
+            frame = bar.offsetBy(dx: 0, dy: glide)
+        }
+    }
+}
+
 /// D2: where a tab root's content starts (pure, `PigCornerMarkTests`).
 nonisolated enum PigTabRootLayout {
     /// The content's top in window coordinates, under the tab bar (the M1 board's y 140).
@@ -125,6 +146,18 @@ struct PigCornerMark: View {
                     }
                 }
             }
+            #if DEBUG
+            // Where the splash's pig landed, for SplashPageReadyUITests; a fixed frame, so nothing redraws with the bar.
+            if let splash, splash.landed, let spot = splash.flewTo {
+                GeometryReader { geometry in
+                    let origin = geometry.frame(in: .global).origin
+                    Color.clear.frame(width: spot.width, height: spot.height)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("splash.landedAt")
+                        .position(x: spot.midX - origin.x, y: spot.midY - origin.y)
+                }
+            }
+            #endif
         }
         .allowsHitTesting(false)
         .onAppear {
@@ -213,6 +246,7 @@ final class PigTabBarWatcher: NSObject {
     private var observations: [NSKeyValueObservation] = []
     private var focusObserver: NSObjectProtocol?
     private var retries = 0
+    private var landing = PigLandingBar()
     /// The pig: the mark's frame (x 80, 66 high, centred on the bar), its image centred in it.
     private var pig: UIView?
 
@@ -314,7 +348,10 @@ final class PigTabBarWatcher: NSObject {
         let alpha = CGFloat((bar.layer.presentation() ?? bar.layer).opacity)
         let opacity = PigCornerMarkLayout.opacity(bar: frame, hidden: bar.isHidden || bar.window == nil, alpha: alpha,
                                                   screen: window.bounds)
-        if !state.landed { state.update(bar: frame, opacity: opacity) } // the splash's landing spot only
+        if !state.landed { // the splash's landing spot only
+            landing.sample(bar: frame, glide: tabsView.transform.ty, opacity: opacity)
+            if let settled = landing.frame { state.update(bar: settled, opacity: opacity) }
+        }
         place(bar: frame, opacity: opacity, in: tabsView, window: window)
     }
 
