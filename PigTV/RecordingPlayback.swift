@@ -93,8 +93,14 @@ final class RecordingPlayerModel: ObservableObject {
         self.fromLive = fromLive && !noLive
         self.noLive = noLive
         self.liveJoinPending = fromLive && !noLive
+        // Codex round 2: only the Apple TV's player shows previews, so only it asks for them (the request can start the
+        // server making them).
+        #if os(tvOS)
         self.thumbnails = recording.status == "completed" && download == nil && client.recordingThumbnailsEnabled
             ? PlayerThumbnailStore(client: client, recordingID: recording.id) : nil
+        #else
+        self.thumbnails = nil
+        #endif
         player.allowsExternalPlayback = false
     }
 
@@ -508,18 +514,29 @@ final class RecordingPlayerModel: ObservableObject {
     func seek(toTime time: Double, exact: Bool = true) {
         guard let timeline = timeline(), time.isFinite else { return }
         let target = min(max(0, time), timeline.end)
-        let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
-        transportSeeks += 1
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance,
+        guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
+        sendSeek(send)
+    }
+
+    /// Codex round 2: one loose seek in flight at a time (`PlayerSeekQueue`); its completion, for this item only, sends
+    /// the latest waiting target.
+    private func sendSeek(_ send: PlayerSeekQueue.Send) {
+        let tolerance = send.exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
+        let generation = generation
+        player.seek(to: CMTime(seconds: send.time, preferredTimescale: 600), toleranceBefore: tolerance,
                     toleranceAfter: tolerance) { [weak self] _ in
-            Task { @MainActor in if let self { self.transportSeeks = max(0, self.transportSeeks - 1) } }
+            Task { @MainActor in
+                guard let self, self.generation == generation, let next = self.seekQueue.finished(send.id) else { return }
+                self.sendSeek(next)
+            }
         }
     }
 
-    /// The player's transport is scanning or scrubbing (set by the view): auto-skip waits.
+    /// The player's transport is scanning or scrubbing (set by the view): auto-skip waits. Cleared with the item.
     var transportActive = false
-    /// The transport's seeks still landing.
-    private var transportSeeks = 0
+    /// The transport's seeks: one in flight, the latest waiting. Cleared with the item.
+    private var seekQueue = PlayerSeekQueue()
+    private var transportSeeks: Int { (seekQueue.inFlight == nil ? 0 : 1) + (seekQueue.waiting == nil ? 0 : 1) }
 
     /// Auto-skip acts only in ordinary playback: playing, the transport at rest and none of its seeks landing. Pure.
     nonisolated static func autoSkipAllowed(rate: Float, transportActive: Bool, pendingSeeks: Int) -> Bool {
@@ -667,6 +684,9 @@ final class RecordingPlayerModel: ObservableObject {
     @discardableResult
     private func clearPlayer() -> Double? {
         generation = UUID()
+        // Codex round 2: a scan cut short by a restart or rollover must not leave auto-skip held for the next item.
+        transportActive = false
+        seekQueue.reset()
         resumePrompt = nil
         lastServerSave = nil
         inBreak = nil
@@ -879,7 +899,7 @@ nonisolated struct RecordingSportCard: Equatable, Sendable {
         // can be another meeting of the same sides (another round), so it gives the league and the logos, never a score.
         let linked = recording.gameId.flatMap { id in context.games.first { $0.id == id } }
         let score = PlayerRecordingScore.shown(hidden: context.hidesScores, final: linked?.status == "done",
-                                               scores: linked?.scores)
+                                               scores: linked.flatMap { Self.scores(of: $0, inOrderOf: teams) })
         var recorded: String?
         if let date = recording.started {
             // "Sat 6 Dec" (SPEC §2): built from its parts, as the locale's pattern adds a comma.
@@ -899,5 +919,16 @@ nonisolated struct RecordingSportCard: Equatable, Sendable {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return RecordingSportCard(home: teams[0], away: teams[1], league: league, score: score,
                                   caption: score == nil ? nil : PlayerRecordingScore.fullTime, grey: grey)
+    }
+
+    /// Codex round 2: the game's scores follow its competitors' order, the card's teams the title's; each score goes with
+    /// its own side, and when the sides cannot be paired by name none is shown.
+    static func scores(of game: SportsGame, inOrderOf teams: [RecordTeam]) -> [String]? {
+        guard let scores = game.scores, scores.count == 2, game.competitors.count == 2, teams.count == 2 else { return nil }
+        let names = game.competitors.map(\.name)
+        let first = names.indices.filter { RecordingTeams.same(names[$0], teams[0].name) }
+        let second = names.indices.filter { RecordingTeams.same(names[$0], teams[1].name) }
+        guard first.count == 1, second.count == 1, first[0] != second[0] else { return nil }
+        return [scores[first[0]], scores[second[0]]]
     }
 }

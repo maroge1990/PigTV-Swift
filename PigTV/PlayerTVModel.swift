@@ -202,6 +202,49 @@ nonisolated struct PlayerTransport: Equatable, Sendable {
     }
 }
 
+/// Codex round 2 (Apple QA1820): a scan steps every quarter second, and a new seek cancels the one in flight, so on a
+/// slow source no seek would ever land and the picture would stand still while the knob moved. One loose seek at a time:
+/// while it is in flight the latest target waits (earlier ones are dropped) and goes when it lands. An exact seek (a
+/// click, a commit, Back) goes at once and the waiting one is dropped. Each seek sent has an id; only the latest sent
+/// one's completion counts (a cancelled one completes too).
+nonisolated struct PlayerSeekQueue: Equatable, Sendable {
+    struct Send: Equatable, Sendable {
+        let id: Int
+        let time: Double
+        let exact: Bool
+    }
+
+    private var sent = 0
+    private(set) var inFlight: Int?
+    private(set) var waiting: Double?
+
+    init() {}
+
+    /// A seek asked for: the one to send now, or nil (it waits for the one in flight).
+    mutating func request(_ time: Double, exact: Bool) -> Send? {
+        if !exact, inFlight != nil { waiting = time; return nil }
+        if exact { waiting = nil }
+        sent += 1
+        inFlight = sent
+        return Send(id: sent, time: time, exact: exact)
+    }
+
+    /// Seek `id` completed (landed or cancelled): the waiting one to send now, if `id` was the one in flight.
+    mutating func finished(_ id: Int) -> Send? {
+        guard id == inFlight else { return nil }
+        inFlight = nil
+        guard let next = waiting else { return nil }
+        waiting = nil
+        return request(next, exact: false)
+    }
+
+    /// The item changed: nothing is in flight or waiting any more.
+    mutating func reset() {
+        inFlight = nil
+        waiting = nil
+    }
+}
+
 // MARK: Switcher stack (SPEC §3, P-D1..P-D3, P-D7)
 
 /// The short stack bottom-left: the cursor row at a fixed place, one dimmed peek above and one below (Mark 04:50Z: always

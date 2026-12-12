@@ -282,9 +282,26 @@ final class PlaybackModel: ObservableObject, Identifiable {
         let upper = max(min(ceiling ?? window.current, window.end), window.current,
                         PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
         let target = min(max(time, window.start), upper)
-        let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
         behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
+        guard let send = transportSeekQueue.request(target, exact: exact) else { return } // waits for the one in flight
+        sendTransportSeek(send)
+    }
+
+    /// Codex round 2: one loose seek in flight at a time (`PlayerSeekQueue`); its completion, for this item only, sends
+    /// the latest waiting target.
+    private var transportSeekQueue = PlayerSeekQueue()
+
+    private func sendTransportSeek(_ send: PlayerSeekQueue.Send) {
+        let tolerance = send.exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
+        let item = player.currentItem
+        player.seek(to: CMTime(seconds: send.time, preferredTimescale: 600), toleranceBefore: tolerance,
+                    toleranceAfter: tolerance) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.player.currentItem === item else { self.transportSeekQueue.reset(); return }
+                if let next = self.transportSeekQueue.finished(send.id) { self.sendTransportSeek(next) }
+            }
+        }
     }
 
     // Distance from the live edge, for the scrub readout (R17).

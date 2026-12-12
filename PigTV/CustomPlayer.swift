@@ -105,11 +105,11 @@ struct CustomPlayerView: View {
             ZStack {
                 PlayerLayerView(player: playback.player, criteria: playback.displayCriteria, mode: playback.displayCriteriaMode,
                                 play: playback.id).ignoresSafeArea()
-                PlayerRemoteInput(enabled: focused, panEnabled: paused && !transport.scanning && (chrome == .hidden || chrome == .scrub),
+                PlayerRemoteInput(enabled: focused && transportOwnsArrows, panEnabled: paused && !transport.scanning && (chrome == .hidden || chrome == .scrub),
                                   click: click, hold: hold, pan: pan)
                     .frame(width: 0, height: 0)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    PlayerScreen {
+                    PlayerChromeLayer {
                         if chrome == .info { infoCard(now: context.date) }
                         if chrome == .channels { switcher(now: context.date) }
                         if chrome == .tracks {

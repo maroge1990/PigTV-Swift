@@ -9,8 +9,11 @@ import UIKit
 /// SwiftUI's `onMoveCommand` still runs and the player ignores Left/Right there while the transport owns them.
 /// Device check: the simulator cannot hold an arrow or swipe the touch surface.
 struct PlayerRemoteInput: UIViewRepresentable {
-    /// The player has the remote (its Button is focused). The recognisers sit on the window, so without this a press
-    /// meant for something else (the tuning card's Close player, a cover over the player) would reach the transport.
+    /// The transport has the remote: the player's Button is focused and nothing open takes Left/Right. The recognisers
+    /// sit on the window, so without this a press meant for something else (the tuning card's Close player, a cover over
+    /// the player, a card's cursor) would reach the transport. Codex round 2: read when a press is received, and a press
+    /// under way is cancelled when it turns off, so no press can start on one side of a focus or card change and act on
+    /// the other.
     var enabled: Bool
     /// Swipes scrub (paused, nothing else open).
     var panEnabled: Bool
@@ -24,15 +27,16 @@ struct PlayerRemoteInput: UIViewRepresentable {
     func makeUIView(context: Context) -> InputView {
         let view = InputView(coordinator: context.coordinator)
         view.isUserInteractionEnabled = false
-        update(context.coordinator)
+        update(context.coordinator, view: view)
         return view
     }
 
-    func updateUIView(_ view: InputView, context: Context) { update(context.coordinator) }
+    func updateUIView(_ view: InputView, context: Context) { update(context.coordinator, view: view) }
 
     static func dismantleUIView(_ view: InputView, coordinator: Coordinator) { view.detach() }
 
-    private func update(_ coordinator: Coordinator) {
+    private func update(_ coordinator: Coordinator, view: InputView) {
+        if coordinator.enabled, !enabled { view.cancelPresses() }
         coordinator.enabled = enabled
         coordinator.panEnabled = panEnabled
         coordinator.click = click
@@ -73,6 +77,9 @@ struct PlayerRemoteInput: UIViewRepresentable {
             let velocity = pan.velocity(in: view)
             return abs(velocity.x) >= abs(velocity.y)
         }
+
+        /// A press is taken only while the transport has the remote when it goes down.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool { enabled }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -128,6 +135,14 @@ struct PlayerRemoteInput: UIViewRepresentable {
         override func willMove(toWindow newWindow: UIWindow?) {
             if newWindow == nil { detach() }
             super.willMove(toWindow: newWindow)
+        }
+
+        /// Ends the presses and swipe under way (a recogniser turned off and on again is cancelled and reset).
+        func cancelPresses() {
+            for recognizer in recognizers where recognizer.isEnabled {
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
         }
 
         func detach() {

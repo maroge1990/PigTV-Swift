@@ -28,6 +28,8 @@ nonisolated struct RecordingThumbnails: Decodable, Equatable, Sendable {
     static let maxSheetPixels = 4096 * 4096
     /// A sheet's JPEG is at most this many bytes, enforced while it downloads (the server's are a few hundred KB).
     static let maxSheetBytes = 8 * 1024 * 1024
+    /// Codex round 2: the most a manifest body may be (1000 sheet paths of about 70 bytes, with room to spare).
+    static let maxManifestBytes = 256 * 1024
 
     /// Where one still sits: its sheet, its column and row in that sheet, and its index over the whole recording.
     nonisolated struct Cell: Equatable, Sendable {

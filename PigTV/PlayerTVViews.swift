@@ -46,7 +46,7 @@ extension View {
 }
 
 /// The player's chrome layer: the whole screen in its own points, so every surface is placed on the agreed grid.
-struct PlayerScreen<Content: View>: View {
+struct PlayerChromeLayer<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         ZStack(alignment: .topLeading) { content() }

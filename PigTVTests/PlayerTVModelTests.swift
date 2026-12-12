@@ -42,6 +42,30 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertNil(PlayerTransport.Bounds.live(start: 0, current: 0, liveTarget: 0), "no buffer, no transport")
     }
 
+    func testScanSeeksWaitForTheOneInFlightAndKeepOnlyTheLatest() {
+        // Codex round 2: every tick sent a new seek, cancelling the last, so a slow source never showed a frame.
+        var queue = PlayerSeekQueue()
+        let first = queue.request(10, exact: false)
+        XCTAssertEqual(first?.time, 10)
+        XCTAssertNil(queue.request(11, exact: false), "waits while one is in flight")
+        XCTAssertNil(queue.request(12, exact: false))
+        let next = queue.finished(first!.id)
+        XCTAssertEqual(next?.time, 12, "only the latest target goes")
+        XCTAssertNil(queue.finished(next!.id))
+        XCTAssertNil(queue.inFlight)
+        // An exact seek goes at once and drops what waits; the cancelled loose seek's completion is ignored.
+        let loose = queue.request(20, exact: false)!
+        XCTAssertNil(queue.request(21, exact: false))
+        let exact = queue.request(30, exact: true)
+        XCTAssertEqual(exact?.time, 30)
+        XCTAssertNil(queue.finished(loose.id), "the cancelled seek's completion changes nothing")
+        XCTAssertEqual(queue.inFlight, exact?.id)
+        XCTAssertNil(queue.waiting)
+        XCTAssertNil(queue.finished(exact!.id))
+        queue.reset()
+        XCTAssertNotNil(queue.request(40, exact: false), "a new item starts with nothing in flight")
+    }
+
     func testAScrubKeepsItsCeilingSoBackReturnsNearTheEdge() {
         // Codex round 1: paused at 590 (nearer the edge than the live point 570), a scrub's preview rewinds the picture
         // to 400; Back must still reach 590, so the bounds keep the ceiling the scrub began with.

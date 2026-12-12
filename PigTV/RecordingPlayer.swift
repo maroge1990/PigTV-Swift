@@ -53,11 +53,11 @@ struct RecordingPlayerView: View {
         Button(action: select) {
             ZStack {
                 PlayerLayerView(player: model.player, criteria: model.displayCriteria).ignoresSafeArea()
-                PlayerRemoteInput(enabled: focused, panEnabled: model.paused && !transport.scanning && (chrome == .hidden || chrome == .scrub),
+                PlayerRemoteInput(enabled: focused && transportOwnsArrows, panEnabled: model.paused && !transport.scanning && (chrome == .hidden || chrome == .scrub),
                                   click: click, hold: hold, pan: pan)
                     .frame(width: 0, height: 0)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    PlayerScreen {
+                    PlayerChromeLayer {
                         // #335: for 8 s after Go to live the way back takes the pill's place (and Select).
                         if chrome == .hidden, let undo = model.goLiveUndo {
                             PlayerFloatingPill(icon: "arrow.uturn.backward", label: RecordingGoLive.backLabel(undo),

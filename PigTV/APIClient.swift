@@ -370,10 +370,24 @@ final class APIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(ClientIdentity.current, forHTTPHeaderField: ClientIdentity.headerField)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { return .unavailable }
-        let retryAfter = http.value(forHTTPHeaderField: "Retry-After")
-        switch http.statusCode {
+        // Codex round 2: off the main actor, read as it streams and abandoned past `maxManifestBytes`; only a 200, 202 or
+        // 503 body is read at all.
+        let session = session, limit = RecordingThumbnails.maxManifestBytes, request = request
+        let load = Task.detached(priority: .utility) { () throws -> (status: Int, body: Data, retryAfter: String?) in
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { bytes.task.cancel(); return (0, Data(), nil) }
+            let status = http.statusCode, retryAfter = http.value(forHTTPHeaderField: "Retry-After")
+            guard [200, 202, 503].contains(status) else { bytes.task.cancel(); return (status, Data(), retryAfter) }
+            if http.expectedContentLength > Int64(limit) { bytes.task.cancel(); return (-1, Data(), nil) }
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > limit { bytes.task.cancel(); return (-1, Data(), nil) }
+            }
+            return (status, data, retryAfter)
+        }
+        let (status, data, retryAfter) = try await withTaskCancellationHandler { try await load.value } onCancel: { load.cancel() }
+        switch status {
         case 401:
             // #54: as `response(_:)` does: the token's owner (AppModel) confirms the refusal. Never logged.
             if token != nil, let handler = unauthorisedHandler { await handler(self) }
@@ -382,8 +396,13 @@ final class APIClient {
             throw PigTVError.forbidden
         case 429:
             throw PigTVError.rateLimited(retryAfterSec: max(1, retryAfter.flatMap { Int($0) } ?? 60))
+        case -1:
+            return .unavailable // larger than any manifest
         default:
-            return RecordingThumbnails.answer(status: http.statusCode, body: data, retryAfterHeader: retryAfter)
+            // Decoded off the main actor (Codex round 2).
+            return await Task.detached(priority: .utility) {
+                RecordingThumbnails.answer(status: status, body: data, retryAfterHeader: retryAfter)
+            }.value
         }
     }
 
@@ -404,7 +423,7 @@ final class APIClient {
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         // Off the main actor, read as it streams: refused at a non-200, a type other than image/jpeg, or once it passes
         // `maxSheetBytes` (a sheet is a few hundred kilobytes). The load is cancelled with the caller.
-        let session = session, limit = RecordingThumbnails.maxSheetBytes
+        let session = session, limit = RecordingThumbnails.maxSheetBytes, request = request
         let load = Task.detached(priority: .utility) {
             try await RecordingThumbnailSheetDownload.load(request, session: session, limit: limit)
         }

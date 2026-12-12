@@ -55,6 +55,14 @@ final class RecordingSportCardTests: XCTestCase {
         XCTAssertNil(unlinked?.score, "but never another fixture's score")
     }
 
+    func testEachScoreStaysWithItsSideWhenTheTitleIsReversed() throws {
+        // Codex round 2: the game lists Collingwood 88, Carlton 75; the airing's title puts Carlton first.
+        let card = RecordingSportCard.make(recording("AFL: Carlton v Collingwood"),
+                                           context: RecordingSportContext(games: [try game(status: "done")], hidesScores: false))
+        XCTAssertEqual(card?.home.name, "Carlton")
+        XCTAssertEqual(card?.score, "75 – 88")
+    }
+
     func testAShowIsTheGeneralCard() {
         XCTAssertNil(RecordingSportCard.make(recording("Gardening Australia", gameId: nil), context: RecordingSportContext()))
         // A game whose Sport data has gone still draws its sides (monogram discs), and "v".
