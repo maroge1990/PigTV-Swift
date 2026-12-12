@@ -136,14 +136,18 @@ nonisolated enum RecordingTeams {
     /// whose game had left the front page always drew monograms.
     /// 1.3.1: the server's `teams` (the linked game's two sides with their logo-cache paths) come before all of that,
     /// so a game the loaded Sport data does not hold (recording 214, Arsenal v Real Madrid, drew no Real Madrid logo)
-    /// still draws both logos; a side the server has no logo for takes a known team's.
+    /// still draws both logos; a side the server has no logo for takes a known team's. Codex 1.3.1 (medium): whatever
+    /// the title says ("Saturday Footy"): in the title's order when it names the sides, else the server's.
     static func match(title: String, games: [SportsGame], gameId: String? = nil, teams: RecordingSides? = nil,
                       known: [RecordTeam] = []) -> [RecordTeam]? {
-        guard let (a, b) = sides(title) else { return nil }
+        let named = sides(title)
         if let served = teams?.sides, served.count == 2,
            served.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }) {
-            return ordered(served.map { RecordTeam(name: $0.name, logo: $0.cachedLogo ?? logo(for: $0.name, in: known)) }, a: a, b: b)
+            let two = served.map { RecordTeam(name: $0.name, logo: $0.cachedLogo ?? logo(for: $0.name, in: known)) }
+            guard let (a, b) = named else { return two }
+            return ordered(two, a: a, b: b)
         }
+        guard let (a, b) = named else { return nil }
         if let gameId, let game = games.first(where: { $0.id == gameId }), game.competitors.count == 2 {
             return ordered(game.competitors.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) }, a: a, b: b)
         }

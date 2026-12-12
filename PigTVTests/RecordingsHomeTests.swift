@@ -119,6 +119,20 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(cached.teams, item.teams, "kept through the recordings cache")
     }
 
+    /// Codex 1.3.1 (medium): a linked recording whose guide title names no sides still draws the server's two teams, in
+    /// the server's order; without them such a title is still no game.
+    func testTheServersTeamsDrawWhateverTheTitleSays() throws {
+        let item = try recording(#"""
+        {"id":215,"title":"Saturday Footy","status":"completed","gameId":"espn:australian-football/afl:9",
+         "teams":[{"name":"Brisbane Lions","logo":"/api/logo/bri"},{"name":"Geelong Cats","logo":null}]}
+        """#)
+        let teams = RecordingTeams.match(item, games: [], known: [])
+        XCTAssertEqual(teams?.map(\.name), ["Brisbane Lions", "Geelong Cats"])
+        XCTAssertEqual(teams?.map(\.logo), ["/api/logo/bri", nil])
+        let plain = try recording(#"{"id":216,"title":"Saturday Footy","status":"completed"}"#)
+        XCTAssertNil(RecordingTeams.match(plain, games: [], known: []))
+    }
+
     /// A18: a recording whose game has left the front page's answer takes each side's logo from a team the Sport data
     /// knows by that name (a follow, another game's side); only a whole-word match, never a look-alike's logo.
     func testAGoneGameTakesItsSidesLogosFromTheKnownTeams() throws {
