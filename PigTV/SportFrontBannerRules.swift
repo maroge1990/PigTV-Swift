@@ -301,10 +301,12 @@ nonisolated enum SportFrontBannerRules {
                           options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// The follow's own league in other words ("NASCAR Cup" for "NASCAR", before the labels load).
+    /// The follow's own league as its cup series ("NASCAR Cup" for "NASCAR", before the labels load); never another
+    /// league that starts with its name ("A-League Women" on an A-League follow: Codex 1.4.0 fix check).
     private static func named(_ name: String, after league: String) -> Bool {
         let league = league.trimmingCharacters(in: .whitespaces)
-        return !league.isEmpty && name.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix(league.lowercased() + " ")
+        guard !league.isEmpty else { return false }
+        return ["\(league) Cup", "\(league) Cup Series"].contains { same(name, $0) }
     }
 
     /// A stage that is a cup tie or a final series' ("Semifinals - 1st Leg", "Grand Final", "Wild Card"), never a league

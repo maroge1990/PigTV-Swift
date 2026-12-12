@@ -254,6 +254,10 @@ final class SportFrontBannersTests: XCTestCase {
         let race = SportBanners.Event(id: "n", name: "Daytona 500", start: start, competition: "NASCAR Cup")
         XCTAssertNil(R.cupWords(race, follow: nascar), "the follow's own league before the labels load")
         XCTAssertNil(R.cupWords(race, follow: nascar, labels: ["NASCAR": "NASCAR Cup"]), "and after")
+        let aleague = SportBanners.Follow(name: "Sydney FC", league: "A-League", sport: "Football", kind: .team)
+        let women = SportBanners.Event(id: "aw", name: "Sydney FC v Melbourne City", start: start,
+                                       competition: "A-League Women", stage: "Grand Final")
+        XCTAssertEqual(R.cupWords(women, follow: aleague), "A-League Women Grand Final", "another league keeps its name")
         // The labels not loaded yet: a Cricket follow's own Test is neither a cup nor given a stage.
         let cricket = SportBanners.Follow(name: "Australia", league: "Cricket", sport: "Cricket", kind: .national)
         let test = SportBanners.Event(id: "t", name: "Australia v England", start: start, competition: "International (men)",
