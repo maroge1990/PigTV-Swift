@@ -95,8 +95,10 @@ final class GuideCategoriesModel: ObservableObject {
         #if DEBUG
         if isFixture { return }
         #endif
+        // A save under way answers with the newest list itself: wait for it (a read meanwhile would be dropped).
+        await saving?.value
         fresh = false
-        failed = nil
+        // The error stays up while its retry reads (it runs the retry; its going would cancel the read).
         await load()
     }
 
@@ -176,6 +178,8 @@ final class GuideCategoriesModel: ObservableObject {
                 self.confirmed = arranged
                 guard self.latest == body else { return }
                 self.categories = arranged
+                self.fresh = true // the server's own answer: the newest list there is
+                self.failed = nil
                 self.onChanged?(arranged, true)
                 self.latest = nil
                 self.saving = nil
