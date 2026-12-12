@@ -301,8 +301,9 @@ final class SportFrontBannersTests: XCTestCase {
                        ["Champions League Semifinals - 1st Leg · \(when)", "UCL semi-final · \(when)", when],
                        "the cup stage in short before only the time is left (T3, 13 Dec: the tile had no room for the long one)")
         XCTAssertEqual(R.tileWords(cup, follow: arsenal, labels: ["EPL": "Premier League"], now: Self.now, calendar: calendar).stacked,
-                       "UCL semi-final\n\(when)", "a narrow phone box puts the stage over the time")
-        XCTAssertNil(words.stacked, "a league round stays off")
+                       ["UCL semi-final", when], "a narrow phone box puts the stage over the time")
+        XCTAssertEqual(words.stacked, [when], "a league round stays off")
+        XCTAssertEqual(words.oneLine, ["\(when) · Marvel Stadium"], "the time alone is what the box falls back to")
         XCTAssertEqual(R.shortStage("Semifinals", named: false), "Semi-final")
         XCTAssertEqual(R.shortStage("Quarterfinals - 2nd Leg", named: true), "quarter-final")
         XCTAssertEqual(R.shortStage("Final", named: true), "final")

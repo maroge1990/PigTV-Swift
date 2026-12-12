@@ -221,9 +221,12 @@ nonisolated enum SportFrontBannerRules {
         let title: String
         let details: [String]
         let live: Bool
-        /// A cup's short words over the time, for a box too narrow for them on one line ("UCL semi-final", "Wed 7 am").
-        var stacked: String? = nil
+        /// Line by line, for a box too narrow for one: a cup's short words, then the time ("UCL semi-final", "Wed 7 am");
+        /// with no cup the time alone.
+        var stacked: [String] = []
         var detail: String? { details.first }
+        /// The details a phone box tries on one line before `stacked`: all but the time alone, which `stacked` ends with.
+        var oneLine: [String] { stacked.isEmpty ? details : details.filter { $0 != stacked.last } }
     }
 
     static func tileWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:],
@@ -257,7 +260,7 @@ nonisolated enum SportFrontBannerRules {
             let line = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
             if !line.isEmpty && !details.contains(line) { details.append(line) }
         }
-        return TileWords(title: title, details: details, live: live, stacked: short.flatMap { cup in when.map { "\(cup)\n\($0)" } })
+        return TileWords(title: title, details: details, live: live, stacked: [short, when].compactMap { $0 })
     }
 
     /// The other side's name: the server's `opponent` (1.4.0), else (an older server) the side of "Home v Away" that is

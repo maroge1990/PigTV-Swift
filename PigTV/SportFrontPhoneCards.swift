@@ -321,16 +321,18 @@ struct SportFollowCards: View {
                         .foregroundStyle(Color.pigMediaText)
                         .accessibilityIdentifier(identifier("event.\(index).title", card: card))
                     if !lines.details.isEmpty {
-                        // Codex 1.4.0 round 2: the longest detail that fits; the last (the time alone) may wrap
+                        // Codex 1.4.0 round 2: the longest detail that fits on one line; else the cup stage over the time,
+                        // each wrapping or shrinking in the box's width, so neither is dropped
                         ViewThatFits(in: .horizontal) {
-                            ForEach(lines.details.dropLast(), id: \.self) { line in
+                            ForEach(lines.oneLine, id: \.self) { line in
                                 Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             }
-                            if let stacked = lines.stacked {
-                                Text(stacked).multilineTextAlignment(.center).lineLimit(2).fixedSize()
+                            VStack(spacing: 0) {
+                                ForEach(lines.stacked, id: \.self) { line in
+                                    Text(line).lineLimit(2).multilineTextAlignment(.center)
+                                        .pigMinimumScale(0.7, size: PigType.body)
+                                }
                             }
-                            Text(lines.details.last ?? "").lineLimit(2).multilineTextAlignment(.center)
-                                .pigMinimumScale(0.7, size: PigType.body)
                         }
                         .font(.caption2).pigFigures().foregroundStyle(Color.pigMediaText)
                         .accessibilityIdentifier(identifier("event.\(index).detail", card: card))
