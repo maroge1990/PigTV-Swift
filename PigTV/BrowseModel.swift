@@ -853,6 +853,10 @@ final class BrowseModel: ObservableObject {
         return model
     }()
     var sportFollowsEnabled: Bool { client.info?.features.sportFollows == true }
+    /// C-AB (server 1025): Settings › TV Guide › Categories and the Guide list card's "Edit categories…".
+    var guideCategoriesEnabled: Bool { client.info?.features.guideCategories == true }
+    /// C-AB: the account's categories as Settings › TV Guide › Categories edits them.
+    private(set) lazy var guideCategories = GuideCategoriesModel(client: client)
 
     /// The Channel the player needs for one of an event's channels: its
     /// guide row when loaded (logo fallback, stable identity), else the

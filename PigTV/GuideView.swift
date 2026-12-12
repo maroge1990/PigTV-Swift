@@ -86,7 +86,9 @@ private struct GuideRowsInput: Equatable {
     var filter: String
     var search: String
     var favourites: [String]
-    var categories: Int
+    /// The shown categories' ids and (C-AB) the hidden ones', which All leaves out.
+    var categories: [String]
+    var hidden: [String]
     // Build 33: channel identity/count alone does not change when a forward
     // extension merges more programmes into existing rows, so this is what
     // tells the memoisation below to recompute `rows` for that.
@@ -146,9 +148,11 @@ struct GuideView: View {
     // tvOS: the header's Now button, where Up from the grid's top row
     // lands (the grid hands focus over through `leaveUp`).
     @FocusState private var headerNowFocused: Bool
+    /// C4: the Category button's list card is open over the Guide (it holds focus while it is).
+    @State private var categoryListOpen = false
     #if os(tvOS)
-    /// #377: the category pill Up from the day strip lands on (the chosen category; A17: in the strip under the header).
-    @FocusState private var headerPillFocus: String?
+    /// C4: the Category button, where focus returns when its list card closes.
+    @FocusState private var categoryButtonFocused: Bool
     /// The header's Search pill, where the pop from the Search page puts focus back.
     @FocusState private var headerSearchFocused: Bool
     /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
@@ -217,9 +221,8 @@ struct GuideView: View {
                             if state.failure == nil {
                                 staleNotice(state)
                                 #if os(tvOS)
-                                // A17: the categories, one line that scrolls (build 2: Jump to is the day strip's last chip).
-                                categoryStrip.padding(.horizontal, PigSpacing.l)
-                                // Round 53 (F2 A, F3 B): the day strip and, right of it, the focused programme's panel.
+                                // C8: the band's two halves: the Category button over the day strip, and the focused
+                                // programme's panel (the category line under the tab bar is gone, C4).
                                 tvBand.padding(.horizontal, PigSpacing.l)
                                 #else
                                 // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
@@ -229,15 +232,15 @@ struct GuideView: View {
                             } else if state.failure == PageWords.favouritesFailed {
                                 // #355: only the favourites failed: the chips stay, so another chip shows the channels.
                                 #if os(tvOS)
-                                categoryStrip.padding(.horizontal, PigSpacing.l)
+                                tvBand.padding(.horizontal, PigSpacing.l)
                                 #else
                                 filters(compact: compact)
                                 #endif
                             }
                         }
                     }
-                    // The menu card holds focus while it is open.
-                    .disabled(menu != nil)
+                    // The menu card and the category list card hold focus while they are open.
+                    .disabled(menu != nil || categoryListOpen)
                     if slim { staleNotice(state) }
                     if let failure = state.failure {
                         // #280 (R1): retried by the app's next freshness pass (its countdown), or now.
@@ -256,6 +259,10 @@ struct GuideView: View {
                         gridView(state)
                     }
                 }
+                #if os(tvOS)
+                // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim.
+                .overlay(alignment: .topLeading) { categoryListCard }
+                #endif
                 // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
                 // header: it sits at the same corner on every tab (PigPageHeader).
                 .pigTabRootTop("guide")
@@ -309,6 +316,9 @@ struct GuideView: View {
                 defer { GuidePerf.guideVisible(false) }
                 // Back on screen after a while: the clock is stale at once.
                 clock.now = Date()
+                // C-AB: another device of the account may have shown, hidden or moved categories meanwhile.
+                app.reloadCategoriesIfStale()
+                fallBackIfHidden()
                 if model.sportEnabled { await model.sport.loadIfStale() }
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -348,8 +358,11 @@ struct GuideView: View {
                 else if rowsRefresh == nil { scheduleRowsRefresh(after: .milliseconds(400)) }
             }
             .onChange(of: favouriteKeys) { refreshRows() }
-            // Apple 163: the categories can arrive after the rows (161 loads them in the background)
-            .onChange(of: app.categories.count) { refreshRows() }
+            // Apple 163: the categories can arrive after the rows (161 loads them in the background); C-AB: they change
+            // with the account's choice (Settings › TV Guide › Categories, here or on another device).
+            .onChange(of: app.categories) { fallBackIfHidden(); refreshRows() }
+            .onChange(of: app.hiddenCategories) { refreshRows() }
+            .onChange(of: app.categoriesLoaded) { fallBackIfHidden() }
             // Every layout (16 Oct): this was on the iPad/tvOS grid only, so the
             // iPhone's On now list ignored a category change until the Guide
             // reappeared. Coalesced (R18); the grid returns to the top row and
@@ -486,7 +499,7 @@ struct GuideView: View {
                     loadedDuration: model.guideLoadedUntil.timeIntervalSince(model.window), clock: now,
                     scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
-                    menuOpen: menu != nil,
+                    menuOpen: menu != nil || categoryListOpen,
                     actions: GuideGridActions(
                         select: { channel, programme in
                             if programme.isLive(at: Date()) { play(channel) }
@@ -549,54 +562,9 @@ struct GuideView: View {
     #endif
 
     #if os(tvOS)
-    /// A17 (Mark): every category on one line, scrolled left and right by the remote (the focused pill is scrolled into
-    /// view), as the Guide's chip strip did before round 53: no second row, no More. Build 2 (D2): the line is the page's
-    /// first row, at y 140 right under the tab bar; Up from a pill under the (centred) bar goes to it,
-    /// and Right from the last goes up to the bar (there is no Search pill). A strip of its own, a focus section: a ScrollView
-    /// inside the old header row trapped focus (468, 494). The ring and lift draw past the strip's top and bottom; its
-    /// sides clip.
-    private var categoryStrip: some View {
-        let chips = GuideChips.make(categories: app.categories)
-        let chosen = chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                    ForEach(chips) { chip in
-                        let selected = GuideChips.isSelected(chip, filter: filter, in: app.categories)
-                        Button { filter = chip.id } label: { Text(chip.title) }
-                            .buttonStyle(PigRootPillStyle(selected: selected))
-                            // its own width, a name wider than the screen cut short (whole for VoiceOver)
-                            .frame(width: GuideCategoryStrip.width(ideal: PigRootPillFlow.pillSize(chip.title, selected: selected).width))
-                            .id(chip.id)
-                            .accessibilityIdentifier("guide.filter.\(chip.id)")
-                            .accessibilityLabel(chip.title)
-                            .focused($headerPillFocus, equals: chip.id)
-                    }
-                }
-                .padding(.horizontal, GuideCategoryStrip.edge)
-            }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .mask { Rectangle().padding(.vertical, -GuideCategoryStrip.overdraw) }
-            .frame(height: PigRootHeaderMetrics.pillHeight)
-            // The chosen category in view when the Guide opens and when it changes (it may be far along the line).
-            .onAppear { if let chosen { proxy.scrollTo(chosen, anchor: GuideCategoryStrip.anchor(chosen, in: chips.map(\.id))) } }
-            .onChange(of: chosen) { _, id in
-                guard let id else { return }
-                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: GuideCategoryStrip.anchor(id, in: chips.map(\.id))) }
-            }
-            // The focused pill whole on screen: the engine's own scroll left a wide pill running off the right edge.
-            .onChange(of: headerPillFocus) { _, id in
-                guard let id else { return }
-                withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: GuideCategoryStrip.anchor(id, in: chips.map(\.id))) }
-            }
-        }
-        .focusSection()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("guide.filters")
-    }
-
-    /// Round 53: the day strip (F3 B) and the focused programme's display-only panel (F2 A).
+    /// C8: the band under the tab bar, two equal halves 140 high: the Category button (C4) over the day strip's one-line
+    /// chips (F3 B), and the focused programme's details panel (C10). One focus section, so Down from the tab bar lands on
+    /// it and Up from the grid's top row comes back to Now.
     private var tvBand: some View {
         _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)
         return GuideClockReader(clock: clock) { now in
@@ -605,31 +573,56 @@ struct GuideView: View {
             }
             let chips = GuideDayStrip.chips(now: now, scheduled: starts, recordingNow: !marks.recordingChannels.isEmpty)
             let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
-            HStack(alignment: .bottom, spacing: PigSpacing.l) {
-                GuideDayStripView(chips: chips, chosen: chosen,
-                                  heading: GuideDayStrip.heading(viewport: max(viewport, now), now: now),
-                                  choose: { chip in
-                                      goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
-                                  }, nowFocus: $headerNowFocused,
-                                  // Build 2 (Codex round 2): with the header gone, the Guide's Search and Jump to page is
-                                  // opened from the strip's last chip; Show guide waits for this focus to come back, then
-                                  // focuses the grid at the chosen hour (GuideJumpReturn).
-                                  jump: { path.append(.search(jump: true)) }, jumpFocus: $headerSearchFocused)
-                    // #377: Up from any day chip enters the header on the chosen category pill. Focus sections did not
-                    // catch Up from the Now chip (nothing focusable above it), which went to the tab bar instead.
-                    .onMoveCommand { direction in
-                        guard direction == .up else { return }
-                        let pills = GuideChips.make(categories: app.categories)
-                        headerPillFocus = (pills.first { GuideChips.isSelected($0, filter: filter, in: app.categories) } ?? pills.first)?.id
-                    }
-                Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: GuideCategoryMetrics.gap) {
+                VStack(alignment: .leading, spacing: GuideCategoryMetrics.gap) {
+                    GuideCategoryButton(title: categoryTitle) { categoryListOpen = true }
+                        .focused($categoryButtonFocused)
+                    GuideDayStripView(chips: chips, chosen: chosen,
+                                      choose: { chip in
+                                          goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
+                                      }, nowFocus: $headerNowFocused,
+                                      // Build 2 (Codex round 2): the Guide's Search and Jump to page is opened from the
+                                      // strip's last chip; Show guide waits for this focus to come back, then focuses the
+                                      // grid at the chosen hour (GuideJumpReturn).
+                                      jump: { path.append(.search(jump: true)) }, jumpFocus: $headerSearchFocused)
+                }
+                .frame(width: GuideCategoryMetrics.halfWidth, height: GuideCategoryMetrics.bandHeight, alignment: .topLeading)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
             }
-            // #377 (Codex round 2 on 494-500): the whole band, edge to edge, is one focus section, so Down from any
-            // header pill lands on a day chip. The strip alone is narrower than the header: from a pill above the
-            // display-only panel (More beside a long chosen name) Down skipped to the grid or stayed put.
             .focusSection()
         }
+    }
+
+    /// C4: the Category button's title: the chosen row's name ("All" for All).
+    private var categoryTitle: String {
+        GuideChips.make(categories: app.categories).first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.title
+            ?? "All"
+    }
+
+    /// C4: the list card over the Guide while it is open.
+    @ViewBuilder
+    private var categoryListCard: some View {
+        if categoryListOpen {
+            let chips = GuideChips.make(categories: app.categories)
+            GuideCategoryListCard(chips: chips,
+                                  chosen: chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id,
+                                  choose: { id in
+                                      filter = id
+                                      closeCategoryList()
+                                  },
+                                  edit: {
+                                      closeCategoryList(refocus: false)
+                                      // C5: straight to Settings › TV Guide › Categories (no page on the Guide's stack).
+                                      app.openSettings(.tvGuide)
+                                  },
+                                  close: { closeCategoryList() })
+                .padding(.leading, PigSpacing.l)
+        }
+    }
+
+    private func closeCategoryList(refocus: Bool = true) {
+        categoryListOpen = false
+        if refocus { Task { @MainActor in await Task.yield(); categoryButtonFocused = true } }
     }
 
     /// F3 B: Play/Pause returns to Now.
@@ -795,8 +788,16 @@ struct GuideView: View {
     private var rowsInput: GuideRowsInput {
         GuideRowsInput(count: model.guide.count, first: model.guide.first?.id, last: model.guide.last?.id,
                        loadedAt: model.guideLoadedAt, fromCache: model.fromCache, filter: filter, search: "",
-                       favourites: model.favourites.map { "\($0.identityKey)|\($0.id)" }, categories: app.categories.count,
+                       favourites: model.favourites.map { "\($0.identityKey)|\($0.id)" }, categories: app.categories.map(\.id),
+                       hidden: app.hiddenCategories.map(\.id),
                        programmesVersion: model.guideProgrammesVersion)
+    }
+
+    /// C-AB: a stored filter naming a category the account no longer shows (hidden here or on another device, or gone)
+    /// falls back to All once the categories are known.
+    private func fallBackIfHidden() {
+        let next = GuideCategoryList.filter(filter, shown: app.categories, loaded: app.categoriesLoaded)
+        if next != filter { filter = next }
     }
 
     private func refreshRows(force: Bool = false) {
@@ -818,19 +819,21 @@ struct GuideView: View {
         let search = ""
         let onlyFavourites = filter == "favourites"
         let keys = Set(model.favourites.map(\.identityKey) + model.favourites.map(\.id))
+        // C-AB: All leaves the account's hidden categories out (Favourites and a chosen category do not).
+        let hidden = app.hiddenCategories
         // Small guides (and the very first rows) are filtered at once; a large
         // guide is filtered off the main actor and published when done, unless
         // newer inputs arrived meanwhile.
         if rows.isEmpty || guide.count < GuideRowsInput.offMainThreshold {
             rows = GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                       onlyFavourites: onlyFavourites, favouriteKeys: keys)
+                                       onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
             rowsVersion += 1
             return
         }
         rowsRefresh = Task { @MainActor in
             let filtered = await Task.detached(priority: .userInitiated) {
                 GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                    onlyFavourites: onlyFavourites, favouriteKeys: keys)
+                                    onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
             }.value
             guard !Task.isCancelled, lastRowsInput == input else { return }
             rowsRefresh = nil
@@ -1177,7 +1180,10 @@ private struct GuideFocusedPanel: View {
         let status = channel.flatMap { c in shown.flatMap { marks.statusByKey[ScheduledRecording.key(channel: c.name, start: $0.startTime)] } }
         let text = GuideStripText.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
                                        programme: shown, status: status, now: clock.now)
-        GuideFocusPanel(text: text, live: shown?.isLive(at: clock.now) ?? false, channel: channel?.name)
+        // C10: artwork and story: the programme's image, else the channel's logo on its tile.
+        GuideFocusPanel(content: GuidePanelContent.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
+                                                        programme: shown, mark: text.mark),
+                        image: shown?.image, logo: channel.flatMap { model.logo(for: $0) }, client: model.client)
     }
 }
 #endif

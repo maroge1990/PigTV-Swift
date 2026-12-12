@@ -29,7 +29,13 @@ final class AppModel: ChangeSuppressing {
         // R11: warming is on only while the server both supports and enables it.
         didSet { warmer.setEnabled(serverInfo?.warmingActive == true) }
     }
+    /// The Guide's categories: the account's shown ones in its order (C-AB; every one, the provider's order, before it).
     private(set) var categories: [Category] = []
+    /// C-AB: the categories the account hides from its Guide; All leaves their channels out (Favourites, Search and Sport
+    /// do not). Empty on a server without `guideCategories`.
+    private(set) var hiddenCategories: [Category] = []
+    /// The categories have been read for this session (the Guide's stored filter falls back to All only after that).
+    private(set) var categoriesLoaded = false
     var playback: PlaybackModel? { didSet { change(\.hasPlayback, to: playback != nil) } }
     /// #50: whether a live play is on, changed only when that does (a channel change replaces `playback` and leaves this):
     /// what a page that only cares whether the player is up reads, so a zap does not re-evaluate it.
@@ -138,6 +144,8 @@ final class AppModel: ChangeSuppressing {
             browse?.retirePrivateCaches()
             self.browse = BrowseModel(client: authenticated, accountID: user.id)
             self.browse?.presenter = presenter
+            // C-AB: a change on Settings › TV Guide › Categories reaches the Guide at once.
+            self.browse?.guideCategories.onChanged = { [weak self] all in self?.setCategories(all) }
             self.user = user
             #if os(iOS)
             RecordingDownloads.shared.signedIn(authenticated) // only this account's downloads, offline too
@@ -471,6 +479,9 @@ final class AppModel: ChangeSuppressing {
         user = nil
         password = ""
         categories = []
+        hiddenCategories = []
+        categoriesLoaded = false
+        categoriesReadAt = nil
         canRestore = false
         signInError = nil // review of 205 (M3): a note about the last session's sign-in never shows after Sign out
         unreachable = nil
@@ -482,14 +493,37 @@ final class AppModel: ChangeSuppressing {
     private func loadCategories() async {
         guard let client else { return }
         do {
-            let answer: [Category] = try await client.request("library/categories")
+            // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
+            // feed stays whole: Favourites are filtered from it).
+            let all = client.info?.features.guideCategories == true
+            let answer: [Category] = try await client.request("library/categories",
+                                                              query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
-            categories = answer
+            setCategories(answer)
+            categoriesReadAt = Date()
         } catch {
             guard !Task.isCancelled, self.client === client, !UserMessage.isCancellation(error) else { return }
             self.error = UserMessage.text(for: error)
         }
     }
+
+    /// C-AB: the account's categories (shown and hidden) as the Guide uses them.
+    func setCategories(_ all: [Category]) {
+        categories = all.filter { !$0.hidden }
+        hiddenCategories = all.filter(\.hidden)
+        categoriesLoaded = true
+        if browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
+    }
+
+    /// C-AB: read the account's categories again when the last read is older than `maxAge` (the Guide coming on screen:
+    /// another device of the account may have changed them). Not while a read runs, nor for an offline fixture.
+    func reloadCategoriesIfStale(maxAge: TimeInterval = 60) {
+        guard client != nil, browse?.isFixture != true, categoriesTask == nil || categoriesReadAt != nil,
+              Date().timeIntervalSince(categoriesReadAt ?? .distantPast) > maxAge else { return }
+        categoriesTask?.cancel()
+        categoriesTask = Task { await self.loadCategories() }
+    }
+    @ObservationIgnored private var categoriesReadAt: Date?
 
     /// Apple 163: a guide filter other than All and Favourites names categories (Sport, or one category).
     nonisolated static func guideFilterNeedsCategories(_ filter: String?) -> Bool {
@@ -1043,7 +1077,7 @@ final class AppModel: ChangeSuppressing {
             + (sportFollows ? #","sportFollows":true"# : "")
             + (pageLeagues.isEmpty ? "" : #","sportPageLeagues":"# + leagues) + (events ? #","sportPageEvents":true"# : "")
         guard let address = try? ServerAddress("http://127.0.0.1:3000"),
-              let info = try? JSONDecoder().decode(ServerInfo.self, from: Data((#"{"name":"PigTV","version":"3.9.0","build":"0503","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportsEvents":true"# + front + "}}").utf8)) else { return }
+              let info = try? JSONDecoder().decode(ServerInfo.self, from: Data((#"{"name":"PigTV","version":"3.9.0","build":"0503","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportsEvents":true,"guideCategories":true"# + front + "}}").utf8)) else { return }
         let client = APIClient(address: address, token: "fixture", info: info, accountID: 1)
         let model = BrowseModel(client: client, accountID: 1)
         model.isFixture = true
@@ -1064,7 +1098,10 @@ final class AppModel: ChangeSuppressing {
         }
         model.sport.setFixture(sportFixture)
         browse = model
-        categories = GuideFixtures.categories()
+        setCategories(GuideFixtures.categories())
+        model.guideCategories.isFixture = true
+        model.guideCategories.useFixture(GuideFixtures.categories())
+        model.guideCategories.onChanged = { [weak self] all in self?.setCategories(all) }
         serverInfo = info
         user = GuideFixtures.user()
     }
@@ -1176,7 +1213,7 @@ final class AppModel: ChangeSuppressing {
         // width without a real server to extend from.
         model.setGuideLoadedUntilForFixture(Date().addingTimeInterval(GuideFixtures.forwardHorizon))
         browse = model
-        categories = GuideFixtures.categories()
+        setCategories(GuideFixtures.categories())
         user = GuideFixtures.user()
     }
 
@@ -1204,7 +1241,7 @@ final class AppModel: ChangeSuppressing {
         }
         UserDefaults.standard.set("all", forKey: "pigtv.guide.filter")
         browse = model
-        categories = ProductionGuideFixture.categories(count: count)
+        setCategories(ProductionGuideFixture.categories(count: count))
         user = GuideFixtures.user()
     }
     #endif

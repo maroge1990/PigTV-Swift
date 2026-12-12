@@ -223,19 +223,20 @@ final class BrandDepthUITests: XCTestCase {
             app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = mode
             app.launchEnvironment["PIGTV_UI_TEST_LONG_CATEGORIES"] = "1"
             app.launch()
-            focus(app, label: "All")
+            // C-AB (1.2.0): the Category button opens the list card; Down walks its rows, which scroll.
+            let button = app.buttons["guide.category"]
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "no Category button")
+            for _ in 0..<8 where !button.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { button.hasFocus } }
+            XCTAssertTrue(button.hasFocus, "could not focus the Category button")
             shot(app, "category-focus-start-\(mode)")
-            // A17, build 2: the categories are one scrolling line; Right walks along it.
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(app.buttons["guide.filter.all"].waitForExistence(timeout: 5), "the list card did not open")
             let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-            for _ in 0..<12 {
-                XCUIRemote.shared.press(.right)
-                _ = waitUntil(2) { !app.buttons["All"].hasFocus }
-            }
-            _ = waitUntil(2) { focused.label.hasPrefix("Category ") }
+            for _ in 0..<12 { XCUIRemote.shared.press(.down); _ = waitUntil(1) { focused.label.hasPrefix("Category ") } }
             XCTAssertTrue(focused.label.hasPrefix("Category "), focused.label)
             shot(app, "category-focus-scrolled-\(mode)")
-            for _ in 0..<12 where !app.buttons["All"].hasFocus { XCUIRemote.shared.press(.left); _ = waitUntil(1) { app.buttons["All"].hasFocus } }
-            XCTAssertTrue(app.buttons["All"].hasFocus)
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(3) { button.hasFocus }, "Menu did not close the card onto the Category button")
             shot(app, "category-focus-return-\(mode)")
             app.terminate()
         }

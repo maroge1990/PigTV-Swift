@@ -7,12 +7,13 @@ import Combine
 
 /// One page of Settings, in the menu's order.
 nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case sport, account, appearance, labs, diagnostics, about
+    case sport, tvGuide, account, appearance, labs, diagnostics, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sport: "Sport"
+        case .tvGuide: "TV Guide"
         case .account: "Account"
         case .appearance: "Appearance"
         case .labs: "Labs"
@@ -24,6 +25,7 @@ nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sen
     var systemImage: String {
         switch self {
         case .sport: "sportscourt"
+        case .tvGuide: "calendar"
         case .account: "person.crop.circle"
         case .appearance: "circle.lefthalf.filled"
         case .labs: "flask"
@@ -41,11 +43,13 @@ nonisolated enum SettingsMenu {
     static let isTV = false
     #endif
 
-    /// Sport only where the server keeps the account's sports (C-U `sportFollows`); Diagnostics only on the Apple TV.
-    static func pages(sportFollows: Bool, isTV: Bool = isTV) -> [SettingsPage] {
+    /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories) on the Apple
+    /// TV where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
+    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV) -> [SettingsPage] {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
+            case .tvGuide: guideCategories && isTV
             case .diagnostics: isTV
             default: true
             }
@@ -92,6 +96,15 @@ nonisolated enum SettingsMenu {
         }
         let rest = follows.sports.count > 3 ? ["and \(follows.sports.count - 3) more"] : []
         return sports + rest
+    }
+
+    /// C5: the TV Guide summary beside the menu: the account's shown categories, in its order (as many as fit).
+    static func guideLines(_ shown: [Category]) -> [SettingsSummaryLine] {
+        guard !shown.isEmpty else { return [SettingsSummaryLine(label: "Categories", value: "None shown", muted: true)] }
+        let room = summaryLines
+        let listed = shown.count > room ? Array(shown.prefix(room - 1)) : shown
+        return listed.map { SettingsSummaryLine(label: $0.name) }
+            + (shown.count > room ? [SettingsSummaryLine(label: "and \(shown.count - listed.count) more")] : [])
     }
 
     /// "mark · pigtv.local": the account and the server's host.
@@ -189,7 +202,8 @@ struct LibrarySettings: View {
     #endif
 
     private var pages: [SettingsPage] {
-        SettingsMenu.pages(sportFollows: model.browse?.sportFollowsEnabled == true)
+        SettingsMenu.pages(sportFollows: model.browse?.sportFollowsEnabled == true,
+                           guideCategories: model.browse?.guideCategoriesEnabled == true)
     }
 
     private var compact: Bool {
@@ -416,6 +430,8 @@ struct LibrarySettings: View {
         switch item {
         case .sport:
             return SettingsMenu.sportLines(sportFollows, scoreDelay: scoreDelay)
+        case .tvGuide:
+            return SettingsMenu.guideLines(model.categories)
         case .account:
             return [SettingsSummaryLine(label: "Signed in as", value: model.user?.username ?? "Not signed in"),
                     SettingsSummaryLine(label: "Server", value: model.serverText)]
@@ -439,6 +455,7 @@ struct LibrarySettings: View {
     private func summary(_ item: SettingsPage) -> String? {
         switch item {
         case .sport: SettingsMenu.sportSummary(sportFollows)
+        case .tvGuide: nil // C9: the row is its name; the summary beside it lists the categories
         case .account: SettingsMenu.accountSummary(user: model.user?.username, server: model.serverText)
         case .appearance: SettingsMenu.appearanceSummary(appearance)
         case .labs: SettingsMenu.labsSummary(Labs.toggles) { key in key == Labs.streamInfo ? streamInfo : Labs.isOn(key) }
@@ -461,6 +478,12 @@ struct LibrarySettings: View {
                 SportSettingsPage(model: browse.sportFollows, title: item.title, showsTitle: !compact, me: model.user?.username,
                                   frontFollows: browse.sportFront.front?.follows ?? [])
             }
+        case .tvGuide:
+            #if os(tvOS)
+            if let browse = model.browse { GuideCategoriesSettingsPage(model: browse.guideCategories) }
+            #else
+            EmptyView()
+            #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
         case .appearance:

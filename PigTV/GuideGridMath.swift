@@ -466,11 +466,14 @@ nonisolated enum GuideRowFilter {
     }
 
     /// D-44 (Apple 106): `categories` nil shows every channel; else a channel in any of them (the Sport chip is every
-    /// sport category).
+    /// sport category). C-AB: `hidden`, the account's hidden categories, leave All (no category, not Favourites): a
+    /// listing in one of them is not shown; the same channel listed in a shown category still is.
     static func rows(from guide: [GuideChannel], categories: [Category]?, search: String,
-                     onlyFavourites: Bool, favouriteKeys: Set<String>) -> [GuideChannel] {
+                     onlyFavourites: Bool, favouriteKeys: Set<String>, hidden: [Category] = []) -> [GuideChannel] {
         var shownFavourites = Set<String>()
+        let leavesOut = categories == nil && !onlyFavourites && !hidden.isEmpty
         return guide.filter { channel in
+            (!leavesOut || !hidden.contains { channel.matches($0) }) &&
             (categories.map { list in list.contains { channel.matches($0) } } ?? true) &&
             (search.isEmpty || channel.name.localizedStandardContains(search)) &&
             // Last, so a listing is only counted as shown once it passes.

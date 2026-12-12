@@ -183,6 +183,10 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   page (leagues, Add a league, Record every game, Follow a team…) and Menu returns. Build 2 D10/D14: hold Select on the
   second sport, Up, Select puts it first (saved, its page not opened); hold, Up, Menu puts it back and stays in Settings.
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
+- `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
+  opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens
+  Settings › TV Guide, where Select hides a category (it leaves the card) and hold, Down, Select moves one. Unit:
+  `GuideCategoriesTests` (order, show/hide, the save body, the filter fallback, All without hidden ones, the panel words).
 - `SettingsUITests`, `SignInUITests`, `OfflineUITests` (push tier; D-44 batch 6, Apple 129–133): the Settings menu beside
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,

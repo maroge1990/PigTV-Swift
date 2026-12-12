@@ -1,0 +1,110 @@
+import XCTest
+@testable import PigTV
+
+// TV Guide categories (C-AB `guideCategories`, spec of 12 Dec 2026): the account's order and hidden set, the Guide's All
+// without the hidden ones, and the details panel's words (C10).
+final class GuideCategoriesTests: XCTestCase {
+    private let news = Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3)
+    private let kids = Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 2)
+    private let films = Category(rawID: "films", sourceId: 2, name: "Films", channelCount: 4)
+    private let sport = Category(rawID: "sport", sourceId: 1, name: "Sport", channelCount: 5, sport: true)
+    private func hidden(_ category: Category) -> Category {
+        Category(rawID: category.rawID, sourceId: category.sourceId, name: category.name,
+                 channelCount: category.channelCount, sport: category.sport, hidden: true)
+    }
+
+    func testTheListReadsHiddenAndKeepsShownOnesFirst() throws {
+        let json = #"[{"id":"news","sourceId":1,"name":"News","channelCount":3,"hidden":true},"#
+            + #"{"id":"kids","sourceId":1,"name":"Kids","channelCount":2}]"#
+        let all = try JSONDecoder().decode([Category].self, from: Data(json.utf8))
+        XCTAssertEqual(all.map(\.hidden), [true, false], "hidden is read, false when absent")
+        XCTAssertEqual(GuideCategoryList.arranged(all).map(\.rawID), ["kids", "news"])
+    }
+
+    func testSelectHidesToTheTopOfTheHiddenOnesAndShowsToTheEndOfTheShownOnes() {
+        let all = [news, kids, films, hidden(sport)]
+        let afterHide = GuideCategoryList.toggled(all, id: kids.id)
+        XCTAssertEqual(afterHide.map(\.rawID), ["news", "films", "kids", "sport"])
+        XCTAssertEqual(afterHide.map(\.hidden), [false, false, true, true])
+        let afterShow = GuideCategoryList.toggled(afterHide, id: sport.id)
+        XCTAssertEqual(afterShow.map(\.rawID), ["news", "films", "sport", "kids"])
+        XCTAssertEqual(afterShow.map(\.hidden), [false, false, false, true])
+        XCTAssertEqual(GuideCategoryList.toggled(all, id: "9:none").map(\.rawID), ["news", "kids", "films", "sport"],
+                       "an unknown id changes nothing")
+    }
+
+    func testAMoveOrdersTheShownOnesAndLeavesTheHiddenOnesAfter() {
+        let all = [news, kids, films, hidden(sport)]
+        XCTAssertEqual(GuideCategoryList.reordered(all, shownOrder: [films.id, news.id]).map(\.rawID),
+                       ["films", "news", "kids", "sport"], "ids the move does not name keep their place after it")
+        XCTAssertEqual(GuideCategoryList.reordered(all, shownOrder: [sport.id, films.id, news.id, kids.id]).map(\.rawID),
+                       ["films", "news", "kids", "sport"], "a hidden one cannot be moved among the shown ones")
+    }
+
+    func testTheSaveSendsEveryCategoryInOrderAndTheHiddenOnes() throws {
+        let body = GuideCategoryList.body([hidden(sport), films, news])
+        XCTAssertEqual(body.order.map(\.id), ["films", "news", "sport"])
+        XCTAssertEqual(body.order.map(\.sourceId), [2, 1, 1], "the raw id and its source, as the server keys them")
+        XCTAssertEqual(body.hidden.map(\.id), ["sport"])
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(GuideCategoriesBody(order: [.init(news)], hidden: [])),
+                                        encoding: .utf8))
+        XCTAssertTrue(json.contains(#""order":[{"#) && json.contains(#""hidden":[]"#), json)
+        XCTAssertTrue(json.contains(#""id":"news""#) && json.contains(#""sourceId":1"#), json)
+    }
+
+    func testTheStoredFilterFallsBackToAllWhenItsCategoryIsHidden() {
+        let shown = [news, films]
+        XCTAssertEqual(GuideCategoryList.filter(kids.id, shown: shown, loaded: true), "all", "hidden or gone: All")
+        XCTAssertEqual(GuideCategoryList.filter(news.id, shown: shown, loaded: true), news.id)
+        XCTAssertEqual(GuideCategoryList.filter(GuideChips.sport, shown: shown, loaded: true), "all", "no sport shown")
+        XCTAssertEqual(GuideCategoryList.filter(GuideChips.sport, shown: shown + [sport], loaded: true), GuideChips.sport)
+        XCTAssertEqual(GuideCategoryList.filter("favourites", shown: shown, loaded: true), "favourites")
+        XCTAssertEqual(GuideCategoryList.filter(kids.id, shown: [], loaded: false), kids.id, "unchanged before the load")
+    }
+
+    func testAllLeavesOutTheHiddenCategoriesButFavouritesAndAChosenCategoryDoNot() {
+        let guide = [GuideChannel(rawID: "a", sourceId: 1, name: "ABC News", logo: nil, category: "news", programmes: []),
+                     GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "kids", programmes: []),
+                     GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "Films", programmes: []),
+                     GuideChannel(rawID: "c", sourceId: 2, name: "Cinema", logo: nil, category: "films", programmes: [])]
+        let all = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false, favouriteKeys: [],
+                                      hidden: [kids])
+        XCTAssertEqual(all.map(\.category), ["news", "Films", "films"],
+                       "the kids listing leaves All; the same channel's other listing stays")
+        let favourites = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: true,
+                                             favouriteKeys: Set(guide.map(\.id)), hidden: [kids])
+        XCTAssertTrue(favourites.contains { $0.rawID == "b" }, "Favourites keep a channel in a hidden category")
+        XCTAssertEqual(GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false,
+                                           favouriteKeys: []).count, 4, "nothing hidden: everything")
+    }
+
+    func testThePanelSaysTheEpisodeTitleUnderTheProgrammeAndChannel() {
+        let episode = GuideProgramme(title: "Doctor Who", description: "  The TARDIS lands.  ", startTime: 0, endTime: 1,
+                                     subtitle: "The Star Beast")
+        let text = GuidePanelContent.make(channel: "ABC TV", number: 2, programme: episode, mark: .recording)
+        XCTAssertEqual(text.line, "Doctor Who \u{00B7} ABC TV 2")
+        XCTAssertEqual(text.title, "The Star Beast")
+        XCTAssertEqual(text.description, "The TARDIS lands.")
+        XCTAssertEqual(text.mark, .recording)
+        XCTAssertEqual(text.channel, "ABC TV 2")
+        let film = GuideProgramme(title: "Up", description: " ", startTime: 0, endTime: 1, subtitle: "Up")
+        let plain = GuidePanelContent.make(channel: "Cinema", number: nil, programme: film)
+        XCTAssertEqual(plain.line, "Cinema", "no episode title: the title is not said twice")
+        XCTAssertEqual(plain.title, "Up")
+        XCTAssertNil(plain.description)
+        let empty = GuidePanelContent.make(channel: "Cinema", number: 4, programme: nil, mark: .recording)
+        XCTAssertEqual(empty.title, "Cinema")
+        XCTAssertEqual(empty.line, "Cinema 4")
+        XCTAssertNil(empty.mark, "no programme: no mark")
+    }
+
+    #if os(tvOS)
+    func testTheBandAndCardKeepTheAgreedSizes() {
+        XCTAssertEqual(GuideCategoryMetrics.halfWidth, 872)
+        XCTAssertEqual(GuideCategoryMetrics.bandHeight, 140)
+        XCTAssertEqual(GuideCategoryMetrics.chipWidth, GuideDayStripMetrics.chipWidth, "the button lines up with the days")
+        XCTAssertEqual(GuideDayStripMetrics.stripWidth, 4 * 206 + 3 * 16, "four day chips wide")
+        XCTAssertLessThanOrEqual(GuideDayStripMetrics.stripWidth, GuideCategoryMetrics.halfWidth)
+    }
+    #endif
+}

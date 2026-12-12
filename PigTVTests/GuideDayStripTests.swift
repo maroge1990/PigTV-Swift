@@ -138,9 +138,9 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertFalse(body.contains("Button"), "F2 A: no button in the panel")
         XCTAssertTrue(body.contains(".focusable(false)"), "F2 A: never a focus stop")
         XCTAssertEqual(GuideDayStripMetrics.panelHeight, 140)
-        XCTAssertEqual(GuideDayStripMetrics.panelWidth, 570)
-        XCTAssertEqual(GuideDayStripMetrics.chipWidth, 212)
-        XCTAssertEqual(GuideDayStripMetrics.chipHeight, 96)
+        XCTAssertEqual(GuideDayStripMetrics.panelWidth, 872, "C-AB: half the band")
+        XCTAssertEqual(GuideDayStripMetrics.chipWidth, 206)
+        XCTAssertEqual(GuideDayStripMetrics.chipHeight, 62, "C-AB: one-line day chips under the category button")
         let text = GuideStripText(title: "Live Cricket", times: "11:00 am – 6:30 pm",
                                   detail: "Fox Cricket 501 · On now · Day 1 of the second Test", recording: false)
         XCTAssertEqual(GuideDayStrip.panelDescription(text), "Day 1 of the second Test")

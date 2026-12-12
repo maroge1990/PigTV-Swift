@@ -279,7 +279,7 @@ struct SportSettingsSection: View {
                         .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                SwitchGlyph(on: on)
+                SettingsSwitchGlyph(on: on)
             }
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
             .frame(maxWidth: .infinity, minHeight: SettingsSportMetrics.tileHeight, alignment: .leading)
@@ -594,8 +594,9 @@ private struct FollowedNames: View {
 
 #if os(tvOS)
 /// Build 2 D14 (M4 option A): a sport lifted to move: a rose ring, a deeper shadow and scale 1.03 (no scale under
-/// Reduce Motion). Not a focus look: the row is focused as well, and keeps the shared focus treatment.
-private struct SportReorderLift: ViewModifier {
+/// Reduce Motion). Not a focus look: the row is focused as well, and keeps the shared focus treatment. Also the lift of
+/// Settings › TV Guide › Categories.
+struct SportReorderLift: ViewModifier {
     /// The row is lifted (lit) to move.
     let lit: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -624,8 +625,9 @@ private struct SportReorderLift: ViewModifier {
 }
 #endif
 
-/// The Hide scores switch as the TV draws it (tvOS has no Toggle switch): pink and to the right when on.
-private struct SwitchGlyph: View {
+/// The Hide scores switch as the TV draws it (tvOS has no Toggle switch): pink and to the right when on. Also the switch
+/// of Settings › TV Guide › Categories.
+struct SettingsSwitchGlyph: View {
     let on: Bool
     var body: some View {
         Capsule().fill(on ? Color.pigAccent : Color.pigBorder)

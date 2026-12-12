@@ -64,6 +64,8 @@ struct ChannelArtwork: View {
 
     /// Home's blurred wash: the logo filling its frame (no placeholder glyph).
     var fill = false
+    /// C10 (the Guide's details panel): the image whole in its frame (fitted), and nothing while it loads.
+    var whole = false
 
     /// The decoded thumbnail, if the guide has drawn this logo (build 32:
     /// the Top Shelf cards' last resort).
@@ -135,7 +137,7 @@ struct ChannelArtwork: View {
                 } else {
                     Image(uiImage: decoded.image).resizable().scaledToFit()
                 }
-            } else if fill {
+            } else if fill || whole {
                 Color.clear
 
             } else {

@@ -235,13 +235,9 @@ final class GuidePagesUITests: XCTestCase {
     func testShowGuideFromTheHeadersSearchMovesTheGuide() throws {
         let app = launch()
         enterFirstRow(app)
-        let heading = app.descendants(matching: .any)["guide.days.heading"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 5))
-        XCTAssertTrue(heading.label.hasPrefix("Today"), heading.label)
-        // Review of 481: Right from a pill that is not the last moves to the next pill, not to Search.
-        moveFocus(app, to: app.buttons["guide.filter.all"], "All")
-        XCUIRemote.shared.press(.right)
-        XCTAssertTrue(waitUntil { self.focusedID(app) == "guide.filter.favourites" }, "Right from All went to \(focusedID(app))")
+        // C-AB (1.2.0): the day strip has no heading; the chosen chip says where the grid is.
+        XCTAssertTrue(app.buttons["guide.day.Now"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["guide.day.Now"].isSelected, "the strip does not start on Now")
         moveFocus(app, to: app.buttons["guide.jump"], "Jump to")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.descendants(matching: .any)["search.field"].waitForExistence(timeout: 5), "no search page")
@@ -258,8 +254,7 @@ final class GuidePagesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.collectionViews["guide.grid"].waitForExistence(timeout: 5), "Show guide did not return to the Guide")
         let weekday = calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1]
-        XCTAssertTrue(waitUntil { heading.label.hasPrefix(weekday) }, "the Guide did not move to \(weekday): \(heading.label)")
-        XCTAssertTrue(app.buttons["guide.day.\(weekday)"].isSelected, "the strip does not choose \(weekday)")
+        XCTAssertTrue(waitUntil { app.buttons["guide.day.\(weekday)"].isSelected }, "the strip does not choose \(weekday)")
         // The exact hour: the grid publishes its committed viewport (ISO time) as its value.
         let grid = app.collectionViews["guide.grid"]
         let nineISO = ISO8601DateFormatter().string(from: calendar.date(bySettingHour: 21, minute: 0, second: 0, of: day)!)

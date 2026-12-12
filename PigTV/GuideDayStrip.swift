@@ -112,14 +112,39 @@ nonisolated enum GuideDayStrip {
 }
 
 nonisolated enum GuideDayStripMetrics {
-    /// Five chips and their four gaps.
-    static var stripWidth: CGFloat { 5 * chipWidth + 4 * chipSpacing }
-    static let chipWidth: CGFloat = 212
-    static let chipHeight: CGFloat = 96
+    /// C8 (TV Guide categories, 12 Dec): four one-line chips under the Category button fill the band's left half (872).
+    static var stripWidth: CGFloat { 4 * chipWidth + 3 * chipSpacing }
+    static let chipWidth: CGFloat = 206
+    static let chipHeight: CGFloat = 62
     static let chipSpacing: CGFloat = 16
-    /// F2 A: the focused programme's panel, right of the strip (x 1270–1840) and 140 high.
-    static let panelWidth: CGFloat = 570
+    /// C8: the focused programme's panel, the band's right half (872 × 140).
+    static let panelWidth: CGFloat = 872
     static let panelHeight: CGFloat = 140
+}
+
+/// C10: what the details panel says: a small grey line (the programme's title when an episode title follows, and the
+/// channel), the bold line (the episode title, else the title) and two lines of description. Pure (`GuideDayStripTests`).
+nonisolated struct GuidePanelContent: Equatable, Sendable {
+    let line: String
+    let title: String
+    let description: String?
+    var mark: PigRecordingState? = nil
+    /// The channel's name and number (the logo tile's words when it has no logo).
+    var channel: String = ""
+
+    static func make(channel: String?, number: Int?, programme: GuideProgramme?, mark: PigRecordingState? = nil) -> GuidePanelContent {
+        let channelText = [channel, number.map { String($0) }].compactMap { $0 }.joined(separator: " ")
+        guard let programme else {
+            return GuidePanelContent(line: channelText, title: channel ?? "", description: nil, mark: nil, channel: channelText)
+        }
+        let subtitle = programme.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let episode = subtitle?.isEmpty == false && subtitle != programme.title ? subtitle : nil
+        let line = [episode == nil ? nil : programme.title, channelText.isEmpty ? nil : channelText]
+            .compactMap { $0 }.joined(separator: " \u{00B7} ")
+        let description = programme.description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return GuidePanelContent(line: line, title: episode ?? programme.title,
+                                 description: description?.isEmpty == false ? description : nil, mark: mark, channel: channelText)
+    }
 }
 
 #if os(tvOS)
@@ -127,7 +152,6 @@ nonisolated enum GuideDayStripMetrics {
 struct GuideDayStripView: View {
     let chips: [GuideDayChip]
     let chosen: GuideDayChip?
-    let heading: (title: String, date: String)
     let choose: (GuideDayChip) -> Void
     var nowFocus: FocusState<Bool>.Binding
     /// Build 2 (Codex): the Guide's Search and Jump to page (an exact day and hour), the strip's last chip, and the focus
@@ -136,13 +160,8 @@ struct GuideDayStripView: View {
     var jumpFocus: FocusState<Bool>.Binding? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
-                Text(heading.title).font(.system(size: PigType.sectionTitle, weight: .heavy))
-                Text(heading.date).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("guide.days.heading")
+        // C8: under the Category row, four chips wide; later days and Jump to scroll in.
+        VStack(alignment: .leading, spacing: 0) {
             ScrollView(.horizontal) {
                 HStack(spacing: GuideDayStripMetrics.chipSpacing) {
                     ForEach(chips) { chip in
@@ -158,7 +177,7 @@ struct GuideDayStripView: View {
                 .padding(PigFocus.clearance)
             }
             .scrollIndicators(.hidden)
-            // Five chips wide (R53: x 80-1204), clipped there so later days scroll in rather than run under the panel.
+            // Four chips wide (C8: x 80-952), clipped there so later days scroll in rather than run under the panel.
             .frame(width: GuideDayStripMetrics.stripWidth + 2 * PigFocus.clearance, alignment: .leading)
             .padding(-PigFocus.clearance)
             .focusSection()
@@ -168,10 +187,7 @@ struct GuideDayStripView: View {
     @ViewBuilder
     private func jumpChip(_ jump: @escaping () -> Void) -> some View {
         let button = Button(action: jump) {
-            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Label("Jump to", systemImage: "calendar").font(.system(size: PigType.cardTitle, weight: .bold))
-                Text("A day and hour").font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
-            }
+            Label("Jump to", systemImage: "calendar").font(.system(size: PigType.cardTitle, weight: .bold))
             .lineLimit(1)
             .padding(.horizontal, PigSpacing.l)
             .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
@@ -184,19 +200,17 @@ struct GuideDayStripView: View {
     }
 }
 
+/// C8: one line: the day's name, and its rose recording mark at the right.
 private struct GuideDayChipLabel: View {
     let chip: GuideDayChip
     var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-            Text(chip.title).font(.system(size: PigType.cardTitle, weight: .bold))
-            Text(chip.detail).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).pigFigures()
+        HStack(spacing: PigSpacing.s) {
+            Text(chip.title).font(.system(size: PigType.cardTitle, weight: .bold)).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            if let mark = chip.mark { PigRecordingMark(state: mark) }
         }
-        .lineLimit(1)
         .padding(.horizontal, PigSpacing.l)
         .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
-        .overlay(alignment: .topTrailing) {
-            if let mark = chip.mark { PigRecordingMark(state: mark).padding(PigSpacing.m) }
-        }
         .accessibilityElement(children: .combine)
     }
 }
@@ -216,43 +230,70 @@ struct GuideDayChipStyle: ButtonStyle {
     }
 }
 
-/// F2 A: the focused programme, display only (no button, never focused): the title, the line (the live dot when on
-/// air, the times, the channel), the description in two lines. The rose mark top-right when it records or is set to.
+/// C10: the focused programme, display only (no button, never focused): the artwork slot at the left, then a small grey
+/// line (title and channel), the episode title (the title when there is none) and two lines of description. The rose mark
+/// top-right when it records or is set to.
 struct GuideFocusPanel: View {
-    let text: GuideStripText
-    let live: Bool
-    let channel: String?
+    let content: GuidePanelContent
+    let image: String?
+    let logo: String?
+    let client: APIClient?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-            Text(text.title).font(.system(size: PigType.cardTitle, weight: .bold)).lineLimit(1)
-                .padding(.trailing, text.mark == nil ? 0 : PigSpacing.l)
-            HStack(spacing: PigSpacing.s) {
-                if live { PigLiveLabel(text: "Live", identifier: "guide.panel.live") }
-                if let times = text.times { Text(times).pigFigures() }
-                if let channel { Text("·"); Text(channel) }
+        HStack(alignment: .top, spacing: PigSpacing.m) {
+            GuidePanelArtwork(image: image, logo: logo, name: content.channel, client: client)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                if !content.line.isEmpty {
+                    Text(content.line).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+                Text(content.title).font(.system(size: PigType.cardTitle, weight: .heavy)).lineLimit(1)
+                if let description = content.description {
+                    Text(description).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
             }
-            .font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).lineLimit(1)
-            if let description = GuideDayStrip.panelDescription(text) {
-                Text(description).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
+            .padding(.trailing, content.mark == nil ? 0 : PigSpacing.l)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+        .padding(PigSpacing.s)
         .frame(width: GuideDayStripMetrics.panelWidth, height: GuideDayStripMetrics.panelHeight, alignment: .topLeading)
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .overlay(alignment: .topTrailing) {
-            if let mark = text.mark { PigRecordingMark(state: mark).padding(PigSpacing.m) }
+            if let mark = content.mark { PigRecordingMark(state: mark).padding(PigSpacing.m) }
         }
-        // Display only (F2 A): never a focus stop.
+        // Display only: never a focus stop.
         .focusable(false)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text.title)
-        .accessibilityValue([live ? "Live" : nil, text.mark?.words, text.times, text.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(content.title)
+        .accessibilityValue([content.mark?.words, content.line, content.description].compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier("guide.panel")
     }
+}
 
+/// C10: the panel's artwork slot (206 × 116, radius 12): 16:9 art fills it; a poster sits whole in the middle over a
+/// blurred, darkened copy of itself; no art: the channel's logo on its logo tile.
+struct GuidePanelArtwork: View {
+    let image: String?
+    let logo: String?
+    let name: String
+    let client: APIClient?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                ChannelArtwork(logo: image, client: client, fill: true)
+                    .blur(radius: 16, opaque: true)
+                    .overlay(Color.black.opacity(0.35))
+                ChannelArtwork(logo: image, client: client, whole: true)
+            } else {
+                ChannelLogoTile(logo: logo, client: client, name: name, size: GuideCategoryMetrics.art)
+            }
+        }
+        .frame(width: GuideCategoryMetrics.art.width, height: GuideCategoryMetrics.art.height)
+        .clipShape(RoundedRectangle(cornerRadius: GuideCategoryMetrics.artRadius, style: .continuous))
+        .accessibilityHidden(true)
+    }
 }
 #endif

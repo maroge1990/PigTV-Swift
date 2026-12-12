@@ -49,6 +49,9 @@ struct ServerInfo: Decodable {
         var sportFrontBanners: Bool? = nil
         // C-J: `providers` = resolve carries a `provider` object.
         var providers: Bool? = nil
+        // C-AB (server 1025): per-account Guide categories: `library/categories?all=1` and `PUT me/guide-categories`
+        // (Settings › TV Guide › Categories, the Guide list card's "Edit categories…").
+        var guideCategories: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
@@ -92,13 +95,17 @@ nonisolated struct Category: Decodable, Hashable, Identifiable, Sendable {
     let channelCount: Int
     /// C-H: an admin marked this category as sport (false when absent).
     var sport = false
+    /// C-AB (`library/categories?all=1`): the account hides it from its Guide (false when absent: the plain list leaves
+    /// hidden ones out).
+    var hidden = false
     var id: String { "\(sourceId):\(rawID)" }
     enum CodingKeys: String, CodingKey {
-        case rawID = "id", sourceId, name, channelCount, sport
+        case rawID = "id", sourceId, name, channelCount, sport, hidden
     }
-    init(rawID: String, sourceId: Int, name: String, channelCount: Int, sport: Bool = false) {
+    init(rawID: String, sourceId: Int, name: String, channelCount: Int, sport: Bool = false, hidden: Bool = false) {
         self.rawID = rawID; self.sourceId = sourceId; self.name = name; self.channelCount = channelCount
         self.sport = sport
+        self.hidden = hidden
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -107,6 +114,7 @@ nonisolated struct Category: Decodable, Hashable, Identifiable, Sendable {
         name = try c.decode(String.self, forKey: .name)
         channelCount = (try? c.decode(Int.self, forKey: .channelCount)) ?? 0
         sport = (try? c.decode(Bool.self, forKey: .sport)) ?? false
+        hidden = (try? c.decode(Bool.self, forKey: .hidden)) ?? false
     }
 }
 
