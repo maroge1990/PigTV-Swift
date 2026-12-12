@@ -291,7 +291,8 @@ struct SportFollowCards: View {
         let today = SportFrontBannerRules.todayLineAfter(banner.events)
         return HStack(spacing: PigSpacing.s) {
             ForEach(window, id: \.self) { index in
-                box(banner, banner.events[index], index: index, selected: state.eventIndex == index, card: card)
+                box(banner, banner.events[index], index: index, selected: state.eventIndex == index, card: card,
+                    narrow: window.count > SportPhoneMetrics.wideBoxes)
                 if today == index && index != window.last {
                     Capsule().fill(Color.pigText)
                         .frame(width: SportPhoneMetrics.todayLine.width, height: SportPhoneMetrics.todayLine.height)
@@ -300,11 +301,14 @@ struct SportFollowCards: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true) // every box as tall as the chosen one, which has the words
+        // The boxes share the card's width, so their words grow only as far as a box holds whole words; the card's own
+        // lines above say the same at any size.
+        .dynamicTypeSize(...(window.count > SportPhoneMetrics.wideBoxes ? DynamicTypeSize.large : .xxLarge))
         .padding(.vertical, PigSpacing.xs)
     }
 
     private func box(_ banner: SportBanners.Banner, _ event: SportBanners.Event, index: Int, selected: Bool,
-                     card: Int) -> some View {
+                     card: Int, narrow: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous)
         let ahead = event.status == .scheduled || event.status == .unknown
         let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
@@ -322,14 +326,16 @@ struct SportFollowCards: View {
                         .accessibilityIdentifier(identifier("event.\(index).title", card: card))
                     if !lines.details.isEmpty {
                         // Codex 1.4.0 round 2: the longest detail that fits on one line; else the cup stage over the time,
-                        // each wrapping in full in the box's width at any text size (the row is as tall as it needs)
+                        // each in full in the box's width (the row is as tall as it needs), no word split
                         ViewThatFits(in: .horizontal) {
                             ForEach(lines.oneLine, id: \.self) { line in
                                 Text(line).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             }
                             VStack(spacing: 0) {
-                                ForEach(lines.stacked, id: \.self) { line in
-                                    Text(line).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                                ForEach(Array((narrow ? lines.narrow : lines.stacked).enumerated()), id: \.offset) { _, line in
+                                    Text(line).lineLimit(narrow ? 1 : nil).multilineTextAlignment(.center)
+                                        .pigMinimumScale(narrow ? 0.7 : 1, size: PigType.body)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }

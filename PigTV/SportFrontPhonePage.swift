@@ -27,6 +27,8 @@ enum SportPhoneMetrics {
     /// An event box's height and its logo.
     static let box: CGFloat = 56
     static let boxLogo: CGFloat = 30
+    /// Up to this many boxes in a row hold a whole line of words; with more, each box is a narrow column.
+    static let wideBoxes = 3
     /// The follow's logo, faded, behind the card's top right.
     static let backdrop: CGFloat = 150
     static let sessionWidth: CGFloat = 96

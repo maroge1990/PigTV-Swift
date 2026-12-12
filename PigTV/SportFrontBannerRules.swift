@@ -227,6 +227,8 @@ nonisolated enum SportFrontBannerRules {
         var detail: String? { details.first }
         /// The details a phone box tries on one line before `stacked`: all but the time alone, which `stacked` ends with.
         var oneLine: [String] { stacked.isEmpty ? details : details.filter { $0 != stacked.last } }
+        /// `stacked` for one of four or five boxes in a row: broken at spaces and hyphens only, so no word is split.
+        var narrow: [String] { stacked.flatMap { SportFrontBannerRules.narrowLines($0) } }
     }
 
     static func tileWords(_ event: SportBanners.Event, follow: SportBanners.Follow, labels: [String: String] = [:],
@@ -295,6 +297,21 @@ nonisolated enum SportFrontBannerRules {
         let words = [short ? cup.map(shortCup) : cup, short ? shownStage.map { shortStage($0, named: cup != nil) } : shownStage]
             .compactMap { $0 }.joined(separator: " ")
         return words.isEmpty ? nil : words
+    }
+
+    /// "FA Cup quarter-final" -> "FA Cup", "quarter-", "final": whole words, together up to `limit` characters a line.
+    static func narrowLines(_ text: String, limit: Int = 8) -> [String] {
+        var lines: [String] = []
+        for word in text.split(separator: " ") {
+            let parts = word.split(separator: "-", omittingEmptySubsequences: false)
+            for (index, part) in parts.enumerated() {
+                let piece = String(part) + (index < parts.count - 1 ? "-" : "")
+                guard !piece.isEmpty else { continue }
+                let joined = (lines.last ?? "") + (index == 0 ? " " : "") + piece
+                if !lines.isEmpty, joined.count <= limit { lines[lines.count - 1] = joined } else { lines.append(piece) }
+            }
+        }
+        return lines
     }
 
     /// "Champions League" -> "UCL"; a cup without a short name keeps its own.

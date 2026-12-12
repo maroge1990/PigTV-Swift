@@ -304,6 +304,11 @@ final class SportFrontBannersTests: XCTestCase {
                        ["UCL semi-final", when], "a narrow phone box puts the stage over the time")
         XCTAssertEqual(words.stacked, [when], "a league round stays off")
         XCTAssertEqual(words.oneLine, ["\(when) · Marvel Stadium"], "the time alone is what the box falls back to")
+        // T3, 13 Dec: five boxes on an iPhone split words ("FA / C / up"); a line breaks at spaces and hyphens only
+        XCTAssertEqual(R.narrowLines("FA Cup quarter-final"), ["FA Cup", "quarter-", "final"])
+        XCTAssertEqual(R.narrowLines("Preliminary Final"), ["Preliminary", "Final"])
+        XCTAssertEqual(R.narrowLines("Wed 7:41 am"), ["Wed 7:41", "am"])
+        XCTAssertEqual(R.narrowLines(""), [])
         XCTAssertEqual(R.shortStage("Semifinals", named: false), "Semi-final")
         XCTAssertEqual(R.shortStage("Quarterfinals - 2nd Leg", named: true), "quarter-final")
         XCTAssertEqual(R.shortStage("Final", named: true), "final")
