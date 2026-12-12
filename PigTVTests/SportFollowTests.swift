@@ -513,6 +513,41 @@ final class SportFollowSettingsModelTests: XCTestCase {
         }
     }
 
+    /// Codex (1.3.1): the retry's own read fails while the copy already shows the team gone: no proof, so no rule is
+    /// deleted (another device may have followed the team again).
+    func testSearchRetryDeletesNoRuleWhenItsReadFails() async throws {
+        let account = Account()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":[]}]}"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        let line = await model.setFollowed(false, team: "Arsenal", league: "Premier League") { _ in
+            account.followsStatus.value = 500 // the server goes away while the question is open
+            return false
+        }
+        XCTAssertNotNil(line)
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
+    }
+
+    /// Codex (1.3.1): a rule under another spelling is asked about and stopped although the follows name nothing any more
+    /// (the first try's answer was lost).
+    func testSearchRetryFindsARuleUnderAnotherSpelling() async throws {
+        let account = Account()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":[]}]}"#
+        account.rules.value = #"[{"id":3,"kind":"team","match":"Atletico Madrid","sport":"Football","enabled":true,"createdByName":"tester"}]"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        var asked: [String] = []
+        let line = await model.setFollowed(false, team: "Atlético Madrid", league: "Premier League") { asked.append($0.title); return false }
+        XCTAssertNil(line)
+        XCTAssertEqual(asked, ["Keep recording every Atletico Madrid game?"])
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1)
+        XCTAssertTrue(account.puts.value.isEmpty)
+    }
+
     /// Codex (1.3.1): both spellings the server stores of one team go in one Unfollow.
     func testSearchUnfollowTakesEveryStoredSpelling() async throws {
         let account = Account()

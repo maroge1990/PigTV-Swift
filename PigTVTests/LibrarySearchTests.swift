@@ -178,6 +178,18 @@ final class LibrarySearchTests: XCTestCase {
         XCTAssertEqual(SportFollowLogic.removeNames(state, "Football", ["Atletico Madrid"]).entry("Football")?.teams, [])
     }
 
+    /// Codex (1.3.1): one row's success never clears another row's warning; its own next press does.
+    func testAFollowPressAnswersForItsOwnRowOnly() {
+        var notes = SearchFollowNotes()
+        notes.set("Unfollowed Arsenal. Still recorded.", for: "arsenal")
+        notes.set(nil, for: "chelsea")
+        XCTAssertEqual(notes.lines, ["Unfollowed Arsenal. Still recorded."])
+        notes.set("Not saved", for: "chelsea")
+        XCTAssertEqual(notes.lines.count, 2)
+        notes.set(nil, for: "arsenal")
+        XCTAssertEqual(notes.lines, ["Not saved"])
+    }
+
     func testFollowingFromSearchAddsTheLeagueAndSport() {
         let cup = LibrarySearchFollow.following(followState, name: "Chelsea", sport: "Football", league: "League Cup")
         XCTAssertNil(cup.error)

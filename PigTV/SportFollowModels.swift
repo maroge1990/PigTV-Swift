@@ -366,6 +366,13 @@ nonisolated enum SportFollowLogic {
         rules.first { $0.kind == "team" && $0.sport == sport && same($0.match, name) }
     }
 
+    /// 1.3.1: every team rule for this team in the sport, in any spelling the server takes for the same name (`personKey`).
+    static func rulesFor<Rule: SportTeamRuleFields>(_ rules: [Rule], sport: String, name: String) -> [Rule] {
+        let key = personKey(name)
+        guard !key.isEmpty else { return [] }
+        return rules.filter { $0.kind == "team" && $0.sport == sport && personKey($0.match) == key }
+    }
+
     /// Whether a sport follows people: what its leagues' names answers say (`kinds`: league -> kind), else the server's
     /// fixed list.
     static func followsPeople(_ entry: SportFollows.Entry, kinds: [String: String]) -> Bool {

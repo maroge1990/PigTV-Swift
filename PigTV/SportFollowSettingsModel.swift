@@ -90,7 +90,7 @@ final class SportFollowSettingsModel: ObservableObject {
     private let defaults: UserDefaults
     private(set) var isFixture = false
     private var fixtureRules = false
-    private var queue: Task<Void, Never>?
+    private var queue: Task<Bool, Never>?
     /// Moves on every load; only the latest one applies its follows.
     private var loadGeneration = 0
     /// Moves on every save answer (or its re-read): a load that began before one does not overwrite it.
@@ -251,15 +251,18 @@ final class SportFollowSettingsModel: ObservableObject {
 
     /// Saves the whole list (PUT replaces it) after any earlier change, built by `next` from the state when its turn
     /// comes (nil: nothing to change), then shows what the server kept; on failure "Not saved" and what it has.
+    /// -> whether the server's list is known to be as `next` leaves it: read just now with nothing to change, or the
+    /// PUT answered (1.3.1, Codex: an older copy is never taken as proof).
+    @discardableResult
     func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
-              done: @escaping @MainActor () -> String = { "" }) async {
+              done: @escaping @MainActor () -> String = { "" }) async -> Bool {
         pending += 1
         let previous = queue
-        let task = Task { [weak self] in
-            await previous?.value
-            guard let self else { return }
+        let task = Task { [weak self] () -> Bool in
+            _ = await previous?.value
+            guard let self else { return false }
             defer { self.pending -= 1 }
-            guard var current = self.follows, !self.offline else { return }
+            guard var current = self.follows, !self.offline else { return false }
             // Build 2 (Codex highs: Follow from Search): the whole list is built from what the server holds now, read just
             // before it is sent, so a follow or Hide scores saved meanwhile on another device is not undone. When that read
             // fails nothing is sent: "Not saved", and the change can be tried again.
@@ -271,14 +274,14 @@ final class SportFollowSettingsModel: ObservableObject {
                 } catch {
                     self.answers += 1
                     self.message = "Not saved: \(UserMessage.text(for: error) ?? "the server could not be read.") Try again."
-                    return
+                    return false
                 }
             }
-            guard let body = next(current) else { return }
+            guard let body = next(current) else { return true }
             if self.isFixture {
                 self.follows = body
                 self.showDone(done())
-                return
+                return true
             }
             do {
                 let answer: SportFollows
@@ -298,6 +301,7 @@ final class SportFollowSettingsModel: ObservableObject {
                 async let namesRead: Void = self.loadNames()
                 async let suggestionsRead: Void = self.loadSuggestions()
                 _ = await (namesRead, suggestionsRead)
+                return true
             } catch {
                 self.answers += 1
                 self.message = "Not saved: \(UserMessage.text(for: error) ?? "the change was cancelled.")"
@@ -314,10 +318,11 @@ final class SportFollowSettingsModel: ObservableObject {
                     self.onSpoilerFreeChange?()
                     self.message += " The server could not be read again, so nothing more can be changed until it answers."
                 }
+                return false
             }
         }
         queue = task
-        await task.value
+        return await task.value
     }
 
     func setSpoilerFree(_ on: Bool) async {
@@ -463,34 +468,33 @@ final class SportFollowSettingsModel: ObservableObject {
         message = ""
         var left = SportFollowLogic.Leftover()
         var stop: [(name: String, id: Int)] = []
-        let spellings = [name] + (follows.map { LibrarySearchFollow.followedNames(name, sport: sport, in: $0) } ?? [])
         if rulesAvailable, !isFixture {
             await loadRules() // what is set now
             if !rulesKnown {
                 left.unknown = true
             } else {
-                var asked: Set<Int> = []
-                for spelling in spellings {
-                    guard let rule = rule(sport, spelling), rule.isOn, asked.insert(rule.id).inserted else { continue }
-                    let keep = await ask(SportFollowLogic.keepRecordingQuestion(spelling))
-                    if !keep { stop.append((name: spelling, id: rule.id)) }
+                // Found among the rules themselves, whatever spelling each has: after a lost answer the follows no longer
+                // name them (Codex). Each is asked about on its own.
+                for rule in SportFollowLogic.rulesFor(rules, sport: sport, name: name) where rule.isOn {
+                    let keep = await ask(SportFollowLogic.keepRecordingQuestion(rule.match))
+                    if !keep { stop.append((name: rule.match, id: rule.id)) }
                 }
             }
         }
-        await save({ state in
+        let confirmed = await save({ state in
             let stored = LibrarySearchFollow.followedNames(name, sport: sport, in: state)
             return stored.isEmpty ? nil : SportFollowLogic.removeNames(state, sport, stored)
         })
         let gone = follows.map { LibrarySearchFollow.followedName(name, sport: sport, in: $0) == nil } ?? false
-        guard gone, !offline else {
+        guard confirmed, gone, !offline else {
             if message.isEmpty { message = Self.cannotChange }
             return Unfollowed(done: false)
         }
         // Saved: a removal of its rule in Recordings whose Undo is open goes ahead (#301), then those chosen here.
-        settleRemovedRules(sport, spellings)
+        if rulesKnown { settleRemovedRules(sport, SportFollowLogic.rulesFor(ruleStore.rules, sport: sport, name: name).map(\.match)) }
         for chosen in stop {
             do {
-                if try await deleteRule(sport, chosen.name, asked: chosen.id) == .rulesUnknown { left.unknown = true }
+                if try await deleteRule(asked: chosen.id) == .rulesUnknown { left.unknown = true }
             } catch { left.failed.append(chosen.name) }
         }
         let said = SportFollowLogic.after("Unfollowed \(name).", left)
@@ -578,6 +582,12 @@ final class SportFollowSettingsModel: ObservableObject {
             guard let now = rule(sport, name), now.id == id else { return nil }
             return .delete(id: id)
         }
+    }
+
+    /// 1.3.1: the same for the very rule asked about, whatever its spelling.
+    private func deleteRule(asked id: Int) async throws -> RuleOutcome {
+        guard let ruleOwner else { return .unchanged }
+        return try await changeRule(ruleOwner) { [self] in rules.contains { $0.id == id } ? .delete(id: id) : nil }
     }
 
     /// On: a rule switched off in Recordings is switched back on (its settings kept), else a new one. Off: asks, then

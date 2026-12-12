@@ -217,7 +217,7 @@ struct SearchTabPage: View {
     /// Unfollowing a team with "Record every game" on asks whether to keep it (as Settings › Sport does).
     @StateObject private var questions = SportQuestionPresenter()
     /// Why the last Follow or Unfollow pressed here was not saved (shown over the list until the next press).
-    @State private var followFailure: String?
+    @State private var followNotes = SearchFollowNotes()
 
     init(app: AppModel, browse: BrowseModel) {
         self.app = app
@@ -294,8 +294,8 @@ struct SearchTabPage: View {
         } else if let results {
             let shown = SearchTabList.effective(filter, in: results)
             pills(results, shown: shown)
-            if let followFailure {
-                Text(followFailure).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
+            ForEach(followNotes.lines, id: \.self) { line in
+                Text(line).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
                     .accessibilityIdentifier("search.followFailure")
             }
             if results.serverFailed {
@@ -574,13 +574,13 @@ struct SearchTabPage: View {
         let wanted = !isFollowed(item)
         remember()
         followBusy.insert(key)
-        followFailure = nil
+        followNotes.set(nil, for: key)
         let model = browse.sportFollows
         Task {
             let line = await model.setFollowed(wanted, team: team.name, league: team.league, ask: questions.ask)
             follows = model.follows
             catalog = model.catalog
-            followFailure = line
+            followNotes.set(line, for: key)
             followBusy.remove(key)
         }
     }

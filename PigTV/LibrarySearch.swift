@@ -92,6 +92,20 @@ nonisolated enum LibrarySearchLayout {
     static func offersShowAll(_ count: Int, expanded: Bool) -> Bool { !expanded && count > collapsedRows }
 }
 
+/// 1.3.1 (Codex): the lines Search shows of its follow presses, one a team row: a press answers for its own row only, so
+/// another row's success never takes away "still being recorded". Pure; tested.
+nonisolated struct SearchFollowNotes: Equatable, Sendable {
+    private var notes: [(key: String, line: String)] = []
+    var lines: [String] { notes.map(\.line) }
+
+    mutating func set(_ line: String?, for key: String) {
+        notes.removeAll { $0.key == key }
+        if let line { notes.append((key: key, line: line)) }
+    }
+
+    static func == (a: Self, b: Self) -> Bool { a.notes.elementsEqual(b.notes) { $0 == $1 } }
+}
+
 /// Follow on a team row: the sport whose followed leagues include the team's league. Pure; tested.
 nonisolated enum LibrarySearchFollow {
     /// nil: the league is not followed (Follow is not offered: Settings › Sport adds a league first).
