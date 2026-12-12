@@ -655,7 +655,9 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.liveRow(nbaFirst).filter(\.live).map(\.sport), ["NBA", "NFL"], "two live beat one")
     }
 
-    func testAFollowedGameShowsNoScoreAndHiddenScoresShowNone() throws {
+    /// Mark, 12 Dec 2026 (1.3.1): a followed game shows its score too (before, status only); hidden scores and no scores
+    /// feed still show none.
+    func testAFollowedGameShowsItsScoreAndHiddenScoresShowNone() throws {
         let front = try self.front { json in
             var games = json["games"] as? [[String: Any]] ?? []
             for index in games.indices where games[index]["id"] as? String != nil {
@@ -668,13 +670,33 @@ final class SportFrontBannersTests: XCTestCase {
         let packers = try XCTUnwrap(front.game("espn:football/nfl:401"))
         let nba = try XCTUnwrap(front.game("espn:basketball/nba:1"))
         XCTAssertEqual(packers.followed, true)
-        XCTAssertNil(SportFrontBannerRules.miniScores(packers, in: front, hidden: false), "followed: status only")
+        XCTAssertEqual(SportFrontBannerRules.miniScores(packers, in: front, hidden: false), ["21", "17"], "followed: the score too")
+        XCTAssertNil(SportFrontBannerRules.miniScores(packers, in: front, hidden: true), "followed, scores hidden")
         XCTAssertEqual(SportFrontBannerRules.miniScores(nba, in: front, hidden: false), ["21", "17"])
         XCTAssertNil(SportFrontBannerRules.miniScores(nba, in: front, hidden: true), "scores hidden")
         let off = try self.front { json in json["scores"] = "unavailable" }
         XCTAssertNil(SportFrontBannerRules.miniScores(try XCTUnwrap(off.game("espn:basketball/nba:1")), in: off, hidden: false))
+        XCTAssertNil(SportFrontBannerRules.miniScores(try XCTUnwrap(off.game("espn:football/nfl:401")), in: off, hidden: false),
+                     "followed, no scores feed")
         XCTAssertEqual(SportFrontBannerRules.miniStatus(try XCTUnwrap(off.game("espn:basketball/nba:1")), in: off, hidden: false,
                                                         now: Self.now), "", "without the scores feed only the LIVE badge")
+    }
+
+    /// Mark, 12 Dec 2026 (1.3.1): a resting row tile shows a cricket side's current innings, never cut short; opened, the
+    /// whole score.
+    func testARestingTileShowsTheCurrentInnings() {
+        XCTAssertEqual(SportFrontBannerRules.restScore("326/4"), "326/4")
+        XCTAssertEqual(SportFrontBannerRules.restScore("326/4 & 120/2 (35.2 ov)"), "120/2", "the last innings, no overs")
+        XCTAssertEqual(SportFrontBannerRules.restScore("406/5d & 169"), "169")
+        XCTAssertEqual(SportFrontBannerRules.restScore("406/5d"), "406/5d")
+        XCTAssertEqual(SportFrontBannerRules.restScore("245/6 (48.2)"), "245/6")
+        XCTAssertEqual(SportFrontBannerRules.restScore("283 (45.5/50 ov)"), "283")
+        XCTAssertEqual(SportFrontBannerRules.restScore(""), "", "a side yet to bat")
+        XCTAssertEqual(SportFrontBannerRules.restScore("21"), "21", "other sports as they are")
+        let scores = ["326/4 & 120/2 (35.2 ov)", "250"]
+        XCTAssertEqual(SportFrontBannerRules.tileScores(scores, open: false), ["120/2", "250"])
+        XCTAssertEqual(SportFrontBannerRules.tileScores(scores, open: true), scores, "opened: the whole score")
+        XCTAssertNil(SportFrontBannerRules.tileScores(nil, open: false))
     }
 
     func testTheChipsCountWhatIsLive() throws {

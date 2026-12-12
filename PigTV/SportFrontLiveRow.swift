@@ -113,7 +113,7 @@ struct SportFrontLiveRow: View {
         let light = scheme == .light
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                sides(game, scores: scores, stars: stars, followed: followed)
+                sides(game, scores: SportFrontBannerRules.tileScores(scores, open: open), stars: stars, followed: followed)
                 Spacer(minLength: 0)
                 // D13: laid out in every tile (a space without a channel), faded in on focus.
                 Text(channel ?? " ").font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -200,8 +200,11 @@ struct SportFrontLiveRow: View {
                         if stars.contains(index) { star }
                         Spacer(minLength: 0)
                         if let scores {
+                            // Mark, 12 Dec 2026 (1.3.1): never cut short: its full width, laid out before the name,
+                            // which gives way (at rest a cricket side shows its current innings, `tileScores`).
                             Text(scores[index]).font(SportFrontMetrics.score).pigFigures().lineLimit(1)
                                 .fixedSize()
+                                .layoutPriority(1)
                         }
                     }
                     .frame(height: SportFrontMetrics.miniBadge)

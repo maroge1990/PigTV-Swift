@@ -603,12 +603,26 @@ nonisolated enum SportFrontBannerRules {
         return order.map { Group(sport: $0, live: live, games: bySport[$0] ?? []) }
     }
 
-    /// A scoreboard's two scores, or nil: never for a followed game (status only), while scores are hidden, or without
-    /// the scores feed.
+    /// A scoreboard's two scores, or nil while scores are hidden or without the scores feed. Mark, 12 Dec 2026 (1.3.1):
+    /// a followed game shows its score too (before, status only).
     static func miniScores(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [String]? {
-        guard game.followed != true else { return nil }
         guard let scores = SportFrontText.drawn(game, in: front, hidden: hidden).scores, scores.count == 2 else { return nil }
         return scores
+    }
+
+    /// Mark, 12 Dec 2026 (1.3.1): the scores a row tile draws. At rest a cricket side's current innings only
+    /// (`restScore`), so the 236 pt tile never cuts it short; opened, the whole score.
+    static func tileScores(_ scores: [String]?, open: Bool) -> [String]? {
+        open ? scores : scores?.map(restScore)
+    }
+
+    /// A cricket score's current innings: its last innings, without the overs ("326/4 & 120/2 (35.2 ov)" -> "120/2",
+    /// "245/6 (48.2)" -> "245/6"). Other sports' scores are bare numbers (C-O), left as they are.
+    static func restScore(_ score: String) -> String {
+        let innings = score.split(separator: "&").map {
+            $0.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
+        }
+        return innings.last { !$0.isEmpty } ?? score.trimmingCharacters(in: .whitespaces)
     }
 
     /// The short status an opened scoreboard adds: the live clock ("Q3 4:12", "2nd half 62'"), nothing more than LIVE

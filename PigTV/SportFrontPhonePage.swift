@@ -5,8 +5,8 @@ import SwiftUI
 // header: the follow cards (C-Z, `SportFollowCards`; built from C-R's follows on a server without it); then one part per
 // sport with a game live or starting in the next three days ("Cricket ›" and its "4 live", which opens the sport's page;
 // at most three games, live first: crests, names and scores, then the short status and the competition's code; a
-// followed game has the pink outline and the star and no score); then "More sports", the followed sports with nothing
-// on. An iPad in portrait puts the sports two by two and More sports four across. Scores hidden (the account's choice or
+// followed game has the pink outline and the star, and its score since 1.3.1); then "More sports", the followed
+// sports with nothing on. An iPad in portrait puts the sports two by two and More sports four across. Scores hidden (the account's choice or
 // the answer's) hide scores and results; without the scores feed the page says so once. Pressing a game is the cards'
 // rule (`SportGamePress`), holding it the one menu (`SportCardMenu`, D-44). Before this (D-44, Apple 139 to 420) the
 // iPhone drew a carousel of follow cards with Watch and Record, fixture rows per sport and a pinned strip (#264, #352).
@@ -206,7 +206,7 @@ struct SportFrontPhonePage: View {
         .accessibilityHidden(true)
     }
 
-    /// A game: crests, names and scores (none for a followed game, or while scores are hidden), then its short status and
+    /// A game: crests, names and scores (none while scores are hidden), then its short status and
     /// competition code. A followed game: the pink outline and the star.
     private func row(_ game: SportsGame, front: SportFront, hidden: Bool, now: Date) -> some View {
         let followed = game.followed == true
