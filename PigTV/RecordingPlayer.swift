@@ -2,54 +2,76 @@
 import SwiftUI
 import AVFoundation
 
-// A4.3: recordings play in a player built from the live player's parts
-// (PlayerLayerView, PlayerActionRow, PlayerScrubTrack, BlankButtonStyle),
-// replacing AVPlayerViewController, so the TV has one player. The model
-// (lifecycle, resume, break markers) is RecordingPlayerModel.
+// A4.3: recordings play in a player built from the live player's parts (PlayerLayerView, BlankButtonStyle), replacing
+// AVPlayerViewController, so the TV has one player. The model (lifecycle, resume, break markers, tracks, previews) is
+// RecordingPlayerModel. App 1.3.0 (maroge1990/PigTV#378, SPEC §2, §4): the info card on glass (sport and general
+// versions), Apple's transport with the thumbnails over the knob, and the floating pills on clear glass (K13).
 //
-// Remote map
-//   Controls hidden:  Left/Right → back/forward 15 s (scrub bar)
-//                     Select → Back to (8 s after Go to live), else Skip
-//                     break while in a break, else info
-//                     Up/Down → info · Play/Pause → pause/resume · Back → close
-//   Scrub bar:        Left/Right → keep seeking · Select → info
-//                     Up/Down/Back → hide
-//   Info shown:       two lines of buttons (#58 option B, `PlayerButtons`, `PlayerCursor`): the row (Pause, Auto-skip
-//                     breaks) and the progress bar (Skip break, then Go to live, at its end). It opens on the row's first
-//                     button. Left/Right → choose in the line · Select → run it · Down → the bar (its right end) when
-//                     it has a button · Up → back to the row · Up from the row, Down from the bar (or from the row with
-//                     nothing on the bar), Back → hide
-//                     #335: Go to live, red, while a recording still being made plays more than 30 s short of its live point
+// Remote map (SPEC §6)
+//   Nothing on screen: Select → Back to (8 s after Go to live), else Skip break while in a break, else info
+//                      Up/Down → info · click Left/Right → ±10 s · hold → scan 2×, presses cycle 3×, 4× ·
+//                      Play/Pause → pause (the strip shows) or play · Back → close
+//   Paused:            swipe the touch surface → scrub (the thumbnail rides over the knob); Play/Pause or Select plays
+//                      from there; Back returns to where it was
+//   Scanning:          Play/Pause, Select or Back → play from where the scan is
+//   Info shown:        two lines of buttons (#58 option B, `PlayerButtons`, `PlayerCursor`): the card's row (Pause,
+//                      Auto-skip, Audio & subtitles when the file has a choice) and the progress row (Skip break, then Go
+//                      to live, in their fixed slots). It opens on the row's first button. Left/Right → choose in the
+//                      line · Select → run it · Down → the progress row when it has a button · Up → back to the row ·
+//                      Up from the row, Down from the progress row, Back → hide
+//                      #335: Go to live, red, while a recording still being made plays more than 30 s short of its live point
 // Overlays hide themselves after a few idle seconds (not while paused).
 
-private enum RecordingChrome: Equatable { case hidden, scrub, info }
+private enum RecordingChrome: Equatable { case hidden, scrub, info, tracks }
 
 struct RecordingPlayerView: View {
     @ObservedObject var model: RecordingPlayerModel
     let close: () -> Void
     @State private var chrome: RecordingChrome = .info
-    /// Where the remote is in the row and on the bar (#58).
+    /// Where the remote is in the row and on the progress row (#58).
     @State private var cursor = PlayerCursor()
     @State private var lastInput = Date()
-    @State private var seekForward = false
+    /// #378: Apple's transport (clicks, scans, scrubbing).
+    @State private var transport = PlayerTransport()
+    /// Where a scan is (it runs ahead of the seeks it asks for).
+    @State private var scanAt: Double?
+    /// When the paused picture last followed a scrub (no previews yet: the picture is the preview).
+    @State private var previewedAt = Date.distantPast
+    @State private var trackCursor = 0
     @FocusState private var focused: Bool
+    @Environment(\.pigRecordingSport) private var sport
 
-    /// #58 option B: Pause and Auto-skip breaks in the row; Skip break and Go to live (#335: red, never the first
-    /// selection) at the bar's end.
+    /// #58 option B: Pause, Auto-skip and Audio & subtitles in the row; Skip break and Go to live (#335: red, never the
+    /// first selection) in their slots on the progress row.
     private var buttons: PlayerButtons {
-        PlayerButtons.recording(inBreak: model.inBreak != nil, hasBreaks: !model.breaks.isEmpty, canGoLive: model.canGoLive)
+        PlayerButtons.recording(inBreak: model.inBreak != nil, hasBreaks: !model.breaks.isEmpty, canGoLive: model.canGoLive,
+                                tracks: model.hasTrackChoice)
     }
+    private var allTracks: [PlaybackModel.MediaTrack] { model.audioTracks + model.subtitleTracks }
 
     var body: some View {
         Button(action: select) {
             ZStack {
                 PlayerLayerView(player: model.player, criteria: model.displayCriteria).ignoresSafeArea()
+                PlayerRemoteInput(enabled: focused, panEnabled: model.paused && !transport.scanning && (chrome == .hidden || chrome == .scrub),
+                                  click: click, hold: hold, pan: pan)
+                    .frame(width: 0, height: 0)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    ZStack {
+                    PlayerScreen {
                         // #335: for 8 s after Go to live the way back takes the pill's place (and Select).
-                        if chrome == .hidden, let undo = model.goLiveUndo { undoPill(undo) }
-                        else if chrome == .hidden, model.inBreak != nil { skipBreakPill }
-                        if chrome != .hidden { overlay(timeline: model.timeline()) }
+                        if chrome == .hidden, let undo = model.goLiveUndo {
+                            PlayerFloatingPill(icon: "arrow.uturn.backward", label: RecordingGoLive.backLabel(undo),
+                                               identifier: "recording.goLiveUndo")
+                        } else if chrome == .hidden, model.inBreak != nil {
+                            PlayerFloatingPill(icon: PlayerButtonText.icon(.skipBreak), label: PlayerButtonText.skipBreak,
+                                               identifier: "recording.skipBreak")
+                        }
+                        if chrome == .info { infoCard(timeline: model.timeline()) }
+                        if chrome == .scrub { scrubStrip(timeline: model.timeline()) }
+                        if chrome == .tracks {
+                            PlayerTracksCard(audio: model.audioTracks, subtitles: model.subtitleTracks,
+                                             highlighted: allTracks.indices.contains(trackCursor) ? allTracks[trackCursor].id : nil)
+                        }
                     }
                     .onChange(of: context.date) { _, now in
                         settle() // Go to live comes and goes with the playhead (no publish of its own)
@@ -62,21 +84,25 @@ struct RecordingPlayerView: View {
         .buttonStyle(BlankButtonStyle())
         #if DEBUG
         .accessibilityIdentifier("review.recordingPlayer")
-        .accessibilityValue("\(chrome); \(PlayerCursor.describe(cursor, buttons)); paused=\(model.paused); autoSkip=\(model.autoSkip); break=\(model.inBreak?.id ?? -1)")
+        .accessibilityValue("\(chrome); \(PlayerCursor.describe(cursor, buttons)); paused=\(model.paused); autoSkip=\(model.autoSkip); break=\(model.inBreak?.id ?? -1); track=\(trackCursor)")
         #endif
         .focusEffectDisabled()
         .environment(\.colorScheme, .dark)
         .focused($focused)
         .onAppear { focused = true; cursor.open(in: buttons) }
-        .onMoveCommand(perform: move)
-        .onPlayPauseCommand {
-            touch()
-            model.togglePause()
-            showInfo()
+        // #378: a scan steps the picture every `PlayerTransport.tick` until it ends.
+        .task(id: transport.scanning) {
+            while transport.scanning, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(PlayerTransport.tick))
+                guard transport.scanning, let bounds = model.transportBounds(current: scanAt) else { continue }
+                apply(transport.tick(in: bounds))
+            }
         }
+        .onMoveCommand(perform: move)
+        .onPlayPauseCommand(perform: togglePause)
         .onExitCommand(perform: back)
         .onChange(of: model.inBreak?.id) { _, id in
-            // Entering a break with the info shown: Skip break, on the bar, is selected.
+            // Entering a break with the info shown: Skip break, on the progress row, is selected.
             if id != nil, chrome == .info { cursor.select(.skipBreak, in: buttons) } else { settle() }
         }
     }
@@ -98,25 +124,29 @@ struct RecordingPlayerView: View {
 
     private func move(_ direction: MoveCommandDirection) {
         touch()
+        // The transport owns the remote while it scans or scrubs (Play/Pause, Select and Back end it).
+        if transport.scanning || transport.scrubbing { return }
         switch (chrome, direction) {
-        case (.hidden, .left), (.scrub, .left): seek(-15)
-        case (.hidden, .right), (.scrub, .right): seek(15)
-        case (.hidden, _): showInfo()
-        case (.scrub, _): chrome = .hidden
+        case (.hidden, .up), (.hidden, .down), (.scrub, .up), (.scrub, .down):
+            // A recording has no switcher: Up and Down open its info.
+            if PlayerRemoteMap.vertical(up: direction == .up, hasSwitcher: false, canSwitch: false) == .info { showInfo() }
+        case (.hidden, _), (.scrub, _):
+            break // Left/Right: a click or a hold, read by `PlayerRemoteInput`
         case (.info, _):
             guard let move = PlayerCursor.Move(direction) else { return }
             if !cursor.move(move, in: buttons) { chrome = .hidden }
+        case (.tracks, .up):
+            if !allTracks.isEmpty { trackCursor = (trackCursor - 1 + allTracks.count) % allTracks.count }
+        case (.tracks, .down):
+            if !allTracks.isEmpty { trackCursor = (trackCursor + 1) % allTracks.count }
+        case (.tracks, _):
+            break
         }
-    }
-
-    private func seek(_ seconds: Double) {
-        seekForward = seconds > 0
-        model.skip(seconds)
-        chrome = .scrub
     }
 
     private func select() {
         touch()
+        if let effect = transport.select() { apply(effect); return }
         switch chrome {
         case .hidden:
             if model.goLiveUndo != nil { model.undoGoLive() }
@@ -126,33 +156,112 @@ struct RecordingPlayerView: View {
         case .info:
             guard let item = cursor.current(in: buttons) else { return }
             run(item)
+        case .tracks:
+            // Apply the track but keep the card open so audio and subtitles can both be set; Back closes it.
+            guard allTracks.indices.contains(trackCursor) else { return }
+            model.selectTrack(allTracks[trackCursor].id)
         }
     }
 
     private func back() {
         touch()
+        if let effect = transport.back() { apply(effect); return }
         if chrome == .hidden { close() } else { chrome = .hidden }
+    }
+
+    /// The remote's Play/Pause: plays from a scan or a scrub; otherwise pauses (the strip shows, as Apple's player) or
+    /// plays. With the info or Audio & subtitles open it stays open.
+    private func togglePause() {
+        touch()
+        if let effect = transport.playPause() { apply(effect); return }
+        model.togglePause()
+        if chrome == .hidden || chrome == .scrub { chrome = .scrub }
     }
 
     private func run(_ item: PlayerButton) {
         switch item {
         case .skipBreak:
             model.skipBreak()
-            settle() // the nearest button left on the bar, else back to the row
+            settle() // the nearest button left on the progress row, else back to the row
         case .playPause: model.togglePause()
         case .autoSkip: model.autoSkip.toggle()
+        case .tracks:
+            trackCursor = max(0, allTracks.firstIndex { $0.selected } ?? 0)
+            chrome = .tracks
         case .goLive:
             model.goLive()
             chrome = .hidden
-        case .startOver, .tracks, .favourite, .record, .lastChannel, .syncMarker:
+        case .startOver, .favourite, .record, .lastChannel, .syncMarker:
             break // not a recording's
         }
     }
 
     private func autoHide(_ now: Date) {
-        let limit: TimeInterval = chrome == .scrub ? 4 : 6
-        if chrome != .hidden, !model.paused, now.timeIntervalSince(lastInput) > limit { chrome = .hidden }
+        let limit: TimeInterval = chrome == .scrub ? 4 : chrome == .tracks ? 8 : 6
+        if chrome != .hidden, !model.paused, !transport.scanning, now.timeIntervalSince(lastInput) > limit { chrome = .hidden }
     }
+
+    // MARK: Transport (#378)
+
+    /// The transport acts only with nothing open or the strip showing; elsewhere Left/Right move a cursor.
+    private var transportOwnsArrows: Bool { chrome == .hidden || chrome == .scrub }
+
+    private func click(_ forward: Bool) {
+        guard transportOwnsArrows, let bounds = model.transportBounds(current: scanAt) else { return }
+        touch()
+        apply(transport.click(forward: forward, in: bounds))
+    }
+
+    private func hold(_ forward: Bool) {
+        guard transportOwnsArrows, let bounds = model.transportBounds(current: scanAt) else { return }
+        touch()
+        apply(transport.hold(forward: forward, in: bounds))
+    }
+
+    private func pan(_ dx: Double, _ velocity: Double) {
+        guard model.paused, transportOwnsArrows, let bounds = model.transportBounds() else { return }
+        touch()
+        apply(transport.pan(dx: dx, velocity: velocity, in: bounds))
+    }
+
+    private func apply(_ effect: PlayerTransport.Effect) {
+        switch effect {
+        case .none:
+            return
+        case .seek(let time):
+            if transport.scanning { scanAt = time }
+            model.seek(toTime: time, exact: !transport.scanning)
+        case .startScan:
+            scanAt = model.timeline()?.elapsed
+            model.pause()
+        case .endScan:
+            if let scanAt { model.seek(toTime: scanAt) }
+            scanAt = nil
+            model.play()
+        case .reachedEnd(_, let time):
+            scanAt = nil
+            model.seek(toTime: time)
+            model.play()
+        case .preview(let time):
+            // With previews the thumbnail rides over the knob and the picture stays; without (not ready yet, a
+            // recording still being made) the paused picture follows the knob, a few times a second.
+            if model.thumbnails?.manifest == nil {
+                let now = Date()
+                if now.timeIntervalSince(previewedAt) >= PlayerTransport.tick {
+                    previewedAt = now
+                    model.seek(toTime: time, exact: false)
+                }
+            }
+        case .commit(let time):
+            model.seek(toTime: time)
+            model.play()
+        case .cancel(let origin):
+            model.seek(toTime: origin)
+        }
+        chrome = .scrub
+    }
+
+    // MARK: Info card (P-D5)
 
     private func icon(_ item: PlayerButton) -> String {
         switch item {
@@ -166,98 +275,104 @@ struct RecordingPlayerView: View {
     private func label(_ item: PlayerButton) -> String {
         switch item {
         case .playPause: return model.paused ? "Play" : "Pause"
-        case .autoSkip: return PlayerButtonText.autoSkip(on: model.autoSkip)
+        case .autoSkip: return PlayerButtonText.autoSkipShort
         case .goLive: return RecordingGoLive.label
         default: return PlayerButtonText.label(item)
         }
     }
 
-    // MARK: Chrome
-
-    /// Like the system's Skip Intro: Select skips while it is shown.
-    private var skipBreakPill: some View {
-        Label("Skip break", systemImage: "forward.end.fill")
-            .font(.system(size: PigType.cardTitle, weight: .semibold))
-            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-            .background(Color.white, in: Capsule())
-            .foregroundStyle(.black)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .padding(.trailing, PigSpacing.tvSafeSide).padding(.bottom, PigSpacing.empty)
-            .transition(.opacity)
-    }
-
-    /// #335: "Jumped to live" and the way back, in the Skip break pill's place; Select takes it for its 8 s.
-    private func undoPill(_ undo: RecordingGoLive.Undo) -> some View {
-        HStack(spacing: PigSpacing.m) {
-            Text(RecordingGoLive.notice).font(.system(size: PigType.cardTitle, weight: .semibold))
-            Label(RecordingGoLive.backLabel(undo), systemImage: "arrow.uturn.backward")
-                .font(.system(size: PigType.cardTitle, weight: .semibold)).pigFigures()
-                .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-                .background(Color.white, in: Capsule())
-                .foregroundStyle(.black)
-        }
-        .padding(.leading, PigSpacing.l)
-        .background(Color.pigMediaPanel, in: Capsule())
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-        .padding(.trailing, PigSpacing.tvSafeSide).padding(.bottom, PigSpacing.empty)
-        .transition(.opacity)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("recording.goLiveUndo")
-    }
-
-    /// #58: Skip break, then Go to live (red), at the bar's end.
-    private var barButtons: some View {
+    private func infoCard(timeline: RecordingTimeline?) -> some View {
         let shown = buttons
         let at = cursor.settled(in: shown)
-        return ForEach(Array(shown.bar.enumerated()), id: \.element) { index, item in
-            PlayerBarPill(icon: icon(item), label: label(item), selected: at.line == .bar && at.index == index,
-                          destructive: item == .goLive)
+        return PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil) {
+            lead
+        } progress: {
+            PlayerRecordingProgress(elapsed: RecordingTimeline.clock(timeline?.elapsed ?? 0),
+                                    remaining: timeline.map { "−" + RecordingTimeline.clock($0.remaining) } ?? "",
+                                    fraction: timeline?.fraction ?? 0, breaks: breakFractions(timeline)) {
+                if shown.bar.contains(.skipBreak) { barPill(.skipBreak, shown, at: at) }
+            } goLive: {
+                if shown.bar.contains(.goLive) { barPill(.goLive, shown, at: at) }
+            }
         }
     }
 
-    private func overlay(timeline: RecordingTimeline?) -> some View {
+    /// A button on the progress row (Go to live red, #335), rose while the remote is on it.
+    private func barPill(_ item: PlayerButton, _ shown: PlayerButtons, at: PlayerCursor) -> some View {
+        PlayerBarPill(icon: icon(item), label: label(item), selected: at.line == .bar && at.current(in: shown) == item,
+                      destructive: item == .goLive)
+    }
+
+    @ViewBuilder private var lead: some View {
         let recording = model.recording
-        return VStack(alignment: .leading, spacing: PigSpacing.m) {
-            Spacer()
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: PigSpacing.s) {
-                    HStack(spacing: PigSpacing.s) {
-                        Text(recording.channel_name ?? "Recording")
-                        if let date = recording.started {
-                            Text(date.formatted(date: .abbreviated, time: .shortened)).pigFigures()
-                        }
+        if let card = RecordingSportCard.make(recording, context: sport()) {
+            PlayerSportLead(home: PlayerCardTeam(name: card.home.name, logo: card.home.logo),
+                            away: PlayerCardTeam(name: card.away.name, logo: card.away.logo),
+                            league: card.league, client: model.artworkClient, score: card.score, clock: nil,
+                            caption: card.caption, grey: card.grey, recording: true) {
+                EmptyView()
+            }
+        } else {
+            PlayerGeneralLead(artwork: recording.image, logo: recording.channel_logo,
+                              channelName: recording.channel_name ?? "Recording", client: model.artworkClient,
+                              title: recording.title, episode: nil, description: nil, recording: true) {
+                HStack(spacing: PigSpacing.s) {
+                    Text(recording.channel_name ?? "Recording")
+                    if let date = recording.started {
+                        Text(date.formatted(date: .abbreviated, time: .shortened)).pigFigures()
                     }
-                    .font(.system(size: PigType.cardTitle, weight: .semibold)).foregroundStyle(Color.pigMediaText)
-                    Text(recording.title).font(.system(size: chrome == .info ? PigType.hero : PigType.sectionTitle, weight: .bold)).lineLimit(2)
                 }
-                Spacer()
-                if chrome == .info {
-                    let at = cursor.settled(in: buttons)
-                    PlayerActionRow(items: buttons.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil)
-                } else {
-                    Image(systemName: seekForward ? "goforward.15" : "gobackward.15")
-                        .font(.system(size: PigType.display, weight: .semibold))
-                }
+                .font(.system(size: PigType.caption, weight: .semibold)).lineLimit(1)
             }
-            HStack(spacing: PigSpacing.m) {
-                PlayerScrubTrack(fraction: timeline?.fraction ?? 0)
-                if chrome == .info { barButtons }
-            }
-            HStack {
-                Text(RecordingTimeline.clock(timeline?.elapsed ?? 0))
-                Spacer()
-                if let timeline {
-                    Text("−\(RecordingTimeline.clock(timeline.remaining))")
-                }
-            }
-            .font(.system(size: PigType.body, weight: .semibold)).pigFigures()
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, PigSpacing.tvSafeSide).padding(.bottom, PigSpacing.section)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .playerBottomShade(height: chrome == .info ? 520 : 300, opacity: 0.82)
-        .transition(.opacity)
+    }
+
+    /// The breaks as fractions of the recording, for the marks on the bar.
+    private func breakFractions(_ timeline: RecordingTimeline?) -> [ClosedRange<Double>] {
+        guard let end = timeline?.end, end > 0 else { return [] }
+        return model.breaks.filter(\.valid).compactMap { marker in
+            let start = min(1, max(0, marker.startMs / 1000 / end)), stop = min(1, max(0, marker.endMs / 1000 / end))
+            return stop > start ? start...stop : nil
+        }
+    }
+
+    // MARK: Scrub strip (SPEC §4)
+
+    private func scrubStrip(timeline: RecordingTimeline?) -> some View {
+        let knob = transport.target ?? scanAt ?? timeline?.elapsed ?? 0
+        let end = timeline?.end ?? 0
+        let fraction = end > 0 ? min(1, max(0, knob / end)) : 0
+        let glyph: String
+        if let forward = transport.scanForward { glyph = forward ? "forward.fill" : "backward.fill" }
+        else { glyph = model.paused ? "pause.fill" : "play.fill" }
+        let moving = transport.scanning || transport.scrubbing
+        return PlayerThumbnailReader(store: model.thumbnails, time: moving ? knob : nil) { thumbnail in
+            PlayerScrubStrip(glyph: glyph, rate: transport.rateText, leading: RecordingTimeline.clock(knob),
+                             trailing: "−" + RecordingTimeline.clock(max(0, end - knob)), fraction: fraction,
+                             breaks: breakFractions(timeline), thumbnail: thumbnail,
+                             knobTime: moving ? RecordingTimeline.clock(knob) : nil)
+        }
+    }
+}
+
+/// The preview at `time` from a recording's thumbnail store, redrawn as its sheets arrive; nil without one.
+private struct PlayerThumbnailReader<Content: View>: View {
+    let store: PlayerThumbnailStore?
+    let time: Double?
+    @ViewBuilder let content: (UIImage?) -> Content
+
+    var body: some View {
+        if let store { Observed(store: store, time: time, content: content) } else { content(nil) }
+    }
+
+    private struct Observed: View {
+        @ObservedObject var store: PlayerThumbnailStore
+        let time: Double?
+        let content: (UIImage?) -> Content
+        var body: some View {
+            let _ = store.revision
+            content(time.flatMap { store.image(at: $0) })
+        }
     }
 }
 #endif

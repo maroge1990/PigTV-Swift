@@ -45,10 +45,13 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
 
     /// A recording (still being made, or finished). `inBreak`: the playhead is in a break found in it; `hasBreaks`: any
     /// were found (Auto-skip breaks, no dead control otherwise); `canGoLive`: still being made and well short of its live
-    /// point (#335, `RecordingGoLive`). `pause` as for `live`.
-    static func recording(inBreak: Bool, hasBreaks: Bool, canGoLive: Bool, pause: Bool = true) -> PlayerButtons {
+    /// point (#335, `RecordingGoLive`). `pause` as for `live`. `tracks` (K18, #378: the Apple TV): the file has more than one
+    /// sound track or any subtitles.
+    static func recording(inBreak: Bool, hasBreaks: Bool, canGoLive: Bool, pause: Bool = true,
+                          tracks: Bool = false) -> PlayerButtons {
         var shown: Set<PlayerButton> = []
         if pause { shown.insert(.playPause) }
+        if tracks { shown.insert(.tracks) }
         if hasBreaks { shown.insert(.autoSkip) }
         if inBreak { shown.insert(.skipBreak) }
         if canGoLive { shown.insert(.goLive) }
@@ -179,6 +182,8 @@ extension PlayerCursor {
 nonisolated enum PlayerButtonText {
     static let startOver = "Start over"
     static let skipBreak = "Skip break"
+    /// #378 (SPEC §2): the Apple TV card's Auto-skip button; its state is in the icon (`autoSkipIcon`).
+    static let autoSkipShort = "Auto-skip"
 
     /// "Auto-skip breaks: Off"; `short` (iPhone): "Auto-skip: Off".
     static func autoSkip(on: Bool, short: Bool = false) -> String {

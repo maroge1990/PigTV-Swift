@@ -41,7 +41,7 @@ final class BrandRulesTests: XCTestCase {
     /// The views drawn over video: §7 applies (protected dark surfaces, black panels from 82 %).
     private static let playerFiles: Set<String> = [
         "CustomPlayer.swift", "PlayerControls.swift", "PlayerExtras.swift", "PlayerShared.swift",
-        "RecordingPlayer.swift", "RecordingTouchChrome.swift",
+        "RecordingPlayer.swift", "RecordingTouchChrome.swift", "PlayerTVViews.swift",
     ]
 
     private struct Line { let file: String; let number: Int; let text: String }
@@ -682,9 +682,10 @@ final class BrandRulesTests: XCTestCase {
     /// Figures a person reads (brand §14, #190, #280): each place one is drawn, with how many lines after it may carry
     /// `.pigFigures()` (a modifier on the stack around it counts).
     static let figureSites: [(file: String, needle: String, within: Int)] = [
-        ("CustomPlayer.swift", "Text(now.formatted(", 1), ("CustomPlayer.swift", "Text(programme?.start.formatted(", 1),
+        ("CustomPlayer.swift", "Text(now.formatted(", 1), ("PlayerTVViews.swift", "Text(start)", 1),
+        ("PlayerTVViews.swift", "Text(elapsed)", 1), ("PlayerTVViews.swift", "Text(remaining)", 1),
         ("CustomPlayer.swift", "behind live\")", 1), ("PlayerExtras.swift", "Text(now.formatted(", 2),
-        ("RecordingPlayer.swift", "Text(RecordingTimeline.clock(", 7), ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
+        ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
         ("SportFrontPhonePage.swift", "Text(score)", 1), ("SportPhonePage.swift", "Text(score)", 1),

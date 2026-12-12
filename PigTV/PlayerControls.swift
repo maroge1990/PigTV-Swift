@@ -92,46 +92,6 @@ extension PlayerCursor.Move {
     }
 }
 
-/// The pink scrub track with its knob (R17).
-struct PlayerScrubTrack: View {
-    let fraction: Double
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.3))
-                Capsule().fill(Color.pigMediaAccent).frame(width: geometry.size.width * fraction)
-                Circle().fill(Color.white).frame(width: 26, height: 26)
-                    .offset(x: min(geometry.size.width - 26, max(0, geometry.size.width * fraction - 13)))
-            }
-        }.frame(height: 26)
-    }
-}
-
-extension View {
-    /// The dark gradient behind bottom player chrome, opaque enough with
-    /// Reduce Transparency, sitting against the screen bottom.
-    func playerBottomShade(height: CGFloat, opacity: Double) -> some View {
-        modifier(PlayerBottomShade(height: height, opacity: opacity))
-    }
-}
-
-private struct PlayerBottomShade: ViewModifier {
-    let height: CGFloat
-    let opacity: Double
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    func body(content: Content) -> some View {
-        content
-            .background(alignment: .bottom) {
-                LinearGradient(stops: [.init(color: .clear, location: 0),
-                                       .init(color: Color.pigMediaCanvas.opacity(reduceTransparency ? 0.95 : max(opacity, 0.82)), location: 0.22),
-                                       .init(color: Color.pigMediaCanvas.opacity(reduceTransparency ? 0.95 : max(opacity, 0.9)), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: height).ignoresSafeArea()
-            }
-            .ignoresSafeArea(edges: .bottom)
-    }
-}
-
 // Draws only the label — no tvOS focus container, lift or border — while still
 // firing its action on the first Select press.
 struct BlankButtonStyle: ButtonStyle {

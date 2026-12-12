@@ -24,6 +24,14 @@ final class PlayerButtonsTests: XCTestCase {
                                           pause: false).row, [.favourite, .record, .lastChannel])
     }
 
+    /// #378 (K18): a recording whose file has a choice of sound or subtitles shows Audio & subtitles after Auto-skip.
+    func testARecordingWithATrackChoiceShowsAudioAndSubtitles() {
+        XCTAssertEqual(PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: false, tracks: true).row,
+                       [.playPause, .autoSkip, .tracks])
+        XCTAssertEqual(PlayerButtons.recording(inBreak: false, hasBreaks: false, canGoLive: false).row, [.playPause])
+        XCTAssertEqual(PlayerButtonText.autoSkipShort, "Auto-skip")
+    }
+
     func testRecordingsEveryButtonAndFewest() {
         let making = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true)
         XCTAssertEqual(making.row, [.playPause, .autoSkip])

@@ -766,6 +766,19 @@ struct AppRootCover: ViewModifier {
             // Audit F4: the pages under the player do no polling while it is up (WhileVisible).
             .environment(\.pigCoveredByPlayer, model.pagesCovered)
             .environment(\.pigRecordingPlayerCover, { [weak model] up in model?.recordingPlayer(presented: up) })
+            // #378: the recording player's sport card reads the Sport data as it is when the card draws.
+            .environment(\.pigRecordingSport, { [weak model] in Self.recordingSport(model?.browse) })
+    }
+
+    /// #378: the Sport data for a recording's sport card: the front page's games, the teams known by name, and whether
+    /// scores are hidden (the front page's rule; unknown hides).
+    @MainActor static func recordingSport(_ browse: BrowseModel?) -> RecordingSportContext {
+        guard let browse else { return RecordingSportContext() }
+        let front = browse.sportFront.front
+        let games = front?.games ?? []
+        return RecordingSportContext(games: games, known: RecordingTeams.known(games: games, follows: front?.follows ?? []),
+                                     hidesScores: SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers,
+                                                                       answer: front?.spoilerFree, page: false))
     }
 
     /// The scene phase changed. `exportOnBackground` is the Top Shelf's background export (tests count it). Returns the

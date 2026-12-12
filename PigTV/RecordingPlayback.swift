@@ -80,6 +80,8 @@ final class RecordingPlayerModel: ObservableObject {
     /// #378: scrub previews, only for a finished recording played from the server on one that makes them (nil
     /// otherwise: the player shows the time only). Started once playback is ready, stopped with the player.
     let thumbnails: PlayerThumbnailStore?
+    /// #378: the server the card's logos and artwork come from (this play's own client).
+    var artworkClient: APIClient { client }
 
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
          fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil) {
@@ -489,6 +491,32 @@ final class RecordingPlayerModel: ObservableObject {
 
     var paused: Bool { player.rate == 0 }
 
+    /// #378: the transport's bounds: the recording's start to its seekable end; `current` overrides where the play is (a
+    /// scan's own position, ahead of the seeks it has asked for).
+    func transportBounds(current: Double? = nil) -> PlayerTransport.Bounds? {
+        guard let timeline = timeline() else { return nil }
+        return PlayerTransport.Bounds(lower: 0, upper: timeline.end, current: current ?? timeline.elapsed)
+    }
+
+    /// #378: seeks to `time` inside the recording: exact for a click, a commit or a cancel; within a second for a scan's
+    /// step or a scrub's preview.
+    func seek(toTime time: Double, exact: Bool = true) {
+        guard let timeline = timeline(), time.isFinite else { return }
+        let target = min(max(0, time), timeline.end)
+        let tolerance = exact ? CMTime.zero : CMTime(seconds: 1, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
+    }
+
+    func play() {
+        player.play()
+        objectWillChange.send()
+    }
+
+    func pause() {
+        player.pause()
+        objectWillChange.send()
+    }
+
     // MARK: Go to live (#335)
 
     /// The live playlist's seekable ranges, in the item's seconds.
@@ -782,5 +810,71 @@ enum PositionSends {
             if last[key] == next { last[key] = nil }
         }
         return next
+    }
+}
+
+// MARK: Sport recording card (#378, SPEC §2)
+
+/// What the loaded Sport data says, for a recording's sport info card on the Apple TV: the games, the teams known by
+/// name, whether scores are hidden. Read when the card draws (the app root hands over a reader, `pigRecordingSport`).
+nonisolated struct RecordingSportContext: Sendable {
+    var games: [SportsGame] = []
+    var known: [RecordTeam] = []
+    /// The household hides scores; unknown counts as hidden (fail closed).
+    var hidesScores = true
+}
+
+private struct PigRecordingSportKey: EnvironmentKey {
+    static let defaultValue: @MainActor () -> RecordingSportContext = { RecordingSportContext() }
+}
+
+extension EnvironmentValues {
+    /// #378: reads the Sport data for the recording player's sport card (set at the app root, `AppRootCover`).
+    var pigRecordingSport: @MainActor () -> RecordingSportContext {
+        get { self[PigRecordingSportKey.self] }
+        set { self[PigRecordingSportKey.self] = newValue }
+    }
+}
+
+/// A recording's sport card (SPEC §2, Fable review 3): the two teams (with the logos the Sport data knows), the league,
+/// the score slot ("v" unless the household shows scores and the game is over: then the final score and "Full time"),
+/// and the grey line "League · Round · Recorded Sat 6 Dec · Channel". Nil for a recording that is not a game of two
+/// sides: the general card. Pure (tests `RecordingSportCardTests`).
+nonisolated struct RecordingSportCard: Equatable, Sendable {
+    let home: RecordTeam
+    let away: RecordTeam
+    let league: String
+    /// The final score ("2 – 1"); nil draws "v".
+    let score: String?
+    /// "Full time" under a shown final score.
+    let caption: String?
+    let grey: String
+
+    static func make(_ recording: Recording, context: RecordingSportContext,
+                     calendar: Calendar = .current) -> RecordingSportCard? {
+        guard let teams = RecordingTeams.match(recording, games: context.games, known: context.known), teams.count == 2 else {
+            return nil
+        }
+        let game = RecordingsTV.game(for: recording, in: context.games)
+        let score = PlayerRecordingScore.shown(hidden: context.hidesScores, final: game?.status == "done", scores: game?.scores)
+        var recorded: String?
+        if let date = recording.started {
+            // "Sat 6 Dec" (SPEC §2): built from its parts, as the locale's pattern adds a comma.
+            func part(_ style: Date.FormatStyle) -> String {
+                var style = style
+                style.calendar = calendar
+                style.timeZone = calendar.timeZone
+                style.locale = calendar.locale ?? .current
+                return date.formatted(style)
+            }
+            let weekday = part(Date.FormatStyle().weekday(.abbreviated))
+            let month = part(Date.FormatStyle().month(.abbreviated))
+            recorded = "Recorded \(weekday) \(calendar.component(.day, from: date)) \(month)"
+        }
+        let league = game?.league ?? ""
+        let grey = [league, game?.session, recorded, recording.channel_name]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return RecordingSportCard(home: teams[0], away: teams[1], league: league, score: score,
+                                  caption: score == nil ? nil : PlayerRecordingScore.fullTime, grey: grey)
     }
 }
