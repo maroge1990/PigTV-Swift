@@ -19,8 +19,9 @@ struct PlayerRemoteInput: UIViewRepresentable {
     var panEnabled: Bool
     let click: @MainActor (_ forward: Bool) -> Void
     let hold: @MainActor (_ forward: Bool) -> Void
-    /// The swipe moved `dx` points since the last call, at `velocity` points a second; `fresh`: its first movement.
-    let pan: @MainActor (_ dx: Double, _ velocity: Double, _ fresh: Bool) -> Void
+    /// The swipe moved `dx` points since the last call, at `velocity` points a second. `fresh`: none of this swipe's
+    /// movements has been taken yet. Returns whether this one was (it scrubs).
+    let pan: @MainActor (_ dx: Double, _ velocity: Double, _ fresh: Bool) -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -50,7 +51,7 @@ struct PlayerRemoteInput: UIViewRepresentable {
         var panEnabled = false
         var click: (Bool) -> Void = { _ in }
         var hold: (Bool) -> Void = { _ in }
-        var pan: (Double, Double, Bool) -> Void = { _, _, _ in }
+        var pan: (Double, Double, Bool) -> Bool = { _, _, _ in false }
         private var fresh = false
 
         @objc func tapLeft(_ recognizer: UITapGestureRecognizer) { if enabled, recognizer.state == .ended { click(false) } }
@@ -66,10 +67,7 @@ struct PlayerRemoteInput: UIViewRepresentable {
                 let dx = Double(recognizer.translation(in: view).x)
                 let velocity = Double(recognizer.velocity(in: view).x)
                 recognizer.setTranslation(.zero, in: view)
-                if dx != 0 {
-                    pan(dx, velocity, fresh)
-                    fresh = false
-                }
+                if dx != 0, pan(dx, velocity, fresh) { fresh = false }
             default:
                 break
             }

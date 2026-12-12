@@ -1215,7 +1215,8 @@ private struct GuideFocusedPanel: View {
         // C10: artwork and story: the programme's image, else the channel's logo on its tile.
         GuideFocusPanel(content: GuidePanelContent.make(channel: channel?.name, number: channel.flatMap { model.number(for: $0) },
                                                         programme: shown, mark: text.mark),
-                        image: shown?.image, logo: channel.flatMap { model.logo(for: $0) }, client: model.client)
+                        image: shown?.image, logo: channel.flatMap { model.logo(for: $0) }, client: model.client,
+                        airing: [channel.map { "\($0.id)" }, shown.map { "\($0.startTime)" }].compactMap { $0 }.joined(separator: " "))
     }
 }
 #endif

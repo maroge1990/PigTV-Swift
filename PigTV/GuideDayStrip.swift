@@ -248,10 +248,12 @@ struct GuideFocusPanel: View {
     let image: String?
     let logo: String?
     let client: APIClient?
+    /// The focused programme (its channel and start), so art that failed for one is tried again for the next.
+    var airing: String = ""
 
     var body: some View {
         HStack(alignment: .top, spacing: PigSpacing.m) {
-            GuidePanelArtwork(image: image, logo: logo, name: content.channel, client: client)
+            GuidePanelArtwork(image: image, logo: logo, name: content.channel, client: client, airing: airing)
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 if !content.line.isEmpty {
                     Text(content.line).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -290,7 +292,8 @@ struct GuidePanelArtwork: View {
     let logo: String?
     let name: String
     let client: APIClient?
-    /// The artwork that could not be loaded: another programme's is tried again.
+    var airing: String = ""
+    /// The focused programme's artwork, when it could not be loaded.
     @State private var failed: String?
 
     /// The artwork to draw, or nil for the logo tile. Pure.
@@ -313,8 +316,8 @@ struct GuidePanelArtwork: View {
         .frame(width: GuideCategoryMetrics.art.width, height: GuideCategoryMetrics.art.height)
         .clipShape(RoundedRectangle(cornerRadius: GuideCategoryMetrics.artRadius, style: .continuous))
         .accessibilityHidden(true)
-        // The focus moved to another programme's art: one that failed is fetched again when the focus comes back.
-        .onChange(of: image) { failed = nil }
+        // The focus moved to another programme (two may share one picture): its art is fetched again.
+        .onChange(of: [image ?? "", airing]) { failed = nil }
     }
 }
 #endif
