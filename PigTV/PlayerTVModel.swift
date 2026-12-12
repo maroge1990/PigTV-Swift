@@ -187,9 +187,11 @@ nonisolated struct PlayerTransport: Equatable, Sendable {
         }
     }
 
-    /// A swipe on the touch surface while paused moved `dx` points since the last call, at `velocity` points a second.
-    mutating func pan(dx: Double, velocity: Double, in bounds: Bounds) -> Effect {
-        guard dx.isFinite, velocity.isFinite else { return .none }
+    /// A swipe on the touch surface moved `dx` points since the last call, at `velocity` points a second. `fresh`: the
+    /// swipe's first movement; only that starts a scrub, so a finger still moving after Select or Back ended one does not
+    /// start another (Codex 1.4.1).
+    mutating func pan(dx: Double, velocity: Double, fresh: Bool = true, in bounds: Bounds) -> Effect {
+        guard dx.isFinite, velocity.isFinite, fresh || scrubbing else { return .none }
         let origin: Double, from: Double
         switch mode {
         case .scanning: return .none
@@ -273,6 +275,13 @@ nonisolated enum PlayerSwitcherStack {
     static func step(_ cursor: Int, by delta: Int, count: Int) -> Int {
         min(max(0, cursor + delta), max(0, count - 1))
     }
+
+    /// The open list changed under the cursor: the row with the same item, else the nearest row there is. Codex 1.4.1: the
+    /// cursor stayed past the end of a list that got shorter, and neither arrow moved.
+    static func follow(_ cursor: Int, from old: [String], to new: [String]) -> Int {
+        if old.indices.contains(cursor), let row = new.firstIndex(of: old[cursor]) { return row }
+        return step(cursor, by: 0, count: new.count)
+    }
 }
 
 /// 1.4.1 (R1, Q5 = A): the conveyor. The ring stays in one place and the rows slide through it, all placed from one
@@ -288,7 +297,7 @@ nonisolated struct PlayerConveyor: Equatable, Sendable {
     /// is let go.
     static let maxBehind: Double = 5
 
-    /// The row the rows are moving to: the one Select takes.
+    /// The row the rows are moving to.
     private(set) var row: Int
     private(set) var from: Double
     private(set) var began: TimeInterval = 0
@@ -313,6 +322,14 @@ nonisolated struct PlayerConveyor: Equatable, Sendable {
         let gone = elapsed < chain ? elapsed / Self.chainRow
             : chained + (distance - chained) * Self.easeOut((elapsed - chain) / Self.restRow) // motion: R1 the conveyor's last row
         return from + (Double(row) < from ? -gone : gone)
+    }
+
+    /// The row Select takes, in a list of `count`: the one moving to, once it is a row on the screen (in the ring or the
+    /// peek coming into it); further off, the one at the ring, never one not shown yet (Codex 1.4.1).
+    func chosen(at now: TimeInterval, count: Int) -> Int {
+        let last = max(0, count - 1)
+        let shown = min(max(0, position(at: now)), Double(last)), target = min(max(0, row), last)
+        return abs(Double(target) - shown) <= 1 ? target : Int(shown.rounded())
     }
 
     /// Whether a press to `next` is taken now (`maxBehind`).

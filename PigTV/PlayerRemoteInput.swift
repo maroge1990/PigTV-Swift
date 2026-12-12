@@ -19,8 +19,8 @@ struct PlayerRemoteInput: UIViewRepresentable {
     var panEnabled: Bool
     let click: @MainActor (_ forward: Bool) -> Void
     let hold: @MainActor (_ forward: Bool) -> Void
-    /// The swipe moved `dx` points since the last call, at `velocity` points a second.
-    let pan: @MainActor (_ dx: Double, _ velocity: Double) -> Void
+    /// The swipe moved `dx` points since the last call, at `velocity` points a second; `fresh`: its first movement.
+    let pan: @MainActor (_ dx: Double, _ velocity: Double, _ fresh: Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -50,7 +50,8 @@ struct PlayerRemoteInput: UIViewRepresentable {
         var panEnabled = false
         var click: (Bool) -> Void = { _ in }
         var hold: (Bool) -> Void = { _ in }
-        var pan: (Double, Double) -> Void = { _, _ in }
+        var pan: (Double, Double, Bool) -> Void = { _, _, _ in }
+        private var fresh = false
 
         @objc func tapLeft(_ recognizer: UITapGestureRecognizer) { if enabled, recognizer.state == .ended { click(false) } }
         @objc func tapRight(_ recognizer: UITapGestureRecognizer) { if enabled, recognizer.state == .ended { click(true) } }
@@ -58,13 +59,17 @@ struct PlayerRemoteInput: UIViewRepresentable {
         @objc func holdRight(_ recognizer: UILongPressGestureRecognizer) { if enabled, recognizer.state == .began { hold(true) } }
 
         @objc func panned(_ recognizer: UIPanGestureRecognizer) {
+            if recognizer.state == .began { fresh = true }
             guard enabled, panEnabled, let view = recognizer.view else { return }
             switch recognizer.state {
             case .began, .changed:
                 let dx = Double(recognizer.translation(in: view).x)
                 let velocity = Double(recognizer.velocity(in: view).x)
                 recognizer.setTranslation(.zero, in: view)
-                if dx != 0 { pan(dx, velocity) }
+                if dx != 0 {
+                    pan(dx, velocity, fresh)
+                    fresh = false
+                }
             default:
                 break
             }

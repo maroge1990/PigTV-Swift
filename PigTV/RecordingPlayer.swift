@@ -230,12 +230,12 @@ struct RecordingPlayerView: View {
         apply(transport.hold(forward: forward, in: bounds))
     }
 
-    private func pan(_ dx: Double, _ velocity: Double) {
-        guard swipes, transportOwnsArrows, let bounds = model.transportBounds() else { return }
+    private func pan(_ dx: Double, _ velocity: Double, _ fresh: Bool) {
+        guard fresh || transport.scrubbing, swipes, transportOwnsArrows, let bounds = model.transportBounds() else { return }
         touch()
         if !transport.scrubbing { pausedToScrub = !model.paused }
         if !model.paused { model.pause() }
-        apply(transport.pan(dx: dx, velocity: velocity, in: bounds))
+        apply(transport.pan(dx: dx, velocity: velocity, fresh: fresh, in: bounds))
     }
 
     private func apply(_ effect: PlayerTransport.Effect) {

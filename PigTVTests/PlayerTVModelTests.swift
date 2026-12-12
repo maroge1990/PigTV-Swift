@@ -153,6 +153,51 @@ final class PlayerTVModelTests: XCTestCase {
         }
     }
 
+    /// Codex 1.4.1: Back (or Select) ended a scrub while the finger still moved, and the same swipe started the next one:
+    /// the recording played and paused again at once.
+    func testASwipeStillMovingAfterAScrubEndedStartsNoOther() {
+        for end in [true, false] {
+            var transport = PlayerTransport()
+            _ = transport.pan(dx: 300, velocity: 2000, fresh: true, in: bounds(1000))
+            _ = transport.pan(dx: 300, velocity: 2000, fresh: false, in: bounds(1000))
+            XCTAssertTrue(transport.scrubbing)
+            _ = end ? transport.back() : transport.select()
+            XCTAssertEqual(transport.pan(dx: 300, velocity: 2000, fresh: false, in: bounds(1000)), .none)
+            XCTAssertFalse(transport.scrubbing, "the same swipe")
+            _ = transport.pan(dx: 300, velocity: 2000, fresh: true, in: bounds(1000))
+            XCTAssertTrue(transport.scrubbing, "a new swipe")
+        }
+    }
+
+    /// Codex 1.4.1: Select during a held arrow took a row further on than the three shown.
+    func testSelectTakesARowOnTheScreen() {
+        var conveyor = PlayerConveyor(at: 4)
+        var now = 100.0
+        for row in 5...9 { conveyor.move(to: row, at: now); now += 0.05 }
+        let shown = conveyor.position(at: now)
+        XCTAssertLessThan(shown, 7, "the rows are still on their way to 9")
+        let chosen = conveyor.chosen(at: now, count: 40)
+        XCTAssertLessThanOrEqual(abs(Double(chosen) - shown), 0.5, "the row at the ring")
+        XCTAssertEqual(conveyor.chosen(at: now + 5, count: 40), 9, "at rest: the row in the ring")
+        // One press, then Select at once: the row coming into the ring.
+        var one = PlayerConveyor(at: 4)
+        one.move(to: 5, at: 200)
+        XCTAssertEqual(one.chosen(at: 200.01, count: 40), 5)
+        XCTAssertEqual(PlayerConveyor(at: 9).chosen(at: 300, count: 3), 2, "a shorter list: its last row")
+        XCTAssertEqual(PlayerConveyor(at: 0).chosen(at: 300, count: 0), 0)
+    }
+
+    /// Codex 1.4.1: ten rows became three with the cursor on the tenth, and neither arrow moved again.
+    func testTheCursorFollowsItsItemWhenTheListChanges() {
+        let ten = (0..<10).map(String.init)
+        XCTAssertEqual(PlayerSwitcherStack.follow(9, from: ten, to: ["0", "1", "2"]), 2, "its item went: the nearest row")
+        XCTAssertEqual(PlayerSwitcherStack.follow(5, from: ten, to: ["2", "5", "8"]), 1, "its item moved")
+        XCTAssertEqual(PlayerSwitcherStack.follow(5, from: ten, to: ten), 5)
+        XCTAssertEqual(PlayerSwitcherStack.follow(5, from: ten, to: []), 0)
+        let placed = PlayerConveyor(at: PlayerSwitcherStack.follow(9, from: ten, to: ["0", "1", "2"]))
+        XCTAssertTrue(placed.accepts(PlayerSwitcherStack.step(placed.row, by: -1, count: 3), at: 100), "Up moves again")
+    }
+
     func testASlowSwipeIsTheFineControl() {
         var transport = PlayerTransport()
         let span = PlayerTransport.swipeSpan(range: 7200)

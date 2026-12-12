@@ -86,6 +86,17 @@ struct CustomPlayerView: View {
         guard gamesMode else { return channels.count }
         return listSection == .otherChannels ? gameChannels.count : games.count
     }
+    /// The open switcher's rows by id (nothing while it is closed), so the cursor follows its item when the list changes.
+    private struct OpenList: Equatable {
+        let section: PlayerListSection?
+        let ids: [String]
+    }
+    private var openList: OpenList? {
+        guard chrome == .channels else { return nil }
+        guard gamesMode else { return OpenList(section: nil, ids: channels.map { "\($0.id)" }) }
+        return OpenList(section: listSection,
+                        ids: listSection == .otherChannels ? gameChannels.map { "\($0.id)" } : games.map { "\($0.id)" })
+    }
     // #58 option B: Start over (#308) and Go to live (only when behind or paused) on the progress row, the rest in the row.
     private func buttons(at now: Date = Date()) -> PlayerButtons {
         PlayerButtons.live(startOver: startOverRecording(at: now) != nil, goLive: playback.behindLive || paused,
@@ -144,6 +155,11 @@ struct CustomPlayerView: View {
             playback.refreshStartOverIfDue(browse: browse, infoOpened: true)
             favourite = browse?.isFavourite(playback.channel) ?? false
             placeCursor(channels.firstIndex { $0.id == playback.channel.id } ?? 0)
+        }
+        .onChange(of: openList) { old, new in
+            guard let old, let new, old.section == new.section else { return }
+            let row = PlayerSwitcherStack.follow(cursor, from: old.ids, to: new.ids)
+            if row != cursor { placeCursor(row) }
         }
         // #132: the tuning card held focus until the first picture.
         .onChange(of: playback.hasPlayed) { _, played in if played { focused = true } }
@@ -277,10 +293,10 @@ struct CustomPlayerView: View {
         transportStep(bounds) { $0.hold(forward: forward, in: bounds) }
     }
 
-    private func pan(_ dx: Double, _ velocity: Double) {
+    private func pan(_ dx: Double, _ velocity: Double, _ fresh: Bool) {
         guard paused, transportOwnsArrows, let bounds = liveBounds(fromScan: false) else { return }
         touch()
-        transportStep(bounds) { $0.pan(dx: dx, velocity: velocity, in: bounds) }
+        transportStep(bounds) { $0.pan(dx: dx, velocity: velocity, fresh: fresh, in: bounds) }
     }
 
     /// A press of the transport: when it starts a scan or a scrub, the bounds' ceiling is kept until it ends.
@@ -343,8 +359,7 @@ struct CustomPlayerView: View {
             guard let item = buttonCursor.current(in: buttons()) else { return }
             run(item)
         case .channels:
-            // A list that got shorter while open shows its last row in the ring.
-            cursor = PlayerSwitcherStack.step(cursor, by: 0, count: listCount)
+            cursor = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: listCount)
             if gamesMode {
                 if listSection == .otherChannels {
                     let gameChannels = self.gameChannels

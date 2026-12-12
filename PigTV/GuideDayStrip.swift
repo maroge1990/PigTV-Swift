@@ -313,6 +313,8 @@ struct GuidePanelArtwork: View {
         .frame(width: GuideCategoryMetrics.art.width, height: GuideCategoryMetrics.art.height)
         .clipShape(RoundedRectangle(cornerRadius: GuideCategoryMetrics.artRadius, style: .continuous))
         .accessibilityHidden(true)
+        // The focus moved to another programme's art: one that failed is fetched again when the focus comes back.
+        .onChange(of: image) { failed = nil }
     }
 }
 #endif
