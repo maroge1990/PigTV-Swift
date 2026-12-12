@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import PigTV
 
 // sport-followed-redesign (8 Dec 2026): the Apple TV Sport front page's banners (C-Z) and the rows under them.
@@ -238,6 +239,19 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(R.tileWords(old, follow: pies, now: Self.now, calendar: calendar).title, "v Carlton")
         let mine = SportBanners.Event(id: "m", name: "Collingwood v Collingwood", start: start, opponent: "Collingwood")
         XCTAssertFalse(R.tileWords(mine, follow: pies, now: Self.now, calendar: calendar).title.contains("Collingwood"))
+
+        // Codex 1.4.0 round 1 (medium): a follow named otherwise than in the event ("Spurs", "Tottenham Hotspur v
+        // Arsenal") shows the opponent's code, and with no code a plain title; never the event name holding the follow.
+        let spurs = SportBanners.Follow(name: "Spurs", league: "EPL", sport: "Football", kind: .team)
+        let named = SportBanners.Event(id: "s", name: "Tottenham Hotspur v Arsenal", short: "ARS", start: start)
+        XCTAssertEqual(R.tileWords(named, follow: spurs, now: Self.now, calendar: calendar).title, "v ARS")
+        var bare = named; bare.short = nil
+        XCTAssertEqual(R.tileWords(bare, follow: spurs, now: Self.now, calendar: calendar).title, "Next game")
+        bare.status = .finished
+        XCTAssertEqual(R.tileWords(bare, follow: spurs, now: Self.now, calendar: calendar).title, "Last game")
+        var spursCode = named; spursCode.short = "Spurs"
+        XCTAssertEqual(R.tileWords(spursCode, follow: spurs, now: Self.now, calendar: calendar).title, "Next game",
+                       "a code that is the follow's own name is never shown")
 
         // Live: the clock (the dot drawn before it); finished: the date; never "AFL" on a Collingwood banner.
         var live = away; live.status = .live; live.competition = "AFL"
@@ -619,8 +633,12 @@ final class SportFrontBannersTests: XCTestCase {
             let p = CGFloat(step) / 40
             let shown = T.sideShown(progress: p)
             XCTAssertGreaterThanOrEqual(shown, previous - 0.001, "the side column only grows as the tile opens (\(p))")
-            XCTAssertLessThanOrEqual(T.sideX(progress: p) + shown, T.width(progress: p) - T.padding + 0.001,
-                                     "inside the tile's width at \(p)")
+            if shown > 0 {
+                XCTAssertLessThanOrEqual(T.sideX(progress: p) + shown, T.width(progress: p) - T.padding + 0.001,
+                                         "inside the tile's width at \(p)")
+            } else {
+                XCTAssertEqual(shown, 0, "nothing of the side column before the tile has room (\(p))")
+            }
             XCTAssertLessThanOrEqual(T.padding + T.namesWidth(progress: p), T.sideX(progress: p), "the names column first")
             if shown == 0 { XCTAssertEqual(T.fade(p), 0, accuracy: 0.25, "no fade ahead of the width (\(p))") }
             previous = shown

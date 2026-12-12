@@ -311,8 +311,24 @@ struct SportFollowCards: View {
         return Button {
             pigWithAnimation(reduceMotion: reduceMotion) { chosenEvent[banner.id] = index }
         } label: {
-            SportBannerLogo(logo: SportFrontBannerRules.tileArt(event, follow: banner.follow), client: client,
-                            size: SportPhoneMetrics.boxLogo)
+            // D2 (1.4.0): the chosen box says who and when ("at North Melbourne" over "Sat 7:40pm · Marvel Stadium")
+            VStack(spacing: PigSpacing.xxs) {
+                SportBannerLogo(logo: SportFrontBannerRules.tileArt(event, follow: banner.follow), client: client,
+                                size: SportPhoneMetrics.boxLogo)
+                if selected {
+                    Text(lines.title).font(.caption.weight(.semibold)).lineLimit(1).pigMinimumScale(0.7, size: PigType.body)
+                        .foregroundStyle(Color.pigMediaText)
+                        .accessibilityIdentifier(identifier("event.\(index).title", card: card))
+                    if let detail = lines.detail {
+                        Text(detail).font(.caption2).pigFigures().lineLimit(2).multilineTextAlignment(.center)
+                            .pigMinimumScale(0.7, size: PigType.body)
+                            .foregroundStyle(Color.pigMediaText)
+                            .accessibilityIdentifier(identifier("event.\(index).detail", card: card))
+                    }
+                }
+            }
+                .padding(.horizontal, selected ? PigSpacing.xs : 0)
+                .padding(.vertical, selected ? PigSpacing.xs : 0)
                 .frame(maxWidth: .infinity, minHeight: SportPhoneMetrics.box)
                 // #344: the chosen box is shaded (pigSelection), never outlined; S7 (D-85): a game ahead is on the
                 // resting fill, not an outline.

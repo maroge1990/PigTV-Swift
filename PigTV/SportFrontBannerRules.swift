@@ -233,7 +233,9 @@ nonisolated enum SportFrontBannerRules {
             if let opponent = opponentName(event, follow: follow) {
                 title = (event.homeAway == .away ? "at " : "v ") + opponent
             } else {
-                title = mentions(event.name, follow.name) ? (event.status == .finished ? "Last game" : "Next game") : event.name
+                // Codex 1.4.0 round 1: an event name that does not spell the follow's name may still hold it
+                // ("Tottenham Hotspur v Arsenal" on a Spurs banner), so it is never shown in place of the opponent.
+                title = event.status == .finished ? "Last game" : event.status == .live ? "Live game" : "Next game"
             }
         }
         let live = event.status == .live
@@ -255,7 +257,7 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// The other side's name: the server's `opponent` (1.4.0), else (an older server) the side of "Home v Away" that is
-    /// not the follow, else the event's `short` code; nil when the follow's side cannot be told. Never the follow.
+    /// not the follow, else the event's `short` code; nil when nothing names the other side. Never the follow.
     static func opponentName(_ event: SportBanners.Event, follow: SportBanners.Follow) -> String? {
         if let opponent = event.opponent, !same(opponent, follow.name) { return opponent }
         let sides = event.name.components(separatedBy: " v ")
@@ -263,7 +265,11 @@ nonisolated enum SportFrontBannerRules {
             let mine = sides.map { same($0, follow.name) }
             if mine[0] != mine[1] { return mine[0] ? sides[1] : sides[0] }
         }
-        if let short = event.short, !short.isEmpty, !same(short, follow.name), mentions(event.name, follow.name) { return short }
+        // C-Z's `short` is the opponent's code (or the event's for a driver); it stands in whenever the sides cannot be
+        // told, whether or not the event name spells the follow's name.
+        if let short = event.short?.trimmingCharacters(in: .whitespaces), !short.isEmpty, !same(short, follow.name) {
+            return short
+        }
         return nil
     }
 
