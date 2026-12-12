@@ -638,6 +638,39 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(SportFrontBannerRules.fullMember("India A"))
     }
 
+    /// 1.3.1: the server's `inRow` (C-R, on every card) decides; without it (an older server) the local rule above.
+    func testTheServersInRowDecides() throws {
+        func game(_ base: [String: Any], _ id: String, _ a: String, _ b: String, inRow: Any?) -> [String: Any] {
+            var g = base
+            g["id"] = id; g["league"] = "Cricket"; g["title"] = "\(a) v \(b)"; g["followed"] = false
+            g.removeValue(forKey: "scores"); g.removeValue(forKey: "situation")
+            g["competitors"] = [["id": "1", "name": a, "logo": NSNull()], ["id": "2", "name": b, "logo": NSNull()]]
+            if let inRow { g["inRow"] = inRow } else { g.removeValue(forKey: "inRow") }
+            return g
+        }
+        let front = try self.front { json in
+            let now = json["now"] as? Double ?? 0
+            var games = json["games"] as? [[String: Any]] ?? []
+            let base = games[0]
+            for var g in [game(base, "s1", "Canada", "Italy", inRow: true), game(base, "s2", "India", "England", inRow: false),
+                          game(base, "s3", "Nepal", "Oman", inRow: "yes"), game(base, "s4", "Nepal", "Oman", inRow: nil),
+                          game(base, "s5", "India", "England", inRow: NSNull())] {
+                g["start"] = now - 60_000
+                games.append(g)
+            }
+            json["games"] = games
+        }
+        XCTAssertEqual(front.game("s1")?.inRow?.value, true)
+        XCTAssertNil(try XCTUnwrap(front.game("s3"), "a wrong type keeps the card").inRow?.value)
+        XCTAssertNil(front.game("s4")?.inRow, "an older server")
+        let ids = Set(SportFrontBannerRules.tvRow(front).live.map(\.id))
+        XCTAssertTrue(ids.contains("s1"), "the server says in: associates or not")
+        XCTAssertFalse(ids.contains("s2"), "the server says out: full members or not")
+        XCTAssertFalse(ids.contains("s3"), "a wrong type: the local rule (associates)")
+        XCTAssertFalse(ids.contains("s4"), "absent: the local rule (associates)")
+        XCTAssertTrue(ids.contains("s5"), "null: the local rule (full members)")
+    }
+
     func testTheSportWithMostLiveComesFirst() throws {
         let front = try self.front { json in
             var games = json["games"] as? [[String: Any]] ?? []

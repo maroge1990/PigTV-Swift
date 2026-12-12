@@ -51,6 +51,10 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
   /// C-R since #353 (D-72, additive): the game's schedules whose cancel is under way, each with its guide slot (ms);
   /// absent when none or from an older server. Record waits ("Cancelling…") on an airing that overlaps one.
   var recordingCancelling: Lenient<[CancellingSlot]>? = nil
+  /// C-R since 1.3.1 (additive, on every front card): false for a game the front page's row leaves out (an unfollowed
+  /// associate nations' cricket international); the server's counts already leave it out. Absent from an older server
+  /// (`SportFrontBannerRules.inRow` judges then); decoded leniently: of another type is absent.
+  var inRow: Lenient<Bool>? = nil
 
   /// Record's airings: `slots` when the server sent them, else `channels`.
   var recordSlots: [SportEventChannel] { slots?.value.flatMap { $0.isEmpty ? nil : $0 } ?? channels }

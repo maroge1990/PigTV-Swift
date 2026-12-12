@@ -573,8 +573,9 @@ nonisolated enum SportFrontBannerRules {
 
     /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
     /// it is followed or both sides are full members (the twelve Test nations); the associates' games stay on the
-    /// Cricket page.
+    /// Cricket page. 1.3.1: the server decides (C-R `inRow`, on every card); this rule is for an older server.
     static func inRow(_ game: SportsGame) -> Bool {
+        if let server = game.inRow?.value { return server }
         guard internationalCricket.contains(game.league), game.followed != true else { return true }
         guard game.competitors.count == 2 else { return true } // a guide listing with no sides: nothing to judge by
         return game.competitors.allSatisfy { fullMember($0.name) }
