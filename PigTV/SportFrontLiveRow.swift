@@ -144,9 +144,11 @@ struct SportFrontLiveRow: View {
 
 /// 1.4.0 (D1): one row tile's face. Everything is laid out at fixed widths and placed by `progress` (0 at rest, 1
 /// open): the names column widens from the rest tile's inside to the open tile's names column, the side column sits
-/// after it at its full width, and the tile's own width (`SportRowTile`) reveals it through the clip. Nothing is
-/// inserted or removed as the tile opens: the row's one animation moves every frame width, offset and opacity in step,
-/// so the side column can never show ahead of the width, and the clip holds at every frame.
+/// after it at its full width, and the tile's own width (`SportRowTile`) reveals it through the clip. A tile at rest has
+/// no side column and an open one no bottom line (clear copies widened the button's frame past the tile and doubled the
+/// recording mark): the side column goes in at its open place, outside the clip, and fades in under the row's one
+/// animation, so it can never show ahead of the width. Neither takes room from the sides, and the clip holds at every
+/// frame.
 struct SportRowTileFace: View {
     let game: SportsGame
     let words: SportRowTile.Words
@@ -166,14 +168,17 @@ struct SportRowTileFace: View {
             VStack(alignment: .leading, spacing: 0) {
                 sides
                 Spacer(minLength: 0)
-                bottomLine.opacity(1 - fade)
+                if progress < 1 { bottomLine.opacity(1 - fade).transition(.opacity) }
             }
             .frame(width: SportRowTile.namesWidth(progress: progress), height: SportRowTile.inner, alignment: .topLeading)
             .offset(x: SportRowTile.padding, y: SportRowTile.padding)
-            sideColumn
-                .frame(width: SportRowTile.sideWidth, height: SportRowTile.inner, alignment: .topLeading)
-                .opacity(fade)
-                .offset(x: SportRowTile.sideX(progress: progress), y: SportRowTile.padding)
+            if progress > 0 {
+                sideColumn
+                    .frame(width: SportRowTile.sideWidth, height: SportRowTile.inner, alignment: .topLeading)
+                    .opacity(fade)
+                    .offset(x: SportRowTile.sideX(progress: progress), y: SportRowTile.padding)
+                    .transition(.opacity)
+            }
         }
         .frame(width: SportRowTile.width(progress: progress), height: SportRowTile.height, alignment: .topLeading)
         .background {
