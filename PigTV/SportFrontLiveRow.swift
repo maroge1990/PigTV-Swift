@@ -264,7 +264,6 @@ struct SportRowTileFace: View {
             if let mark {
                 SportCardMarkIcon(mark: mark)
                     .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
-                    .background(Circle().fill(Color.pigSurface))
             }
             SportCompetitionBadge(text: words.badge, colorName: words.badgeColor)
         }
@@ -283,7 +282,6 @@ struct SportRowTileFace: View {
                     if let mark {
                         SportCardMarkIcon(mark: mark)
                             .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
-                            .background(Circle().fill(Color.pigSurface))
                             .accessibilityHidden(true)
                     }
                 }

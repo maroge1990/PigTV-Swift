@@ -883,6 +883,59 @@ final class SportFrontBannersTests: XCTestCase {
         }
     }
 
+    /// FIXES 1.4.2 item 20 (Mark 06:58Z): the "will record" mark on a followed (rose-tinted) tile is its own dark disc
+    /// alone, at rest and open. Before, a `pigSurface` circle the size of the 30 pt frame sat behind the 22 pt disc and
+    /// showed as a white ring on the tint: drawing the mark then added a few hundred surface-coloured pixels to the tile.
+    func testTheRecordingMarkHasNoSurfaceRingOnAFollowedTile() throws {
+        let front = try self.front()
+        let game = try XCTUnwrap(front.games.first { $0.competitors.count == 2 })
+        let mark = try XCTUnwrap(SportCardMark(game, waiting: true))
+        let words = SportRowTile.words(game, in: front, hidden: false, labels: [:], now: Self.now)
+        let surface = try Self.colour(of: Color.pigSurface)
+        for progress in [0, 1] as [CGFloat] {
+            func surfacePixels(_ mark: SportCardMark?) throws -> Int {
+                let face = SportRowTileFace(game: game, words: words, scores: nil, stars: [], followed: true, light: true,
+                                            focused: false, mark: mark, client: nil, progress: progress)
+                let renderer = ImageRenderer(content: face.environment(\.colorScheme, .light))
+                renderer.scale = 1
+                return Self.pixels(try XCTUnwrap(renderer.cgImage), matching: surface)
+            }
+            let with = try surfacePixels(mark), without = try surfacePixels(nil)
+            XCTAssertLessThan(abs(with - without), 40, "progress \(progress): the mark adds a surface ring (\(with) vs \(without))")
+        }
+    }
+
+    /// The colour `color` renders as (light appearance), RGBA.
+    private static func colour(of color: Color) throws -> [UInt8] {
+        let renderer = ImageRenderer(content: color.frame(width: 4, height: 4).environment(\.colorScheme, .light))
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        return Array(rgba(image)[0..<4])
+    }
+
+    /// How many pixels of `image` are `colour` (within 3 a channel, opaque).
+    private static func pixels(_ image: CGImage, matching colour: [UInt8]) -> Int {
+        let bytes = rgba(image)
+        var count = 0
+        for start in stride(from: 0, to: bytes.count, by: 4) where bytes[start + 3] > 250 {
+            if (0..<3).allSatisfy({ abs(Int(bytes[start + $0]) - Int(colour[$0])) <= 3 }) { count += 1 }
+        }
+        return count
+    }
+
+    /// The image's pixels, RGBA (premultiplied), row by row from the top.
+    private static func rgba(_ image: CGImage) -> [UInt8] {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
+    }
+
     /// T3, 13 Dec: the divider's day is above the line, never over it (an ignored alignment guide put it there); the day
     /// of a first game to come is in the row's label, as the divider before it stands under that label.
     func testTheDividersDayIsAboveItsLine() throws {
