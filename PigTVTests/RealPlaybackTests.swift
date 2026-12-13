@@ -638,6 +638,29 @@ final class RealPlaybackTests: XCTestCase {
 
     private static let liveWatch = #"{"url":"/api/recordings/4243/master.m3u8","container":"hls","recording":true,"videoRange":"SDR","fps":"25/1","durationSec":6}"#
 
+    /// 1.5.0 (R4): Resume chosen on the card before the player: it plays from that position with no question of its own
+    /// and never asks the server where it was (the server's 100 s would otherwise be offered). Before: the player always
+    /// asked again.
+    func testResumeFromTheCardPlaysThereWithoutAsking() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer(
+            position: .init(status: 200, contentType: "application/json", body: Data(#"{"position_sec":100,"watched":false}"#.utf8)))
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
+        let playback = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(), resumeAt: 3)
+        playback.autoSkip = false
+        playback.start()
+        try await waitFor("the recording to play from the card's position", timeout: 8) { playback.hasPlayed }
+        XCTAssertNil(playback.resumePrompt, "the card already asked")
+        // The fixture's segments are 2 s: a seek to 3 s lands on the 2 s keyframe (the Mac gate, 13 Dec); one from the
+        // start is near 0 at its first picture.
+        XCTAssertGreaterThanOrEqual(playback.player.currentTime().seconds, 1.9, "it did not carry on from the card's position")
+        XCTAssertTrue(server.http.requests(path: "/api/recordings/4242/position", method: "GET").isEmpty,
+                      "the position was asked for again")
+        await playback.stop()
+        server.http.stop()
+    }
+
     /// A1 (build 47): with the position request failing (the fake has
     /// no route: 404), the local fallback is this server and account's only. Another account's
     /// saved position for the same recording id is never offered; this account's is.

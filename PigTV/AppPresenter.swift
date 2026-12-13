@@ -14,7 +14,10 @@ enum AppPresentation: Identifiable {
     case recordingPlayer(Recording, noLive: Bool = false)
     /// #57: Play on a Search result: the recording player, from where this device left off (as Recordings' Play).
     /// `fromBeginning` (#345): from a finished game's Sport card: from the start, no Resume question.
-    case playRecording(Recording, fromBeginning: Bool = false)
+    /// 1.5.0 (R4): `resumeAt`: Resume chosen on the Watch card, from there with no question.
+    case playRecording(Recording, fromBeginning: Bool = false, resumeAt: Double? = nil)
+    /// 1.5.0 (R4): what Watch asks on a recording partly watched (the Sport banner's), a card over the page.
+    case watchAsk(Recording, position: Double)
     /// D-66 (#57): Search and Jump to, from a page header's magnifier on any tab (`from`: that tab's name).
     case search(from: String)
 
@@ -24,7 +27,8 @@ enum AppPresentation: Identifiable {
         case .channelSchedule(let channel): "schedule:\(channel.id)"
         case .record(let request): "record:\(request.id)"
         case .recordingPlayer(let recording, _): "player:\(recording.id)"
-        case .playRecording(let recording, _): "play:\(recording.id)"
+        case .playRecording(let recording, _, _): "play:\(recording.id)"
+        case .watchAsk(let recording, _): "ask:\(recording.id)"
         case .search: "search"
         }
     }
@@ -206,6 +210,13 @@ extension View {
                     }
                 case .record(let request):
                     RecordPage(model: browse, presenter: presenter, request: request) { presenter.dismiss() }
+                case .watchAsk(let recording, let position):
+                    // R4: Resume or Start again replaces the card with the player (the presenter closes it first).
+                    WatchAskCard(title: recording.title, position: position,
+                                 resume: { presenter.present(.playRecording(recording, resumeAt: position)) },
+                                 startAgain: { presenter.present(.playRecording(recording, fromBeginning: true)) },
+                                 close: { presenter.dismiss() })
+                        .pigPopUpPresentation()
                 case .search(let from):
                     AppSearchHost(app: app, browse: browse, from: from)
                 case .recordingPlayer, .playRecording:
@@ -226,8 +237,8 @@ extension View {
                     RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: true, noLive: noLive) {
                         Task { await browse.loadRecordings() }
                     }
-                } else if let browse, case .playRecording(let recording, let fromBeginning) = item {
-                    RecordingPlayerScreen(recording: recording, client: browse.client, fromBeginning: fromBeginning,
+                } else if let browse, case .playRecording(let recording, let fromBeginning, let resumeAt) = item {
+                    RecordingPlayerScreen(recording: recording, client: browse.client, fromBeginning: fromBeginning, resumeAt: resumeAt,
                                           download: RecordingDownloads.shared.media(for: recording, client: browse.client)) {
                         Task { await browse.loadRecordings() }
                     }

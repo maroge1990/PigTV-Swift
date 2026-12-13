@@ -93,7 +93,7 @@ final class RecordingResumeTests: XCTestCase {
         XCTAssertEqual(RecordingLiveEdge.target([(0, 40), (100, 400)]), 370, "the last range")
         XCTAssertNil(RecordingLiveEdge.target([]))
         XCTAssertNil(RecordingLiveEdge.target([(0, .nan)]))
-        XCTAssertEqual(RecordingLiveEdge.title, "Play from live")
+        XCTAssertEqual(RecordingLiveEdge.title, "Watch from live", "1.5.0: the verb is Watch everywhere")
     }
 
     // MARK: #335 Go to live

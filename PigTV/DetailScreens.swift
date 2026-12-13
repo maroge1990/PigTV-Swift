@@ -41,8 +41,6 @@ struct ProgrammeDetails: View {
         self.openProgramme = openProgramme
         self.pushedFrom = pushedFrom
     }
-    /// C-M: a series rule was added from this page (its message is shown).
-    @State private var ruleAdded = false
     private enum Control: Hashable { case watch, record }
     @FocusState private var focus: Control?
     /// N5 (Codex review of 465, finding 1): the action that opened the Record page; focus returns to it when the page
@@ -75,64 +73,54 @@ struct ProgrammeDetails: View {
                                   progress: live ? now.timeIntervalSince(programme.start) / programme.end.timeIntervalSince(programme.start) : nil,
                                   remaining: live ? "\(DetailText.duration(programme.end.timeIntervalSince(now).rounded(.up))) left" : nil,
                                   description: programme.description, tags: ProgrammeTags(programme, now: now), status: status) {
-                        // One rose primary: Watch while it is on, else Record.
-                        if live {
-                            Button("Watch live", systemImage: "play.fill", action: watch)
-                                .pigPrimaryButton()
-                                .focused($focus, equals: .watch)
-                        }
-                        if let recordingInProgress {
-                            // C-L: missed the start? It is being recorded: play it from there.
-                            Button("Watch from start", systemImage: "backward.end.fill") {
-                                presenter.present(.recordingPlayer(recordingInProgress))
+                        // 1.5.0 (R6, Q3 B): Watch live · Record, one width, words only; a programme to come shows Record
+                        // alone; one set to record, Record options (the same record pop-up). Record series is the pop-up's
+                        // every new episode / every episode; Favourite is the channel's (its page).
+                        PigOneWidthRow(spacing: PigSpacing.l) {
+                            if live {
+                                Button(action: watch) { PigOneWidthLabel(ProgrammeActions.watchLive) }
+                                    .pigPrimaryButton()
+                                    .focused($focus, equals: .watch)
+                                    .accessibilityIdentifier("details.watchLive")
                             }
-                            .accessibilityIdentifier("details.watchFromStart")
-                        }
-                        switch model.programmeRecordAction(channel: channel, programme: programme, now: now) {
-                        case .change:
-                            // Apple 114 (R5-Programme-*): Change recording opens the record page on this schedule; Cancel
-                            // recording (with Undo) is there.
-                            let button = Button("Change recording", systemImage: "record.circle.fill") {
-                                returnFocus = .record
-                                presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
-                            }
-                            .disabled(model.mutationBusy)
-                            .focused($focus, equals: .record)
-                            .accessibilityIdentifier("details.changeRecording")
-                            if live { button } else { button.pigPrimaryButton() }
-                        case .record:
-                            recordButton(primary: !live)
-                        case .cancelling:
-                            cancellingButton
-                        case .nothing:
-                            EmptyView()
-                        }
-                        if programme.end > now && !ruleAdded {
-                            // C-M: every airing of this title on this channel.
-                            Button("Record series", systemImage: "repeat.circle") {
-                                Task {
-                                    ruleAdded = await model.addRule(RuleBody(kind: "series", match: programme.title, sourceId: channel.sourceId,
-                                                                             channelId: channel.rawID, channelName: channel.name))
+                            if let recordingInProgress {
+                                // C-L: missed the start? It is being recorded: play it from there.
+                                Button { presenter.present(.recordingPlayer(recordingInProgress)) } label: {
+                                    PigOneWidthLabel(RecordingActions.watchFromStart)
                                 }
+                                .pigSecondaryButton()
+                                .accessibilityIdentifier("details.watchFromStart")
                             }
-                            .disabled(model.mutationBusy)
-                            .accessibilityIdentifier("details.recordSeries")
+                            switch model.programmeRecordAction(channel: channel, programme: programme, now: now) {
+                            case .change:
+                                // Apple 114: Record options opens the record pop-up on this schedule; Cancel recording
+                                // (with Undo) is there.
+                                let button = Button {
+                                    returnFocus = .record
+                                    presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
+                                } label: { PigOneWidthLabel(ProgrammeActions.recordOptions) }
+                                .disabled(model.mutationBusy)
+                                .focused($focus, equals: .record)
+                                .accessibilityIdentifier("details.changeRecording")
+                                if live { button.pigSecondaryButton() } else { button.pigPrimaryButton() }
+                            case .record:
+                                recordButton(primary: !live)
+                            case .cancelling:
+                                cancellingButton
+                            case .nothing:
+                                EmptyView()
+                            }
                         }
                         #if !os(tvOS)
                         if let openSchedule {
                             Button("Channel schedule", systemImage: "list.bullet.rectangle", action: openSchedule)
                         }
                         #endif
-                        FavouriteButton(model: model, channel: model.asChannel(channel))
-                    
                     }
                     .defaultFocus($focus, live ? .watch : .record)
                     if programme.end <= now {
                         Text("This programme has ended. Catch-up playback is not available.")
                             .font(DetailType.meta).foregroundStyle(.secondary)
-                    }
-                    if let message = model.actionMessage, ruleAdded {
-                        Text(message).font(DetailType.meta).foregroundStyle(.secondary)
                     }
                     if let error = model.actionError {
                         Text(error).font(DetailType.meta).foregroundStyle(.secondary)
@@ -180,10 +168,10 @@ struct ProgrammeDetails: View {
 
     @ViewBuilder
     private func recordButton(primary: Bool) -> some View {
-        let button = Button("Record", systemImage: "record.circle") {
+        let button = Button {
             returnFocus = .record
             presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
-        }
+        } label: { PigOneWidthLabel(ProgrammeActions.record) }
             .disabled(model.mutationBusy)
             .focused($focus, equals: .record)
             .accessibilityIdentifier("details.record")
@@ -193,7 +181,7 @@ struct ProgrammeDetails: View {
     /// Mark, 19 Nov 2026 (D-72), Codex check of 320: an earlier recording of this is being cancelled (here or on the
     /// server): neither Record nor Change recording, but Cancelling…, disabled, as on the record page.
     private var cancellingButton: some View {
-        Button {} label: { Label(PageWords.cancelling, systemImage: "hourglass").lineLimit(1) }
+        Button {} label: { PigOneWidthLabel(PageWords.cancelling) }
             .pigSecondaryButton()
             .disabled(true)
             #if os(tvOS)
@@ -417,14 +405,18 @@ struct ChannelPageView: View {
             description: current?.description, tags: current.map { ProgrammeTags($0, now: now) },
             beside: row.next.map { AnyView(upNext($0, now: now)) }
         ) {
-            Button("Watch live", systemImage: "play.fill", action: watch)
-                .pigPrimaryButton()
-                .focused($watchFocused)
-                .accessibilityIdentifier("channel.watch")
-            if let current, let recording = model.recordingInProgress(channel: channel, programme: current) {
-                Button("Watch from start", systemImage: "backward.end.fill") { presenter.present(.recordingPlayer(recording)) }
+            // 1.5.0 (R6): the favourite lives here (it is the channel's), in the one button look: one width, words only.
+            PigOneWidthRow(spacing: PigSpacing.l) {
+                Button(action: watch) { PigOneWidthLabel(ProgrammeActions.watchLive) }
+                    .pigPrimaryButton()
+                    .focused($watchFocused)
+                    .accessibilityIdentifier("channel.watch")
+                if let current, let recording = model.recordingInProgress(channel: channel, programme: current) {
+                    Button { presenter.present(.recordingPlayer(recording)) } label: { PigOneWidthLabel(RecordingActions.watchFromStart) }
+                        .pigSecondaryButton()
+                }
+                FavouriteButton(model: model, channel: model.asChannel(channel))
             }
-            FavouriteButton(model: model, channel: model.asChannel(channel))
         }
         .defaultFocus($watchFocused, true)
     }

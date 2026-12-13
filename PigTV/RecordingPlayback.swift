@@ -19,7 +19,7 @@ final class RecordingPlayerModel: ObservableObject {
     /// The player has really begun playing (`timeControlStatus == .playing`
     /// once). Stays true through pauses and stalls; `ready` only means the
     /// item was handed to the player, so the spinner waits for this.
-    @Published private(set) var hasPlayed = false
+    @Published private(set) var hasPlayed = false { didSet { if hasPlayed { playedOnce = true } } }
     @Published private(set) var error: String?
     @Published private(set) var preparing = false
     @Published private(set) var canRetry = false
@@ -57,6 +57,11 @@ final class RecordingPlayerModel: ObservableObject {
     private let noLive: Bool
     /// #345: opened from a finished game's Sport card: from the beginning, with no Resume question (Recordings keeps it).
     private let fromBeginning: Bool
+    /// 1.5.0 (R4): the card before the player already asked (Resume at this position): no question here.
+    private let resumeAt: Double?
+    /// Codex round 1 (medium): the card's position holds until the recording has played; a Retry after that carries on
+    /// as any play does (from the position its last save left), never back at the card's.
+    private var playedOnce = false
     /// #17 (Apple 150 Codex round 1, medium): true until the live-edge join has happened, through a slow first load and
     /// the restarts after an initial failure (which would otherwise carry on at 0, the start).
     private var liveJoinPending: Bool
@@ -84,8 +89,9 @@ final class RecordingPlayerModel: ObservableObject {
     var artworkClient: APIClient { client }
 
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
-         fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil) {
+         fromBeginning: Bool = false, resumeAt: Double? = nil, download: RecordingOfflineMedia? = nil) {
         self.fromBeginning = fromBeginning
+        self.resumeAt = resumeAt.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.download = download
         self.recording = recording
         self.client = client
@@ -172,9 +178,12 @@ final class RecordingPlayerModel: ObservableObject {
         self.generation = generation
         resumePrompt = nil
         let client = client, id = recording.id
+        // 1.5.0 (R4): Resume chosen on the card: carry on there, as a switch does (no question, no lookup), until it plays.
+        if let resumeAt, continueAt == nil, !playedOnce { continueAt = resumeAt }
         // #345 (Codex sign-off): only a start that can use the saved position asks for it (never from the start, the live
-        // edge, or the beginning: a Sport card's routes).
-        let asksPosition = RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
+        // edge, or the beginning: a Sport card's routes), and never one that already knows where to carry on.
+        let asksPosition = continueAt == nil
+            && RecordingResume.asksPosition(fromStart: fromStart, fromLive: fromLive, fromBeginning: fromBeginning)
         // An offline play of a download asks this device only (no request to the server).
         // Asked once this recording's queued position sends have landed (Codex round 8 of #374: a closed player's last one).
         let sendsKey = resumeKey ?? "recording-\(id)"
@@ -444,9 +453,13 @@ final class RecordingPlayerModel: ObservableObject {
         guard canRetry, !stopped, startupTask == nil else { return }
         liveRestarts = 0
         watchingLive = false
-        if let final = clearPlayer(), savesToServer {
+        let final = clearPlayer()
+        if let final, savesToServer {
             sendPosition(final)
         }
+        // Codex validate of round 1 (medium): one resumed from the card carries on where it was, never from the
+        // server's answer (which may say watched, and start it again).
+        if resumeAt != nil, playedOnce, let final, final > 1 { continueAt = final }
         started = false
         lastSkipped = nil
         start()
@@ -741,10 +754,11 @@ struct RecordingPlayerScreen: View {
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
     init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
-         fromBeginning: Bool = false, download: RecordingOfflineMedia? = nil, onClose: (() -> Void)? = nil) {
+         fromBeginning: Bool = false, resumeAt: Double? = nil, download: RecordingOfflineMedia? = nil,
+         onClose: (() -> Void)? = nil) {
         _model = StateObject(wrappedValue: RecordingPlayerModel(recording: recording, client: client, fromStart: fromStart,
                                                                 fromLive: fromLive, noLive: noLive, fromBeginning: fromBeginning,
-                                                                download: download))
+                                                                resumeAt: resumeAt, download: download))
         self.onClose = onClose
     }
 

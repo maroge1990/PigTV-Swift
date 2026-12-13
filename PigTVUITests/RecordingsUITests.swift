@@ -49,7 +49,7 @@ final class RecordingsUITests: XCTestCase {
         let featured = any["recordings.featured"]
         XCTAssertTrue(featured.waitForExistence(timeout: 10), "no featured recording")
         XCTAssertTrue(featured.label.hasPrefix("The Headlines"), featured.label)
-        XCTAssertTrue(app.buttons["recordings.featured.play"].exists, "the featured recording offers Resume")
+        XCTAssertTrue(app.buttons["recordings.featured.play"].exists, "the featured recording offers Watch")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Late Movie'")).firstMatch.exists,
                        "a failed recording is not on the tab (Scheduled › Needs attention has it)")
         let all = app.buttons["recordings.comingUp.all"]
@@ -119,6 +119,23 @@ final class RecordingsUITests: XCTestCase {
 
     /// D-44 (Apple 121, R5-View): a card opens View recording on the tab's own stack: the art, its state, the facts and
     /// its actions; Menu goes back to the tab.
+    /// 1.5.0: one width: the buttons not focused match exactly; the focused one is the same width lifted (`PigFocus`, at
+    /// most 10%), as the gate measured (171.2 focused against 161.5).
+    private func oneWidth(_ buttons: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
+        let rest = buttons.filter { !$0.hasFocus }
+        guard let width = rest.first?.frame.width else { return XCTFail("no button without focus", file: file, line: line) }
+        for button in buttons {
+            let ratio = button.frame.width / width
+            if button.hasFocus {
+                XCTAssertTrue(ratio >= 0.995 && ratio <= 1.1, "\(button.identifier) focused \(button.frame) vs \(width)",
+                              file: file, line: line)
+            } else {
+                XCTAssertEqual(button.frame.width, width, accuracy: 1, "\(button.identifier) \(button.frame) vs \(width)",
+                               file: file, line: line)
+            }
+        }
+    }
+
     @MainActor
     func testACardOpensViewRecordingAndMenuGoesBack() throws {
         let app = XCUIApplication()
@@ -137,11 +154,59 @@ final class RecordingsUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["recording.facts"].waitForExistence(timeout: 5), "View recording did not open")
         XCTAssertEqual(any["recording.state"].label, "Recorded")
-        XCTAssertTrue(app.buttons["recording.play"].exists && app.buttons["recording.findBreaks"].exists
-                      && app.buttons["recording.delete"].exists, "Play, Find breaks and Delete")
+        // 1.5.0 (R2): Watch · Watched · Delete, one width; no Find breaks.
+        let watch = app.buttons["recording.play"], watched = app.buttons["recording.watched"], delete = app.buttons["recording.delete"]
+        XCTAssertTrue(watch.exists && watched.exists && delete.exists, "Watch, Watched and Delete")
+        XCTAssertFalse(app.buttons["recording.findBreaks"].exists, "Find breaks is gone")
+        oneWidth([watch, watched, delete])
         attach(app, "recording-view")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(any["recordings.featured"].waitForExistence(timeout: 5), "Menu did not go back to the tab")
+    }
+
+    /// 1.5.0 (R1, R4): the banner is Watch · Watched · Details · Delete, one width, words only. Watch on the Continue
+    /// recording (partly watched) opens the centred card with Resume focused; Back closes it and focus is on Watch again.
+    /// Watched marks it watched (the label reads Unwatched, and it leaves Continue). Before: Resume · Start again ·
+    /// Details · Delete with icons, and the player asked.
+    @MainActor
+    func testTheBannerWatchesAsksAndMarksWatched() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
+        app.launch()
+        let watch = app.buttons["recordings.featured.play"]
+        XCTAssertTrue(watch.waitForExistence(timeout: 10), "no Watch on the banner")
+        let watched = app.buttons["recordings.featured.watched"]
+        let details = app.buttons["recordings.featured.details"]
+        let delete = app.buttons["recordings.featured.delete"]
+        XCTAssertEqual(watch.label, "Watch The Headlines")
+        XCTAssertEqual(watched.label, "Mark as watched")
+        oneWidth([watch, watched, details, delete])
+        XCTAssertFalse(app.buttons["recordings.featured.startAgain"].exists, "Start again moved into the card")
+        // The tab opens on its filters (as before 1.5.0): moved to Watch the way the card test moves to its card.
+        for _ in 0..<12 where !watch.hasFocus {
+            let at = focused(app).frame, to = watch.frame
+            XCUIRemote.shared.press(abs(at.midY - to.midY) > 40 ? (at.midY < to.midY ? .down : .up)
+                                    : (at.midX < to.midX ? .right : .left))
+            for _ in 0..<10 where !watch.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        XCTAssertTrue(watch.hasFocus, "focus never reached Watch: \(focused(app).identifier)")
+
+        XCUIRemote.shared.press(.select)
+        let resume = app.buttons["watch.ask.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), "Watch on a partly watched recording did not ask")
+        XCTAssertTrue(app.buttons["watch.ask.startAgain"].exists)
+        XCTAssertTrue(resume.label.hasPrefix("Resume from "), resume.label)
+        XCTAssertTrue(waitUntil { resume.hasFocus }, "Resume is not focused")
+        attach(app, "watch-ask-card")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { !resume.exists }, "Back did not close the card")
+        XCTAssertTrue(waitUntil { watch.hasFocus }, "focus did not go back to Watch")
+
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil { watched.hasFocus }, "Right from Watch did not reach Watched")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil { !app.descendants(matching: .any)["recordings.featured"].label.hasPrefix("The Headlines") },
+                      "a recording marked watched stays in Continue")
     }
 
     /// D-44 point 9 (Apple 122): Remove acts at once: the rule goes, the Undo toast takes focus on the TV, and Select

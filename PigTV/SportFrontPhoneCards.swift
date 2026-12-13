@@ -110,9 +110,10 @@ struct SportFollowCards: View {
 
     // MARK: Actions
 
-    private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
+    private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String,
+                         watched: Bool? = nil) {
         SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, banners: banners, app: app,
-                              presenter: presenter, flow: flow)
+                              presenter: presenter, flow: flow, watched: watched)
     }
 
     /// The long press on a box or a session: the one hold menu (D-44, #345) for C-R's card of the event.
@@ -135,7 +136,8 @@ struct SportFollowCards: View {
 
     private func card(_ banner: SportBanners.Banner, index: Int) -> some View {
         let state = SportFrontBannerRules.shown(banner, chosenEvent: chosenEvent[banner.id], chosenSessions: chosenSession,
-                                                front: front, hidden: hidden || scoresUnavailable, now: now, progress: true)
+                                                front: front, hidden: hidden || scoresUnavailable, now: now, progress: true,
+                                                removing: app.browse?.recordingRemovalKeys ?? [])
         let showsCrests = banner.follow.kind == .team || banner.follow.kind == .national
         return VStack(alignment: .leading, spacing: PigSpacing.xxs) {
             if showsCrests, let event = state.event {
@@ -219,13 +221,14 @@ struct SportFollowCards: View {
         }
     }
 
-    /// One rose button (Resume, Watch, Record…), and From start beside it for a recording partly watched: the same width.
+    /// One rose button (Watch, Record…), and for a recorded game Watched and Delete beside it (1.5.0): the same width.
     private func buttons(_ banner: SportBanners.Banner, _ state: SportFrontBannerRules.Shown, index: Int) -> some View {
         HStack(spacing: PigSpacing.s) {
             ForEach(Array(state.buttons.enumerated()), id: \.offset) { number, button in
                 let press = Button {
                     if let id = state.actsOn {
-                        perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name)
+                        perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name,
+                                watched: SportFrontBannerRules.watchedTarget(button))
                     }
                 } label: {
                     Text(button.label).lineLimit(1).pigMinimumScale(0.8, size: PigType.body).frame(maxWidth: .infinity)
@@ -234,6 +237,7 @@ struct SportFollowCards: View {
                     if number == 0 { press.pigPrimaryButton() } else { press.pigSecondaryButton() }
                 }
                 .controlSize(.large)
+                .accessibilityLabel(SportFrontBannerRules.spoken(button))
                 .accessibilityIdentifier(identifier("button.\(number)", card: index))
             }
         }

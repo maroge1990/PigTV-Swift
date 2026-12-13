@@ -249,7 +249,8 @@ final class SportCardRulesTests: XCTestCase {
         let set = try XCTUnwrap(browse.recordRequest(listing: game, answered: .init(basis: nil, rule: 12), now: now))
         XCTAssertEqual(set.listing?.offer, .cancel(ruleId: 12))
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: set), "Don't record it")
-        XCTAssertEqual(RecordPlan.primaryTitle(.everyLeague("NFL"), request: set), "Record every game")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyLeague("NFL"), request: set), "Record every NFL game",
+                       "1.5.0 (R5): the button follows the pill")
     }
 
     /// #345 (Codex review): a finished card's choice waits for a recordings load already in flight (it returned at once,

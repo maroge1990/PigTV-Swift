@@ -314,7 +314,11 @@ final class GuidePagesUITests: XCTestCase {
             path.append(focusedID(app))
         }
         XCTAssertTrue(column.contains(focusedID(app)), "Right never left the hero for Later on: \(path); \(layout)")
-        XCTAssertEqual(last, "details.favourite", "Favourite, the hero's last action, had the focus before the Right press: \(path)")
+        // 1.5.0 (R6): Watch live · Record; Favourite is the channel page's, Record series the record pop-up's.
+        XCTAssertTrue(["details.record", "details.changeRecording", "details.cancelling"].contains(last),
+                      "Record, the hero's last action, had the focus before the Right press: \(path)")
+        XCTAssertFalse(app.buttons["details.favourite"].exists, "Favourite is the channel's")
+        XCTAssertFalse(app.buttons["details.recordSeries"].exists, "Record series is in the record pop-up")
         for _ in 0..<10 where !full.hasFocus { XCUIRemote.shared.press(.down); path.append(focusedID(app)) }
         XCTAssertTrue(waitUntil { full.hasFocus }, "the remote did not reach Full schedule: \(path); \(layout)")
         let screen = app.windows.firstMatch.frame

@@ -134,44 +134,67 @@ final class SportFrontBannersTests: XCTestCase {
         func labels(_ status: SportBanners.Status, _ state: SportBanners.WatchState, recording: Bool = false,
                     noun: String? = nil) -> [String] {
             R.buttons(status: status, watch: .init(state: state),
-                      recording: recording ? SportsGame.RecordingMark(scheduleId: 1, status: "scheduled") : nil, noun: noun).map(\.label)
+                      recording: recording ? SportsGame.RecordingMark(scheduleId: 1, status: "scheduled") : nil, noun: noun,
+                      actions: true).map(\.label)
         }
         XCTAssertEqual(labels(.live, .none), ["Watch live"])
-        XCTAssertEqual(labels(.finished, .unwatched), ["Watch"])
-        XCTAssertEqual(labels(.finished, .unwatched, noun: "race"), ["Watch race"])
-        XCTAssertEqual(labels(.finished, .partial), ["Resume", "From start"])
-        XCTAssertEqual(labels(.finished, .partial, noun: "FP3"), ["Resume FP3", "From start"])
-        XCTAssertEqual(labels(.finished, .watched), ["Watch again"])
-        XCTAssertEqual(labels(.finished, .none), [], "not recorded: nothing to play")
+        // 1.5.0 (R3): a recorded game: Watch (keeping the noun) · Watched · Delete, whatever how far it was watched;
+        // Watched reads Unwatched once watched.
+        XCTAssertEqual(labels(.finished, .unwatched), ["Watch", "Watched", "Delete"])
+        XCTAssertEqual(labels(.finished, .unwatched, noun: "race"), ["Watch race", "Watched", "Delete"])
+        XCTAssertEqual(labels(.finished, .partial), ["Watch", "Watched", "Delete"])
+        XCTAssertEqual(labels(.finished, .partial, noun: "day 3"), ["Watch day 3", "Watched", "Delete"])
+        XCTAssertEqual(labels(.finished, .watched), ["Watch", "Unwatched", "Delete"])
+        XCTAssertEqual(labels(.finished, .none), [], "not recorded: nothing to play, mark or delete")
         XCTAssertEqual(labels(.scheduled, .none), ["Record"])
         XCTAssertEqual(labels(.scheduled, .none, recording: true), ["Record options"])
         XCTAssertEqual(labels(.unknown, .none), [])
-        XCTAssertEqual(R.buttons(status: .finished, watch: .init(state: .partial), recording: nil, noun: nil).map(\.action),
-                       [.resume, .fromStart])
+        XCTAssertEqual(R.buttons(status: .finished, watch: .init(state: .partial), recording: nil, noun: nil, actions: true).map(\.action),
+                       [.watch, .toggleWatched, .delete])
+        // The touch apps keep Resume / From start until their design follows (PARITY).
+        func touch(_ state: SportBanners.WatchState) -> [String] {
+            R.buttons(status: .finished, watch: .init(state: state), recording: nil, noun: nil, actions: false).map(\.label)
+        }
+        XCTAssertEqual(touch(.partial), ["Resume", "From start"])
+        XCTAssertEqual(touch(.unwatched), ["Watch"])
+        XCTAssertEqual(touch(.watched), ["Watch again"])
+        #if os(tvOS)
+        XCTAssertTrue(R.recordingActions, "the Apple TV has 1.5.0's set")
+        #else
+        XCTAssertFalse(R.recordingActions, "the touch apps keep theirs")
+        #endif
+        XCTAssertEqual(R.spoken(R.Button(label: "Watched", action: .toggleWatched)), "Mark as watched")
+        XCTAssertEqual(R.watchedTarget(R.Button(label: "Watched", action: .toggleWatched)), true)
+        XCTAssertEqual(R.watchedTarget(R.Button(label: "Unwatched", action: .toggleWatched)), false)
+        XCTAssertNil(R.watchedTarget(R.Button(label: "Watch", action: .watch)))
+        XCTAssertEqual(R.spoken(R.Button(label: "Unwatched", action: .toggleWatched)), "Mark as not watched")
+        XCTAssertEqual(R.spoken(R.Button(label: "Watch race", action: .watch)), "Watch race")
         XCTAssertEqual(R.noun("Race"), "race")
         XCTAssertEqual(R.noun("Day 3"), "day 3")
         XCTAssertEqual(R.noun("FP3"), "FP3")
         // Watch live and Record need C-R's card; a recording plays by the event's id.
         let all = [R.Button(label: "Watch live", action: .watchLive), R.Button(label: "Record", action: .record),
-                   R.Button(label: "Resume", action: .resume), R.Button(label: "From start", action: .fromStart)]
-        XCTAssertEqual(R.usable(all, hasCard: false).map(\.action), [.resume, .fromStart])
-        XCTAssertEqual(R.usable(all, hasCard: true).count, 4)
+                   R.Button(label: "Watch", action: .watch), R.Button(label: "Watched", action: .toggleWatched),
+                   R.Button(label: "Delete", action: .delete)]
+        XCTAssertEqual(R.usable(all, hasCard: false).map(\.action), [.watch, .toggleWatched, .delete])
+        XCTAssertEqual(R.usable(all, hasCard: true).count, 5)
     }
 
     func testThePanelTopForTheFeaturedRaceAndASession() throws {
         let piastri = try banners().banners[0]
         let race = piastri.events[1]
-        let top = SportFrontBannerRules.top(event: race, kind: .driver, hidden: false, now: Self.now)
+        let top = SportFrontBannerRules.top(event: race, kind: .driver, hidden: false, now: Self.now, actions: true)
         XCTAssertEqual(top.kicker, "Last race · recorded, not watched", "TestFlight 504 (A2): a race already run reads as past")
         XCTAssertEqual(top.tone, .accent)
         XCTAssertEqual(top.title, "Bahrain Grand Prix")
         XCTAssertTrue(top.meta.hasPrefix("Sakhir · "), top.meta)
         XCTAssertTrue(top.meta.hasSuffix(" · Kayo · 1 h 38 m"), top.meta)
-        XCTAssertEqual(top.buttons.map(\.label), ["Watch race"])
+        XCTAssertEqual(top.buttons.map(\.label), ["Watch race", "Watched", "Delete"])
 
-        let fp3 = SportFrontBannerRules.top(event: race, session: race.sessions[0], kind: .driver, hidden: false, now: Self.now)
+        let fp3 = SportFrontBannerRules.top(event: race, session: race.sessions[0], kind: .driver, hidden: false, now: Self.now,
+                                            actions: true)
         XCTAssertEqual(fp3.kicker, "FP3 · partly watched")
-        XCTAssertEqual(fp3.buttons.map(\.label), ["Resume FP3", "From start"])
+        XCTAssertEqual(fp3.buttons.map(\.label), ["Watch FP3", "Watched", "Delete"])
 
         let next = SportFrontBannerRules.top(event: piastri.events[2], kind: .driver, hidden: false, now: Self.now)
         XCTAssertEqual(next.kicker, "Race · will record")
@@ -383,7 +406,7 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertFalse(takes(answer.banners[0]))
         let recorded = SportBanners.Banner(follow: follow, featured: 0, events: [
             SportBanners.Event(id: "r", name: "Arsenal v Fulham", start: 1, status: .finished, watch: .init(state: .watched, recordingId: 3))])
-        XCTAssertFalse(takes(recorded, fallback: true), "Watch again")
+        XCTAssertFalse(takes(recorded, fallback: true), "Watch, Unwatched, Delete")
         let days = SportBanners.Banner(follow: follow, featured: 0, events: [
             SportBanners.Event(id: "t", name: "1st Test", start: 1, status: .unknown,
                                sessions: [SportBanners.Session(id: "d1", name: "Day 1", start: 1, status: .unknown)])])
@@ -579,16 +602,17 @@ final class SportFrontBannersTests: XCTestCase {
                                                     recordsWhenListed: true), [])
     }
 
-    /// Codex round 1 (medium): Resume and From start resolve to the same recording (the event's `watch.recordingId`
-    /// when the list has it, else the game's), and its status picks the player. Before the fix From start went by the
-    /// game alone (`SportCardRules`: here the longer recording 33, not the event's 31), and Resume played a recording
-    /// still in progress in the finished-file player.
-    func testResumeAndFromStartPlayTheSameRecordingInThePlayerItsStatusCallsFor() throws {
+    /// Codex round 1 (medium): Watch resolves to one recording (the event's `watch.recordingId` when the list has it,
+    /// else the game's), and its status picks the player. 1.5.0 (R3, R4): a finished one not started or watched plays
+    /// from its start, never asked; one partly watched asks first (the card, at its position).
+    func testWatchPlaysTheEventsRecordingInThePlayerItsStatusCallsFor() throws {
         func recording(_ id: Int, game: String?, status: String = "completed", duration: Double = 3600,
-                       watchLive: Bool? = nil) throws -> Recording {
+                       watchLive: Bool? = nil, position: Double? = nil, watched: Bool? = nil) throws -> Recording {
             var json: [String: Any] = ["id": id, "title": "Game", "status": status, "duration_sec": duration, "is_partial": 0]
             if let game { json["gameId"] = game }
             if let watchLive { json["watch_live"] = watchLive }
+            if let position { json["position_sec"] = position }
+            if let watched { json["watched"] = watched }
             return try JSONDecoder().decode(Recording.self, from: JSONSerialization.data(withJSONObject: json))
         }
         typealias R = SportFrontBannerRules
@@ -596,25 +620,60 @@ final class SportFrontBannersTests: XCTestCase {
         let longer = try recording(33, game: "g", duration: 7200)
         let other = try recording(32, game: "h")
         let list = [other, longer, mine]
-        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: 31, in: list), .finished(mine, fromBeginning: false))
-        XCTAssertEqual(R.play(.fromStart, gameId: "g", recordingId: 31, in: list), .finished(mine, fromBeginning: true),
-                       "the event's own recording, as Resume")
-        XCTAssertEqual(R.play(.fromStart, gameId: "g", recordingId: nil, in: list), .finished(longer, fromBeginning: true),
+        XCTAssertEqual(R.play(.watch, gameId: "g", recordingId: 31, in: list), .finished(mine, fromBeginning: true))
+        XCTAssertEqual(R.play(.watch, gameId: "g", recordingId: nil, in: list), .finished(longer, fromBeginning: true),
                        "no id: the game's")
-        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: nil, in: list), .finished(longer, fromBeginning: false))
-        XCTAssertEqual(R.play(.resume, gameId: "g", recordingId: 32, in: list), .finished(longer, fromBeginning: false),
+        XCTAssertEqual(R.play(.watch, gameId: "g", recordingId: 32, in: list), .finished(longer, fromBeginning: true),
                        "another game's id: the game's own")
-        XCTAssertNil(R.play(.resume, gameId: "g", recordingId: nil, in: []))
+        XCTAssertNil(R.play(.watch, gameId: "g", recordingId: nil, in: []))
         XCTAssertNil(R.play(.watchLive, gameId: "g", recordingId: 31, in: list))
+        XCTAssertNil(R.play(.toggleWatched, gameId: "g", recordingId: 31, in: list), "Watched plays nothing")
+        XCTAssertNil(R.play(.delete, gameId: "g", recordingId: 31, in: list), "Delete plays nothing")
 
-        // Still recording (finishing late): both open the recording player from its start.
+        // R4: partly watched asks (Resume at 41:20 or Start again); watched plays from its start.
+        let partly = try recording(36, game: "p", position: 2480)
+        XCTAssertEqual(R.play(.watch, gameId: "p", recordingId: 36, in: [partly]), .ask(partly, position: 2480))
+        let seen = try recording(37, game: "s", position: 3590, watched: true)
+        XCTAssertEqual(R.play(.watch, gameId: "s", recordingId: 37, in: [seen]), .finished(seen, fromBeginning: true))
+
+        // Still recording (finishing late): the recording player from its start.
         let going = try recording(34, game: "k", status: "recording", watchLive: true)
-        XCTAssertEqual(R.play(.resume, gameId: "k", recordingId: 34, in: [going]), .recording(going))
-        XCTAssertEqual(R.play(.fromStart, gameId: "k", recordingId: 34, in: [going]), .recording(going))
-        XCTAssertEqual(R.play(.fromStart, gameId: "k", recordingId: nil, in: [going]), .recording(going))
+        XCTAssertEqual(R.play(.watch, gameId: "k", recordingId: 34, in: [going]), .recording(going))
+        XCTAssertEqual(R.play(.watch, gameId: "k", recordingId: nil, in: [going]), .recording(going))
         // One that cannot play yet: nothing.
         let failed = try recording(35, game: "m", status: "failed")
-        XCTAssertNil(R.play(.resume, gameId: "m", recordingId: 35, in: [failed]))
+        XCTAssertNil(R.play(.watch, gameId: "m", recordingId: 35, in: [failed]))
+        // The touch apps' Resume / From start, as before 1.5.0.
+        XCTAssertEqual(R.play(.resume, gameId: "p", recordingId: 36, in: [partly]), .finished(partly, fromBeginning: false))
+        XCTAssertEqual(R.play(.fromStart, gameId: "p", recordingId: 36, in: [partly]), .finished(partly, fromBeginning: true))
+    }
+
+    /// 1.5.0 (R3): a recording being deleted (its Undo open) offers none of its actions on the banner, as Recordings
+    /// hides it at once; Undo brings them back.
+    func testADeletedRecordingsActionsLeaveTheBannerWhileItsUndoIsOpen() throws {
+        typealias R = SportFrontBannerRules
+        let follow = try banners().banners[0].follow
+        let banner = SportBanners.Banner(follow: follow, featured: 0, events: [
+            SportBanners.Event(id: "r", name: "Arsenal v Fulham", start: 1, status: .finished,
+                               watch: .init(state: .partial, recordingId: 3))])
+        let front = try self.front()
+        let shown = R.shown(banner, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now,
+                            actions: true)
+        XCTAssertEqual(shown.buttons.map(\.action), [.watch, .toggleWatched, .delete])
+        let deleting = R.shown(banner, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now,
+                               removing: [PendingRemoval.key(.recording, 3)], actions: true)
+        XCTAssertEqual(deleting.buttons, [])
+        XCTAssertNil(R.tileAction(banner, event: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now,
+                                  removing: [PendingRemoval.key(.recording, 3)], actions: true),
+                     "the event's tile plays nothing while it is being deleted (Codex round 1, medium)")
+        let another = R.shown(banner, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now,
+                              removing: [PendingRemoval.key(.recording, 4)], actions: true)
+        XCTAssertEqual(another.buttons.count, 3, "another recording's delete changes nothing here")
+        // Codex round 1 (high): without the recording's own id there is nothing to mark or delete (never another copy).
+        let noId = SportBanners.Banner(follow: follow, featured: 0, events: [
+            SportBanners.Event(id: "r", name: "Arsenal v Fulham", start: 1, status: .finished, watch: .init(state: .partial))])
+        XCTAssertEqual(R.shown(noId, chosenEvent: nil, chosenSessions: [:], front: front, hidden: false, now: Self.now,
+                               actions: true).buttons.map(\.action), [.watch])
     }
 
     // MARK: Without C-Z

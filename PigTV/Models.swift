@@ -24,6 +24,8 @@ struct ServerInfo: Decodable {
         let viewerConflict: Bool?
         // C-X (server 0502, #265): guide and channel rows carry `quality` ("UHD", "FHD", "HD", "SD" or null).
         var channelQuality: Bool? = nil
+        // Server 1046 (1.5.0): `PUT recordings/:id/position` with `{ watched }` alone sets only the flag, keeping the position.
+        var recordingWatchedFlag: Bool? = nil
         // C-I (server 0147): `GET sports/events` (the Sport tab and Home's
         // "Sport now & next"). C-H's `sportCategories` is no longer read.
         var sportsEvents: Bool? = nil

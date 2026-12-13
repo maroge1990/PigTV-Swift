@@ -378,9 +378,10 @@ struct FavouriteButton: View {
                 busy = false
             }
         } label: {
-            Label(failed ? "Try again" : (saved ? "In favourites" : "Add to favourites"),
-                  systemImage: saved ? "heart.fill" : "heart")
+            // 1.5.0 (R6): the one button look: words only, filling the width its group gives it.
+            PigOneWidthLabel(failed ? "Try again" : (saved ? "In favourites" : "Add to favourites"))
         }
+        .pigSecondaryButton()
         .disabled(busy)
         .accessibilityValue(saved ? "In favourites" : "Not in favourites")
         .accessibilityIdentifier("details.favourite")

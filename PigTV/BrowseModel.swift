@@ -1,6 +1,18 @@
 import Foundation
 import Combine
 
+/// A Watched send's outcome, read once its queued send has run.
+@MainActor
+private final class WatchedSend { var error: Error? }
+
+/// 1.5.0 (Codex validate of round 1, medium): a Watched press the lists must not undo. Kept from the press until a
+/// recordings read begun after its send has been published; `sent` is nil while the send waits or runs.
+struct WatchedOverride: Equatable {
+    var press: UUID
+    var watched: Bool
+    var sent: Date?
+}
+
 @MainActor
 final class BrowseModel: ObservableObject {
     // Audit R05: the published state lives in small stores (BrowseStores.swift)
@@ -597,6 +609,12 @@ final class BrowseModel: ObservableObject {
     /// #345 (Codex review): the recordings load in flight, which a second caller joins instead of returning before it
     /// has an answer; and when a load last published its answer (freshness for a choice made from the list).
     private var recordingsInFlight: RecordingsLoad?
+    /// 1.5.0 (Codex validate of round 2, medium): Deletes begun per recording, Undone or not: a Watch press that saw
+    /// one begin while it waited opens nothing (`deletesBegun(for:)`).
+    private var deletesBegun: [Int: Int] = [:]
+    func deletesBegun(for id: Int) -> Int { deletesBegun[id] ?? 0 }
+    /// 1.5.0: Watched presses the lists must not undo, by recording id (`WatchedOverride`).
+    private var watchedOverrides: [Int: WatchedOverride] = [:]
     /// A recordings load: `files`, the `/recordings` answer (nil when it arrived and was published, else its error);
     /// `task`, the whole load (with `/recordings/scheduled`).
     private struct RecordingsLoad {
@@ -692,7 +710,7 @@ final class BrowseModel: ObservableObject {
         lastLoads["recordings"] = began
         recordingsLoading = true
         if !quietly { recordingsBusy = true }
-        let files = Task { await self.fetchRecordingFiles() }
+        let files = Task { await self.fetchRecordingFiles(began: began) }
         let task = Task {
             await self.fetchRecordings(quietly: quietly, began: began, files: files)
             if self.recordingsInFlight?.id == id { self.recordingsInFlight = nil }
@@ -704,13 +722,18 @@ final class BrowseModel: ObservableObject {
 
     /// `/recordings`: published, and timed, when its own answer arrives (#345, Codex sign-off), not after the scheduled
     /// list's. Its error when it failed (the whole load's), else nil.
-    private func fetchRecordingFiles() async -> Error? {
+    private func fetchRecordingFiles(began: Date) async -> Error? {
         // Codex check of 410: nothing on a retired session's token, whoever asked.
         guard !isRetired else { return CancellationError() }
         do {
             let loaded: [Recording] = try await client.decodedOffMain("recordings")
             // Apple 125: nothing the server confirmed removed comes back from a list fetched before (or around) it.
-            let files = loaded.filter { recordingStore.tombstones[RecordingsHome.key($0)] == nil }
+            var files = loaded.filter { recordingStore.tombstones[RecordingsHome.key($0)] == nil }
+            // 1.5.0: a list read before a Watched send landed keeps the pressed state; one begun after settles it.
+            for (id, override) in watchedOverrides {
+                if let sent = override.sent, began >= sent { watchedOverrides[id] = nil; continue }
+                if let index = files.firstIndex(where: { $0.id == id }) { files[index].watched = override.watched }
+            }
             if files != recordings { recordings = files }
             recordingsPublishedAt = Date()
             return nil
@@ -1469,6 +1492,7 @@ final class BrowseModel: ObservableObject {
     }
 
     func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
+        deletesBegun[item.id, default: 0] += 1
         removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
     }
 
@@ -1521,6 +1545,86 @@ final class BrowseModel: ObservableObject {
 
     /// Resume fraction and watched state, from the server's per-login values on the recordings list.
     func progress(for recording: Recording) -> RecordingProgress { recording.progress() }
+
+    /// 1.5.0 (R1–R3): Watched / Unwatched. Shown at once (the Latest dot, Continue), then sent as this login's position
+    /// with `watched` forced (server 0207). Codex round 1 (high): the send waits in the recording's position queue
+    /// (`PositionSends`) behind any save a closing player made, and keeps the position the server has then, never the
+    /// row's older one; presses go in order. A refused send is put back; a list read after the send settles it.
+    func toggleWatched(_ item: Recording, to target: Bool? = nil) async {
+        let current = recordings.first { $0.id == item.id } ?? item
+        var body = RecordingActions.toggleBody(current, progress: progress(for: current))
+        // Codex round 2 (medium): a button that says what it sets (Sport's Watched / Unwatched) sets that.
+        if let target { body.watched = target }
+        let shown = RecordingActions.toggled(current, to: body)
+        if let index = recordings.firstIndex(where: { $0.id == item.id }) { recordings[index] = shown }
+        actionError = nil
+        guard !isFixture else { return }
+        let press = UUID()
+        watchedOverrides[item.id] = WatchedOverride(press: press, watched: body.watched, sent: nil)
+        let client = client, id = item.id, watched = body.watched
+        let flagOnly = client.info?.features.recordingWatchedFlag == true
+        let outcome = WatchedSend()
+        await PositionSends.enqueue(client.localResumeKey(id) ?? "recording-\(id)") {
+            do {
+                if flagOnly {
+                    // Server 1046 (Mark's choice on Codex round 2's high): only the flag, in one statement; a newer
+                    // position another device saved is kept. A 400 is a server rolled back since sign-in (its info is
+                    // read at launch): that press goes the older way below (Codex validate, medium).
+                    let status: Int
+                    do {
+                        status = try await client.response("recordings/\(id)/position", method: "PUT",
+                                                           body: RecordingWatchedFlagBody(watched: watched), timeout: 8).status
+                    } catch PigTVError.http(let code) { status = code }
+                    if (200..<300).contains(status) { return }
+                    guard status == 400 else { throw PigTVError.http(status) }
+                }
+                // An older server: read the position and send it back with the flag.
+                // Codex validate of round 1 (high): only the position the server has now is sent back with the flag;
+                // when it cannot be read nothing is sent (the row's older position would overwrite a newer save).
+                // A read answered without a position (never played) is the start.
+                guard let answer = await client.recordingPosition(id: id) else {
+                    throw PigTVError.message("Couldn't read where you are in it. Try again.")
+                }
+                let saved = answer.position_sec.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0
+                let reply = try await client.response("recordings/\(id)/position", method: "PUT",
+                                                      body: RecordingWatchedBody(position_sec: saved, watched: watched), timeout: 8)
+                guard (200..<300).contains(reply.status) else { throw PigTVError.http(reply.status) }
+            } catch { outcome.error = error }
+        }.value
+        let sent = Date()
+        if let error = outcome.error {
+            // Only this change is put back (a newer press or list may already say otherwise).
+            if watchedOverrides[item.id]?.press == press { watchedOverrides[item.id] = nil }
+            if let index = recordings.firstIndex(where: { $0.id == item.id }), recordings[index] == shown { recordings[index] = current }
+            actionError = Self.actionText(PageWords.actionFailed, error)
+        } else if watchedOverrides[item.id]?.press == press {
+            watchedOverrides[item.id]?.sent = sent
+        }
+        // Codex round 1 (medium): a read begun after the send, never one in flight from before it.
+        await loadRecordings(startedAfter: sent)
+    }
+
+    /// 1.5.0 (R1, R4; Codex round 2, medium): Watch decides from where this login is now: once any save a closing
+    /// player queued has landed, from the server's position, else from the row. Partly watched asks; else from the start.
+    func watchStart(_ item: Recording) async -> RecordingActions.Start {
+        var current = recordings.first { $0.id == item.id } ?? item
+        guard !isFixture else { return RecordingActions.start(current, progress: progress(for: current)) }
+        await PositionSends.settled(client.localResumeKey(item.id) ?? "recording-\(item.id)")
+        if let answer = await client.recordingPosition(id: item.id) {
+            current.position_sec = answer.position_sec ?? 0
+            if let watched = answer.watched { current.watched = watched }
+        }
+        return RecordingActions.start(current, progress: progress(for: current))
+    }
+
+    /// The removals of recordings whose Undo is open, and those done and not yet gone from the lists (`PendingRemoval.key`).
+    var recordingRemovalKeys: Set<String> {
+        recordingStore.pendingRemovals.union(recordingStore.tombstones.keys).filter { $0.hasPrefix("recording:") }
+    }
+
+    func isBeingRemoved(_ recording: Recording) -> Bool {
+        recordingRemovalKeys.contains(PendingRemoval.key(.recording, recording.id))
+    }
 
     func delete(_ item: Recording) async {
         await mutate("recordings/\(item.id)", method: "DELETE", success: "Recording deleted.")

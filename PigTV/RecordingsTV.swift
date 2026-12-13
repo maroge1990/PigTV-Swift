@@ -145,15 +145,20 @@ enum RecordingsTVMetrics {
 }
 
 #if os(tvOS)
-/// The banner hero: Continue (else the newest) over its art, with Resume, Start again and Delete.
+/// The banner hero: Continue (else the newest) over its art. 1.5.0 (R1): Watch · Watched · Details · Delete, one width,
+/// words only; while it is still being made Watch from start · Watch from live · Details · Delete.
 struct RecordingsTVBanner: View {
     let item: Recording
     let progress: RecordingProgress
     let teams: [RecordTeam]?
     let client: APIClient
     let canWatchFromStart: Bool
-    let play: (_ fromStart: Bool) -> Void
-    let playFromLive: () -> Void
+    /// R1, R4: from the start at once, or the Watch card on one partly watched (the page decides).
+    let watch: () -> Void
+    let watchFromStart: () -> Void
+    let watchFromLive: () -> Void
+    /// Watched / Unwatched (a recording marked watched leaves Continue, so the banner moves on to the next).
+    let toggleWatched: () -> Void
     /// The recording's page (never lost: the banner's recording is not among Latest's rows).
     let details: () -> Void
     let delete: () -> Void
@@ -171,28 +176,29 @@ struct RecordingsTVBanner: View {
             if let fraction = progress.fraction {
                 PigProgressBar(fraction: fraction, height: 6).frame(width: 640)
             }
-            HStack(spacing: PigSpacing.m) {
+            PigOneWidthRow(spacing: PigSpacing.m) {
                 if item.playLabel != nil {
-                    Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
+                    Button(action: watch) { PigOneWidthLabel(RecordingActions.watch) }
                         .pigPrimaryButton().focused($primaryFocused)
+                        .accessibilityLabel("Watch \(item.title)")
                         .accessibilityIdentifier("recordings.featured.play")
-                    if progress.fraction != nil {
-                        Button("Start again") { play(true) }.pigSecondaryButton()
-                            .accessibilityIdentifier("recordings.featured.startAgain")
-                    }
+                    Button(action: toggleWatched) { PigOneWidthLabel(RecordingActions.watchedTitle(watched: progress.watched)) }
+                        .pigSecondaryButton()
+                        .accessibilityLabel(RecordingActions.watchedLabel(watched: progress.watched))
+                        .accessibilityIdentifier("recordings.featured.watched")
                 } else if canWatchFromStart {
-                    Button("Watch from start", systemImage: "play.fill") { play(true) }
+                    Button(action: watchFromStart) { PigOneWidthLabel(RecordingActions.watchFromStart) }
                         .pigPrimaryButton().focused($primaryFocused)
                         .accessibilityIdentifier("recordings.featured.watchFromStart")
-                    Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
+                    Button(action: watchFromLive) { PigOneWidthLabel(RecordingLiveEdge.title) }
                         .pigSecondaryButton()
                         .accessibilityIdentifier("recordings.featured.playFromLive")
                 }
-                Button("Details") { details() }
+                Button(action: details) { PigOneWidthLabel("Details") }
                     .pigSecondaryButton()
                     .accessibilityLabel("Details of \(item.title)")
                     .accessibilityIdentifier("recordings.featured.details")
-                Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDangerText) }
+                Button(action: delete) { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }
                     .pigSecondaryButton()
                     .accessibilityLabel("Delete \(item.title)")
                     .accessibilityIdentifier("recordings.featured.delete")

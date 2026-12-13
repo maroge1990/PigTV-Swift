@@ -416,7 +416,8 @@ struct SportBannerCarousel: View {
 
     private func shown(_ banner: SportBanners.Banner) -> Shown {
         SportFrontBannerRules.shown(banner, chosenEvent: chosenEvent[banner.id], chosenSessions: chosenSession, front: front,
-                                    hidden: hidden || scoresUnavailable, now: now)
+                                    hidden: hidden || scoresUnavailable, now: now,
+                                    removing: app.browse?.recordingRemovalKeys ?? [])
     }
 
     private func titleTakesFocus(_ banner: SportBanners.Banner, _ state: Shown) -> Bool {
@@ -479,9 +480,10 @@ struct SportBannerCarousel: View {
     // MARK: Actions
 
     /// A button or a tile pressed: decided again from the answer (C-R's card for Watch live and Record).
-    private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
+    private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String,
+                         watched: Bool? = nil) {
         SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, banners: banners, app: app,
-                              presenter: presenter, flow: flow)
+                              presenter: presenter, flow: flow, watched: watched)
     }
 
     /// The long press on a tile: the one hold menu (D-44, #345) for C-R's card of the event.
@@ -648,20 +650,23 @@ struct SportBannerCarousel: View {
         }
     }
 
+    /// 1.5.0 (R3): one width, words only; on the team colour every label is solid white (S6), Delete included (the top
+    /// draws in the dark scheme).
     private func buttons(_ banner: SportBanners.Banner, _ state: Shown, last: Bool) -> some View {
-        HStack(spacing: PigSpacing.l) {
+        PigOneWidthRow(spacing: PigSpacing.l) {
             ForEach(Array(state.buttons.enumerated()), id: \.offset) { index, button in
                 let edges = SportCarouselEdges(left: index == 0 ? { go(-1) } : nil,
                                                right: last && index == state.buttons.count - 1 ? { go(1) } : nil)
-                let press = Button(button.label) {
+                let press = Button {
                     if let id = state.actsOn {
-                        perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name)
+                        perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name,
+                                watched: SportFrontBannerRules.watchedTarget(button))
                     }
-                }
+                } label: { PigOneWidthLabel(button.label) }
                 Group {
                     if index == 0 { press.pigPrimaryButton() } else { press.pigSecondaryButton() }
                 }
-                .lineLimit(1)
+                .accessibilityLabel(SportFrontBannerRules.spoken(button))
                 .focused($focus, equals: isLive(banner) ? .button(index) : .neighbour)
                 .modifier(edges)
                 .accessibilityIdentifier("sport.front.banner.button.\(index)")
@@ -828,7 +833,8 @@ struct SportBannerCarousel: View {
         let ahead = event.status == .scheduled || event.status == .unknown
         // Codex sign-off (medium): what the panel's primary would do for this event (a live session's card).
         let action = SportFrontBannerRules.tileAction(banner, event: index, chosenSessions: chosenSession, front: front,
-                                                      hidden: hidden || scoresUnavailable, now: now)
+                                                      hidden: hidden || scoresUnavailable, now: now,
+                                                      removing: app.browse?.recordingRemovalKeys ?? [])
         let chip = SportFrontBannerRules.chip(event, hidden: hidden, scoresUnavailable: scoresUnavailable)
         return Button {
             #if os(iOS)
@@ -895,7 +901,8 @@ extension SportGamePress {
     /// A banner's button or tile pressed (Apple TV panel, iPhone card): decided again from the answer (C-R's card for
     /// Watch live and Record).
     static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
-                       banners: SportBanners? = nil, app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow) {
+                       banners: SportBanners? = nil, app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow,
+                       watched: Bool? = nil) {
         switch action {
         case .watchLive:
             if let game = front.game(id) { select(game, app: app, presenter: presenter) }
@@ -914,28 +921,80 @@ extension SportGamePress {
             } else {
                 select(game, app: app, presenter: presenter)
             }
-        case .fromStart, .resume:
+        case .watch, .resume, .fromStart:
             playRecording(action, gameId: id, recordingId: recordingId, app: app)
         case .notYet:
             // Codex round 2 (high): said where the viewer is (the Sport pages' notice), never in a message nobody shows
             if let presenter { presenter.notice = SportFrontBannerRules.notYetWords }
             else { app.error = SportFrontBannerRules.notYetWords }
+        case .toggleWatched, .delete:
+            recordingAction(action, gameId: id, recordingId: recordingId, app: app, watched: watched)
         }
     }
 
-    /// Resume and From start: the one recording both resolve to (`SportFrontBannerRules.play`), chosen from a fresh
-    /// recordings list (none: nothing is played from a stale list), dropped when the session changed meanwhile.
+    /// 1.5.0 (R3): Watched / Unwatched and Delete on the banner's own recording, by its id only (Codex round 1, high:
+    /// never another copy of the game), from the list as it is, else a fresh one; nothing when it has gone or is being
+    /// removed. Delete acts at once with the 10 s Undo, as on Recordings.
+    @discardableResult
+    static func recordingAction(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
+                                app: AppModel, watched: Bool? = nil) -> Task<Void, Never>? {
+        guard let browse = app.browse, let recordingId else { return nil }
+        return Task {
+            var recording = browse.recordings.first { $0.id == recordingId }
+            if recording == nil, let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) {
+                recording = fresh.first { $0.id == recordingId }
+            }
+            guard app.browse === browse, let recording, !browse.isBeingRemoved(recording) else { return }
+            switch action {
+            case .toggleWatched:
+                await browse.toggleWatched(recording, to: watched)
+                await browse.sportFront.loadAfterWrite() // the banner's Watched / Unwatched is the server's
+            case .delete: browse.deleteWithUndo(recording, presenter: app.presenter)
+            default: break
+            }
+        }
+    }
+
+    /// Watch: the one recording it resolves to (`SportFrontBannerRules.play`), chosen from a fresh recordings list
+    /// (none: nothing is played from a stale list), dropped when the session changed meanwhile. Partly watched: the R4
+    /// card first.
     @discardableResult
     static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
                               app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
+            // Codex round 1 (medium): never one whose Delete is waiting on its Undo (or done).
             guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge), app.browse === browse,
-                  let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId, in: fresh)
+                  // Codex validate of round 1 (medium): the pressed copy went into Undo meanwhile: no other copy.
+                  !(recordingId.map { browse.recordingRemovalKeys.contains(PendingRemoval.key(.recording, $0)) } ?? false),
+                  let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId,
+                                                        in: fresh.filter { !browse.isBeingRemoved($0) })
             else { return }
-            switch play {
+            // Codex round 2 (medium): Watch decides from where this login is now (after a closing player's last save).
+            var resolved = play
+            if action == .watch {
+                switch play {
+                case .finished(let recording, _), .ask(let recording, _):
+                    let start = await browse.watchStart(recording)
+                    guard app.browse === browse, !browse.isBeingRemoved(recording) else { return }
+                    switch start {
+                    case .fromStart: resolved = .finished(recording, fromBeginning: true)
+                    case .ask(let position): resolved = .ask(recording, position: position)
+                    }
+                default: break
+                }
+            }
+            switch resolved {
             case .finished(let recording, let fromBeginning):
                 app.presenter.present(.playRecording(recording, fromBeginning: fromBeginning))
+            case .ask(let recording, let position):
+                #if os(tvOS)
+                app.presenter.present(.watchAsk(recording, position: position))
+                #else
+                // The touch apps follow later (PARITY): the player asks, as before.
+                _ = position
+                app.presenter.present(.playRecording(recording))
+                #endif
             case .recording(let recording):
                 app.presenter.present(.recordingPlayer(recording, noLive: true))
             }

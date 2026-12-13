@@ -133,7 +133,8 @@ nonisolated enum RecordPlan {
         case .everyEpisode:
             return "Every episode"
         case .everyTeam(let team):
-            return short ? "All \(team)" : "Every \(team) game"
+            let named = shortTeam(team, league: request.league)
+            return short ? "All \(named)" : "Every \(named) game"
         case .everyLeague(let league):
             let name = leagueLabel ?? league
             if short { return "All \(name)" }
@@ -399,18 +400,32 @@ nonisolated enum RecordPlan {
             : nil
     }
 
-    /// The primary button.
-    static func primaryTitle(_ what: What, request: RecordRequest) -> String {
+    /// The primary button. 1.5.0 (R5): its words follow the chosen pill (Record game, Record every Bulls game, Record
+    /// every NBA game).
+    static func primaryTitle(_ what: What, request: RecordRequest, leagueLabel: String? = nil) -> String {
         if request.schedule != nil { return "Done" }
         if what == .this, let listing = request.listing {
             return listing.offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle
         }
         switch what {
         case .this: return request.isGame || request.league != nil ? "Record game" : "Record programme"
-        case .everyNewEpisode: return "Record every new episode"
-        case .everyEpisode: return "Record every episode"
-        case .everyTeam, .everyLeague: return "Record every game"
+        case .everyNewEpisode, .everyEpisode, .everyTeam, .everyLeague:
+            let pill = title(what, request: request, leagueLabel: leagueLabel)
+            return "Record " + pill.prefix(1).lowercased() + pill.dropFirst()
         }
+    }
+
+    /// 1.5.0 (R5): a team's name in a pill and its Record button: the nickname of a North American club ("Chicago
+    /// Bulls" → "Bulls", "Boston Red Sox" → "Red Sox"), else the name as given ("Real Madrid", "Arsenal").
+    static func shortTeam(_ name: String, league: String?) -> String {
+        let leagues: Set<String> = ["NBA", "NFL", "MLB", "NHL", "MLS", "WNBA"]
+        guard let league = league?.uppercased(), leagues.contains(league) else { return name }
+        let words = name.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return name }
+        let twoWord: Set<String> = ["Red Sox", "White Sox", "Blue Jays", "Trail Blazers", "Maple Leafs", "Red Wings",
+                                    "Blue Jackets", "Golden Knights", "Red Bulls"]
+        let lastTwo = words.suffix(2).joined(separator: " ")
+        return twoWord.contains(lastTwo) ? lastTwo : words[words.count - 1]
     }
 
     /// A programme already on air: only the rest of it is recorded. #341: no line about waiting for a provider connection.
@@ -629,7 +644,9 @@ struct RecordPage: View {
     var body: some View {
         let now = Date()
         ZStack {
+            #if !os(tvOS)
             PigPageBackground().ignoresSafeArea()
+            #endif
             GeometryReader { geometry in
                 ScrollView {
                     VStack {
@@ -648,7 +665,12 @@ struct RecordPage: View {
         // Back (Menu) on the Channel or Extra time page returns to the main page; on the main page it closes the sheet.
         .onExitCommand(perform: screen == .main ? nil : { show(.main) })
         #endif
+        #if os(tvOS)
+        // 1.5.0 (R5, Q2 A): a centred card over the page it came from, dimmed and blurred, not a full-screen page.
+        .presentationBackground { PigPopUpBackdrop() }
+        #else
         .presentationBackground { PigPageBackground() }
+        #endif
         .modifier(SheetSize(screen: screen, compact: compact))
         .interactiveDismissDisabled(busy)
         .defaultFocus($focus, .primary)
@@ -761,7 +783,7 @@ struct RecordPage: View {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 // Mark's iPhone design: no kicker line; the league leads the date line.
                 if !compact {
-                    Text(kicker).font(Metrics.kicker).tracking(Self.kickerTracking).foregroundStyle(Color.pigSecondary).lineLimit(2)
+                    Text(kicker).font(Metrics.kicker).tracking(Self.kickerTracking).foregroundStyle(Metrics.kickerColour).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(request.title).font(Metrics.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -825,8 +847,30 @@ struct RecordPage: View {
 
     // MARK: What
 
-    /// What as a switch: one choice per segment (#358, Mark's design A).
+    /// What as a switch: one choice per segment (#358, Mark's design A). 1.5.0 (R5) on the TV: three pills in the filter
+    /// pills' look (chosen: the rose tint; focus: the rose fill), the team's short name in its pill.
+    @ViewBuilder
     private func whatSwitch(_ whats: [RecordPlan.What]) -> some View {
+        #if os(tvOS)
+        PigOneWidthRow(spacing: PigSpacing.m) {
+            ForEach(whats, id: \.self) { option in
+                let words = RecordPlan.title(option, request: request, leagueLabel: leagueLabel)
+                Button { what = option } label: { PigOneWidthLabel(words) }
+                    .buttonStyle(PigRootPillStyle(selected: what == option))
+                    .accessibilityLabel(words)
+                    .accessibilityIdentifier("record.what.\(whatID(option))")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .focusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("What to record")
+        #else
+        segmentSwitch(whats)
+        #endif
+    }
+
+    private func segmentSwitch(_ whats: [RecordPlan.What]) -> some View {
         HStack(spacing: PigSpacing.xs) {
             ForEach(whats, id: \.self) { option in
                 let words = RecordPlan.title(option, request: request, leagueLabel: leagueLabel, short: compact)
@@ -921,7 +965,7 @@ struct RecordPage: View {
                 .frame(width: Metrics.rowNameWidth, alignment: .leading)
             HStack(spacing: PigSpacing.s) { value() }
             Spacer(minLength: 0)
-            if opens {
+            if opens && Metrics.chevrons {
                 Image(systemName: "chevron.right").font(Metrics.chevron).foregroundStyle(Color.pigSecondary)
                     .accessibilityHidden(true)
             }
@@ -1211,9 +1255,12 @@ struct RecordPage: View {
     @ViewBuilder
     private var buttons: some View {
         #if os(tvOS)
+        // 1.5.0 (R5): one centred Record (no Cancel: Back); set to record, Done and Cancel recording of one width.
         HStack(spacing: PigSpacing.l) {
-            primaryButton(stretched: false)
-            secondaryButton(stretched: false)
+            PigOneWidthRow(spacing: PigSpacing.l) {
+                primaryButton(stretched: true)
+                secondaryButton(stretched: true)
+            }
             if busy { ProgressView() }
         }
         .frame(maxWidth: .infinity)
@@ -1244,7 +1291,11 @@ struct RecordPage: View {
     private func primaryButton(stretched: Bool) -> some View {
         if cancelling {
             Button {} label: {
+                #if os(tvOS)
+                PigOneWidthLabel(PageWords.cancelling)
+                #else
                 Label(PageWords.cancelling, systemImage: "hourglass").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
+                #endif
             }
             .pigSecondaryButton()
             .disabled(true)
@@ -1255,9 +1306,14 @@ struct RecordPage: View {
             .accessibilityIdentifier("record.cancelling")
         } else {
             Button { Task { await primary() } } label: {
-                Label(RecordPlan.primaryTitle(what, request: request), systemImage: changing ? "checkmark.circle" : "record.circle")
+                #if os(tvOS)
+                PigOneWidthLabel(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel))
+                #else
+                Label(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel),
+                      systemImage: changing ? "checkmark.circle" : "record.circle")
                     .lineLimit(1)
                     .frame(maxWidth: stretched ? .infinity : nil)
+                #endif
             }
             .pigPrimaryButton()
             .disabled(primaryOff)
@@ -1408,6 +1464,9 @@ struct RecordPage: View {
         static let rowNameWidth: CGFloat = 200
         static let rowValue: Font = .system(size: PigType.cardTitle, weight: .semibold)
         static let chevron: Font = .system(size: PigType.cardTitle, weight: .semibold)
+        /// 1.5.0 (R5): the rows open their pages with no chevron.
+        static let chevrons = false
+        static let kickerColour = Color.pigAccentText
         static let back: Font = .system(size: PigType.secondary, weight: .semibold)
         static let pageTitle: Font = .system(size: PigType.pageTitle, weight: .heavy)
         static let channelGap: CGFloat = 12
@@ -1453,6 +1512,8 @@ struct RecordPage: View {
         static let rowNameWidth: CGFloat = 92
         static let rowValue: Font = .body.weight(.semibold)
         static let chevron: Font = .footnote.weight(.semibold)
+        static let chevrons = true
+        static let kickerColour = Color.pigSecondary
         static let back: Font = .body.weight(.semibold)
         static let pageTitle: Font = .title2.weight(.heavy)
         static let channelGap: CGFloat = 0

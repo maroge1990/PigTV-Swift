@@ -3,7 +3,7 @@ import SwiftUI
 // D-44 batch 5 (Apple 121, R5-View-*): View recording, pushed on the Recordings tab's stack (and hosted by the app's
 // presentation layer). Full-width art (a game's two teams' badges, else the programme's artwork or the channel's logo),
 // the state as a pill, then an info bar: the eyebrow (day · time · channel), the title, where it was left, the actions
-// (Resume / Play, Watch from start while it records, Find breaks, Delete) and the facts the feeds give (length and size,
+// (1.5.0, R2: Watch · Watched · Delete on the TV; Watch from start while it records; no Find breaks) and the facts the feeds give (length and size,
 // channel, a partial recording). No score: a recording never shows one (#192).
 
 private enum ViewMetrics {
@@ -104,6 +104,10 @@ struct RecordingView: View {
     private let actions: ActionState
     let original: Recording
     @State private var playing: RecordingPlay?
+    /// 1.5.0 (R4): the Watch card on a recording partly watched.
+    @State private var asking: WatchAsk?
+    /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
+    @State private var watchPress: UUID?
     @Environment(\.dismiss) private var dismiss
     @FocusState private var playFocused: Bool
     #if os(iOS)
@@ -150,13 +154,9 @@ struct RecordingView: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recording.view")
-        .fullScreenCover(item: $playing) { play in
-            RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive,
-                                  download: play.fromStart || play.fromLive ? nil : RecordingDownloads.shared.media(for: play.recording, client: model.client)) {
-                Task { await model.loadRecordings() }
-            }
-        }
-        .closesForOutsidePlay { playing = nil } // #179
+        .recordingPlayerCover($playing, model: model)
+        .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
+        .onDisappear { watchPress = nil }
     }
 
     // MARK: Layouts
@@ -302,7 +302,14 @@ struct RecordingView: View {
         }
     }
 
+    @ViewBuilder
     private var actionRow: some View {
+        #if os(tvOS)
+        tvActions
+            .padding(.top, PigSpacing.m)
+            .defaultFocus($playFocused, true)
+            .tvFocusSection()
+        #else
         HStack(spacing: PigSpacing.m) {
             primary
             secondary
@@ -310,7 +317,67 @@ struct RecordingView: View {
         .padding(.top, PigSpacing.m)
         .defaultFocus($playFocused, true)
         .tvFocusSection()
+        #endif
     }
+
+    #if os(tvOS)
+    /// 1.5.0 (R2): Watch · Watched · Delete, one width, words only (no Find breaks); while it is being made Watch from
+    /// start · Watch from live · Delete.
+    private var tvActions: some View {
+        PigOneWidthRow(spacing: PigSpacing.m) {
+            if item.playLabel != nil {
+                Button(action: watch) { PigOneWidthLabel(RecordingActions.watch) }
+                    .pigPrimaryButton()
+                    .focused($playFocused)
+                    .accessibilityLabel("Watch \(item.title)")
+                    .accessibilityIdentifier("recording.play")
+                Button { Task { await model.toggleWatched(item) } } label: {
+                    PigOneWidthLabel(RecordingActions.watchedTitle(watched: progress.watched))
+                }
+                .pigSecondaryButton()
+                .accessibilityLabel(RecordingActions.watchedLabel(watched: progress.watched))
+                .accessibilityIdentifier("recording.watched")
+            } else if item.canWatchFromStart {
+                Button { playing = RecordingPlay(recording: item, fromStart: true) } label: {
+                    PigOneWidthLabel(RecordingActions.watchFromStart)
+                }
+                .pigPrimaryButton()
+                .focused($playFocused)
+                .accessibilityIdentifier("recording.watchFromStart")
+                Button { playing = RecordingPlay(recording: item, fromLive: true) } label: { PigOneWidthLabel(RecordingLiveEdge.title) }
+                    .pigSecondaryButton()
+                    .accessibilityIdentifier("recording.playFromLive")
+            }
+            // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes.
+            Button {
+                model.deleteWithUndo(item, presenter: presenter)
+                dismiss()
+            } label: { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }
+            .pigSecondaryButton()
+            .disabled(model.mutationBusy)
+            .accessibilityLabel("Delete \(item.title)")
+            .accessibilityIdentifier("recording.delete")
+        }
+    }
+
+    /// R2, R4: partly watched asks first (the card), else from the start at once.
+    private func watch() {
+        let press = UUID()
+        watchPress = press
+        let deletes = model.deletesBegun(for: item.id)
+        Task {
+            let start = await model.watchStart(item)
+            // Codex validate of round 2 (medium): nothing opens for one deleted (or left) meanwhile.
+            guard watchPress == press, model.deletesBegun(for: item.id) == deletes, !model.isBeingRemoved(item),
+                  model.recordings.contains(where: { $0.id == item.id }) else { return }
+            watchPress = nil
+            switch start {
+            case .fromStart: playing = RecordingPlay(recording: item, fromBeginning: true)
+            case .ask(let position): asking = WatchAsk(recording: item, position: position)
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private var primary: some View {
@@ -341,13 +408,7 @@ struct RecordingView: View {
         #if os(iOS)
         RecordingDownloadButton(recording: item, client: model.client, fills: compact)
         #endif
-        if item.status == "completed" {
-            Button { Task { await model.detectAds(item) } } label: {
-                Text("Find breaks").frame(maxWidth: compact ? .infinity : nil)
-            }
-            .disabled(model.mutationBusy || item.ad_detect_status == "running" || item.ad_detect_status == "pending")
-            .accessibilityIdentifier("recording.findBreaks")
-        }
+        // 1.5.0 (R2): no Find breaks on any platform (`detectAds` stays for Settings' ad detection, off by default).
         // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes. The server stops a recording still
         // being made before deleting it.
         Button(role: .destructive) {

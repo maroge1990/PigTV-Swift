@@ -97,7 +97,11 @@ controls are not used for live play.
   **The record page (Apple 114, `RecordPage.swift`, R5-Record-*)** replaces `RecordSheet` and every Sport recording
   dialog ("Record on which channel?", "Record every game of"), presented through `AppPresenter.record(RecordRequest)`.
   Since #358 (Mark's final design, as the web's Record window) it is a centred card on Apple TV, a form sheet on iPad and
-  a half-height sheet on iPhone (the Channel page full height). A `RecordRequest`
+  a half-height sheet on iPhone (the Channel page full height). 1.5.0 (R5): on Apple TV the card sits over the page it
+  came from, dimmed and blurred (`PigPopUpBackdrop` as the cover's presentation background), with the kicker "Record",
+  What as three pills in the filter pills' look (a club's short name: "Every Bulls game", `RecordPlan.shortTeam`), the
+  rows without chevrons, and one centred Record whose words follow the chosen pill (`RecordPlan.primaryTitle`); set to
+  record: Done and Cancel recording of one width. A `RecordRequest`
   is a guide programme on its channel (`BrowseModel.recordRequest(channel:programme:)`) or a Sport event with its card
   (`recordRequest(event:game:)`: every channel not yet ended, best first, each on its own airing; the card's `id` as
   `gameId`, its two teams and cached logos, the followed side, the league's sport). The main page: the header (the date
@@ -150,8 +154,19 @@ controls are not used for live play.
   day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
   rules (`RecordingsStore.rules`, `reloadRules`; on/off and Remove) and Needs attention (missed/failed with Delete); on
   the iPhone the rules and Needs attention are tiles that push their own pages. **View recording** (`RecordingView`):
-  full-width art, a state pill, the info bar (eyebrow, title, where it was left, Resume / Find breaks / Delete, the
-  facts) pushed on the same stack (and hosted by `AppPresenter.recording`). **Undo:** Delete, Cancel, Remove and
+  full-width art, a state pill, the info bar (eyebrow, title, where it was left, the actions, the facts) pushed on the
+  same stack (and hosted by `AppPresenter.recording`). **Recording actions (1.5.0, `RecordingActions.swift`,
+  `PigPopUp.swift`):** a group's buttons are one width (`PigOneWidthRow`), words only; the verb is Watch everywhere
+  (`RecordingLiveEdge.title` is "Watch from live"). The Apple TV banner: Watch · Watched · Details · Delete (being
+  made: Watch from start · Watch from live · Details · Delete); the recording's page: Watch · Watched · Delete (no Find
+  breaks on any platform). Watch plays a recording not started or watched from its start at once; one partly watched
+  opens `WatchAskCard` (Resume at the position, focused, or Start again) over the dimmed page, and the player then
+  starts there with no question of its own (`RecordingPlayerModel(resumeAt:)`). Watched / Unwatched
+  (`BrowseModel.toggleWatched`) sends `{ watched }` alone where the server lists `recordingWatchedFlag` (1046: it keeps
+  the stored position), else reads the position and sends it back with `watched` forced (0207); shown at once, put
+  back if refused, and lists read before the send keep it (`WatchedOverride`). Watch decides from the server's position
+  once this device's saves have landed (`watchStart`); a press opens nothing once a Delete of it began. A recording
+  marked watched leaves Continue. iPhone and iPad keep Play / Resume and the player's question. **Undo:** Delete, Cancel, Remove and
   Needs attention's Delete act at once (`BrowseModel.deleteWithUndo`/`cancelWithUndo`/`removeRuleWithUndo`/
   `deleteScheduleWithUndo`): the item is hidden through `RecordingsStore.pendingRemovals` (the lists and the guide's
   `ScheduleMarks` filter it), the server call waits for the 10 s or the app going to the background, then for any change
@@ -164,13 +179,15 @@ controls are not used for live play.
   (`PigHeroCard`: logo, channel · number, the recording state as a word in its colour (`StatusPill`), ON NOW / STARTS
   IN / the day, the title, date · times · length, progress while on, the description), then the actions that apply —
   Watch live (the rose primary while on), Watch from start, Record (the primary otherwise; the record page through
-  `AppPresenter`) or Change recording (the record page on its schedule), Record series, Channel schedule, the
-  favourite — and "Also
+  `AppPresenter`) or Record options (the record page on its schedule), one width, words only (1.5.0, R6: Record series
+  is the record page's every new episode / every episode; the favourite is the channel page's), Channel schedule on
+  touch — and "Also
   on <channel> tonight" (`AlsoOn`: the next four that evening, until 6 am), each opening its own page. A page's Watch
   pops to the grid, then plays.
   **The channel page** (`ChannelPageView`, Apple 109, R5-Channel-*) replaces Channel schedule and "Channel and favourites"
   (`ChannelScheduleView`, `ChannelDetails` deleted): a hero (logo; name · number; ON NOW, with REC as a word while it
-  records; the title, times and what is left, progress; Watch live (the rose primary), Watch from start, the favourite)
+  records; the title, times and what is left, progress; Watch live (the rose primary), Watch from start, the favourite,
+  one width, words only)
   with UP NEXT beside it (below it on iOS), then the days (`ScheduleDays.upcoming`: everything after the programme on
   now), each row opening its programme's page. The menu's Channel schedule, a programme page's and the iPhone row's ⓘ
   push it.
@@ -466,7 +483,11 @@ controls are not used for live play.
   size) opens with `SportBannerCarousel`: one banner card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
-  buttons, watched dots, result chips, ladder slice, live row grouping, chips, Top Shelf reveal. The model asks C-Z beside
+  buttons, watched dots, result chips, ladder slice, live row grouping, chips, Top Shelf reveal. A recorded game's
+  buttons on the TV (1.5.0, R3; `recordingActions`) are Watch (with the session's noun) · Watched / Unwatched · Delete,
+  one width, white on the team colour: Watch asks first on one partly watched (`AppPresenter.watchAsk`), Delete is the
+  10 s Undo, both act only on the game's own recording id, and a recording being deleted offers none of them meanwhile
+  (`shown(removing:)`, `tileAction`). The touch apps keep Resume / From start / Watch again until their design follows. The model asks C-Z beside
   C-R (`SportFrontModel.load`); a failed C-Z refresh keeps the banners without results, scores or ladders
   (`banners(previous:refreshed:)`), whatever C-R's outcome. The cards' focus is `SportBannerCardStyle` (lift and ring, no
   fill, exempt in `BrandRulesTests`). Below: `SportFrontLiveRow` (live and starting soon by competition, then sport

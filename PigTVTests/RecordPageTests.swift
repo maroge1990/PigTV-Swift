@@ -44,6 +44,32 @@ final class RecordPageTests: XCTestCase {
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: guide), "Record programme")
     }
 
+    /// 1.5.0 (R5): the Record button's words follow the chosen pill, and a North American club's pill names it by its
+    /// nickname ("Every Bulls game"). Before: "Record every game" for every rule, and the full name in the pill.
+    func testTheRecordButtonFollowsTheChosenPill() {
+        let bulls = RecordRequest(title: "Chicago Bulls v Houston Rockets", league: "NBA",
+                                  airings: [.init(channel: channel("Chicago Sports Network", id: "csn"), programme: programme("Bulls v Rockets"))],
+                                  teams: [RecordTeam(name: "Chicago Bulls"), RecordTeam(name: "Houston Rockets")],
+                                  followedTeam: "Chicago Bulls", sport: "Basketball", isGame: true)
+        XCTAssertEqual(RecordPlan.whats(bulls).map { RecordPlan.title($0, request: bulls) },
+                       ["This game", "Every Bulls game", "Every NBA game"])
+        XCTAssertEqual(RecordPlan.primaryTitle(.this, request: bulls), "Record game")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyTeam("Chicago Bulls"), request: bulls), "Record every Bulls game")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyLeague("NBA"), request: bulls), "Record every NBA game")
+        XCTAssertEqual(RecordPlan.rule(.everyTeam("Chicago Bulls"), request: bulls, before: nil, after: nil)?.match, "Chicago Bulls",
+                       "the rule still matches the full name")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyLeague("EPL"), request: game(), leagueLabel: "Premier League"),
+                       "Record every Premier League game")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyTeam("Liverpool"), request: game()), "Record every Liverpool game",
+                       "a football club keeps its name")
+        let guide = RecordRequest(title: "Four Corners", airings: [.init(channel: channel(), programme: programme())])
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyNewEpisode, request: guide), "Record every new episode")
+        XCTAssertEqual(RecordPlan.primaryTitle(.everyEpisode, request: guide), "Record every episode")
+        XCTAssertEqual(RecordPlan.shortTeam("Boston Red Sox", league: "MLB"), "Red Sox")
+        XCTAssertEqual(RecordPlan.shortTeam("Real Madrid", league: "UEFA Champions League"), "Real Madrid")
+        XCTAssertEqual(RecordPlan.shortTeam("Lakers", league: "NBA"), "Lakers")
+    }
+
     func testRulesAreTheServersKinds() {
         let team = RecordPlan.rule(.everyTeam("Liverpool"), request: game(), before: 2, after: 15)
         XCTAssertEqual(team?.kind, "team")

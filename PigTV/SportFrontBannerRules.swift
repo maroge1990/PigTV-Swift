@@ -29,15 +29,24 @@ nonisolated enum SportFrontBannerRules {
     enum Action: Equatable, Sendable {
         /// Live: its channel (C-R's card, `SportGamePress.watch`).
         case watchLive
-        /// Finished, partly watched: the recording from where this login left it.
-        case resume
-        /// Finished: the recording from its start (never near its end: the coverage after a game is a spoiler).
-        case fromStart
+        /// 1.5.0 (R3): Finished and recorded: the recording, decided at the press from a fresh list: partly watched asks
+        /// first (the R4 card: Resume or Start again), else from its start (never near its end: the coverage after a game
+        /// is a spoiler).
+        case watch
+        /// 1.5.0 (R3): Watched / Unwatched: marks this login's recording watched, or not (its position kept).
+        case toggleWatched
+        /// 1.5.0 (R3): Delete, at once with the 10 s Undo, as on Recordings.
+        case delete
         /// To come: the record page or menu.
         case record
         /// 1.4.2 (Codex round 1, high): a game to come the server cannot make a rule for yet (not in its sports
         /// catalogue: further ahead than it reads): says Record opens closer to the day, never a Record that fails.
         case notYet
+        /// iPhone and iPad (1.5.0 is Apple TV first, PARITY): finished, partly watched: the recording from where this
+        /// login left it (the player asks).
+        case resume
+        /// iPhone and iPad: finished: the recording from its start.
+        case fromStart
     }
 
     /// 1.4.2: what `.notYet` says.
@@ -62,14 +71,22 @@ nonisolated enum SportFrontBannerRules {
         let buttons: [Button]
     }
 
+    /// 1.5.0 (R3) is Apple TV first: the touch apps keep Resume / From start until their design follows (PARITY).
+    #if os(tvOS)
+    static let recordingActions = true
+    #else
+    static let recordingActions = false
+    #endif
+
     /// The buttons for an event or session in `status` with `watch`: the first is the panel's one primary.
     /// `noun`: "race", "qualifying", "FP3", "day 3" ("Watch race", "Resume FP3"); nil for a team's game.
+    /// `actions`: 1.5.0's recorded-game set (Watch · Watched · Delete), else the touch apps' (Resume, From start).
     static func buttons(status: SportBanners.Status, watch: SportBanners.Watch, recording: SportsGame.RecordingMark?,
-                        noun: String?) -> [Button] {
+                        noun: String?, actions: Bool = recordingActions) -> [Button] {
         switch status {
         case .live:
             return [Button(label: "Watch live", action: .watchLive)]
-        case .finished:
+        case .finished where !actions:
             switch watch.state {
             case .unwatched: return [Button(label: noun.map { "Watch \($0)" } ?? "Watch", action: .fromStart)]
             case .partial:
@@ -78,11 +95,31 @@ nonisolated enum SportFrontBannerRules {
             case .watched: return [Button(label: "Watch again", action: .fromStart)]
             case .none: return []
             }
+        case .finished:
+            // 1.5.0 (R3): Watch (keeping the noun: Watch race, Watch day 3) · Watched · Delete; the last two only when
+            // the game has a recording (any watch state but none). One width, words only, on the team colour all white.
+            guard watch.state != .none else { return [] }
+            return [Button(label: noun.map { "Watch \($0)" } ?? "Watch", action: .watch),
+                    Button(label: RecordingActions.watchedTitle(watched: watch.state == .watched), action: .toggleWatched),
+                    Button(label: "Delete", action: .delete)]
         case .scheduled:
             return [Button(label: recording?.isValid == true ? "Record options" : "Record", action: .record)]
         case .unknown:
             return []
         }
+    }
+
+    /// What VoiceOver says for a banner button: the words, but the Watched toggle says what it does (1.5.0).
+    /// Codex round 2 (medium): what a Watched / Unwatched press sets, as its words say ("Watched": watched), never the
+    /// opposite of another list's row. Nil for any other button.
+    static func watchedTarget(_ button: Button) -> Bool? {
+        guard button.action == .toggleWatched else { return nil }
+        return button.label != RecordingActions.watchedTitle(watched: true)
+    }
+
+    static func spoken(_ button: Button) -> String {
+        guard button.action == .toggleWatched else { return button.label }
+        return RecordingActions.watchedLabel(watched: button.label == RecordingActions.watchedTitle(watched: true))
     }
 
     /// The state words after the kicker's prefix ("recorded, not watched"), and their tone.
@@ -120,7 +157,8 @@ nonisolated enum SportFrontBannerRules {
     /// `progress` (the iPhone's and iPad portrait's follow card): a partly watched recording says how far in it is
     /// ("34 of 112 min") in place of "partly watched".
     static func top(event: SportBanners.Event, session: SportBanners.Session? = nil, kind: SportBanners.Kind,
-                    hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false) -> Top {
+                    hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false,
+                    actions: Bool = recordingActions) -> Top {
         if let session {
             let state = stateWords(status: session.status, watch: session.watch, recording: nil)
             let words = progress && session.status == .finished ? progressWords(session.watch) ?? state.words : state.words
@@ -128,10 +166,12 @@ nonisolated enum SportFrontBannerRules {
                                 duration: session.watch.durationSec, now: now, calendar: calendar)
             return Top(kicker: kicker(prefix: session.name, words: words), tone: state.tone, title: event.name,
                        meta: meta,
-                       buttons: buttons(status: session.status, watch: session.watch, recording: nil, noun: noun(session.name)))
+                       buttons: buttons(status: session.status, watch: session.watch, recording: nil, noun: noun(session.name),
+                                        actions: actions))
         }
         var state = stateWords(status: event.status, watch: event.watch, recording: event.recording)
-        var shown = buttons(status: event.status, watch: event.watch, recording: event.recording, noun: kind == .driver ? "race" : nil)
+        var shown = buttons(status: event.status, watch: event.watch, recording: event.recording, noun: kind == .driver ? "race" : nil,
+                            actions: actions)
         // 1.4.2 (server 1043, Codex round 1): a game with a rule made for it (from this banner or elsewhere) says so once
         // the page reloads: "waiting for a channel" while it waits, and Record options; "will record" needs a schedule.
         if event.status == .scheduled, event.recording == nil, event.gameRule?.waiting == true {
@@ -422,9 +462,10 @@ nonisolated enum SportFrontBannerRules {
 
     /// The buttons the page can act on: Watch live needs C-R's card for the event (its channels); Record needs the
     /// card or a game to come it can record when listed (`listingGame`, 1.4.2); a recording is played by the event's
-    /// id, card or not.
+    /// id, card or not (1.5.0: Watch, Watched and Delete act on the recording too).
     static func usable(_ buttons: [Button], hasCard: Bool, recordsWhenListed: Bool = false) -> [Button] {
         buttons.filter { hasCard || $0.action == .fromStart || $0.action == .resume || $0.action == .notYet
+            || $0.action == .watch || $0.action == .toggleWatched || $0.action == .delete
             || ($0.action == .record && recordsWhenListed) }
     }
 
@@ -516,8 +557,11 @@ nonisolated enum SportFrontBannerRules {
 
     /// `chosenEvent`: the event picked on this banner (nil or out of range: its default); `chosenSessions`: the sessions
     /// picked, by `sessionKey` (none picked: a live session, else the event's own words). `hidden`: scores hidden or the scores feed off. `progress`: as `top`.
+    /// `removing` (1.5.0, R3): the removals whose Undo is open (`PendingRemoval.key`): a recording being deleted offers
+    /// none of its actions meanwhile, as Recordings hides it at once.
     static func shown(_ banner: SportBanners.Banner, chosenEvent: Int?, chosenSessions: [String: Int], front: SportFront,
-                      hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false) -> Shown {
+                      hidden: Bool, now: Date, calendar: Calendar = .current, progress: Bool = false,
+                      removing: Set<String> = [], actions: Bool = recordingActions) -> Shown {
         guard let index = chosenEvent.flatMap({ banner.events.indices.contains($0) ? $0 : nil }) ?? defaultEvent(banner)
         else { return .nothing }
         let event = banner.events[index]
@@ -527,7 +571,7 @@ nonisolated enum SportFrontBannerRules {
             ?? event.sessions.firstIndex { $0.status == .live }
         let session = chosen.map { event.sessions[$0] }
         var words = Self.top(event: event, session: session, kind: banner.follow.kind, hidden: hidden, now: now,
-                             calendar: calendar, progress: progress)
+                             calendar: calendar, progress: progress, actions: actions)
         if let offSeason = offSeasonKicker(banner, calendar: calendar) {
             words = Top(kicker: offSeason, tone: .plain, title: words.title, meta: words.meta, buttons: words.buttons)
         }
@@ -537,10 +581,17 @@ nonisolated enum SportFrontBannerRules {
         if acts.isEmpty, session == nil, front.game(id) == nil, recordsLater(event, league: banner.follow.league, now: now) {
             acts = [Button(label: "Record", action: .notYet)]
         }
+        let recordingId = (session?.watch ?? event.watch).recordingId
+        // A recording being deleted (its Undo open, or deleted and not yet gone from the answer) offers nothing of its
+        // own; Watched and Delete need the recording's own id (Codex round 1, high: never another copy of the game).
+        let deleting = recordingId.map { removing.contains(PendingRemoval.key(.recording, $0)) } ?? false
+        acts = acts.filter { button in
+            if deleting && [Action.watch, .resume, .fromStart, .toggleWatched, .delete].contains(button.action) { return false }
+            return recordingId != nil || ![Action.toggleWatched, .delete].contains(button.action)
+        }
         return Shown(event: event, eventIndex: index, session: session,
                      markedSession: chosen ?? defaultSession(event.sessions), top: words,
-                     buttons: acts, actsOn: id,
-                     recordingId: (session?.watch ?? event.watch).recordingId)
+                     buttons: acts, actsOn: id, recordingId: recordingId)
     }
 
     /// What an event tile does when pressed: the action, id and recording that event's panel primary would act on.
@@ -554,9 +605,10 @@ nonisolated enum SportFrontBannerRules {
     /// (qualifying on the F1 weekend) on that session's card, not the race's; a session chosen on it wins as on the
     /// panel. Nil when the panel would have no button (or `index` is out of range).
     static func tileAction(_ banner: SportBanners.Banner, event index: Int, chosenSessions: [String: Int], front: SportFront,
-                           hidden: Bool, now: Date) -> TileAction? {
+                           hidden: Bool, now: Date, removing: Set<String> = [], actions: Bool = recordingActions) -> TileAction? {
         guard banner.events.indices.contains(index) else { return nil }
-        let state = shown(banner, chosenEvent: index, chosenSessions: chosenSessions, front: front, hidden: hidden, now: now)
+        let state = shown(banner, chosenEvent: index, chosenSessions: chosenSessions, front: front, hidden: hidden, now: now,
+                          removing: removing, actions: actions)
         guard let id = state.actsOn, let first = state.buttons.first else { return nil }
         return TileAction(action: first.action, id: id, recordingId: state.recordingId)
     }
@@ -623,10 +675,12 @@ nonisolated enum SportFrontBannerRules {
         return (0..<count).contains(next) ? next : nil
     }
 
-    /// How a banner's Resume or From start plays its recording.
+    /// How a banner's Watch plays its recording.
     enum Play: Equatable, Sendable {
-        /// A finished recording, in the ordinary player: from this login's position (Resume) or its start.
+        /// A finished recording, in the ordinary player, from its start (never asked).
         case finished(Recording, fromBeginning: Bool)
+        /// 1.5.0 (R4): a finished recording partly watched: the card asks Resume (at `position`) or Start again.
+        case ask(Recording, position: Double)
         /// One still recording (finishing late), in the recording player from its start, never near its live edge (the
         /// coverage after the game is a spoiler).
         case recording(Recording)
@@ -642,13 +696,23 @@ nonisolated enum SportFrontBannerRules {
         return SportCardRules.recording(ofGameId: gameId, in: recordings)?.recording
     }
 
-    /// Resume or From start, decided from a fresh recordings list: that one recording, in the player its status calls
-    /// for (finished: the ordinary player; still recording: the recording player from its start); nil for any other
-    /// action, no recording, or one that cannot play yet.
+    /// Watch, decided from a fresh recordings list: that one recording, in the player its status calls for (finished:
+    /// the R4 card when partly watched, else the ordinary player from its start; still recording: the recording player
+    /// from its start); nil for any other action, no recording, or one that cannot play yet.
     static func play(_ action: Action, gameId: String, recordingId: Int?, in recordings: [Recording]) -> Play? {
-        guard action == .resume || action == .fromStart,
+        guard [Action.watch, .resume, .fromStart].contains(action),
               let recording = bannerRecording(gameId: gameId, recordingId: recordingId, in: recordings) else { return nil }
-        if recording.playLabel != nil { return .finished(recording, fromBeginning: action == .fromStart) }
+        if recording.playLabel != nil {
+            switch action {
+            case .resume: return .finished(recording, fromBeginning: false)
+            case .fromStart: return .finished(recording, fromBeginning: true)
+            default: break
+            }
+            if case .ask(let position) = RecordingActions.start(recording, progress: recording.progress()) {
+                return .ask(recording, position: position)
+            }
+            return .finished(recording, fromBeginning: true)
+        }
         if recording.canWatchFromStart { return .recording(recording) }
         return nil
     }

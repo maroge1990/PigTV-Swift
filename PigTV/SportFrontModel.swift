@@ -160,6 +160,17 @@ final class SportFrontModel: ObservableObject {
 
     func load() async { await load(after: nil) }
 
+    /// 1.5.0 (R3): after a write the banners show (Watched / Unwatched): a load that begins after it, never one in flight
+    /// from before (it may have been read before the write).
+    func loadAfterWrite() async {
+        if let earlier = inFlight {
+            await earlier.value
+            // Codex round 1 (medium): the caller that began it clears the slot only once it resumes; never rejoin it.
+            for _ in 0..<100 where inFlight == earlier { await Task.yield() }
+        }
+        await load()
+    }
+
     /// One load at a time, which every caller joins (`load`, `refresh`, the Top Shelf's freshness pass). #55 (Apple 403):
     /// `preferences`, when given, are asked at the same time as the answer, which is published only once they have
     /// answered. The load is registered (`inFlight`) before either request is sent, so a caller arriving while the

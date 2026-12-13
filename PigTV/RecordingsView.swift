@@ -82,7 +82,30 @@ struct RecordingPlay: Identifiable {
     var fromStart = false
     /// #17: near the live edge of the one being made.
     var fromLive = false
-    var id: String { "\(recording.id)|\(fromStart)|\(fromLive)" }
+    /// 1.5.0 (R1, R4): a finished recording from its start, never asked (Watch on one not started or watched; Start again).
+    var fromBeginning = false
+    /// 1.5.0 (R4): Resume chosen on the Watch card: from there, never asked again.
+    var resumeAt: Double? = nil
+    var id: String { "\(recording.id)|\(fromStart)|\(fromLive)|\(fromBeginning)|\(resumeAt ?? -1)" }
+
+    /// R4: the Watch card's choice (nil: Start again, from the beginning).
+    static func chosen(_ recording: Recording, resumeAt: Double?) -> RecordingPlay {
+        resumeAt.map { RecordingPlay(recording: recording, resumeAt: $0) } ?? RecordingPlay(recording: recording, fromBeginning: true)
+    }
+}
+
+extension View {
+    /// The recording player for a page's own plays (Recordings, a recording's page).
+    func recordingPlayerCover(_ playing: Binding<RecordingPlay?>, model: BrowseModel) -> some View {
+        fullScreenCover(item: playing) { play in
+            RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive,
+                                  fromBeginning: play.fromBeginning, resumeAt: play.resumeAt,
+                                  download: play.fromStart || play.fromLive ? nil : RecordingDownloads.shared.media(for: play.recording, client: model.client)) {
+                Task { await model.loadRecordings() }
+            }
+        }
+        .closesForOutsidePlay { playing.wrappedValue = nil } // #179
+    }
 }
 
 struct RecordingsView: View {
@@ -96,6 +119,10 @@ struct RecordingsView: View {
     private let actions: ActionState
     @State private var path: [RecordingsRoute] = RecordingsView.initialPath
     @State private var playing: RecordingPlay?
+    /// 1.5.0 (R4): the Watch card on a recording partly watched.
+    @State private var asking: WatchAsk?
+    /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
+    @State private var watchPress: UUID?
     /// S2: the Ready to watch rail's width and its focused card (RailHint).
     @State private var railWidth: CGFloat = 0
     @FocusState private var railFocus: String?
@@ -196,13 +223,9 @@ struct RecordingsView: View {
                     await model.reloadRules()
                 }
             }
-            .fullScreenCover(item: $playing) { play in
-                RecordingPlayerScreen(recording: play.recording, client: model.client, fromStart: play.fromStart, fromLive: play.fromLive,
-                                  download: play.fromStart || play.fromLive ? nil : RecordingDownloads.shared.media(for: play.recording, client: model.client)) {
-                    Task { await model.loadRecordings() }
-                }
-            }
-            .closesForOutsidePlay { playing = nil } // #179
+            .recordingPlayerCover($playing, model: model)
+            .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
+            .onDisappear { watchPress = nil }
         }
     }
 
@@ -221,6 +244,24 @@ struct RecordingsView: View {
 
     /// Apple 121: View recording is a page on the tab's stack.
     private func open(_ item: Recording) { path.append(.recording(item.id)) }
+
+    /// 1.5.0 (R1, R4): Watch: partly watched asks first (the card), else from the start at once.
+    private func watch(_ item: Recording) {
+        let press = UUID()
+        watchPress = press
+        let deletes = model.deletesBegun(for: item.id)
+        Task {
+            let start = await model.watchStart(item)
+            // Codex validate of round 2 (medium): nothing opens for one deleted (or left) meanwhile.
+            guard watchPress == press, model.deletesBegun(for: item.id) == deletes, !model.isBeingRemoved(item),
+                  model.recordings.contains(where: { $0.id == item.id }) else { return }
+            watchPress = nil
+            switch start {
+            case .fromStart: playing = RecordingPlay(recording: item, fromBeginning: true)
+            case .ask(let position): asking = WatchAsk(recording: item, position: position)
+            }
+        }
+    }
 
     /// #280: what the page shows (the model's answer, not worked out here): the list is empty when nothing is recorded.
     private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty) }
@@ -260,8 +301,10 @@ struct RecordingsView: View {
             RecordingsTVBanner(item: featured, progress: model.progress(for: featured),
                                teams: RecordingTeams.match(featured, games: games, known: knownTeams),
                                client: model.client, canWatchFromStart: featured.canWatchFromStart,
-                               play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
-                               playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
+                               watch: { watch(featured) },
+                               watchFromStart: { playing = RecordingPlay(recording: featured, fromStart: true) },
+                               watchFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
+                               toggleWatched: { Task { await model.toggleWatched(featured) } },
                                details: { open(featured) },
                                delete: { model.deleteWithUndo(featured, presenter: presenter) })
                 .focusSection()

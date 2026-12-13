@@ -51,7 +51,7 @@ final class SportFrontPhoneTests: XCTestCase {
         XCTAssertEqual(byDefault.eventIndex, 2, "the live game when the featured index points at nothing")
 
         let chosen = SportFrontBannerRules.shown(arsenal, chosenEvent: 1, chosenSessions: [:], front: front, hidden: false,
-                                                 now: Self.now, progress: true)
+                                                 now: Self.now, progress: true, actions: false)
         XCTAssertEqual(chosen.eventIndex, 1)
         XCTAssertEqual(chosen.top?.kicker, "Premier League · 34 of 112 min")
         XCTAssertEqual(chosen.top?.title, "Arsenal v Brentford")
@@ -81,7 +81,7 @@ final class SportFrontPhoneTests: XCTestCase {
 
         let key = SportFrontBannerRules.sessionKey(piastri, race)
         let fp3 = SportFrontBannerRules.shown(piastri, chosenEvent: nil, chosenSessions: [key: 0], front: front, hidden: false,
-                                              now: Self.now, progress: true)
+                                              now: Self.now, progress: true, actions: false)
         XCTAssertEqual(fp3.session?.name, "FP3")
         XCTAssertEqual(fp3.markedSession, 0)
         XCTAssertEqual(fp3.top?.kicker, "FP3 · 10 of 60 min")
