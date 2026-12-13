@@ -79,7 +79,7 @@ struct PlayerCardButton: View {
 
     static func glyph(selected: Bool, tone: Tone) -> Color {
         switch tone {
-        case .danger: return Color.white
+        case .danger: return Color.pigMediaText
         case .warning: return selected ? Color.pigOnAccent : Color.pigWarning
         case .plain: return PlayerBarPill.glyph(selected: selected, destructive: false)
         }
@@ -769,7 +769,7 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
                 .scaleEffect(slot.height / full, anchor: .leading)
                 .opacity(slot.rowOpacity)
             item.peek
-                .frame(width: layout.peekWidth, height: layout.peekHeight, alignment: .leading)
+                .frame(width: layout.peekWidth(game: gameRows), height: layout.peekHeight, alignment: .leading)
                 .opacity(slot.peekOpacity)
         }
         .frame(width: slot.width, height: slot.height, alignment: .leading)
@@ -841,18 +841,154 @@ struct PlayerPeek: View {
     }
 }
 
-extension PlayerPeek {
-    /// A game's peek: "Sydney FC 2–1 Melbourne Victory" (scores only when the row draws them), its live clock.
-    init(game: PlayerGame, playing: Bool) {
-        let sides = game.sides ?? []
-        let lead: String
-        if sides.count == 2 {
-            let middle = (sides[0].score != nil && sides[1].score != nil) ? " \(sides[0].score ?? "")–\(sides[1].score ?? "") " : " v "
-            lead = sides[0].name + middle + sides[1].name
-        } else {
-            lead = game.title
+/// The live switcher's game rows (option B, Mark 13 Dec 2026; L1, L2): what both the open row and the peeks draw at the
+/// right edge: the clock (red with the dot while under way) just left of the competition badge, the badge trailing in
+/// its fixed slot so clock and badge sit at one x on every row. The open row has the channel under the clock.
+struct PlayerSwitcherGameStatus: View {
+    let game: PlayerGame
+    let size: CGFloat
+    /// The open row: the channel under the clock (never league words or brackets).
+    var channel: String? = nil
+
+    var body: some View {
+        let layout = PlayerSwitcherLayout.self
+        HStack(spacing: PigSpacing.s) {
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(spacing: PigSpacing.xs) {
+                    if let mark = game.recordingMark { PigRecordingMark(state: mark, overVideo: true) }
+                    clock
+                }
+                if let channel {
+                    Text(channel).font(.system(size: PigType.caption)).foregroundStyle(Color.pigSecondary)
+                        .lineLimit(1).pigMinimumScale(0.8, size: PigType.caption)
+                }
+            }
+            .frame(width: layout.gameClockColumn, alignment: .trailing)
+            Group {
+                if let badge = game.badge, let color = game.badgeColor {
+                    SportCompetitionBadge(text: badge, colorName: color)
+                }
+            }
+            .frame(width: layout.gameBadgeSlot, alignment: .trailing)
         }
-        self.init(lead: lead, detail: nil, clock: game.live ? game.clock : nil, playing: playing)
+    }
+
+    @ViewBuilder private var clock: some View {
+        let text = PlayerGame.statusText(game.clock, live: game.live)
+        let font = Font.system(size: size, weight: .semibold)
+        Group {
+            if game.live {
+                PigLiveLabel(text: text, font: font, identifier: "player.switcher.clock")
+            } else {
+                Text(text).font(font).foregroundStyle(Color.pigSecondary)
+            }
+        }
+        .pigFigures().lineLimit(1).pigMinimumScale(0.8, size: size)
+    }
+}
+
+/// The switcher's open game row (L1): two lines, each a team's logo, short name (a star for a followed side, the
+/// possession dot beside the team with the ball) and score; then the clock, the channel under it, and the competition
+/// badge. A game without two sides (a race) has its title. The conveyor draws its glass, ring and lift.
+struct PlayerSwitcherGameRow: View {
+    let game: PlayerGame
+    let client: APIClient?
+
+    var body: some View {
+        let layout = PlayerSwitcherLayout.self
+        HStack(spacing: PigSpacing.s) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                if let sides = game.sides, sides.count == 2 {
+                    ForEach(Array(sides.enumerated()), id: \.offset) { index, side in
+                        line(side, followed: game.followedSides.contains(index))
+                    }
+                } else {
+                    Text(game.title).font(.system(size: layout.gameRowText, weight: .heavy)).lineLimit(2)
+                        .pigMinimumScale(0.8, size: layout.gameRowText)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PlayerSwitcherGameStatus(game: game, size: PigType.caption, channel: game.channel)
+        }
+        .padding(.horizontal, PigSpacing.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(Color.pigMediaText)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(game.recordingWords ?? "")
+    }
+
+    private func line(_ side: PlayerGame.Side, followed: Bool) -> some View {
+        let layout = PlayerSwitcherLayout.self
+        return HStack(spacing: PigSpacing.s) {
+            SportBadge(name: side.name, logo: side.logo, league: game.game.league, client: client, size: layout.gameRowLogo,
+                       monogram: side.code)
+                .frame(width: layout.gameRowLogo, height: layout.gameRowLogo)
+            Text(side.switcherName).font(.system(size: layout.gameRowText, weight: .semibold)).lineLimit(1)
+                .pigMinimumScale(0.8, size: layout.gameRowText)
+            if followed {
+                Image(systemName: "star.fill").font(.system(size: PigType.caption)).foregroundStyle(Color.pigMediaAccent)
+                    .accessibilityLabel("Followed")
+            }
+            if side.possession {
+                Circle().fill(Color.pigMediaText).frame(width: layout.possessionDot, height: layout.possessionDot)
+                    .accessibilityLabel("Has the ball")
+            }
+            Spacer(minLength: PigSpacing.s)
+            if let score = side.score {
+                Text(score).font(.system(size: layout.gameRowText, weight: .heavy)).pigFigures().lineLimit(1)
+            }
+        }
+    }
+}
+
+/// A game peek (L1, L2): logo · short name · score · short name · logo on one line (the scores only when the row draws
+/// them, else "v"), then the clock and the competition badge at the open row's x. About 70 % of the open row's size and
+/// dimmed by opacity, never shrunk; the conveyor draws its darker glass.
+struct PlayerSwitcherGamePeek: View {
+    let game: PlayerGame
+    let client: APIClient?
+
+    var body: some View {
+        let layout = PlayerSwitcherLayout.self
+        HStack(spacing: PigSpacing.s) {
+            HStack(spacing: PigSpacing.s) {
+                if let sides = game.sides, sides.count == 2 {
+                    logo(sides[0])
+                    name(sides[0].switcherName)
+                    Text(score(sides)).font(.system(size: layout.gamePeekText, weight: .heavy)).pigFigures()
+                        .lineLimit(1).fixedSize()
+                    name(sides[1].switcherName)
+                    logo(sides[1])
+                } else {
+                    name(game.title)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(layout.gamePeekOpacity)
+            PlayerSwitcherGameStatus(game: game, size: layout.gamePeekText)
+                .opacity(layout.gamePeekOpacity)
+        }
+        .padding(.horizontal, PigSpacing.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(Color.pigMediaText)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "21 – 17" when the row draws both scores, else "v" (Scores off, a recording, none sent: D-66).
+    private func score(_ sides: [PlayerGame.Side]) -> String {
+        guard let home = sides[0].score, let away = sides[1].score else { return PlayerRecordingScore.hiddenMark }
+        return "\(home) – \(away)"
+    }
+
+    private func name(_ text: String) -> some View {
+        Text(text).font(.system(size: PlayerSwitcherLayout.gamePeekText, weight: .semibold)).lineLimit(1)
+            .pigMinimumScale(0.8, size: PlayerSwitcherLayout.gamePeekText)
+    }
+
+    private func logo(_ side: PlayerGame.Side) -> some View {
+        SportBadge(name: side.name, logo: side.logo, league: game.game.league, client: client,
+                   size: PlayerSwitcherLayout.gamePeekLogo, monogram: side.code)
+            .frame(width: PlayerSwitcherLayout.gamePeekLogo, height: PlayerSwitcherLayout.gamePeekLogo)
     }
 }
 #endif

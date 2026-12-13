@@ -401,4 +401,83 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertFalse(app.playerShowsGames)
         if let playback = app.playback { await app.endPlayback(playback) }
     }
+
+    // MARK: Live switcher B (Mark 13 Dec 2026, LIVE-SWITCHER-SPEC L1-L4)
+
+    /// L4. Before: the Live games rows held the game playing (with the rose ▶) and the pill counted it. Now the game playing
+    /// is never a row (its other channels are This game), the count is the other live games, and the stack opens on the
+    /// game next to the one playing in list order.
+    func testTheGamePlayingIsNotInTheLiveGamesRows() throws {
+        let rows = PlayerGames.list(try Self.front([Self.game("a"), Self.game("b"), Self.game("c")]), hidden: false)
+        let playing = try XCTUnwrap(PlayerGames.playing(rows, eventID: "b", channelID: nil))
+        let shown = PlayerGames.switcherGames(rows, playing: playing)
+        XCTAssertFalse(shown.map(\.id).contains("b"), "the game playing is never a row")
+        XCTAssertEqual(shown.map(\.id), ["a", "c"])
+        XCTAssertEqual(PlayerGames.liveCount(shown), 2, "Live games ● 2 while watching one of three")
+        XCTAssertEqual(shown[PlayerGames.switcherOpeningRow(playing: playing, count: shown.count)].id, "c",
+                       "it opens on the game after the one playing")
+        let last = try XCTUnwrap(PlayerGames.playing(rows, eventID: "c", channelID: nil))
+        let beforeLast = PlayerGames.switcherGames(rows, playing: last)
+        XCTAssertEqual(beforeLast[PlayerGames.switcherOpeningRow(playing: last, count: beforeLast.count)].id, "b",
+                       "the one before when the game playing is last")
+        let first = PlayerGames.switcherGames(rows, playing: 0)
+        XCTAssertEqual(first[PlayerGames.switcherOpeningRow(playing: 0, count: first.count)].id, "b")
+        XCTAssertEqual(PlayerGames.switcherGames(rows, playing: nil).map(\.id), ["a", "b", "c"], "nothing of these playing")
+        XCTAssertEqual(PlayerGames.switcherOpeningRow(playing: nil, count: 3), 0)
+        // No other live game: no Live games rows; the stack opens on This game or not at all (K20).
+        let alone = Array(rows.prefix(1))
+        XCTAssertEqual(PlayerGames.switcherGames(alone, playing: 0), [])
+        XCTAssertEqual(PlayerGames.liveCount(PlayerGames.switcherGames(alone, playing: 0)), 0)
+        XCTAssertNil(PlayerGames.openingSection(PlayerGames.sections(alone, playing: 0, gameChannels: [])))
+    }
+
+    /// L1: every row names a team by ESPN's short name (served `shortName`), else its abbreviation, else its name.
+    func testTheRowsNameTheTeamsByTheirShortNames() throws {
+        let competitors: [[String: Any]] = [["id": "1", "name": "Philadelphia Eagles", "abbreviation": "PHI", "shortName": "Eagles"],
+                                            ["id": "2", "name": "Washington Commanders", "abbreviation": "WSH"]]
+        let row = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("g", competitors: competitors)]), hidden: false).first)
+        XCTAssertEqual(row.sides?.map(\.switcherName), ["Eagles", "WSH"])
+        XCTAssertEqual(row.sides?.map(\.name), ["Philadelphia Eagles", "Washington Commanders"], "the full names stay (VoiceOver)")
+        let plain = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("p")]), hidden: false).first)
+        XCTAssertEqual(plain.sides?.map(\.switcherName), ["Green Bay Packers", "Chicago Bears"], "neither: the name")
+        let blank: [[String: Any]] = [["id": "1", "name": "Arsenal", "shortName": "  "], ["id": "2", "name": "Chelsea", "shortName": 7]]
+        let odd = try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("o", competitors: blank)]), hidden: false).first)
+        XCTAssertEqual(odd.sides?.map(\.switcherName), ["Arsenal", "Chelsea"], "an empty or malformed short name is left out")
+    }
+
+    /// L1: the possession dot: NFL, the side the served `situation.possession` names, while play is on.
+    func testTheTeamWithTheBallIsMarked() throws {
+        var nfl = Self.game("nfl")
+        nfl["situation"] = ["possession": "2", "down": 3]
+        var halftime = Self.game("half", status: "break")
+        halftime["situation"] = ["possession": "2"]
+        var nba = Self.game("nba", league: "NBA")
+        nba["situation"] = ["possession": "2"]
+        let rows = PlayerGames.list(try Self.front([nfl, halftime, nba, Self.game("none")]), hidden: false)
+        XCTAssertEqual(rows.first { $0.id == "nfl" }?.sides?.map(\.possession), [false, true])
+        for id in ["half", "nba", "none"] {
+            XCTAssertEqual(rows.first { $0.id == id }?.sides?.map(\.possession), [false, false], id)
+        }
+    }
+
+    /// L2. Before: a game at half time read "Q2 0:00" (photo 13 Dec 2026): the clock was built from the period and clock
+    /// whatever the status. A break reads as the served words, else "Break".
+    func testAGameAtItsBreakReadsAsWords() throws {
+        var half = Self.game("half", status: "break")
+        half["breakLabel"] = "Half"
+        let rows = PlayerGames.list(try Self.front([half, Self.game("bare", status: "break"), Self.game("live")]), hidden: false)
+        XCTAssertEqual(rows.first { $0.id == "half" }?.clock, "Half")
+        XCTAssertEqual(rows.first { $0.id == "bare" }?.clock, "Break")
+        XCTAssertEqual(rows.first { $0.id == "live" }?.clock, "Q2 5:00", "play on: the clock")
+    }
+
+    /// L2: every row carries the competition badge the Sport home tiles draw.
+    func testEveryRowHasTheCompetitionBadge() throws {
+        let rows = PlayerGames.list(try Self.front([Self.game("n"), Self.game("e", league: "EPL")]), hidden: false)
+        for row in rows {
+            XCTAssertEqual(row.badge, SportRowTile.badge(row.game), row.id)
+            XCTAssertNotNil(row.badgeColor, row.id)
+        }
+        XCTAssertEqual(rows.map(\.badge), ["NFL", "EPL"])
+    }
 }

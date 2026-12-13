@@ -340,7 +340,7 @@ final class PlayerTVModelTests: XCTestCase {
         for game in [true, false] {
             let rest = PlayerConveyorSlot(place: 0, game: game), peek = PlayerConveyorSlot(place: 1, game: game)
             XCTAssertEqual([rest.width, rest.height], [640, game ? 116 : 84])
-            XCTAssertEqual([peek.width, peek.height], [560, 70])
+            XCTAssertEqual([peek.width, peek.height], [game ? 640 : 560, 70], "L2: a game peek is as wide as the open row")
             XCTAssertEqual([rest.rowOpacity, rest.peekOpacity, rest.opacity], [1, 0, 1])
             XCTAssertEqual([peek.rowOpacity, peek.peekOpacity, peek.opacity], [0, 1, 1])
             for step in -200...200 {
@@ -399,6 +399,27 @@ final class PlayerTVModelTests: XCTestCase {
     func testTheSportSectionsAreLiveGamesAndThisGame() {
         XCTAssertEqual(PlayerSwitcherText.title(.liveGames), "Live games")
         XCTAssertEqual(PlayerSwitcherText.title(.otherChannels), "This game", "P-D2")
+    }
+
+    /// Live switcher B (L1, L2, L3). Before: game peeks were 560 wide against the open row's 640, so the clock moved as a
+    /// row opened. Now every game row is 640 wide with the badge slot and the clock column at fixed places from its right
+    /// edge; the peeks' text is about 70 % of the open row's and dimmed by opacity; the stack stays three rows.
+    func testEveryGameRowKeepsItsClockAndBadgeInPlace() {
+        let layout = PlayerSwitcherLayout.self
+        XCTAssertEqual(layout.peekWidth(game: true), layout.rowWidth)
+        XCTAssertEqual(layout.peekWidth(game: false), 560, "channel peeks are as they were")
+        for place in stride(from: -1.0, through: 1.0, by: 0.25) {
+            XCTAssertEqual(PlayerConveyorSlot(place: place, game: true).width, layout.rowWidth, "no width change at \(place)")
+        }
+        let ratio = layout.gamePeekText / layout.gameRowText
+        XCTAssertGreaterThanOrEqual(ratio, 0.65)
+        XCTAssertLessThanOrEqual(ratio, 0.75)
+        XCTAssertGreaterThanOrEqual(layout.gamePeekText, PigType.minimum, "never under the TV's smallest text")
+        XCTAssertLessThan(layout.gamePeekOpacity, 1)
+        // The names keep most of the row: padding, the clock column and the badge slot take the rest.
+        let names = layout.rowWidth - 2 * PigSpacing.m - layout.gameClockColumn - layout.gameBadgeSlot - 2 * PigSpacing.s
+        XCTAssertGreaterThanOrEqual(names, 320)
+        XCTAssertEqual(PlayerSwitcherStack.visibleRows, 3, "L3")
     }
 
     // MARK: Info card grid

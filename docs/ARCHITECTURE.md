@@ -265,6 +265,16 @@ controls are not used for live play.
   `PlayerConveyor`/`PlayerConveyorSlot`: 0.3 s ease-out for a press, 0.15 s a row in a chain, a hard stop at the ends,
   fades in place under Reduce Motion), a
   Sport play has two sections (Live games, This game), sections push sideways on `PigMotion.player` (0.3 s ease-out)
+  (live switcher B, Mark 13 Dec 2026, #373: L1 every game row is team logo + short name, the served `shortName`, else
+  the abbreviation, else the name (`Competitor.switcherName`); a peek is logo · name · score · name · logo at about
+  70 % of the open row's size, dimmed by opacity, the open row two lines of logo + name + score with a possession dot
+  for the NFL side with the ball; L2 every game row is 640 wide with the competition badge (`SportCompetitionBadge`,
+  as the Sport home tiles) at the right edge and the clock just left of it, the channel alone under it on the open row
+  (`PlayerSwitcherGameRow`, `PlayerSwitcherGamePeek`, `PlayerSwitcherGameStatus`), a break reads as the served
+  `breakLabel` ("Half", "HT"), else "Break" (`PlayerGames.clock`; `SportFrontText.cardClock` alone gave "Q2 0:00");
+  L3 three rows; L4 the game playing is not a Live games row and not in the pill's count (`PlayerGames.switcherGames`),
+  and Live games opens on the game next to it in list order (`switcherOpeningRow`, replacing K4 there); iPad and
+  iPhone keep their list),
   and it rises from the bottom and falls back at about a row's speed (`PigMotion.playerRise`, ease-in-out, 0.65 s at
   most; 1.4.3); the **transport** is Apple's (`PlayerTransport`, pure, `PlayerTVModel.swift`: click
   +/-10 s, hold scans 2x/3x/4x, paused swipe scrubs, Play/Pause or Select commits, Back cancels), read in UIKit by

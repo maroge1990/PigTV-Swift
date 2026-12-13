@@ -158,16 +158,24 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
     /// The server leaves it out for an account with Avoid spoilers on, and when ESPN has none; one that is empty or of
     /// another type is left out, never the competitor.
     var record: String? = nil
+    /// C-O (live switcher L5, 14 Dec 2026, additive): ESPN's `team.shortDisplayName` ("Eagles", "Man City"), for the
+    /// player's Live games rows. Absent when none or from an older server; empty or of another type is left out.
+    var shortName: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation, record }
+    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation, record, shortName }
 
-    init(id: String, name: String, logo: String?, abbreviation: String? = nil, record: String? = nil) {
+    init(id: String, name: String, logo: String?, abbreviation: String? = nil, record: String? = nil,
+         shortName: String? = nil) {
       self.id = id
       self.name = name
       self.logo = logo
       self.abbreviation = abbreviation
       self.record = record
+      self.shortName = shortName
     }
+
+    /// The Live games rows' name (L1): the short name, else the abbreviation, else the name.
+    var switcherName: String { shortName ?? abbreviation ?? name }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -180,6 +188,9 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
       let summary = ((try? c.decodeIfPresent(String.self, forKey: .record)) ?? nil)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       record = summary?.isEmpty == false ? summary : nil
+      let short = ((try? c.decodeIfPresent(String.self, forKey: .shortName)) ?? nil)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      shortName = short?.isEmpty == false ? short : nil
     }
     /// Only use cached same-server logos. Never fetch source URLs from a card.
     var cachedLogo: String? {

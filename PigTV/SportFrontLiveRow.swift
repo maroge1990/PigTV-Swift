@@ -461,7 +461,7 @@ enum SportRowTile {
 
     /// The badge's words: a cricket match's format ("TEST", "ODI", "T20"), else a short league code, else the league's
     /// initials.
-    static func badge(_ game: SportsGame) -> String {
+    nonisolated static func badge(_ game: SportsGame) -> String {
         if let format = game.format?.lowercased(), SportFrontBannerRules.internationalCricket.contains(game.league)
             || game.league.localizedCaseInsensitiveContains("cricket") {
             switch format {
@@ -477,12 +477,12 @@ enum SportRowTile {
         return String(initials.joined().uppercased().prefix(4))
     }
 
-    static let shortLeagues: [String: String] = ["Champions League": "UCL", "Europa League": "UEL", "A-League": "ALM",
+    nonisolated static let shortLeagues: [String: String] = ["Champions League": "UCL", "Europa League": "UEL", "A-League": "ALM",
                                                  "Big Bash": "BBL", "Six Nations": "6N", "Super Rugby": "SR",
                                                  "Rugby World Cup": "RWC", "Cricket": "INTL", "Women's Cricket": "INTL"]
 
     /// The colour of the sport button the game's sport has below the row (its first league's), so badge and button match.
-    static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
+    nonisolated static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
         let sport = front.sports.first { $0.league == game.league }?.sportName ?? game.league
         let chip = SportFrontBannerRules.chip(sport, in: front)
         return SportFrontText.leagueColorName(chip.league ?? game.league)

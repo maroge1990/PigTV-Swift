@@ -357,6 +357,14 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
         let logo: String?
         /// Nil: no score drawn (hidden, recording, no scores feed, or none sent).
         let score: String?
+        /// L1 (live switcher, 14 Dec 2026): the TV switcher's name, ESPN's short name ("Eagles"), else the abbreviation,
+        /// else the name (`SportsGame.Competitor.switcherName`).
+        var shortName: String? = nil
+        /// L1: this side has the ball (NFL, the served `situation.possession`, while play is on).
+        var possession = false
+
+        /// The name the TV switcher's rows draw.
+        var switcherName: String { shortName ?? name }
     }
 
     let game: SportsGame
@@ -377,6 +385,9 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
     /// Codex review of 465 (finding 3): the schedule's status ("scheduled", "waiting", "recording", "completed"); the mark
     /// and the spoken words come from it: a ring when set, the words while waiting, filled only while it captures.
     var recordingStatus: String? = nil
+    /// L2: the competition badge, as on the Sport home tiles (`SportRowTile.badge`, `badgeColorName`); nil: none.
+    var badge: String? = nil
+    var badgeColor: String? = nil
 
     var id: String { game.id }
 
@@ -473,18 +484,52 @@ nonisolated enum PlayerGames {
         let scores = SportFrontText.drawn(game, in: front, hidden: withheld).scores
         var sides: [PlayerGame.Side]?
         if game.competitors.count == 2, game.family != .motorsport {
+            let holder = possession(game)
             sides = game.competitors.enumerated().map { index, team in
                 PlayerGame.Side(name: team.name, code: code(team), logo: team.cachedLogo,
-                                score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil })
+                                score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
+                                shortName: team.switcherName, possession: holder != nil && team.id == holder)
             }
         }
         let followedSides = game.followedSides ?? []
         return PlayerGame(game: game, league: labels[game.league] ?? game.league,
-                          clock: SportFrontText.cardClock(game, in: front, hidden: withheld, calendar: calendar),
+                          clock: clock(game, in: front, hidden: withheld, calendar: calendar),
                           sides: sides, recording: recording, live: !game.isOnAir,
                           followedSides: followedSides,
                           channel: SportFrontText.playable(game, at: now)?.channels.first?.name ?? game.channels.first?.name,
-                          recordingStatus: game.recording.map { $0.status ?? "scheduled" })
+                          recordingStatus: game.recording.map { $0.status ?? "scheduled" },
+                          badge: SportRowTile.badge(game), badgeColor: SportRowTile.badgeColorName(game, in: front))
+    }
+
+    /// Where the game is up to. L2: at a break, its served words ("Half", "End Q1", "HT"), else "Break": never the clock
+    /// it stopped on ("Q2 0:00", photo 13 Dec 2026; `SportFrontText.cardClock` reads the period and clock whatever the
+    /// status).
+    static func clock(_ game: SportsGame, in front: SportFront, hidden: Bool, calendar: Calendar = .current) -> String {
+        if game.status == "break" { return game.statusLabel }
+        return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
+    }
+
+    /// L1: the competitor id with the ball: NFL, while play is on, from the served `situation.possession`.
+    static func possession(_ game: SportsGame) -> String? {
+        guard game.family == .americanFootball, game.status == "live",
+              let holder = game.situation?.possession, !holder.isEmpty else { return nil }
+        return holder
+    }
+
+    /// L4 (live switcher, Mark 13 Dec 2026): the Apple TV's Live games rows: every live game but the one playing (the same
+    /// match on its other channels is This game). The pill's count is `liveCount` of these.
+    static func switcherGames(_ games: [PlayerGame], playing: Int?) -> [PlayerGame] {
+        guard let playing, games.indices.contains(playing) else { return games }
+        let id = games[playing].id
+        return games.filter { $0.id != id }
+    }
+
+    /// L4: the row Live games opens on: the game next to the one playing in list order (the one after it, or before it
+    /// when it was last), with the one playing left out; the first when no game in the list is playing. Replaces K4 for
+    /// Live games.
+    static func switcherOpeningRow(playing: Int?, count: Int) -> Int {
+        guard let playing, count > 0 else { return 0 }
+        return min(max(0, playing), count - 1)
     }
 
     /// The competitor's abbreviation, else the first three letters (or digits) of its name in capitals.

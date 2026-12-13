@@ -389,7 +389,7 @@ nonisolated struct PlayerConveyorSlot: Equatable, Sendable {
     var growth: Double { max(0, 1 - abs(place)) }
     /// The row's centre from the ring's.
     var offset: CGFloat { CGFloat(place) * PlayerSwitcherLayout.pitch(game: game) }
-    var width: CGFloat { Self.mix(PlayerSwitcherLayout.peekWidth, PlayerSwitcherLayout.rowWidth, growth) }
+    var width: CGFloat { Self.mix(PlayerSwitcherLayout.peekWidth(game: game), PlayerSwitcherLayout.rowWidth, growth) }
     var height: CGFloat { Self.mix(PlayerSwitcherLayout.peekHeight, PlayerSwitcherLayout.rowHeight(game: game), growth) }
     var rowOpacity: Double { min(1, max(0, (0.5 - abs(place)) / Self.swap)) }
     var peekOpacity: Double { min(1, max(0, (abs(place) - 0.5) / Self.swap)) }
@@ -411,6 +411,23 @@ nonisolated enum PlayerSwitcherLayout {
     /// The peeks: 560 wide, 70 high, on darker glass.
     static let peekWidth: CGFloat = 560
     static let peekHeight: CGFloat = 70
+    /// L2 (live switcher B, Mark 13 Dec 2026): a game peek is as wide as the open row, so the clock and the competition
+    /// badge sit at one x on every row; a channel peek keeps 560.
+    static func peekWidth(game: Bool) -> CGFloat { game ? rowWidth : peekWidth }
+
+    // Game rows (L1, L2): names and scores on the left; at the right edge the competition badge (trailing in its slot, so
+    // badges of any width end at one x) with the clock just left of it, the channel under the clock on the open row.
+    static let gameBadgeSlot: CGFloat = 84
+    static let gameClockColumn: CGFloat = 160
+    /// The open row's names and scores, and the peeks' (about 70 %, Fable), which are dimmed by opacity, not shrunk.
+    static let gameRowText: CGFloat = 32
+    static let gamePeekText: CGFloat = 23
+    static let gamePeekOpacity: Double = 0.75
+    /// The open row's team logos, and the peeks'.
+    static let gameRowLogo: CGFloat = 36
+    static let gamePeekLogo: CGFloat = 28
+    /// The possession dot beside the team with the ball (NFL).
+    static let possessionDot: CGFloat = 10
     /// The gap between a peek and the cursor row.
     static let gap: CGFloat = 12
     /// The cursor row's centre (a game stack sits under its pills; a channel stack has none).
