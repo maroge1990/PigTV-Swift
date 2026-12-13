@@ -94,6 +94,30 @@ final class GuideCategoriesUITests: XCTestCase {
         attach(app, "guide-categories-band")
     }
 
+    /// 1.6.1 (A4, #377): Up from the band's first row reaches the tab bar, and on any filter (Favourites included) Up
+    /// from the button never sticks on the page. The old pill line's dead ends (build 2 D2) must not come back.
+    @MainActor
+    func testUpFromTheBandReachesTheTabBar() {
+        for filter in ["all", "favourites"] {
+            let app = launchGuide(filter: filter)
+            let button = app.buttons["guide.category"]
+            XCUIRemote.shared.press(.up)
+            XCTAssertTrue(waitUntil(3) { app.tabBars.buttons["TV Guide"].hasFocus },
+                          "\(filter): Up from the button: \(focusedID(app))")
+            // Down from the tab bar lands by the tab's place (it can be the band's calendar first), as in launchGuide.
+            for _ in 0..<6 where !button.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(2) { button.hasFocus } }
+            XCTAssertTrue(button.hasFocus, "\(filter): back down to the button: \(focusedID(app))")
+            XCUIRemote.shared.press(.down)
+            XCTAssertTrue(waitUntil(2) { self.focusedID(app).hasPrefix("guide.day.") }, "\(filter): Down to the days: \(focusedID(app))")
+            XCUIRemote.shared.press(.up)
+            XCTAssertTrue(waitUntil(2) { button.hasFocus }, "\(filter): Up from the days: \(focusedID(app))")
+            XCUIRemote.shared.press(.up)
+            XCTAssertTrue(waitUntil(3) { app.tabBars.buttons["TV Guide"].hasFocus },
+                          "\(filter): Up again from the button: \(focusedID(app))")
+            app.terminate()
+        }
+    }
+
     /// C4: the card opens on the chosen row; Down then Select chooses Favourites and closes onto the button, which says it.
     @MainActor
     func testTheCardChoosesACategoryAndClosesOntoTheButton() {
