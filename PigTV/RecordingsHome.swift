@@ -272,8 +272,8 @@ final class PendingRemovalLog {
 /// game's time (server 1042's `gameStart`), until its schedule exists and the ordinary row takes over. Pure.
 nonisolated enum PendingGames {
     /// The row's status: no schedule has it (`ScheduledRecording.isWaitingForChannel`).
-    static let status = "listing"
-    static let words = "Waiting for a channel"
+    static let status = ScheduledRecording.waitingForChannelStatus
+    static let words = ScheduledRecording.waitingForChannelWords
 
     /// The rows: each game rule that is on, has nothing scheduled (`upcoming` 0 and no active schedule for its game), and
     /// whose game is still to start; not one waiting on its Undo. A rule from an older server (no `gameStart`) has none.

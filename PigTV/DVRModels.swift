@@ -180,12 +180,14 @@ nonisolated struct ScheduledRecording: Decodable, Identifiable, Equatable, Senda
     var isCancelling: Bool { status == "cancelling" }
     /// 1.4.2 (item 9): a Coming up row standing for a game rule still waiting for its listing (`PendingGames`), not a
     /// schedule: its id is the rule's, negated, and its actions act on the rule.
-    var isWaitingForChannel: Bool { status == PendingGames.status }
+    var isWaitingForChannel: Bool { status == Self.waitingForChannelStatus }
+    static let waitingForChannelStatus = "listing"
+    static let waitingForChannelWords = "Waiting for a channel"
     /// Server 0324 (#12, C-M): up to ten other schedules this one clashes with; nil when none.
     var conflictsWith: [Int]? = nil
     var statusLabel: String {
         if isCancelling { return PageWords.cancelling }
-        if isWaitingForChannel { return PendingGames.words }
+        if isWaitingForChannel { return Self.waitingForChannelWords }
         guard status == "waiting" else { return status.capitalized }
         // Server 0324: a schedule can also wait for the recording slot; its `error` says which.
         if error?.contains("recording slot") == true { return "Waiting — another recording has the slot" }
