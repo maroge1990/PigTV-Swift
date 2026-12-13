@@ -2,7 +2,7 @@ import Foundation
 
 /// #58, #308, #369 (option B, Mark, 23 Nov 2026): one rule for the buttons of every player (live TV, a recording still
 /// being made, a finished recording) on every device. Buttons that move you in time sit on the progress bar: Start over at
-/// its start, Skip break and Go to live at its end. Everything else sits in one row in a fixed order, a button that does
+/// its start, Skip break and Go to live at its end (the Apple TV recording card joins them to the row, `joinedRow`). Everything else sits in one row in a fixed order, a button that does
 /// not apply left out and the rest closing up. Pure (tests `PlayerButtonsTests`).
 nonisolated enum PlayerButton: String, Equatable, Hashable, Sendable {
     // On the bar.
@@ -25,6 +25,19 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     init(_ shown: Set<PlayerButton>) {
         row = PlayerButton.rowOrder.filter(shown.contains)
         bar = PlayerButton.barOrder.filter(shown.contains)
+    }
+
+    init(row: [PlayerButton], bar: [PlayerButton]) {
+        self.row = row
+        self.bar = bar
+    }
+
+    /// Item 30 (1.6.2; board PQ8 A, Mark 14 Dec 2026): the Apple TV recording card keeps nothing beside its bar. Skip break
+    /// joins the round row at its left (the row is right-aligned, so Pause, Auto-skip and Audio & subtitles stay put when
+    /// a break comes and goes) and Go to live its right end; Start over (live TV) stays on the bar.
+    var joinedRow: PlayerButtons {
+        PlayerButtons(row: bar.filter { $0 == .skipBreak } + row + bar.filter { $0 == .goLive },
+                      bar: bar.filter { $0 != .skipBreak && $0 != .goLive })
     }
 
     /// Live TV. `startOver`: a recording of the programme now on the channel can be watched from its start (#308);
@@ -110,11 +123,12 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
         case (.left, .track), (.right, .track):
             break
         case (.up, .track):
-            // The nearest button is always the row's first: the whole bar ends left of the row (`PlayerInfoGrid`).
+            // Item 30: the bar runs under the whole row, so Up lands on Pause, the button that never moves (Skip break,
+            // at the row's left in a break, is one Left away; Select on the bar skips the break already); else the first.
             guard !buttons.row.isEmpty else { return false }
             line = .row
-            index = 0
-            button = buttons.row[0]
+            index = buttons.row.firstIndex(of: .playPause) ?? 0
+            button = buttons.row[index]
         case (.down, .row) where hasTrack:
             toTrack()
         case (.up, .bar) where hasTrack:
@@ -142,9 +156,10 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
         return true
     }
 
-    /// Puts it on `target` (a break starting while the chrome shows: Skip break), when that is shown.
+    /// Puts it on `target` (a break starting while the chrome shows: Skip break), when that is shown, in whichever line
+    /// holds it (item 30: the TV recording card's Skip break is in the row).
     mutating func select(_ target: PlayerButton, in buttons: PlayerButtons) {
-        let targetLine: Line = target.onBar ? .bar : .row
+        let targetLine: Line = buttons.row.contains(target) ? .row : .bar
         guard let at = buttons.buttons(in: targetLine).firstIndex(of: target) else { return }
         if targetLine == .bar, line == .row { rowIndex = index; rowButton = button }
         line = targetLine

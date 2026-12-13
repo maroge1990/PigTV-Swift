@@ -14,12 +14,13 @@ import AVFoundation
 //   Paused:            swipe the touch surface → scrub (the thumbnail rides over the knob); Play/Pause or Select plays
 //                      from there; Back returns to where it was
 //   Scanning:          Play/Pause, Select or Back → play from where the scan is
-//   Info shown:        three lines (`PlayerButtons`, `PlayerCursor`): the card's row (Pause, Auto-skip, Audio & subtitles
-//                      when the file has a choice), the progress bar, and the bar's buttons (Skip break, then Go to live,
-//                      in their fixed slots). 1.4.1 (R2): it opens on the bar, where Left/Right, hold, swipe, Play/Pause
-//                      and Back are the transport's, as with nothing on screen, and Select is Play/Pause, or Skip break
-//                      in a break. Up → the row · Down → the bar's buttons, when there are any. On the buttons: Left/Right
-//                      → choose in the line · Select → run it. Up from the row, Down past the last line, Back → hide
+//   Info shown:        two lines (`PlayerButtons`, `PlayerCursor`): the card's round row ([Skip break] Pause, Auto-skip,
+//                      Audio & subtitles when the file has a choice [Go to live]; item 30: Skip break joins at the left
+//                      only in a break, Go to live at the right end in red) and the progress bar under it, the whole
+//                      card wide. 1.4.1 (R2): it opens on the bar, where Left/Right, hold, swipe, Play/Pause and Back are
+//                      the transport's, as with nothing on screen, and Select is Play/Pause, or Skip break in a break.
+//                      Up → the row (on Pause) · Down from the row → the bar. On the row: Left/Right → choose · Select →
+//                      run it. Up from the row, Down from the bar, Back → hide
 //                      #335: Go to live, red, while a recording still being made plays more than 30 s short of its live point
 // Overlays hide themselves after a few idle seconds (not while paused).
 
@@ -44,11 +45,11 @@ struct RecordingPlayerView: View {
     @FocusState private var focused: Bool
     @Environment(\.pigRecordingSport) private var sport
 
-    /// #58 option B: Pause, Auto-skip and Audio & subtitles in the row; Skip break and Go to live (#335: red, never the
-    /// first selection) in their slots on the progress row.
+    /// #58 option B: Pause, Auto-skip and Audio & subtitles in the row; item 30: Skip break joins it at the left and Go to
+    /// live (#335: red, never the first selection) at its right end; the progress row holds the bar alone.
     private var buttons: PlayerButtons {
         PlayerButtons.recording(inBreak: model.inBreak != nil, hasBreaks: !model.breaks.isEmpty, canGoLive: model.canGoLive,
-                                tracks: model.hasTrackChoice)
+                                tracks: model.hasTrackChoice).joinedRow
     }
     private var allTracks: [PlaybackModel.MediaTrack] { model.audioTracks + model.subtitleTracks }
 
@@ -105,7 +106,7 @@ struct RecordingPlayerView: View {
         .onPlayPauseCommand(perform: togglePause)
         .onExitCommand(perform: back)
         .onChange(of: model.inBreak?.id) { _, id in
-            // Entering a break with the info shown: Skip break, on the progress row, is selected. On the bar the remote
+            // Entering a break with the info shown: Skip break, at the row's left, is selected. On the bar the remote
             // stays there: Left/Right are seeking, and Select skips the break already.
             if id != nil, chrome == .info, !onBar { cursor.select(.skipBreak, in: buttons) } else { settle() }
         }
@@ -191,7 +192,7 @@ struct RecordingPlayerView: View {
         switch item {
         case .skipBreak:
             model.skipBreak()
-            settle() // the nearest button left on the progress row, else back to the row
+            settle() // the nearest button left in the row (Pause)
         case .playPause: model.togglePause()
         case .autoSkip: model.autoSkip.toggle()
         case .tracks:
@@ -305,16 +306,13 @@ struct RecordingPlayerView: View {
         let moving = transport.scanning || transport.scrubbing
         let knob = transport.target ?? scanAt ?? timeline?.elapsed ?? 0
         let fraction = end > 0 ? min(1, max(0, knob / end)) : 0
-        PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil) {
-            lead
+        PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil,
+                       tones: shown.row.map { tone($0) }) {
+            lead(buttons: shown.row.count)
         } progress: {
             PlayerRecordingProgress(elapsed: RecordingTimeline.clock(knob),
                                     remaining: timeline == nil ? "" : "−" + RecordingTimeline.clock(max(0, end - knob)),
-                                    fraction: fraction, breaks: breakFractions(timeline), focused: at.line == .track) {
-                if shown.bar.contains(.skipBreak) { barPill(.skipBreak, shown, at: at) }
-            } goLive: {
-                if shown.bar.contains(.goLive) { barPill(.goLive, shown, at: at) }
-            }
+                                    fraction: fraction, breaks: breakFractions(timeline), focused: at.line == .track)
         }
         if moving {
             // The thumbnail rides above the knob, over the card's top edge so it covers none of the card's words; the
@@ -324,30 +322,35 @@ struct RecordingPlayerView: View {
                 PlayerScrubPreview(thumbnail: thumbnail,
                                    time: [transport.rateText, RecordingTimeline.clock(knob)].compactMap { $0 }.joined(separator: " · "),
                                    bottom: grid.card.minY - PigSpacing.s,
-                                   left: PlayerScrubLayout.previewLeft(fraction: fraction, track: grid.bar, within: grid.card))
+                                   left: PlayerScrubLayout.previewLeft(fraction: fraction, track: grid.recordingBar,
+                                                                       within: grid.card))
             }
         }
     }
 
-    /// A button on the progress row (Go to live red, #335), rose while the remote is on it.
-    private func barPill(_ item: PlayerButton, _ shown: PlayerButtons, at: PlayerCursor) -> some View {
-        PlayerBarPill(icon: icon(item), label: label(item), selected: at.line == .bar && at.current(in: shown) == item,
-                      destructive: item == .goLive)
+    /// Item 30: Skip break's icon is the break colour (amber) at rest; Go to live is red glass (#335).
+    private func tone(_ item: PlayerButton) -> PlayerCardButton.Tone {
+        switch item {
+        case .skipBreak: return .warning
+        case .goLive: return .danger
+        default: return .plain
+        }
     }
 
-    @ViewBuilder private var lead: some View {
+    /// The card's left part, ending at least 56 before a row of `count` buttons (item 30: it narrows as the row grows).
+    @ViewBuilder private func lead(buttons count: Int) -> some View {
         let recording = model.recording
         if let card = RecordingSportCard.make(recording, context: sport()) {
-            PlayerSportLead(home: PlayerCardTeam(name: card.home.name, logo: card.home.logo),
-                            away: PlayerCardTeam(name: card.away.name, logo: card.away.logo),
-                            league: card.league, client: model.artworkClient, score: card.score, clock: nil,
-                            caption: card.caption, grey: card.grey, recording: true) {
-                EmptyView()
-            }
+            PlayerRecordingSportLead(home: PlayerCardTeam(name: card.home.name, logo: card.home.logo),
+                                     away: PlayerCardTeam(name: card.away.name, logo: card.away.logo),
+                                     league: card.league, client: model.artworkClient, score: card.score,
+                                     caption: card.caption, grey: card.grey,
+                                     end: PlayerInfoGrid.recordingLeadEnd(buttons: count))
         } else {
             PlayerGeneralLead(artwork: recording.image, logo: recording.channel_logo,
                               channelName: recording.channel_name ?? "Recording", client: model.artworkClient,
-                              title: recording.title, episode: nil, description: nil, recording: true) {
+                              title: recording.title, episode: nil, description: nil,
+                              column: PlayerInfoGrid.recordingTextColumn(buttons: count)) {
                 HStack(spacing: PigSpacing.s) {
                     Text(recording.channel_name ?? "Recording")
                     if let date = recording.started {

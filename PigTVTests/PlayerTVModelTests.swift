@@ -433,10 +433,94 @@ final class PlayerTVModelTests: XCTestCase {
 
     /// 1.4.1 (R2): the recording card's preview follows its own bar and stays over the card.
     func testTheRecordingCardsPreviewFollowsItsBar() {
-        let bar = PlayerInfoGrid.bar, card = PlayerInfoGrid.card
-        XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 0.5, track: bar, within: card), 520)
+        let bar = PlayerInfoGrid.recordingBar, card = PlayerInfoGrid.card
+        XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 0.5, track: bar, within: card), 800)
         XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 0, track: bar, within: card), 72)
+        XCTAssertEqual(PlayerScrubLayout.previewLeft(fraction: 1, track: bar, within: card), 1528)
         XCTAssertGreaterThanOrEqual(PlayerScrubLayout.previewLeft(fraction: -5, track: 60...100, within: card), card.minX)
+    }
+
+    /// Item 30 (board PQ8 A, Mark 14 Dec 2026). Before: the recording card's bar stopped at x 1128 with remaining at 1168,
+    /// leaving fixed slots for Skip break (1342-1592) and Go to live (1608-1820) on the progress row, empty without a break.
+    /// Now one line, elapsed | bar 232-1688 | remaining, whatever shows; Skip break joins the round row at its left and Go
+    /// to live at its right end.
+    func testTheRecordingCardsBarSpansTheCardWhateverShows() {
+        let grid = PlayerInfoGrid.self
+        XCTAssertEqual(grid.recordingBar, 232...1688)
+        XCTAssertEqual(grid.recordingElapsed.lowerBound, grid.left, "elapsed at the left inset")
+        XCTAssertLessThan(grid.recordingElapsed.upperBound, grid.recordingBar.lowerBound)
+        XCTAssertEqual(grid.recordingRemaining.upperBound, grid.buttonsRight, "remaining at the right inset")
+        XCTAssertGreaterThan(grid.recordingRemaining.lowerBound, grid.recordingBar.upperBound)
+        XCTAssertEqual((grid.recordingBar.lowerBound + grid.recordingBar.upperBound) / 2, grid.card.midX, "centred on the card")
+        for inBreak in [false, true] {
+            for canGoLive in [false, true] {
+                let buttons = PlayerButtons.recording(inBreak: inBreak, hasBreaks: true, canGoLive: canGoLive,
+                                                      tracks: true).joinedRow
+                XCTAssertEqual(buttons.bar, [], "nothing beside the bar (break \(inBreak), live \(canGoLive))")
+            }
+        }
+    }
+
+    func testSkipBreakJoinsTheRowsLeftAndGoToLiveItsRightEnd() {
+        func row(inBreak: Bool, canGoLive: Bool, tracks: Bool = true) -> [PlayerButton] {
+            PlayerButtons.recording(inBreak: inBreak, hasBreaks: true, canGoLive: canGoLive, tracks: tracks).joinedRow.row
+        }
+        XCTAssertEqual(row(inBreak: false, canGoLive: false), [.playPause, .autoSkip, .tracks])
+        XCTAssertEqual(row(inBreak: true, canGoLive: false), [.skipBreak, .playPause, .autoSkip, .tracks])
+        XCTAssertEqual(row(inBreak: false, canGoLive: true), [.playPause, .autoSkip, .tracks, .goLive], "still recording")
+        XCTAssertEqual(row(inBreak: true, canGoLive: true), [.skipBreak, .playPause, .autoSkip, .tracks, .goLive])
+        XCTAssertEqual(row(inBreak: true, canGoLive: false, tracks: false), [.skipBreak, .playPause, .autoSkip])
+        // A break coming and going never moves Pause, Auto-skip or Audio & subtitles (the row is right-aligned).
+        for canGoLive in [false, true] {
+            let before = row(inBreak: false, canGoLive: canGoLive), during = row(inBreak: true, canGoLive: canGoLive)
+            for item in [PlayerButton.playPause, .autoSkip, .tracks] {
+                XCTAssertEqual(PlayerInfoGrid.buttonLeft(before.firstIndex(of: item)!, of: before.count),
+                               PlayerInfoGrid.buttonLeft(during.firstIndex(of: item)!, of: during.count), "\(item)")
+            }
+        }
+        // Live TV keeps Start over and Go to live on its own bar.
+        let live = PlayerButtons.live(startOver: true, goLive: true, tracks: false, lastChannel: false, syncMarker: false)
+        XCTAssertEqual(live.bar, [.startOver, .goLive])
+    }
+
+    /// Fable (PQ8): the lead (teams and score, or the text column) ends at least 56 before the row, which grows to five
+    /// buttons in a break of a recording still being made; the names narrow, never under the buttons.
+    func testTheRecordingLeadEndsBeforeTheRow() {
+        let grid = PlayerInfoGrid.self
+        for count in 1...5 {
+            let rowStart = grid.buttonLeft(0, of: count)
+            XCTAssertLessThanOrEqual(grid.recordingLeadEnd(buttons: count), rowStart - 56, "\(count) buttons")
+            XCTAssertEqual(grid.recordingTextColumn(buttons: count).upperBound, grid.recordingLeadEnd(buttons: count))
+            XCTAssertEqual(grid.recordingTextColumn(buttons: count).lowerBound, grid.textColumn.lowerBound)
+        }
+        XCTAssertEqual(grid.recordingLeadEnd(buttons: 5), 1112)
+        XCTAssertEqual(grid.recordingLeadEnd(buttons: 3), 1376, "before: 1392, under the row's first ring")
+        // The widest score with five buttons still leaves each name room for a word ("Bangladesh" at 80 %).
+        let score = "284 & 206 – 390 & 314/6d"
+        let type = grid.scoreType(score)
+        let fixed = 2 * grid.logo + 2 * 18 + 2 * grid.nameGap + type.width(score)
+        XCTAssertGreaterThanOrEqual((grid.recordingLeadEnd(buttons: 5) - grid.left - fixed) / 2, 140)
+    }
+
+    /// The remote on the joined row: Up from the bar lands on Pause (never Go to live), a break starting selects Skip
+    /// break in the row, and its end puts the remote back on Pause; Down from the bar hides (no buttons below it).
+    func testTheRemoteOnTheRecordingCardsJoinedRow() {
+        let plain = PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: true, tracks: true).joinedRow
+        let breakRow = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true, tracks: true).joinedRow
+        var cursor = PlayerCursor()
+        cursor.open(in: breakRow, onTrack: true)
+        XCTAssertTrue(cursor.move(.up, in: breakRow))
+        XCTAssertEqual(cursor.current(in: breakRow), .playPause)
+        XCTAssertTrue(cursor.move(.left, in: breakRow))
+        XCTAssertEqual(cursor.current(in: breakRow), .skipBreak)
+        XCTAssertEqual(cursor.current(in: plain), .playPause, "the break over: back on Pause")
+        cursor.open(in: plain, onTrack: true)
+        XCTAssertTrue(cursor.move(.up, in: plain))
+        cursor.select(.skipBreak, in: breakRow)
+        XCTAssertEqual(cursor.line, .row)
+        XCTAssertEqual(cursor.current(in: breakRow), .skipBreak, "a break starting selects Skip break")
+        cursor.open(in: plain, onTrack: true)
+        XCTAssertFalse(cursor.move(.down, in: plain), "nothing below the bar: Down hides")
     }
 
     func testTheThumbnailStaysOnTheScreen() {
@@ -456,23 +540,20 @@ final class PlayerTVModelTests: XCTestCase {
 
     /// The 1.3.0 gate's screenshot: "21 – 14" was cut to "21 –…" in a slot sized for "2 – 1"; a Test match lost a side.
     func testTheScoreSlotHoldsTheWholeScore() {
-        XCTAssertEqual(PlayerInfoGrid.scoreLayout(nil, recording: false).slot, 552...676, "v keeps the grid's slot")
-        XCTAssertEqual(PlayerInfoGrid.scoreLayout(nil, recording: true).slot, PlayerInfoGrid.recordingScore)
+        XCTAssertEqual(PlayerInfoGrid.scoreLayout(nil).slot, 552...676, "v keeps the grid's slot")
         let expected: [(String, PlayerInfoGrid.ScoreType)] = [
             ("2 – 1", .hero), ("21 – 14", .hero), ("112 – 108", .hero), ("399/9 – 397/9", .display),
             ("284 & 206 – 390 & 314/6d", .sectionTitle),
         ]
-        for recording in [false, true] {
-            for (score, type) in expected {
-                let layout = PlayerInfoGrid.scoreLayout(score, recording: recording)
-                XCTAssertEqual(layout.type, type, score)
-                XCTAssertGreaterThanOrEqual((layout.slot.upperBound - layout.slot.lowerBound).rounded(), type.width(score), score)
-                XCTAssertEqual((layout.slot.lowerBound + layout.slot.upperBound) / 2,
-                               recording ? 746 : PlayerInfoGrid.scoreCentre, "it grows about the centre")
-                // Each name keeps room for a word of it ("Bangladesh") at its smallest.
-                let logo = recording ? PlayerInfoGrid.recordingAwayLogo : PlayerInfoGrid.awayLogo
-                XCTAssertGreaterThanOrEqual(logo - 18 - (layout.slot.upperBound + PlayerInfoGrid.nameGap), 150, score)
-            }
+        for (score, type) in expected {
+            let layout = PlayerInfoGrid.scoreLayout(score)
+            XCTAssertEqual(layout.type, type, score)
+            XCTAssertEqual(PlayerInfoGrid.scoreType(score), type, "a recording's packed lead uses the same type")
+            XCTAssertGreaterThanOrEqual((layout.slot.upperBound - layout.slot.lowerBound).rounded(), type.width(score), score)
+            XCTAssertEqual((layout.slot.lowerBound + layout.slot.upperBound) / 2, PlayerInfoGrid.scoreCentre,
+                           "it grows about the centre")
+            // Each name keeps room for a word of it ("Bangladesh") at its smallest.
+            XCTAssertGreaterThanOrEqual(PlayerInfoGrid.awayLogo - 18 - (layout.slot.upperBound + PlayerInfoGrid.nameGap), 150, score)
         }
         #if canImport(UIKit)
         for (score, type) in expected {

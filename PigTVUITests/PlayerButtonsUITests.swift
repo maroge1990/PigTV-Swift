@@ -2,8 +2,9 @@ import XCTest
 
 #if os(tvOS)
 /// #58, #308 (option B, Apple 406): the Apple TV players' two lines of buttons on the remote: the row (Pause first) and
-/// the progress bar (Start over at its start; Skip break, then Go to live, at its end). Before: one row, no Pause in the
-/// live row, no Start over, and Down hid the chrome. Needs the review movie (Tools/generate-brand-review-media.sh).
+/// the progress bar (Start over at its start; Go to live at its end). Before: one row, no Pause in the live row, no Start
+/// over, and Down hid the chrome. Item 30: a recording's Skip break and Go to live join its row instead (its left and its
+/// right end). Needs the review movie (Tools/generate-brand-review-media.sh).
 final class PlayerButtonsUITests: XCTestCase {
     private static let media = "/private/tmp/pig-deep-media/review.mp4"
 
@@ -114,32 +115,34 @@ final class PlayerButtonsUITests: XCTestCase {
         app.terminate()
     }
 
-    /// The bar's buttons are Down from it; paused inside the break, so nothing hides or ends meanwhile.
+    /// Item 30 (board PQ8 A): Skip break and Go to live are round buttons in the row, Skip break at its left and Go to live
+    /// at its right end; nothing is Down from the bar. Before, they were pills on the progress row, Down from the bar.
+    /// Paused inside the break, so nothing hides or ends meanwhile.
     @MainActor
-    func testSkipBreakAndGoToLiveAreDownFromTheBar() throws {
+    func testSkipBreakAndGoToLiveJoinTheRow() throws {
         let (app, surface) = try launch("recording-player-golive", ["PIGTV_UI_TEST_SEEK": "12"])
         expect(surface, "break=1", timeout: 5)
         XCUIRemote.shared.press(.playPause)
         expect(surface, "paused=true")
         expect(surface, "info; action=0; line=track", "a break leaves the remote on the bar")
-        XCUIRemote.shared.press(.down)
-        expect(surface, "line=bar; button=skipBreak", "Down lands on Skip break (the right end's first)")
-        XCUIRemote.shared.press(.right)
-        expect(surface, "line=bar; button=goLive", "Go to live after Skip break")
+        Self.save("recording-card-break-golive") // the busiest card: both joined buttons (mac-gate --shots)
         XCUIRemote.shared.press(.up)
-        expect(surface, "line=track")
-        XCUIRemote.shared.press(.up)
-        expect(surface, "line=row; button=playPause")
-        XCUIRemote.shared.press(.right)
-        expect(surface, "line=row; button=autoSkip")
+        expect(surface, "line=row; button=playPause", "Up lands on Pause")
+        XCUIRemote.shared.press(.left)
+        expect(surface, "action=0; line=row; button=skipBreak", "Skip break at the row's left")
+        Self.save("recording-card-skip-break-focused")
+        for _ in 0..<5 { XCUIRemote.shared.press(.right) }
+        expect(surface, "line=row; button=goLive", "Go to live at the row's right end")
         XCUIRemote.shared.press(.down)
         expect(surface, "line=track")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { !self.state(surface).contains("break=1") }, "Select on the bar skips the break: \(state(surface))")
+        XCUIRemote.shared.press(.down)
+        expect(surface, "hidden", "nothing below the bar")
+        XCUIRemote.shared.press(.select) // nothing on screen in a break: Select skips it
+        XCTAssertTrue(waitUntil(5) { !self.state(surface).contains("break=1") }, "Select skips the break: \(state(surface))")
         app.terminate()
     }
 
-    /// With the remote on the row, a break starting still selects Skip break.
+    /// With the remote on the row, a break starting still selects Skip break (now in the row, at its left).
     @MainActor
     func testABreakStartingSelectsSkipBreakFromTheRow() throws {
         let (app, surface) = try launch("recording-player-golive", ["PIGTV_UI_TEST_SEEK": "5"])
@@ -153,10 +156,21 @@ final class PlayerButtonsUITests: XCTestCase {
             right.toggle()
             return self.position(surface) >= 8
         }, "the recording plays up to the break: \(state(surface))")
-        expect(surface, "line=bar; button=skipBreak", "a break starting selects Skip break", timeout: 8)
+        expect(surface, "line=row; button=skipBreak", "a break starting selects Skip break", timeout: 8)
         XCUIRemote.shared.press(.down)
-        expect(surface, "hidden", "Down from the bar's buttons hides")
+        expect(surface, "line=track", "Down from the row reaches the bar")
         app.terminate()
+    }
+
+    /// A screenshot for `mac-gate --shots` (PIGTV_SCREENSHOT_DIR), kept as an attachment too.
+    @MainActor
+    private static func save(_ name: String) {
+        Thread.sleep(forTimeInterval: 1)
+        let shot = XCUIScreen.main.screenshot()
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
     }
 }
 #endif

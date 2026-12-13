@@ -60,18 +60,38 @@ struct PlayerChromeLayer<Content: View>: View {
 // MARK: Info card (P-D5)
 
 /// One round button of the card: a 68 pt circle on the centre line, its name under it. At rest a translucent white fill
-/// (S5, no glass on glass), rose with the ring and the lift while the remote is on it (S10).
+/// (S5, no glass on glass), rose with the ring and the lift while the remote is on it (S10). Item 30: a recording's Skip
+/// break has the break colour's (amber) icon at rest; its Go to live is red glass, so a jump that far is never a surprise.
 struct PlayerCardButton: View {
+    enum Tone: Equatable { case plain, warning, danger }
+
     let icon: String
     let label: String
     let selected: Bool
+    var tone: Tone = .plain
+
+    static func fill(selected: Bool, tone: Tone) -> Color {
+        switch tone {
+        case .danger: return selected ? Color.pigDanger : Color.pigDanger.opacity(0.45)
+        case .plain, .warning: return PlayerBarPill.fill(selected: selected, destructive: false)
+        }
+    }
+
+    static func glyph(selected: Bool, tone: Tone) -> Color {
+        switch tone {
+        case .danger: return Color.white
+        case .warning: return selected ? Color.pigOnAccent : Color.pigWarning
+        case .plain: return PlayerBarPill.glyph(selected: selected, destructive: false)
+        }
+    }
+
     var body: some View {
         VStack(spacing: PlayerInfoGrid.buttonLabelGap) {
             Image(systemName: icon)
                 .font(.system(size: PigType.cardTitle, weight: .semibold))
                 .frame(width: PlayerInfoGrid.buttonCircle, height: PlayerInfoGrid.buttonCircle)
-                .background(PlayerBarPill.fill(selected: selected, destructive: false), in: Circle())
-                .foregroundStyle(PlayerBarPill.glyph(selected: selected, destructive: false))
+                .background(Self.fill(selected: selected, tone: tone), in: Circle())
+                .foregroundStyle(Self.glyph(selected: selected, tone: tone))
                 .overlay {
                     let lit = selected
                     Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
@@ -95,6 +115,8 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
     let buttons: [(icon: String, label: String)]
     /// The button the remote is on, when it is on the row.
     let selected: Int?
+    /// Each button's tone, by position (none: all plain).
+    var tones: [PlayerCardButton.Tone] = []
     @ViewBuilder let lead: () -> Lead
     @ViewBuilder let progress: () -> Progress
 
@@ -103,7 +125,8 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
         ZStack(alignment: .topLeading) {
             lead()
             ForEach(Array(buttons.enumerated()), id: \.offset) { index, item in
-                PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected)
+                PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected,
+                                 tone: tones.indices.contains(index) ? tones[index] : .plain)
                     .cardPlaced(x: grid.buttonLeft(index, of: buttons.count),
                                 y: grid.centreLine - grid.buttonCircle / 2, width: grid.buttonCell,
                                 height: grid.card.maxY - (grid.centreLine - grid.buttonCircle / 2) - PigSpacing.xl,
@@ -142,14 +165,12 @@ struct PlayerSportLead<Detail: View>: View {
     var caption: String? = nil
     /// The grey line's words ("League · Round · Channel number").
     let grey: String
-    /// A recording's layout: the away logo at x 1304 and the score slot x 666–826.
-    var recording = false
     @ViewBuilder let detail: () -> Detail
 
     var body: some View {
         let grid = PlayerInfoGrid.self
-        let awayLogo = recording ? grid.recordingAwayLogo : grid.awayLogo
-        let layout = grid.scoreLayout(shortScore, recording: recording)
+        let awayLogo = grid.awayLogo
+        let layout = grid.scoreLayout(shortScore)
         let slot = layout.slot
         let scoreLeft = slot.lowerBound, scoreRight = slot.upperBound
         let nameTop = grid.centreLine - PigType.sectionTitle
@@ -181,8 +202,7 @@ struct PlayerSportLead<Detail: View>: View {
                 Text(grey).font(.system(size: PigType.caption, weight: .medium)).lineLimit(1)
                 detail()
             }
-            .cardPlaced(x: grid.left, y: grid.greyLine - PigType.caption,
-                        width: (recording ? grid.recordingTextColumn.upperBound : grid.textColumn.upperBound) - grid.left,
+            .cardPlaced(x: grid.left, y: grid.greyLine - PigType.caption, width: grid.textColumn.upperBound - grid.left,
                         height: PigType.caption * 2)
         }
     }
@@ -215,6 +235,77 @@ struct PlayerSportLead<Detail: View>: View {
     }
 }
 
+/// A recorded game's left part (item 30, board PQ8 A): badge, name, score (or "v"), name, badge in one line from the
+/// left inset, each badge beside its name, the whole block ending `end` (at least 56 before the round row): the names
+/// narrow (two lines, then smaller) as the row grows, never under it. "Full time" under the score; the grey line below.
+struct PlayerRecordingSportLead: View {
+    let home: PlayerCardTeam
+    let away: PlayerCardTeam
+    let league: String
+    let client: APIClient?
+    /// The final score when allowed ("2 – 1"); nil draws "v".
+    let score: String?
+    var caption: String? = nil
+    let grey: String
+    /// Where the block ends (`PlayerInfoGrid.recordingLeadEnd`).
+    let end: CGFloat
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let height = grid.logo + PigType.caption * 2 // room for "Full time" under the score
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                badge(home)
+                name(home.name).multilineTextAlignment(.trailing).padding(.leading, PigSpacing.m)
+                scoreView.padding(.horizontal, grid.nameGap)
+                name(away.name).padding(.trailing, PigSpacing.m)
+                badge(away)
+            }
+            .frame(height: grid.logo)
+            .cardPlaced(x: grid.left, y: grid.centreLine - grid.logo / 2, width: end - grid.left, height: height,
+                        alignment: .topLeading)
+            Text(grey).font(.system(size: PigType.caption, weight: .medium)).lineLimit(1)
+                .cardPlaced(x: grid.left, y: grid.greyLine - PigType.caption, width: end - grid.left,
+                            height: PigType.caption * 2)
+        }
+    }
+
+    private func badge(_ team: PlayerCardTeam) -> some View {
+        SportBadge(name: team.name, logo: team.logo, league: league, client: client, size: PlayerInfoGrid.logo,
+                   monogram: team.code)
+            .frame(width: PlayerInfoGrid.logo, height: PlayerInfoGrid.logo)
+    }
+
+    private func name(_ text: String) -> some View {
+        Text(text).font(.system(size: PigType.sectionTitle, weight: .heavy)).lineLimit(2)
+            .pigMinimumScale(0.8, size: PigType.sectionTitle)
+            .layoutPriority(-1)
+    }
+
+    @ViewBuilder private var scoreView: some View {
+        let shortScore = score.map(SportScoreText.card)
+        let type = PlayerInfoGrid.scoreType(shortScore)
+        Group {
+            if let score, let shortScore {
+                let size = type == .hero ? PigType.hero : type == .display ? PigType.display : PigType.sectionTitle
+                Text(shortScore).font(.system(size: size, weight: .heavy)).pigFigures().lineLimit(1)
+                    .accessibilityLabel(score)
+                    .accessibilityIdentifier("player.card.score")
+            } else {
+                Text(PlayerRecordingScore.hiddenMark).font(.system(size: PigType.display, weight: .regular))
+                    .accessibilityIdentifier("player.card.versus")
+            }
+        }
+        .fixedSize()
+        .overlay {
+            if let caption {
+                Text(caption).font(.system(size: PigType.caption, weight: .semibold)).fixedSize()
+                    .offset(y: PlayerInfoGrid.clockCentre - PlayerInfoGrid.centreLine)
+            }
+        }
+    }
+}
+
 /// The general version's left part: the artwork slot (300 × 169) and the text column exactly as high: the channel line,
 /// the title, the episode and two lines of description.
 struct PlayerGeneralLead<Channel: View>: View {
@@ -226,14 +317,13 @@ struct PlayerGeneralLead<Channel: View>: View {
     let title: String
     let episode: String?
     let description: String?
-    /// A recording's wider text column.
-    var recording = false
+    /// The text column: the live card's, or a recording's (`PlayerInfoGrid.recordingTextColumn`, item 30).
+    var column: ClosedRange<CGFloat> = PlayerInfoGrid.textColumn
     @ViewBuilder let channelLine: () -> Channel
 
     var body: some View {
         let grid = PlayerInfoGrid.self
         let top = grid.artworkTop
-        let column = recording ? grid.recordingTextColumn : grid.textColumn
         ZStack(alignment: .topLeading) {
             PlayerArtworkSlot(artwork: artwork, logo: logo, name: channelName, client: client)
                 .cardPlaced(x: grid.left, y: top, width: grid.artwork.width, height: grid.artwork.height)
@@ -318,38 +408,32 @@ struct PlayerLiveProgress<Live: View, Next: View>: View {
     }
 }
 
-/// A recording card's progress row: elapsed, the bar with its break marks, remaining, then the fixed slots: Skip break
-/// (only in a break) and Go to live (only while it is still being recorded).
-struct PlayerRecordingProgress<SkipBreak: View, GoLive: View>: View {
+/// A recording card's progress row (item 30, board PQ8 A): one line across the card, elapsed at the left inset, the bar
+/// with its break marks (x 232-1688), remaining at the right inset. Skip break and Go to live are round buttons in the
+/// row above (`PlayerButtons.joinedRow`), so nothing else sits here and the bar never changes length.
+struct PlayerRecordingProgress: View {
     let elapsed: String
     let remaining: String
     let fraction: Double
     let breaks: [ClosedRange<Double>]
     /// The remote is on the bar (1.4.1, R2).
     let focused: Bool
-    @ViewBuilder let skipBreak: () -> SkipBreak
-    @ViewBuilder let goLive: () -> GoLive
 
     var body: some View {
         let grid = PlayerInfoGrid.self
         let lineTop = grid.progressLine - PigButtonType.tvMinHeight / 2
         ZStack(alignment: .topLeading) {
             Text(elapsed).font(.system(size: PigType.caption, weight: focused ? .bold : .semibold)).pigFigures()
-                .cardPlaced(x: grid.left, y: lineTop, width: grid.bar.lowerBound - grid.left - PigSpacing.s,
+                .cardPlaced(x: grid.recordingElapsed.lowerBound, y: lineTop,
+                            width: grid.recordingElapsed.upperBound - grid.recordingElapsed.lowerBound,
                             height: PigButtonType.tvMinHeight)
             PlayerCardTrack(fraction: fraction, knob: true, breaks: breaks, focused: focused)
-                .cardPlaced(x: grid.bar.lowerBound, y: lineTop, width: grid.bar.upperBound - grid.bar.lowerBound,
+                .cardPlaced(x: grid.recordingBar.lowerBound, y: lineTop,
+                            width: grid.recordingBar.upperBound - grid.recordingBar.lowerBound,
                             height: PigButtonType.tvMinHeight)
             Text(remaining).font(.system(size: PigType.caption, weight: .semibold)).pigFigures()
-                .cardPlaced(x: grid.remaining, y: lineTop, width: grid.skipBreakSlot.lowerBound - grid.remaining,
-                            height: PigButtonType.tvMinHeight)
-            skipBreak()
-                .cardPlaced(x: grid.skipBreakSlot.lowerBound, y: lineTop,
-                            width: grid.skipBreakSlot.upperBound - grid.skipBreakSlot.lowerBound,
-                            height: PigButtonType.tvMinHeight, alignment: .trailing)
-            goLive()
-                .cardPlaced(x: grid.goLiveSlot.lowerBound, y: lineTop,
-                            width: grid.goLiveSlot.upperBound - grid.goLiveSlot.lowerBound,
+                .cardPlaced(x: grid.recordingRemaining.lowerBound, y: lineTop,
+                            width: grid.recordingRemaining.upperBound - grid.recordingRemaining.lowerBound,
                             height: PigButtonType.tvMinHeight, alignment: .trailing)
         }
     }

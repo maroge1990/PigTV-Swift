@@ -274,7 +274,13 @@ controls are not used for live play.
   Since 1.4.1 a recording's card opens on its progress bar (`PlayerCursor.Line.track`): the transport works there with the
   card open (the preview rides over the card, `PlayerScrubPreview`), a swipe scrubs while it plays too
   (`PlayerTransport.barSwipesWhilePlaying`: it pauses, and Back plays on from the old spot), Select is Play/Pause (Skip break in a break), Up goes
-  to the buttons, Down to Skip break and Go to live.
+  to the buttons (on Pause); nothing is Down from it. **Item 30 (1.6.2, board PQ8 A, Mark 14 Dec 2026):** the recording
+  card's progress row is one line across the card (elapsed at the left inset, the bar x 232-1688, remaining at the right
+  inset, `PlayerInfoGrid.recordingBar`); Skip break and Go to live are round buttons in the row (`PlayerButtons.joinedRow`):
+  Skip break at its left, only in a break (amber icon at rest, selected when a break starts), Go to live at its right end
+  in red glass; the row stays right-aligned, and the lead (`PlayerRecordingSportLead`: badges beside their names, packed
+  from the left; or the text column) ends at least 56 before it (`recordingLeadEnd`), narrowing as the row grows. Live
+  cards keep Start over and Go to live on their bar.
   Remote map (`PlayerRemoteMap`): Up opens the switcher (nothing when there is nowhere to go, K20), Down opens the info
   (`downOpensInfo`, one line), Play/Pause pauses with the strip. A sport recording's card comes from
   `RecordingSportCard` (the environment's `pigRecordingSport` reader, set in `AppRootCover`). Tests `PlayerTVModelTests`,
@@ -288,7 +294,8 @@ controls are not used for live play.
 
 - **The players' buttons (#58 option B, #308, #369; Apple 406).** One rule for live TV, a recording still being made
   and a finished recording on every device (`PlayerButtons`, pure, `PlayerButtons.swift`): buttons that move you in time
-  sit on the progress bar, Start over at its start, Skip break and Go to live at its end (red in recordings, #335); the
+  sit on the progress bar, Start over at its start, Skip break and Go to live at its end (red in recordings, #335; on the
+  Apple TV recording card they join the row instead, item 30 above); the
   rest sit in one row in a fixed order, a button that does not apply left out: Pause (a row button on the Apple TV, the big
   centre button on iPad and iPhone), Auto-skip breaks (any recording with breaks found, iPad and iPhone too; "Auto-skip:
   Off" on iPhone), Audio & subtitles (Apple TV live), Favourite, Record, Last channel, Labs' sync marker (the iOS top bar

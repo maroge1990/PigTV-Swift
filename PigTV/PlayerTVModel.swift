@@ -498,11 +498,20 @@ nonisolated enum PlayerInfoGrid {
     /// Their top (the agreed mock): 34 below the card's edge, clear of the progress row.
     static let artworkTop: CGFloat = 764
 
-    // Recordings: buttons right-aligned to x 1820, a wider text column.
-    static let recordingTextColumn: ClosedRange<CGFloat> = 432...1392
-    static let recordingAwayLogo: CGFloat = 1304
-    static let recordingScore: ClosedRange<CGFloat> = 666...826
-    static let remaining: CGFloat = 1168
+    // Recordings (item 30, 1.6.2; board PQ8 A, Mark 14 Dec 2026): the progress row is one line across the card's content
+    // width, elapsed at the left inset, the bar, remaining at the right inset; no button sits on it (Skip break and Go to
+    // live are in the round row, `PlayerButtons.joinedRow`). The row stays right-aligned to x 1820 and the lead ends at
+    // least `leadClearance` before its first button, so the lead's text narrows as the row grows.
+    static let recordingBar: ClosedRange<CGFloat> = 232...1688
+    static let recordingElapsed: ClosedRange<CGFloat> = 100...220
+    static let recordingRemaining: ClosedRange<CGFloat> = 1700...1820
+    static let leadClearance: CGFloat = 56
+    /// Where a recording's lead (teams and score, or the text column) ends with `count` buttons in the row.
+    static func recordingLeadEnd(buttons count: Int) -> CGFloat { buttonLeft(0, of: count) - leadClearance }
+    /// A recording's text column beside the artwork.
+    static func recordingTextColumn(buttons count: Int) -> ClosedRange<CGFloat> {
+        textColumn.lowerBound...recordingLeadEnd(buttons: count)
+    }
 
     /// The type a score is drawn in: the hero figures, or a smaller step for one that is too long (a Test match's
     /// "284 & 206 – 390 & 314/6d"), so neither side is ever cut off.
@@ -518,18 +527,23 @@ nonisolated enum PlayerInfoGrid {
         }
     }
 
-    /// The score's type and slot: the grid's own slot for "v" and short scores, wider (about its centre) for what a
-    /// longer one needs; the names beside it give way.
-    static func scoreLayout(_ score: String?, recording: Bool) -> (type: ScoreType, slot: ClosedRange<CGFloat>) {
-        let base = recording ? recordingScore : (scoreCentre - scoreWidth / 2)...(scoreCentre + scoreWidth / 2)
+    /// The type a score is drawn in: the largest that holds it whole.
+    static func scoreType(_ score: String?) -> ScoreType {
+        guard let score else { return .hero }
+        return ScoreType.allCases.first { $0.width(score) <= $0.maxWidth } ?? .sectionTitle
+    }
+
+    /// The live card's score type and slot: the grid's own slot for "v" and short scores, wider (about its centre) for
+    /// what a longer one needs; the names beside it give way. (A recording's lead packs its teams and score from the left
+    /// instead, item 30.)
+    static func scoreLayout(_ score: String?) -> (type: ScoreType, slot: ClosedRange<CGFloat>) {
+        let base = (scoreCentre - scoreWidth / 2)...(scoreCentre + scoreWidth / 2)
         guard let score else { return (.hero, base) }
-        let type = ScoreType.allCases.first { $0.width(score) <= $0.maxWidth } ?? .sectionTitle
+        let type = scoreType(score)
         let width = min(type.maxWidth, max(base.upperBound - base.lowerBound, type.width(score)))
         let centre = (base.lowerBound + base.upperBound) / 2
         return (type, (centre - width / 2)...(centre + width / 2))
     }
-    static let skipBreakSlot: ClosedRange<CGFloat> = 1342...1592
-    static let goLiveSlot: ClosedRange<CGFloat> = 1608...1820
 
     /// The left edge of button `index` of `count`, right-aligned to `buttonsRight` (cells of 124 with gaps of 8: five
     /// fill x 1168…1820; three sit at 1432, 1564, 1696).
