@@ -285,22 +285,34 @@ struct GuidePanelArtwork: View {
     let name: String
     let client: APIClient?
     var airing: String = ""
+    /// Artwork that could not be loaded, and for which programme (its channel and start).
+    nonisolated struct Failure: Equatable, Sendable {
+        let image: String
+        let airing: String
+    }
     /// The focused programme's artwork, when it could not be loaded.
-    @State private var failed: String?
+    @State private var failed: Failure?
 
-    /// The artwork to draw, or nil for the logo tile. Pure.
-    nonisolated static func artwork(_ image: String?, failed: String?) -> String? {
-        guard let image, !image.isEmpty, image != failed else { return nil }
+    /// The artwork to draw, or nil for the logo tile. Pure. 1.4.2 (1.4.1's Codex low): a failure counts only for the
+    /// programme whose own request failed. Two programmes sharing one picture: focus moved from the first to the second
+    /// while the first's request was still loading, and when that request failed the second showed the logo without a
+    /// try of its own.
+    nonisolated static func artwork(_ image: String?, airing: String = "", failed: Failure?) -> String? {
+        guard let image, !image.isEmpty, failed != Failure(image: image, airing: airing) else { return nil }
         return image
     }
 
     var body: some View {
         ZStack {
-            if let image = Self.artwork(image, failed: failed) {
+            if let image = Self.artwork(image, airing: airing, failed: failed) {
                 ChannelArtwork(logo: image, client: client, fill: true)
                     .blur(radius: 16, opaque: true)
                     .overlay(Color.pigCanvas.opacity(0.35))
-                ChannelArtwork(logo: image, client: client, whole: true, failed: { failed = $0 })
+                // Its own load per programme (`id`), and its failure is that programme's (the airing it was made for).
+                ChannelArtwork(logo: image, client: client, whole: true, failed: { [airing] in
+                    failed = Failure(image: $0, airing: airing)
+                })
+                .id(airing)
             } else {
                 ChannelLogoTile(logo: logo, client: client, name: name, size: GuideCategoryMetrics.art)
             }

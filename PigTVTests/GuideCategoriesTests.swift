@@ -118,11 +118,27 @@ final class GuideCategoriesTests: XCTestCase {
 
     /// 1.4.1 (item 3): artwork that could not be loaded left an empty box; the logo tile takes its place.
     func testArtworkThatFailsGivesWayToTheLogoTile() {
-        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/a", failed: nil), "/api/logo/a")
-        XCTAssertNil(GuidePanelArtwork.artwork("/api/logo/a", failed: "/api/logo/a"))
-        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/b", failed: "/api/logo/a"), "/api/logo/b", "another programme's is tried")
+        typealias F = GuidePanelArtwork.Failure
+        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/a", airing: "7|1", failed: nil), "/api/logo/a")
+        XCTAssertNil(GuidePanelArtwork.artwork("/api/logo/a", airing: "7|1", failed: F(image: "/api/logo/a", airing: "7|1")))
+        XCTAssertEqual(GuidePanelArtwork.artwork("/api/logo/b", airing: "7|1", failed: F(image: "/api/logo/a", airing: "7|1")),
+                       "/api/logo/b", "another programme's is tried")
         XCTAssertNil(GuidePanelArtwork.artwork(nil, failed: nil))
         XCTAssertNil(GuidePanelArtwork.artwork("", failed: nil))
+    }
+
+    /// 1.4.2 (1.4.1's Codex low): two programmes share one picture; focus moves from the first to the second while the
+    /// first's request is loading, and that request then fails. The second still gets its own try (its own load, `id`
+    /// by airing); the first's failure is the first's. Before, the failure was kept by the picture's address alone, so
+    /// the second showed the channel logo without a try of its own.
+    func testASharedPicturesFailureIsTheFailedProgrammesOnly() throws {
+        let shared = "/api/logo/shared"
+        let firstFailed = GuidePanelArtwork.Failure(image: shared, airing: "7|1000")
+        XCTAssertEqual(GuidePanelArtwork.artwork(shared, airing: "7|2000", failed: firstFailed), shared, "the second tries")
+        XCTAssertNil(GuidePanelArtwork.artwork(shared, airing: "7|1000", failed: firstFailed), "the first shows the logo")
+        let source = try SourceFiles.text("GuideDayStrip.swift")
+        XCTAssertTrue(source.contains(".id(airing)"), "a load of its own per programme")
+        XCTAssertTrue(source.contains("failed = Failure(image: $0, airing: airing)"), "a failure names its programme")
     }
     #endif
 }
