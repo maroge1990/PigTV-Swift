@@ -187,6 +187,16 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(PlayerConveyor(at: 0).chosen(at: 300, count: 0), 0)
     }
 
+    /// 1.6.1 (A5, logged on #373): a game above the highlighted one ends during a live refresh; Select plays the
+    /// highlighted game, never its new neighbour at the old row, and nothing when the highlighted game itself has gone.
+    func testSelectActsOnTheHighlightedGameByItsID() {
+        let now = ["a", "c", "d"] // "b" ended; the cursor was on "c", row 2
+        XCTAssertEqual(PlayerSwitcherStack.chosen(cursor: 2, highlighted: "c", in: now), 1)
+        XCTAssertNil(PlayerSwitcherStack.chosen(cursor: 1, highlighted: "b", in: now), "the highlighted game ended: nothing")
+        XCTAssertEqual(PlayerSwitcherStack.chosen(cursor: 1, highlighted: nil, in: now), 1, "no id kept: the cursor row")
+        XCTAssertNil(PlayerSwitcherStack.chosen(cursor: 5, highlighted: nil, in: now))
+    }
+
     /// Codex 1.4.1: ten rows became three with the cursor on the tenth, and neither arrow moved again.
     func testTheCursorFollowsItsItemWhenTheListChanges() {
         let ten = (0..<10).map(String.init)

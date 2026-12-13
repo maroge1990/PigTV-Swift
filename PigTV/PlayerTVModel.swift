@@ -282,6 +282,13 @@ nonisolated enum PlayerSwitcherStack {
         if old.indices.contains(cursor), let row = new.firstIndex(of: old[cursor]) { return row }
         return step(cursor, by: 0, count: new.count)
     }
+
+    /// 1.6.1 (A5, logged on #373): the row Select acts on in a list read again at the press: the highlighted item by its
+    /// id, wherever it is now (nil: it has left the list, so nothing plays); with no id kept, the cursor row.
+    static func chosen(cursor: Int, highlighted: String?, in ids: [String]) -> Int? {
+        if let highlighted { return ids.firstIndex(of: highlighted) }
+        return ids.indices.contains(cursor) ? cursor : nil
+    }
 }
 
 /// 1.4.1 (R1, Q5 = A): the conveyor. The ring stays in one place and the rows slide through it, all placed from one

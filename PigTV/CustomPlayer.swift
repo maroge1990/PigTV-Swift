@@ -42,6 +42,8 @@ struct CustomPlayerView: View {
     @State private var buttonCursor = PlayerCursor()
     /// The switcher's row, and how the rows move to it (1.4.1, R1).
     @State private var cursor = 0
+    /// 1.6.1 (A5): the live game at the cursor, by id, as the switcher drew it (nil outside the Live games section).
+    @State private var highlightedGame: String?
     @State private var conveyor = PlayerConveyor(at: 0)
     @State private var paused = false
     @State private var lastInput = Date()
@@ -97,6 +99,13 @@ struct CustomPlayerView: View {
         guard old.section == new.section else { return }
         let row = PlayerSwitcherStack.follow(cursor, from: old.ids, to: new.ids)
         if row != cursor { placeCursor(row) }
+        if new.section == .liveGames { highlightedGame = new.ids.indices.contains(row) ? new.ids[row] : nil }
+    }
+    /// 1.6.1 (A5): keeps `highlightedGame` with the cursor while the Live games section is open.
+    private func noteHighlightedGame() {
+        guard gamesMode, listSection == .liveGames else { highlightedGame = nil; return }
+        let ids = games.map(\.id)
+        highlightedGame = ids.indices.contains(cursor) ? ids[cursor] : nil
     }
     // #58 option B: Start over (#308) and Go to live (only when behind or paused) on the progress row, the rest in the row.
     private func buttons(at now: Date = Date()) -> PlayerButtons {
@@ -239,6 +248,7 @@ struct CustomPlayerView: View {
     private func placeCursor(_ row: Int) {
         cursor = row
         conveyor = PlayerConveyor(at: row)
+        noteHighlightedGame()
     }
 
     /// Up or Down in the switcher: the rows slide through the ring (R1), stopping at the list's ends.
@@ -250,6 +260,7 @@ struct CustomPlayerView: View {
         guard conveyor.accepts(next, at: now) else { return }
         cursor = next
         conveyor.move(to: next, at: now)
+        noteHighlightedGame()
     }
 
     /// Up or Down with nothing open (or only the strip): SPEC §6.
@@ -357,7 +368,8 @@ struct CustomPlayerView: View {
             guard let item = buttonCursor.current(in: buttons()) else { return }
             run(item)
         case .channels:
-            cursor = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: listCount)
+            let chosen = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: listCount)
+            if chosen != cursor { cursor = chosen; noteHighlightedGame() }
             if gamesMode {
                 if listSection == .otherChannels {
                     let gameChannels = self.gameChannels
@@ -369,8 +381,9 @@ struct CustomPlayerView: View {
                     return
                 }
                 let games = self.games
-                let index = cursor
-                guard games.indices.contains(index) else { return }
+                // 1.6.1 (A5): the game highlighted, by id, in the list as read now (a game above it may have ended)
+                guard let index = PlayerSwitcherStack.chosen(cursor: cursor, highlighted: highlightedGame,
+                                                             in: games.map(\.id)) else { return }
                 setChrome(.hidden)
                 // #334: the game on its preferred channel, no picker; the switcher stays the live games.
                 if index != playingGame(in: games) { app.playSportGame(games[index]) }
