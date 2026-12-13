@@ -368,6 +368,24 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(PlayerSwitcherLayout.pitch(game: false), 89)
     }
 
+    // 1.4.3 (item 17, Mark 13 Dec): the stack closed (and opened) on one row step's 0.3 s while it travels several
+    // pitches, so it flicked off screen. Its time now matches the distance at a row's speed, capped.
+    func testTheStackRisesAndFallsAtAboutARowsSpeed() {
+        for game in [true, false] {
+            let distance = Double(PlayerSwitcherLayout.riseDistance(game: game))
+            let pitch = Double(PlayerSwitcherLayout.pitch(game: game))
+            let rowSpeed = distance / pitch * PigMotion.playerDuration
+            XCTAssertGreaterThan(rowSpeed, PigMotion.playerDuration, "the trip is longer than one row step")
+            let duration = PigMotion.playerRiseDuration(game: game)
+            XCTAssertGreaterThanOrEqual(duration, min(rowSpeed, PigMotion.playerRiseCap) - 1e-9, "game \(game)")
+            XCTAssertLessThanOrEqual(duration, 0.7, "a long trip still ends promptly")
+            XCTAssertGreaterThan(duration, PigMotion.playerDuration, "slower than one row step (the old close)")
+        }
+        XCTAssertEqual(PigMotion.playerRiseDuration(distance: 105, pitch: 105), PigMotion.playerDuration, accuracy: 1e-9)
+        XCTAssertEqual(PigMotion.playerRiseDuration(distance: 157.5, pitch: 105), 0.45, accuracy: 1e-9)
+        XCTAssertEqual(PigMotion.playerRiseDuration(distance: 2000, pitch: 105), PigMotion.playerRiseCap, accuracy: 1e-9)
+    }
+
     func testTheSportSectionsAreLiveGamesAndThisGame() {
         XCTAssertEqual(PlayerSwitcherText.title(.liveGames), "Live games")
         XCTAssertEqual(PlayerSwitcherText.title(.otherChannels), "This game", "P-D2")

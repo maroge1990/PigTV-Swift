@@ -654,7 +654,8 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .foregroundStyle(Color.pigMediaText)
         .environment(\.colorScheme, .dark)
-        .transition(PigMotion.rise(reduceMotion: reduceMotion))
+        // 1.4.3 (item 17): far enough for the pills (or the peek above the cursor row) to clear the screen.
+        .transition(PigMotion.rise(game: gameRows || !sections.isEmpty, reduceMotion: reduceMotion))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.switcher")
     }

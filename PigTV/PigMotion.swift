@@ -21,17 +21,37 @@ nonisolated enum PigMotion {
     /// Build 2 D14 (M4 option A): the rows sliding past a sport being moved in Apple TV Settings › Sport (0.3 s).
     static var reorder: Animation { .smooth(duration: 0.3) }
 
-    /// The Apple TV players' switcher (P-D7, #378): the stack rises from the bottom edge as one piece and goes back down,
-    /// its sections push sideways and its rows move a pitch, all on this one curve (0.3 s, ease-out, no bounce).
+    /// The Apple TV players' switcher (P-D7, #378): its sections push sideways and its rows move a pitch on this one
+    /// curve (0.3 s, ease-out, no bounce). The stack's rise and fall are `playerRise`.
     static let playerDuration: Double = 0.3
     static var player: Animation { .easeOut(duration: playerDuration) }
-    /// The switcher's open, close and section change: `player`, or the standard fade under Reduce Motion (its
-    /// transitions are fades there).
+    /// The switcher's section change: `player`, or the standard fade under Reduce Motion (its transitions are fades
+    /// there).
     static func playerStack(reduceMotion: Bool) -> Animation { reduceMotion ? standard : player }
 
-    /// The stack's arrival and exit: rising from the bottom edge, or a fade under Reduce Motion.
-    static func rise(reduceMotion: Bool) -> AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .bottom)
+    /// 1.4.3 (item 17, Mark 13 Dec): the stack's rise and fall at about a row's speed. They used `player` (one row step,
+    /// one pitch in 0.3 s) to carry the whole stack past the screen's bottom edge, several pitches, so the close read as a
+    /// flick. Now the time is a row step's per pitch of the distance, at least one step, at most `playerRiseCap` (as
+    /// `glide` for a screen-width move), on an ease-in-out so it neither snaps away nor arrives with a jolt. The open
+    /// matches the close.
+    static let playerRiseCap: Double = 0.65
+    static func playerRiseDuration(distance: CGFloat, pitch: CGFloat) -> Double {
+        guard pitch > 0, distance > 0 else { return playerDuration }
+        return min(playerRiseCap, max(playerDuration, Double(distance / pitch) * playerDuration))
+    }
+    /// The rise and fall's time for the stack drawn: a Sport play's (pills, game rows) or live TV's (channel rows).
+    static func playerRiseDuration(game: Bool) -> Double {
+        playerRiseDuration(distance: PlayerSwitcherLayout.riseDistance(game: game), pitch: PlayerSwitcherLayout.pitch(game: game))
+    }
+    /// The switcher's open and close: the distance-matched ease-in-out, or the standard fade under Reduce Motion.
+    static func playerRise(game: Bool, reduceMotion: Bool) -> Animation {
+        reduceMotion ? standard : .easeInOut(duration: playerRiseDuration(game: game))
+    }
+
+    /// The stack's arrival and exit: rising from below the screen (`PlayerSwitcherLayout.riseDistance`, the distance its
+    /// time is matched to), or a fade under Reduce Motion.
+    static func rise(game: Bool, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .offset(y: PlayerSwitcherLayout.riseDistance(game: game))
     }
 
     /// A section change: Right pushes the old rows out to the left and brings the new ones in from the right; Left mirrors

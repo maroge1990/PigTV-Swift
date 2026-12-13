@@ -262,8 +262,9 @@ controls are not used for live play.
   since 1.4.1 a conveyor: the ring is fixed and Up/Down slide the rows through it, every row placed from one clock,
   `PlayerConveyor`/`PlayerConveyorSlot`: 0.3 s ease-out for a press, 0.15 s a row in a chain, a hard stop at the ends,
   fades in place under Reduce Motion), a
-  Sport play has two sections (Live games, This game), it rises from the bottom and sections push sideways on
-  `PigMotion.player` (0.3 s ease-out); the **transport** is Apple's (`PlayerTransport`, pure, `PlayerTVModel.swift`: click
+  Sport play has two sections (Live games, This game), sections push sideways on `PigMotion.player` (0.3 s ease-out)
+  and it rises from the bottom and falls back at about a row's speed (`PigMotion.playerRise`, ease-in-out, 0.65 s at
+  most; 1.4.3); the **transport** is Apple's (`PlayerTransport`, pure, `PlayerTVModel.swift`: click
   +/-10 s, hold scans 2x/3x/4x, paused swipe scrubs, Play/Pause or Select commits, Back cancels), read in UIKit by
   `PlayerRemoteInput` (tap, long press and indirect pan recognisers on the window, only while the player is focused);
   the **scrub strip** (`PlayerScrubStrip`) carries a recording's thumbnails (`PlayerThumbnailStore`, server

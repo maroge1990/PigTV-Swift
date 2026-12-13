@@ -196,11 +196,12 @@ struct CustomPlayerView: View {
 
     private func touch() { lastInput = Date() }
 
-    /// Every chrome change goes through here: the switcher rises and falls on `PigMotion.player` (P-D7), the rest fades.
+    /// Every chrome change goes through here: the switcher rises and falls on `PigMotion.playerRise` (P-D7; 1.4.3 item 17:
+    /// at about a row's speed), the rest fades.
     private func setChrome(_ new: PlayerChrome) {
         guard new != chrome else { return }
         let stack = new == .channels || chrome == .channels
-        withAnimation(stack ? PigMotion.playerStack(reduceMotion: reduceMotion) : PigMotion.standard) { chrome = new }
+        withAnimation(stack ? PigMotion.playerRise(game: gamesMode, reduceMotion: reduceMotion) : PigMotion.standard) { chrome = new }
     }
 
     private func move(_ direction: MoveCommandDirection) {
