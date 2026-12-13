@@ -51,9 +51,11 @@ nonisolated enum AttentionItem: Identifiable {
 
 /// What Scheduled lists, as pure functions (RecordingsHomeTests).
 nonisolated enum ScheduledRows {
-    /// Coming up: every active schedule (recording now, scheduled, waiting), soonest first.
-    static func upcoming(_ schedules: [ScheduledRecording], hidden: Set<String> = []) -> [ScheduledRecording] {
-        schedules.filter { $0.isActive && !hidden.contains(RecordingsHome.key($0)) }
+    /// Coming up: every active schedule (recording now, scheduled, waiting) and (1.4.2) every game waiting for its
+    /// channel (`PendingGames.rows`), soonest first.
+    static func upcoming(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
+                         pending: [ScheduledRecording] = []) -> [ScheduledRecording] {
+        (schedules.filter { $0.isActive && !hidden.contains(RecordingsHome.key($0)) } + pending)
             .sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
     }
 
@@ -76,6 +78,7 @@ nonisolated enum ScheduledRows {
         guard let rule = rules.first(where: { $0.id == id }) else { return "From a rule" }
         switch rule.kind {
         case "series": return "Series"
+        case "game": return nil // 1.4.2: one game ("Arsenal v AFC Bournemouth"), never "Every … game"
         default: return "Every \(rule.match) game"
         }
     }
@@ -126,7 +129,10 @@ struct ScheduledPage: View {
     }
 
     private var hidden: Set<String> { store.pendingRemovals }
-    private var upcoming: [ScheduledRecording] { ScheduledRows.upcoming(model.schedules, hidden: hidden) }
+    private var upcoming: [ScheduledRecording] {
+        ScheduledRows.upcoming(model.schedules, hidden: hidden,
+                               pending: PendingGames.rows(store.rules, schedules: model.schedules, hidden: hidden, now: Date()))
+    }
     private var attention: [AttentionItem] {
         ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: hidden)
     }
@@ -227,7 +233,14 @@ struct ScheduledPage: View {
             ForEach(upcoming) { item in
                 ScheduleRow(item: item, all: model.schedules, rule: ScheduledRows.ruleChip(item, rules: rules),
                             compact: compact, busy: actions.mutationBusy,
-                            cancel: { model.cancelWithUndo(item, presenter: presenter) }, choose: { choosing = item })
+                            cancel: {
+                                // 1.4.2 (item 9): a game waiting for its channel is its rule: Cancel removes it, with Undo.
+                                if let rule = PendingGames.rule(of: item, in: rules) {
+                                    model.removeRuleWithUndo(rule, presenter: presenter)
+                                } else {
+                                    model.cancelWithUndo(item, presenter: presenter)
+                                }
+                            }, choose: { choosing = item })
             }
         }
     }
@@ -317,14 +330,15 @@ private struct ScheduleRow: View {
                         Text(item.title).font(ScheduledMetrics.title).lineLimit(1)
                         if let rule, !compact { RuleChip(text: rule) }
                     }
-                    Text([item.channel_name ?? "Channel unavailable", compact ? rule : state].compactMap { $0 }.joined(separator: " · "))
+                    Text((item.isWaitingForChannel ? [state] : [item.channel_name ?? "Channel unavailable", compact ? rule : state])
+                        .compactMap { $0 }.joined(separator: " · "))
                         .font(ScheduledMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: cancel) {
                     if compact { Image(systemName: "xmark") } else { Text(item.status == "recording" ? "Stop" : "Cancel") }
                 }
-                .disabled(busy || !item.canCancel)
+                .disabled(busy || !(item.canCancel || item.isWaitingForChannel))
                 .accessibilityLabel(item.status == "recording" ? "Stop recording \(item.title)" : "Cancel \(item.title)")
                 .accessibilityIdentifier("scheduled.cancel.\(item.id)")
             }

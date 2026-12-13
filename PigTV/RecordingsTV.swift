@@ -398,6 +398,9 @@ struct RecordingsTVComingUp: View {
                             HStack(spacing: PigSpacing.s) {
                                 Text(RecordingsTV.time(item.start, now: now)).fontWeight(.semibold).pigFigures()
                                 if clash { Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarning) }
+                                if item.isWaitingForChannel {
+                                    Text(PendingGames.words).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                                }
                             }
                             .font(.system(size: PigType.cardTitle))
                             Text(item.title).font(.system(size: PigType.secondary)).lineLimit(1)
@@ -411,7 +414,8 @@ struct RecordingsTVComingUp: View {
                     }
                     .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row,
                                                        restingFill: clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint) : .clear))
-                    .accessibilityLabel("\(item.title), \(RecordingsHome.chip(item, now: now))")
+                    .accessibilityLabel([item.title, RecordingsHome.chip(item, now: now), item.isWaitingForChannel ? PendingGames.words : nil]
+                        .compactMap { $0 }.joined(separator: ", "))
                     .accessibilityIdentifier("recordings.comingUp.item")
                     Rectangle().fill(Color.pigBorder).frame(height: 1)
                 }

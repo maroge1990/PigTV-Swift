@@ -44,6 +44,46 @@ final class RecordingsHomeTests: XCTestCase {
     }
     #endif
 
+    /// 1.4.2 (TestFlight 1.4.1 item 9): a game set to record when it is listed (a game rule, no schedule yet: Arsenal v
+    /// AFC Bournemouth, rule 3) is in Coming up as "Waiting for a channel" at the game's time, and leaves it once its
+    /// schedule exists. Before, Coming up listed schedules only.
+    func testComingUpListsAGameWaitingForItsChannel() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let ms = now.timeIntervalSince1970 * 1000
+        func rule(_ json: String) throws -> RecordingRule { try JSONDecoder().decode(RecordingRule.self, from: Data(json.utf8)) }
+        let arsenal = try rule(#"{"id":3,"kind":"game","match":"Arsenal v AFC Bournemouth","enabled":true,"upcoming":0,"gameId":"espn:soccer/eng.1:740001","gameStart":\#(ms + 7_200_000),"gameEnd":null}"#)
+        let jets = try rule(#"{"id":4,"kind":"game","match":"Cardinals v Jets","enabled":true,"upcoming":0,"gameId":"espn:football/nfl:401","gameStart":\#(ms + 90_000_000)}"#)
+        let off = try rule(#"{"id":5,"kind":"game","match":"Off v Rule","enabled":false,"upcoming":0,"gameStart":\#(ms + 7_200_000)}"#)
+        let begun = try rule(#"{"id":6,"kind":"game","match":"Begun v Game","enabled":true,"upcoming":0,"gameStart":\#(ms - 60_000)}"#)
+        let older = try rule(#"{"id":7,"kind":"game","match":"Older v Server","enabled":true,"upcoming":0}"#)
+        let team = try rule(#"{"id":8,"kind":"team","match":"Collingwood","enabled":true,"upcoming":0}"#)
+        let later = try schedule(#"{"id":1,"title":"Later","program_start":\#(ms + 50_000_000),"program_end":\#(ms + 51_000_000),"status":"scheduled"}"#)
+        let rules = [arsenal, jets, off, begun, older, team]
+
+        let pending = PendingGames.rows(rules, schedules: [later], now: now)
+        XCTAssertEqual(pending.map(\.title), ["Arsenal v AFC Bournemouth", "Cardinals v Jets"])
+        let row = try XCTUnwrap(pending.first)
+        XCTAssertEqual(row.id, -3, "never a schedule's id")
+        XCTAssertEqual(row.program_start, ms + 7_200_000, "the game's time")
+        XCTAssertEqual(row.statusLabel, "Waiting for a channel")
+        XCTAssertTrue(row.isWaitingForChannel)
+        XCTAssertFalse(row.isActive)
+        XCTAssertNil(row.markState, "no ring: nothing is set to record yet")
+        XCTAssertEqual(PendingGames.rule(of: row, in: rules), arsenal, "Cancel removes the rule")
+        XCTAssertNil(ScheduledRows.ruleChip(row, rules: rules), "a one-game rule is not \"Every … game\"")
+
+        // Coming up (the tab and the Scheduled page): the games among the schedules, by time.
+        XCTAssertEqual(RecordingsHome.comingUp([later], pending: pending).map(\.id), [-3, 1, -4])
+        XCTAssertEqual(ScheduledRows.upcoming([later], pending: pending).map(\.id), [-3, 1, -4])
+        XCTAssertEqual(PendingGames.rows(rules, schedules: [], hidden: ["rule:3"], now: now).map(\.id), [-4], "waiting on its Undo")
+
+        // Its schedule made (the listing joined it): the ordinary row takes over.
+        let made = try schedule(#"{"id":9,"title":"Arsenal v AFC Bournemouth","channel_name":"Stan Sport","program_start":\#(ms + 7_200_000),"program_end":\#(ms + 14_400_000),"status":"scheduled","rule_id":3,"gameId":"espn:soccer/eng.1:740001"}"#)
+        XCTAssertEqual(PendingGames.rows(rules, schedules: [made], now: now).map(\.id), [-4])
+        var counted = arsenal; counted.upcoming = 1
+        XCTAssertEqual(PendingGames.rows([counted], schedules: [], now: now), [])
+    }
+
     func testComingUpIsWhatIsStillToStartSoonestFirstWithItsClashes() throws {
         let later = try schedule(#"{"id":1,"title":"Later","program_start":9000,"program_end":9500,"status":"scheduled"}"#)
         let sooner = try schedule(#"{"id":2,"title":"Sooner","program_start":1000,"program_end":1500,"status":"waiting","conflictsWith":[1]}"#)

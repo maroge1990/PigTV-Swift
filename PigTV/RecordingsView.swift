@@ -126,7 +126,10 @@ struct RecordingsView: View {
     private var shelf: [Recording] { RecordingsHome.shelf(model.recordings, hidden: store.pendingRemovals) }
     private var featured: Recording? { RecordingsHome.featured(shelf) { model.progress(for: $0) } }
     private var cards: [Recording] { RecordingsHome.cards(shelf, featured: featured) }
-    private var comingUp: [ScheduledRecording] { RecordingsHome.comingUp(model.schedules, hidden: store.pendingRemovals) }
+    private var comingUp: [ScheduledRecording] {
+        RecordingsHome.comingUp(model.schedules, hidden: store.pendingRemovals,
+                                pending: PendingGames.rows(store.rules, schedules: model.schedules, hidden: store.pendingRemovals, now: Date()))
+    }
     /// The game recordings' teams come from the Sport data already loaded (C-R cards).
     private var games: [SportsGame] { model.sportFront.front?.games ?? [] }
     /// A18: the teams the Sport data has logos for, for a recording whose game has left the front page's answer.
@@ -178,6 +181,8 @@ struct RecordingsView: View {
             #else
             .task { await model.loadRecordingsIfStale() }
             #endif
+            // 1.4.2 (item 9): the rules, for the games waiting for their channel in Coming up.
+            .task { await model.reloadRules() }
             // Review F6: while the page is on screen it keeps itself current, quietly; it stops when it is not visible.
             .whileVisible {
                 while !Task.isCancelled {

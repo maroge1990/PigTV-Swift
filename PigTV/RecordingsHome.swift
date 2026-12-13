@@ -39,11 +39,11 @@ nonisolated enum RecordingsHome {
         shelf.filter { $0.id != featured?.id }
     }
 
-    /// Coming up: the schedules still to start (scheduled or waiting), soonest first, without the ones waiting on their
-    /// Undo. One recording now is already a card.
-    static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = []) -> [ScheduledRecording] {
-        schedules
-            .filter { ["scheduled", "waiting"].contains($0.status) && !hidden.contains(key($0)) }
+    /// Coming up: the schedules still to start (scheduled or waiting), and (1.4.2) the games waiting for their channel
+    /// (`PendingGames.rows`), soonest first, without the ones waiting on their Undo. One recording now is already a card.
+    static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
+                         pending: [ScheduledRecording] = []) -> [ScheduledRecording] {
+        (schedules.filter { ["scheduled", "waiting"].contains($0.status) && !hidden.contains(key($0)) } + pending)
             .sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
     }
 
@@ -263,5 +263,44 @@ final class PendingRemovalLog {
     private func save(_ ops: [PendingRemoval]) {
         if ops.isEmpty { defaults.removeObject(forKey: Self.storageKey) }
         else if let data = try? JSONEncoder().encode(ops) { defaults.set(data, forKey: Self.storageKey) }
+    }
+}
+
+/// 1.4.2 (TestFlight 1.4.1 item 9): a game set to record when it is listed (a C-M `game` rule, #234: "No TV listing found",
+/// Record makes the rule, not a schedule, until an airing appears) was missing from Coming up, which listed schedules
+/// only (Arsenal v AFC Bournemouth, Cardinals v Jets). Each such game is a Coming up row, "Waiting for a channel" at the
+/// game's time (server 1042's `gameStart`), until its schedule exists and the ordinary row takes over. Pure.
+nonisolated enum PendingGames {
+    /// The row's status: no schedule has it (`ScheduledRecording.isWaitingForChannel`).
+    static let status = "listing"
+    static let words = "Waiting for a channel"
+
+    /// The rows: each game rule that is on, has nothing scheduled (`upcoming` 0 and no active schedule for its game), and
+    /// whose game is still to start; not one waiting on its Undo. A rule from an older server (no `gameStart`) has none.
+    static func rows(_ rules: [RecordingRule], schedules: [ScheduledRecording], hidden: Set<String> = [],
+                     now: Date) -> [ScheduledRecording] {
+        let scheduled = Set(schedules.filter { $0.isActive || $0.isCancelling }.compactMap(\.game))
+        return rules.compactMap { rule -> ScheduledRecording? in
+            guard rule.kind == "game", rule.isOn, (rule.upcoming ?? 0) == 0, !hidden.contains(RecordingsHome.key(rule)),
+                  let start = rule.gameStart, start > now.timeIntervalSince1970 * 1000 else { return nil }
+            if let game = rule.gameId, scheduled.contains(game) { return nil }
+            return row(rule, start: start)
+        }
+    }
+
+    /// One rule as a Coming up row: the rule's id negated (never a schedule's), the game's title and time, no channel.
+    static func row(_ rule: RecordingRule, start: Double) -> ScheduledRecording? {
+        var json: [String: Any] = ["id": -rule.id, "title": rule.match, "program_start": start,
+                                   "program_end": rule.gameEnd.flatMap { $0 > start ? $0 : nil } ?? start + 3 * 3_600_000,
+                                   "status": status, "rule_id": rule.id]
+        if let game = rule.gameId { json["gameId"] = game }
+        guard let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+        return try? JSONDecoder().decode(ScheduledRecording.self, from: data)
+    }
+
+    /// The rule a row stands for, from the rules listed.
+    static func rule(of item: ScheduledRecording, in rules: [RecordingRule]) -> RecordingRule? {
+        guard item.isWaitingForChannel, let id = item.rule_id else { return nil }
+        return rules.first { $0.id == id }
     }
 }

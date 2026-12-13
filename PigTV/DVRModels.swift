@@ -178,10 +178,14 @@ nonisolated struct ScheduledRecording: Decodable, Identifiable, Equatable, Senda
     /// #347 (C-M "Cancelling"): the server is cancelling it (from this device or another): not active, no actions,
     /// shown as "Cancelling…"; recording the same thing again waits until it has gone (or its cancel failed).
     var isCancelling: Bool { status == "cancelling" }
+    /// 1.4.2 (item 9): a Coming up row standing for a game rule still waiting for its listing (`PendingGames`), not a
+    /// schedule: its id is the rule's, negated, and its actions act on the rule.
+    var isWaitingForChannel: Bool { status == PendingGames.status }
     /// Server 0324 (#12, C-M): up to ten other schedules this one clashes with; nil when none.
     var conflictsWith: [Int]? = nil
     var statusLabel: String {
         if isCancelling { return PageWords.cancelling }
+        if isWaitingForChannel { return PendingGames.words }
         guard status == "waiting" else { return status.capitalized }
         // Server 0324: a schedule can also wait for the recording slot; its `error` says which.
         if error?.contains("recording slot") == true { return "Waiting — another recording has the slot" }
@@ -381,6 +385,11 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
     /// Server 0414 (C-M `team`, "Record every game"): the team's catalogue sport, and who set the rule.
     var sport: String? = nil
     var createdByName: String? = nil
+    /// C-M `game` (#234): the C-R card id of its one game. Server 1042 (#380, additive): that game's start and end (ms),
+    /// nil when not known or from an older server.
+    var gameId: String? = nil
+    var gameStart: Double? = nil
+    var gameEnd: Double? = nil
 
     var isOn: Bool { enabled != false }
     var summary: String {
