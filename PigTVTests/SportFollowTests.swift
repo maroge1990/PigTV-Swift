@@ -337,8 +337,23 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(SportFollowsPatch.between(one, hidden), SportFollowsPatch(spoilerFree: true, sports: nil))
         XCTAssertEqual(SportFollowsPatch.between(one, more), SportFollowsPatch(spoilerFree: nil, sports: more.sports))
         XCTAssertEqual(SportFollowsPatch.between(one, both), SportFollowsPatch(spoilerFree: true, sports: more.sports))
-        let body = String(decoding: try! JSONEncoder().encode(SportFollowsPatch.between(one, hidden)), as: UTF8.self)
+        XCTAssertNil(SportFollowsPatch.between(one, one), "nothing changed: nothing to send")
+        let body = String(decoding: try! JSONEncoder().encode(SportFollowsPatch.between(one, hidden)!), as: UTF8.self)
         XCTAssertEqual(body, #"{"spoilerFree":true}"#, "a nil field is left out, never sent as null")
+    }
+
+    /// Codex round 1 on 1.6.1 (high): a stale device presses Follow on a team another device already followed. The read
+    /// before the save already holds it, so nothing is sent: a Hide scores saved between that read and a PUT is kept.
+    func testAFollowTheServerAlreadyHoldsSendsNothing() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal","Chelsea"]}]}"#
+        let followed = await model.follow("Football", "Chelsea")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(account.puts.value.count, 0, "no PUT for a change the server already holds")
     }
 
     /// 1.6.1 (A1, Codex fix check 2 on 530): the read just before a save fails: nothing is sent, "Not saved" says so,

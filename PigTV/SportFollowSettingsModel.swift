@@ -279,6 +279,8 @@ final class SportFollowSettingsModel: ObservableObject {
                 }
             }
             guard let body = next(current) else { return true }
+            // 1.6.1 (A2, Codex round 1): a change the list read just now already holds sends nothing
+            if !self.isFixture, order == nil, SportFollowsPatch.between(current, body) == nil { return true }
             if self.isFixture {
                 self.follows = body
                 self.showDone(done())
@@ -293,7 +295,7 @@ final class SportFollowSettingsModel: ObservableObject {
                     answer = try await self.client.request("sports/follows", method: "PUT", body: SportOrderPatch(order: order))
                 } else {
                     answer = try await self.client.request("sports/follows", method: "PUT",
-                                                           body: SportFollowsPatch.between(current, body))
+                                                           body: SportFollowsPatch.between(current, body) ?? SportFollowsPatch())
                 }
                 self.answers += 1
                 self.follows = answer
@@ -401,14 +403,23 @@ final class SportFollowSettingsModel: ObservableObject {
         let chosen = SportFollowLogic.choose(value, sport: sport, offered: offered(entry))
         guard let name = chosen.name else { message = chosen.error ?? ""; return false }
         if let error = SportFollowLogic.addName(follows, sport, name).error { message = error; return false }
-        await save({ SportFollowLogic.addName($0, sport, name).state }, done: { "Following \(name)." })
+        await save({ state in
+            let added = SportFollowLogic.addName(state, sport, name)
+            return added.error == nil ? added.state : nil
+        }, done: { "Following \(name)." })
         let followed = self.entry(sport)?.teams.contains { SportFollowLogic.same($0, name) } ?? false
-        if followed { PigHaptic.play(.follow) }
+        if followed {
+            PigHaptic.play(.follow)
+        } else if let now = self.follows, let refused = SportFollowLogic.addName(now, sport, name).error {
+            // 1.6.1 (A1, Codex round 1): the list read before the save refused the name (another device filled the
+            // sport meanwhile): say why, never the last save's success line
+            message = refused
+        }
         return followed
     }
 
     /// 1.3.1: Search's line when its follows cannot be changed now (offline, or never read).
-    static let cannotChange = "Not saved: your follows can't be changed until the server answers. Try again."
+    nonisolated static let cannotChange = "Not saved: your follows can't be changed until the server answers. Try again."
 
     /// 1.6.1 (A1): the line a Follow press shows: nil once followed, else why not (the model's `message`, or
     /// `cannotChange` when it has none).
@@ -741,10 +752,11 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
     var spoilerFree: Bool?
     var sports: [SportFollows.Entry]?
 
-    /// What `next` changes in `current`: Hide scores alone, the sports alone, or (both changed) both.
-    static func between(_ current: SportFollows, _ next: SportFollows) -> SportFollowsPatch {
-        if next.sports == current.sports { return SportFollowsPatch(spoilerFree: next.spoilerFree, sports: nil) }
-        if next.spoilerFree == current.spoilerFree { return SportFollowsPatch(spoilerFree: nil, sports: next.sports) }
-        return SportFollowsPatch(spoilerFree: next.spoilerFree, sports: next.sports)
+    /// What `next` changes in `current`, each field only if it changed; nil when nothing did (Codex round 1, high: a
+    /// no-op Follow sent Hide scores as the read found it, over a change saved meanwhile).
+    static func between(_ current: SportFollows, _ next: SportFollows) -> SportFollowsPatch? {
+        let patch = SportFollowsPatch(spoilerFree: next.spoilerFree == current.spoilerFree ? nil : next.spoilerFree,
+                                      sports: next.sports == current.sports ? nil : next.sports)
+        return patch.spoilerFree == nil && patch.sports == nil ? nil : patch
     }
 }
