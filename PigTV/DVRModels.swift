@@ -370,6 +370,8 @@ nonisolated struct ScheduleChangeBody: Encodable, Equatable, Sendable {
 nonisolated struct ScheduleMoveBody: Encodable, Equatable, Sendable {
     let sourceId: Int
     let channelItemId: String
+    /// Server 1080: the channel's C-I stableId, so a lineup reorder never moves the recording onto another feed.
+    var stableId: String? = nil
     let channelName: String
     let channelLogo: String?
     let programStart: Double

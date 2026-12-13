@@ -1180,7 +1180,8 @@ final class BrowseModel: ObservableObject {
         let channel = airing.channel
         do {
             let moved = try await client.moveSchedule(id: schedule.id, to: ScheduleMoveBody(
-                sourceId: channel.sourceId, channelItemId: channel.rawID, channelName: channel.name, channelLogo: channel.logo,
+                sourceId: channel.sourceId, channelItemId: channel.rawID, stableId: channel.stableId, channelName: channel.name,
+                channelLogo: channel.logo,
                 programStart: airing.programme.startTime, programEnd: airing.programme.endTime))
             await loadRecordings(startedAfter: Date())
             actionMessage = PageWords.movedRecordingText(to: moved.channel_name ?? channel.name, from: schedule.channel_name)

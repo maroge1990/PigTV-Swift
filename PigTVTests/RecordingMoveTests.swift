@@ -61,6 +61,7 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual(body["sourceId"] as? Int, 1)
         XCTAssertEqual(body["channelItemId"] as? String, "kayo2")
         XCTAssertEqual(body["channelName"] as? String, "Kayo 2")
+        XCTAssertNil(body["stableId"], "no stable id known: the key is left out (server 1080)")
         XCTAssertEqual((body["programStart"] as? NSNumber)?.int64Value, start)
         XCTAssertEqual((body["programEnd"] as? NSNumber)?.int64Value, start + 7_200_000)
     }
