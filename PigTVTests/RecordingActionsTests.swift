@@ -37,7 +37,7 @@ final class RecordingActionsTests: XCTestCase {
 
     // MARK: Watched / Unwatched
 
-    func testWatchedTogglesToUnwatchedAndKeepsThePosition() throws {
+    func testWatchedTogglesToUnwatchedAndStartsAgain() throws {
         XCTAssertEqual(RecordingActions.watchedTitle(watched: false), "Watched")
         XCTAssertEqual(RecordingActions.watchedTitle(watched: true), "Unwatched")
         XCTAssertEqual(RecordingActions.watchedLabel(watched: false), "Mark as watched")
@@ -51,9 +51,10 @@ final class RecordingActionsTests: XCTestCase {
         XCTAssertTrue(RecordingsRows.continueWatching([marked]) { $0.progress() }.isEmpty, "marked watched: it leaves Continue")
 
         let clear = RecordingActions.toggleBody(marked, progress: marked.progress())
-        XCTAssertEqual(clear, RecordingWatchedBody(position_sec: 2480, watched: false), "Unwatched keeps the position")
+        // 1.6.2 (item 27, Mark): Unwatched starts again: position 0 with the flag (no Resume ask).
+        XCTAssertEqual(clear, RecordingWatchedBody(position_sec: 0, watched: false), "Unwatched goes back to 0 min")
         let cleared = RecordingActions.toggled(marked, to: clear)
-        XCTAssertEqual(RecordingsRows.continueWatching([cleared]) { $0.progress() }.map(\.id), [7], "back in Continue")
+        XCTAssertFalse(cleared.progress().watched)
 
         let never = try recording()
         XCTAssertEqual(RecordingActions.toggleBody(never, progress: never.progress()),

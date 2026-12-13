@@ -42,7 +42,7 @@ final class SplashTimelineTests: XCTestCase {
         XCTAssertEqual(SplashTimeline.phase(at: 5.5, restoreFinishedAt: 5), .namingIn)
         XCTAssertEqual(SplashTimeline.phase(at: 6.2, restoreFinishedAt: 5), .settled)
         XCTAssertEqual(SplashTimeline.phase(at: 6.5, restoreFinishedAt: 5), .handingOff)
-        XCTAssertEqual(SplashTimeline.phase(at: 7.6, restoreFinishedAt: 5), .done)
+        XCTAssertEqual(SplashTimeline.phase(at: 7.61, restoreFinishedAt: 5), .done) // 7.6 + float rounding of 1.4 + 1.2
     }
 
     /// The glide's animation on a tabs' view, if any.

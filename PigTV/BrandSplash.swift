@@ -640,8 +640,8 @@ final class SplashStageView: UIView {
     }
 
     // The splash's own timing (brand §8 and #342's mock), as SwiftUI's curves of the same names.
-    private static let easeInOut = CAMediaTimingFunction(name: .easeInEaseOut) // motion: #342 splash bloom
-    private static let easeOut = CAMediaTimingFunction(name: .easeOut) // motion: #342 splash name, glow and canvas
+    private static let splashEaseInOut = CAMediaTimingFunction(name: .easeInEaseOut) // motion: #342 splash bloom
+    private static let splashEaseOut = CAMediaTimingFunction(name: .easeOut) // motion: #342 splash name, glow and canvas
     private static let flightCurve = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.25, 1) // motion: #342 flight
 
     private let side: CGFloat
@@ -743,7 +743,7 @@ final class SplashStageView: UIView {
                 let bloomIn = CAKeyframeAnimation(keyPath: keyPath)
                 bloomIn.values = values.map { NSNumber(value: $0) }
                 bloomIn.keyTimes = [NSNumber(value: 0), swellShare, NSNumber(value: 1)]
-                bloomIn.timingFunctions = [Self.easeInOut, Self.easeInOut]
+                bloomIn.timingFunctions = [Self.splashEaseInOut, Self.splashEaseInOut]
                 bloomIn.beginTime = t0
                 bloomIn.duration = T.bloomSwell + T.bloomSettle
                 bloomIn.fillMode = .both
@@ -753,11 +753,11 @@ final class SplashStageView: UIView {
             quietly { bloom.opacity = 0.6 }
         }
         // The name rises (not under Reduce Motion) and fades in.
-        name.layer.add(Self.basic("opacity", from: 0, to: 1, at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.easeOut, fill: .both),
+        name.layer.add(Self.basic("opacity", from: 0, to: 1, at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.splashEaseOut, fill: .both),
                        forKey: "name.in")
         if plan.motion {
             name.layer.add(Self.basic("transform.translation.y", from: Double(T.nameRise * BrandSplashView.unit), to: 0,
-                                      at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.easeOut, fill: .both),
+                                      at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.splashEaseOut, fill: .both),
                            forKey: "name.rise")
         }
         name.alpha = 1
@@ -765,15 +765,15 @@ final class SplashStageView: UIView {
         let h = t0 + T.playToSettled
         switch ending {
         case .flight(let offset, let scale):
-            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: h, duration: T.nameOut, timing: Self.easeOut, fill: .forwards),
+            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: h, duration: T.nameOut, timing: Self.splashEaseOut, fill: .forwards),
                            forKey: "name.out")
             let landing = CATransform3DScale(CATransform3DMakeTranslation(offset.width, offset.height, 0), scale, scale, 1)
             pig.layer.add(Self.basic("transform", fromValue: NSValue(caTransform3D: CATransform3DIdentity), toValue: NSValue(caTransform3D: landing),
                                      at: h + T.flightDelay, duration: T.flight, timing: Self.flightCurve, fill: .both),
                           forKey: "pig.flight")
-            glow.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.flightDelay, duration: T.glowOut, timing: Self.easeOut, fill: .both),
+            glow.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.flightDelay, duration: T.glowOut, timing: Self.splashEaseOut, fill: .both),
                            forKey: "glow.out")
-            canvas.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.revealDelay, duration: T.reveal, timing: Self.easeOut, fill: .both),
+            canvas.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.revealDelay, duration: T.reveal, timing: Self.splashEaseOut, fill: .both),
                              forKey: "canvas.out")
             quietly {
                 pig.layer.transform = landing
@@ -784,10 +784,10 @@ final class SplashStageView: UIView {
         case .crossFade:
             // Reduce Motion (or nothing to land on): the splash fades out as Home shows; nothing moves.
             let fadeAt = h + T.revealDelay
-            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.easeOut, fill: .forwards),
+            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.splashEaseOut, fill: .forwards),
                            forKey: "name.out")
             for (view, key) in [(pig, "pig.out"), (glow, "glow.out"), (canvas, "canvas.out")] as [(UIView, String)] {
-                view.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.easeOut, fill: .both),
+                view.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.splashEaseOut, fill: .both),
                                forKey: key)
             }
             quietly {
@@ -811,7 +811,7 @@ final class SplashStageView: UIView {
                 layer.opacity = 0
             }
             layer.add(Self.basic("opacity", from: Double(opacity), to: 0, at: now, duration: SplashTimeline.reveal,
-                                 timing: Self.easeOut, fill: .both), forKey: "fallback")
+                                 timing: Self.splashEaseOut, fill: .both), forKey: "fallback")
         }
     }
 
