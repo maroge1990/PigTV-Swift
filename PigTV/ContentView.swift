@@ -38,10 +38,11 @@ struct ContentView: View {
             }
             // #49 groundwork: the Undo toast (AppPresenter), over whatever shows.
             .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
-            // C-K: launch (once signed in), foreground, and after playback.
-            .task(id: model.loggedIn) { await model.checkProviderReminders() }
+            // C-K: launch (once signed in), foreground, and after playback. 1.6.2: not under the launch splash's animation
+            // (the banner would slide in over it); once it has landed.
+            .task(id: model.loggedIn) { await checkRemindersAfterSplash() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await model.checkProviderReminders() } }
+                if phase == .active { Task { await checkRemindersAfterSplash() } }
             }
             .onChange(of: model.playerPresented) { _, presented in
                 if presented { model.providerReminders.dismiss() }
@@ -54,6 +55,12 @@ struct ContentView: View {
                     syncWindowStyle()
                 }
             }
+    }
+
+    /// The provider reminders, once the launch splash has gone (at once when it never played or has landed).
+    private func checkRemindersAfterSplash() async {
+        do { try await splash.waitUntilLanded() } catch { return }
+        await model.checkProviderReminders()
     }
 
     private func syncWindowStyle() {
@@ -110,6 +117,7 @@ struct ContentView: View {
             #endif
             if let browse = model.browse, model.loggedIn {
                 splash.landingTitle = LibraryView.title(of: LibraryView.openingTab(sportEnabled: browse.sportEnabled))
+                splash.awaitsFreshness = true // 1.6.2: the first freshness pass runs under the launch frame (keepFresh)
             }
             initialRestoreFinished = true
             splash.restoreFinished()
@@ -132,8 +140,9 @@ struct ContentView: View {
             // Apple 124: removals committed but never confirmed (the app was stopped in the background) are sent now.
             browse.replayPendingRemovals()
             // #278: nothing is asked while the player is up; a pass follows its closing. The task is keyed on the scene
-            // only, so opening the player restarts nothing.
-            await AppRootCover.keepFresh(browse, model: model)
+            // only, so opening the player restarts nothing. 1.6.2: on a cold launch the first pass runs under the splash's
+            // launch frame, which waits for it; the passes after it wait for the splash to land.
+            await AppRootCover.keepFresh(browse, model: model, splash: splash)
         }
         // A4.1: Top Shelf items open pigtv://play: at once while the scene is active; one that arrives before it is active
         // waits for it and for the trip to the background's clean-up, which would otherwise cancel it (LinkGate).
@@ -796,12 +805,27 @@ struct AppRootCover: ViewModifier {
     }
 
     /// #46, #216, #278: the minute pass while active, resting while any player covers the pages. `sleep` and `pass`
-    /// are the clock and the pass (tests inject them).
-    static func keepFresh(_ browse: BrowseModel, model: AppModel,
+    /// are the clock and the pass, `settle` the launch's wait for the guide's other pages and the Top Shelf's cards
+    /// (tests inject them).
+    /// 1.6.2: while the launch splash plays (`splash`, not landed), the first pass runs under its still launch frame and,
+    /// once it and the work it started have finished (`settle`), tells the splash, which then plays its animation; every
+    /// later pass waits until the splash has landed, so nothing loads under the animation.
+    static func keepFresh(_ browse: BrowseModel, model: AppModel, splash: SplashHandoff? = nil,
                           sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-                          pass: ((Bool) async -> Void)? = nil) async {
+                          pass: ((Bool) async -> Void)? = nil,
+                          settle: (() async -> Void)? = nil) async {
+        var first = true
         await AppFreshness.run(playing: { model.pagesCovered }, sleep: sleep) {
+            // A later pass, or a first one after the scene came back once the launch's pass was done, waits for the landing.
+            if let splash, !first || splash.freshnessFinishedAt != nil {
+                do { try await splash.waitUntilLanded() } catch { return } // cancelled: the loop ends
+            }
             if let pass { await pass(model.pagesCovered) } else { await AppFreshness.refresh(browse, playing: model.pagesCovered) }
+            guard first else { return }
+            first = false
+            guard let splash, !splash.landed, splash.freshnessFinishedAt == nil else { return }
+            if let settle { await settle() } else { await AppFreshness.launchSettled(browse) }
+            splash.freshnessFinished()
         }
     }
 }

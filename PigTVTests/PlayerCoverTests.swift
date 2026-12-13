@@ -171,6 +171,46 @@ final class PlayerCoverTests: XCTestCase {
         try await until { !passes.isEmpty }
         XCTAssertEqual(passes.first, false, "a pass once it has closed, with the pages uncovered")
     }
+
+    /// 1.6.2 (Mark: the splash stalled while the app worked under it): on a cold launch the first pass runs under the
+    /// splash's still launch frame and, once it and what it started have finished, tells the splash (which then plays);
+    /// every later pass waits until the splash has landed. Before (2a4807b) the minute loop knew nothing of the splash:
+    /// no `splash` or `settle` (fails to compile there), and its passes ran whenever they fell, under the animation too.
+    func testTheLaunchsFirstPassTellsTheSplashAndLaterPassesWaitForItsLanding() async throws {
+        let app = AppModel()
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{}}"#.utf8))
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:1"), token: "t", info: info))
+        let splash = SplashHandoff(playing: true)
+        splash.awaitsFreshness = true
+        var passes = 0
+        var settled = false
+        let loop = Task { @MainActor in
+            await AppRootCover.keepFresh(browse, model: app, splash: splash,
+                                         sleep: { _ in try await Task.sleep(for: .milliseconds(5)) },
+                                         pass: { _ in passes += 1 },
+                                         settle: { settled = true })
+        }
+        defer { loop.cancel() }
+        try await until { splash.freshnessFinishedAt != nil }
+        XCTAssertTrue(settled, "the work the first pass started is waited for")
+        XCTAssertNotNil(splash.freshAt, "the splash knows the first pass has finished")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(passes, 1, "no second pass while the splash plays (the minute clock ran out 40 times over)")
+        splash.land()
+        try await until { passes >= 2 }
+        XCTAssertGreaterThanOrEqual(passes, 2, "the next pass once the splash has landed")
+
+        // No splash (a return from the background, or none played): the loop runs as before.
+        var plain = 0
+        let free = Task { @MainActor in
+            await AppRootCover.keepFresh(browse, model: app, splash: SplashHandoff(playing: false),
+                                         sleep: { _ in try await Task.sleep(for: .milliseconds(5)) },
+                                         pass: { _ in plain += 1 }, settle: { XCTFail("no splash to tell") })
+        }
+        defer { free.cancel() }
+        try await until { plain >= 3 }
+        XCTAssertGreaterThanOrEqual(plain, 3)
+    }
 }
 
 /// Reads what `AppRootCover` puts in the environment.

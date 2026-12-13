@@ -80,6 +80,16 @@ enum AppFreshness {
         hold("PigTV: Top Shelf export") { await export(browse) }
     }
 
+    /// 1.6.2: the launch's first pass is over only once the work it started has finished too: the guide's other pages
+    /// (the first pass waits for the first page only, `loadInitialGuide`) and the Top Shelf's cards, so neither runs
+    /// under the splash's animation (`AppRootCover.keepFresh`). The splash waits for this at most `readyWaitCap`.
+    static func launchSettled(_ browse: BrowseModel, poll: Duration = .milliseconds(50)) async {
+        while browse.guidePaging, !Task.isCancelled { try? await Task.sleep(for: poll) }
+        #if os(tvOS)
+        await TopShelfCardExport.finish()
+        #endif
+    }
+
     /// A pass now, then one after every `interval` until the task is cancelled (the app leaves the foreground or the
     /// session ends). `sleep` is the clock (tests inject one). #278: while `playing()` is true no pass runs; the loop
     /// only looks again every `playerPoll`, and runs a pass as soon as the player has closed.
