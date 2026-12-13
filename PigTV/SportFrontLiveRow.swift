@@ -13,10 +13,14 @@ import SwiftUI
 // the tiles after it slide right. Fixed against 510 (504 item 36): the open tile's content is laid out at fixed widths
 // and revealed by the tile's own animated width, clipped to its shape (`SportRowTile`, `SportRowTileFace`): the side
 // column never shows ahead of the width, and a live <-> upcoming change never draws outside the tile.
+// Spec O1-O3 (Mark, 13 Dec 2026, board GC2OpenTileB2; replaces D1's open layout, the rest tile unchanged): the open tile
+// (580, the same height) has no side column: rows 1-2 are logo, full name and at the right the score (live, finished)
+// or the team's record (secondary colour), row 3 "stadium · channel", and the bottom line is the rest tile's, the same
+// view at the same corner offsets (O2: the badge no longer leaves and comes back as focus moves along the row).
 
 struct SportFrontLiveRow: View {
     let front: SportFront
-    /// Round 50: the catalogue's labels (the open tile's competition in words).
+    /// Round 50: the catalogue's labels (the competition in words, for VoiceOver; spec O1: never drawn on the tile).
     var labels: [String: String] = [:]
     let hidden: Bool
     let now: Date
@@ -150,13 +154,14 @@ struct SportRowDivider: View {
     }
 }
 
-/// 1.4.0 (D1): one row tile's face. Everything is laid out at fixed widths and placed by `progress` (0 at rest, 1
-/// open): the names column widens from the rest tile's inside to the open tile's names column, the side column sits
-/// after it at its full width, and the tile's own width (`SportRowTile`) reveals it through the clip. A tile at rest has
-/// no side column and an open one no bottom line (clear copies widened the button's frame past the tile and doubled the
-/// recording mark): the side column goes in at its open place, outside the clip, and fades in under the row's one
-/// animation, so it can never show ahead of the width. Neither takes room from the sides, and the clip holds at every
-/// frame.
+/// Spec O1/O2 (13 Dec 2026; replaces 1.4.0 D1's open layout): one row tile's face, the same views at rest and open.
+/// Everything sits in one content column, the tile's inside at its width (`SportRowTile.contentWidth`), so while the
+/// tile's width animates the scores (or records) and the competition badge move with its right edge and the time stays
+/// bottom-left. O2: the bottom line (the clock or start, the recording mark, the competition badge) is ONE view in both
+/// states, never in an if/else on the state. 1.4.0 drew it only while the tile was not open and opened into a side
+/// column with no badge, so every focus move along the row removed one tile's badge and brought another's back: the
+/// flicker. Only the names, the records and row 3 ("stadium · channel") change on open, clipped to the tile (D1's
+/// "must fix", 504 item 36, still holds).
 struct SportRowTileFace: View {
     let game: SportsGame
     let words: SportRowTile.Words
@@ -171,23 +176,14 @@ struct SportRowTileFace: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-        let fade = SportRowTile.fade(progress)
-        ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 0) {
-                sides
-                Spacer(minLength: 0)
-                if progress < 1 { bottomLine.opacity(1 - fade).transition(.opacity) }
-            }
-            .frame(width: SportRowTile.namesWidth(progress: progress), height: SportRowTile.inner, alignment: .topLeading)
-            .offset(x: SportRowTile.padding, y: SportRowTile.padding)
-            if progress > 0 {
-                sideColumn
-                    .frame(width: SportRowTile.sideWidth, height: SportRowTile.inner, alignment: .topLeading)
-                    .opacity(fade)
-                    .offset(x: SportRowTile.sideX(progress: progress), y: SportRowTile.padding)
-                    .transition(.opacity)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            sides
+            place.opacity(SportRowTile.fade(progress))
+            Spacer(minLength: 0)
+            bottomLine
         }
+        .frame(width: SportRowTile.contentWidth(progress: progress), height: SportRowTile.inner, alignment: .topLeading)
+        .padding(SportRowTile.padding)
         .frame(width: SportRowTile.width(progress: progress), height: SportRowTile.height, alignment: .topLeading)
         .background {
             ZStack {
@@ -203,8 +199,8 @@ struct SportRowTileFace: View {
         .clipShape(shape) // D1 (504 item 36): nothing inside the tile draws past it, at any width
     }
 
-    /// The two sides, one line each: badge, code (open: the full name where it fits), the star (dropped before the name
-    /// shortens), the score (never shortened); a race, a session or a tournament: its name.
+    /// The two sides, one line each: badge, code (open, O1: the full name, shortened before the score), the star
+    /// (dropped before the name shortens), the score (never shortened); a race, a session or a tournament: its name.
     @ViewBuilder
     private var sides: some View {
         if game.competitors.count == 2 {
@@ -220,12 +216,14 @@ struct SportRowTileFace: View {
                             if progress > 0.5 {
                                 name(side.name, star: star)
                                 name(side.name, star: false)
+                                Text(side.name).font(SportFrontMetrics.name).lineLimit(1).truncationMode(.tail)
+                            } else {
+                                name(code, star: star)
+                                Text(code).font(SportFrontMetrics.name).lineLimit(1).pigMinimumScale(0.7, size: PigType.secondary)
                             }
-                            name(code, star: star)
-                            Text(code).font(SportFrontMetrics.name).lineLimit(1).pigMinimumScale(0.7, size: PigType.secondary)
                         }
                         Spacer(minLength: 0)
-                        if let scores {
+                        if let scores, scores.indices.contains(index) {
                             // Mark, 12 Dec 2026 (1.3.1): never cut short: its full width, laid out before the name,
                             // which gives way (at rest a cricket side shows its current innings, `tileScores`).
                             Text(scores[index]).font(SportFrontMetrics.score).pigFigures().lineLimit(1)
@@ -256,43 +254,31 @@ struct SportRowTileFace: View {
             .accessibilityHidden(true)
     }
 
-    /// At rest: the clock or the start time alone, the recording mark, and the competition badge at the right.
+    /// O1 row 3: "stadium · channel" in the secondary colour, one line, cut at the end; shown open only (it fades in
+    /// with the width and is clear at rest, so nothing is inserted or removed on focus).
+    private var place: some View {
+        Text(words.place ?? "")
+            .font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary)
+            .lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: SportRowTile.placeHeight, alignment: .leading)
+            .accessibilityHidden(true)
+    }
+
+    /// The bottom line, the same at rest and open (O1/O2): the clock or the start time alone (never a day: "5 am" at
+    /// rest is "5 am" open), the recording mark, and the competition badge at the right.
     private var bottomLine: some View {
         HStack(spacing: PigSpacing.xs) {
             status(words.rest)
             Spacer(minLength: 0)
             if let mark {
+                // 1.4.2 item 20: the mark's own dark disc alone, no surface circle behind it
                 SportCardMarkIcon(mark: mark)
                     .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
             }
             SportCompetitionBadge(text: words.badge, colorName: words.badgeColor)
         }
         .frame(height: SportLiveTileLayout.footer)
-    }
-
-    /// Open: the clock or the start (with its day), the competition in words, the channel; a hairline before it.
-    private var sideColumn: some View {
-        HStack(alignment: .top, spacing: SportRowTile.gap / 2) {
-            Rectangle().fill(Color.pigBorder).frame(width: 1).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                // Codex 1.4.0 round 2: the recording mark stays in sight when the tile opens (the footer fades)
-                HStack(spacing: PigSpacing.xs) {
-                    status(words.open)
-                    Spacer(minLength: 0)
-                    if let mark {
-                        SportCardMarkIcon(mark: mark)
-                            .frame(width: SportLiveTileLayout.disc, height: SportLiveTileLayout.disc)
-                            .accessibilityHidden(true)
-                    }
-                }
-                Text(words.competition).font(SportFrontMetrics.label).lineLimit(2)
-                if let channel = words.channel {
-                    Text(channel).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .padding(.leading, -SportRowTile.gap / 2)
     }
 
     /// A live game's red dot and clock ("Live" alone without a clock); a game to come's start.
@@ -336,14 +322,12 @@ struct SportCompetitionBadge: View {
 enum SportRowTile {
     #if os(tvOS)
     static let openWidth: CGFloat = 580
-    static let openNames: CGFloat = 300
     static let badgeHeight: CGFloat = 34
     static let badgeText: CGFloat = 19
     static let badgePadding: CGFloat = 10
     static let badgeRadius: CGFloat = 8
     #else
     static let openWidth: CGFloat = 390
-    static let openNames: CGFloat = 200
     static let badgeHeight: CGFloat = 22
     static let badgeText: CGFloat = 12
     static let badgePadding: CGFloat = 6
@@ -352,25 +336,23 @@ enum SportRowTile {
     static var restWidth: CGFloat { SportFrontMetrics.miniWidth }
     static var height: CGFloat { SportFrontMetrics.miniHeight }
     static var padding: CGFloat { SportFrontMetrics.miniPadding }
-    static var gap: CGFloat { PigSpacing.m }
     /// The content's height inside the padding.
     static var inner: CGFloat { height - 2 * padding }
-    static var restNames: CGFloat { restWidth - 2 * padding }
-    /// The side column's fixed width: what the open tile leaves after the padding, the names column and the gap.
-    static var sideWidth: CGFloat { openWidth - 2 * padding - openNames - gap }
+    /// O1 row 3's height ("stadium · channel"): what the inside leaves between the two sides and the bottom line.
+    static var placeHeight: CGFloat { inner - SportLiveTileLayout.contentHeight }
 
     static func clamped(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
     /// The tile's width: 236 at rest to 580 open (Apple TV).
     static func width(progress: CGFloat) -> CGFloat { restWidth + (openWidth - restWidth) * clamped(progress) }
-    /// The names column's width: the rest tile's inside to the open tile's names column.
-    static func namesWidth(progress: CGFloat) -> CGFloat { restNames + (openNames - restNames) * clamped(progress) }
-    /// Where the side column starts inside the tile: after the names column and the gap.
-    static func sideX(progress: CGFloat) -> CGFloat { padding + namesWidth(progress: progress) + gap }
-    /// How much of the side column the tile's width shows: none at rest, all of it open, never more than the tile has.
-    static func sideShown(progress: CGFloat) -> CGFloat {
-        max(0, min(sideWidth, width(progress: progress) - padding - sideX(progress: progress)))
+    /// O1: the one content column, the tile's inside at its width (no side column).
+    static func contentWidth(progress: CGFloat) -> CGFloat { width(progress: progress) - 2 * padding }
+    /// O2: where the bottom line (time bottom-left, badge bottom-right) sits in the tile: the same offsets from the
+    /// tile's bottom-left and bottom-right corners at every width.
+    static func bottomLine(progress: CGFloat) -> CGRect {
+        CGRect(x: padding, y: height - padding - SportLiveTileLayout.footer, width: contentWidth(progress: progress),
+               height: SportLiveTileLayout.footer)
     }
-    /// The side column's opacity (and the rest line's, the other way): it fades in with the width, never ahead of it.
+    /// Row 3's opacity: it fades in with the width, never ahead of it, and is clear at rest.
     static func fade(_ progress: CGFloat) -> CGFloat { clamped((clamped(progress) - 0.2) / 0.6) }
 
     /// How far the open tile's lift and ring reach above it (the row label sits `rowLabelGap` above).
@@ -380,17 +362,21 @@ enum SportRowTile {
     }
 
     struct Words: Equatable, Sendable {
-        /// At rest: the clock ("Q3 12:04", "62'"; empty: the Live chip alone) or the start time alone ("7:15 pm").
+        /// The bottom line at rest AND open (O1: the time never gains a day): the clock ("Q3 12:04", "62'"; empty: the
+        /// Live chip alone) or the start time alone ("7:15 pm").
         let rest: String
-        /// Open: the clock, or the start with its day when not today ("Sun 5 am").
+        /// For VoiceOver: the clock, or the start with its day when not today ("Sun 5 am"). Never drawn on the tile.
         let open: String
         let live: Bool
         /// "Premier League", "International (men) · 3rd Test": the league in words, a stage that is not a league round.
+        /// For VoiceOver only (O1: no competition words on the tile; the badge says it).
         let competition: String
         let channel: String?
         /// The badge's short words ("EPL", "TEST", "NBA") and its colour (the sport button's, `leagueColorName`).
         let badge: String
         let badgeColor: String
+        /// O1 row 3: "Bank of America Stadium · CBS (Charlotte)", the channel alone with no stadium (`place`).
+        var place: String? = nil
     }
 
     static func words(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String], now: Date,
@@ -413,8 +399,16 @@ enum SportRowTile {
            SportFrontBannerRules.stageShown(stage, competition: competition) || SportFrontBannerRules.stageShown(stage, competition: game.league) {
             competition += " · \(stage)"
         }
-        return Words(rest: rest, open: open, live: live, competition: competition, channel: game.channels.first?.name,
-                     badge: badge(game), badgeColor: badgeColorName(game, in: front))
+        let channel = game.channels.first?.name
+        return Words(rest: rest, open: open, live: live, competition: competition, channel: channel,
+                     badge: badge(game), badgeColor: badgeColorName(game, in: front),
+                     place: place(venue: game.venueName, channel: channel))
+    }
+
+    /// O1 row 3: "stadium · channel"; with no stadium the channel alone, with no channel the stadium alone; nil: neither.
+    nonisolated static func place(venue: String?, channel: String?) -> String? {
+        let parts = [venue, channel].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// "7:15 pm", "5 am" (no ":00"): the start time without its day.
@@ -484,7 +478,7 @@ enum SportRowTile {
         if words.live { parts.append("Live") }
         if !words.open.isEmpty { parts.append(words.open) }
         parts.append(words.competition)
-        if let channel = words.channel { parts.append(channel) }
+        if let place = words.place ?? words.channel { parts.append(place) }
         // Codex 1.4.0 round 2: the recording and its clash are said whether the tile is at rest or open
         if let mark { parts.append(mark.label) }
         if followed { parts.append("Your team") }
@@ -514,9 +508,9 @@ struct SportGameTileStyle: ButtonStyle {
     }
 }
 
-/// The game tile's inner layout at rest (A6; 1.4.0 D1: the channel line moved to the open tile's side column). On
-/// Apple TV the two 36 pt sides and the 34 pt bottom line (the competition badge) fit the 138 pt inside the 170 pt
-/// tile's 16 pt padding. Pure, for the tests.
+/// The game tile's inner layout (A6; 1.4.0 D1: no channel line at rest; spec O1: the open tile's row 3 takes what is
+/// left, `SportRowTile.placeHeight`). On Apple TV the two 36 pt sides and the 34 pt bottom line (the competition badge)
+/// fit the 138 pt inside the 170 pt tile's 16 pt padding. Pure, for the tests.
 enum SportLiveTileLayout {
     #if os(tvOS)
     static let sidesGap: CGFloat = PigSpacing.xxs

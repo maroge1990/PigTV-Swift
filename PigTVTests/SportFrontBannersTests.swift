@@ -817,12 +817,11 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true), SportFrontBannerRules.RowLabel(live: nil, rest: "Starting soon"))
     }
 
-    /// 1.4.0 (D1, T1 option A; fixes 504 item 36 as 510 had it): focus opens the tile in place to 580 (Apple TV). At
-    /// every frame of the opening the side column lies inside the tile's width (none of it at rest, all of it open,
-    /// growing with the width, never ahead of it), it fades in with the width, the scores' column and the open tile's
-    /// lift never reach the row label above, and the rest content fits the padding. On 510 the side column was inserted
-    /// at its full width while the tile was still 240 wide, with nothing clipping it.
-    func testTheOpenTileRevealsItsSideColumnOnlyWithItsWidth() {
+    /// 1.4.0 (D1, T1 option A; fixes 504 item 36 as 510 had it): focus opens the tile in place to 580 (Apple TV), the
+    /// same height. Spec O1 (13 Dec 2026): one content column, the tile's inside at every frame of the opening (no side
+    /// column); row 3 fits between the sides and the bottom line and fades in with the width; the open tile's lift never
+    /// reaches the row label above, and the rest content fits the padding.
+    func testTheOpenTileIsOneColumnAtItsWidth() {
         typealias T = SportRowTile
         #if os(tvOS)
         XCTAssertEqual(T.width(progress: 0), 236)
@@ -830,25 +829,17 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(T.height, 170)
         XCTAssertEqual([T.badgeHeight, T.badgeText], [34, 19], "T3 option A")
         #endif
-        XCTAssertEqual(T.sideShown(progress: 0), 0, "nothing of the side column at rest")
-        XCTAssertEqual(T.sideShown(progress: 1), T.sideWidth, accuracy: 0.001, "all of it open")
-        XCTAssertGreaterThan(T.sideWidth, 0)
         var previous: CGFloat = 0
         for step in 0...40 {
             let p = CGFloat(step) / 40
-            let shown = T.sideShown(progress: p)
-            XCTAssertGreaterThanOrEqual(shown, previous - 0.001, "the side column only grows as the tile opens (\(p))")
-            if shown > 0 {
-                XCTAssertLessThanOrEqual(T.sideX(progress: p) + shown, T.width(progress: p) - T.padding + 0.001,
-                                         "inside the tile's width at \(p)")
-            } else {
-                XCTAssertEqual(shown, 0, "nothing of the side column before the tile has room (\(p))")
-            }
-            XCTAssertLessThanOrEqual(T.padding + T.namesWidth(progress: p), T.sideX(progress: p), "the names column first")
-            if shown == 0 { XCTAssertEqual(T.fade(p), 0, accuracy: 0.25, "no fade ahead of the width (\(p))") }
-            previous = shown
+            XCTAssertEqual(T.contentWidth(progress: p) + 2 * T.padding, T.width(progress: p), accuracy: 0.001,
+                           "the content column is the tile's inside at \(p)")
+            XCTAssertGreaterThanOrEqual(T.contentWidth(progress: p), previous - 0.001, "it only grows as the tile opens")
+            previous = T.contentWidth(progress: p)
         }
-        XCTAssertEqual(T.fade(0), 0)
+        XCTAssertEqual(SportLiveTileLayout.contentHeight + T.placeHeight, T.inner, accuracy: 0.001, "row 3 takes what is left")
+        XCTAssertGreaterThanOrEqual(T.placeHeight, PigType.caption * 1.2, "row 3 has a caption line's room")
+        XCTAssertEqual(T.fade(0), 0, "row 3 clear at rest")
         XCTAssertEqual(T.fade(1), 1)
         XCTAssertLessThan(T.openLiftAbove, SportFrontMetrics.rowLabelGap, "the open tile never touches the row label")
         XCTAssertLessThanOrEqual(SportLiveTileLayout.contentHeight, T.inner, "the rest content fits the padding")
@@ -867,7 +858,8 @@ final class SportFrontBannersTests: XCTestCase {
                 let words = SportRowTile.Words(rest: live ? "Q3 12:04" : "11:30 pm", open: live ? "Q3 12:04" : "Sun 11:30 pm",
                                                live: live, competition: "Premier League · Semifinals - 1st Leg",
                                                channel: "Fox Sports 503 HD, a long channel name that runs on and on",
-                                               badge: "EPL", badgeColor: "LeagueEPL")
+                                               badge: "EPL", badgeColor: "LeagueEPL",
+                                               place: "Bank of America Stadium, a long ground name · Fox Sports 503 HD")
                 let face = SportRowTileFace(game: game, words: words, scores: ["128", "7"], stars: [0], followed: true,
                                             light: false, focused: true, mark: nil, client: nil, progress: progress)
                 let canvas = face.padding(inset)
@@ -881,6 +873,83 @@ final class SportFrontBannersTests: XCTestCase {
                 XCTAssertEqual(Self.drawn(image, outside: tile), 0, "progress \(progress), live \(live): drawn outside the tile")
             }
         }
+    }
+
+    /// Spec O2 (Mark: the badge appears and disappears while flicking along the row). The cause, in 1.4.0's face: the
+    /// bottom line (time and badge) was drawn only `if progress < 1`, and the open tile's side column had the time (with
+    /// its day) and no badge, so each focus move took one tile's badge away and brought another's back. Now the bottom
+    /// line is one view in both states: rendered at rest and open, the time sits at the same offset from the bottom-left
+    /// corner and is the same text ("5 am", never "Sun 5 am"), and the badge at the same offset from the bottom-right.
+    func testTheBadgeAndTheTimeKeepTheirCornersWhenTheTileOpens() throws {
+        let front = try self.front()
+        let game = try XCTUnwrap(front.games.first { $0.competitors.count == 2 })
+        let words = SportRowTile.Words(rest: "5 am", open: "Sun 5 am", live: false, competition: "NFL",
+                                       channel: "CBS (Charlotte)", badge: "NFL",
+                                       badgeColor: SportRowTile.badgeColorName(game, in: front),
+                                       place: "Bank of America Stadium · CBS (Charlotte)")
+        typealias Box = (minX: Int, maxX: Int, maxY: Int)
+        /// The bounding boxes of what is drawn in the bottom line's band, left half (the time) and right half (the badge).
+        func corners(_ progress: CGFloat) throws -> (time: Box?, badge: Box?, width: Int) {
+            let face = SportRowTileFace(game: game, words: words, scores: nil, stars: [], followed: false, light: false,
+                                        focused: false, mark: nil, client: nil, progress: progress)
+            let renderer = ImageRenderer(content: face.environment(\.colorScheme, .dark))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            let bytes = Self.rgba(image)
+            let width = image.width
+            func pixel(_ x: Int, _ y: Int) -> [UInt8] { Array(bytes[(y * width + x) * 4..<(y * width + x) * 4 + 4]) }
+            let ground = pixel(Int(SportRowTile.padding / 2), image.height / 2) // inside the tile, in its padding
+            let band = SportRowTile.bottomLine(progress: progress)
+            var time: Box?, badge: Box?
+            for y in Int(band.minY.rounded(.up))..<min(image.height, Int(band.maxY.rounded(.down))) {
+                for x in 0..<width {
+                    let here = pixel(x, y)
+                    guard (0..<4).contains(where: { abs(Int(here[$0]) - Int(ground[$0])) > 24 }) else { continue }
+                    func grow(_ box: Box?) -> Box { box.map { (min($0.minX, x), max($0.maxX, x), max($0.maxY, y)) } ?? (x, x, y) }
+                    if x < width / 2 { time = grow(time) } else { badge = grow(badge) }
+                }
+            }
+            return (time, badge, width)
+        }
+        let rest = try corners(0), open = try corners(1)
+        let restTime = try XCTUnwrap(rest.time, "the time at rest"), restBadge = try XCTUnwrap(rest.badge, "the badge at rest")
+        let openTime = try XCTUnwrap(open.time, "the time open: the same view, bottom-left")
+        let openBadge = try XCTUnwrap(open.badge, "the badge open: the same view, bottom-right")
+        XCTAssertGreaterThan(open.width, rest.width, "the tile opened")
+        XCTAssertEqual(openTime.minX, restTime.minX, accuracy: 1, "the time's offset from the bottom-left corner")
+        XCTAssertEqual(openTime.maxX - openTime.minX, restTime.maxX - restTime.minX, accuracy: 1, "the same time, no day added")
+        XCTAssertEqual(open.width - openBadge.maxX, rest.width - restBadge.maxX, accuracy: 1,
+                       "the badge's offset from the bottom-right corner")
+        XCTAssertEqual(openBadge.maxX - openBadge.minX, restBadge.maxX - restBadge.minX, accuracy: 1, "the same badge")
+        XCTAssertEqual(openBadge.maxY, restBadge.maxY, accuracy: 1)
+        XCTAssertEqual(openTime.maxY, restTime.maxY, accuracy: 1)
+        for p in [0, 0.3, 0.7, 1] as [CGFloat] {
+            let line = SportRowTile.bottomLine(progress: p)
+            XCTAssertEqual(line.minX, SportRowTile.padding, "bottom-left offset at \(p)")
+            XCTAssertEqual(SportRowTile.width(progress: p) - line.maxX, SportRowTile.padding, accuracy: 0.001,
+                           "bottom-right offset at \(p)")
+            XCTAssertEqual(SportRowTile.height - line.maxY, SportRowTile.padding, accuracy: 0.001, "bottom offset at \(p)")
+        }
+        if let source = try? SourceFiles.text("SportFrontLiveRow.swift") {
+            XCTAssertFalse(source.contains("if progress < 1"), "the bottom line is never inside a state branch")
+            XCTAssertFalse(source.contains("sideColumn"), "no side column (O1)")
+        }
+    }
+
+    /// Spec O1 row 3: "stadium · channel"; the channel alone with no stadium; nothing with neither.
+    func testRowThreeIsTheStadiumAndTheChannel() throws {
+        XCTAssertEqual(SportRowTile.place(venue: "Bank of America Stadium", channel: "CBS (Charlotte)"),
+                       "Bank of America Stadium · CBS (Charlotte)")
+        XCTAssertEqual(SportRowTile.place(venue: nil, channel: "CBS"), "CBS")
+        XCTAssertEqual(SportRowTile.place(venue: "  ", channel: "CBS"), "CBS")
+        XCTAssertEqual(SportRowTile.place(venue: "Lambeau Field", channel: nil), "Lambeau Field")
+        XCTAssertNil(SportRowTile.place(venue: nil, channel: nil))
+        let front = try self.front()
+        let chiefs = try XCTUnwrap(front.games.first { $0.id == "espn:football/nfl:406" })
+        let words = SportRowTile.words(chiefs, in: front, hidden: false, labels: [:], now: Self.now)
+        XCTAssertEqual(words.place, "GEHA Field at Arrowhead Stadium · ESPN HD")
+        XCTAssertTrue(SportRowTile.accessibilityLabel(chiefs, words: words, scores: nil, followed: false)
+            .contains("GEHA Field at Arrowhead Stadium · ESPN HD"))
     }
 
     /// FIXES 1.4.2 item 20 (Mark 06:58Z): the "will record" mark on a followed (rose-tinted) tile is its own dark disc
