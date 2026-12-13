@@ -101,7 +101,8 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportSkeletonText.chipStatus(SportPeriod(key: "w", label: "Week 15", state: .live, live: 3), now: Date()).text, "3 live")
         let fixture = try SourceFiles.text("SportFixtureSkeleton.swift")
         XCTAssertTrue(fixture.contains("case .frozen(let label): return scoresMissing ? .missing : .shown(note: label)"))
-        XCTAssertTrue(try SourceFiles.text("SportMotorViews.swift").contains("No race yet this season."))
+        let motor = try SourceFiles.text("SportMotorViews.swift")
+        XCTAssertTrue(motor.contains("No race yet this season."))
     }
 
     // MARK: The strip without the server's periods
