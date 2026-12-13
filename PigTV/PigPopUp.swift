@@ -63,10 +63,23 @@ struct PigOneWidthLabel: View {
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
 /// under it).
 struct PigPopUpBackdrop: View {
+    /// How much the page behind is frosted.
+    enum Blur: Equatable { case ultraThin, regular }
+
+    /// 1.6.2 (item 26): the agreed board (RQ1Ask: a dark 42 % scrim over a 14 px blur), so the page stays readable behind
+    /// the card. Before, a regular frost under the page colour at 35 % nearly hid the page in light mode.
+    static let blur: Blur = .ultraThin
+    /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
+    static let scrim = Color.pigMediaCanvas
+    static let scrimOpacity: Double = 0.4
+
     var body: some View {
         ZStack {
-            Rectangle().fill(.regularMaterial)
-            Color.pigCanvas.opacity(0.35)
+            switch Self.blur {
+            case .ultraThin: Rectangle().fill(.ultraThinMaterial)
+            case .regular: Rectangle().fill(.regularMaterial)
+            }
+            Self.scrim.opacity(Self.scrimOpacity)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
