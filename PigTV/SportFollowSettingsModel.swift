@@ -292,7 +292,8 @@ final class SportFollowSettingsModel: ObservableObject {
                     // in its place: an older server that does not know `order` refuses it (400), and "Not saved" shows.
                     answer = try await self.client.request("sports/follows", method: "PUT", body: SportOrderPatch(order: order))
                 } else {
-                    answer = try await self.client.request("sports/follows", method: "PUT", body: body)
+                    answer = try await self.client.request("sports/follows", method: "PUT",
+                                                           body: SportFollowsPatch.between(current, body))
                 }
                 self.answers += 1
                 self.follows = answer
@@ -725,4 +726,19 @@ enum SportFollowFixtures {
 /// Build 2 D10: `PUT sports/follows` with the sports' order alone (server 1022, C-U "Follows order").
 nonisolated struct SportOrderPatch: Encodable, Sendable {
     let order: [String]
+}
+
+/// 1.6.1 (A2): `PUT sports/follows` with only what changed, `{ spoilerFree }` or `{ sports }` (the server has taken either
+/// alone since 0391, C-U), so a Hide scores saved on another device between this one's read and its save is not undone
+/// by a follow change, nor a follow by a Hide scores change. A nil field is left out of the body.
+nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
+    var spoilerFree: Bool?
+    var sports: [SportFollows.Entry]?
+
+    /// What `next` changes in `current`: Hide scores alone, the sports alone, or (both changed) both.
+    static func between(_ current: SportFollows, _ next: SportFollows) -> SportFollowsPatch {
+        if next.sports == current.sports { return SportFollowsPatch(spoilerFree: next.spoilerFree, sports: nil) }
+        if next.spoilerFree == current.spoilerFree { return SportFollowsPatch(spoilerFree: nil, sports: next.sports) }
+        return SportFollowsPatch(spoilerFree: next.spoilerFree, sports: next.sports)
+    }
 }

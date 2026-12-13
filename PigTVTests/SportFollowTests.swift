@@ -160,9 +160,14 @@ final class SportFollowSettingsModelTests: XCTestCase {
     /// The server's PUT (C-U): a whole list replaces what is stored; `{ order }` (server 1022) reorders the stored sports.
     nonisolated private static func applied(_ body: Data, to stored: String) -> String {
         guard let patch = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-              let order = patch["order"] as? [String],
-              var state = try? JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any],
-              let sports = state["sports"] as? [[String: Any]] else { return String(decoding: body, as: UTF8.self) }
+              var state = try? JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any]
+        else { return String(decoding: body, as: UTF8.self) }
+        // 1.6.1 (A2): `{ spoilerFree }` or `{ sports }` changes only that field, as the server's setFollows does
+        guard let order = patch["order"] as? [String], let sports = state["sports"] as? [[String: Any]] else {
+            for key in ["spoilerFree", "sports"] { if let value = patch[key] { state[key] = value } }
+            guard let data = try? JSONSerialization.data(withJSONObject: state) else { return stored }
+            return String(decoding: data, as: UTF8.self)
+        }
         let named = order.compactMap { name in sports.first { $0["sport"] as? String == name } }
         state["sports"] = named + sports.filter { s in !order.contains(s["sport"] as? String ?? "") }
         guard let data = try? JSONSerialization.data(withJSONObject: state) else { return stored }
@@ -300,6 +305,40 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertTrue(http.requests(path: "/api/sports/names", method: "GET").isEmpty, "only the follows: no names, rules or suggestions")
         await model.loadFollowsIfNeeded()
         XCTAssertEqual(http.requests(path: "/api/sports/follows", method: "GET").count, 1, "held follows are not asked for again")
+    }
+
+    /// 1.6.1 (A2): a follow change sends `{ sports }` alone and Hide scores sends `{ spoilerFree }` alone, so a Hide
+    /// scores saved on another device between this one's read and its save is kept.
+    func testAChangeSendsOnlyWhatItChanged() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        await model.addLeague("Football", "League Cup")
+        await model.setSpoilerFree(true)
+        XCTAssertEqual(account.puts.value.count, 2)
+        let keys = account.puts.value.map { body in
+            (((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?.keys).map { Set($0) } ?? []
+        }
+        XCTAssertEqual(keys, [["sports"], ["spoilerFree"]])
+        XCTAssertEqual(model.follows?.spoilerFree, true)
+        XCTAssertEqual(model.follows?.entry("Football")?.leagues, ["Premier League", "League Cup"])
+    }
+
+    func testThePatchNamesOnlyWhatChanged() {
+        let one = SportFollows(spoilerFree: false, sports: [.init(sport: "Football", leagues: ["Premier League"])])
+        var hidden = one
+        hidden.spoilerFree = true
+        var more = one
+        more.sports[0].teams = ["Arsenal"]
+        var both = more
+        both.spoilerFree = true
+        XCTAssertEqual(SportFollowsPatch.between(one, hidden), SportFollowsPatch(spoilerFree: true, sports: nil))
+        XCTAssertEqual(SportFollowsPatch.between(one, more), SportFollowsPatch(spoilerFree: nil, sports: more.sports))
+        XCTAssertEqual(SportFollowsPatch.between(one, both), SportFollowsPatch(spoilerFree: true, sports: more.sports))
+        let body = String(decoding: try! JSONEncoder().encode(SportFollowsPatch.between(one, hidden)), as: UTF8.self)
+        XCTAssertEqual(body, #"{"spoilerFree":true}"#, "a nil field is left out, never sent as null")
     }
 
     func testARefusedSaveSaysSoAndReadsTheFollowsAgain() async throws {
