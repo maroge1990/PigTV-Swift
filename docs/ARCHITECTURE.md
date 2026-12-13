@@ -454,7 +454,10 @@ controls are not used for live play.
   holds a `PendingWatch` that plays at the start while the app stays foregrounded; cancelled on background and sign-out).
   `SportChannelList` (shared by `SportEventDetails` and `SportChannelPicker`, owned by the screen's `SportPresenter`)
   draws it. Fixtures `sport-event` · `sport-channels`; tests `SportTests.swift`, the harness test
-  `testSelectingASportEventPlaysItsBestChannel`.
+  `testSelectingASportEventPlaysItsBestChannel`. On Apple TV (1.6.0 item 18) the picker is `SportChannelCard`, a pop-up
+  card over the dimmed page (`SportPage.style`, `pigPopUpPresentation`): rows of one height, quality buttons in columns
+  of one width, focus rules in `SportChannelCardRules` (tests `SportChannelCardTests`,
+  `SportPagesUITests.testChooseAChannelIsACardWithQualityColumns`); iPhone and iPad keep `SportChannelPicker`.
 
 ### Sport pages: Formula 1 (C-P, builds 74–75)
 

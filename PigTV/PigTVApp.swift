@@ -444,6 +444,16 @@ private struct DesignTestScreen: View {
         }
     }
 
+    /// Choose a channel for `event`: on Apple TV the pop-up card (item 18), else the page.
+    @ViewBuilder
+    private func sportChannels(_ event: SportEvent, _ browse: BrowseModel) -> some View {
+        if SportPage.channels.style == .popUp {
+            SportChannelCard(event: event, app: app, browse: browse, clock: Date(), play: { $0() }, close: {})
+        } else {
+            SportChannelPicker(event: event, app: app, browse: browse, clock: Date(), play: { $0() })
+        }
+    }
+
     @ViewBuilder
     private func screenContent(_ browse: BrowseModel) -> some View {
         let channel = browse.guide[2]
@@ -498,7 +508,7 @@ private struct DesignTestScreen: View {
             // D-65 (#266): one row per channel name with its quality chips; live, or starting in 90 minutes (iPhone: a
             // tap records, touch and hold opens the chips, Record… and Watch at <time>).
             if let event = GuideFixtures.qualityEvent(from: browse.guide, startsIn: screen == "sport-picker-qualities" ? -20 : 90) {
-                SportChannelPicker(event: event, app: app, browse: browse, clock: now, play: { $0() })
+                sportChannels(event, browse)
             }
         case "record-qualities":
             // D-65 (#266): the record page's Record on, one row per channel name with its quality chips.
@@ -509,7 +519,7 @@ private struct DesignTestScreen: View {
             }
         case "sport-channels":
             if let event = browse.sport.live.first {
-                SportChannelPicker(event: event, app: app, browse: browse, clock: now, play: { $0() })
+                sportChannels(event, browse)
             }
         case "unreachable":
             UnreachableView(model: app, notice: .unreachable, offlineDownloads: .constant(nil))

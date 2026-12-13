@@ -498,8 +498,9 @@ extension BrowseModel {
                              listing: .init(game: game, offer: offer, answered: note))
     }
 
-    /// A game's teams for the header and the team rules, and the team those rules follow (#49).
-    private func recordSides(title: String, league: String, game: SportsGame?, team: String?)
+    /// A game's teams for the header and the team rules, and the team those rules follow (#49). Also the Choose a
+    /// channel card's discs (item 18).
+    func recordSides(title: String, league: String, game: SportsGame?, team: String?)
         -> (teams: [RecordTeam], followed: String?, followedTeams: [String]) {
         let teams: [RecordTeam]
         if let game, game.competitors.count == 2 {

@@ -4,8 +4,29 @@ import Combine
 // An event's pages: the screen-level presenter that owns
 // them, the details page and the channel picker.
 
-enum SportPage: String, Sendable {
+nonisolated enum SportPage: String, Sendable {
     case details, channels
+
+    /// 1.6.0 item 18 (board CC1Chooser B): Choose a channel is a pop-up card over the page it came from on Apple TV;
+    /// the event page, and both on iPhone and iPad, are a page as before.
+    func style(tv: Bool) -> SportPageStyle { self == .channels && tv ? .popUp : .page }
+
+    /// This build's style for the page.
+    var style: SportPageStyle { style(tv: Self.onTV) }
+
+    static var onTV: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
+    }
+}
+
+/// How a Sport page is shown: a full-screen page (iPad: a sheet), or a centred card over the dimmed, blurred page
+/// (`pigPopUpPresentation`, as the Record pop-up).
+nonisolated enum SportPageStyle: Equatable, Sendable {
+    case page, popUp
 }
 
 /// An open event page or channel picker.
@@ -143,8 +164,17 @@ private struct SportPages: ViewModifier {
                     SportEventDetails(event: presentation.event, app: app, browse: browse, play: presenter.close(then:),
                                       gameID: presentation.gameID)
                 case .channels:
-                    SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: clock,
-                                       play: presenter.close(then:), gameID: presentation.gameID)
+                    if presentation.page.style == .popUp {
+                        // Item 18: a card over the dimmed page; Back closes it and focus goes back to the game that
+                        // opened it (the presentation restores it).
+                        SportChannelCard(event: presentation.event, app: app, browse: browse, clock: clock,
+                                         play: presenter.close(then:), close: { presenter.presented = nil },
+                                         gameID: presentation.gameID)
+                            .pigPopUpPresentation()
+                    } else {
+                        SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: clock,
+                                           play: presenter.close(then:), gameID: presentation.gameID)
+                    }
                 }
             }
     }
@@ -290,24 +320,7 @@ struct SportChannelList: View {
             }
         }
         .tvFocusSection()
-        .confirmationDialog(choosing?.name ?? "", isPresented: Binding(
-            get: { choosing != nil }, set: { if !$0 { choosing = nil } }
-        ), titleVisibility: .visible, presenting: choosing) { channel in
-            if !browse.isScheduled(event, on: channel) {
-                Button("Record on \(channel.name)", systemImage: "record.circle") {
-                    choosing = nil
-                    // Apple 114: the record page, on this channel (it lists the others too); this page closes first.
-                    play { app.record(event, onChannel: channel.id, card: gameID) }
-                }
-            }
-            Button("Watch \(channel.name) when it starts", systemImage: "alarm") {
-                choosing = nil
-                play { app.watchWhenStarts(event, channel: channel, now: clock) }
-            }
-            Button("Cancel", role: .cancel) { choosing = nil }
-        } message: { _ in
-            Text(SportRows.timing(event, now: clock)).pigFigures()
-        }
+        .sportChannelWaitChoice($choosing, event: event, app: app, browse: browse, clock: clock, play: play, gameID: gameID)
     }
 
     @ViewBuilder
@@ -357,6 +370,33 @@ struct SportChannelList: View {
     }
 }
 
+extension View {
+    /// Build 33: what choosing a channel that is not on yet offers (Record on it, unless scheduled; Watch it when it
+    /// starts), as a `confirmationDialog`: the event page's channel list and the Choose a channel card (item 18).
+    /// `play` closes the covering page or card, then runs the action.
+    func sportChannelWaitChoice(_ choosing: Binding<SportEventChannel?>, event: SportEvent, app: AppModel, browse: BrowseModel,
+                                clock: Date, play: @escaping (@escaping () -> Void) -> Void, gameID: String?) -> some View {
+        confirmationDialog(choosing.wrappedValue?.name ?? "", isPresented: Binding(
+            get: { choosing.wrappedValue != nil }, set: { if !$0 { choosing.wrappedValue = nil } }
+        ), titleVisibility: .visible, presenting: choosing.wrappedValue) { channel in
+            if !browse.isScheduled(event, on: channel) {
+                Button("Record on \(channel.name)", systemImage: "record.circle") {
+                    choosing.wrappedValue = nil
+                    // Apple 114: the record page, on this channel (it lists the others too); this page closes first.
+                    play { app.record(event, onChannel: channel.id, card: gameID) }
+                }
+            }
+            Button("Watch \(channel.name) when it starts", systemImage: "alarm") {
+                choosing.wrappedValue = nil
+                play { app.watchWhenStarts(event, channel: channel, now: clock) }
+            }
+            Button("Cancel", role: .cancel) { choosing.wrappedValue = nil }
+        } message: { _ in
+            Text(SportRows.timing(event, now: clock)).pigFigures()
+        }
+    }
+}
+
 /// The row's words: name (and number), Recommended, Recording scheduled, Not on now.
 private struct SportChannelTitle: View {
     let channel: SportEventChannel
@@ -397,7 +437,7 @@ private struct SportChannelTitle: View {
 }
 
 /// A chip's start time when its copy airs at another time than the row's (its `start`, ms), else nil.
-private func chipStartText(_ group: ChannelNameGroup<SportEventChannel>, _ choice: ChannelChoice<SportEventChannel>) -> String? {
+func chipStartText(_ group: ChannelNameGroup<SportEventChannel>, _ choice: ChannelChoice<SportEventChannel>) -> String? {
     guard group.startsDifferently(choice), let start = choice.start else { return nil }
     return Date(timeIntervalSince1970: start / 1000).formatted(date: .omitted, time: .shortened)
 }
