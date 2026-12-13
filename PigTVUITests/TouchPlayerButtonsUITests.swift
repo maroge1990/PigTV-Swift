@@ -61,7 +61,13 @@ final class TouchPlayerButtonsUITests: XCTestCase {
     func testARecordingStillBeingMadeHasGoToLiveAtTheBarsEnd() throws {
         let app = try launch("recording-player-golive")
         let live = app.buttons["recording.goLive"]
-        XCTAssertTrue(live.waitForExistence(timeout: 20), "no Go to live")
+        // The controls hide after 4 idle seconds, which can pass before the movie is ready: tap them back up while waiting.
+        let shown = waitUntil(20) {
+            if live.exists { return true }
+            if !app.buttons["recording.playPause"].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+            return false
+        }
+        XCTAssertTrue(shown, "no Go to live: \(app.buttons.allElementsBoundByIndex.map(\.identifier))")
         app.buttons["recording.playPause"].tap() // paused: the controls stay
         XCTAssertTrue(live.isHittable)
         atBarsEnd(live, app.descendants(matching: .any)["player.scrub"], "Go to live")
