@@ -29,6 +29,12 @@ nonisolated enum RecordingActions {
 
     /// The Watched toggle's words: Watched marks it watched; once watched it reads Unwatched, which clears it.
     static func watchedTitle(watched: Bool) -> String { watched ? "Unwatched" : "Watched" }
+    /// 1.6.2 (item 28): every title a button can show in place of `title` (itself included): a one-width row is sized
+    /// from the longest, so pressing Watched (it then reads Unwatched) never resizes the buttons.
+    static func sameWidthTitles(_ title: String) -> [String] {
+        let toggle = [watchedTitle(watched: false), watchedTitle(watched: true)]
+        return toggle.contains(title) ? toggle : [title]
+    }
     /// VoiceOver: what the toggle does.
     static func watchedLabel(watched: Bool) -> String { watched ? "Mark as not watched" : "Mark as watched" }
 

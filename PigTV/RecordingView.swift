@@ -179,7 +179,8 @@ struct RecordingView: View {
                 Text(item.title).font(ViewMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                     .accessibilityAddTraits(.isHeader)
                 Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures().lineLimit(1)
-                if let fraction = progress.fraction { PigProgressBar(fraction: fraction, height: 6).frame(width: 640) }
+                // 1.6.2 (item 28): always there, so Watched / Unwatched never moves the banner.
+                PigProgressBar(fraction: progress.barFraction, height: 6).frame(width: 640)
                 if item.isPreparingForPlayback {
                     Text("Preparing for playback…").font(ViewMetrics.detail).foregroundStyle(Color.pigSecondary)
                 }
@@ -285,18 +286,22 @@ struct RecordingView: View {
         }
         Text(item.title).font(ViewMetrics.title).lineLimit(2).pigMinimumScale(0.7, size: PigType.hero)
             .accessibilityAddTraits(.isHeader)
-        if let fraction = progress.fraction {
-            HStack(spacing: PigSpacing.m) {
-                PigProgressBar(fraction: fraction, height: 8).frame(maxWidth: ViewMetrics.barWidth)
-                if let position = RecordingFacts.position(item, progress: progress) {
-                    Text(compact ? "\(DetailText.duration((item.duration_sec ?? 0) * (1 - fraction))) left" : position)
-                        .font(ViewMetrics.detail).pigFigures().foregroundStyle(.secondary)
-                        .fixedSize()
-                }
+        // 1.6.2 (item 28): the bar and its line are always there (the words unseen when there is no position), so
+        // Watched / Unwatched never changes the header's height.
+        let position: String? = progress.fraction.flatMap { fraction in
+            RecordingFacts.position(item, progress: progress).map { position in
+                compact ? "\(DetailText.duration((item.duration_sec ?? 0) * (1 - fraction))) left" : position
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(Int((fraction * 100).rounded())) percent watched")
         }
+        HStack(spacing: PigSpacing.m) {
+            PigProgressBar(fraction: progress.barFraction, height: 8).frame(maxWidth: ViewMetrics.barWidth)
+            Text(position ?? " ")
+                .font(ViewMetrics.detail).pigFigures().foregroundStyle(.secondary)
+                .fixedSize()
+                .opacity(position == nil ? 0 : 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(progress.watched ? "Watched" : "\(Int((progress.barFraction * 100).rounded())) percent watched")
         if item.isPreparingForPlayback {
             Text("Preparing for playback…").font(ViewMetrics.detail).foregroundStyle(.secondary)
         }

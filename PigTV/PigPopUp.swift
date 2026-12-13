@@ -53,8 +53,20 @@ struct PigOneWidthLabel: View {
     }
 
     /// Only a colour of its own is set here: otherwise the button style's (the focused rose's white words) applies.
-    @ViewBuilder
+    /// 1.6.2 (item 28): a label that toggles (Watched / Unwatched) is as wide as its longest words, unseen, so the row's
+    /// one width never changes when it is pressed.
     var body: some View {
+        ZStack {
+            ForEach(RecordingActions.sameWidthTitles(title).filter { $0 != title }, id: \.self) { other in
+                Text(other).lineLimit(1).hidden().accessibilityHidden(true)
+            }
+            words
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var words: some View {
         let words = Text(title).lineLimit(1).multilineTextAlignment(.center).frame(maxWidth: .infinity)
         if let colour { words.foregroundStyle(colour) } else { words }
     }

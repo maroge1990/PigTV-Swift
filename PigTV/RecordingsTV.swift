@@ -195,6 +195,8 @@ nonisolated enum RecordingsTV {
 /// Sizes (R53TvRecordings, in points).
 enum RecordingsTVMetrics {
     static let bannerHeight: CGFloat = 284
+    /// The banner's progress bar.
+    static let bannerBar: CGFloat = 6
     static let rowHeight: CGFloat = 116
     static let statusWidth: CGFloat = 196
     static let comingUpWidth: CGFloat = 570
@@ -238,9 +240,8 @@ struct RecordingsTVBanner: View {
                 .pigMinimumScale(0.7, size: PigType.hero)
             Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures()
                 .foregroundStyle(Color.pigText).lineLimit(1)
-            if let fraction = progress.fraction {
-                PigProgressBar(fraction: fraction, height: 6).frame(width: 640)
-            }
+            // 1.6.2 (item 28): always there (empty, partly or fully watched), so Watched / Unwatched never moves the banner.
+            PigProgressBar(fraction: progress.barFraction, height: RecordingsTVMetrics.bannerBar).frame(width: 640)
             PigOneWidthRow(spacing: PigSpacing.m) {
                 if item.playLabel != nil {
                     Button(action: watch) { PigOneWidthLabel(RecordingActions.watch) }
