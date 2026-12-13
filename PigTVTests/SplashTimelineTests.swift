@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import QuartzCore
 @testable import PigTV
 
 // maroge1990/PigTV#342 (option C, "Into the header"): the splash plays its whole sequence (about 3.2 s) even when
@@ -44,87 +45,112 @@ final class SplashTimelineTests: XCTestCase {
         XCTAssertEqual(SplashTimeline.phase(at: 7.6, restoreFinishedAt: 5), .done)
     }
 
-    /// Mark, 19 Nov 2026: Home's 18 pt glide is back, drawn as a UIKit transform on the tabs' view, which SwiftUI's layout
-    /// and frames never see; so the landing spot is the header's frame as reported, whatever the rise (before Apple 325
-    /// it was the frame less the rise, measured on a page that the offset had laid out again). Fails to compile on the
-    /// previous commit (no contentRise or glide).
-    func testTheGlideIsATransformAndTheLandingSpotIgnoresTheRise() {
+    /// The glide's animation on a tabs' view, if any.
+    private func glide(on view: UIView) -> CABasicAnimation? {
+        view.layer.animation(forKey: SplashHandoff.glideKey) as? CABasicAnimation
+    }
+
+    /// Mark, 19 Nov 2026: Home's 18 pt glide is drawn on the tabs' view, never laid out; so the landing spot is the
+    /// header's frame as reported, whatever the rise (before Apple 325 it was the frame less the rise, measured on a page
+    /// that the offset had laid out again). 1.6.2 (SPLASH.md suspect 3): the glide was the view's own transform, which
+    /// UIKit's layout does see (the tab bar was laid out 32 pt higher inside the low tab view, and again when the reveal
+    /// put the transform back: a snap); it is now a Core Animation animation from the rise to 0 with the view's transform
+    /// never moved. Fails on 2a4807b: glide() set the transform to 32.4 pt down and reveal() animated it back.
+    func testTheGlideIsDrawnOnlyAndTheLandingSpotIgnoresTheRise() {
         let handoff = SplashHandoff(playing: true, contentRise: 32.4)
         handoff.landingTitle = "Sport"
         handoff.report(title: "Sport", frame: CGRect(x: 80, y: 157, width: 58, height: 48))
         XCTAssertEqual(handoff.target, CGRect(x: 80, y: 157, width: 58, height: 48), "the settled frame, not less the rise")
         let tabs = UIView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         handoff.glide(tabs, rise: handoff.contentRise)
-        XCTAssertEqual(tabs.transform, CGAffineTransform(translationX: 0, y: 32.4), "drawn low under the splash")
-        XCTAssertEqual(tabs.frame.size, CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(tabs.transform, .identity, "the view's own transform never moves: UIKit lays the tab bar out in place")
+        handoff.reveal(glides: true, after: 1.8)
+        XCTAssertEqual(tabs.transform, .identity, "nor at the reveal")
         XCTAssertEqual(tabs.bounds, CGRect(x: 0, y: 0, width: 1920, height: 1080), "its layout is untouched")
+        let drawn = try? XCTUnwrap(glide(on: tabs), "the glide is an animation the render server runs")
+        XCTAssertEqual(drawn?.keyPath, "transform.translation.y")
+        XCTAssertEqual((drawn?.fromValue as? NSNumber)?.doubleValue ?? 0, 32.4, accuracy: 1e-6, "drawn low until it starts")
+        XCTAssertEqual((drawn?.toValue as? NSNumber)?.doubleValue, 0)
+        XCTAssertEqual(drawn?.fillMode, .backwards)
+        XCTAssertEqual(drawn?.duration ?? 0, SplashTimeline.reveal, accuracy: 1e-9)
+        XCTAssertEqual(drawn?.beginTime ?? 0, CACurrentMediaTime() + 1.8, accuracy: 0.5, "scheduled ahead, with its delay")
         handoff.land()
-        XCTAssertEqual(tabs.transform, .identity, "in place once the splash has gone")
+        XCTAssertNil(glide(on: tabs), "nothing left once the splash has gone")
+        XCTAssertEqual(tabs.transform, .identity)
         let other = UIView()
         handoff.glide(other, rise: 32.4)
-        XCTAssertEqual(other.transform, .identity, "nothing glides after the splash")
+        XCTAssertNil(glide(on: other), "nothing glides after the splash")
         let reduced = SplashHandoff(playing: true, contentRise: 32.4)
         let still = UIView()
         reduced.glide(still, rise: 0)
-        XCTAssertEqual(still.transform, .identity, "Reduce Motion: no glide, a fade only")
+        reduced.reveal(glides: true)
+        XCTAssertNil(glide(on: still), "Reduce Motion: no glide, a fade only")
     }
 
-    /// Codex sign-off of 325 (medium): the tabs' view is drawn low from when the probe finds it until the reveal. A splash
-    /// cancelled in that wait (the view went away) returned before land(), and a probe that left, or a tab controller
-    /// replaced, left the view drawn low (a second view was ignored while the first lived). Every way out now puts it
-    /// back. (No waitForHandoff, resetGlide or glideViewLost: fails to compile on c843b37.)
+    /// Codex sign-off of 325 (medium): a splash cancelled while it waits (the view went away), a probe that left, or a tab
+    /// controller replaced, never leaves a tabs' view to glide (a second view was ignored while the first lived). Every
+    /// way out forgets the view and removes its glide. (No resetGlide or glideViewLost: fails to compile on c843b37.)
+    /// 1.6.2: the glide is an animation, not the view's transform (above), so this checks the animation.
     func testTheTabsAreNeverLeftDrawnLow() async {
         let handoff = SplashHandoff(playing: true, contentRise: 18)
         let tabs = UIView()
         handoff.glide(tabs, rise: 18)
-        XCTAssertEqual(tabs.transform.ty, 18)
         let wait = Task { try await handoff.waitForStart(poll: .milliseconds(10)) } // start-up never finishes
         try? await Task.sleep(for: .milliseconds(60))
         wait.cancel()
         _ = await wait.result
-        XCTAssertEqual(tabs.transform, .identity, "cancelled while waiting: the retained view is back in place")
+        handoff.reveal(glides: true)
+        XCTAssertNil(glide(on: tabs), "cancelled while waiting: the view is forgotten, nothing glides it")
+        XCTAssertEqual(tabs.transform, .identity)
 
         let replaced = SplashHandoff(playing: true, contentRise: 18)
         let first = UIView(), second = UIView()
         replaced.glide(first, rise: 18)
         replaced.glide(first, rise: 18)
-        XCTAssertEqual(first.transform.ty, 18, "found again: unchanged")
         replaced.glide(second, rise: 18)
-        XCTAssertEqual(first.transform, .identity, "the tab controller replaced: the old view is put back")
-        XCTAssertEqual(second.transform.ty, 18, "and the new one glides")
+        replaced.reveal(glides: true, after: 1)
+        XCTAssertNil(glide(on: first), "the tab controller replaced: the old view does not glide")
+        XCTAssertNotNil(glide(on: second), "the new one does")
         replaced.glideViewLost(first)
-        XCTAssertEqual(second.transform.ty, 18, "a view no longer gliding changes nothing")
+        XCTAssertNotNil(glide(on: second), "a view no longer gliding changes nothing")
         replaced.glideViewLost(second)
-        XCTAssertEqual(second.transform, .identity, "its probe left the window: put back")
+        XCTAssertNil(glide(on: second), "its probe left the window: its glide is removed")
         replaced.resetGlide()
         replaced.land()
-        XCTAssertEqual(second.transform, .identity, "idempotent")
+        XCTAssertNil(glide(on: second), "idempotent")
+        XCTAssertEqual(second.transform, .identity)
     }
 
     /// Codex sign-off of 325 (medium): the probe took its rise when it was made, so Reduce Motion turned on after the
-    /// tabs were drawn low still had them animate back at the reveal. Now turning it on puts them back at once, the
-    /// reveal is told whether to glide, and nothing glides while it is on. (No reduceMotionChanged or reveal(glides:):
-    /// fails to compile on 7459b0f.)
+    /// tabs were found still had them glide at the reveal. Now turning it on forgets the glide, the reveal is told
+    /// whether to glide, and nothing glides while it is on. (No reduceMotionChanged or reveal(glides:): fails to compile
+    /// on 7459b0f.) 1.6.2: the glide is an animation, not the view's transform, so this checks the animation.
     func testReduceMotionTurnedOnMidSplashPutsTheTabsBackAtOnce() {
         // Before the reveal.
         let before = SplashHandoff(playing: true, contentRise: 18)
         let tabs = UIView()
         before.glide(tabs, rise: 18)
         before.reduceMotionChanged(true)
-        XCTAssertEqual(tabs.transform, .identity, "back at once")
-        XCTAssertNil(tabs.layer.animationKeys(), "no animation")
         before.glide(tabs, rise: 18)
-        XCTAssertEqual(tabs.transform, .identity, "nothing glides while Reduce Motion is on")
         before.reveal(glides: true)
-        XCTAssertEqual(tabs.transform, .identity, "nor at the reveal")
+        XCTAssertNil(tabs.layer.animationKeys(), "nothing glides while Reduce Motion is on, nor at the reveal")
+        XCTAssertEqual(tabs.transform, .identity)
+
+        // A glide already scheduled when it is turned on: removed at once.
+        let scheduled = SplashHandoff(playing: true, contentRise: 18)
+        let low = UIView()
+        scheduled.glide(low, rise: 18)
+        scheduled.reveal(glides: true, after: 1)
+        XCTAssertNotNil(glide(on: low))
+        scheduled.reduceMotionChanged(true)
+        XCTAssertNil(glide(on: low), "back at once")
 
         // During the reveal: the motion decision passed in.
         let during = SplashHandoff(playing: true, contentRise: 18)
         let other = UIView()
         during.glide(other, rise: 18)
         during.reveal(glides: false)
-        XCTAssertEqual(other.transform, .identity, "a reveal under Reduce Motion puts them back, no glide")
-        XCTAssertNil(other.layer.animationKeys())
+        XCTAssertNil(other.layer.animationKeys(), "a reveal under Reduce Motion: no glide")
 
         // Turned off again: the next splash glides as usual.
         let again = SplashHandoff(playing: true, contentRise: 18)
@@ -132,7 +158,8 @@ final class SplashTimelineTests: XCTestCase {
         again.reduceMotionChanged(false)
         let third = UIView()
         again.glide(third, rise: 18)
-        XCTAssertEqual(third.transform.ty, 18)
+        again.reveal(glides: true)
+        XCTAssertEqual((glide(on: third)?.fromValue as? NSNumber)?.doubleValue, 18)
     }
 
     /// Mark, 19 Nov 2026 (TestFlight 324): the pig lands on a page that is already still. 1.6.2: the launch frame waits

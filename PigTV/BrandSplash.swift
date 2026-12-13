@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import QuartzCore
 
 // The branded start-up view (Pig family brand), maroge1990/PigTV#342 option C, "Into the header" (Mark, 18 Nov 2026).
 // One pig from the first frame to the last:
@@ -13,8 +15,9 @@ import SwiftUI
 //             the Apple TV the tab view's corner pig, PigCornerMark) while the halo, the bloom and the canvas fade and
 //             Home fades in and glides 18 pt up into place; at A + 2.6 s the header's own mark takes over at the same
 //             place and size, so nothing visibly swaps. Nothing loads while it plays (`AppRootCover.keepFresh`).
-// Home's glide is drawn, never laid out: a UIKit transform on the view that holds Home's tabs (found from the header's
-// landing spot, `SplashGlideProbe`), which SwiftUI's layout never sees. A SwiftUI offset (or visualEffect, or projection)
+// Home's glide is drawn, never laid out: a Core Animation animation on the layer of the view that holds Home's tabs (found
+// from the header's landing spot, `SplashGlideProbe`), which neither SwiftUI's layout nor UIKit's (the view's own
+// transform and safe area never move: 1.6.2) sees. A SwiftUI offset (or visualEffect, or projection)
 // moved Home against the screen's safe area and SwiftUI laid the page out again by its new insets (60 pt lower on the
 // Apple TV, a 1-2 pt shimmer on the iPad and iPhone), so the pig landed where the header was while risen and the page
 // jumped when it settled. Home without tabs (sign-in, Offline) has no header to land on and only fades.
@@ -168,8 +171,11 @@ final class SplashHandoff {
     @ObservationIgnored private var revealing = false
     /// Where the splash's pig flew to; nil: no flight (the UI tests compare it with the header's own pig).
     private(set) var flewTo: CGRect?
-    /// The view that holds Home's tabs, drawn `contentRise` low until the glide (`SplashGlideProbe`).
+    /// The view that holds Home's tabs (`SplashGlideProbe`), and how far below its place the glide starts.
     @ObservationIgnored private weak var glideView: UIView?
+    @ObservationIgnored private var glideRise: CGFloat = 0
+    /// The glide's animation on the tabs' view's layer.
+    static let glideKey = "pig.splash.glide"
     /// Reduce Motion is on now (BrandSplashView tells it, its first value included): nothing glides, a fade only.
     @ObservationIgnored private(set) var motionReduced = false
     @ObservationIgnored private let started = ContinuousClock.now
@@ -180,15 +186,18 @@ final class SplashHandoff {
         self.contentRise = playing ? contentRise : 0
     }
 
-    /// The view that holds Home's tabs was found under the splash: it is drawn `rise` low (0 under Reduce Motion) until
-    /// the glide. A transform only: SwiftUI lays Home out as if it were in place, so its frames are the settled ones.
-    /// A view found again (the same probe) changes nothing; another view (the tab controller replaced) takes over, and the
-    /// one before is put back in place first.
+    /// The view that holds Home's tabs was found under the splash: at the reveal it glides up from `rise` below its place
+    /// (0 under Reduce Motion: no glide). 1.6.2: the glide is drawn only, a Core Animation animation on the view's layer
+    /// (the render server runs it, whatever the main thread does), and the view's own transform never moves: the tab
+    /// view drawn low by its transform had UIKit lay the tab bar out higher inside it (its safe area followed the
+    /// transform), so when the reveal put the transform back the bar was laid out again and snapped 32 pt on the Apple TV.
+    /// SwiftUI and UIKit lay Home out in place throughout, so its frames are the settled ones. A view found again (the
+    /// same probe) changes nothing; another view (the tab controller replaced) takes over from the one before.
     func glide(_ view: UIView, rise: CGFloat) {
         guard !landed, !revealing, !motionReduced, glideView !== view else { return }
         resetGlide()
         glideView = view
-        view.transform = CGAffineTransform(translationX: 0, y: rise)
+        glideRise = rise
     }
 
     /// The probe that found `view` left the window: the view is put back in place (a probe that finds it again glides it
@@ -205,12 +214,11 @@ final class SplashHandoff {
         if on { resetGlide() }
     }
 
-    /// Puts the tabs' view back in place at once and forgets it: the one way the glide's transform is undone without its
-    /// animation (land, a cancelled splash, a lost or replaced view, Reduce Motion). Idempotent.
+    /// Puts the tabs' view back in place at once and forgets it: the glide's animation, if any, is removed (land, a
+    /// cancelled splash, a lost or replaced view, Reduce Motion). Idempotent.
     func resetGlide() {
         guard let view = glideView else { return }
-        view.layer.removeAllAnimations()
-        view.transform = .identity
+        view.layer.removeAnimation(forKey: Self.glideKey)
         glideView = nil
     }
 
@@ -291,15 +299,21 @@ final class SplashHandoff {
 
     func flying(to target: CGRect) { flewTo = target }
 
-    /// Home fades in and, when `glides` (Reduce Motion is off now), its tabs glide into place; else they are put back at
-    /// once and Home only fades.
-    func reveal(glides: Bool) {
+    /// Home is shown and, when `glides` (Reduce Motion is off now), its tabs glide into place from `delay` seconds on,
+    /// drawn `rise` low until then; else they stay in place and Home only fades.
+    func reveal(glides: Bool, after delay: Double = 0) {
         revealing = true
         contentShown = true
-        guard glides, !motionReduced else { resetGlide(); return }
-        if let glideView {
-            UIView.animate(withDuration: SplashTimeline.reveal, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) { glideView.transform = .identity } // motion: #342 Home glides in
-        }
+        guard glides, !motionReduced, let glideView, glideRise != 0 else { resetGlide(); return }
+        let layer = glideView.layer
+        let glide = CABasicAnimation(keyPath: "transform.translation.y")
+        glide.fromValue = NSNumber(value: Double(glideRise))
+        glide.toValue = NSNumber(value: 0.0)
+        glide.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+        glide.duration = SplashTimeline.reveal
+        glide.timingFunction = CAMediaTimingFunction(name: .easeOut) // motion: #342 Home glides in
+        glide.fillMode = .backwards // drawn low until it starts
+        layer.add(glide, forKey: Self.glideKey)
     }
 
     /// The header's mark takes over and the splash goes.

@@ -32,7 +32,8 @@ nonisolated enum PigCornerMarkLayout {
 /// 1.4.1: the tab bar's settled frame, for the splash's landing spot (pure, `PigCornerMarkTests`). While the splash's glide
 /// draws the tab view low (a transform), UIKit lays the bar out higher inside it, so the bar keeps its place on screen:
 /// its frame without the transform is then wrong by the glide (the pig landed 32 pt above the corner pig). So the frame
-/// seen before the glide counts and is kept; with none, the frame on screen, the transform included.
+/// seen before the glide counts and is kept; with none, the frame on screen, the transform included. (1.6.2: the glide
+/// is now an animation only, `SplashHandoff.glide`, and the tab view's transform stays put, so `glide` is 0.)
 nonisolated struct PigLandingBar: Equatable, Sendable {
     private(set) var frame: CGRect?
     private var seenStill = false
