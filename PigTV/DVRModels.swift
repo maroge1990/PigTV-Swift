@@ -364,6 +364,18 @@ nonisolated struct ScheduleChangeBody: Encodable, Equatable, Sendable {
     var postBufferMin: Int? = nil
 }
 
+/// #329 (C-M, "Record on B instead"): `POST recordings/scheduled/:id/move`, the target as `POST recordings/schedule`
+/// takes it. The schedule (not started) moves atomically, keeping its id, game and padding; the answer is the row as
+/// `GET recordings/scheduled` lists it. 400 a bad target, 404 unknown, 409 recording, finished, or the target is taken.
+nonisolated struct ScheduleMoveBody: Encodable, Equatable, Sendable {
+    let sourceId: Int
+    let channelItemId: String
+    let channelName: String
+    let channelLogo: String?
+    let programStart: Double
+    let programEnd: Double
+}
+
 /// A field decoded leniently: a value of another type is nil, never a failed list.
 nonisolated struct Lenient<Value: Decodable & Sendable & Equatable>: Decodable, Sendable, Equatable {
     let value: Value?

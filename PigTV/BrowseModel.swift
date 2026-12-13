@@ -1052,6 +1052,17 @@ final class BrowseModel: ObservableObject {
             actionError = PageWords.cancellingEarlierText
             return false
         }
+        // 1.6.2 (item 29, #329): the game already set to record on another channel or quality at this time: it moves
+        // there (not started), never "Already set to record on X".
+        switch RecordPlan.move(request, to: airing, schedules: schedules) {
+        case .recordingNow(let live)?:
+            actionError = PageWords.cannotMoveRecordingText(live.channel_name)
+            return false
+        case .move(let live)?:
+            return await moveSchedule(live, to: airing)
+        case nil:
+            break
+        }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,
                               before: before, after: after, gameId: request.gameId, context: (request, airing))
     }
@@ -1142,6 +1153,35 @@ final class BrowseModel: ObservableObject {
                 ? Self.cannotChangeText : "This recording has finished or no longer exists."
         } catch PigTVError.serverMessage(let text, _) {
             // A 409 usually means it changed meanwhile (it started recording): the list says how it is now.
+            await loadRecordings()
+            actionError = text
+        } catch {
+            actionError = Self.actionText(PageWords.changeFailed, error)
+        }
+        return false
+    }
+
+    /// 1.6.2 (item 29, #329): "Record on B instead": the game's schedule (not started) moves to `airing`, keeping its id,
+    /// game and padding (the web's words when it has: "Now recording on B instead of A."). A refusal says why in the
+    /// server's words (it started recording meanwhile, or something else has that slot).
+    func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing) async -> Bool {
+        guard !mutationBusy, !isRetired else { return false }
+        mutationBusy = true
+        actionError = nil
+        actionMessage = nil
+        scheduleClash = nil
+        scheduleAlready = nil
+        defer { mutationBusy = false }
+        let channel = airing.channel
+        do {
+            let moved = try await client.moveSchedule(id: schedule.id, to: ScheduleMoveBody(
+                sourceId: channel.sourceId, channelItemId: channel.rawID, channelName: channel.name, channelLogo: channel.logo,
+                programStart: airing.programme.startTime, programEnd: airing.programme.endTime))
+            await loadRecordings(startedAfter: Date())
+            actionMessage = PageWords.movedRecordingText(to: moved.channel_name ?? channel.name, from: schedule.channel_name)
+            PigHaptic.play(.record)
+            return true
+        } catch PigTVError.serverMessage(let text, _) {
             await loadRecordings()
             actionError = text
         } catch {

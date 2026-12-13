@@ -340,6 +340,16 @@ nonisolated enum PageWords {
     static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
     static let cancellingLabel = "Cancelling the earlier recording"
     static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."
+    /// 1.6.2 (item 29, #329): Record on another channel of a game whose recording has started (it is never stopped to move).
+    static func cannotMoveRecordingText(_ channel: String?) -> String {
+        guard let channel, !channel.isEmpty else { return "It’s recording now, so it can’t be moved." }
+        return "It’s recording now on \(channel), so it can’t be moved."
+    }
+    /// #329: the game's recording moved to another channel (the web's words).
+    static func movedRecordingText(to channel: String, from was: String?) -> String {
+        guard let was, !was.isEmpty, was != channel else { return "Now recording on \(channel)." }
+        return "Now recording on \(channel) instead of \(was)."
+    }
     static let chooseFailed = "That recording couldn’t be chosen. Try again."
     static let deleteFailed = "That couldn’t be deleted. Try again."
     static let ruleAddFailed = "The rule couldn’t be added. Try again."

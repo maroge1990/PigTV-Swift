@@ -1,0 +1,98 @@
+import XCTest
+@testable import PigTV
+
+/// 1.6.2 (item 29, Mark 09:35Z; #329): on the Apple TV record pop-up, a game already set to record (not started) that is
+/// recorded on another channel or quality moves there with `POST recordings/scheduled/:id/move` ("Record on B instead",
+/// as the web), instead of "Already set to record on X"; choosing the channel it is set on changes nothing; once it is
+/// recording it cannot move, and the pop-up says so. The pop-up opens on the channel it is set to record on (ticked).
+@MainActor
+final class RecordingMoveTests: XCTestCase {
+    private let start = Int64((Date().timeIntervalSince1970 + 3600) * 1000)
+    private func row(status: String) -> String {
+        #"{"id":7,"title":"B v C","channel_name":"Fox Footy","source_id":1,"channel_item_id":"fox","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"\#(status)","gameId":"espn:afl:B"}"#
+    }
+    private var movedRow: String {
+        #"{"id":7,"title":"B v C","channel_name":"Kayo 2","source_id":1,"channel_item_id":"kayo2","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"scheduled","gameId":"espn:afl:B"}"#
+    }
+
+    /// The game on two channels at the same time, set to record on Fox Footy (listed second).
+    private func page(_ handler: @escaping LocalHTTPServer.Handler) async throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
+        let http = try LocalHTTPServer(handler: handler)
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        await browse.readSchedulesNow()
+        let channels = [
+            SportEventChannel(sourceId: 1, rawID: "kayo2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
+            SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000)),
+        ]
+        let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000),
+                               channels: channels)
+        return (browse, try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B")), http)
+    }
+
+    private func airing(_ request: RecordRequest, _ rawID: String) throws -> RecordRequest.Airing {
+        try XCTUnwrap(request.airings.first { $0.channel.rawID == rawID })
+    }
+
+    func testADifferentChannelMovesTheScheduleThatHasNotStarted() async throws {
+        let scheduled = row(status: "scheduled"), moved = movedRow
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(scheduled)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            case ("POST", "/api/recordings/scheduled/7/move"): return .json(moved)
+            case ("POST", "/api/recordings/schedule"): return .json(#"{"id":7,"title":"B v C","channel_name":"Fox Footy","program_start":1,"program_end":2,"status":"scheduled","alreadyScheduled":true}"#)
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        // The pop-up opens on the channel it is set to record on (ticked), though another is listed first.
+        let fox = try airing(request, "fox"), kayo = try airing(request, "kayo2")
+        XCTAssertEqual(request.airings[RecordPlan.openingAiring(request)].id, fox.id)
+
+        let made = await browse.record(RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == kayo.id })),
+                                       airing: kayo, before: nil, after: nil)
+        XCTAssertTrue(made)
+        XCTAssertNil(browse.actionError)
+        XCTAssertEqual(browse.actionMessage, "Now recording on Kayo 2 instead of Fox Footy.")
+        XCTAssertNil(browse.scheduleAlready, "never \"Already set to record on Fox Footy\"")
+        XCTAssertTrue(http.requests(path: "/api/recordings/schedule", method: "POST").isEmpty, "nothing new is made")
+        let move = try XCTUnwrap(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").first)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: move.body) as? [String: Any])
+        XCTAssertEqual(body["sourceId"] as? Int, 1)
+        XCTAssertEqual(body["channelItemId"] as? String, "kayo2")
+        XCTAssertEqual(body["channelName"] as? String, "Kayo 2")
+        XCTAssertEqual((body["programStart"] as? NSNumber)?.int64Value, start)
+        XCTAssertEqual((body["programEnd"] as? NSNumber)?.int64Value, start + 7_200_000)
+    }
+
+    func testTheChannelItIsSetOnChangesNothing() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page { request in
+            request.method == "GET" && request.path == "/api/recordings/scheduled" ? .json("[\(scheduled)]") : .notFound
+        }
+        defer { http.stop() }
+        let fox = try airing(request, "fox")
+        XCTAssertNil(RecordPlan.move(request, to: fox, schedules: browse.schedules), "the same choice moves nothing")
+        let shown = RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == fox.id }))
+        XCTAssertEqual(shown.schedule?.id, 7, "it is that schedule's own page (Done), so nothing is sent")
+        XCTAssertNotNil(RecordPlan.move(request, to: try airing(request, "kayo2"), schedules: browse.schedules))
+        XCTAssertNil(RecordPlan.move(request, to: try airing(request, "kayo2"), schedules: []), "a schedule gone: records as usual")
+    }
+
+    func testRecordingNowSaysItCannotMove() async throws {
+        let recording = row(status: "recording")
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(recording)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .json(#"{"error":"unexpected"}"#, status: 500)
+            }
+        }
+        defer { http.stop() }
+        let kayo = try airing(request, "kayo2")
+        let made = await browse.record(request, airing: kayo, before: nil, after: nil)
+        XCTAssertFalse(made, "the pop-up stays open and says why")
+        XCTAssertEqual(browse.actionError, "It’s recording now on Fox Footy, so it can’t be moved.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
+    }
+}

@@ -253,7 +253,9 @@ final class APIClient {
                 throw PigTVError.scheduleRefused(code: code, scheduleId: serverError?.scheduleId)
             }
             // C-M since 0444: a padding change the server refuses (400 a bad value, 409 not now) says why, in its words.
-            if method == "PUT", path.hasPrefix("recordings/scheduled/"), [400, 409].contains(response.statusCode),
+            // #329: so is a move ("Record on B instead") it refuses.
+            if method == "PUT" || (method == "POST" && path.hasSuffix("/move")), path.hasPrefix("recordings/scheduled/"),
+               [400, 409].contains(response.statusCode),
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: response.statusCode)
             }
@@ -651,6 +653,12 @@ final class APIClient {
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let result = parts.url else { throw PigTVError.invalidServerURL }
         return result
+    }
+
+    /// #329 (1.6.2 item 29): "Record on B instead": the schedule `id` (not started) moves to `target`, keeping its id,
+    /// game and padding. Answers the moved row; a refusal (400, 409) throws the server's words (`serverMessage`).
+    func moveSchedule(id: Int, to target: ScheduleMoveBody) async throws -> ScheduledRecording {
+        try await request("recordings/scheduled/\(id)/move", method: "POST", body: target)
     }
 }
 

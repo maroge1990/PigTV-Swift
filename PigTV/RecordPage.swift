@@ -371,6 +371,29 @@ nonisolated enum RecordPlan {
         return shown
     }
 
+    /// 1.6.2 (item 29, #329): what Record on `airing` does when this game is already set to record on another of its
+    /// airings at the same time (another channel, or another quality of it): that schedule moves to `airing` ("Record on B
+    /// instead", as the web), or, once it is recording, cannot. Nil: record as usual (no such schedule, `airing` is the
+    /// one set to record, another day of a Test, or the schedule has gone or is being cancelled). `schedules`: the list
+    /// as read at the press.
+    enum Move: Equatable, Sendable {
+        case move(ScheduledRecording)
+        case recordingNow(ScheduledRecording)
+    }
+
+    static func move(_ request: RecordRequest, to airing: RecordRequest.Airing, schedules: [ScheduledRecording]) -> Move? {
+        guard request.gameId != nil, let bound = request.airingSchedules, bound[airing.id] == nil else { return nil }
+        let chosen = airing.guideBounds
+        for other in request.airings where other.id != airing.id {
+            guard let schedule = bound[other.id] else { continue }
+            let was = other.guideBounds
+            guard was.start < chosen.end, chosen.start < was.end else { continue } // another day: a recording of its own
+            guard let live = schedules.first(where: { $0.id == schedule.id && $0.isActive }) else { continue }
+            return live.status == "recording" ? .recordingNow(live) : .move(live)
+        }
+        return nil
+    }
+
     /// The airing the page opens on: the bound airing (`preferredAiring`), else the first of `preferredChannel`, else the best.
     static func openingAiring(_ request: RecordRequest) -> Int {
         request.preferredAiring.flatMap { id in request.airings.firstIndex { $0.id == id } }

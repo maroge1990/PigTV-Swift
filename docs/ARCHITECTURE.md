@@ -120,7 +120,9 @@ controls are not used for live play.
   recordings/scheduled/:id`, C-M since 0444; Start early shows "Started" once it records) and otherwise closes, the
   server's words for a refused value are shown (APIClient passes the 400 and 409 `error` of that route), an older
   server's 404/405 reads "This server can't change recordings yet"; Cancel recording closes the page and offers the 10 s
-  Undo (`cancelCommitted`). Sport screens reach it through
+  Undo (`cancelCommitted`). A game set to record (not started) that is recorded on another of its channels or
+  qualities at the same time moves there (`POST recordings/scheduled/:id/move`, #329, "Record on B instead" as the web;
+  `RecordPlan.move`, `RecordingMoveTests`); once it records, the page says it can't be moved. Sport screens reach it through
   `SportRecordFlow` (attached to the app); a Sport game card's long press (Apple 115, `SportRecordMenu`) puts the menu's
   RECORD items in its system context menu (the TV Guide's card overlay needs the grid's focus restore, which the
   sport rails do not have). A game the guide does not list yet (#234) opens it with no airings (`RecordRequest.listing`):
