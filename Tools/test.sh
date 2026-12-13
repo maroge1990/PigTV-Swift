@@ -62,7 +62,7 @@ ios_unit() {
         # Codex review of 406: and the touch players' button checks (TouchPlayerButtonsUITests; they skip without the
         # review movie), which no other tier runs on iOS.
         xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=iOS Simulator,name=$name" \
-            test $UNIT -only-testing:PigTVUITests/TouchPlayerButtonsUITests
+            test $UNIT -only-testing:PigTVUITests/TouchPlayerButtonsUITests -only-testing:PigTVUITests/PhoneGuideOrientationUITests
         xcrun simctl shutdown all >/dev/null 2>&1 || true
     done
 }
