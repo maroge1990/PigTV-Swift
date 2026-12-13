@@ -89,13 +89,14 @@ struct ContentView: View {
             // re-lays Home out by its new safe area, so the pig would land where the header no longer is.
             .opacity(splash.contentShown ? 1 : 0)
             // Review of #342: until the splash is gone (`homeInteractive`, after the reveal), Home takes no touch, press or
-            // focus and is not read by VoiceOver; on the TV focus then moves into it.
+            // focus and is not read by VoiceOver; on the TV focus then moves into it. 1.6.2 (SPLASH.md suspect 1): never
+            // by disabling it, which flipped every control's look (and the tab bar's) in the landing frame: touches stop
+            // here, and on the TV the splash holds the focus (BrandSplashView) until it hands it to the tab bar.
             .allowsHitTesting(splash.homeInteractive)
-            .disabled(!splash.homeInteractive)
             .accessibilityHidden(!splash.homeInteractive)
             if !splash.landed { BrandSplashView(handoff: splash) }
         }
-        .modifier(SplashFocusHandoff(shown: splash.homeInteractive))
+        .modifier(SplashFocusHandoff(shown: splash.homeInteractive, focusedTabBar: splash.focusedTabBar))
         .environment(splash)
         .modifier(AppRootCover(model: model))
         #if os(iOS)
@@ -832,11 +833,13 @@ struct AppRootCover: ViewModifier {
     }
 }
 
-/// Review of #342: on the TV, when Home under the splash becomes usable (the splash removed), focus is reset into it (it
-/// was disabled while the splash played, so the focus engine had nothing to focus); asked on the next turn, once the
-/// overlay has left the hierarchy. Touch has no focus to move.
+/// Review of #342: on the TV, when Home under the splash becomes usable (the splash removed), focus is reset into it (the
+/// splash held it while it played); asked on the next turn, once the overlay has left the hierarchy. 1.6.2: not when the
+/// splash already moved it onto the tab bar just before the landing (`focusedTabBar`, `SplashHandoff.focusTabBar`), which
+/// a reset would only move again. Touch has no focus to move.
 private struct SplashFocusHandoff: ViewModifier {
     let shown: Bool
+    var focusedTabBar = false
     #if os(tvOS)
     @Namespace private var scope
     @Environment(\.resetFocus) private var resetFocus
@@ -847,7 +850,7 @@ private struct SplashFocusHandoff: ViewModifier {
         content
             .focusScope(scope)
             .onChange(of: shown) { _, shown in
-                guard shown else { return }
+                guard shown, !focusedTabBar else { return }
                 Task { @MainActor in
                     await Task.yield() // the splash's overlay is removed in this update; focus is asked after it
                     resetFocus(in: scope)

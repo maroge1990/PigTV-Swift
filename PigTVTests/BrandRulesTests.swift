@@ -185,8 +185,9 @@ final class BrandRulesTests: XCTestCase {
     }
 
     /// The only files that turn the system focus effect off: the players draw their own cursor over video (their buttons
-    /// are one blank, focused surface that takes the remote's moves).
-    private static let focusEffectAllowlist: Set<String> = ["CustomPlayer.swift", "RecordingPlayer.swift"]
+    /// are one blank, focused surface that takes the remote's moves); the launch splash (1.6.2) is a full-screen focusable
+    /// that holds the focus while Home under it is not usable, with nothing on it to lift.
+    private static let focusEffectAllowlist: Set<String> = ["CustomPlayer.swift", "RecordingPlayer.swift", "BrandSplash.swift"]
 
     // Brand 1.8 §6 and §15 (maroge1990/PigTV#279): on Apple TV a focused item lifts and carries the accent ring outside
     // its edge, one way everywhere. Every tvOS button style that reads focus draws it through the shared treatment

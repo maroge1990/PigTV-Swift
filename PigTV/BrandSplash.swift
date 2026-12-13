@@ -128,6 +128,14 @@ nonisolated enum SplashTimeline {
         max(handoff, (fallbackStartedAt ?? -.infinity) + reveal)
     }
 
+    /// 1.6.2 (SPLASH.md suspect 2), tvOS: focus moves onto the tab bar's selected tab this long before the splash goes,
+    /// so the bar is shown and highlighted as the pig lands (its highlight comes in under the last of the canvas's fade),
+    /// not a moment after.
+    static let focusLead: Double = 0.25
+
+    /// When focus moves onto the tab bar, in seconds from the hand-off's start.
+    static func focusAt(landsAt: Double) -> Double { max(0, landsAt - focusLead) }
+
     // The splash's own timing (brand §8 and #342's mock) is Core Animation's (`SplashStageView`): the curves are marked
     // there for BrandRulesTests.
 }
@@ -147,7 +155,7 @@ nonisolated enum SplashFlight {
 final class SplashHandoff {
     /// The splash is over (or never played): the header's own mark shows and the splash is gone.
     private(set) var landed: Bool
-    /// Home is shown, and how far below its place its tabs are drawn until they glide in (a transform: layout never moves).
+    /// Home is shown: from the splash's animation's start, under its still opaque canvas, whose fade reveals it (1.6.2).
     private(set) var contentShown: Bool
     let contentRise: CGFloat
     /// Home takes touches, presses, focus and VoiceOver only once the splash is gone (#342, Codex review: not while it
@@ -310,6 +318,27 @@ final class SplashHandoff {
         layer.add(glide, forKey: Self.glideKey)
     }
 
+    /// 1.6.2: focus was moved onto the tab bar just before the landing (`focusTabBar`), so the reset after the landing
+    /// (`SplashFocusHandoff`) leaves it there.
+    @ObservationIgnored private(set) var focusedTabBar = false
+
+    #if os(tvOS)
+    /// 1.6.2 (SPLASH.md suspect 2): moves focus from the splash onto the tab bar's selected tab just before the landing
+    /// (`SplashTimeline.focusAt`), so the bar is shown and highlighted as the pig lands; before, focus reached Home only
+    /// after the splash had gone (`resetFocus`), and the Sport tab's highlight came visibly after the landing. Home with
+    /// no tab bar (Offline) is left to that reset.
+    func focusTabBar() {
+        guard !landed else { return }
+        let window = glideView?.window ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+        guard let window, let tabs = UITabBarController.pigFind(in: window),
+              let focus = UIFocusSystem.focusSystem(for: window) else { return }
+        focus.requestFocusUpdate(to: tabs.tabBar)
+        focus.updateFocusIfNeeded()
+        if let item = focus.focusedItem as? UIView { focusedTabBar = item.isDescendant(of: tabs.tabBar) }
+    }
+    #endif
+
     /// The header's mark takes over and the splash goes.
     func land() {
         revealing = true
@@ -432,6 +461,11 @@ struct BrandSplashView: View {
     /// 1.6.2: the drawn splash (`SplashStageView`), whose animation Core Animation runs.
     @State private var stage = SplashStageHolder()
     @State private var slowStart = false
+    #if os(tvOS)
+    /// 1.6.2: the splash holds the TV's focus while it shows (it covers the screen, so no move leaves it), so Home under
+    /// it takes no focus or press without being disabled (a disabled Home flipped every control's look as it landed).
+    @FocusState private var holdsFocus: Bool
+    #endif
 
     var body: some View {
         let s = Self.side
@@ -455,6 +489,13 @@ struct BrandSplashView: View {
         .ignoresSafeArea()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Starting PigTV")
+        #if os(tvOS)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($holdsFocus)
+        .defaultFocus($holdsFocus, true)
+        .onAppear { holdsFocus = true }
+        #endif
         .task { await play() }
         .onChange(of: frame.size) { _, size in screenChanged(to: size) }
         // Reduce Motion turned on mid-splash: Home's glide is dropped at once (the probe's rise was taken earlier).
@@ -530,6 +571,12 @@ struct BrandSplashView: View {
             stage.view?.play(plan)
             guard let handoff else { return } // the splash alone stays on the settled pig and name
             func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
+            #if os(tvOS)
+            // The tab bar takes focus just before the landing, so it is shown and highlighted as the pig lands.
+            try await at(SplashTimeline.playToSettled
+                         + SplashTimeline.focusAt(landsAt: SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)))
+            handoff.focusTabBar()
+            #endif
             // The splash goes when the hand-off is done, or once a fallback fade (a resize) has finished, if that is later.
             var landsAt = SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)
             try await at(SplashTimeline.playToSettled + landsAt)

@@ -325,6 +325,25 @@ final class SplashTimelineTests: XCTestCase {
         XCTAssertNil(alone.canvas.layer.animationKeys())
     }
 
+    /// 1.6.2 (SPLASH.md suspects 1 and 2): Home under the splash was `.disabled` until the landing, which flipped every
+    /// control's look (and the tab bar's) in the landing frame, and on the TV focus reached Home only once the splash had
+    /// gone (`resetFocus`), the Sport tab's highlight visibly after the landing. Home is now never disabled for the
+    /// splash (touches stop at allowsHitTesting, the TV's focus stays on the splash), and on the TV the tab bar takes
+    /// focus `focusLead` before the landing. Fails on 2a4807b: ContentView had `.disabled(!splash.homeInteractive)` (and
+    /// there was no focusAt).
+    func testHomeIsNeverDisabledUnderTheSplashAndTheTabBarTakesFocusBeforeTheLanding() throws {
+        let code = try SourceFiles.text("ContentView.swift").components(separatedBy: "\n").map { line in
+            line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+        }
+        XCTAssertFalse(code.contains { $0.contains(".disabled(") && $0.contains("splash.") },
+                       "Home is not disabled while the splash plays")
+        XCTAssertEqual(SplashTimeline.focusAt(landsAt: SplashTimeline.handoff), 0.95, accuracy: 1e-9,
+                       "the tab bar takes focus 0.25 s before the 1.2 s landing")
+        XCTAssertEqual(SplashTimeline.focusAt(landsAt: SplashTimeline.landsAt(fallbackStartedAt: 1.15)), 1.7, accuracy: 1e-9,
+                       "a fallback fade's later landing moves it with it")
+        XCTAssertFalse(SplashHandoff(playing: true).focusedTabBar, "the reset after the landing runs unless the bar took focus")
+    }
+
     func testTheFlightNeedsMotionAndAHeaderPig() {
         XCTAssertEqual(SplashTimeline.handoff(reduceMotion: false, hasTarget: true), .flight)
         XCTAssertEqual(SplashTimeline.handoff(reduceMotion: true, hasTarget: true), .crossFade, "Reduce Motion: a plain cross-fade")
