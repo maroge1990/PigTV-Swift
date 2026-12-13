@@ -741,10 +741,15 @@ with `PigTV/BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in 
   (The kit's square icon art is not canvas-coloured at its edges, which would seam.)
 - **Splash:** `BrandSplashView` (#342, `BrandSplash.swift`'s header has the timeline), on a cold launch with a saved sign-in only; a
   return from the background shows the app as it was left. First frame = launch screen: the splash frames itself to the whole
-  screen (not the safe area) so its pig is the launch image's to the pixel (`SplashLaunchFrameUITests`). Bloom and name, then the
-  pig flies onto the opening tab's header mark (`splashLandingSpot`) while Home fades in and its tabs glide 18 pt up: a UIKit
-  transform on the tab bar controller's view (`SplashGlideProbe`), never a SwiftUI offset, which re-lays Home out by its safe area. The hand-off waits for start-up and for the opening page's first content
-  (`splashPageReady`), at most 4 s past the settled pig (`SplashTimeline`, pure). Reduce Motion: cross-fade, no flight. Reduce
+  screen (not the safe area) so its pig is the launch image's to the pixel (`SplashLaunchFrameUITests`). The launch frame (the
+  still pig) holds until the app is ready: start-up, the opening page's first content (`splashPageReady`) and the first freshness
+  pass (`AppRootCover.keepFresh`, guide and Top Shelf), the last two at most 4 s past start-up (`SplashTimeline`, pure). Then the
+  whole animation plays with nothing loading (later passes and the provider reminders wait for the landing): bloom and name,
+  then the pig flies onto the opening tab's header mark (`splashLandingSpot`) while the canvas fades off Home and its tabs glide
+  18 pt up. It is Core Animation, handed over at once (`SplashStageView`; the glide a layer animation on the tab bar
+  controller's view, `SplashGlideProbe`, never its transform or a SwiftUI offset, either of which re-lays Home out), so the
+  render server runs it whatever the main thread does. Home is never disabled under it: touches stop at hit testing and on the
+  TV the splash holds the focus, then hands it to the tab bar just before the landing. Reduce Motion: cross-fade, no flight. Reduce
   Transparency: plain canvas, no glow. Fixtures: `PIGTV_UI_TEST_SCREEN=splash`; `PIGTV_UI_TEST_LAUNCH=home` (the real start-up
   path; `PIGTV_UI_TEST_FRONT_DELAY` delays the Sport answer).
 - **Canvas:** `PigPageBackground` = canvas colour + one rose (`#EF7AAE`) radial gradient from the top **leading** corner (mirrored for
