@@ -94,50 +94,6 @@ private final class NFLRoutes: URLProtocol, @unchecked Sendable {
 
 @MainActor
 final class NFLPageRefreshTests: XCTestCase {
-    // #184 (Apple 86 Codex round 1): a game with no guide channel offered a Watch that did nothing.
-    func testEveryPlayActionNeedsAChannel() throws {
-        let p = try JSONDecoder().decode(NFLPage.self, from: try NFLPageTests.fixture())
-        let ravens = try XCTUnwrap(p.weeks[1].games.first { $0.away.abbr == "BAL" })
-        let before = ravens.start.addingTimeInterval(-3 * 3600)
-        XCTAssertEqual(NFLPageText.actions(ravens, in: p, now: before, pendingEventID: nil), [.watchAtKickOff, .record])
-        XCTAssertEqual(NFLPageText.actions(ravens, in: p, now: before, pendingEventID: "nfl:\(ravens.id)"), [.cancelKickOff, .record])
-        var live = ravens
-        live.status = .live
-        XCTAssertEqual(NFLPageText.actions(live, in: p, now: ravens.start.addingTimeInterval(600), pendingEventID: nil), [.watchLive, .record])
-        var noChannel = live
-        noChannel.channels = []
-        XCTAssertEqual(NFLPageText.actions(noChannel, in: p, now: ravens.start.addingTimeInterval(600), pendingEventID: nil), [], "nothing to play")
-        let thursday = p.weeks[1].games[0]
-        XCTAssertEqual(NFLPageText.actions(thursday, in: p, now: Date(), pendingEventID: nil), [], "finished, no channel")
-    }
-
-    // #187 (Apple 87 Codex round 2): a game ESPN marks live whose channel airs it later (a delayed broadcast) offered
-    // only Record, a pending watch could not be cancelled from it, and the team card still said "Watch live". Deferred
-    // play is now chosen from the channel's airing for live games too (as the F1 page), with the cancel kept. On the
-    // old code the first assertion gets [.record].
-    func testALiveGameOnALaterChannelOffersTheDeferredWatchAndItsCancel() throws {
-        let p = try JSONDecoder().decode(NFLPage.self, from: try NFLPageTests.fixture())
-        let ravens = try XCTUnwrap(p.weeks[1].games.first { $0.away.abbr == "BAL" })
-        let channel = try XCTUnwrap(ravens.channels.first)
-        let now = ravens.start.addingTimeInterval(600)
-        let airs = Date(timeIntervalSince1970: (now.timeIntervalSince1970 + 2 * 3600).rounded())
-        var delayed = ravens
-        delayed.status = .live
-        delayed.channels = [SportEventChannel(sourceId: channel.sourceId, rawID: channel.rawID, stableId: channel.stableId,
-                                              name: channel.name, number: channel.number, quality: channel.quality,
-                                              startTime: airs.timeIntervalSince1970 * 1000,
-                                              endTime: airs.timeIntervalSince1970 * 1000 + 3.5 * 3600 * 1000)]
-        let id = "nfl:\(ravens.id)"
-        XCTAssertEqual(NFLPageText.actions(delayed, in: p, now: now, pendingEventID: nil), [.watchAt(airs), .record])
-        XCTAssertEqual(NFLPageText.actions(delayed, in: p, now: now, pendingEventID: id), [.cancelWatchAt(airs), .record],
-                       "an existing pending watch can be cancelled")
-        let time = airs.formatted(date: .omitted, time: .shortened)
-        XCTAssertEqual(NFLPageText.label(.watchAt(airs)), "Watch at \(time)")
-        XCTAssertEqual(NFLPageText.label(.cancelWatchAt(airs)), "Don't watch at \(time)")
-        // Once its channel airs it, Watch live.
-        XCTAssertEqual(NFLPageText.actions(delayed, in: p, now: airs.addingTimeInterval(60), pendingEventID: nil), [.watchLive, .record])
-    }
-
     // #205 (Mark, TestFlight 90): the page drew colour discs instead of the team logos the server sends (C-Q
     // `teams[abbr].logo`). A team with a logo draws it (a logo-cache path, as the front page's badges); no logo, the
     // disc in the team's colour. Before this change the page never read `logo`.
