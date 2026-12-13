@@ -22,6 +22,11 @@ nonisolated enum RecordingsTV {
 
     /// Latest shows five recordings (three and two), the sixth cell is "All N recordings ›".
     static let latestCount = 5
+
+    /// Latest's rows: the whole shelf, the hero's recording included (1.4.2, TestFlight 1.4.1 item 12: the hero is a
+    /// shortcut, not a replacement). Latest used to leave the hero's recording out, so three recordings showed two rows
+    /// under "All 3 recordings".
+    static func latest(_ shelf: [Recording]) -> [Recording] { shelf }
     /// Coming up shows four schedules, then "All N scheduled ›".
     static let comingUpCount = 4
 

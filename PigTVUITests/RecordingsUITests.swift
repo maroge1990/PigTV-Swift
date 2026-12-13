@@ -56,6 +56,9 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertTrue(all.exists, "Coming up has All ›")
         // Round 53, F4 B: Coming up is the column right of Latest; its "All N scheduled ›" ends it.
         XCTAssertTrue(app.buttons["recordings.all"].exists, "Latest ends on All N recordings ›")
+        // 1.4.2 (TestFlight 1.4.1 item 12): the hero is a shortcut; its recording is a Latest row too.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'recordings.row' AND label BEGINSWITH 'The Headlines'"))
+            .firstMatch.exists, "the hero's recording is not in Latest")
         for _ in 0..<3 where !focused(app).identifier.hasPrefix("recordings.row") { XCUIRemote.shared.press(.down) }
         for _ in 0..<4 where !focused(app).identifier.hasPrefix("recordings.comingUp") { XCUIRemote.shared.press(.right) }
         for _ in 0..<8 where focused(app).identifier != "recordings.comingUp.all" { XCUIRemote.shared.press(.down) }

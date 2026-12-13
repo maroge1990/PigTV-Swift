@@ -271,8 +271,7 @@ struct RecordingsView: View {
             .focusSection()
         }
         HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
-            let rest = RecordingsHome.cards(tvShelf, featured: tvFeatured)
-            RecordingsTVLatest(items: rest, total: tvShelf.count,
+            RecordingsTVLatest(items: RecordingsTV.latest(tvShelf), total: tvShelf.count,
                                summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
                                progress: { model.progress(for: $0) },
                                teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
