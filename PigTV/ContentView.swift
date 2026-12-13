@@ -82,9 +82,11 @@ struct ContentView: View {
                 }
                 else { OnboardingView(model: model).tint(Color("AccentColor")) }
             }
-            // #342: under the splash until it hands over, then it fades in and its tabs glide 18 pt into place (fades only,
-            // under Reduce Motion). The glide is a UIKit transform on the tabs' view (`SplashLandingSpot`), never a SwiftUI
-            // offset: an offset re-lays Home out by its new safe area, so the pig would land where the header no longer is.
+            // #342: under the splash until it hands over, then shown as the splash's canvas fades and its tabs glide 18 pt
+            // into place (no glide under Reduce Motion). 1.6.2: shown (no animation, no layout) under the still opaque
+            // canvas when the splash's animation starts; the fade is the canvas's, a Core Animation one. The glide is a Core
+            // Animation animation on the tabs' view's layer (`SplashHandoff.reveal`), never a SwiftUI offset: an offset
+            // re-lays Home out by its new safe area, so the pig would land where the header no longer is.
             .opacity(splash.contentShown ? 1 : 0)
             // Review of #342: until the splash is gone (`homeInteractive`, after the reveal), Home takes no touch, press or
             // focus and is not read by VoiceOver; on the TV focus then moves into it.

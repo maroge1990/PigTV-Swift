@@ -271,6 +271,60 @@ final class SplashTimelineTests: XCTestCase {
                        "a resize 50 ms before the landing: the splash goes when its fade has run (1.95 s)")
     }
 
+    /// 1.6.2 (Mark: jumpy, worse on the older Apple TV): the splash's motion was SwiftUI animation, which the main thread
+    /// drives frame by frame, so the frame times showed it stalling with any work there (93-165 ms in the bloom and the
+    /// flight on the Apple TV simulator). It is now handed to Core Animation at once when the launch frame ends: every
+    /// part is on its layer with its own start, and each layer's own value is where it ends, so the render server plays
+    /// it to the end whatever the main thread does. (No SplashStageView: fails to compile on 2a4807b.)
+    func testTheWholeAnimationIsHandedToCoreAnimationAtOnce() throws {
+        let stage = SplashStageView(side: 600)
+        stage.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        stage.configure(dark: true, glow: true)
+        stage.layoutIfNeeded()
+        XCTAssertEqual(stage.pig.center, CGPoint(x: 201, y: 437), "the launch image's pig, centred on the screen")
+        XCTAssertEqual(stage.pig.bounds.width, BrandLayout.markSide * 600, accuracy: 1e-6)
+        XCTAssertNil(stage.pig.layer.animationKeys(), "the launch frame is still")
+        XCTAssertEqual(stage.bloom.opacity, 0, "no bloom on the launch frame")
+        let now = CACurrentMediaTime()
+        stage.play(.init(motion: true, ending: .flight(offset: CGSize(width: -168, height: -353), scale: 0.135)))
+        let flight = try XCTUnwrap(stage.pig.layer.animation(forKey: "pig.flight") as? CABasicAnimation)
+        XCTAssertEqual(flight.beginTime, now + SplashTimeline.playToSettled + SplashTimeline.flightDelay, accuracy: 0.2,
+                       "the flight is scheduled ahead, from the settled pig")
+        XCTAssertEqual(flight.duration, SplashTimeline.flight, accuracy: 1e-9)
+        let canvas = try XCTUnwrap(stage.canvas.layer.animation(forKey: "canvas.out") as? CABasicAnimation)
+        XCTAssertEqual(canvas.beginTime + canvas.duration, flight.beginTime + flight.duration, accuracy: 1e-6,
+                       "the pig lands as the canvas has gone")
+        XCTAssertNotNil(stage.bloom.animation(forKey: "bloom.opacity"), "the bloom swells and settles")
+        XCTAssertNotNil(stage.name.layer.animation(forKey: "name.in"))
+        XCTAssertNotNil(stage.name.layer.animation(forKey: "name.rise"))
+        XCTAssertNotNil(stage.name.layer.animation(forKey: "name.out"))
+        XCTAssertNotNil(stage.glow.layer.animation(forKey: "glow.out"))
+        XCTAssertEqual(stage.pig.layer.transform.m11, 0.135, accuracy: 1e-6, "the pig's own value is where it lands")
+        XCTAssertEqual(stage.pig.layer.transform.m41, -168, accuracy: 1e-6)
+        XCTAssertEqual(stage.pig.layer.transform.m42, -353, accuracy: 1e-6)
+        XCTAssertEqual(stage.canvas.layer.opacity, 0)
+        XCTAssertEqual(stage.name.layer.opacity, 0)
+        stage.play(.init(motion: true, ending: .crossFade))
+        XCTAssertNil(stage.pig.layer.animation(forKey: "pig.out"), "played once")
+
+        // Reduce Motion: no bloom, no rise and no flight; everything fades together.
+        let still = SplashStageView(side: 600)
+        still.configure(dark: false, glow: true)
+        still.play(.init(motion: false, ending: .crossFade))
+        XCTAssertNil(still.bloom.animationKeys())
+        XCTAssertNil(still.name.layer.animation(forKey: "name.rise"))
+        XCTAssertNil(still.pig.layer.animation(forKey: "pig.flight"))
+        XCTAssertNotNil(still.pig.layer.animation(forKey: "pig.out"))
+        XCTAssertEqual(still.pig.layer.opacity, 0)
+
+        // The splash alone (no hand-off): it stays on the settled pig and name.
+        let alone = SplashStageView(side: 600)
+        alone.configure(dark: false, glow: true)
+        alone.play(.init(motion: true, ending: nil))
+        XCTAssertEqual(alone.name.layer.opacity, 1)
+        XCTAssertNil(alone.canvas.layer.animationKeys())
+    }
+
     func testTheFlightNeedsMotionAndAHeaderPig() {
         XCTAssertEqual(SplashTimeline.handoff(reduceMotion: false, hasTarget: true), .flight)
         XCTAssertEqual(SplashTimeline.handoff(reduceMotion: true, hasTarget: true), .crossFade, "Reduce Motion: a plain cross-fade")

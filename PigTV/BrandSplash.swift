@@ -128,14 +128,8 @@ nonisolated enum SplashTimeline {
         max(handoff, (fallbackStartedAt ?? -.infinity) + reveal)
     }
 
-    // The splash's own timing (brand §8 and #342's mock), so each is marked for BrandRulesTests.
-    static var bloomSwellAnimation: Animation { .easeInOut(duration: bloomSwell) } // motion: #342 splash bloom
-    static var bloomSettleAnimation: Animation { .easeInOut(duration: bloomSettle) } // motion: #342 splash bloom
-    static var nameInAnimation: Animation { .easeOut(duration: nameIn) } // motion: #342 splash name
-    static var nameOutAnimation: Animation { .easeOut(duration: nameOut) } // motion: #342 splash name
-    static var flightAnimation: Animation { .timingCurve(0.65, 0, 0.25, 1, duration: flight) } // motion: #342 flight
-    static var glowOutAnimation: Animation { .easeOut(duration: glowOut) } // motion: #342 splash glow
-    static var revealAnimation: Animation { .easeOut(duration: reveal) } // motion: #342 Home glides in
+    // The splash's own timing (brand §8 and #342's mock) is Core Animation's (`SplashStageView`): the curves are marked
+    // there for BrandRulesTests.
 }
 
 /// #342: where the splash's pig lands. The header mark is a `PigBrandMark` (its ink centred in its frame, as wide as
@@ -435,61 +429,19 @@ struct BrandSplashView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var scheme
 
-    private enum Bloom { case off, peak, rest }
-    @State private var bloom = Bloom.off
-    @State private var nameShown = false
-    @State private var nameGone = false
-    @State private var glowGone = false
-    @State private var canvasGone = false
-    @State private var pigGone = false
-    @State private var landing: (offset: CGSize, scale: CGFloat)? = nil
+    /// 1.6.2: the drawn splash (`SplashStageView`), whose animation Core Animation runs.
+    @State private var stage = SplashStageHolder()
     @State private var slowStart = false
 
     var body: some View {
         let s = Self.side
-        let r = BrandLayout.haloRadius * s
-        let dark = scheme == .dark
-        let pig = BrandLayout.pigInkWidth * s
         // The canvas is exactly the screen and the pig sits at its centre, as the launch image's does (it is centred on
         // the screen, ignoring the safe area). The bloom is wider than an iPhone is tall; left to size the stack, it made the
         // stack overflow the screen, which was then centred in the safe area instead: 14 pt lower on an iPhone with a
         // notch (its top inset is 62 pt, its bottom 34), the jump from the launch screen's pig to the splash's.
         GeometryReader { screen in
             ZStack {
-                Color("LaunchEdge").opacity(canvasGone ? 0 : 1)
-                if !reduceTransparency {
-                    ZStack {
-                        RadialGradient(stops: BrandLayout.halo(dark: dark).gradientStops,
-                                       center: .center, startRadius: 0, endRadius: r)
-                            .frame(width: 2 * r, height: 2 * r)
-                        if !reduceMotion {
-                            ZStack {
-                                RadialGradient(stops: BrandLayout.bloomWide(dark: dark).gradientStops, center: .center,
-                                               startRadius: 0, endRadius: BrandLayout.bloomWideRadius * r)
-                                    .frame(width: 2 * BrandLayout.bloomWideRadius * r, height: 2 * BrandLayout.bloomWideRadius * r)
-                                RadialGradient(stops: BrandLayout.bloomCore(dark: dark).gradientStops, center: .center,
-                                               startRadius: 0, endRadius: BrandLayout.bloomCoreRadius * r)
-                                    .frame(width: 2 * BrandLayout.bloomCoreRadius * r, height: 2 * BrandLayout.bloomCoreRadius * r)
-                            }
-                            // brand splashMotion: bloom opacity 0 -> 1 and scale 0.9 -> 1.12 at its peak; it settles between
-                            .scaleEffect(bloom == .peak ? 1.12 : bloom == .rest ? 1.0 : 0.9)
-                            .opacity(bloom == .peak ? 1 : bloom == .rest ? 0.6 : 0)
-                        }
-                    }
-                    .opacity(glowGone ? 0 : 1)
-                }
-                // The name alone, where the kit's stacked lockup has it under this pig.
-                let word = BrandLayout.stackedWordmarkSize, centre = BrandLayout.stackedWordmarkCentreFromPig
-                Image("BrandWordmark").resizable()
-                    .frame(width: word.width * pig, height: word.height * pig)
-                    .offset(x: centre.x * pig, y: centre.y * pig + (nameShown || reduceMotion ? 0 : SplashTimeline.nameRise * Self.unit))
-                    .opacity(nameShown && !nameGone ? 1 : 0)
-                // The one pig: the launch image's, later flying onto the header's mark.
-                Image("PigLogo").resizable()
-                    .frame(width: BrandLayout.markSide * s, height: BrandLayout.markSide * s)
-                    .scaleEffect(landing?.scale ?? 1)
-                    .offset(landing?.offset ?? .zero)
-                    .opacity(pigGone ? 0 : 1)
+                SplashStage(holder: stage, dark: scheme == .dark, glow: !reduceTransparency)
                 if slowStart {
                     ProgressView().controlSize(.small).opacity(0.55)
                         .offset(y: s * 0.40)
@@ -505,10 +457,11 @@ struct BrandSplashView: View {
         .accessibilityLabel("Starting PigTV")
         .task { await play() }
         .onChange(of: frame.size) { _, size in screenChanged(to: size) }
-        // Reduce Motion turned on mid-splash: the tabs' view is put back at once (the probe's rise was taken earlier).
+        // Reduce Motion turned on mid-splash: Home's glide is dropped at once (the probe's rise was taken earlier).
         .onChange(of: reduceMotion, initial: true) { _, on in handoff?.reduceMotionChanged(on) }
         .task {
-            // A quiet progress indicator, only when start-up is still running after the sequence would have ended.
+            // A quiet progress indicator over the launch frame, only when start-up is still running after the whole
+            // sequence would have ended.
             try? await Task.sleep(for: .seconds(SplashTimeline.minimumLength))
             guard !Task.isCancelled, SplashTimeline.showsProgress(at: SplashTimeline.minimumLength,
                                                                    restoreFinished: handoff?.restoreFinishedAt != nil) else { return }
@@ -517,17 +470,17 @@ struct BrandSplashView: View {
     }
 
     @State private var frame: CGRect = .zero
-    /// #354: the screen's size when the flight started (nil before), and whether a change of it abandoned the flight.
-    @State private var flightScreen: CGSize? = nil
+    /// #354: the screen's size when the animation started (nil before), and whether a change of it abandoned the flight.
+    @State private var stageScreen: CGSize? = nil
     @State private var fellBack = false
     /// The hand-off's start, and when (seconds into it) the fallback fade began (`SplashTimeline.landsAt`).
     @State private var handoffBegan: ContinuousClock.Instant? = nil
     @State private var fallbackStartedAt: Double? = nil
 
-    /// #354: the screen changed size during the flight: the pig and the splash fade where they are (no landing), Home's
-    /// tabs are put back at once (no glide), and Home fades in as the cross-fade has it.
+    /// #354: the screen changed size once the animation was under way: the pig and the splash fade where they are (no
+    /// landing), Home's glide is dropped, and Home shows as the cross-fade has it.
     private func screenChanged(to size: CGSize) {
-        guard let started = flightScreen, !fellBack, let handoff, !handoff.landed,
+        guard let started = stageScreen, !fellBack, let handoff, !handoff.landed,
               !SplashTimeline.flightHolds(started: started, now: size) else { return }
         fellBack = true
         if let began = handoffBegan {
@@ -535,85 +488,330 @@ struct BrandSplashView: View {
             fallbackStartedAt = Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
         }
         handoff.resetGlide()
-        withAnimation(SplashTimeline.revealAnimation) {
-            pigGone = true
-            nameGone = true
-            glowGone = true
-            canvasGone = true
-            handoff.reveal(glides: false)
-        }
+        handoff.reveal(glides: false)
+        stage.view?.fallBack()
     }
 
-    /// Holds the launch frame (the first frame is already on screen) until the app is ready, then plays the whole
-    /// timeline from there (1.6.2: nothing loads under it).
+    /// Holds the launch frame (the first frame is already on screen) until the app is ready, then hands the whole
+    /// animation to Core Animation at once (`SplashStageView.play`, Home's glide `SplashHandoff.reveal`), so it runs to
+    /// its end whatever the main thread does (1.6.2: and nothing loads under it). The main thread only removes the
+    /// splash once it has run (a late removal leaves its last frame, which is Home with the pig on its header's mark).
     private func play() async {
         let clock = ContinuousClock()
         do {
             if let handoff {
                 try await handoff.waitForStart()
             } else {
-                try await clock.sleep(for: .milliseconds(Int(SplashTimeline.launchHold * 1000))) // the splash alone
+                try await Task.sleep(for: .milliseconds(Int(SplashTimeline.launchHold * 1000))) // the splash alone
             }
             let start = clock.now
-            func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
             withAnimation(PigMotion.standard) { slowStart = false }
-            if !reduceMotion { withAnimation(SplashTimeline.bloomSwellAnimation) { bloom = .peak } }
-            try await at(SplashTimeline.nameDelay)
-            withAnimation(SplashTimeline.nameInAnimation) { nameShown = true }
-            try await at(SplashTimeline.bloomSwell)
-            if !reduceMotion { withAnimation(SplashTimeline.bloomSettleAnimation) { bloom = .rest } }
-            try await at(SplashTimeline.playToSettled)
+            var plan = SplashStageView.Plan(motion: !reduceMotion, ending: nil)
+            if let handoff {
+                switch SplashTimeline.handoff(reduceMotion: reduceMotion, hasTarget: handoff.target != nil) {
+                case .flight:
+                    if let target = handoff.target {
+                        handoff.flying(to: target)
+                        let to = SplashFlight.landing(mark: target, splash: frame, pigInkWidth: BrandLayout.pigInkWidth * Self.side)
+                        plan.ending = .flight(offset: to.offset, scale: to.scale)
+                    } else {
+                        plan.ending = .crossFade
+                    }
+                case .crossFade:
+                    plan.ending = .crossFade
+                }
+                stageScreen = frame.size
+                handoffBegan = start.advanced(by: .milliseconds(Int(SplashTimeline.playToSettled * 1000)))
+                // Home is shown now, under the still opaque canvas (no layout: it was laid out under the splash), and its
+                // tabs glide in with the canvas's fade.
+                handoff.reveal(glides: !reduceMotion && plan.flies,
+                               after: SplashTimeline.playToSettled + SplashTimeline.revealDelay)
+            }
+            stage.view?.play(plan)
             guard let handoff else { return } // the splash alone stays on the settled pig and name
-            try await handOff(handoff, clock: clock)
+            func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
+            // The splash goes when the hand-off is done, or once a fallback fade (a resize) has finished, if that is later.
+            var landsAt = SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)
+            try await at(SplashTimeline.playToSettled + landsAt)
+            while SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt) > landsAt {
+                landsAt = SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)
+                try await at(SplashTimeline.playToSettled + landsAt)
+            }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { handoff.land() }
         } catch {
-            handoff?.resetGlide() // cancelled: the view went away; Home's tabs are never left drawn low
+            handoff?.resetGlide() // cancelled: the view went away; Home's tabs are never left gliding
             return
         }
     }
+}
 
-    private func handOff(_ handoff: SplashHandoff, clock: ContinuousClock) async throws {
-        let start = clock.now
-        handoffBegan = start
-        func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
-        withAnimation(PigMotion.standard) { slowStart = false }
-        switch SplashTimeline.handoff(reduceMotion: reduceMotion, hasTarget: handoff.target != nil) {
-        case .flight:
-            flightScreen = frame.size
-            withAnimation(SplashTimeline.nameOutAnimation) { nameGone = true }
-            try await at(SplashTimeline.flightDelay)
-            if fellBack { break }
-            if let target = handoff.target {
-                handoff.flying(to: target)
-                let to = SplashFlight.landing(mark: target, splash: frame, pigInkWidth: BrandLayout.pigInkWidth * Self.side)
-                withAnimation(SplashTimeline.flightAnimation) { landing = to }
+/// 1.6.2: the drawn splash, held for `BrandSplashView.play`.
+@MainActor
+final class SplashStageHolder {
+    weak var view: SplashStageView?
+}
+
+private struct SplashStage: UIViewRepresentable {
+    let holder: SplashStageHolder
+    let dark: Bool
+    let glow: Bool
+
+    func makeUIView(context: Context) -> SplashStageView {
+        let view = SplashStageView(side: BrandSplashView.side)
+        view.configure(dark: dark, glow: glow)
+        holder.view = view
+        return view
+    }
+
+    func updateUIView(_ view: SplashStageView, context: Context) {
+        view.configure(dark: dark, glow: glow)
+        holder.view = view
+    }
+}
+
+/// 1.6.2 (Mark: the splash was jumpy, worse on the older Apple TV): the splash as drawn, the canvas, the halo and its
+/// bloom, the name and the pig, at BrandLayout's geometry (the launch image's). It was SwiftUI animation, which the main
+/// thread drives frame by frame, so any work there froze it; `play` now hands the whole sequence to Core Animation at
+/// once, each part with its start time, and the render server runs it to the end. The halo and the bloom are radial
+/// gradients drawn once into images, as Tools/render-launch.swift draws the launch image's halo (no live gradient,
+/// blur or shadow to redraw while they scale and fade).
+final class SplashStageView: UIView {
+    /// How the animation ends: the pig flies onto the header's mark (`SplashFlight.landing`), or everything fades.
+    nonisolated enum Ending: Equatable, Sendable {
+        case flight(offset: CGSize, scale: CGFloat)
+        case crossFade
+    }
+
+    nonisolated struct Plan: Sendable {
+        /// Reduce Motion is off: the bloom swells and the name rises.
+        var motion: Bool
+        /// nil: the splash alone, which stays on the settled pig and name.
+        var ending: Ending?
+        var flies: Bool { if case .flight = ending { true } else { false } }
+    }
+
+    // The splash's own timing (brand §8 and #342's mock), as SwiftUI's curves of the same names.
+    private static let easeInOut = CAMediaTimingFunction(name: .easeInEaseOut) // motion: #342 splash bloom
+    private static let easeOut = CAMediaTimingFunction(name: .easeOut) // motion: #342 splash name, glow and canvas
+    private static let flightCurve = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.25, 1) // motion: #342 flight
+
+    private let side: CGFloat
+    let canvas = UIView()
+    /// The halo and the bloom, which fade out together.
+    let glow = UIView()
+    private let halo = CALayer()
+    /// The bloom's two washes, which swell and settle together.
+    let bloom = CALayer()
+    private let bloomWide = CALayer()
+    private let bloomCore = CALayer()
+    let name = UIImageView()
+    let pig = UIImageView()
+    private var dark: Bool?
+    private var glowShown = true
+    private(set) var played = false
+
+    init(side: CGFloat) {
+        self.side = side
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        for view in [canvas, glow, name, pig] {
+            view.isUserInteractionEnabled = false
+            addSubview(view)
+        }
+        glow.layer.addSublayer(halo)
+        glow.layer.addSublayer(bloom)
+        bloom.addSublayer(bloomWide)
+        bloom.addSublayer(bloomCore)
+        bloom.opacity = 0
+        name.contentMode = .scaleToFill
+        name.alpha = 0
+        pig.contentMode = .scaleToFill
+        pig.image = UIImage(named: "PigLogo")
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The appearance's colours and images; Reduce Transparency: no glow, the plain canvas.
+    func configure(dark: Bool, glow shown: Bool) {
+        glowShown = shown
+        glow.isHidden = !shown
+        guard dark != self.dark else { return }
+        self.dark = dark
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        overrideUserInterfaceStyle = dark ? .dark : .light
+        canvas.backgroundColor = UIColor(named: "LaunchEdge")?.resolvedColor(with: traits)
+        name.image = UIImage(named: "BrandWordmark", in: nil, compatibleWith: traits)
+        let r = BrandLayout.haloRadius * side
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // The halo is the launch frame's, so it is drawn at the screen's points; the bloom (never still) at half.
+        halo.contents = Self.radial(BrandLayout.halo(dark: dark), radius: r, scale: 1)?.cgImage
+        bloomWide.contents = Self.radial(BrandLayout.bloomWide(dark: dark), radius: BrandLayout.bloomWideRadius * r, scale: 0.5)?.cgImage
+        bloomCore.contents = Self.radial(BrandLayout.bloomCore(dark: dark), radius: BrandLayout.bloomCoreRadius * r, scale: 0.5)?.cgImage
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let s = side
+        let c = CGPoint(x: bounds.midX, y: bounds.midY)
+        let pigWidth = BrandLayout.pigInkWidth * s
+        let r = BrandLayout.haloRadius * s
+        let wide = BrandLayout.bloomWideRadius * r, core = BrandLayout.bloomCoreRadius * r
+        canvas.frame = bounds
+        glow.frame = bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        halo.frame = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+        bloom.bounds = CGRect(x: 0, y: 0, width: 2 * wide, height: 2 * wide)
+        bloom.position = c
+        bloomWide.frame = bloom.bounds
+        bloomCore.frame = CGRect(x: wide - core, y: wide - core, width: 2 * core, height: 2 * core)
+        CATransaction.commit()
+        // The name alone, where the kit's stacked lockup has it under this pig.
+        let word = BrandLayout.stackedWordmarkSize, centre = BrandLayout.stackedWordmarkCentreFromPig
+        name.bounds = CGRect(x: 0, y: 0, width: word.width * pigWidth, height: word.height * pigWidth)
+        name.center = CGPoint(x: c.x + centre.x * pigWidth, y: c.y + centre.y * pigWidth)
+        // The one pig: the launch image's, later flying onto the header's mark (its transform, never its frame).
+        let mark = BrandLayout.markSide * s
+        pig.bounds = CGRect(x: 0, y: 0, width: mark, height: mark)
+        pig.center = c
+    }
+
+    /// Hands the whole animation to Core Animation from now (the end of the launch frame), each part with its own start
+    /// time: the bloom swells and settles, the name rises in; from `playToSettled` the hand-off (`plan.ending`). Each
+    /// layer's own value is set to where it ends, so nothing depends on the main thread after this. Once only.
+    func play(_ plan: Plan) {
+        guard !played else { return }
+        played = true
+        let t0 = layer.convertTime(CACurrentMediaTime(), from: nil)
+        let T = SplashTimeline.self
+        if plan.motion, glowShown {
+            // brand splashMotion: bloom opacity 0 -> 1 and scale 0.9 -> 1.12 at its peak; it settles between.
+            let swellShare = NSNumber(value: T.bloomSwell / (T.bloomSwell + T.bloomSettle))
+            for (keyPath, values) in [("opacity", [0, 1, 0.6]), ("transform.scale", [0.9, 1.12, 1.0])] {
+                let bloomIn = CAKeyframeAnimation(keyPath: keyPath)
+                bloomIn.values = values.map { NSNumber(value: $0) }
+                bloomIn.keyTimes = [NSNumber(value: 0), swellShare, NSNumber(value: 1)]
+                bloomIn.timingFunctions = [Self.easeInOut, Self.easeInOut]
+                bloomIn.beginTime = t0
+                bloomIn.duration = T.bloomSwell + T.bloomSettle
+                bloomIn.fillMode = .both
+                bloomIn.isRemovedOnCompletion = false
+                bloom.add(bloomIn, forKey: "bloom." + keyPath)
             }
-            withAnimation(SplashTimeline.glowOutAnimation) { glowGone = true }
-            try await at(SplashTimeline.revealDelay)
-            withAnimation(SplashTimeline.revealAnimation) {
-                canvasGone = true
-                handoff.reveal(glides: !reduceMotion && !fellBack)
+            quietly { bloom.opacity = 0.6 }
+        }
+        // The name rises (not under Reduce Motion) and fades in.
+        name.layer.add(Self.basic("opacity", from: 0, to: 1, at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.easeOut, fill: .both),
+                       forKey: "name.in")
+        if plan.motion {
+            name.layer.add(Self.basic("transform.translation.y", from: Double(T.nameRise * BrandSplashView.unit), to: 0,
+                                      at: t0 + T.nameDelay, duration: T.nameIn, timing: Self.easeOut, fill: .both),
+                           forKey: "name.rise")
+        }
+        name.alpha = 1
+        guard let ending = plan.ending else { return }
+        let h = t0 + T.playToSettled
+        switch ending {
+        case .flight(let offset, let scale):
+            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: h, duration: T.nameOut, timing: Self.easeOut, fill: .forwards),
+                           forKey: "name.out")
+            let landing = CATransform3DScale(CATransform3DMakeTranslation(offset.width, offset.height, 0), scale, scale, 1)
+            pig.layer.add(Self.basic("transform", fromValue: NSValue(caTransform3D: CATransform3DIdentity), toValue: NSValue(caTransform3D: landing),
+                                     at: h + T.flightDelay, duration: T.flight, timing: Self.flightCurve, fill: .both),
+                          forKey: "pig.flight")
+            glow.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.flightDelay, duration: T.glowOut, timing: Self.easeOut, fill: .both),
+                           forKey: "glow.out")
+            canvas.layer.add(Self.basic("opacity", from: 1, to: 0, at: h + T.revealDelay, duration: T.reveal, timing: Self.easeOut, fill: .both),
+                             forKey: "canvas.out")
+            quietly {
+                pig.layer.transform = landing
+                name.layer.opacity = 0
+                glow.layer.opacity = 0
+                canvas.layer.opacity = 0
             }
         case .crossFade:
-            // Reduce Motion (or nothing to land on): the splash fades out as Home fades in; nothing moves.
-            try await at(SplashTimeline.revealDelay)
-            withAnimation(SplashTimeline.revealAnimation) {
-                canvasGone = true
-                glowGone = true
-                nameGone = true
-                pigGone = true
-                handoff.reveal(glides: !reduceMotion)
+            // Reduce Motion (or nothing to land on): the splash fades out as Home shows; nothing moves.
+            let fadeAt = h + T.revealDelay
+            name.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.easeOut, fill: .forwards),
+                           forKey: "name.out")
+            for (view, key) in [(pig, "pig.out"), (glow, "glow.out"), (canvas, "canvas.out")] as [(UIView, String)] {
+                view.layer.add(Self.basic("opacity", from: 1, to: 0, at: fadeAt, duration: T.reveal, timing: Self.easeOut, fill: .both),
+                               forKey: key)
+            }
+            quietly {
+                for view in [name, pig, glow, canvas] as [UIView] { view.layer.opacity = 0 }
             }
         }
-        // The splash goes when the hand-off is done, or once a fallback fade (a resize) has finished, if that is later.
-        var landsAt = SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)
-        try await at(landsAt)
-        while SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt) > landsAt {
-            landsAt = SplashTimeline.landsAt(fallbackStartedAt: fallbackStartedAt)
-            try await at(landsAt)
+    }
+
+    /// #354: the screen changed size mid-animation: everything fades out from where it is drawn now (the pig stops where
+    /// it is), over the reveal's length.
+    func fallBack() {
+        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        for view in [canvas, glow, name, pig] as [UIView] {
+            let layer = view.layer
+            let shown = layer.presentation()
+            let opacity = shown?.opacity ?? layer.opacity
+            let transform = shown?.transform ?? layer.transform
+            layer.removeAllAnimations()
+            quietly {
+                layer.transform = transform
+                layer.opacity = 0
+            }
+            layer.add(Self.basic("opacity", from: Double(opacity), to: 0, at: now, duration: SplashTimeline.reveal,
+                                 timing: Self.easeOut, fill: .both), forKey: "fallback")
         }
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { handoff.land() }
+    }
+
+    /// Sets layer values with no implicit animation.
+    private func quietly(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+    }
+
+    private static func basic(_ keyPath: String, from: Double, to: Double, at begin: CFTimeInterval, duration: Double,
+                              timing: CAMediaTimingFunction, fill: CAMediaTimingFillMode) -> CABasicAnimation {
+        basic(keyPath, fromValue: NSNumber(value: from), toValue: NSNumber(value: to), at: begin, duration: duration, timing: timing,
+              fill: fill)
+    }
+
+    private static func basic(_ keyPath: String, fromValue: NSValue, toValue: NSValue, at begin: CFTimeInterval,
+                              duration: Double, timing: CAMediaTimingFunction, fill: CAMediaTimingFillMode) -> CABasicAnimation {
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.fromValue = fromValue
+        animation.toValue = toValue
+        animation.beginTime = begin
+        animation.duration = duration
+        animation.timingFunction = timing
+        animation.fillMode = fill
+        animation.isRemovedOnCompletion = false
+        return animation
+    }
+
+    /// A radial gradient drawn once with the call and stops Tools/render-launch.swift draws the launch image's halo
+    /// with: `radius` points, at `scale` pixels per point (gradients this soft need no more).
+    private static func radial(_ stops: [BrandLayout.Stop], radius: CGFloat, scale: CGFloat) -> UIImage? {
+        guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let gradient = CGGradient(colorSpace: srgb,
+                                        colorComponents: stops.flatMap { [CGFloat($0.r / 255), CGFloat($0.g / 255), CGFloat($0.b / 255), CGFloat($0.a)] },
+                                        locations: stops.map { CGFloat($0.at) }, count: stops.count) else { return nil }
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = scale
+        format.opaque = false
+        format.preferredRange = .standard
+        let size = CGSize(width: 2 * radius, height: 2 * radius)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let centre = CGPoint(x: radius, y: radius)
+            context.cgContext.drawRadialGradient(gradient, startCenter: centre, startRadius: 0, endCenter: centre,
+                                                 endRadius: radius, options: [])
+        }
     }
 }
 
