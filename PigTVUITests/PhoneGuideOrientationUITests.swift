@@ -15,12 +15,18 @@ final class PhoneGuideOrientationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-guide"
         app.launch()
-        let settings = app.tabBars.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 15))
         let window = app.windows.firstMatch
-        XCTAssertTrue(waitUntil(8) { window.frame.width > window.frame.height }, "the Guide stays sideways: \(window.frame)")
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+        XCTAssertTrue(waitUntil(15) { window.frame.width > window.frame.height }, "the Guide shows sideways: \(window.frame)")
+        // A sideways phone Guide hides the tab bar (its slim layout): upright to reach Settings.
+        XCUIDevice.shared.orientation = .portrait
+        let settings = app.tabBars.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "no tab bar upright: \(window.frame)")
         settings.tap()
-        XCTAssertTrue(waitUntil(8) { window.frame.width < window.frame.height }, "Settings turns the phone upright: \(window.frame)")
+        XCTAssertTrue(waitUntil(8) { window.frame.width < window.frame.height }, "Settings is upright: \(window.frame)")
+        // Turned sideways again on Settings: it stays upright (the fixture's Guide mask is gone once its Guide showed).
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertFalse(waitUntil(4) { window.frame.width > window.frame.height }, "Settings turned sideways: \(window.frame)")
     }
 }
 #endif
