@@ -577,10 +577,7 @@ struct GuideView: View {
     private var tvBand: some View {
         _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)
         return GuideClockReader(clock: clock) { now in
-            let starts = marks.scheduledKeys.compactMap { key in
-                key.split(separator: "|").last.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
-            }
-            let chips = GuideDayStrip.chips(now: now, scheduled: starts, recordingNow: !marks.recordingChannels.isEmpty)
+            let chips = GuideDayStrip.chips(now: now)
             let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
             HStack(alignment: .top, spacing: GuideCategoryMetrics.gap) {
                 VStack(alignment: .leading, spacing: GuideCategoryMetrics.gap) {

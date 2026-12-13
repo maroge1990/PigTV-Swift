@@ -1,8 +1,9 @@
 import XCTest
+import SwiftUI
 @testable import PigTV
 
 /// Round 53 (TV-TABS-DECISIONS.md), the Apple TV Guide: F3 B the day strip (Now, Tonight, Tomorrow, the weekdays to seven
-/// days, rose recording dots; Play/Pause returns to Now; Earlier / Later / Jump to… gone), F2 A the focused programme's
+/// days (no recording dots since 1.4.2); Play/Pause returns to Now; Earlier / Later / Jump to… gone), F2 A the focused programme's
 /// display-only panel, the 84 pitch grid. Before build 467 the Guide had a Now / Earlier / Later / Jump to… tool row and
 /// a strip with a Details button.
 final class GuideDayStripTests: XCTestCase {
@@ -103,15 +104,34 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertEqual(chips[0].span.upperBound, date(10, 0))
     }
 
-    func testRecordingDots() {
-        let now = date(9, 12, 40)
-        let chips = GuideDayStrip.chips(now: now, scheduled: [date(9, 19, 30), date(11, 20)], recordingNow: true, calendar: calendar)
-        XCTAssertEqual(chips[0].mark, .recording, "Now: filled while something records")
-        XCTAssertEqual(chips[1].mark, .willRecord, "Tonight: a ring")
-        XCTAssertNil(chips[2].mark, "nothing tomorrow")
-        XCTAssertEqual(chips[3].mark, .willRecord)
-        XCTAssertNil(GuideDayStrip.chips(now: now, calendar: calendar)[0].mark)
+    /// 1.4.2 (TestFlight 1.4.1 item 15, Mark): no day chip, Now included, says anything about recordings (F3's rose dots
+    /// reversed). Before: each chip carried a `mark` (a ring for a day with a schedule, filled on Now while one recorded),
+    /// drawn at the chip's right, which cut "Tomorrow" to "Tomorr…".
+    func testNoDayChipCarriesARecordingMark() throws {
+        let chips = GuideDayStrip.chips(now: date(9, 12, 40), calendar: calendar)
+        XCTAssertEqual(chips.count, 8)
+        for chip in chips {
+            XCTAssertFalse(Mirror(reflecting: chip).children.contains { $0.label == "mark" }, "\(chip.title) has a recording mark")
+        }
+        let source = try SourceFiles.text("GuideDayStrip.swift")
+        let label = try XCTUnwrap(source.range(of: "private struct GuideDayChipLabel")).upperBound
+        let end = try XCTUnwrap(source.range(of: "struct GuideDayChipStyle", range: label..<source.endIndex)).lowerBound
+        XCTAssertFalse(source[label..<end].contains("PigRecordingMark"), "the chip draws no recording mark")
+        let guide = try SourceFiles.text("GuideView.swift")
+        XCTAssertFalse(guide.contains("GuideDayStrip.chips(now: now, scheduled"), "the Guide passes no schedules to the strip")
     }
+
+    #if os(tvOS)
+    /// 1.4.2 (item 15): with no mark beside it, every day's name fits its chip whole ("Tomorrow" was "Tomorr…").
+    func testEveryDayNameFitsItsChip() {
+        let font = UIFont.systemFont(ofSize: PigType.cardTitle, weight: .bold)
+        let room = GuideDayStripMetrics.chipWidth - 2 * PigSpacing.l
+        for name in ["Now", "Tonight", "Tomorrow"] + calendar.weekdaySymbols {
+            let width = (name as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(width.rounded(.up), room, "\(name) is \(width) wide")
+        }
+    }
+    #endif
 
     func testTheChosenChipAndTheHeading() {
         let now = date(9, 12, 40)

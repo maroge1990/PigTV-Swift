@@ -1,8 +1,9 @@
 import SwiftUI
 
 // Round 53 (TV-TABS-DECISIONS.md, Mark 10 Dec), Apple TV Guide:
-// F3 B: a day strip of 212 × 96 chips (Now, Tonight, Tomorrow, then the weekdays, to 7 days) with rose recording dots, in
-// place of Now / Earlier / Later / Jump to…. Play/Pause returns to Now.
+// F3 B: a day strip of 212 × 96 chips (Now, Tonight, Tomorrow, then the weekdays, to 7 days), in place of Now / Earlier /
+// Later / Jump to…. Play/Pause returns to Now. 1.4.2 (item 15 of TestFlight 1.4.1's list, Mark): no chip shows anything about
+// recordings (F3's rose recording dots reversed, Now included); the marks stay on the programme cells.
 // F2 A: the focused programme in a display-only 140 pt panel right of the strip (x 1270–1840): no button, no focus stop.
 
 /// One chip of the day strip.
@@ -15,10 +16,8 @@ nonisolated struct GuideDayChip: Equatable, Identifiable, Sendable {
     let detail: String
     /// The time the grid moves to.
     let target: Date
-    /// The span the chip stands for (its recording dot and whether it is the chosen one).
+    /// The span the chip stands for (whether it is the chosen one).
     let span: Range<Date>
-    /// D-85 rule 41: a recording in the span: filled while one records now (Now only), a ring when one is set.
-    var mark: PigRecordingState?
 
     /// Stable across the clock's 30 s ticks (Codex round 1, M2): Now is always "now" (its span starts at the clock, so an
     /// id from it removed and reinserted the button at every tick and could drop focus); Tonight and the days start at a
@@ -33,23 +32,17 @@ nonisolated enum GuideDayStrip {
     static let days = 7
 
     /// The chips at `now`: Now, Tonight (until 6 pm has passed), Tomorrow, then a chip per weekday up to seven days.
-    /// `scheduled`: the start times of the active schedules; `recordingNow`: something records now.
-    static func chips(now: Date, scheduled: [Date] = [], recordingNow: Bool = false,
-                      calendar: Calendar = .current) -> [GuideDayChip] {
+    static func chips(now: Date, calendar: Calendar = .current) -> [GuideDayChip] {
         let today = calendar.startOfDay(for: now)
         let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: today) ?? today
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        func mark(_ span: Range<Date>, live: Bool) -> PigRecordingState? {
-            if live && recordingNow { return .recording }
-            return scheduled.contains { span.contains($0) } ? .willRecord : nil
-        }
         var chips: [GuideDayChip] = []
         let nowEnd = now < evening ? evening : tomorrow
         chips.append(GuideDayChip(kind: .now, title: "Now", detail: time(now, calendar: calendar), target: now,
-                                  span: now..<nowEnd, mark: mark(now..<nowEnd, live: true)))
+                                  span: now..<nowEnd))
         if now < evening {
             chips.append(GuideDayChip(kind: .tonight, title: "Tonight", detail: "From \(time(evening, calendar: calendar))",
-                                      target: evening, span: evening..<tomorrow, mark: mark(evening..<tomorrow, live: false)))
+                                      target: evening, span: evening..<tomorrow))
         }
         for offset in 1..<days {
             guard let day = calendar.date(byAdding: .day, value: offset, to: today),
@@ -57,7 +50,7 @@ nonisolated enum GuideDayStrip {
                   let target = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: day) else { continue }
             let title = offset == 1 ? "Tomorrow" : weekday(day, calendar: calendar)
             chips.append(GuideDayChip(kind: .day, title: title, detail: date(day, calendar: calendar), target: target,
-                                      span: day..<next, mark: mark(day..<next, live: false)))
+                                      span: day..<next))
         }
         return chips
     }
@@ -176,7 +169,7 @@ struct GuideDayStripView: View {
                         let button = Button { choose(chip) } label: { GuideDayChipLabel(chip: chip) }
                             .buttonStyle(GuideDayChipStyle(selected: chip.id == chosen?.id))
                             .accessibilityLabel(chip.title)
-                            .accessibilityValue([chip.detail, chip.mark?.words].compactMap { $0 }.joined(separator: ", "))
+                            .accessibilityValue(chip.detail)
                             .accessibilityIdentifier("guide.day.\(chip.title)")
                         if chip.kind == .now { button.focused(nowFocus) } else { button }
                     }
@@ -210,14 +203,13 @@ struct GuideDayStripView: View {
     }
 }
 
-/// C8: one line: the day's name, and its rose recording mark at the right.
+/// C8: one line: the day's name (1.4.2: no recording mark, so "Tomorrow" and "Wednesday" have the whole chip).
 private struct GuideDayChipLabel: View {
     let chip: GuideDayChip
     var body: some View {
         HStack(spacing: PigSpacing.s) {
             Text(chip.title).font(.system(size: PigType.cardTitle, weight: .bold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
-            if let mark = chip.mark { PigRecordingMark(state: mark) }
         }
         .padding(.horizontal, PigSpacing.l)
         .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
