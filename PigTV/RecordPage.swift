@@ -391,9 +391,10 @@ nonisolated enum RecordPlan {
         for live in schedules where live.isActive && live.game == gameId {
             let start = live.program_start, end = live.guideEnd // ms, as the guide's times
             guard start < chosen.end, chosen.start < end else { continue } // another day: a recording of its own
-            if let on = boundAiring[live.id], on == airing.id { return nil } // already on the chosen airing
-            if boundAiring[live.id] == nil, live.channel_name == airing.channel.name,
-               abs(start - airing.programme.startTime) < 1000 { return nil } // made elsewhere on this same airing
+            // Codex 1.6.2 round 2 (medium): the row as read at the press says where it is now (another device may have
+            // moved it since the page opened): on the chosen airing already, nothing is sent.
+            if live.channel_name == airing.channel.name, abs(start - airing.programme.startTime) < 1000 { return nil }
+            if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding
             return live.status == "recording" ? .recordingNow(live) : .move(live)
         }
         return nil

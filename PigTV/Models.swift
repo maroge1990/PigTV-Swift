@@ -26,6 +26,8 @@ struct ServerInfo: Decodable {
         var channelQuality: Bool? = nil
         // Server 1046 (1.5.0): `PUT recordings/:id/position` with `{ watched }` alone sets only the flag, keeping the position.
         var recordingWatchedFlag: Bool? = nil
+        /// Server 1083: the move takes `stableId`, refuses an ended airing and writes nothing onto where it is.
+        var recordingMoveStableId: Bool? = nil
         // C-I (server 0147): `GET sports/events` (the Sport tab and Home's
         // "Sport now & next"). C-H's `sportCategories` is no longer read.
         var sportsEvents: Bool? = nil

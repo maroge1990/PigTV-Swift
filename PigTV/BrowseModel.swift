@@ -1059,7 +1059,10 @@ final class BrowseModel: ObservableObject {
         }
         // 1.6.2 (item 29, #329): the game already set to record on another channel or quality at this time: it moves
         // there (not started), never "Already set to record on X".
-        switch RecordPlan.move(request, to: airing, schedules: schedules) {
+        // Codex 1.6.2 round 2 (high): a server before 1083 resolves the move by position alone, so a lineup refresh could
+        // send it to another feed: there the game is never moved (the pop-up says it is already set, as before).
+        let moves = client.info?.features.recordingMoveStableId == true
+        switch moves ? RecordPlan.move(request, to: airing, schedules: schedules) : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false

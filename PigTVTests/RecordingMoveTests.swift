@@ -16,9 +16,12 @@ final class RecordingMoveTests: XCTestCase {
     }
 
     /// The game on two channels at the same time, set to record on Fox Footy (listed second).
-    private func page(_ handler: @escaping LocalHTTPServer.Handler) async throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
+    private func page(moves: Bool = true, _ handler: @escaping LocalHTTPServer.Handler) async throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
         let http = try LocalHTTPServer(handler: handler)
-        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
+            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":\#(moves)}}"#.utf8))
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1),
+                                 accountID: 1)
         await browse.readSchedulesNow()
         let channels = [
             SportEventChannel(sourceId: 1, rawID: "kayo2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
@@ -132,5 +135,24 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertFalse(made)
         XCTAssertTrue(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").isEmpty, "nothing is moved")
         XCTAssertNotNil(browse.actionError)
+    }
+
+    /// Codex 1.6.2 round 2 (high): a server before 1083 moves by position alone (a lineup refresh could send it to another
+    /// feed), so without `recordingMoveStableId` nothing is moved: Record says it is already set, as before.
+    func testAServerWithoutStableMovesIsNeverAskedToMove() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page(moves: false) { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(scheduled)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            case ("POST", "/api/recordings/schedule"): return .json(#"{"id":7,"title":"B v C","channel_name":"Fox Footy","program_start":1,"program_end":2,"status":"scheduled","alreadyScheduled":true}"#)
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let kayo = try airing(request, "kayo2")
+        _ = await browse.record(RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == kayo.id })),
+                                airing: kayo, before: nil, after: nil)
+        XCTAssertTrue(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").isEmpty, "never moved")
     }
 }
