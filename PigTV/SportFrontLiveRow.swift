@@ -121,6 +121,7 @@ struct SportFrontLiveRow: View {
         let mark = SportCardMark(game, waiting: game.recordWhenListed != nil)
         return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
             SportRowTileFace(game: game, words: words, scores: SportFrontBannerRules.tileScores(scores, open: open),
+                             records: open ? SportRowTile.records(game, in: front, hidden: hidden) : nil,
                              stars: stars, followed: followed, light: scheme == .light, focused: open, mark: mark, client: client, progress: open ? 1 : 0)
         }
         .buttonStyle(SportGameTileStyle())
@@ -166,6 +167,8 @@ struct SportRowTileFace: View {
     let game: SportsGame
     let words: SportRowTile.Words
     let scores: [String]?
+    /// O1/O3: open, each side's record where a score would be (`SportRowTile.records`); nil at rest and whenever not shown.
+    var records: [String]? = nil
     let stars: [Int]
     let followed: Bool
     let light: Bool
@@ -227,6 +230,12 @@ struct SportRowTileFace: View {
                             // Mark, 12 Dec 2026 (1.3.1): never cut short: its full width, laid out before the name,
                             // which gives way (at rest a cricket side shows its current innings, `tileScores`).
                             Text(scores[index]).font(SportFrontMetrics.score).pigFigures().lineLimit(1)
+                                .fixedSize()
+                                .layoutPriority(1)
+                        } else if let records, records.indices.contains(index), !records[index].isEmpty {
+                            // O1: the record where the score would be, secondary colour, semibold; the name gives way
+                            Text(records[index]).font(SportRowTile.recordFont).foregroundStyle(Color.pigSecondary)
+                                .pigFigures().lineLimit(1)
                                 .fixedSize()
                                 .layoutPriority(1)
                         }
@@ -352,6 +361,9 @@ enum SportRowTile {
         CGRect(x: padding, y: height - padding - SportLiveTileLayout.footer, width: contentWidth(progress: progress),
                height: SportLiveTileLayout.footer)
     }
+    /// O1: a record's font ("7-6"): the names' size, semibold (the score is heavy).
+    static var recordFont: Font { .system(size: PigType.secondary, weight: .semibold) }
+
     /// Row 3's opacity: it fades in with the width, never ahead of it, and is clear at rest.
     static func fade(_ progress: CGFloat) -> CGFloat { clamped((clamped(progress) - 0.2) / 0.6) }
 
@@ -403,6 +415,29 @@ enum SportRowTile {
         return Words(rest: rest, open: open, live: live, competition: competition, channel: channel,
                      badge: badge(game), badgeColor: badgeColorName(game, in: front),
                      place: place(venue: game.venueName, channel: channel))
+    }
+
+    /// Statuses of a game that is over (its result shows).
+    nonisolated static let finishedStatuses: Set<String> = ["finished", "done", "final", "post"]
+
+    /// Spec O3: each side's record for the open tile ("7-6", "3-10"), "" for a side without one (the space stays empty);
+    /// nil, no records at all, while the game is live, at a break or finished (the score takes their place), whenever
+    /// scores are hidden (Avoid spoilers: a record gives away past results; the server already leaves them out, this is
+    /// belt and braces), and when neither side has one.
+    nonisolated static func records(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [String]? {
+        guard game.competitors.count == 2,
+              !SportSpoilers.hidden(preference: false, answer: front.spoilerFree, page: hidden),
+              !SportStatus.underWay(game.status), !finishedStatuses.contains(game.status) else { return nil }
+        let shown = game.competitors.map { shownRecord($0.record) }
+        return shown.allSatisfy(\.isEmpty) ? nil : shown
+    }
+
+    /// A record as the tile shows it: "" for none, and for one with no win, loss or draw yet ("0-0", "0-0-0"): never
+    /// "0-0".
+    nonisolated static func shownRecord(_ record: String?) -> String {
+        guard let record = record?.trimmingCharacters(in: .whitespacesAndNewlines), !record.isEmpty,
+              record.contains(where: { $0.isNumber && $0 != "0" }) else { return "" }
+        return record
     }
 
     /// O1 row 3: "stadium · channel"; with no stadium the channel alone, with no channel the stadium alone; nil: neither.

@@ -952,6 +952,52 @@ final class SportFrontBannersTests: XCTestCase {
             .contains("GEHA Field at Arrowhead Stadium · ESPN HD"))
     }
 
+    /// Spec O3: the open tile shows each side's record where a score would be, only for a game to come with Avoid
+    /// spoilers off; live, at a break or finished the score takes its place; Avoid spoilers (the page's switch or the
+    /// answer's) hides them even when a server sent them; a side without one stays empty; never "0-0".
+    func testRecordsShowOnlyForAGameToComeWithoutSpoilers() throws {
+        let front = try self.front()
+        let chiefs = try XCTUnwrap(front.games.first { $0.id == "espn:football/nfl:406" })
+        XCTAssertEqual(SportRowTile.records(chiefs, in: front, hidden: false), ["7-6", "3-10"])
+        XCTAssertNil(SportRowTile.records(chiefs, in: front, hidden: true), "Avoid spoilers: no records")
+        for status in ["live", "break", "suspended", "finished", "final"] {
+            let other = try self.front { json in
+                var games = json["games"] as? [[String: Any]] ?? []
+                for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:406" {
+                    games[index]["status"] = status
+                }
+                json["games"] = games
+            }
+            let game = try XCTUnwrap(other.games.first { $0.id == "espn:football/nfl:406" })
+            XCTAssertNil(SportRowTile.records(game, in: other, hidden: false), "\(status): the score takes their place")
+        }
+        let spoilerFree = try self.front { json in json["spoilerFree"] = true }
+        let quiet = try XCTUnwrap(spoilerFree.games.first { $0.id == "espn:football/nfl:406" })
+        XCTAssertNil(SportRowTile.records(quiet, in: spoilerFree, hidden: false), "the answer's spoiler switch hides them too")
+
+        func chiefsWith(records: [String?]) throws -> SportsGame {
+            let changed = try self.front { json in
+                var games = json["games"] as? [[String: Any]] ?? []
+                for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:406" {
+                    var sides = games[index]["competitors"] as? [[String: Any]] ?? []
+                    for side in sides.indices { sides[side]["record"] = records[side].map { $0 as Any } ?? NSNull() }
+                    games[index]["competitors"] = sides
+                }
+                json["games"] = games
+            }
+            return try XCTUnwrap(changed.games.first { $0.id == "espn:football/nfl:406" })
+        }
+        XCTAssertEqual(SportRowTile.records(try chiefsWith(records: ["0-0", "3-10"]), in: front, hidden: false), ["", "3-10"],
+                       "never 0-0: the space stays empty")
+        XCTAssertNil(SportRowTile.records(try chiefsWith(records: [nil, "0-0-0"]), in: front, hidden: false),
+                     "no record from ESPN (cricket, AFL, F1): nothing")
+        XCTAssertEqual(SportRowTile.shownRecord("10-0"), "10-0")
+        XCTAssertEqual(SportRowTile.shownRecord(" 3-2-1 "), "3-2-1")
+        XCTAssertEqual(SportRowTile.shownRecord(nil), "")
+        let packers = try XCTUnwrap(front.games.first { $0.id == "espn:football/nfl:401" })
+        XCTAssertNil(SportRowTile.records(packers, in: front, hidden: false), "live, and no records from an older server")
+    }
+
     /// FIXES 1.4.2 item 20 (Mark 06:58Z): the "will record" mark on a followed (rose-tinted) tile is its own dark disc
     /// alone, at rest and open. Before, a `pigSurface` circle the size of the 30 pt frame sat behind the 22 pt disc and
     /// showed as a white ring on the tint: drawing the mark then added a few hundred surface-coloured pixels to the tile.
