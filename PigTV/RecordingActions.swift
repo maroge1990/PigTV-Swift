@@ -33,17 +33,19 @@ nonisolated enum RecordingActions {
     static func watchedLabel(watched: Bool) -> String { watched ? "Mark as not watched" : "Mark as watched" }
 
     /// What the toggle sends (`PUT recordings/:id/position`): the position kept (the server needs one), and the flag
-    /// forced. Unwatched keeps the position, so a partly watched recording is partly watched again.
+    /// forced. 1.6.2 (item 27, Mark): Unwatched puts it back at the start (position 0), so Watch plays from the start
+    /// with no Resume / Start again ask; Watched keeps the position.
     static func toggleBody(_ item: Recording, progress: RecordingProgress) -> RecordingWatchedBody {
         let position = item.position_sec.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0
-        return RecordingWatchedBody(position_sec: position, watched: !progress.watched)
+        return RecordingWatchedBody(position_sec: progress.watched ? 0 : position, watched: !progress.watched)
     }
 
-    /// The recording as the list has it once the toggle has been taken (shown at once, before the list is read again).
+    /// The recording as the list has it once the toggle has been taken (shown at once, before the list is read again):
+    /// marked unwatched, it is back at the start (item 27), whatever position the body carried.
     static func toggled(_ item: Recording, to body: RecordingWatchedBody) -> Recording {
         var copy = item
         copy.watched = body.watched
-        copy.position_sec = body.position_sec
+        copy.position_sec = body.watched ? body.position_sec : 0
         return copy
     }
 

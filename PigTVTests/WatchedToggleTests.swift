@@ -73,7 +73,7 @@ final class WatchedToggleTests: XCTestCase {
         configuration.protocolClasses = [WatchedRoutes.self]
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingWatchedFlag":\#(flag)}}"#.utf8))
         let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
-                               session: URLSession(configuration: configuration), info: info)
+                               session: URLSession(configuration: configuration), info: info, accountID: 1)
         return BrowseModel(client: client, accountID: 1,
                            guideCacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("watched-\(UUID())"))
     }
@@ -158,6 +158,38 @@ final class WatchedToggleTests: XCTestCase {
         presenter.undoPending()
         XCTAssertEqual(browse.deletesBegun(for: row.id), 1,
                        "a Watch press waiting meanwhile opens nothing (Codex validate of round 2, medium)")
+    }
+
+    /// 1.6.2 (item 27, Mark): Unwatched puts it back at 0 min: shown at once at the start, so Watch plays from the start
+    /// with no Resume / Start again ask (it kept the old spot before).
+    func testUnwatchedIsBackAtTheStartWithNoResumeAsk() throws {
+        let row = try JSONDecoder().decode(Recording.self, from: Data(
+            #"{"id":7,"title":"T","status":"completed","duration_sec":6800,"position_sec":2400,"watched":true}"#.utf8))
+        let body = RecordingActions.toggleBody(row, progress: row.progress())
+        XCTAssertEqual(body, RecordingWatchedBody(position_sec: 0, watched: false))
+        let shown = RecordingActions.toggled(row, to: RecordingWatchedBody(position_sec: 2400, watched: false))
+        XCTAssertEqual(shown.position_sec, 0, "back at the start whatever position the body carried")
+        XCTAssertNil(shown.progress().fraction, "no progress left")
+        XCTAssertEqual(RecordingActions.start(shown, progress: shown.progress()), .fromStart, "Watch asks nothing")
+    }
+
+    func testUnwatchedSendsTheStartOnEveryServerAndForgetsTheLocalPosition() async throws {
+        WatchedRoutes.recordingsBody = #"[{"id":7,"title":"T","status":"completed","duration_sec":6800,"position_sec":2400,"watched":true}]"#
+        for flag in [false, true] {
+            WatchedRoutes.puts = []
+            let browse = try makeBrowse(flag: flag)
+            let key = try XCTUnwrap(browse.client.localResumeKey(7))
+            UserDefaults.standard.set(2400.0, forKey: key)
+            RecordingResume.setPending(2400, resumeKey: key)
+            await browse.loadRecordings()
+            await browse.toggleWatched(try XCTUnwrap(browse.recordings.first))
+            let put = try XCTUnwrap(WatchedRoutes.puts.last)
+            XCTAssertEqual(try JSONDecoder().decode(RecordingWatchedBody.self, from: put),
+                           RecordingWatchedBody(position_sec: 0, watched: false), "flag \(flag): the start goes with the flag")
+            XCTAssertNil(UserDefaults.standard.object(forKey: key), "flag \(flag): no local position to resume from")
+            XCTAssertNil(RecordingResume.pending(key), "flag \(flag): no offline position waiting")
+            XCTAssertNil(browse.actionError)
+        }
     }
 
     func testANeverPlayedRecordingIsMarkedFromTheStart() async throws {

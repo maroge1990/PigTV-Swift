@@ -33,7 +33,8 @@ nonisolated enum SportFrontBannerRules {
         /// first (the R4 card: Resume or Start again), else from its start (never near its end: the coverage after a game
         /// is a spoiler).
         case watch
-        /// 1.5.0 (R3): Watched / Unwatched: marks this login's recording watched, or not (its position kept).
+        /// 1.5.0 (R3): Watched / Unwatched: marks this login's recording watched (its position kept), or not (back at
+        /// the start, 1.6.2 item 27).
         case toggleWatched
         /// 1.5.0 (R3): Delete, at once with the 10 s Undo, as on Recordings.
         case delete

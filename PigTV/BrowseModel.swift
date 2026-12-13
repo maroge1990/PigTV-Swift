@@ -732,7 +732,10 @@ final class BrowseModel: ObservableObject {
             // 1.5.0: a list read before a Watched send landed keeps the pressed state; one begun after settles it.
             for (id, override) in watchedOverrides {
                 if let sent = override.sent, began >= sent { watchedOverrides[id] = nil; continue }
-                if let index = files.firstIndex(where: { $0.id == id }) { files[index].watched = override.watched }
+                if let index = files.firstIndex(where: { $0.id == id }) {
+                    files[index].watched = override.watched
+                    if !override.watched { files[index].position_sec = 0 } // item 27: Unwatched is at the start
+                }
             }
             if files != recordings { recordings = files }
             recordingsPublishedAt = Date()
@@ -1566,6 +1569,14 @@ final class BrowseModel: ObservableObject {
         let outcome = WatchedSend()
         await PositionSends.enqueue(client.localResumeKey(id) ?? "recording-\(id)") {
             do {
+                // 1.6.2 (item 27, Mark): Unwatched puts it back at the start: position 0 with the flag, on every server
+                // (the flag alone keeps the position). Nothing to read first. Watched stays flag-only below.
+                if !watched {
+                    let reply = try await client.response("recordings/\(id)/position", method: "PUT",
+                                                          body: RecordingWatchedBody(position_sec: 0, watched: false), timeout: 8)
+                    guard (200..<300).contains(reply.status) else { throw PigTVError.http(reply.status) }
+                    return
+                }
                 if flagOnly {
                     // Server 1046 (Mark's choice on Codex round 2's high): only the flag, in one statement; a newer
                     // position another device saved is kept. A 400 is a server rolled back since sign-in (its info is
@@ -1597,8 +1608,14 @@ final class BrowseModel: ObservableObject {
             if watchedOverrides[item.id]?.press == press { watchedOverrides[item.id] = nil }
             if let index = recordings.firstIndex(where: { $0.id == item.id }), recordings[index] == shown { recordings[index] = current }
             actionError = Self.actionText(PageWords.actionFailed, error)
-        } else if watchedOverrides[item.id]?.press == press {
-            watchedOverrides[item.id]?.sent = sent
+        } else {
+            if watchedOverrides[item.id]?.press == press { watchedOverrides[item.id]?.sent = sent }
+            // Item 27: back at the start on this device too: the position kept here (used when the server cannot be
+            // asked) and an offline play's position waiting to be sent would otherwise bring the Resume ask back.
+            if !watched, let key = client.localResumeKey(id) {
+                UserDefaults.standard.removeObject(forKey: key)
+                UserDefaults.standard.removeObject(forKey: RecordingResume.offlineKey(key))
+            }
         }
         // Codex round 1 (medium): a read begun after the send, never one in flight from before it.
         await loadRecordings(startedAfter: sent)
