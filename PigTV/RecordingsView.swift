@@ -293,6 +293,8 @@ struct RecordingsView: View {
     /// Round 53, F4 B: the recordings of the pill chosen, and the hero and Latest drawn from them.
     private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter, games: games) }
     private var tvFeatured: Recording? { RecordingsHome.featured(tvShelf) { model.progress(for: $0) } }
+    /// 1.4.3 (item 21): Coming up through the same pill.
+    private var tvComingUp: [ScheduledRecording] { RecordingsTV.comingUp(comingUp, filter, rules: store.rules) }
 
     /// F4 B: the hero banner, then Latest beside Coming up.
     @ViewBuilder
@@ -329,7 +331,7 @@ struct RecordingsView: View {
                                league: { RecordingsTV.league($0, games: games) },
                                client: model.client,
                                open: open, openAll: { path.append(.all) })
-            RecordingsTVComingUp(items: comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
+            RecordingsTVComingUp(items: tvComingUp, empty: comingUpEmpty) { path.append(.scheduled) }
         }
     }
     #endif

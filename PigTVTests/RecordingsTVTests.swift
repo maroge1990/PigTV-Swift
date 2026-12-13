@@ -32,6 +32,31 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTV.filtered(items + [linked], .shows).map(\.id), [2])
     }
 
+    private func schedule(_ json: String) throws -> ScheduledRecording {
+        try JSONDecoder().decode(ScheduledRecording.self, from: Data(json.utf8))
+    }
+
+    /// 1.4.3 (item 21, Mark 07:05Z): Shows' Coming up still listed the games (Arsenal v Bournemouth, Bulls v Rockets,
+    /// Cardinals v Jets). Coming up goes through the same pill as Latest, by the same rule.
+    func testComingUpGoesThroughThePillToo() throws {
+        let linked = try schedule(#"{"id":1,"title":"Six Nations","program_start":1000,"program_end":2000,"status":"scheduled","gameId":"espn:rugby:1"}"#)
+        let byTitle = try schedule(#"{"id":2,"title":"Bulls v Rockets","program_start":2000,"program_end":3000,"status":"scheduled"}"#)
+        let show = try schedule(#"{"id":3,"title":"Gardening Australia","program_start":3000,"program_end":4000,"status":"scheduled"}"#)
+        let byRule = try schedule(#"{"id":4,"title":"Super Rugby Pacific","program_start":4000,"program_end":5000,"status":"scheduled","rule_id":7}"#)
+        let series = try schedule(#"{"id":5,"title":"Grand Designs","program_start":5000,"program_end":6000,"status":"scheduled","rule_id":8}"#)
+        let rules = try JSONDecoder().decode([RecordingRule].self, from: Data(
+            #"[{"id":7,"kind":"team","match":"Brumbies"},{"id":8,"kind":"series","match":"Grand Designs"}]"#.utf8))
+        let gameRule = try JSONDecoder().decode(RecordingRule.self, from: Data(
+            #"{"id":9,"kind":"game","match":"Arsenal v AFC Bournemouth","gameId":"espn:soccer:9"}"#.utf8))
+        let waiting = try XCTUnwrap(PendingGames.row(gameRule, start: 7000))
+        let items = [linked, byTitle, show, byRule, series, waiting]
+        XCTAssertEqual(RecordingsTV.comingUp(items, .all, rules: rules).map(\.id), [1, 2, 3, 4, 5, -9])
+        XCTAssertEqual(RecordingsTV.comingUp(items, .sport, rules: rules).map(\.id), [1, 2, 4, -9])
+        XCTAssertEqual(RecordingsTV.comingUp(items, .shows, rules: rules).map(\.id), [3, 5],
+                       "Shows lists no game: linked, waiting for a channel, made by a sport rule, or \"A v B\"")
+        XCTAssertEqual(RecordingsTV.comingUp(items, .shows, rules: rules).count, 2, "All N scheduled counts what is shown")
+    }
+
     func testTheStatusColumnAndTheMark() {
         let now = date(9, 12)
         let fresh = RecordingProgress(fraction: nil, watched: false)

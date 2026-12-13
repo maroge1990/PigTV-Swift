@@ -60,6 +60,28 @@ nonisolated enum RecordingsTV {
         }
     }
 
+    /// The recording rules whose schedules are sport: one game (C-M `game`), every game of a team, a sport's.
+    static let sportRuleKinds: Set<String> = ["game", "team", "sport"]
+
+    /// 1.4.3 (item 21): a Coming up schedule is sport by the same rule as a recording: the server's sport metadata first
+    /// (a game link, a game waiting for its channel, or a sport rule that made it), "A v B" in the title only as the
+    /// fallback.
+    static func isSport(_ item: ScheduledRecording, rules: [RecordingRule] = []) -> Bool {
+        if item.game != nil || item.isWaitingForChannel { return true }
+        if let id = item.rule_id, rules.contains(where: { $0.id == id && sportRuleKinds.contains($0.kind) }) { return true }
+        return RecordingTeams.sides(item.title) != nil
+    }
+
+    /// 1.4.3 (item 21): Coming up through the same All / Sport / Shows pill as Latest. Before, Shows still listed the
+    /// games (Arsenal v Bournemouth, Bulls v Rockets), and "All N scheduled" counted them.
+    static func comingUp(_ items: [ScheduledRecording], _ filter: Filter, rules: [RecordingRule] = []) -> [ScheduledRecording] {
+        switch filter {
+        case .all: items
+        case .sport: items.filter { isSport($0, rules: rules) }
+        case .shows: items.filter { !isSport($0, rules: rules) }
+        }
+    }
+
     /// The row's status column: its first line (strong) and its second (grey): the league when known (R53), else the
     /// channel.
     static func status(_ item: Recording, progress: RecordingProgress, league: String? = nil, now: Date,
