@@ -90,6 +90,8 @@ final class BrowseModel: ObservableObject {
         self.client = client
         marks = ScheduleMarks(following: recordingStore)
         guideCache = GuideCacheStore(scope: CacheScope(address: client.address, accountID: accountID), directory: guideCacheDirectory)
+        // 1.4.2 (item 14): a schedule or rule made, changed or cancelled anywhere reloads the Sport front at once.
+        client.recordingsChangedHandler = { [weak self] in self?.sportFront.recordingsChanged() }
     }
 
     /// The offline UI fixtures' Settings padding (they make no request).

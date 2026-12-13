@@ -208,7 +208,30 @@ final class SportFrontModel: ObservableObject {
         }
         inFlight = task
         await task.value
-        inFlight = nil
+        // 1.4.2: only its own load (a reload after a change may have started the next one meanwhile)
+        if inFlight == task { inFlight = nil }
+    }
+
+    /// 1.4.2 (TestFlight 1.4.1 item 14): the reloads asked for by a change to the schedules or rules (tests read it).
+    private(set) var changeReloads = 0
+
+    /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a banner):
+    /// the banner's record mark and the cards' come from this answer, which was reloaded only on appearing and on its
+    /// 60 s timer, so the mark showed only after leaving Sport and coming back. A page loaded this session reloads now;
+    /// one never loaded loads when it opens.
+    func recordingsChanged() {
+        guard !isFixture, front != nil || banners != nil else { return }
+        changeReloads += 1
+        Task { await reloadAfterChange() }
+    }
+
+    /// A fresh load, never one that began before the change: a load in flight is waited for, then a new one is made.
+    func reloadAfterChange() async {
+        while let running = inFlight {
+            await running.value
+            if inFlight == running { inFlight = nil }
+        }
+        await load()
     }
 
     /// Loads now, then on the interval until the calling task is cancelled (the page went away).

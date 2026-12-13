@@ -114,6 +114,15 @@ final class APIClient {
     private let artworkStore: ArtworkDiskStore
     /// #54: told when a request made with this client's token is answered 401 (the signed-in session's client only).
     var unauthorisedHandler: (@MainActor (APIClient) -> Void)?
+    /// 1.4.2 (TestFlight 1.4.1 item 14): told when a schedule or recording rule was made, changed or cancelled through
+    /// this client (`changesRecordings`), from any page: the Sport front then reloads at once (its banner marks).
+    var recordingsChangedHandler: (@MainActor () -> Void)?
+
+    /// A request that makes, changes or cancels a schedule or a recording rule (C-M): any method but GET on
+    /// `recordings/schedule…` (schedule, scheduled/:id, its move and choose) or `recordings/rules…`. Pure.
+    nonisolated static func changesRecordings(method: String, path: String) -> Bool {
+        method.uppercased() != "GET" && (path.hasPrefix("recordings/schedule") || path.hasPrefix("recordings/rules"))
+    }
     /// #54: a client with the same address and token and nothing else (no handler, the default session): what a 401's
     /// confirming `auth/me` is asked with, as the launch restore asks it.
     func confirmingClient() -> APIClient { APIClient(address: address, token: token) }
@@ -215,8 +224,10 @@ final class APIClient {
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw PigTVError.http(0) }
         switch response.statusCode {
-        case 200..<300: return Response(status: response.statusCode, data: data,
-            retryAfter: response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init))
+        case 200..<300:
+            if Self.changesRecordings(method: method, path: path), let changed = recordingsChangedHandler { await changed() }
+            return Response(status: response.statusCode, data: data,
+                            retryAfter: response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init))
         case 401:
             // #54: a request made with this client's token was refused: its owner (AppModel) confirms it. Never logged.
             if token != nil, let handler = unauthorisedHandler { await handler(self) }
