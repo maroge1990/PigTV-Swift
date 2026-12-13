@@ -480,6 +480,52 @@ final class SportFrontBannersTests: XCTestCase {
         }
     }
 
+    /// 1.4.2 (TestFlight 1.4.1 item 13, Chicago v Utah Jazz): a banner's game to come that C-R's answer has no card for
+    /// still has Record, and its tile acts (record when it's listed, from the event alone). Before: `usable` dropped
+    /// Record without the card, so the panel had no primary, `tileAction` was nil and Select on the tile did nothing.
+    func testABannerGameToComeWithNoCardStillRecords() throws {
+        let front = try self.front()
+        let start = Self.now.timeIntervalSince1970 * 1000 + 3 * 86_400_000
+        let id = "espn:basketball/nba:401999123"
+        XCTAssertNil(front.game(id), "the front page has no card for it")
+        let event = SportBanners.Event(id: id, name: "Chicago Bulls v Utah Jazz", start: start, end: start + 9_000_000,
+                                       status: .scheduled)
+        let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Chicago Bulls", league: "NBA"), featured: 0,
+                                         events: [event])
+        let panel = SportFrontBannerRules.shown(banner, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false,
+                                                now: Self.now)
+        XCTAssertEqual(panel.buttons.first?.action, .record, "the panel's primary is Record")
+        let tile = SportFrontBannerRules.tileAction(banner, event: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now)
+        XCTAssertEqual(tile, SportFrontBannerRules.TileAction(action: .record, id: id, recordingId: nil), "the tile has an action")
+
+        // What Record opens: the event's own game, with no channel, so the record page offers "Record when it's listed".
+        let answer = SportBanners(now: front.now, spoilerFree: false, scores: front.scores, banners: [banner])
+        let game = try XCTUnwrap(SportFrontBannerRules.recordGame(id, front: front, banners: answer, now: Self.now))
+        XCTAssertEqual(game.id, id)
+        XCTAssertEqual(game.league, "NBA")
+        XCTAssertEqual(game.title, "Chicago Bulls v Utah Jazz")
+        XCTAssertEqual(game.competitors.map(\.name), ["Chicago Bulls", "Utah Jazz"])
+        XCTAssertTrue(game.channels.isEmpty)
+        XCTAssertEqual(SportFutureRecord.offer(game, now: Self.now), .record)
+        XCTAssertTrue(SportFrontBannerRules.recordsWhenListed(game, now: Self.now))
+
+        // Never for a game begun, one already set to record, an F1 weekend with no card id, or a card the front has.
+        var begun = event; begun.status = .live
+        XCTAssertNil(SportFrontBannerRules.listingGame(begun, league: "NBA", now: Self.now))
+        var set = event; set.recording = SportsGame.RecordingMark(scheduleId: 9, status: "scheduled")
+        XCTAssertNil(SportFrontBannerRules.listingGame(set, league: "NBA", now: Self.now))
+        let weekend = SportBanners.Event(id: "f1:weekend:600041", name: "Las Vegas Grand Prix", start: start, status: .scheduled)
+        XCTAssertNil(SportFrontBannerRules.listingGame(weekend, league: "F1", now: Self.now))
+        let past = SportBanners.Event(id: id, name: "Chicago Bulls v Utah Jazz", start: Self.now.timeIntervalSince1970 * 1000 - 60_000,
+                                      status: .scheduled)
+        XCTAssertNil(SportFrontBannerRules.listingGame(past, league: "NBA", now: Self.now))
+        let card = try XCTUnwrap(front.games.first)
+        XCTAssertEqual(SportFrontBannerRules.recordGame(card.id, front: front, banners: answer, now: Self.now)?.id, card.id)
+        // Watch live still needs the card.
+        XCTAssertEqual(SportFrontBannerRules.usable([.init(label: "Watch live", action: .watchLive)], hasCard: false,
+                                                    recordsWhenListed: true), [])
+    }
+
     /// Codex round 1 (medium): Resume and From start resolve to the same recording (the event's `watch.recordingId`
     /// when the list has it, else the game's), and its status picks the player. Before the fix From start went by the
     /// game alone (`SportCardRules`: here the longer recording 33, not the event's 31), and Resume played a recording

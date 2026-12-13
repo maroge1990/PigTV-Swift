@@ -406,10 +406,45 @@ nonisolated enum SportFrontBannerRules {
         return 0
     }
 
-    /// The buttons the page can act on: Watch live and Record need C-R's card for the event (its channels); a
-    /// recording is played by the event's id, card or not.
-    static func usable(_ buttons: [Button], hasCard: Bool) -> [Button] {
-        buttons.filter { hasCard || ($0.action != .watchLive && $0.action != .record) }
+    /// The buttons the page can act on: Watch live needs C-R's card for the event (its channels); Record needs the
+    /// card or a game to come it can record when listed (`listingGame`, 1.4.2); a recording is played by the event's
+    /// id, card or not.
+    static func usable(_ buttons: [Button], hasCard: Bool, recordsWhenListed: Bool = false) -> [Button] {
+        buttons.filter { hasCard || $0.action == .fromStart || $0.action == .resume || ($0.action == .record && recordsWhenListed) }
+    }
+
+    /// 1.4.2 (TestFlight 1.4.1 item 13, Chicago v Utah Jazz): a banner's game to come that C-R's answer has no card for
+    /// (C-R lists games starting within its window; a banner reaches further) was a tile with no action: Select did
+    /// nothing. Record works from the banner event alone: this game, built from the event (its C-R card id, the follow's
+    /// league, its two sides, no channel), opens Record as "Record when it's listed" (C-M `game` rule, which the server
+    /// schedules at once when a listing already joins it). Nil for anything else: a session, an F1 weekend without a
+    /// card id, a game begun or past, one already set to record, or a name that is not two sides.
+    static func listingGame(_ event: SportBanners.Event, league: String, now: Date) -> SportsGame? {
+        guard event.sessions.isEmpty, event.status == .scheduled, event.recording == nil,
+              event.start > now.timeIntervalSince1970 * 1000,
+              event.id.range(of: #"^espn:[a-z-]+/[a-z0-9._-]+:\d{1,15}$"#, options: .regularExpression) != nil else { return nil }
+        let sides = event.name.components(separatedBy: " v ").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard sides.count == 2, !sides.contains(where: \.isEmpty) else { return nil }
+        var card: [String: Any] = [
+            "id": event.id, "league": league, "title": event.name, "start": event.start, "status": "scheduled",
+            "freshness": "fresh", "progress": [String: Any](), "availability": "unmatched", "broadcastStatus": "not-on-tv",
+            "channels": [Any](), "events": [Any](), "canWatch": false,
+            "competitors": sides.enumerated().map { ["id": "side\($0.offset)", "name": $0.element] },
+        ]
+        if let end = event.end { card["end"] = end }
+        guard let data = try? JSONSerialization.data(withJSONObject: card) else { return nil }
+        return try? JSONDecoder().decode(SportsGame.self, from: data)
+    }
+
+    /// The game a banner's Record acts on: C-R's card for `id`, else the banner event's `listingGame`.
+    static func recordGame(_ id: String, front: SportFront, banners: SportBanners?, now: Date) -> SportsGame? {
+        if let card = front.game(id) { return card }
+        for banner in banners?.banners ?? [] {
+            if let event = banner.events.first(where: { $0.id == id }) {
+                return listingGame(event, league: banner.follow.league, now: now)
+            }
+        }
+        return nil
     }
 
     /// The event a panel opens on: the server's featured one, else the live one, else the first to come, else the last.
@@ -460,9 +495,10 @@ nonisolated enum SportFrontBannerRules {
             words = Top(kicker: offSeason, tone: .plain, title: words.title, meta: words.meta, buttons: words.buttons)
         }
         let id = session?.id ?? event.id
+        let listing = session == nil && listingGame(event, league: banner.follow.league, now: now) != nil
         return Shown(event: event, eventIndex: index, session: session,
                      markedSession: chosen ?? defaultSession(event.sessions), top: words,
-                     buttons: usable(words.buttons, hasCard: front.game(id) != nil), actsOn: id,
+                     buttons: usable(words.buttons, hasCard: front.game(id) != nil, recordsWhenListed: listing), actsOn: id,
                      recordingId: (session?.watch ?? event.watch).recordingId)
     }
 

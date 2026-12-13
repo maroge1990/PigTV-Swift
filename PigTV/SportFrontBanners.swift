@@ -480,7 +480,7 @@ struct SportBannerCarousel: View {
 
     /// A button or a tile pressed: decided again from the answer (C-R's card for Watch live and Record).
     private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
-        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, app: app,
+        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, banners: banners, app: app,
                               presenter: presenter, flow: flow)
     }
 
@@ -895,12 +895,13 @@ extension SportGamePress {
     /// A banner's button or tile pressed (Apple TV panel, iPhone card): decided again from the answer (C-R's card for
     /// Watch live and Record).
     static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
-                       app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow) {
+                       banners: SportBanners? = nil, app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow) {
         switch action {
         case .watchLive:
             if let game = front.game(id) { select(game, app: app, presenter: presenter) }
         case .record:
-            guard let game = front.game(id) else { return }
+            // 1.4.2 (item 13): with no C-R card, the banner event's own game (record when it's listed), never nothing.
+            guard let game = SportFrontBannerRules.recordGame(id, front: front, banners: banners, now: Date()) else { return }
             // A16 (TestFlight 504): a game to come with no channel yet (a next round among them, which the cards' own
             // rule leaves alone) opens Record as "record when it's listed", never nothing.
             if SportFrontBannerRules.recordsWhenListed(game, now: Date()) {

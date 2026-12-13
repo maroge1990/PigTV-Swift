@@ -111,7 +111,7 @@ struct SportFollowCards: View {
     // MARK: Actions
 
     private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String) {
-        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, app: app,
+        SportGamePress.banner(action, id: id, recordingId: recordingId, team: team, front: front, banners: banners, app: app,
                               presenter: presenter, flow: flow)
     }
 
