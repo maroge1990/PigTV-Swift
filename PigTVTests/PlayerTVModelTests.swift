@@ -476,32 +476,48 @@ final class PlayerTVModelTests: XCTestCase {
         for inBreak in [false, true] {
             for canGoLive in [false, true] {
                 let buttons = PlayerButtons.recording(inBreak: inBreak, hasBreaks: true, canGoLive: canGoLive,
-                                                      tracks: true).joinedRow
+                                                      tracks: true).joinedRow()
                 XCTAssertEqual(buttons.bar, [], "nothing beside the bar (break \(inBreak), live \(canGoLive))")
             }
         }
     }
 
     func testSkipBreakJoinsTheRowsLeftAndGoToLiveItsRightEnd() {
+        func buttons(inBreak: Bool, canGoLive: Bool, tracks: Bool = true, hold: Bool = false) -> PlayerButtons {
+            PlayerButtons.recording(inBreak: inBreak, hasBreaks: true, canGoLive: canGoLive, tracks: tracks)
+                .joinedRow(holdingGoLive: hold)
+        }
         func row(inBreak: Bool, canGoLive: Bool, tracks: Bool = true) -> [PlayerButton] {
-            PlayerButtons.recording(inBreak: inBreak, hasBreaks: true, canGoLive: canGoLive, tracks: tracks).joinedRow.row
+            buttons(inBreak: inBreak, canGoLive: canGoLive, tracks: tracks).row
         }
         XCTAssertEqual(row(inBreak: false, canGoLive: false), [.playPause, .autoSkip, .tracks])
         XCTAssertEqual(row(inBreak: true, canGoLive: false), [.skipBreak, .playPause, .autoSkip, .tracks])
         XCTAssertEqual(row(inBreak: false, canGoLive: true), [.playPause, .autoSkip, .tracks, .goLive], "still recording")
         XCTAssertEqual(row(inBreak: true, canGoLive: true), [.skipBreak, .playPause, .autoSkip, .tracks, .goLive])
         XCTAssertEqual(row(inBreak: true, canGoLive: false, tracks: false), [.skipBreak, .playPause, .autoSkip])
-        // A break coming and going never moves Pause, Auto-skip or Audio & subtitles (the row is right-aligned).
-        for canGoLive in [false, true] {
-            let before = row(inBreak: false, canGoLive: canGoLive), during = row(inBreak: true, canGoLive: canGoLive)
+        // Mark (14 Dec 2026): a file still being made holds Go to live's cell while it is not offered (at the live point).
+        XCTAssertEqual(buttons(inBreak: false, canGoLive: false, hold: true).trailingGap, 1)
+        XCTAssertEqual(buttons(inBreak: false, canGoLive: true, hold: true).trailingGap, 0, "Go to live fills its own cell")
+        XCTAssertEqual(buttons(inBreak: false, canGoLive: false).trailingGap, 0, "a finished file holds nothing")
+        XCTAssertEqual(buttons(inBreak: false, canGoLive: false, hold: true).rowCells, 4)
+        // Within a play, Skip break and Go to live coming and going never move Pause, Auto-skip or Audio & subtitles: a
+        // finished file never has Go to live; a file still being made holds its cell.
+        for hold in [false, true] {
+            let states = hold ? [(false, false), (true, false), (false, true), (true, true)] : [(false, false), (true, false)]
+            let shown = states.map { buttons(inBreak: $0.0, canGoLive: $0.1, hold: hold) }
             for item in [PlayerButton.playPause, .autoSkip, .tracks] {
-                XCTAssertEqual(PlayerInfoGrid.buttonLeft(before.firstIndex(of: item)!, of: before.count),
-                               PlayerInfoGrid.buttonLeft(during.firstIndex(of: item)!, of: during.count), "\(item)")
+                let places = Set(shown.map { PlayerInfoGrid.buttonLeft($0.row.firstIndex(of: item)!, of: $0.rowCells) })
+                XCTAssertEqual(places.count, 1, "\(item) moved (hold \(hold)): \(places)")
+            }
+            // The lead is laid out against the cells, so it does not jump either as Go to live comes and goes.
+            if hold {
+                XCTAssertEqual(Set(shown.filter { !$0.row.contains(.skipBreak) }.map(\.rowCells)), [4])
             }
         }
         // Live TV keeps Start over and Go to live on its own bar.
         let live = PlayerButtons.live(startOver: true, goLive: true, tracks: false, lastChannel: false, syncMarker: false)
         XCTAssertEqual(live.bar, [.startOver, .goLive])
+        XCTAssertEqual(live.trailingGap, 0)
     }
 
     /// Fable (PQ8): the lead (teams and score, or the text column) ends at least 56 before the row, which grows to five
@@ -526,8 +542,8 @@ final class PlayerTVModelTests: XCTestCase {
     /// The remote on the joined row: Up from the bar lands on Pause (never Go to live), a break starting selects Skip
     /// break in the row, and its end puts the remote back on Pause; Down from the bar hides (no buttons below it).
     func testTheRemoteOnTheRecordingCardsJoinedRow() {
-        let plain = PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: true, tracks: true).joinedRow
-        let breakRow = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true, tracks: true).joinedRow
+        let plain = PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: true, tracks: true).joinedRow()
+        let breakRow = PlayerButtons.recording(inBreak: true, hasBreaks: true, canGoLive: true, tracks: true).joinedRow()
         var cursor = PlayerCursor()
         cursor.open(in: breakRow, onTrack: true)
         XCTAssertTrue(cursor.move(.up, in: breakRow))

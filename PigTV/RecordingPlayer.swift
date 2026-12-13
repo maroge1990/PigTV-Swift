@@ -49,7 +49,7 @@ struct RecordingPlayerView: View {
     /// live (#335: red, never the first selection) at its right end; the progress row holds the bar alone.
     private var buttons: PlayerButtons {
         PlayerButtons.recording(inBreak: model.inBreak != nil, hasBreaks: !model.breaks.isEmpty, canGoLive: model.canGoLive,
-                                tracks: model.hasTrackChoice).joinedRow
+                                tracks: model.hasTrackChoice).joinedRow(holdingGoLive: model.holdsGoLive)
     }
     private var allTracks: [PlaybackModel.MediaTrack] { model.audioTracks + model.subtitleTracks }
 
@@ -307,8 +307,8 @@ struct RecordingPlayerView: View {
         let knob = transport.target ?? scanAt ?? timeline?.elapsed ?? 0
         let fraction = end > 0 ? min(1, max(0, knob / end)) : 0
         PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil,
-                       tones: shown.row.map { tone($0) }) {
-            lead(buttons: shown.row.count)
+                       tones: shown.row.map { tone($0) }, trailingGap: shown.trailingGap) {
+            lead(buttons: shown.rowCells)
         } progress: {
             PlayerRecordingProgress(elapsed: RecordingTimeline.clock(knob),
                                     remaining: timeline == nil ? "" : "−" + RecordingTimeline.clock(max(0, end - knob)),

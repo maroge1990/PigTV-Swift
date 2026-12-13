@@ -576,6 +576,10 @@ final class RecordingPlayerModel: ObservableObject {
         } ?? []
     }
 
+    /// Item 30 (Mark 14 Dec 2026): the Apple TV card holds Go to live's place in its row for the whole play of a file still
+    /// being made (its live playlist plays), so the other buttons never move as Go to live comes and goes.
+    var holdsGoLive: Bool { watchingLive && !noLive }
+
     /// "Go to live" is offered: the recording is still being made (its live playlist plays) and the playhead is more
     /// than 30 s short of the live point.
     var canGoLive: Bool {

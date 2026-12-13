@@ -288,7 +288,8 @@ controls are not used for live play.
   card's progress row is one line across the card (elapsed at the left inset, the bar x 232-1688, remaining at the right
   inset, `PlayerInfoGrid.recordingBar`); Skip break and Go to live are round buttons in the row (`PlayerButtons.joinedRow`):
   Skip break at its left, only in a break (amber icon at rest, selected when a break starts), Go to live at its right end
-  in red glass; the row stays right-aligned, and the lead (`PlayerRecordingSportLead`: badges beside their names, packed
+  in red glass (its cell held for the whole play of a file still being made, `holdsGoLive`, so the other buttons never
+  move); the row stays right-aligned, and the lead (`PlayerRecordingSportLead`: badges beside their names, packed
   from the left; or the text column) ends at least 56 before it (`recordingLeadEnd`), narrowing as the row grows. Live
   cards keep Start over and Go to live on their bar.
   Remote map (`PlayerRemoteMap`): Up opens the switcher (nothing when there is nowhere to go, K20), Down opens the info

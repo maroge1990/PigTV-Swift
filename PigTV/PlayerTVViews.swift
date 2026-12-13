@@ -117,6 +117,8 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
     let selected: Int?
     /// Each button's tone, by position (none: all plain).
     var tones: [PlayerCardButton.Tone] = []
+    /// Empty cells held after the last button (item 30: a recording's Go to live place), so the others never move.
+    var trailingGap = 0
     @ViewBuilder let lead: () -> Lead
     @ViewBuilder let progress: () -> Progress
 
@@ -127,7 +129,7 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
             ForEach(Array(buttons.enumerated()), id: \.offset) { index, item in
                 PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected,
                                  tone: tones.indices.contains(index) ? tones[index] : .plain)
-                    .cardPlaced(x: grid.buttonLeft(index, of: buttons.count),
+                    .cardPlaced(x: grid.buttonLeft(index, of: buttons.count + trailingGap),
                                 y: grid.centreLine - grid.buttonCircle / 2, width: grid.buttonCell,
                                 height: grid.card.maxY - (grid.centreLine - grid.buttonCircle / 2) - PigSpacing.xl,
                                 alignment: .top)

@@ -21,23 +21,32 @@ nonisolated enum PlayerButton: String, Equatable, Hashable, Sendable {
 nonisolated struct PlayerButtons: Equatable, Sendable {
     let row: [PlayerButton]
     let bar: [PlayerButton]
+    /// Empty cells kept after the row's last button (item 30: Go to live's place, held while it is not offered).
+    var trailingGap = 0
 
     init(_ shown: Set<PlayerButton>) {
         row = PlayerButton.rowOrder.filter(shown.contains)
         bar = PlayerButton.barOrder.filter(shown.contains)
     }
 
-    init(row: [PlayerButton], bar: [PlayerButton]) {
+    init(row: [PlayerButton], bar: [PlayerButton], trailingGap: Int = 0) {
         self.row = row
         self.bar = bar
+        self.trailingGap = trailingGap
     }
 
+    /// The cells the right-aligned row is laid out in: its buttons and the held gap.
+    var rowCells: Int { row.count + trailingGap }
+
     /// Item 30 (1.6.2; board PQ8 A, Mark 14 Dec 2026): the Apple TV recording card keeps nothing beside its bar. Skip break
-    /// joins the round row at its left (the row is right-aligned, so Pause, Auto-skip and Audio & subtitles stay put when
-    /// a break comes and goes) and Go to live its right end; Start over (live TV) stays on the bar.
-    var joinedRow: PlayerButtons {
-        PlayerButtons(row: bar.filter { $0 == .skipBreak } + row + bar.filter { $0 == .goLive },
-                      bar: bar.filter { $0 != .skipBreak && $0 != .goLive })
+    /// joins the round row at its left and Go to live its right end; Start over (live TV) stays on the bar. The row is
+    /// right-aligned, and `holdingGoLive` (a file still being made, Mark 14 Dec) keeps Go to live's cell while it is not
+    /// offered, so Pause, Auto-skip and Audio & subtitles never move during a play.
+    func joinedRow(holdingGoLive: Bool = false) -> PlayerButtons {
+        let goLive = bar.filter { $0 == .goLive }
+        return PlayerButtons(row: bar.filter { $0 == .skipBreak } + row + goLive,
+                             bar: bar.filter { $0 != .skipBreak && $0 != .goLive },
+                             trailingGap: holdingGoLive && goLive.isEmpty ? 1 : 0)
     }
 
     /// Live TV. `startOver`: a recording of the programme now on the channel can be watched from its start (#308);
