@@ -30,6 +30,33 @@ nonisolated enum RecordingsTV {
     /// Coming up shows four schedules, then "All N scheduled ›".
     static let comingUpCount = 4
 
+    /// Latest's last row, "All N recordings ›"; 1.4.3 (item 22): none with nothing in the pill (Shows with no
+    /// recordings was a blank Latest over "All 0 recordings ›"), where the pill's empty state stands instead.
+    static func allRecordingsTitle(_ count: Int) -> String? {
+        count <= 0 ? nil : count == 1 ? "All 1 recording" : "All \(count) recordings"
+    }
+
+    /// Coming up's last row, "All N scheduled ›"; 1.4.3 (item 22): none at 0, where the empty words are the row.
+    static func allScheduledTitle(_ count: Int) -> String? { count <= 0 ? nil : "All \(count) scheduled" }
+
+    /// 1.4.3 (item 22): the words in the hero's place when the pill has no recording (as `PageWords.noRecordingsTitle`
+    /// and its text); nil for All, whose empty page is the tab's own.
+    static func emptyTitle(_ filter: Filter) -> String? {
+        switch filter {
+        case .all: nil
+        case .sport: "No sport recorded"
+        case .shows: "No shows recorded"
+        }
+    }
+
+    static func emptyText(_ filter: Filter) -> String? {
+        switch filter {
+        case .all: nil
+        case .sport: "Record a game from Sport. It shows here as soon as it starts."
+        case .shows: "Record a programme from the TV Guide. It shows here as soon as it starts."
+        }
+    }
+
     /// The Sport game a recording is of: the one it links to (#345 `gameId`), else a loaded game whose two competitors
     /// are the title's two sides.
     static func game(for item: Recording, in games: [SportsGame]) -> SportsGame? {
@@ -364,6 +391,26 @@ struct RecordingsTVHeading: View {
     }
 }
 
+/// 1.4.3 (item 22): the pill has no recording ("No shows recorded"): its words in the hero's place, as the tab's own
+/// empty state (R53TvRecEmpty) and Sport's quiet note (N11); Latest is left out.
+struct RecordingsTVFilterEmpty: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(spacing: PigSpacing.xs) {
+            Text(title).font(.system(size: PigType.sectionTitle, weight: .bold))
+            Text(text).font(.system(size: PigType.secondary)).foregroundStyle(Color.pigSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, PigSpacing.l)
+        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("recordings.filterEmpty")
+    }
+}
+
 /// Latest: five rows in two columns (three, then two and "All N recordings ›").
 struct RecordingsTVLatest: View {
     let items: [Recording]
@@ -389,14 +436,15 @@ struct RecordingsTVLatest: View {
     }
 
     private func column(_ rows: [Recording], all: Bool) -> some View {
-        VStack(spacing: 0) {
+        let allTitle = all ? RecordingsTV.allRecordingsTitle(total) : nil
+        return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
                 RecordingsTVRow(item: item, progress: progress(item), teams: teams(item), league: league(item), client: client) { open(item) }
-                if index < rows.count - 1 || all { Rectangle().fill(Color.pigBorder).frame(height: 1) }
+                if index < rows.count - 1 || allTitle != nil { Rectangle().fill(Color.pigBorder).frame(height: 1) }
             }
-            if all {
-                RecordingsTVAllRow(title: total == 1 ? "All 1 recording" : "All \(total) recordings",
-                                   height: RecordingsTVMetrics.rowHeight, identifier: "recordings.all", action: openAll)
+            if let allTitle {
+                RecordingsTVAllRow(title: allTitle, height: RecordingsTVMetrics.rowHeight, identifier: "recordings.all",
+                                   action: openAll)
             }
         }
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
@@ -417,8 +465,10 @@ struct RecordingsTVComingUp: View {
             RecordingsTVHeading(title: "Coming up", detail: RecordingsTV.clashSummary(items))
             VStack(spacing: 0) {
                 if items.isEmpty {
-                    Text(empty).font(.system(size: PigType.body)).foregroundStyle(Color.pigSecondary)
-                        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.comingUpRowHeight)
+                    // 1.4.3 (item 22): the empty words are the row (still the way to Scheduled), no "All 0 scheduled".
+                    RecordingsTVAllRow(title: empty, height: RecordingsTVMetrics.comingUpRowHeight,
+                                       identifier: "recordings.comingUp.all", action: open)
+                        .accessibilityLabel("\(empty). All scheduled recordings")
                 }
                 ForEach(items.prefix(RecordingsTV.comingUpCount)) { item in
                     let clash = RecordingsHome.clashes(item)
@@ -448,9 +498,11 @@ struct RecordingsTVComingUp: View {
                     .accessibilityIdentifier("recordings.comingUp.item")
                     Rectangle().fill(Color.pigBorder).frame(height: 1)
                 }
-                RecordingsTVAllRow(title: "All \(items.count) scheduled", height: RecordingsTVMetrics.comingUpRowHeight,
-                                   identifier: "recordings.comingUp.all", action: open)
-                    .accessibilityLabel("All scheduled recordings")
+                if let allTitle = RecordingsTV.allScheduledTitle(items.count) {
+                    RecordingsTVAllRow(title: allTitle, height: RecordingsTVMetrics.comingUpRowHeight,
+                                       identifier: "recordings.comingUp.all", action: open)
+                        .accessibilityLabel("All scheduled recordings")
+                }
             }
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         }

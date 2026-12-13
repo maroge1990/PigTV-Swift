@@ -310,6 +310,9 @@ struct RecordingsView: View {
                                details: { open(featured) },
                                delete: { model.deleteWithUndo(featured, presenter: presenter) })
                 .focusSection()
+        } else if let title = RecordingsTV.emptyTitle(filter), let text = RecordingsTV.emptyText(filter) {
+            // 1.4.3 (item 22): nothing in the pill: its empty state in the hero's place, no Latest under it.
+            RecordingsTVFilterEmpty(title: title, text: text)
         }
         // Build 2 (D2): the All / Sport / Shows filter lost its header row, so it is one line of pills under the hero.
         if !isEmptyState {
@@ -324,13 +327,17 @@ struct RecordingsView: View {
             .focusSection()
         }
         HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
-            RecordingsTVLatest(items: RecordingsTV.latest(tvShelf), total: tvShelf.count,
-                               summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
-                               progress: { model.progress(for: $0) },
-                               teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-                               league: { RecordingsTV.league($0, games: games) },
-                               client: model.client,
-                               open: open, openAll: { path.append(.all) })
+            if tvShelf.isEmpty {
+                Spacer(minLength: 0) // Coming up keeps its place on the right (as the tab's empty page)
+            } else {
+                RecordingsTVLatest(items: RecordingsTV.latest(tvShelf), total: tvShelf.count,
+                                   summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
+                                   progress: { model.progress(for: $0) },
+                                   teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
+                                   league: { RecordingsTV.league($0, games: games) },
+                                   client: model.client,
+                                   open: open, openAll: { path.append(.all) })
+            }
             RecordingsTVComingUp(items: tvComingUp, empty: comingUpEmpty) { path.append(.scheduled) }
         }
     }

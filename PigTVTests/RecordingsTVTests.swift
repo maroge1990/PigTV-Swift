@@ -57,6 +57,22 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTV.comingUp(items, .shows, rules: rules).count, 2, "All N scheduled counts what is shown")
     }
 
+    /// 1.4.3 (item 22): Shows with no recordings was a blank Latest over "All 0 recordings ›". With nothing in the pill
+    /// there is no "All 0" row (nor "All 0 scheduled"); the pill's empty state stands in the hero's place.
+    func testNothingInThePillIsAnEmptyStateNotAnAll0Row() {
+        XCTAssertNil(RecordingsTV.allRecordingsTitle(0))
+        XCTAssertEqual(RecordingsTV.allRecordingsTitle(1), "All 1 recording")
+        XCTAssertEqual(RecordingsTV.allRecordingsTitle(3), "All 3 recordings")
+        XCTAssertNil(RecordingsTV.allScheduledTitle(0))
+        XCTAssertEqual(RecordingsTV.allScheduledTitle(2), "All 2 scheduled")
+        XCTAssertEqual(RecordingsTV.emptyTitle(.shows), "No shows recorded")
+        XCTAssertEqual(RecordingsTV.emptyTitle(.sport), "No sport recorded")
+        XCTAssertNil(RecordingsTV.emptyTitle(.all), "All with nothing is the tab's own empty page")
+        XCTAssertNotNil(RecordingsTV.emptyText(.shows))
+        XCTAssertNotNil(RecordingsTV.emptyText(.sport))
+        XCTAssertTrue(RecordingsTV.filtered([recording(1, "Fulham v Arsenal")], .shows).isEmpty)
+    }
+
     func testTheStatusColumnAndTheMark() {
         let now = date(9, 12)
         let fresh = RecordingProgress(fraction: nil, watched: false)
