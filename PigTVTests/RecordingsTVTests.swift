@@ -109,6 +109,15 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTVMetrics.comingUpRowHeight, 84)
     }
 
+    /// 1.4.3 (item 23): a Coming up row beyond the week said "Mon, 21 Dec 8:05 am" (the system date, with a comma); it is
+    /// the house date, "Mon 21 Dec", as everywhere else.
+    func testAComingUpTimeBeyondTheWeekUsesTheHouseDate() {
+        let now = date(9, 12)
+        XCTAssertEqual(RecordingsTV.time(date(21, 8, 5), now: now, calendar: calendar), "Mon 21 Dec 8:05 am")
+        XCTAssertEqual(RecordingsHome.day(date(21, 8, 5), now: now, calendar: calendar),
+                       GuideDayStrip.date(date(21, 8, 5), calendar: calendar))
+    }
+
     /// 1.3.1: a game row's two stacked team discs and their gap fit the row's height inside its inset. Before, two 60 pt
     /// discs and the gap (126 pt) overflowed the 116 pt row and the logos were cut off.
     func testAGameRowsTwoDiscsFitTheRow() {

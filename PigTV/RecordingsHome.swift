@@ -64,13 +64,14 @@ nonisolated enum RecordingsHome {
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return "Tomorrow"
         }
-        var style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated)
+        let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated)
         let startOfToday = calendar.startOfDay(for: now)
         if let week = calendar.date(byAdding: .day, value: 7, to: startOfToday), date >= startOfToday, date < week {
             return date.formatted(style)
         }
-        style = style.day().month(.abbreviated)
-        return date.formatted(style)
+        // 1.4.3 (item 23): the house date ("Mon 21 Dec", as GuideDayStrip). The system format gave "Mon, 21 Dec" (en_AU)
+        // or "Mon, Dec 21" (en_US) on Coming up's rows.
+        return GuideDayStrip.date(date, calendar: calendar)
     }
 
     /// The strip's chip text: "Today 10:20 pm", or "Clash · Sat 8 Nov 11:30 pm".
