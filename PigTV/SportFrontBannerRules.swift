@@ -468,14 +468,20 @@ nonisolated enum SportFrontBannerRules {
     }
 
     /// The game a banner's Record acts on: C-R's card for `id`, else the banner event's `listingGame`.
+    /// Codex fix check (medium): the banner's rule wins over an older card that does not have it (the two answers load
+    /// apart), so Record options always acts on the rule the banner shows.
     static func recordGame(_ id: String, front: SportFront, banners: SportBanners?, now: Date) -> SportsGame? {
-        if let card = front.game(id) { return card }
-        for banner in banners?.banners ?? [] {
-            if let event = banner.events.first(where: { $0.id == id }) {
-                return listingGame(event, league: banner.follow.league, now: now)
+        let found = (banners?.banners ?? []).lazy.compactMap { banner in
+            banner.events.first(where: { $0.id == id }).map { (event: $0, league: banner.follow.league) }
+        }.first
+        if var card = front.game(id) {
+            if card.recordWhenListed?.ruleId == nil, card.recording == nil, let rule = found?.event.gameRule, rule.waiting {
+                card.recordWhenListed = .init(ruleId: rule.id)
             }
+            return card
         }
-        return nil
+        guard let found else { return nil }
+        return listingGame(found.event, league: found.league, now: now)
     }
 
     /// The event a panel opens on: the server's featured one, else the live one, else the first to come, else the last.

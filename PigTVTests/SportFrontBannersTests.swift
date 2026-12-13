@@ -520,6 +520,14 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontBannerRules.shown(plain, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now).buttons,
                        [.init(label: "Record", action: .record)])
         XCTAssertNil(SportFrontBannerRules.listingGame(acted, league: "NBA", now: Self.now)?.recordWhenListed)
+        // Codex fix check (medium): an older card without the rule the banner shows: Record acts on the banner's rule
+        let card = try XCTUnwrap(front.games.first(where: { $0.recording == nil && $0.recordWhenListed == nil }))
+        let onCard = SportBanners.Event(id: card.id, name: card.title, start: Self.now.timeIntervalSince1970 * 1000 + 86_400_000,
+                                        status: .scheduled)
+        var ruled = onCard; ruled.gameRule = .init(id: 31, waiting: true)
+        let answer = SportBanners(now: front.now, spoilerFree: false, scores: front.scores,
+                                  banners: [SportBanners.Banner(follow: SportBanners.Follow(name: "x", league: card.league), featured: 0, events: [ruled])])
+        XCTAssertEqual(SportFrontBannerRules.recordGame(card.id, front: front, banners: answer, now: Self.now)?.recordWhenListed?.ruleId, 31)
         // Codex round 2 (high): the words are shown where the viewer is (the Sport pages' notice), not a message nobody shows
         let press = try SourceFiles.text("SportFrontBanners.swift")
         XCTAssertTrue(press.contains("presenter.notice = SportFrontBannerRules.notYetWords"))
