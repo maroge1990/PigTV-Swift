@@ -285,6 +285,9 @@ final class TouchLayoutUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
         app.launchEnvironment["PIGTV_UI_TEST_WATCH_ON"] = "1"
+        // 1.4.2: on All, whatever filter an earlier suite left stored (it failed on 1.4.0 and 1.4.1 after a suite chose
+        // News: the first row was then BBC News, not one of the event's three channels).
+        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = "all"
         app.launch()
         let list = app.collectionViews["guide.onNow"]
         XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")

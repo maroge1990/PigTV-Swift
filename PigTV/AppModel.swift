@@ -1216,6 +1216,11 @@ final class AppModel: ChangeSuppressing {
     func injectGuideFixture() {
         // #362: PIGTV_UI_TEST_GUIDE_SHAPE=production is the speed tests' guide; without it nothing below changes.
         if ProductionGuideFixture.requested { injectProductionGuideFixture(); return }
+        // 1.4.2: PIGTV_UI_TEST_GUIDE_FILTER here too (the Guide's filter is stored on the simulator: a suite that chose
+        // News left the next Guide test on it, and the iPhone's Watch on… test long-pressed a News channel).
+        if let filter = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_FILTER"] {
+            UserDefaults.standard.set(filter, forKey: "pigtv.guide.filter")
+        }
         guard let address = try? ServerAddress("http://127.0.0.1:3000") else { return }
         // #257: PIGTV_UI_TEST_WATCH_ON=1: the server has sport events, and one live event is on the first three channels.
         let watchOn = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_WATCH_ON"] == "1"

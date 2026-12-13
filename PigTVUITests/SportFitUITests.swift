@@ -70,12 +70,9 @@ final class SportFitUITests: XCTestCase {
             #endif
             let app = try launch(["PIGTV_UI_TEST_OPEN_SPORT": "Motorsport", "PIGTV_UI_TEST_FRONT_F1": "1"])
             let any = app.descendants(matching: .any)
-            #if os(tvOS)
-            // Round 50: the Apple TV's F1 strip (sessions as chips).
+            // Round 50 (phase 3): the F1 strip, sessions as chips, on every screen. 1.4.2: the iPad looked for the old
+            // session tiles (f1.session.*), gone since phase 3, so it failed on 1.4.0 and 1.4.1.
             XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 15), "\(name): the session chips")
-            #else
-            XCTAssertTrue(any["f1.session.race"].waitForExistence(timeout: 15), "\(name): the session tiles")
-            #endif
             Thread.sleep(forTimeInterval: 1)
             #if os(iOS)
             attach(app, "298-f1-\(device)-\(name)")
@@ -98,21 +95,17 @@ final class SportFitUITests: XCTestCase {
             #else
             let fits = true
             #endif
-            #if os(tvOS)
-            // Round 50: the strip's chips and the side column end inside the safe width.
-            for chip in app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex {
-                XCTAssertLessThanOrEqual(chip.frame.maxX, window.maxX + 0.5, "\(chip.identifier) runs off screen")
-            }
-            XCTAssertLessThanOrEqual(any["f1.standings.constructors"].firstMatch.frame.maxY, window.maxY + 0.5, "the side column fits")
-            #endif
-            if fits && !isTV {
-                let edge = any["f1.standings.constructors"].firstMatch.frame.maxX
-                let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'f1.session.'")).allElementsBoundByIndex
-                XCTAssertGreaterThanOrEqual(tiles.count, 5)
-                for tile in tiles + [any["f1.circuit"].firstMatch] {
-                    print(String(format: "WIDTH298 %@ %@ x %.1f…%.1f edge %.1f", name, tile.identifier, tile.frame.minX, tile.frame.maxX, edge))
-                    XCTAssertLessThanOrEqual(tile.frame.maxX, edge + 1, "\(name): \(tile.identifier) runs past the page's edge \(edge)")
+            // Round 50: where the page fits, the strip's chips and the side column end inside the window (elsewhere the
+            // strip scrolls sideways).
+            if fits {
+                let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex
+                XCTAssertGreaterThanOrEqual(chips.count, 5, "\(name): the weekend's sessions")
+                for chip in chips {
+                    XCTAssertLessThanOrEqual(chip.frame.maxX, window.maxX + 0.5, "\(name): \(chip.identifier) runs off screen: \(chip.frame)")
                 }
+                let side = any["f1.standings.constructors"].firstMatch.frame
+                XCTAssertLessThanOrEqual(side.maxX, window.maxX + 0.5, "\(name): the side column runs off screen: \(side)")
+                if isTV { XCTAssertLessThanOrEqual(side.maxY, window.maxY + 0.5, "the side column fits") }
             }
             app.terminate()
         }
