@@ -165,6 +165,9 @@ nonisolated struct ScheduledRecording: Decodable, Identifiable, Equatable, Senda
     /// #345/#347: the sport game (a C-R card id) the schedule was made for, else nil; decoded leniently.
     var gameId: Lenient<String>? = nil
     var game: String? { gameId?.value }
+    /// The feed it records (the server's row): its source and C-I stable id, when the row has one (Codex fix check of 1.6.2).
+    var source_id: Int? = nil
+    var channel_stable_id: String? = nil
     /// #329: what the app says when a schedule found the existing one, nil when it made a new one.
     var alreadyScheduledText: String? {
         guard wasAlreadyScheduled else { return nil }

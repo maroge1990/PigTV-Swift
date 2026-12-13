@@ -16,7 +16,7 @@ final class RecordingMoveTests: XCTestCase {
     }
 
     /// The game on two channels at the same time, set to record on Fox Footy (listed second).
-    private func page(moves: Bool = true, _ handler: @escaping LocalHTTPServer.Handler) async throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
+    private func page(moves: Bool = true, stable: Bool = true, _ handler: @escaping LocalHTTPServer.Handler) async throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
         let http = try LocalHTTPServer(handler: handler)
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
             #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":\#(moves)}}"#.utf8))
@@ -24,8 +24,10 @@ final class RecordingMoveTests: XCTestCase {
                                  accountID: 1)
         await browse.readSchedulesNow()
         let channels = [
-            SportEventChannel(sourceId: 1, rawID: "kayo2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
-            SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000)),
+            SportEventChannel(sourceId: 1, rawID: "kayo2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000),
+                              stableId: stable ? "k2" : nil),
+            SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000),
+                              stableId: stable ? "fx" : nil),
         ]
         let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000),
                                channels: channels)
@@ -64,7 +66,7 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual(body["sourceId"] as? Int, 1)
         XCTAssertEqual(body["channelItemId"] as? String, "kayo2")
         XCTAssertEqual(body["channelName"] as? String, "Kayo 2")
-        XCTAssertNil(body["stableId"], "no stable id known: the key is left out (server 1080)")
+        XCTAssertEqual(body["stableId"] as? String, "k2", "the feed by its identity (server 1080)")
         XCTAssertEqual((body["programStart"] as? NSNumber)?.int64Value, start)
         XCTAssertEqual((body["programEnd"] as? NSNumber)?.int64Value, start + 7_200_000)
     }
@@ -154,5 +156,39 @@ final class RecordingMoveTests: XCTestCase {
         _ = await browse.record(RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == kayo.id })),
                                 airing: kayo, before: nil, after: nil)
         XCTAssertTrue(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").isEmpty, "never moved")
+    }
+
+    /// Codex fix check of 1.6.2: a feed known only by its position (no stable id) is never the target of a move.
+    func testAFeedWithoutAStableIdIsNeverMovedTo() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page(stable: false) { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(scheduled)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            case ("POST", "/api/recordings/schedule"): return .json(#"{"id":7,"title":"B v C","channel_name":"Fox Footy","program_start":1,"program_end":2,"status":"scheduled","alreadyScheduled":true}"#)
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let kayo = try airing(request, "kayo2")
+        _ = await browse.record(RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == kayo.id })),
+                                airing: kayo, before: nil, after: nil)
+        XCTAssertTrue(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").isEmpty, "never moved")
+    }
+
+    /// Codex fix check of 1.6.2: two qualities of a channel share a name; the row's feed identity tells them apart, so the
+    /// other quality is a move, not "already there".
+    func testTheOtherQualityOfTheSameNameIsAMove() throws {
+        let hd = SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000), stableId: "fx")
+        let uhd = SportEventChannel(sourceId: 1, rawID: "fox4k", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000), stableId: "fx4k")
+        let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000), channels: [hd, uhd])
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture", accountID: 1), accountID: 1)
+        let request = try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B"))
+        let live = try JSONDecoder().decode(ScheduledRecording.self, from: Data(
+            #"{"id":7,"title":"B v C","channel_name":"Fox Footy","source_id":1,"channel_stable_id":"fx","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"scheduled","gameId":"espn:afl:B"}"#.utf8))
+        let other = try XCTUnwrap(request.airings.first { $0.channel.rawID == "fox4k" })
+        let same = try XCTUnwrap(request.airings.first { $0.channel.rawID == "fox" })
+        XCTAssertEqual(RecordPlan.move(request, to: other, schedules: [live]), .move(live))
+        XCTAssertNil(RecordPlan.move(request, to: same, schedules: [live]))
     }
 }

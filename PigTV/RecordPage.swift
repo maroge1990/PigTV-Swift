@@ -393,7 +393,12 @@ nonisolated enum RecordPlan {
             guard start < chosen.end, chosen.start < end else { continue } // another day: a recording of its own
             // Codex 1.6.2 round 2 (medium): the row as read at the press says where it is now (another device may have
             // moved it since the page opened): on the chosen airing already, nothing is sent.
-            if live.channel_name == airing.channel.name, abs(start - airing.programme.startTime) < 1000 { return nil }
+            // Codex fix check: the feed by its identity (two qualities of a channel can share a name); by name only for a row
+            // the server gave no identity.
+            let sameFeed = live.channel_stable_id.map { stable in
+                live.source_id == airing.channel.sourceId && stable == airing.channel.stableId
+            } ?? (live.channel_name == airing.channel.name)
+            if sameFeed, abs(start - airing.programme.startTime) < 1000 { return nil }
             if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding
             return live.status == "recording" ? .recordingNow(live) : .move(live)
         }
