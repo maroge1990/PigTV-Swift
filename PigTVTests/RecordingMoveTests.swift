@@ -24,10 +24,8 @@ final class RecordingMoveTests: XCTestCase {
                                  accountID: 1)
         await browse.readSchedulesNow()
         let channels = [
-            SportEventChannel(sourceId: 1, rawID: "kayo2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000),
-                              stableId: stable ? "k2" : nil),
-            SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000),
-                              stableId: stable ? "fx" : nil),
+            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: stable ? "k2" : nil, name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
+            SportEventChannel(sourceId: 1, rawID: "fox", stableId: stable ? "fx" : nil, name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000)),
         ]
         let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000),
                                channels: channels)
@@ -179,8 +177,8 @@ final class RecordingMoveTests: XCTestCase {
     /// Codex fix check of 1.6.2: two qualities of a channel share a name; the row's feed identity tells them apart, so the
     /// other quality is a move, not "already there".
     func testTheOtherQualityOfTheSameNameIsAMove() throws {
-        let hd = SportEventChannel(sourceId: 1, rawID: "fox", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000), stableId: "fx")
-        let uhd = SportEventChannel(sourceId: 1, rawID: "fox4k", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000), stableId: "fx4k")
+        let hd = SportEventChannel(sourceId: 1, rawID: "fox", stableId: "fx", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000))
+        let uhd = SportEventChannel(sourceId: 1, rawID: "fox4k", stableId: "fx4k", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000))
         let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000), channels: [hd, uhd])
         let browse = BrowseModel(client: APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture", accountID: 1), accountID: 1)
         let request = try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B"))
