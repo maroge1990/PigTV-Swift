@@ -29,6 +29,13 @@ final class OrientationLockTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    /// 1.6.1 (B2): a Guide test screen's hold lasts until its Guide first shows, never for the life of the process.
+    func testAGuideFixtureHoldsOnlyUntilItsGuideShows() {
+        XCTAssertTrue(OrientationLock.fixtureHolds(true, guideShowing: false), "another tab reported before the fixture loads")
+        XCTAssertFalse(OrientationLock.fixtureHolds(true, guideShowing: true), "the Guide showed: released")
+        XCTAssertFalse(OrientationLock.fixtureHolds(false, guideShowing: false))
+    }
+
     /// TestFlight 504 (Mark): an iPhone is portrait only, except the full-screen player (landscape) and the TV Guide (it
     /// may turn); an iPad turns every way everywhere. A large iPhone turned sideways drew the iPad's landscape page.
     func testAnIPhoneIsPortraitExceptThePlayerAndTheGuide() {

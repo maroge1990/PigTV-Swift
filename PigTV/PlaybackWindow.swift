@@ -39,6 +39,10 @@ enum OrientationLock {
     /// A full-screen player is up (`forcesLandscapeOnPhone`).
     private static var playerShowing = false
 
+    /// 1.6.1 (B2): whether a Guide test screen's hold stays after the Guide reports `showing`: until it first shows.
+    /// Pure (tests `OrientationLockTests`).
+    nonisolated static func fixtureHolds(_ holds: Bool, guideShowing showing: Bool) -> Bool { holds && !showing }
+
     /// The orientations allowed. Pure (tests `OrientationLockTests`).
     nonisolated static func policy(phone: Bool, player: Bool, guide: Bool) -> UIInterfaceOrientationMask {
         guard phone else { return .all }
@@ -66,7 +70,12 @@ enum OrientationLock {
 
     /// The TV Guide tab came into view or went out of it.
     static func guide(showing: Bool) {
-        guard isPhone, !fixtureGuide, showing != guideShowing else { return }
+        guard isPhone else { return }
+        // 1.6.1 (B2): a Guide test screen holds the Guide's mask only until its Guide first reports itself showing; from
+        // then on other tabs turn the phone upright as they do for a viewer
+        let held = fixtureGuide
+        fixtureGuide = fixtureHolds(held, guideShowing: showing)
+        guard !(held && !showing), showing != guideShowing else { return }
         trackDevice()
         guideShowing = showing
         // Under a full-screen player the player's landscape stands; its release applies the guide's mask.
