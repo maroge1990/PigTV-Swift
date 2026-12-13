@@ -275,13 +275,24 @@ nonisolated enum PendingGames {
     static let status = ScheduledRecording.waitingForChannelStatus
     static let words = ScheduledRecording.waitingForChannelWords
 
-    /// The rows: each game rule that is on, has nothing scheduled (`upcoming` 0 and no active schedule for its game), and
-    /// whose game is still to start; not one waiting on its Undo. A rule from an older server (no `gameStart`) has none.
+    /// 1.4.2 (Codex round 1): Coming up's count, the waiting games apart: "2 scheduled", "2 scheduled, 1 waiting for a
+    /// channel", "1 waiting for a channel".
+    static func counts(_ items: [ScheduledRecording]) -> String {
+        let waiting = items.filter(\.isWaitingForChannel).count
+        let scheduled = items.count - waiting
+        return [scheduled > 0 || waiting == 0 ? "\(scheduled) scheduled" : nil,
+                waiting > 0 ? "\(waiting) \(words.lowercased())" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// The rows: each game rule the server says is `waiting` (server 1043, Codex round 1: never a cancelled game or a
+    /// schedule the viewer cancelled), that is on, has nothing scheduled (`upcoming` 0 and no active schedule for its
+    /// game), and whose game is still to start; not one waiting on its Undo. A rule from an older server has none.
     static func rows(_ rules: [RecordingRule], schedules: [ScheduledRecording], hidden: Set<String> = [],
                      now: Date) -> [ScheduledRecording] {
         let scheduled = Set(schedules.filter { $0.isActive || $0.isCancelling }.compactMap(\.game))
         return rules.compactMap { rule -> ScheduledRecording? in
-            guard rule.kind == "game", rule.isOn, (rule.upcoming ?? 0) == 0, !hidden.contains(RecordingsHome.key(rule)),
+            guard rule.kind == "game", rule.waiting == true, rule.isOn, (rule.upcoming ?? 0) == 0,
+                  !hidden.contains(RecordingsHome.key(rule)),
                   let start = rule.gameStart, start > now.timeIntervalSince1970 * 1000 else { return nil }
             if let game = rule.gameId, scheduled.contains(game) { return nil }
             return row(rule, start: start)

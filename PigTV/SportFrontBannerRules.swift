@@ -35,7 +35,15 @@ nonisolated enum SportFrontBannerRules {
         case fromStart
         /// To come: the record page or menu.
         case record
+        /// 1.4.2 (Codex round 1, high): a game to come the server cannot make a rule for yet (not in its sports
+        /// catalogue: further ahead than it reads): says Record opens closer to the day, never a Record that fails.
+        case notYet
     }
+
+    /// 1.4.2: what `.notYet` says.
+    static let notYetWords = "You can record this game closer to the day, once it's on the Sport page."
+    /// 1.4.2 (server 1043): the kicker's words for a game whose rule waits for its listing.
+    static let waitingWords = "waiting for a channel"
 
     struct Button: Equatable, Sendable {
         let label: String
@@ -122,15 +130,21 @@ nonisolated enum SportFrontBannerRules {
                        meta: meta,
                        buttons: buttons(status: session.status, watch: session.watch, recording: nil, noun: noun(session.name)))
         }
-        let state = stateWords(status: event.status, watch: event.watch, recording: event.recording)
+        var state = stateWords(status: event.status, watch: event.watch, recording: event.recording)
+        var shown = buttons(status: event.status, watch: event.watch, recording: event.recording, noun: kind == .driver ? "race" : nil)
+        // 1.4.2 (server 1043, Codex round 1): a game with a rule made for it (from this banner or elsewhere) says so once
+        // the page reloads: "waiting for a channel" while it waits, and Record options; "will record" needs a schedule.
+        if event.status == .scheduled, event.recording == nil, let rule = event.gameRule {
+            if rule.waiting { state = (waitingWords, .plain) }
+            shown = [Button(label: "Record options", action: .record)]
+        }
         let words = progress && event.status == .finished ? progressWords(event.watch) ?? state.words : state.words
         // TestFlight 504 (A2): a driver's race already run reads as past ("Last race").
         let prefix = event.competition ?? (kind == .driver ? (event.status == .finished ? "Last race" : "Race") : nil)
         let meta = metaLine(stage: event.stage, venue: event.venue, score: hidden ? nil : event.score, start: event.start,
                             channel: event.channel, duration: event.watch.durationSec, now: now, calendar: calendar)
         return Top(kicker: kicker(prefix: prefix, words: words), tone: state.tone, title: event.name, meta: meta,
-                   buttons: buttons(status: event.status, watch: event.watch, recording: event.recording,
-                                    noun: kind == .driver ? "race" : nil))
+                   buttons: shown)
     }
 
     /// "Round 20 · Marvel Stadium · Sat 7:40 pm · Kayo · 1 h 38 m": the stage (1.4.0, D3: always named when known), venue,
@@ -410,7 +424,8 @@ nonisolated enum SportFrontBannerRules {
     /// card or a game to come it can record when listed (`listingGame`, 1.4.2); a recording is played by the event's
     /// id, card or not.
     static func usable(_ buttons: [Button], hasCard: Bool, recordsWhenListed: Bool = false) -> [Button] {
-        buttons.filter { hasCard || $0.action == .fromStart || $0.action == .resume || ($0.action == .record && recordsWhenListed) }
+        buttons.filter { hasCard || $0.action == .fromStart || $0.action == .resume || $0.action == .notYet
+            || ($0.action == .record && recordsWhenListed) }
     }
 
     /// 1.4.2 (TestFlight 1.4.1 item 13, Chicago v Utah Jazz): a banner's game to come that C-R's answer has no card for
@@ -418,8 +433,21 @@ nonisolated enum SportFrontBannerRules {
     /// nothing. Record works from the banner event alone: this game, built from the event (its C-R card id, the follow's
     /// league, its two sides, no channel), opens Record as "Record when it's listed" (C-M `game` rule, which the server
     /// schedules at once when a listing already joins it). Nil for anything else: a session, an F1 weekend without a
-    /// card id, a game begun or past, one already set to record, or a name that is not two sides.
+    /// card id, a game begun or past, one already set to record, or a name that is not two sides; and (Codex round 1,
+    /// high) a game the server does not say is `recordable` (server 1043), whose rule it would refuse: that one is
+    /// `notYet`.
     static func listingGame(_ event: SportBanners.Event, league: String, now: Date) -> SportsGame? {
+        guard event.recordable == true else { return nil }
+        return twoSidedGameToCome(event, league: league, now: now)
+    }
+
+    /// 1.4.2 (Codex round 1, high): a banner game to come, with no card, that the server cannot make a rule for yet:
+    /// Record says when it can (`notYet`) rather than nothing or a save that fails.
+    static func recordsLater(_ event: SportBanners.Event, league: String, now: Date) -> Bool {
+        event.recordable != true && twoSidedGameToCome(event, league: league, now: now) != nil
+    }
+
+    private static func twoSidedGameToCome(_ event: SportBanners.Event, league: String, now: Date) -> SportsGame? {
         guard event.sessions.isEmpty, event.status == .scheduled, event.recording == nil,
               event.start > now.timeIntervalSince1970 * 1000,
               event.id.range(of: #"^espn:[a-z-]+/[a-z0-9._-]+:\d{1,15}$"#, options: .regularExpression) != nil else { return nil }
@@ -496,9 +524,13 @@ nonisolated enum SportFrontBannerRules {
         }
         let id = session?.id ?? event.id
         let listing = session == nil && listingGame(event, league: banner.follow.league, now: now) != nil
+        var acts = usable(words.buttons, hasCard: front.game(id) != nil, recordsWhenListed: listing)
+        if acts.isEmpty, session == nil, front.game(id) == nil, recordsLater(event, league: banner.follow.league, now: now) {
+            acts = [Button(label: "Record", action: .notYet)]
+        }
         return Shown(event: event, eventIndex: index, session: session,
                      markedSession: chosen ?? defaultSession(event.sessions), top: words,
-                     buttons: usable(words.buttons, hasCard: front.game(id) != nil, recordsWhenListed: listing), actsOn: id,
+                     buttons: acts, actsOn: id,
                      recordingId: (session?.watch ?? event.watch).recordingId)
     }
 

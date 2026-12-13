@@ -51,10 +51,10 @@ final class RecordingsHomeTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let ms = now.timeIntervalSince1970 * 1000
         func rule(_ json: String) throws -> RecordingRule { try JSONDecoder().decode(RecordingRule.self, from: Data(json.utf8)) }
-        let arsenal = try rule(#"{"id":3,"kind":"game","match":"Arsenal v AFC Bournemouth","enabled":true,"upcoming":0,"gameId":"espn:soccer/eng.1:740001","gameStart":\#(ms + 7_200_000),"gameEnd":null}"#)
-        let jets = try rule(#"{"id":4,"kind":"game","match":"Cardinals v Jets","enabled":true,"upcoming":0,"gameId":"espn:football/nfl:401","gameStart":\#(ms + 90_000_000)}"#)
-        let off = try rule(#"{"id":5,"kind":"game","match":"Off v Rule","enabled":false,"upcoming":0,"gameStart":\#(ms + 7_200_000)}"#)
-        let begun = try rule(#"{"id":6,"kind":"game","match":"Begun v Game","enabled":true,"upcoming":0,"gameStart":\#(ms - 60_000)}"#)
+        let arsenal = try rule(#"{"id":3,"kind":"game","match":"Arsenal v AFC Bournemouth","enabled":true,"upcoming":0,"waiting":true,"gameId":"espn:soccer/eng.1:740001","gameStart":\#(ms + 7_200_000),"gameEnd":null}"#)
+        let jets = try rule(#"{"id":4,"kind":"game","match":"Cardinals v Jets","enabled":true,"upcoming":0,"waiting":true,"gameId":"espn:football/nfl:401","gameStart":\#(ms + 90_000_000)}"#)
+        let off = try rule(#"{"id":5,"kind":"game","match":"Off v Rule","enabled":false,"upcoming":0,"waiting":true,"gameStart":\#(ms + 7_200_000)}"#)
+        let begun = try rule(#"{"id":6,"kind":"game","match":"Begun v Game","enabled":true,"upcoming":0,"waiting":true,"gameStart":\#(ms - 60_000)}"#)
         let older = try rule(#"{"id":7,"kind":"game","match":"Older v Server","enabled":true,"upcoming":0}"#)
         let team = try rule(#"{"id":8,"kind":"team","match":"Collingwood","enabled":true,"upcoming":0}"#)
         let later = try schedule(#"{"id":1,"title":"Later","program_start":\#(ms + 50_000_000),"program_end":\#(ms + 51_000_000),"status":"scheduled"}"#)
@@ -82,6 +82,17 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(PendingGames.rows(rules, schedules: [made], now: now).map(\.id), [-4])
         var counted = arsenal; counted.upcoming = 1
         XCTAssertEqual(PendingGames.rows([counted], schedules: [], now: now), [])
+
+        // Codex round 1 (server 1043): only what the server says is waiting: a cancelled game, a schedule the viewer
+        // cancelled (never made again), and a 1042 server (no `waiting`) show nothing.
+        var cancelled = arsenal; cancelled.waiting = false
+        XCTAssertEqual(PendingGames.rows([cancelled], schedules: [], now: now), [])
+        var unsaid = arsenal; unsaid.waiting = nil
+        XCTAssertEqual(PendingGames.rows([unsaid], schedules: [], now: now), [])
+        // Coming up's count says which are waiting (the iPhone card's label)
+        XCTAssertEqual(PendingGames.counts([later] + pending), "1 scheduled, 2 waiting for a channel")
+        XCTAssertEqual(PendingGames.counts([later]), "1 scheduled")
+        XCTAssertEqual(PendingGames.counts(pending), "2 waiting for a channel")
     }
 
     func testComingUpIsWhatIsStillToStartSoonestFirstWithItsClashes() throws {

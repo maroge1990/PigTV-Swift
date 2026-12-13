@@ -136,14 +136,25 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         var homeAway: HomeAway? = nil
         /// 1.4.0 (C-Z, D3): the stage in ESPN's words ("Round 20", "Semifinals - 1st Leg", "3rd Test"); nil when unknown.
         var stage: String? = nil
+        /// 1.4.2 (server 1043, #380): a game to come with no recording: whether Record can make its `game` rule (the
+        /// server knows the game); nil from an older server or on any other event.
+        var recordable: Bool? = nil
+        /// 1.4.2 (server 1043): the `game` rule it already has (made from this banner or elsewhere).
+        var gameRule: GameRule? = nil
 
         enum HomeAway: String, Sendable { case home, away }
+
+        struct GameRule: Decodable, Equatable, Sendable {
+            let id: Int
+            /// The server's word: on, nothing scheduled yet, and the game still to come.
+            var waiting: Bool = false
+        }
 
         var cachedLogo: String? { SportBanners.cached(logo) }
 
         enum CodingKeys: String, CodingKey {
             case id, name, short, logo, start, end, status, competition, venue, channel, result, score, watch, recording, sessions
-            case opponent, homeAway, stage
+            case opponent, homeAway, stage, recordable, gameRule
         }
 
         init(id: String, name: String, short: String? = nil, logo: String? = nil, start: Double, end: Double? = nil,
@@ -179,6 +190,8 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             opponent = c.bannerText(.opponent)
             homeAway = c.bannerText(.homeAway).flatMap(HomeAway.init(rawValue:))
             stage = c.bannerText(.stage)
+            recordable = (try? c.decodeIfPresent(Bool.self, forKey: .recordable)) ?? nil
+            gameRule = (try? c.decodeIfPresent(GameRule.self, forKey: .gameRule)) ?? nil
         }
     }
 

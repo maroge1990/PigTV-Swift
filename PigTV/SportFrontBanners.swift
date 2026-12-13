@@ -916,6 +916,8 @@ extension SportGamePress {
             }
         case .fromStart, .resume:
             playRecording(action, gameId: id, recordingId: recordingId, app: app)
+        case .notYet:
+            app.browse?.actionMessage = SportFrontBannerRules.notYetWords
         }
     }
 

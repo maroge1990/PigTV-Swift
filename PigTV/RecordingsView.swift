@@ -191,6 +191,8 @@ struct RecordingsView: View {
                     do { try await Task.sleep(for: .seconds(wait)) } catch { return }
                     // #239: through the shared staleness check (AppFreshness may have just loaded them)
                     await model.loadRecordingsIfStale(maxAge: max(1, wait - 1), quietly: true)
+                    // 1.4.2 (Codex round 1): the rules too, so a game rule made or removed elsewhere shows in Coming up
+                    await model.reloadRules()
                 }
             }
             .fullScreenCover(item: $playing) { play in
@@ -341,7 +343,7 @@ struct RecordingsView: View {
             #if os(tvOS)
             .scrollClipDisabled() // a focused row's ring and lift at the safe-area edge
             #else
-            .refreshable { await model.loadRecordings() }
+            .refreshable { await model.loadRecordings(); await model.reloadRules() }
             #endif
         }
         .pigTabRootTop("recordings")
@@ -471,7 +473,7 @@ struct RecordingsView: View {
             default: ComingUpCard(items: comingUp, now: Date()) { path.append(.scheduled) }
             }
         }
-        .refreshable { await model.loadRecordings() }
+        .refreshable { await model.loadRecordings(); await model.reloadRules() }
         #endif
     }
 }
@@ -742,6 +744,10 @@ private struct ComingUpStrip: View {
                             .pigFigures()
                             .foregroundStyle(clash ? Color.pigWarning : Color.pigSecondary)
                         Text(item.title).fontWeight(.bold).lineLimit(1)
+                        // 1.4.2 (Codex round 1): a game with no channel yet says so, never looks booked
+                        if item.isWaitingForChannel {
+                            Text(PendingGames.words).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     .font(RecordingsMetrics.strip)
                     .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
@@ -750,7 +756,8 @@ private struct ComingUpStrip: View {
                                 in: RoundedRectangle(cornerRadius: PigRadius.compact))
                 }
                 .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact))
-                .accessibilityLabel("\(item.title), \(RecordingsHome.chip(item, now: now))")
+                .accessibilityLabel([item.title, RecordingsHome.chip(item, now: now), item.isWaitingForChannel ? PendingGames.words : nil]
+                    .compactMap { $0 }.joined(separator: ", "))
                 .accessibilityIdentifier("recordings.comingUp.item")
             }
             Spacer(minLength: 0)
@@ -797,6 +804,9 @@ private struct ComingUpCard: View {
                             .foregroundStyle(.secondary)
                         Text(next.title).font(.subheadline.weight(.bold)).lineLimit(1)
                     }
+                    if next.isWaitingForChannel {
+                        Text(PendingGames.words).font(.footnote).foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("Nothing scheduled").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -809,8 +819,10 @@ private struct ComingUpCard: View {
         }
         .pigPressable()
         .padding(.horizontal, RecordingsMetrics.phoneEdge).padding(.bottom, PigSpacing.s)
-        .accessibilityLabel(items.first.map { "Coming up, \(items.count) scheduled. Next: \($0.title), \(RecordingsHome.when($0.start, now: now))" }
-                            ?? "Coming up, nothing scheduled")
+        .accessibilityLabel(items.first.map {
+            "Coming up, \(PendingGames.counts(items)). Next: \($0.title), \(RecordingsHome.when($0.start, now: now))"
+                + ($0.isWaitingForChannel ? ", \(PendingGames.words)" : "")
+        } ?? "Coming up, nothing scheduled")
         .accessibilityHint("Opens Scheduled")
         .accessibilityIdentifier("recordings.comingUp.card")
     }

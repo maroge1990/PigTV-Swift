@@ -392,6 +392,9 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
     var gameId: String? = nil
     var gameStart: Double? = nil
     var gameEnd: Double? = nil
+    /// Server 1043 (#380): the server's word that the game rule waits for its listing (on, nothing scheduled, never
+    /// acted, the game known, to come and not cancelled); nil from an older server (then nothing is shown as waiting).
+    var waiting: Bool? = nil
 
     var isOn: Bool { enabled != false }
     var summary: String {

@@ -217,10 +217,11 @@ final class SportFrontModel: ObservableObject {
 
     /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a banner):
     /// the banner's record mark and the cards' come from this answer, which was reloaded only on appearing and on its
-    /// 60 s timer, so the mark showed only after leaving Sport and coming back. A page loaded this session reloads now;
-    /// one never loaded loads when it opens.
+    /// 60 s timer, so the mark showed only after leaving Sport and coming back. A page loaded this session reloads now,
+    /// and so does one whose first load is in flight (Codex round 1: that load may have read the state before the
+    /// change); one never loaded loads when it opens.
     func recordingsChanged() {
-        guard !isFixture, front != nil || banners != nil else { return }
+        guard !isFixture, front != nil || banners != nil || inFlight != nil else { return }
         changeReloads += 1
         Task { await reloadAfterChange() }
     }

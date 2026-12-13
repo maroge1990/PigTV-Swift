@@ -483,13 +483,44 @@ final class SportFrontBannersTests: XCTestCase {
     /// 1.4.2 (TestFlight 1.4.1 item 13, Chicago v Utah Jazz): a banner's game to come that C-R's answer has no card for
     /// still has Record, and its tile acts (record when it's listed, from the event alone). Before: `usable` dropped
     /// Record without the card, so the panel had no primary, `tileAction` was nil and Select on the tile did nothing.
+    /// Codex round 1 (high): a banner game the server cannot make a rule for (not `recordable`: not in its sports
+    /// catalogue yet) never opens a Record that fails to save: its Record says when it can (never a tile with no action).
+    /// A rule already made says so once the page reloads: "waiting for a channel", Record options.
+    func testABannerGameTheServerCannotRecordYetSaysWhen() throws {
+        let front = try self.front()
+        let start = Self.now.timeIntervalSince1970 * 1000 + 20 * 86_400_000
+        let id = "espn:basketball/nba:401999124"
+        let event = SportBanners.Event(id: id, name: "Chicago Bulls v Boston Celtics", start: start, status: .scheduled)
+        let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Chicago Bulls", league: "NBA"), featured: 0,
+                                         events: [event])
+        XCTAssertNil(SportFrontBannerRules.listingGame(event, league: "NBA", now: Self.now), "no Record that cannot save")
+        let panel = SportFrontBannerRules.shown(banner, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false,
+                                                now: Self.now)
+        XCTAssertEqual(panel.buttons, [.init(label: "Record", action: .notYet)])
+        XCTAssertEqual(SportFrontBannerRules.tileAction(banner, event: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now),
+                       SportFrontBannerRules.TileAction(action: .notYet, id: id, recordingId: nil))
+        XCTAssertTrue(SportFrontBannerRules.notYetWords.contains("closer to the day"))
+        // The server's answer decodes (server 1043's fields)
+        let json = #"{"id":"\#(id)","name":"Chicago Bulls v Boston Celtics","start":\#(start),"status":"scheduled","recordable":true,"gameRule":{"id":12,"waiting":true}}"#
+        let decoded = try JSONDecoder().decode(SportBanners.Event.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.recordable, true)
+        XCTAssertEqual(decoded.gameRule, SportBanners.Event.GameRule(id: 12, waiting: true))
+        // its rule made: the kicker says it waits for a channel (never "will record": nothing is scheduled), Record options
+        let made = SportBanners.Banner(follow: SportBanners.Follow(name: "Chicago Bulls", league: "NBA"), featured: 0, events: [decoded])
+        let shown = SportFrontBannerRules.shown(made, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now)
+        XCTAssertTrue((shown.top?.kicker ?? "").lowercased().contains("waiting for a channel"), (shown.top?.kicker ?? ""))
+        XCTAssertFalse((shown.top?.kicker ?? "").lowercased().contains("will record"))
+        XCTAssertEqual(shown.buttons, [.init(label: "Record options", action: .record)])
+    }
+
     func testABannerGameToComeWithNoCardStillRecords() throws {
         let front = try self.front()
         let start = Self.now.timeIntervalSince1970 * 1000 + 3 * 86_400_000
         let id = "espn:basketball/nba:401999123"
         XCTAssertNil(front.game(id), "the front page has no card for it")
-        let event = SportBanners.Event(id: id, name: "Chicago Bulls v Utah Jazz", start: start, end: start + 9_000_000,
+        var event = SportBanners.Event(id: id, name: "Chicago Bulls v Utah Jazz", start: start, end: start + 9_000_000,
                                        status: .scheduled)
+        event.recordable = true // server 1043: its rule can be made
         let banner = SportBanners.Banner(follow: SportBanners.Follow(name: "Chicago Bulls", league: "NBA"), featured: 0,
                                          events: [event])
         let panel = SportFrontBannerRules.shown(banner, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false,
