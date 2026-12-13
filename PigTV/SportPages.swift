@@ -689,10 +689,6 @@ struct SportEventDetails: View {
                 if let error = browse.actionError {
                     Text(error).font(DetailType.meta).foregroundStyle(.secondary)
                 }
-                if pending {
-                    Text("PigTV will start \(best.name) at \(event.start(on: best).formatted(date: .omitted, time: .shortened)) while the app stays open.")
-                        .font(DetailType.meta).foregroundStyle(.secondary)
-                }
             }
             PigSectionHeader(title: event.channels.count == 1 ? "Channel" : "Channels")
             SportChannelList(event: event, app: app, browse: browse, clock: now, play: play, gameID: gameID)

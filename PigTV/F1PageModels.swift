@@ -407,10 +407,6 @@ nonisolated enum F1PageText {
     }
 
     /// "Last race · United States GP · Mon 26 Oct"-style title stays the server's; the note under the standings.
-    static func standingsNote(_ standings: F1Standings, weekend: F1Weekend?) -> String? {
-        guard let after = standings.afterRound else { return nil }
-        return weekend?.rounds.map { "After round \(after) of \($0)" } ?? "After round \(after)"
-    }
 
     /// Standings points as the feed gives them ("365", "12.5").
     static func points(_ value: Double?) -> String {

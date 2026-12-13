@@ -182,6 +182,7 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.page.league.NASCAR"].waitForExistence(timeout: 5), "NASCAR")
         XCTAssertTrue(any["sport.race.entries"].waitForExistence(timeout: 5), "the entry list")
         XCTAssertTrue(any["sport.race.last"].exists && any["sport.race.next"].exists)
+        XCTAssertFalse(any["sport.race.standings"].exists, "1.4.2 (item 11): no Standings card that only explained their absence")
         XCTAssertFalse(any["sport.strip.chip.race"].exists)
         attach(app, "d43-motorsport-nascar")
     }
@@ -237,14 +238,16 @@ final class SportPagesUITests: XCTestCase {
     }
 
     /// Round 50 (R50TvFootball): a league with the server's strip: five week chips, the selected one the live week; the
-    /// heading's counts; ten games in two columns (no "All" row); the table at the side; focus on the live game.
+    /// heading (no counts since 1.4.2); ten games in two columns (no "All" row); the table at the side; focus on the live game.
     @MainActor
     func testFootballShowsTheWeekStripTwoColumnsAndTheTable() throws {
         let app = try launch(sport: "Football")
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fixture.grid.1:15"].waitForExistence(timeout: 8), "opens on the selected week")
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 5, "five chips")
-        XCTAssertTrue(any["sport.fixture.heading"].label.contains("1 live · 3 finished · 6 to come"), any["sport.fixture.heading"].label)
+        // 1.4.2 (item 11): the heading is the round alone, without "1 live · 3 finished · 6 to come".
+        XCTAssertFalse(any["sport.fixture.heading"].label.contains("to come"), any["sport.fixture.heading"].label)
+        XCTAssertFalse(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 10)
         XCTAssertFalse(any["sport.fixture.all"].exists, "ten games fit: no All row")
         XCTAssertTrue(any["sport.fixture.table.all"].exists, "the table")
@@ -254,7 +257,7 @@ final class SportPagesUITests: XCTestCase {
         toChip(app, "1:14")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.fixture.grid.1:14"].waitForExistence(timeout: 5), "week 14")
-        XCTAssertTrue(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
+        XCTAssertFalse(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
     }
 
     /// Round 50 (R52bTvNFL): the NFL's weeks in the strip; a sixteen-game week shows nine games and "All 16 games";
@@ -298,7 +301,7 @@ final class SportPagesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         let heading = any["sport.list.heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "the full list")
-        XCTAssertTrue(heading.label.contains("all 16 games"), heading.label)
+        XCTAssertFalse(heading.label.contains("all 16 games"), "1.4.2 (item 11): no full-list note: \(heading.label)")
         XCTAssertTrue(heading.label.contains("Week 8"), heading.label)
         XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 16)
         XCTAssertTrue(any["sport.page.title"].exists, "the same title")
@@ -469,7 +472,7 @@ final class SportPagesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         let heading = any["sport.list.heading"]
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "the whole field")
-        XCTAssertTrue(heading.label.contains("all 78 players"), heading.label)
+        XCTAssertFalse(heading.label.contains("all 78 players"), "1.4.2 (item 11): no full-list note: \(heading.label)")
         attach(app, "r50-tv-golf-all")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(any["sport.golf.all"].waitForExistence(timeout: 5), "back on the page")

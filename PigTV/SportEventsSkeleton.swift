@@ -303,7 +303,6 @@ struct SportTennisSkeleton: View {
         if let event = SportEventsSkeletonRules.event(page) {
             let periods = SportEventsSkeletonRules.tennisPeriods(page, event: event, chosen: navigation.periods[league])
             let rounds = SportEventsSkeletonRules.tennisRounds(event, periods: periods)
-            let counts = SportSkeletonText.counts(rounds.current.map { SportEventsSkeletonRules.phase($0.status) })
             let place = [event.venue?.name, event.venue?.city].compactMap { $0 }.joined(separator: ", ")
             SportSkeletonLayout {
                 SportStrip(title: event.name, detail: place.isEmpty ? nil : place, eventID: event.id,
@@ -312,7 +311,7 @@ struct SportTennisSkeleton: View {
                     navigation.periods[league] = period.key
                     select(period)
                 }
-                SportHeadingLine(title: rounds.label, note: SportSkeletonText.countsNote(counts), identifier: "sport.tennis.heading")
+                SportHeadingLine(title: rounds.label, identifier: "sport.tennis.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)
                 SportTwoColumns {
                     column(rounds.label, rounds.current, event: event, id: "current", round: rounds.key)
@@ -696,7 +695,7 @@ struct SportEventsFullList: View {
             SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event), index: $0.offset)
         }
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            SportHeadingLine(title: event.name, note: "all \(max(event.fieldCount ?? 0, rows.count)) players", identifier: "sport.list.heading")
+            SportHeadingLine(title: event.name, identifier: "sport.list.heading")
             if hidden || event.hidesResults {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden)
             } else {
@@ -722,7 +721,7 @@ struct SportEventsFullList: View {
         let cards = SportFightSkeletonRules.cards(event)
         let all = cards.early + cards.prelims + cards.main
         let mainEvent = cards.main.last?.id
-        return grid(title: event.name, note: "all \(all.count) bouts", items: all) { bout in
+        return grid(title: event.name, items: all) { bout in
             let winner = SportEventsText.winner(bout, spoilerFree: hidden)
             SportSkeletonRowLabel(sides: bout.fighters.enumerated().map { index, fighter in
                 SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
@@ -737,16 +736,16 @@ struct SportEventsFullList: View {
     private func matches(_ event: SportEventsEvent) -> some View {
         let all = SportEventsSkeletonRules.fullMatches(event, round: round)
         let title = round.map { [event.name, SportEventsSkeletonRules.shortRound($0 == "Other" ? nil : $0)].joined(separator: " · ") } ?? event.name
-        return grid(title: title, note: "all \(all.count) matches", items: all) { match in
+        return grid(title: title, items: all) { match in
             SportTennisRow(match: match, event: event, hidden: hidden, now: now)
         }
     }
 
     /// 6 + 6 + 4 across the main and side columns, as the fixture list.
-    private func grid<T: Identifiable, Row: View>(title: String, note: String, items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
+    private func grid<T: Identifiable, Row: View>(title: String, items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
         let columns = shape.fullList(items)
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            SportHeadingLine(title: title, note: note, identifier: "sport.list.heading")
+            SportHeadingLine(title: title, identifier: "sport.list.heading")
             // Round 2 M5 (validation): bounded by the height it is given, not a count: a short window scrolls even 7 rows;
             // each row takes focus, so touch and the remote reach the last.
             SportBounded(identifier: "sport.list.scroll") { _ in gridColumns(columns, row: row) }

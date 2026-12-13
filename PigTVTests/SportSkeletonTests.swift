@@ -52,9 +52,6 @@ final class SportSkeletonTests: XCTestCase {
 
     func testMoreAndFullListWords() {
         XCTAssertEqual(SportSkeletonText.moreLabel(16, noun: "games"), "All 16 games")
-        XCTAssertEqual(SportSkeletonText.fullListNote(SportCounts(live: 9, finished: 1, toCome: 6), total: 16, noun: "games"),
-                       "9 live · 1 finished · 6 to come · all 16 games")
-        XCTAssertEqual(SportSkeletonText.fullListNote(nil, total: 16, noun: "games"), "all 16 games")
     }
 
     // MARK: Chip status and counts
@@ -78,12 +75,33 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertTrue(later.text.contains("21"), later.text)
     }
 
-    func testCountsNoteLeavesOutZeros() {
-        XCTAssertEqual(SportSkeletonText.countsNote(SportCounts(live: 1, finished: 3, toCome: 6)), "1 live · 3 finished · 6 to come")
-        XCTAssertEqual(SportSkeletonText.countsNote(SportCounts(live: 0, finished: 0, toCome: 10)), "10 to come")
-        XCTAssertEqual(SportSkeletonText.countsNote(SportCounts(live: 0, finished: 10, toCome: 0)), "finished")
-        XCTAssertNil(SportSkeletonText.countsNote(SportCounts()))
+    func testCounts() {
         XCTAssertEqual(SportSkeletonText.counts([.live, .finished, .upcoming, .upcoming]), SportCounts(live: 1, finished: 1, toCome: 2))
+    }
+
+    /// 1.4.2 (TestFlight 1.4.1 item 11, Mark): the Sport pages lose their counts and summaries (group A: "1 live · 3
+    /// finished · 6 to come", "… · all 16 games", "loading round 12…", "after round N", the F1 weekend's place and round)
+    /// and their explanations and hints (group B). Headings, empty states, chip live counts and spoiler labels stay.
+    func testTheSportPagesCarryNoCountsSummariesOrHints() throws {
+        let gone = [
+            "countsNote(", "fullListNote(", "weekendNote(", "tableNote(", "standingsNote",
+            "\"loading \\(", "\"after round \\(", "\"After round \\(", "\"after \\($0.label",
+            "\"all \\(", "Not in ESPN's free", "The feed gives the winner, not the finishing order",
+            "The entry list appears once the feed has it.", "Hold Select to move a sport", "On every device signed in as you.",
+            "while the app stays open.",
+        ]
+        let files = ["SportSkeletonModels.swift", "SportFixtureSkeleton.swift", "SportEventsSkeleton.swift", "SportFightSkeleton.swift",
+                     "SportF1Skeleton.swift", "SportMotorModels.swift", "SportMotorViews.swift", "F1PageModels.swift",
+                     "CricketPageView.swift", "SportFollowSettingsView.swift", "SportPages.swift"]
+        for file in files {
+            let source = try SourceFiles.text(file)
+            for words in gone { XCTAssertFalse(source.contains(words), "\(file) still has \(words)") }
+        }
+        // Group C stays: a chip's live count, an empty state, the frozen table's label.
+        XCTAssertEqual(SportSkeletonText.chipStatus(SportPeriod(key: "w", label: "Week 15", state: .live, live: 3), now: Date()).text, "3 live")
+        let fixture = try SourceFiles.text("SportFixtureSkeleton.swift")
+        XCTAssertTrue(fixture.contains("case .frozen(let label): return scoresMissing ? .missing : .shown(note: label)"))
+        XCTAssertTrue(try SourceFiles.text("SportMotorViews.swift").contains("No race yet this season."))
     }
 
     // MARK: The strip without the server's periods

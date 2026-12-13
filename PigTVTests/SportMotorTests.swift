@@ -66,18 +66,6 @@ final class SportMotorTests: XCTestCase {
         XCTAssertLessThanOrEqual(tiles.count, 6)
     }
 
-    // B2: with no banner the weekend's name heads its sessions, with its city and round after it.
-    func testTheWeekendsLine() {
-        func weekend(round: Int?, rounds: Int?, city: String?, circuit: String?) -> F1Weekend {
-            F1Weekend(round: round, rounds: rounds, name: "Bahrain Grand Prix", circuit: circuit, city: city, country: nil,
-                      phase: .before, info: nil, sessions: [])
-        }
-        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: 24, rounds: 24, city: "Sakhir", circuit: "Bahrain International Circuit")),
-                       "Sakhir · round 24 of 24")
-        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: 3, rounds: nil, city: nil, circuit: "Albert Park")), "Albert Park · round 3")
-        XCTAssertEqual(SportMotorText.weekendNote(weekend(round: nil, rounds: nil, city: nil, circuit: nil)), "")
-    }
-
     /// Cosmetic pass (Mark, 8 Dec): a narrow session tile never cuts its name or start. The name shortens to sit beside
     /// its pill; the start is two lines. Before, "Practic…" sat beside NEXT and "Thu 10 Dec · 2:40 p…" was cut.
     func testANarrowTileHasAShortNameAndATwoLineStart() throws {

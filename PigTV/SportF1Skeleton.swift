@@ -73,11 +73,11 @@ struct SportF1Skeleton: View {
             switch table {
             case .hidden: return nil
             case .frozen(let label): return label
-            case .shown: return page.standings?.afterRound.map { "after round \($0)" }
+            case .shown: return nil
             }
         }()
         SportSkeletonLayout {
-            SportStrip(title: weekend.name, detail: SportMotorText.weekendNote(weekend), periods: periods,
+            SportStrip(title: weekend.name, periods: periods,
                        selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                 if let session = weekend.sessions.first(where: { $0.id == period.key }) { press(session) }
             }

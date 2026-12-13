@@ -154,7 +154,6 @@ struct SportSettingsSection: View {
                         ForEach(Array(shownSports(follows).enumerated()), id: \.element.sport) { index, entry in
                             sportRow(entry, number: index + 1)
                         }
-                        if model.canEdit, follows.sports.count > 1 { reorderHint }
                     case .empty:
                         // #280 (E1): Add a sport is its one action.
                         PigEmptyState(title: PageWords.noSportsTitle, text: PageWords.noSportsText,
@@ -293,10 +292,7 @@ struct SportSettingsSection: View {
         .accessibilityValue(on ? "On" : "Off")
         #else
         Toggle(isOn: Binding(get: { on }, set: { value in Task { await model.setSpoilerFree(value) } })) {
-            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text("Hide scores")
-                Text("On every device signed in as you.").font(.footnote).foregroundStyle(.secondary)
-            }
+            Text("Hide scores")
         }
         .tint(Color.pigAccent)
         .listRowBackground(Color.pigRaised)
@@ -368,14 +364,6 @@ struct SportSettingsSection: View {
     private func shownSports(_ follows: SportFollows) -> [SportFollows.Entry] {
         guard let order = reorder?.order ?? savingOrder else { return follows.sports }
         return SportFollowLogic.orderSports(follows, order).sports
-    }
-
-    /// D14: the grey hint under the list (the move is hidden until you know to hold).
-    private var reorderHint: some View {
-        Text("Hold Select to move a sport · Menu cancels")
-            .font(SettingsSportType.caption).foregroundStyle(Color.pigSecondary)
-            .padding(.leading, PigSpacing.l)
-            .accessibilityIdentifier("settings.sport.reorderHint")
     }
 
     /// The hold on a sport: it lifts (one at a time, and only while changes can be saved).

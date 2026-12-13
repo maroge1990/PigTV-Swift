@@ -8,12 +8,6 @@ import Foundation
 // last winner and the next race; no standings and no running order. Pure (tests `SportMotorTests`).
 
 nonisolated enum SportMotorText {
-    /// B2: the line after the weekend's name: its city (else circuit) and the round ("Sakhir · round 24 of 24").
-    static func weekendNote(_ weekend: F1Weekend) -> String {
-        let round: String? = weekend.round.map { round in weekend.rounds.map { "round \(round) of \($0)" } ?? "round \(round)" }
-        return [weekend.city ?? weekend.circuit, round].compactMap { $0 }.joined(separator: " · ")
-    }
-
     /// #345 review: an F1 session is over (`F1PageText.finished`: the server's live wins, its done is over, a scheduled
     /// one past its end); its tile then plays only its recording, never a channel still airing the coverage after it.
     static func finished(_ session: F1Session, now: Date) -> Bool { F1PageText.finished(session, now: now) }
@@ -101,8 +95,6 @@ nonisolated enum SportMotorText {
         var grid: [ListRow]
         var drivers: [ListRow]
         var constructors: [ListRow]
-        /// "After round 20".
-        var standingsNote: String?
         /// Spoiler-free (or the choice not known yet): every list is hidden.
         var hidden: Bool
     }
@@ -123,12 +115,11 @@ nonisolated enum SportMotorText {
                     followed: false)
         }
         let title = page.results.map { $0.kind == "grid" ? "Starting grid" : $0.title }
-        let note = page.standings?.afterRound.map { "After round \($0)" }
         guard !spoilerFree else {
-            return Lists(gridTitle: title, grid: [], drivers: [], constructors: [], standingsNote: note, hidden: true)
+            return Lists(gridTitle: title, grid: [], drivers: [], constructors: [], hidden: true)
         }
         return Lists(gridTitle: title, grid: Array(grid), drivers: Array(drivers), constructors: Array(constructors),
-                     standingsNote: note, hidden: false)
+                     hidden: false)
     }
 
     /// The account's followed F1 drivers: the sport's names (C-U, under any of its leagues) and the older single follow.

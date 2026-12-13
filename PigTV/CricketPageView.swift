@@ -322,8 +322,7 @@ struct CricketPageView: View {
     private func allMatches(_ page: CricketLeagueFilter.Scoped, scope: CricketLeagueScope, now: Date) -> some View {
         let columns = shape.fullList(page.mine)
         return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            SportHeadingLine(title: SportLabels.label(scope.league, in: scope.labels), note: "all \(page.mine.count) matches",
-                             identifier: "sport.list.heading")
+            SportHeadingLine(title: SportLabels.label(scope.league, in: scope.labels), identifier: "sport.list.heading")
             // Round 2 M5: past the height it is given, a bounded scroll (its match rows take focus as they are).
             SportBounded(identifier: "sport.list.scroll") { _ in
                 HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {

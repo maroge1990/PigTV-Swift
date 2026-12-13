@@ -37,7 +37,6 @@ final class F1PageTextTests: XCTestCase {
         XCTAssertEqual(standings.drivers.count, 10)
         XCTAssertEqual(standings.constructors.count, 10)
         XCTAssertNotNil(standings.drivers.first?.points)
-        XCTAssertEqual(F1PageText.standingsNote(standings, weekend: weekend), "After round 20 of 25")
     }
 
     func testDecodesTolerantly() throws {

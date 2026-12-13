@@ -305,23 +305,6 @@ nonisolated enum SportSkeletonText {
         }
     }
 
-    /// The main heading's grey note: "1 live · 3 finished · 6 to come" (zero parts left out); "finished" when every
-    /// item is; nil with nothing to count.
-    static func countsNote(_ counts: SportCounts) -> String? {
-        if counts.total == 0 { return nil }
-        if counts.live == 0 && counts.toCome == 0 { return "finished" }
-        let parts = [(counts.live, "live"), (counts.finished, "finished"), (counts.toCome, "to come")]
-            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-        return parts.joined(separator: " · ")
-    }
-
-    /// The full-list screen's note: "9 live · 1 finished · 6 to come · all 16 games".
-    static func fullListNote(_ counts: SportCounts?, total: Int, noun: String) -> String {
-        let all = "all \(total) \(noun)"
-        guard let counts, let note = countsNote(counts) else { return all }
-        return "\(note) · \(all)"
-    }
-
     /// An "All N … ›" row's words (rule 8): "All 16 games".
     static func moreLabel(_ total: Int, noun: String) -> String { "All \(total) \(noun)" }
 

@@ -159,7 +159,7 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(cricket.hasFocus, "focus never reached Cricket: \(focused(app).identifier)")
         XCTAssertTrue(label(app, "Football").hasPrefix("1, Football"))
         XCTAssertTrue(label(app, "Cricket").hasPrefix("2, Cricket"))
-        XCTAssertTrue(app.staticTexts["settings.sport.reorderHint"].exists, "the grey hint under the list")
+        XCTAssertFalse(app.staticTexts["settings.sport.reorderHint"].exists, "1.4.2 (item 11): no hint under the list")
         return app
     }
 

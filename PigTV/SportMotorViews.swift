@@ -92,8 +92,8 @@ struct SportF1Content: View {
                     if case .stale(let since) = state {
                         PigStaleNotice(since: since, retry: { await model.load() }, identifier: "f1.stale")
                     }
-                    // B2: with no banner, the weekend's name heads its sessions ("Bahrain Grand Prix  Sakhir · round 24 of 24").
-                    SportModuleTitle(title: weekend.name, note: SportMotorText.weekendNote(weekend))
+                    // B2: with no banner, the weekend's name heads its sessions (1.4.2: without the place and round).
+                    SportModuleTitle(title: weekend.name)
                         .accessibilityIdentifier("f1.weekend")
                     F1TileRow(tiles: SportMotorText.tiles(weekend, now: now, spoilerFree: spoilerFree), weekend: weekend,
                               client: browse.client, flow: flow) { session, event in
@@ -143,12 +143,12 @@ struct SportF1Content: View {
                 else if lists.grid.isEmpty { emptyNote("No results yet.") }
                 else { rows(lists.grid) }
             }
-            SportListCard(title: "Drivers", note: lists.standingsNote, identifier: "f1.standings.drivers") {
+            SportListCard(title: "Drivers", identifier: "f1.standings.drivers") {
                 if lists.hidden { SportHiddenNote(title: "Scores hidden") }
                 else if lists.drivers.isEmpty { emptyNote("No standings yet.") }
                 else { rows(lists.drivers) }
             }
-            SportListCard(title: "Constructors", note: lists.standingsNote, identifier: "f1.standings.constructors") {
+            SportListCard(title: "Constructors", identifier: "f1.standings.constructors") {
                 if lists.hidden { SportHiddenNote(title: "Scores hidden") }
                 else if lists.constructors.isEmpty { emptyNote("No standings yet.") }
                 else { rows(lists.constructors) }
@@ -241,9 +241,7 @@ struct SportRaceContent: View {
             SportListCard(title: "Entry list",
                           note: race.entries.isEmpty ? nil : "\(race.entries.count) drivers · alphabetical, not a running order",
                           identifier: "sport.race.entries") {
-                if race.entries.isEmpty {
-                    Text("The entry list appears once the feed has it.").font(SportPageMetrics.rowDetail).foregroundStyle(.secondary)
-                } else {
+                if !race.entries.isEmpty {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s, alignment: .leading), count: narrow ? 2 : 3),
                               alignment: .leading, spacing: PigSpacing.xs) {
                         ForEach(race.entries, id: \.self) { name in
@@ -264,7 +262,6 @@ struct SportRaceContent: View {
                         Label("Winner hidden", systemImage: "eye.slash").font(SportPageMetrics.rowName).foregroundStyle(.secondary)
                     } else if let winner = race.lastWinner {
                         Text("Won by \(winner)").font(SportPageMetrics.tileTitle)
-                        Text("The feed gives the winner, not the finishing order").font(SportPageMetrics.note).foregroundStyle(.secondary)
                     } else {
                         Text("No race yet this season.").font(SportPageMetrics.rowDetail).foregroundStyle(.secondary)
                     }
@@ -272,10 +269,6 @@ struct SportRaceContent: View {
                 SportListCard(title: "Next race", note: SportMotorText.nextLine(race.next), identifier: "sport.race.next",
                               action: { open(race.next) }) {
                     Text(race.next?.name ?? "No race scheduled").font(SportPageMetrics.tileTitle).lineLimit(2)
-                }
-                SportListCard(title: "Standings", identifier: "sport.race.standings") {
-                    Text("Not in ESPN's free \(label) feed, so the page leaves them out.").font(SportPageMetrics.note)
-                        .foregroundStyle(.secondary)
                 }
             }
             .sportSideWidth(560, narrow: narrow)
