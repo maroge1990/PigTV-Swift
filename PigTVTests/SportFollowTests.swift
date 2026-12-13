@@ -344,6 +344,19 @@ final class SportFollowSettingsModelTests: XCTestCase {
 
     /// Codex round 1 on 1.6.1 (high): a stale device presses Follow on a team another device already followed. The read
     /// before the save already holds it, so nothing is sent: a Hide scores saved between that read and a PUT is kept.
+    func testAFollowWhoseSportWentMeanwhileSaysSo() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        model.showDone("Following Arsenal.") // an earlier Follow line still showing
+        account.follows.value = #"{"spoilerFree":false,"sports":[]}"#
+        let followed = await model.follow("Football", "Chelsea")
+        XCTAssertFalse(followed)
+        XCTAssertEqual(model.message, SportFollowSettingsModel.sportGone("Football"), "never the earlier success line")
+    }
+
     func testAFollowTheServerAlreadyHoldsSendsNothing() async throws {
         let account = Account()
         let http = try server(account)

@@ -366,7 +366,7 @@ struct CustomPlayerView: View {
             guard let item = buttonCursor.current(in: buttons()) else { return }
             run(item)
         case .channels:
-            let liveGames = gamesMode && listSection == .liveGames && !drawnGames.isEmpty
+            let liveGames = gamesMode && listSection == .liveGames
             // 1.6.1 (A5, Codex round 1): the Live games row is judged on the rows as drawn, not on a list read since
             cursor = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: liveGames ? drawnGames.count : listCount)
             if gamesMode {
@@ -381,8 +381,9 @@ struct CustomPlayerView: View {
                 }
                 let games = self.games
                 // 1.6.1 (A5): the game highlighted, by id, in the list as read now (a game above it may have ended)
-                let highlighted = liveGames && drawnGames.indices.contains(cursor) ? drawnGames[cursor] : nil
-                guard let index = PlayerSwitcherStack.chosen(cursor: cursor, highlighted: highlighted,
+                // Codex fix check: only a row the switcher drew plays (an empty drawn list plays nothing)
+                guard drawnGames.indices.contains(cursor),
+                      let index = PlayerSwitcherStack.chosen(cursor: cursor, highlighted: drawnGames[cursor],
                                                              in: games.map(\.id)) else { return }
                 setChrome(.hidden)
                 // #334: the game on its preferred channel, no picker; the switcher stays the live games.

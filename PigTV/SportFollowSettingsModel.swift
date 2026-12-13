@@ -414,11 +414,17 @@ final class SportFollowSettingsModel: ObservableObject {
             // 1.6.1 (A1, Codex round 1): the list read before the save refused the name (another device filled the
             // sport meanwhile): say why, never the last save's success line
             message = refused
+        } else if self.entry(sport) == nil {
+            // Codex fix check: another device stopped following the sport meanwhile
+            message = Self.sportGone(sport)
         }
         return followed
     }
 
     /// 1.3.1: Search's line when its follows cannot be changed now (offline, or never read).
+    /// 1.6.1 (Codex fix check): a Follow whose sport another device stopped following before the save read the list.
+    nonisolated static func sportGone(_ sport: String) -> String { "Not saved: \(sport) isn't followed any more." }
+
     nonisolated static let cannotChange = "Not saved: your follows can't be changed until the server answers. Try again."
 
     /// 1.6.1 (A1): the line a Follow press shows: nil once followed, else why not (the model's `message`, or
