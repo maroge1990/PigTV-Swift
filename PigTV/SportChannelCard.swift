@@ -16,6 +16,8 @@ nonisolated enum SportChannelCardRules {
         let id: String
         let title: String
         let copy: Copy
+        /// Its copy airs at another time than the row's: its start ("8:30 pm"), shown and spoken; else nil.
+        let starts: String?
     }
 
     /// A row's buttons, best first (the picker's order: "Other", a copy with no quality, is always last). A channel in
@@ -24,17 +26,42 @@ nonisolated enum SportChannelCardRules {
                               startText: (ChannelChoice<Copy>) -> String? = { _ in nil }) -> [QualityButton<Copy>] {
         group.choices.map { choice in
             let words = choice.chip?.text ?? (group.choosesQuality ? "Other" : "Watch")
-            return QualityButton(id: choice.id, title: startText(choice).map { "\(words) · \($0)" } ?? words, copy: choice.copy)
+            let starts = startText(choice)
+            return QualityButton(id: choice.id, title: starts.map { "\(words) · \($0)" } ?? words, copy: choice.copy,
+                                 starts: starts)
         }
     }
 
-    /// The one label width every quality button of the card has: the widest label's, never more than a share of `room`
-    /// among the most buttons any row has (the words then shrink rather than the row running past the card).
-    static func buttonWidth(widest: CGFloat, columns: Int, room: CGFloat, gap: CGFloat) -> CGFloat {
+    /// The smallest a label's words may shrink to (`minimumScaleFactor`).
+    static let minimumScale: CGFloat = 0.7
+
+    /// The one label width every quality button of the card has (the columns line up across the rows): the widest
+    /// label's, or a share of `room` among the most buttons any row has when that is narrower, but never narrower than
+    /// the widest label at `minimumScale`, so no label is cut short. A row whose buttons then need more than `room`
+    /// scrolls sideways inside the card (`overflows`).
+    static func buttonWidth(widest: CGFloat, columns: Int, room: CGFloat, gap: CGFloat,
+                            minimumScale: CGFloat = minimumScale) -> CGFloat {
         let widest = widest.rounded(.up)
         guard columns > 0 else { return widest }
         let share = ((room - gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
-        return max(0, min(widest, share))
+        return max((widest * minimumScale).rounded(.up), min(widest, share))
+    }
+
+    /// The width `count` buttons of label width `width` take, each with `padding` either side, `gap` apart.
+    static func blockWidth(labelWidth width: CGFloat, count: Int, padding: CGFloat, gap: CGFloat) -> CGFloat {
+        CGFloat(count) * (width + 2 * padding) + CGFloat(max(count - 1, 0)) * gap
+    }
+
+    /// The buttons need more than the columns' room: the row's buttons scroll sideways inside the card.
+    static func overflows(block: CGFloat, room: CGFloat) -> Bool { block > room }
+
+    /// What VoiceOver says for a quality button: what it does on the channel, its quality, and its start when its copy
+    /// airs at another time than the row's (two airings of one channel and quality are told apart, as the old picker's).
+    static func spokenLabel(name: String, quality: String?, starts: String?, action: SportRows.ChannelAction,
+                            scheduled: Bool) -> String {
+        let text = action == .ended ? "Not on now on \(name)" : action == .play ? "Watch on \(name)"
+            : scheduled ? "Recording scheduled on \(name)" : "Record or watch \(name) when it starts"
+        return text + (quality.map { ", \($0)" } ?? "") + (starts.map { ", starts \($0)" } ?? "")
     }
 
     /// Rows shown before the list scrolls inside the card (its header stays).
@@ -213,9 +240,12 @@ struct SportChannelCard: View {
         let best = group.best.copy
         let action = SportRows.channelAction(event, on: best, now: now)
         let scheduled = action != .play && group.choices.contains { browse.isScheduled(event, on: $0.copy) }
+        // Every row's button area is as wide as the card's widest row (the columns line up), at most the columns' room;
+        // a row needing more scrolls sideways.
         let block = labelWidth.map { width in
-            CGFloat(columns) * (width + 2 * Metrics.buttonPadding) + CGFloat(max(columns - 1, 0)) * Metrics.columnGap
+            Rules.blockWidth(labelWidth: width, count: columns, padding: Metrics.buttonPadding, gap: Metrics.columnGap)
         }
+        let overflows = block.map { Rules.overflows(block: $0, room: Metrics.columnsRoom) } ?? false
         return HStack(spacing: Metrics.rowGap) {
             ChannelLogoTile(logo: browse.logo(for: best), client: browse.client, name: best.name, size: SportMetrics.rowLogo)
                 .accessibilityHidden(true)
@@ -231,20 +261,28 @@ struct SportChannelCard: View {
                 }
             }
             Spacer(minLength: PigSpacing.m)
-            HStack(spacing: Metrics.columnGap) {
-                ForEach(Array(buttons.enumerated()), id: \.element.id) { column, button in
-                    let copyAction = SportRows.channelAction(event, on: button.copy, now: now)
-                    Button { choose(button.copy) } label: {
-                        Text(button.title).lineLimit(1).minimumScaleFactor(0.7).pigFigures()
-                            .frame(width: labelWidth)
+            ScrollView(.horizontal) {
+                HStack(spacing: Metrics.columnGap) {
+                    ForEach(Array(buttons.enumerated()), id: \.element.id) { column, button in
+                        let copyAction = SportRows.channelAction(event, on: button.copy, now: now)
+                        Button { choose(button.copy) } label: {
+                            Text(button.title).lineLimit(1).minimumScaleFactor(Rules.minimumScale).pigFigures()
+                                .frame(width: labelWidth)
+                        }
+                        .disabled(!enabled[column])
+                        .focused($focus, equals: Position(row: index, column: column))
+                        .accessibilityLabel(Rules.spokenLabel(name: button.copy.name, quality: button.copy.chip?.spoken,
+                                                              starts: button.starts, action: copyAction, scheduled: scheduled))
+                        .accessibilityIdentifier("sport.channel.\(button.copy.id)")
                     }
-                    .disabled(!enabled[column])
-                    .focused($focus, equals: Position(row: index, column: column))
-                    .accessibilityLabel(label(button, action: copyAction, scheduled: scheduled))
-                    .accessibilityIdentifier("sport.channel.\(button.copy.id)")
                 }
+                // Room inside the scroller's clip for a focused button's lift and ring.
+                .padding(Metrics.liftRoom)
             }
-            .frame(width: block, alignment: .leading)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!overflows)
+            .frame(width: block.map { min($0, Metrics.columnsRoom) + 2 * Metrics.liftRoom }, alignment: .leading)
+            .padding(.horizontal, -Metrics.liftRoom)
         }
         .padding(.horizontal, Metrics.rowPadding)
         .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, maxHeight: Metrics.rowHeight, alignment: .leading)
@@ -256,14 +294,6 @@ struct SportChannelCard: View {
         .tvFocusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.channelGroup.\(best.id)")
-    }
-
-    private func label(_ button: Rules.QualityButton<SportEventChannel>, action: SportRows.ChannelAction,
-                       scheduled: Bool) -> String {
-        let name = button.copy.name
-        let text = action == .ended ? "Not on now on \(name)" : action == .play ? "Watch on \(name)"
-            : scheduled ? "Recording scheduled on \(name)" : "Record or watch \(name) when it starts"
-        return text + (button.copy.chip.map { ", \($0.spoken)" } ?? "")
     }
 
     /// What choosing one copy does, decided again at the press (the card may have been open since before the airing
@@ -292,6 +322,7 @@ struct SportChannelCard: View {
         static let rowGap: CGFloat = 24
         static let columnGap: CGFloat = 16
         static let focusRoom: CGFloat = 16
+        static let liftRoom: CGFloat = 10
         /// The room the quality columns may take in a row (the rest is the logo and the name).
         static let columnsRoom: CGFloat = 640
         #else
@@ -310,6 +341,7 @@ struct SportChannelCard: View {
         static let rowGap: CGFloat = 12
         static let columnGap: CGFloat = 8
         static let focusRoom: CGFloat = 4
+        static let liftRoom: CGFloat = 4
         static let columnsRoom: CGFloat = 300
         #endif
         /// `PigSecondaryButtonStyle`'s padding either side of its words.

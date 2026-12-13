@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import PigTV
 
 // 1.6.0 item 18 (board CC1Chooser B): on Apple TV, Choose a channel is a pop-up card over the page it came from, not a
@@ -56,7 +57,7 @@ final class SportChannelCardTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.map(\.title) }, [["720 · 30", "720 · 25", "Other"], ["720 · 25"], ["Watch"]])
         XCTAssertEqual(rows[0].map(\.copy.rawID), ["w2", "w1", "w3"], "each button acts on its own copy, as the picker's chips")
         for button in rows.joined() {
-            XCTAssertEqual(Mirror(reflecting: button).children.compactMap(\.label), ["id", "title", "copy"],
+            XCTAssertEqual(Mirror(reflecting: button).children.compactMap(\.label), ["id", "title", "copy", "starts"],
                            "a quality button carries its words only, no icon")
             XCTAssertFalse(button.title.contains("▶"))
         }
@@ -66,6 +67,34 @@ final class SportChannelCardTests: XCTestCase {
         XCTAssertEqual(width, 142)
         // More buttons than fit at that width: all shrink to one share together.
         XCTAssertEqual(Rules.buttonWidth(widest: 141.3, columns: 6, room: 640, gap: 16), 93)
+    }
+
+    /// Codex round 1 (item 18): with six qualities on a row, each label got a sixth of the columns' room (about 45 pt)
+    /// and "1080 · 50" was cut short even at the smallest scale. The one width never goes below the widest label at
+    /// `minimumScale`; that row's buttons then scroll sideways inside the card.
+    func testSixQualitiesNeverCutALabelShort() {
+        let font = UIFont.systemFont(ofSize: 26, weight: .semibold)
+        let widest = ceil(("1080 · 50" as NSString).size(withAttributes: [.font: font]).width)
+        // The TV card's label room for six columns: 640 pt less each button's 24 pt padding either side.
+        let room: CGFloat = 640 - 6 * 2 * 24
+        let width = Rules.buttonWidth(widest: widest, columns: 6, room: room, gap: 16)
+        XCTAssertGreaterThanOrEqual(width, widest * 0.7, "\(width) pt cuts \"1080 · 50\" (\(widest) pt) short")
+        let block = Rules.blockWidth(labelWidth: width, count: 6, padding: 24, gap: 16)
+        XCTAssertTrue(Rules.overflows(block: block, room: 640), "the six-quality row scrolls sideways")
+        XCTAssertFalse(Rules.overflows(block: Rules.blockWidth(labelWidth: width, count: 3, padding: 24, gap: 16), room: 640))
+    }
+
+    /// Codex round 1 (item 18): two airings of one channel, quality and action were spoken alike; the start is said
+    /// again, as the old picker's chips did.
+    func testTwoAiringsAreSpokenApart() {
+        let first = Rules.spokenLabel(name: "Fox Cricket", quality: "720p, 50 frames per second", starts: nil,
+                                      action: .wait, scheduled: false)
+        let later = Rules.spokenLabel(name: "Fox Cricket", quality: "720p, 50 frames per second", starts: "8:30 pm",
+                                      action: .wait, scheduled: false)
+        XCTAssertNotEqual(first, later)
+        XCTAssertTrue(later.hasSuffix(", starts 8:30 pm"), later)
+        XCTAssertEqual(Rules.spokenLabel(name: "Fox Cricket", quality: nil, starts: nil, action: .play, scheduled: false),
+                       "Watch on Fox Cricket")
     }
 
     /// More rows than fit: the list shows six and scrolls inside the card (its header stays).
