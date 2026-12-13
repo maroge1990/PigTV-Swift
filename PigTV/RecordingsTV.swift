@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Round 53, F4 B (TV-TABS-DECISIONS.md, R53TvRecordings, R53TvRecEmpty): the Apple TV Recordings tab. Under the root
 // header (All / Sport / Shows pills, Search) a banner hero (Continue, else the newest), then "Latest" as Sport's 116 pt
@@ -194,9 +195,42 @@ nonisolated enum RecordingsTV {
 
 /// Sizes (R53TvRecordings, in points).
 enum RecordingsTVMetrics {
-    static let bannerHeight: CGFloat = 284
     /// The banner's progress bar.
     static let bannerBar: CGFloat = 6
+    /// Between the banner's lines, and above its buttons (their own top padding).
+    static let bannerGap: CGFloat = PigSpacing.s
+    /// Above and below the banner's content.
+    static let bannerInset: CGFloat = PigSpacing.l
+
+    /// The heights the banner's parts take (one line each; `bannerHeight` adds them up).
+    struct BannerParts: Equatable {
+        let kicker: CGFloat
+        let title: CGFloat
+        let meta: CGFloat
+        let bar: CGFloat
+        let buttons: CGFloat
+        var total: CGFloat {
+            // five rows (kicker, title, meta, bar, buttons) and four gaps between them, the buttons' own top padding, the
+            // insets above and below
+            2 * RecordingsTVMetrics.bannerInset + kicker + title + meta + bar + buttons + 5 * RecordingsTVMetrics.bannerGap
+        }
+    }
+
+    /// One line of the system font at `size`, as SwiftUI lays it out (rounded up to the point).
+    static func line(_ size: CGFloat, _ weight: UIFont.Weight) -> CGFloat {
+        UIFont.systemFont(ofSize: size, weight: weight).lineHeight.rounded(.up)
+    }
+
+    static let bannerParts = BannerParts(
+        kicker: line(PigType.secondary, .semibold), title: line(PigType.hero, .heavy), meta: line(PigType.body, .regular),
+        bar: bannerBar,
+        buttons: max(PigButtonType.tvMinHeight, line(PigButtonType.tvSize, .semibold) + 2 * PigSpacing.s))
+
+    /// 1.6.2 (item 31, Mark 19:45Z): the hero's one exact height, the full banner's (with its bar, which item 28 always
+    /// draws), for the banner, a pill with nothing in it and the tab's empty state alike, so moving between the Sport and
+    /// Shows pills never moves the page. It was a 284 pt minimum the banner's content outgrew (and more with the bar),
+    /// while the empty heroes stayed at 284.
+    static let bannerHeight: CGFloat = bannerParts.total
     static let rowHeight: CGFloat = 116
     static let statusWidth: CGFloat = 196
     static let comingUpWidth: CGFloat = 570
@@ -209,6 +243,15 @@ enum RecordingsTVMetrics {
     /// 1.3.1: a team disc is what the row leaves for two stacked discs and their gap (tvOS 49 pt); before, two 60 pt
     /// discs and the gap (126 pt) overflowed the 116 pt row, so the logos were cut off.
     static let disc: CGFloat = ((rowHeight - 2 * rowInset - discGap) / 2).rounded(.down)
+}
+
+extension View {
+    /// Item 31: the Recordings hero's place, exactly `RecordingsTVMetrics.bannerHeight` tall whatever is in it (the
+    /// banner, a pill with nothing in it, the tab's empty state).
+    func recordingsHeroHeight(alignment: Alignment = .center) -> some View {
+        frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight, maxHeight: RecordingsTVMetrics.bannerHeight,
+              alignment: alignment)
+    }
 }
 
 #if os(tvOS)
@@ -233,7 +276,7 @@ struct RecordingsTVBanner: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
+        VStack(alignment: .leading, spacing: RecordingsTVMetrics.bannerGap) {
             Text(RecordingsTV.kicker(item, progress: progress, now: Date()))
                 .font(.system(size: PigType.secondary, weight: .semibold)).foregroundStyle(Color.pigText)
             Text(item.title).font(.system(size: PigType.hero, weight: .heavy)).lineLimit(1)
@@ -269,11 +312,11 @@ struct RecordingsTVBanner: View {
                     .accessibilityLabel("Delete \(item.title)")
                     .accessibilityIdentifier("recordings.featured.delete")
             }
-            .padding(.top, PigSpacing.s)
+            .padding(.top, RecordingsTVMetrics.bannerGap)
             .defaultFocus($primaryFocused, true)
         }
-        .padding(.horizontal, PigSpacing.xl).padding(.vertical, PigSpacing.l)
-        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight, alignment: .leading)
+        .padding(.horizontal, PigSpacing.xl).padding(.vertical, RecordingsTVMetrics.bannerInset)
+        .recordingsHeroHeight(alignment: .leading)
         .background {
             ZStack(alignment: .trailing) {
                 Color.pigSurface
@@ -421,7 +464,7 @@ struct RecordingsTVFilterEmpty: View {
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, PigSpacing.l)
-        .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
+        .recordingsHeroHeight()
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("recordings.filterEmpty")

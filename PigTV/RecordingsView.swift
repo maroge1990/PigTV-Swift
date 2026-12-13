@@ -318,8 +318,8 @@ struct RecordingsView: View {
             RecordingsTVFilterEmpty(title: title, text: text)
         } else {
             // Round 53 (R53TvRecEmpty): the message in the banner's place, Coming up's column below it.
-            RecordingsEmpty(openGuide: openGuide)
-                .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
+            RecordingsEmpty(openGuide: openGuide, inHero: true)
+                .recordingsHeroHeight()
                 .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
                 .focusSection()
         }
@@ -548,12 +548,16 @@ struct RecordingsView: View {
 }
 
 /// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action.
-private struct RecordingsEmpty: View {
+struct RecordingsEmpty: View {
     let openGuide: () -> Void
+    /// 1.6.2 (item 31): in the Apple TV hero's place, whose height is the banner's: the empty state's own 80 pt above
+    /// and below would not fit in it, so the hero's inset (the words are centred in it).
+    var inHero = false
     var body: some View {
         PigEmptyState(title: PageWords.noRecordingsTitle, text: PageWords.noRecordingsText,
                       action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
-                      showsMark: Self.showsMark)
+                      showsMark: Self.showsMark,
+                      verticalPadding: inHero ? RecordingsTVMetrics.bannerInset : PigSpacing.empty)
     }
     #if os(tvOS)
     static let showsMark = false // R53TvRecEmpty: the words in the banner's place, no pig

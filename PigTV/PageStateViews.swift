@@ -101,6 +101,8 @@ struct PigEmptyState: View {
     var identifier: String = "page.empty"
     /// Round 53 (R53TvRecEmpty): the TV Recordings banner draws the words alone, without the pig.
     var showsMark = true
+    /// Above and below the words (1.6.2 item 31: the TV Recordings hero's place is the banner's height).
+    var verticalPadding: CGFloat = PigSpacing.empty
     #if os(tvOS)
     @FocusState private var focused: Bool
     #endif
@@ -130,7 +132,7 @@ struct PigEmptyState: View {
                 .accessibilityIdentifier("\(identifier).action")
             }
         }
-        .padding(.vertical, PigSpacing.empty).padding(.horizontal, PigSpacing.l)
+        .padding(.vertical, verticalPadding).padding(.horizontal, PigSpacing.l)
         .frame(maxWidth: .infinity)
         #if os(tvOS)
         .defaultFocus($focused, true)
