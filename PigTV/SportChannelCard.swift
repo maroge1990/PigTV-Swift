@@ -32,8 +32,9 @@ nonisolated enum SportChannelCardRules {
         }
     }
 
-    /// The smallest a label's words may shrink to (`minimumScaleFactor`).
-    static let minimumScale: CGFloat = 0.7
+    /// Labels never shrink: a row that needs more room scrolls sideways instead, and shrinking would take TV text under
+    /// the brand's 23 pt floor (BrandRulesTests).
+    static let minimumScale: CGFloat = 1
 
     /// The one label width every quality button of the card has (the columns line up across the rows): the widest
     /// label's, or a share of `room` among the most buttons any row has when that is narrower, but never narrower than
@@ -266,7 +267,7 @@ struct SportChannelCard: View {
                     ForEach(Array(buttons.enumerated()), id: \.element.id) { column, button in
                         let copyAction = SportRows.channelAction(event, on: button.copy, now: now)
                         Button { choose(button.copy) } label: {
-                            Text(button.title).lineLimit(1).minimumScaleFactor(Rules.minimumScale).pigFigures()
+                            Text(button.title).lineLimit(1).pigFigures()
                                 .frame(width: labelWidth)
                         }
                         .disabled(!enabled[column])

@@ -65,8 +65,8 @@ final class SportChannelCardTests: XCTestCase {
         // One width: the widest label's, the same for every button of every row.
         let width = Rules.buttonWidth(widest: 141.3, columns: 3, room: 640, gap: 16)
         XCTAssertEqual(width, 142)
-        // More buttons than fit at that width: all shrink to one share together.
-        XCTAssertEqual(Rules.buttonWidth(widest: 141.3, columns: 6, room: 640, gap: 16), 93)
+        // More buttons than fit at that width: the width holds (the row scrolls sideways), labels never shrink.
+        XCTAssertEqual(Rules.buttonWidth(widest: 141.3, columns: 6, room: 640, gap: 16), 142)
     }
 
     /// Codex round 1 (item 18): with six qualities on a row, each label got a sixth of the columns' room (about 45 pt)
@@ -78,7 +78,7 @@ final class SportChannelCardTests: XCTestCase {
         // The TV card's label room for six columns: 640 pt less each button's 24 pt padding either side.
         let room: CGFloat = 640 - 6 * 2 * 24
         let width = Rules.buttonWidth(widest: widest, columns: 6, room: room, gap: 16)
-        XCTAssertGreaterThanOrEqual(width, widest * 0.7, "\(width) pt cuts \"1080 · 50\" (\(widest) pt) short")
+        XCTAssertGreaterThanOrEqual(width, widest, "\(width) pt cuts \"1080 · 50\" (\(widest) pt) short")
         let block = Rules.blockWidth(labelWidth: width, count: 6, padding: 24, gap: 16)
         XCTAssertTrue(Rules.overflows(block: block, room: 640), "the six-quality row scrolls sideways")
         XCTAssertFalse(Rules.overflows(block: Rules.blockWidth(labelWidth: width, count: 3, padding: 24, gap: 16), room: 640))
