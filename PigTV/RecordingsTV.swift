@@ -87,6 +87,22 @@ nonisolated enum RecordingsTV {
         }
     }
 
+    /// The tab with nothing recorded yet: whether the pills show, the pill in force, and Coming up through it.
+    struct EmptyPage: Equatable, Sendable {
+        let showsPills: Bool
+        let filter: Filter
+        let comingUp: [ScheduledRecording]
+    }
+
+    /// Codex round 1 (1.4.3 items 21, 22): with nothing recorded the tab dropped its pills and listed every schedule, so
+    /// sport and shows scheduled could not be told apart, and removing the last recording brought a mixed Coming up back
+    /// under Sport or Shows. With anything scheduled the pills stay and Coming up goes through the pill; with nothing,
+    /// no pills and All.
+    static func emptyPage(comingUp items: [ScheduledRecording], filter: Filter, rules: [RecordingRule] = []) -> EmptyPage {
+        guard !items.isEmpty else { return EmptyPage(showsPills: false, filter: .all, comingUp: []) }
+        return EmptyPage(showsPills: true, filter: filter, comingUp: comingUp(items, filter, rules: rules))
+    }
+
     /// The recording rules whose schedules are sport: one game (C-M `game`), every game of a team, a sport's.
     static let sportRuleKinds: Set<String> = ["game", "team", "sport"]
 

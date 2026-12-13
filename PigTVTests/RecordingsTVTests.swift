@@ -57,6 +57,21 @@ final class RecordingsTVTests: XCTestCase {
         XCTAssertEqual(RecordingsTV.comingUp(items, .shows, rules: rules).count, 2, "All N scheduled counts what is shown")
     }
 
+    /// Codex round 1 (1.4.3 items 21, 22): with nothing recorded the tab dropped its pills and listed every schedule.
+    /// With schedules the pills stay and Coming up goes through the pill; with none, no pills.
+    func testNothingRecordedKeepsThePillsAndFiltersComingUp() throws {
+        let game = try schedule(#"{"id":1,"title":"Bulls v Rockets","program_start":1000,"program_end":2000,"status":"scheduled"}"#)
+        let show = try schedule(#"{"id":2,"title":"Gardening Australia","program_start":2000,"program_end":3000,"status":"scheduled"}"#)
+        let sport = RecordingsTV.emptyPage(comingUp: [game, show], filter: .sport)
+        XCTAssertTrue(sport.showsPills)
+        XCTAssertEqual(sport.filter, .sport)
+        XCTAssertEqual(sport.comingUp.map(\.id), [1], "only the sport schedules under Sport")
+        XCTAssertEqual(RecordingsTV.emptyPage(comingUp: [game, show], filter: .shows).comingUp.map(\.id), [2])
+        let nothing = RecordingsTV.emptyPage(comingUp: [], filter: .sport)
+        XCTAssertFalse(nothing.showsPills, "nothing scheduled either: the tab's own empty page")
+        XCTAssertEqual(nothing.filter, .all)
+    }
+
     /// 1.4.3 (item 22): Shows with no recordings was a blank Latest over "All 0 recordings ›". With nothing in the pill
     /// there is no "All 0" row (nor "All 0 scheduled"); the pill's empty state stands in the hero's place.
     func testNothingInThePillIsAnEmptyStateNotAnAll0Row() {

@@ -296,6 +296,40 @@ struct RecordingsView: View {
     /// 1.4.3 (item 21): Coming up through the same pill.
     private var tvComingUp: [ScheduledRecording] { RecordingsTV.comingUp(comingUp, filter, rules: store.rules) }
 
+    /// The All / Sport / Shows pills, one line under the hero.
+    private var tvPills: some View {
+        HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+            ForEach(RecordingsTV.Filter.allCases) { item in
+                Button { filter = item } label: { Text(item.title) }
+                    .buttonStyle(PigRootPillStyle(selected: filter == item))
+                    .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
+                    .accessibilityAddTraits(filter == item ? .isSelected : [])
+            }
+        }
+        .focusSection()
+    }
+
+    /// Codex round 1 (1.4.3 items 21, 22): nothing recorded yet. With schedules the pills stay and Coming up goes
+    /// through them, the hero's place saying the pill has no recording; with none, the tab's own empty page.
+    @ViewBuilder
+    private var tvEmpty: some View {
+        let page = RecordingsTV.emptyPage(comingUp: comingUp, filter: filter, rules: store.rules)
+        if let title = RecordingsTV.emptyTitle(page.filter), let text = RecordingsTV.emptyText(page.filter) {
+            RecordingsTVFilterEmpty(title: title, text: text)
+        } else {
+            // Round 53 (R53TvRecEmpty): the message in the banner's place, Coming up's column below it.
+            RecordingsEmpty(openGuide: openGuide)
+                .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
+                .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+                .focusSection()
+        }
+        if page.showsPills { tvPills }
+        HStack {
+            Spacer(minLength: 0)
+            RecordingsTVComingUp(items: page.comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
+        }
+    }
+
     /// F4 B: the hero banner, then Latest beside Coming up.
     @ViewBuilder
     private var tvContent: some View {
@@ -315,17 +349,7 @@ struct RecordingsView: View {
             RecordingsTVFilterEmpty(title: title, text: text)
         }
         // Build 2 (D2): the All / Sport / Shows filter lost its header row, so it is one line of pills under the hero.
-        if !isEmptyState {
-            HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                ForEach(RecordingsTV.Filter.allCases) { item in
-                    Button { filter = item } label: { Text(item.title) }
-                        .buttonStyle(PigRootPillStyle(selected: filter == item))
-                        .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
-                        .accessibilityAddTraits(filter == item ? .isSelected : [])
-                }
-            }
-            .focusSection()
-        }
+        if !isEmptyState { tvPills }
         HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
             if tvShelf.isEmpty {
                 Spacer(minLength: 0) // Coming up keeps its place on the right (as the tab's empty page)
@@ -364,15 +388,7 @@ struct RecordingsView: View {
                             .pigStateFillsPage()
                     case .empty, .emptyStale:
                         #if os(tvOS)
-                        // Round 53 (R53TvRecEmpty): the message in the banner's place, Coming up's column below it.
-                        RecordingsEmpty(openGuide: openGuide)
-                            .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.bannerHeight)
-                            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-                            .focusSection()
-                        HStack {
-                            Spacer(minLength: 0)
-                            RecordingsTVComingUp(items: comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
-                        }
+                        tvEmpty
                         #else
                         RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
                         #endif
