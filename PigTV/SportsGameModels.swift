@@ -58,6 +58,32 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
   /// C-O/C-R since 1.4.0 (server, additive): the game's stage in ESPN's words ("Round 20", "3rd Test", "Semifinals - 1st
   /// Leg"); absent when none or from an older server. Decoded leniently.
   var stage: Lenient<String>? = nil
+  /// C-O/C-R (spec O4, 13 Dec 2026, additive): where the game is played, from ESPN's `competitions[].venue`; null or
+  /// absent when none or from an older server. Decoded leniently: malformed is absent, never the card.
+  var venue: Lenient<Venue>? = nil
+
+  /// The venue's name ("Bank of America Stadium"), nil when none.
+  var venueName: String? { venue?.value.flatMap { $0.name.isEmpty ? nil : $0.name } }
+
+  struct Venue: Decodable, Equatable, Sendable {
+    let name: String
+    var city: String? = nil
+
+    enum CodingKeys: String, CodingKey { case name, city }
+
+    init(name: String, city: String? = nil) {
+      self.name = name
+      self.city = city
+    }
+
+    /// A venue needs its name; a city of another type is left out.
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      name = try c.decode(String.self, forKey: .name).trimmingCharacters(in: .whitespacesAndNewlines)
+      let town = ((try? c.decodeIfPresent(String.self, forKey: .city)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      city = town?.isEmpty == false ? town : nil
+    }
+  }
 
   /// Record's airings: `slots` when the server sent them, else `channels`.
   var recordSlots: [SportEventChannel] { slots?.value.flatMap { $0.isEmpty ? nil : $0 } ?? channels }
@@ -128,14 +154,19 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
     /// C-O (#334, additive): the team's short code ("GB"), for the player's live games list. Absent on older servers;
     /// one that is empty or of another type is left out, never the competitor.
     var abbreviation: String? = nil
+    /// C-O/C-R (spec O4, 13 Dec 2026, additive): the team's overall record as ESPN sums it up ("7-6"; football "W-D-L").
+    /// The server leaves it out for an account with Avoid spoilers on, and when ESPN has none; one that is empty or of
+    /// another type is left out, never the competitor.
+    var record: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation }
+    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation, record }
 
-    init(id: String, name: String, logo: String?, abbreviation: String? = nil) {
+    init(id: String, name: String, logo: String?, abbreviation: String? = nil, record: String? = nil) {
       self.id = id
       self.name = name
       self.logo = logo
       self.abbreviation = abbreviation
+      self.record = record
     }
 
     init(from decoder: Decoder) throws {
@@ -146,6 +177,9 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
       let code = ((try? c.decodeIfPresent(String.self, forKey: .abbreviation)) ?? nil)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       abbreviation = code?.isEmpty == false ? code : nil
+      let summary = ((try? c.decodeIfPresent(String.self, forKey: .record)) ?? nil)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      record = summary?.isEmpty == false ? summary : nil
     }
     /// Only use cached same-server logos. Never fetch source URLs from a card.
     var cachedLogo: String? {

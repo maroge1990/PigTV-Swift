@@ -905,6 +905,43 @@ final class SportFrontBannersTests: XCTestCase {
         }
     }
 
+    /// Spec O4 (13 Dec 2026, additive): a card's `venue` and each competitor's `record` decode; an older server's card
+    /// (neither) decodes as before, and a malformed one drops the field, never the card or the competitor.
+    func testACardDecodesItsVenueAndRecordsTolerantly() throws {
+        let chiefs = try XCTUnwrap(try front().games.first { $0.id == "espn:football/nfl:406" })
+        XCTAssertEqual(chiefs.venue?.value, SportsGame.Venue(name: "GEHA Field at Arrowhead Stadium", city: "Kansas City"))
+        XCTAssertEqual(chiefs.venueName, "GEHA Field at Arrowhead Stadium")
+        XCTAssertEqual(chiefs.competitors.map(\.record), ["7-6", "3-10"])
+        let packers = try XCTUnwrap(try front().games.first { $0.id == "espn:football/nfl:401" })
+        XCTAssertNil(packers.venue, "an older server: no venue")
+        XCTAssertEqual(packers.competitors.map(\.record), [nil, nil], "an older server (or Avoid spoilers): no records")
+
+        let odd = try front { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:406" {
+                games[index]["venue"] = ["city": "Kansas City"] // no name
+                var sides = games[index]["competitors"] as? [[String: Any]] ?? []
+                sides[0]["record"] = 7
+                sides[1]["record"] = "  "
+                games[index]["competitors"] = sides
+            }
+            for index in games.indices where games[index]["id"] as? String == "espn:football/nfl:401" {
+                games[index]["venue"] = NSNull()
+                var sides = games[index]["competitors"] as? [[String: Any]] ?? []
+                sides[0]["record"] = " 10-2-1 "
+                games[index]["competitors"] = sides
+            }
+            json["games"] = games
+        }
+        let malformed = try XCTUnwrap(odd.games.first { $0.id == "espn:football/nfl:406" }, "the card stays")
+        XCTAssertNil(malformed.venueName, "a venue without its name is absent")
+        XCTAssertEqual(malformed.competitors.map(\.name), ["Chiefs", "Bills"], "the competitors stay")
+        XCTAssertEqual(malformed.competitors.map(\.record), [nil, nil], "a record of another type or empty is absent")
+        let nulled = try XCTUnwrap(odd.games.first { $0.id == "espn:football/nfl:401" })
+        XCTAssertNil(nulled.venueName, "venue null")
+        XCTAssertEqual(nulled.competitors.first?.record, "10-2-1", "trimmed")
+    }
+
     /// The colour `color` renders as (light appearance), RGBA.
     private static func colour(of color: Color) throws -> [UInt8] {
         let renderer = ImageRenderer(content: color.frame(width: 4, height: 4).environment(\.colorScheme, .light))

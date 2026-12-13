@@ -179,17 +179,23 @@
       "end": null,
       "session": null,
       "circuit": null,
+      "venue": {
+        "name": "GEHA Field at Arrowhead Stadium",
+        "city": "Kansas City"
+      },
       "format": null,
       "competitors": [
         {
           "id": "12",
           "name": "Chiefs",
-          "logo": null
+          "logo": null,
+          "record": "7-6"
         },
         {
           "id": "2",
           "name": "Bills",
-          "logo": null
+          "logo": null,
+          "record": "3-10"
         }
       ],
       "status": "scheduled",
