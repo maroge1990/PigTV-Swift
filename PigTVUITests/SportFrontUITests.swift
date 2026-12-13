@@ -91,7 +91,7 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertFalse(any["sport.front.scores"].exists, "no Scores pill")
         XCTAssertFalse(app.buttons["page.header.search"].exists, "no Search pill (Search is a tab)")
         XCTAssertTrue(any["sport.front.row.label"].exists, "the row's label")
-        XCTAssertTrue(any["sport.front.row.label"].label.contains("then starting soon"), any["sport.front.row.label"].label)
+        XCTAssertFalse(any["sport.front.row.label"].label.contains("then starting soon"), any["sport.front.row.label"].label)
         let banners = any["sport.front.banners"].frame
         XCTAssertLessThanOrEqual(banners.minY, 160, "the banner starts under the tab bar (y 140): \(banners)")
         let nba = app.buttons["sport.front.game.espn:basketball/nba:1"].frame

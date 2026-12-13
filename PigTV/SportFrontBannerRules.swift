@@ -709,18 +709,19 @@ nonisolated enum SportFrontBannerRules {
         return TVRow(live: live, soon: soon)
     }
 
-    /// The row's label: "● 9 live · then starting soon" (the dot drawn beside `live`), "● 9 live" with nothing to
-    /// come, "Starting soon" with nothing live.
+    /// The row's label: "● 9 live" (the dot drawn beside `live`) whenever anything is live, "Starting soon" with nothing
+    /// live. 1.4.2 (item 10): no "· then starting soon" after the live count.
     struct RowLabel: Equatable, Sendable {
         let live: String?
         let rest: String?
     }
 
     static func rowLabel(live: Int, soon: Bool, day: String? = nil) -> RowLabel {
-        // the first game to come is on another day: "Starting soon · Sun"
-        let on = day.map { " · \($0)" } ?? ""
-        guard live > 0 else { return RowLabel(live: nil, rest: "Starting soon" + on) }
-        return RowLabel(live: "\(live) live", rest: soon ? "· then starting soon" + on : nil)
+        guard live > 0 else {
+            // the first game to come is on another day: "Starting soon · Sun"
+            return RowLabel(live: nil, rest: "Starting soon" + (day.map { " · \($0)" } ?? ""))
+        }
+        return RowLabel(live: "\(live) live", rest: nil)
     }
 
     /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when

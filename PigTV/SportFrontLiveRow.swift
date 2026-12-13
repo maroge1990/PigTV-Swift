@@ -2,7 +2,7 @@ import SwiftUI
 
 // Build 2 (D6; Mark 11 Dec 2026, Q3 option B): under the Apple TV Sport home's banners, ONE game row: every live game
 // first (any sport, the most recent start first), a 4 pt divider, then the games starting in the next 12 hours (by
-// start). Its label: "● N live · then starting soon" ("Starting soon" with nothing live); nothing live or soon: the quiet
+// start). Its label: "● N live" ("Starting soon" with nothing live; 1.4.2 item 10); nothing live or soon: the quiet
 // card (N11). Selecting a game is the cards' rule (`SportGamePress`), holding it the one menu (`SportCardMenu`, D-44).
 // Then the sport chips, each opening its page.
 // 1.4.0 (D1, T1 option A; replaces build 2's D13 lift in place on this row only): a tile at rest (236 x 170) is the two
@@ -90,7 +90,7 @@ struct SportFrontLiveRow: View {
         }
     }
 
-    /// "● 9 live · then starting soon", "● 9 live", or "Starting soon"; the first game's day when it is not today.
+    /// "● 9 live", or "Starting soon" (with the first game's day when it is not today).
     private func label(live: Int, soon: Bool, day: String?) -> some View {
         let words = SportFrontBannerRules.rowLabel(live: live, soon: soon, day: day)
         return HStack(spacing: PigSpacing.xs) {

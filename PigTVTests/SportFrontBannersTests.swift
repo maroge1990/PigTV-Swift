@@ -649,10 +649,12 @@ final class SportFrontBannersTests: XCTestCase {
         }
     }
 
-    /// Build 2 (D6): "● 9 live · then starting soon"; "Starting soon" with nothing live.
+    /// Build 2 (D6): "● 9 live"; "Starting soon" with nothing live. 1.4.2 (item 10): never "· then starting soon".
     func testTheTVRowLabel() {
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 9, soon: true),
-                       SportFrontBannerRules.RowLabel(live: "9 live", rest: "· then starting soon"))
+                       SportFrontBannerRules.RowLabel(live: "9 live", rest: nil))
+        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 9, soon: true, day: "Sun"),
+                       SportFrontBannerRules.RowLabel(live: "9 live", rest: nil))
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 2, soon: false), SportFrontBannerRules.RowLabel(live: "2 live", rest: nil))
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true), SportFrontBannerRules.RowLabel(live: nil, rest: "Starting soon"))
     }
@@ -737,7 +739,7 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(Self.drawn(dated, outside: above), Self.drawn(plain, outside: above), "nothing of the day beside the line")
         XCTAssertGreaterThan(Self.drawn(dated, outside: .zero), Self.drawn(plain, outside: .zero), "control: the day is drawn")
         XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 0, soon: true, day: "Sun").rest, "Starting soon · Sun")
-        XCTAssertEqual(SportFrontBannerRules.rowLabel(live: 1, soon: true, day: "Sun").rest, "· then starting soon · Sun")
+        XCTAssertNil(SportFrontBannerRules.rowLabel(live: 1, soon: true, day: "Sun").rest, "1.4.2 (item 10): the live count alone")
         XCTAssertNil(SportFrontBannerRules.rowLabel(live: 1, soon: false, day: nil).rest)
     }
 
