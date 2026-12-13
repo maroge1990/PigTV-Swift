@@ -30,6 +30,8 @@ final class SportPresenter: ObservableObject {
     /// saved since the cards were drawn (game id -> its rule id, or nil once removed), so a card changes at once.
     @Published private(set) var futureSaving = false
     @Published var futureError: String?
+    /// 1.4.2 (Codex round 2): a word for the viewer, such as a banner game that can be recorded closer to the day.
+    @Published var notice: String?
     @Published private(set) var futureAnswers: [String: SportFutureRecord.Answer] = [:]
     private var afterDismiss: (() -> Void)?
     /// #36 (Apple 401): when the play waiting for the page to close was pressed (ZapClock's clock).
@@ -129,6 +131,11 @@ private struct SportPages: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(presenter.futureError ?? "")
+            }
+            .alert("Not yet", isPresented: Binding(get: { presenter.notice != nil }, set: { if !$0 { presenter.notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(presenter.notice ?? "")
             }
             .detailCover(item: $presenter.presented, onDismiss: presenter.dismissed) { presentation in
                 switch presentation.page {

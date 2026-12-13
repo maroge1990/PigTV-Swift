@@ -134,8 +134,8 @@ nonisolated enum SportFrontBannerRules {
         var shown = buttons(status: event.status, watch: event.watch, recording: event.recording, noun: kind == .driver ? "race" : nil)
         // 1.4.2 (server 1043, Codex round 1): a game with a rule made for it (from this banner or elsewhere) says so once
         // the page reloads: "waiting for a channel" while it waits, and Record options; "will record" needs a schedule.
-        if event.status == .scheduled, event.recording == nil, let rule = event.gameRule {
-            if rule.waiting { state = (waitingWords, .plain) }
+        if event.status == .scheduled, event.recording == nil, event.gameRule?.waiting == true {
+            state = (waitingWords, .plain)
             shown = [Button(label: "Record options", action: .record)]
         }
         let words = progress && event.status == .finished ? progressWords(event.watch) ?? state.words : state.words
@@ -460,6 +460,9 @@ nonisolated enum SportFrontBannerRules {
             "competitors": sides.enumerated().map { ["id": "side\($0.offset)", "name": $0.element] },
         ]
         if let end = event.end { card["end"] = end }
+        // Codex round 2 (high): the rule it waits on (server 1043), so Record options offers to cancel that rule, as on
+        // a card (C-R's `recordWhenListed`), never a second Record that changes nothing
+        if let rule = event.gameRule, rule.waiting { card["recordWhenListed"] = ["ruleId": rule.id] }
         guard let data = try? JSONSerialization.data(withJSONObject: card) else { return nil }
         return try? JSONDecoder().decode(SportsGame.self, from: data)
     }

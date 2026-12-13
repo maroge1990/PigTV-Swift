@@ -275,6 +275,12 @@ nonisolated enum PendingGames {
     static let status = ScheduledRecording.waitingForChannelStatus
     static let words = ScheduledRecording.waitingForChannelWords
 
+    /// 1.4.2 (Codex round 2): Coming up with nothing in it, when the rules could not be read: the games waiting for a
+    /// channel are unknown, so never "Nothing scheduled".
+    static func emptyWords(rulesFailed: Bool) -> String {
+        rulesFailed ? "Games waiting for a channel couldn't be checked" : "Nothing scheduled"
+    }
+
     /// 1.4.2 (Codex round 1): Coming up's count, the waiting games apart: "2 scheduled", "2 scheduled, 1 waiting for a
     /// channel", "1 waiting for a channel".
     static func counts(_ items: [ScheduledRecording]) -> String {

@@ -380,6 +380,7 @@ struct RecordingsTVLatest: View {
 /// Coming up: the side column (84 pt rows, a ring top-right; a clash on the warning tint with the word "Clash").
 struct RecordingsTVComingUp: View {
     let items: [ScheduledRecording]
+    var empty = "Nothing scheduled"
     let open: () -> Void
 
     var body: some View {
@@ -388,7 +389,7 @@ struct RecordingsTVComingUp: View {
             RecordingsTVHeading(title: "Coming up", detail: RecordingsTV.clashSummary(items))
             VStack(spacing: 0) {
                 if items.isEmpty {
-                    Text("Nothing scheduled").font(.system(size: PigType.body)).foregroundStyle(Color.pigSecondary)
+                    Text(empty).font(.system(size: PigType.body)).foregroundStyle(Color.pigSecondary)
                         .frame(maxWidth: .infinity, minHeight: RecordingsTVMetrics.comingUpRowHeight)
                 }
                 ForEach(items.prefix(RecordingsTV.comingUpCount)) { item in

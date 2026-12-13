@@ -917,7 +917,9 @@ extension SportGamePress {
         case .fromStart, .resume:
             playRecording(action, gameId: id, recordingId: recordingId, app: app)
         case .notYet:
-            app.browse?.actionMessage = SportFrontBannerRules.notYetWords
+            // Codex round 2 (high): said where the viewer is (the Sport pages' notice), never in a message nobody shows
+            if let presenter { presenter.notice = SportFrontBannerRules.notYetWords }
+            else { app.error = SportFrontBannerRules.notYetWords }
         }
     }
 

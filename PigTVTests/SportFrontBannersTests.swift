@@ -511,6 +511,20 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue((shown.top?.kicker ?? "").lowercased().contains("waiting for a channel"), (shown.top?.kicker ?? ""))
         XCTAssertFalse((shown.top?.kicker ?? "").lowercased().contains("will record"))
         XCTAssertEqual(shown.buttons, [.init(label: "Record options", action: .record)])
+        // Codex round 2 (high): Record options acts on that rule (cancel it), as on a card, never a second Record
+        let game = try XCTUnwrap(SportFrontBannerRules.listingGame(decoded, league: "NBA", now: Self.now))
+        XCTAssertEqual(game.recordWhenListed?.ruleId, 12)
+        // a rule no longer waiting (it acted, or is off) is not shown as one: plain Record
+        var acted = decoded; acted.gameRule = .init(id: 12, waiting: false)
+        let plain = SportBanners.Banner(follow: SportBanners.Follow(name: "Chicago Bulls", league: "NBA"), featured: 0, events: [acted])
+        XCTAssertEqual(SportFrontBannerRules.shown(plain, chosenEvent: 0, chosenSessions: [:], front: front, hidden: false, now: Self.now).buttons,
+                       [.init(label: "Record", action: .record)])
+        XCTAssertNil(SportFrontBannerRules.listingGame(acted, league: "NBA", now: Self.now)?.recordWhenListed)
+        // Codex round 2 (high): the words are shown where the viewer is (the Sport pages' notice), not a message nobody shows
+        let press = try SourceFiles.text("SportFrontBanners.swift")
+        XCTAssertTrue(press.contains("presenter.notice = SportFrontBannerRules.notYetWords"))
+        let pages = try SourceFiles.text("SportPages.swift")
+        XCTAssertTrue(pages.contains(".alert(\"Not yet\", isPresented: Binding(get: { presenter.notice != nil }"))
     }
 
     func testABannerGameToComeWithNoCardStillRecords() throws {

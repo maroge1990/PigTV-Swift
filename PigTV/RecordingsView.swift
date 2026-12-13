@@ -126,6 +126,7 @@ struct RecordingsView: View {
     private var shelf: [Recording] { RecordingsHome.shelf(model.recordings, hidden: store.pendingRemovals) }
     private var featured: Recording? { RecordingsHome.featured(shelf) { model.progress(for: $0) } }
     private var cards: [Recording] { RecordingsHome.cards(shelf, featured: featured) }
+    private var comingUpEmpty: String { PendingGames.emptyWords(rulesFailed: store.rulesError != nil) }
     private var comingUp: [ScheduledRecording] {
         RecordingsHome.comingUp(model.schedules, hidden: store.pendingRemovals,
                                 pending: PendingGames.rows(store.rules, schedules: model.schedules, hidden: store.pendingRemovals, now: Date()))
@@ -285,7 +286,7 @@ struct RecordingsView: View {
                                league: { RecordingsTV.league($0, games: games) },
                                client: model.client,
                                open: open, openAll: { path.append(.all) })
-            RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
+            RecordingsTVComingUp(items: comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
         }
     }
     #endif
@@ -318,7 +319,7 @@ struct RecordingsView: View {
                             .focusSection()
                         HStack {
                             Spacer(minLength: 0)
-                            RecordingsTVComingUp(items: comingUp) { path.append(.scheduled) }
+                            RecordingsTVComingUp(items: comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
                         }
                         #else
                         RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
@@ -353,7 +354,7 @@ struct RecordingsView: View {
                 switch state {
                 case .loading: ComingUpPlaceholder()
                 case .failed: EmptyView()
-                default: ComingUpStrip(items: comingUp, now: Date()) { path.append(.scheduled) }
+                default: ComingUpStrip(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
                 }
             }
             .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.bottom, PigSpacing.s)
@@ -405,7 +406,7 @@ struct RecordingsView: View {
                         .tvFocusSection()
                     }
                     #if os(tvOS)
-                    ComingUpStrip(items: comingUp, now: Date()) { path.append(.scheduled) }
+                    ComingUpStrip(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
                         .tvFocusSection()
                     #endif
     }
@@ -470,7 +471,7 @@ struct RecordingsView: View {
             case .loading:
                 ComingUpPlaceholder(card: true).padding(.horizontal, RecordingsMetrics.phoneEdge).padding(.bottom, PigSpacing.s)
             case .failed: EmptyView()
-            default: ComingUpCard(items: comingUp, now: Date()) { path.append(.scheduled) }
+            default: ComingUpCard(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
             }
         }
         .refreshable { await model.loadRecordings(); await model.reloadRules() }
@@ -721,6 +722,7 @@ private struct RecordingCard: View {
 private struct ComingUpStrip: View {
     let items: [ScheduledRecording]
     let now: Date
+    var empty = "Nothing scheduled"
     let open: () -> Void
 
     #if os(tvOS)
@@ -734,7 +736,7 @@ private struct ComingUpStrip: View {
             Text("Coming up").font(RecordingsMetrics.stripLabel).foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
             if items.isEmpty {
-                Text("Nothing scheduled").font(RecordingsMetrics.strip).foregroundStyle(.secondary)
+                Text(empty).font(RecordingsMetrics.strip).foregroundStyle(.secondary)
             }
             ForEach(items.prefix(shown)) { item in
                 let clash = RecordingsHome.clashes(item)
@@ -782,6 +784,7 @@ private struct ComingUpStrip: View {
 private struct ComingUpCard: View {
     let items: [ScheduledRecording]
     let now: Date
+    var empty = "Nothing scheduled"
     let open: () -> Void
 
     private var clashes: Int { items.filter(RecordingsHome.clashes).count }
@@ -808,7 +811,7 @@ private struct ComingUpCard: View {
                         Text(PendingGames.words).font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Nothing scheduled").font(.subheadline).foregroundStyle(.secondary)
+                    Text(empty).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .foregroundStyle(Color.pigText)
@@ -822,7 +825,7 @@ private struct ComingUpCard: View {
         .accessibilityLabel(items.first.map {
             "Coming up, \(PendingGames.counts(items)). Next: \($0.title), \(RecordingsHome.when($0.start, now: now))"
                 + ($0.isWaitingForChannel ? ", \(PendingGames.words)" : "")
-        } ?? "Coming up, nothing scheduled")
+        } ?? "Coming up, \(empty.lowercased())")
         .accessibilityHint("Opens Scheduled")
         .accessibilityIdentifier("recordings.comingUp.card")
     }

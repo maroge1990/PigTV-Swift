@@ -93,6 +93,9 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(PendingGames.counts([later] + pending), "1 scheduled, 2 waiting for a channel")
         XCTAssertEqual(PendingGames.counts([later]), "1 scheduled")
         XCTAssertEqual(PendingGames.counts(pending), "2 waiting for a channel")
+        // Codex round 2: rules unread, an empty Coming up never says "Nothing scheduled"
+        XCTAssertEqual(PendingGames.emptyWords(rulesFailed: false), "Nothing scheduled")
+        XCTAssertEqual(PendingGames.emptyWords(rulesFailed: true), "Games waiting for a channel couldn't be checked")
     }
 
     func testComingUpIsWhatIsStillToStartSoonestFirstWithItsClashes() throws {
