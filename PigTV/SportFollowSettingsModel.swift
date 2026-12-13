@@ -410,6 +410,12 @@ final class SportFollowSettingsModel: ObservableObject {
     /// 1.3.1: Search's line when its follows cannot be changed now (offline, or never read).
     static let cannotChange = "Not saved: your follows can't be changed until the server answers. Try again."
 
+    /// 1.6.1 (A1): the line a Follow press shows: nil once followed, else why not (the model's `message`, or
+    /// `cannotChange` when it has none).
+    nonisolated static func followLine(followed: Bool, message: String) -> String? {
+        followed ? nil : (message.isEmpty ? cannotChange : message)
+    }
+
     /// 1.3.1: Follow from Search. The team's name as the search spells it (the server's rosters), followed in `sport`,
     /// with the sport and `league` added first when the account does not follow them, in one save. Nothing is tried
     /// while the follows cannot be changed (`canEdit`). -> whether it is followed now; when not, `message` says why.

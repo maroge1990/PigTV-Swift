@@ -127,6 +127,8 @@ struct GuideSearchPage: View {
     /// Teams followed from this page (the server's `followed` is from before).
     @State private var followedHere: Set<String> = []
     @State private var followBusy: Set<String> = []
+    /// 1.6.1 (A1): a Follow that did not take, and why, by team.
+    @State private var followNotes = SearchFollowNotes()
     /// What the account follows (Settings › Sport's model), read when the page opens: Follow is offered in a followed
     /// league only. nil without the server's `sportFollows`.
     @State private var follows: SportFollows?
@@ -262,6 +264,11 @@ struct GuideSearchPage: View {
                     Text(PageWords.searchGuideOnly).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
                         .accessibilityIdentifier("search.guideOnly")
                 }
+                // 1.6.1 (A1): why a Follow did not take, as the Search tab says it
+                ForEach(followNotes.lines, id: \.self) { line in
+                    Text(line).font(DetailType.meta).foregroundStyle(Color.pigSecondary)
+                        .accessibilityIdentifier("search.followFailure")
+                }
                 ForEach(results.sections) { section in
                     resultSection(section, in: results)
                 }
@@ -390,8 +397,12 @@ struct GuideSearchPage: View {
     private func follow(_ team: LibrarySearchTeam, sport: String) {
         remember()
         followBusy.insert(team.id)
+        followNotes.set(nil, for: team.id)
         Task {
-            if await model.sportFollows.follow(sport, team.name) { followedHere.insert(team.id) }
+            let followed = await model.sportFollows.follow(sport, team.name)
+            if followed { followedHere.insert(team.id) }
+            followNotes.set(SportFollowSettingsModel.followLine(followed: followed, message: model.sportFollows.message),
+                            for: team.id)
             follows = model.sportFollows.follows
             followBusy.remove(team.id)
         }

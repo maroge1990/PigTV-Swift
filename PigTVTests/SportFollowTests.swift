@@ -341,6 +341,35 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(body, #"{"spoilerFree":true}"#, "a nil field is left out, never sent as null")
     }
 
+    /// 1.6.1 (A1, Codex fix check 2 on 530): the read just before a save fails: nothing is sent, "Not saved" says so,
+    /// and the retry builds on what the server holds then (a change another device made meanwhile is kept).
+    func testAFailedReadBeforeTheSaveSendsNothingAndTheRetryKeepsTheServersChange() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        account.followsStatus.value = 500
+        await model.addLeague("Football", "League Cup")
+        XCTAssertEqual(account.puts.value.count, 0, "no PUT without a fresh read")
+        XCTAssertTrue(model.message.hasPrefix("Not saved: "), model.message)
+        XCTAssertEqual(SportFollowSettingsModel.followLine(followed: false, message: model.message), model.message)
+        // meanwhile another device follows the Europa League; the server can be read again
+        account.follows.value = #"{"spoilerFree":true,"sports":[{"sport":"Football","leagues":["Premier League","Europa League"],"teams":["Arsenal"]}]}"#
+        account.followsStatus.value = 200
+        await model.addLeague("Football", "League Cup")
+        XCTAssertEqual(account.puts.value.count, 1)
+        XCTAssertEqual(leagues(account.puts.value[0]), ["Premier League", "Europa League", "League Cup"])
+        XCTAssertEqual(model.follows?.spoilerFree, true, "the other device's Hide scores is kept")
+    }
+
+    /// 1.6.1 (A1): the Guide's search says why a Follow did not take, as the Search tab does.
+    func testTheFollowLineSaysWhyAFollowFailed() {
+        XCTAssertNil(SportFollowSettingsModel.followLine(followed: true, message: "Following Arsenal."))
+        XCTAssertEqual(SportFollowSettingsModel.followLine(followed: false, message: "Not saved: offline."), "Not saved: offline.")
+        XCTAssertEqual(SportFollowSettingsModel.followLine(followed: false, message: ""), SportFollowSettingsModel.cannotChange)
+    }
+
     func testARefusedSaveSaysSoAndReadsTheFollowsAgain() async throws {
         let account = Account()
         let http = try server(account)
