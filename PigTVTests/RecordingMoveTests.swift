@@ -95,4 +95,41 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual(browse.actionError, "It’s recording now on Fox Footy, so it can’t be moved.")
         XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
     }
+
+    /// Codex 1.6.2 round 1 (medium): the move is decided on the press-time list. A schedule another device made on Fox
+    /// Footy after the pop-up opened (so the page has no binding for it) is still moved, never answered "Already set".
+    func testAScheduleMadeElsewhereSinceThePopUpOpenedIsMoved() async throws {
+        let scheduled = row(status: "scheduled")
+        nonisolated(unsafe) var listed = "[]"
+        let (browse, request, http) = try await page { request in
+            request.method == "GET" && request.path == "/api/recordings/scheduled" ? .json(listed) : .notFound
+        }
+        defer { http.stop() }
+        XCTAssertTrue((request.airingSchedules ?? [:]).isEmpty, "opened with nothing set to record")
+        listed = "[\(scheduled)]"
+        await browse.readSchedulesNow()
+        guard case .move(let live)? = RecordPlan.move(request, to: try airing(request, "kayo2"), schedules: browse.schedules) else {
+            return XCTFail("the schedule made elsewhere is moved")
+        }
+        XCTAssertEqual(live.id, 7)
+        XCTAssertNil(RecordPlan.move(request, to: try airing(request, "fox"), schedules: browse.schedules),
+                     "the airing it was made on elsewhere changes nothing")
+    }
+
+    /// Codex 1.6.2 round 1 (high): an airing that has ended never replaces a schedule still waiting on a longer one.
+    func testAnEndedAiringNeverReplacesTheSchedule() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page { request in
+            request.method == "GET" && request.path == "/api/recordings/scheduled" ? .json("[\(scheduled)]") : .notFound
+        }
+        defer { http.stop() }
+        let kayo = try airing(request, "kayo2")
+        let past = Double(Int64((Date().timeIntervalSince1970 - 7200) * 1000))
+        let ended = RecordRequest.Airing(channel: kayo.channel,
+                                         programme: GuideProgramme(title: "B v C", description: nil, startTime: past, endTime: past + 3_600_000))
+        let made = await browse.record(request, airing: ended, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertTrue(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").isEmpty, "nothing is moved")
+        XCTAssertNotNil(browse.actionError)
+    }
 }

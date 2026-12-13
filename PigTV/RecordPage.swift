@@ -382,13 +382,18 @@ nonisolated enum RecordPlan {
     }
 
     static func move(_ request: RecordRequest, to airing: RecordRequest.Airing, schedules: [ScheduledRecording]) -> Move? {
-        guard request.gameId != nil, let bound = request.airingSchedules, bound[airing.id] == nil else { return nil }
+        // Codex 1.6.2 round 1 (medium): decided on the press-time list, never on the bindings the page opened with: a
+        // schedule another device made since then is found by its game, and a bound row is checked where it is now.
+        guard let gameId = request.gameId else { return nil }
+        let bound = request.airingSchedules ?? [:]
+        let boundAiring = Dictionary(bound.map { ($0.value.id, $0.key) }, uniquingKeysWith: { a, _ in a })
         let chosen = airing.guideBounds
-        for other in request.airings where other.id != airing.id {
-            guard let schedule = bound[other.id] else { continue }
-            let was = other.guideBounds
-            guard was.start < chosen.end, chosen.start < was.end else { continue } // another day: a recording of its own
-            guard let live = schedules.first(where: { $0.id == schedule.id && $0.isActive }) else { continue }
+        for live in schedules where live.isActive && live.game == gameId {
+            let start = live.program_start, end = live.guideEnd // ms, as the guide's times
+            guard start < chosen.end, chosen.start < end else { continue } // another day: a recording of its own
+            if let on = boundAiring[live.id], on == airing.id { return nil } // already on the chosen airing
+            if boundAiring[live.id] == nil, live.channel_name == airing.channel.name,
+               abs(start - airing.programme.startTime) < 1000 { return nil } // made elsewhere on this same airing
             return live.status == "recording" ? .recordingNow(live) : .move(live)
         }
         return nil

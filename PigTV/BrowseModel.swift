@@ -1052,6 +1052,11 @@ final class BrowseModel: ObservableObject {
             actionError = PageWords.cancellingEarlierText
             return false
         }
+        // Codex 1.6.2 round 1 (high): an airing that has ended never replaces a schedule (nor makes one).
+        guard airing.programme.end > Date() else {
+            actionError = "This programme has ended. Refresh the guide to choose another programme."
+            return false
+        }
         // 1.6.2 (item 29, #329): the game already set to record on another channel or quality at this time: it moves
         // there (not started), never "Already set to record on X".
         switch RecordPlan.move(request, to: airing, schedules: schedules) {

@@ -460,6 +460,15 @@ final class PlayerGamesTests: XCTestCase {
         }
     }
 
+    /// Codex 1.6.2 round 1 (medium): who has the ball is a spoiler: with the scores hidden (Avoid spoilers, a cached
+    /// answer that still carries `situation`), no side is marked.
+    func testTheBallIsNotMarkedWhenScoresAreHidden() throws {
+        var nfl = Self.game("nfl")
+        nfl["situation"] = ["possession": "2", "down": 3]
+        let rows = PlayerGames.list(try Self.front([nfl]), hidden: true)
+        XCTAssertEqual(rows.first { $0.id == "nfl" }?.sides?.map(\.possession), [false, false])
+    }
+
     /// L2. Before: a game at half time read "Q2 0:00" (photo 13 Dec 2026): the clock was built from the period and clock
     /// whatever the status. A break reads as the served words, else "Break".
     func testAGameAtItsBreakReadsAsWords() throws {

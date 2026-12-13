@@ -484,7 +484,8 @@ nonisolated enum PlayerGames {
         let scores = SportFrontText.drawn(game, in: front, hidden: withheld).scores
         var sides: [PlayerGame.Side]?
         if game.competitors.count == 2, game.family != .motorsport {
-            let holder = possession(game)
+            // Codex 1.6.2 round 1 (medium): who has the ball is a spoiler too: shown only with the scores.
+            let holder = scores == nil ? nil : possession(game)
             sides = game.competitors.enumerated().map { index, team in
                 PlayerGame.Side(name: team.name, code: code(team), logo: team.cachedLogo,
                                 score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
