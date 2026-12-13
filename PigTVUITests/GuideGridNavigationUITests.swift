@@ -25,6 +25,13 @@ final class GuideGridNavigationUITests: XCTestCase {
         (app.collectionViews["guide.grid"].value as? String) ?? "<none>"
     }
 
+    /// Waits out the next half hour when it is nearer than `margin` (the longest this suite's sweep takes, with room).
+    private func startClearOfTheHalfHour(margin: TimeInterval = 120) {
+        let now = Date().timeIntervalSince1970
+        let next = (floor(now / 1800) + 1) * 1800
+        if next - now < margin { Thread.sleep(forTimeInterval: next - now + 3) }
+    }
+
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
@@ -59,6 +66,9 @@ final class GuideGridNavigationUITests: XCTestCase {
 
     @MainActor
     func testRightThroughTheDayAndLeftBackToTheTile() throws {
+        // 1.6.1 (B1): the live baseline moves on at each :00 and :30, so a run that crossed one expected 02:00 and found
+        // 02:30 (tf/509, the full gate on 533). The run starts clear of the next one.
+        startClearOfTheHalfHour()
         let app = launch()
         enterFirstRow(app)
         let start = focusedLabel(app)

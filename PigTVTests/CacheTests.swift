@@ -141,8 +141,12 @@ final class CacheTests: XCTestCase {
         LogoProtocol.holding = true
         let first = Task { @MainActor in try await client.artworkData("/api/logo/2") }
         let second = Task { @MainActor in try await client.artworkData("/api/logo/2") }
+        // 1.6.1 (B1): the cancellation lands once both callers wait on the one open fetch. Cancelled at once, it could land
+        // before either had run (iPhone under load), which tests another order than the one named here.
+        let end = Date().addingTimeInterval(10)
+        while LogoProtocol.count == 0 && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<5 { await Task.yield() }
         first.cancel()
-        // The cancellation lands while the one fetch is still open.
         try await holdOpen()
         let data = try await second.value
         XCTAssertEqual(data, Data("logo".utf8))

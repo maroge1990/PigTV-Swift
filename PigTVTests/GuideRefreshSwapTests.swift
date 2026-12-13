@@ -69,6 +69,9 @@ final class GuideRefreshSwapTests: XCTestCase {
         var seenDuringRequests: [Int] = []
         SwapServer.duringGuidePage = { MainActor.assumeIsolated { seenDuringRequests.append(m.guide.count) } }
         let changes = watch(m)
+        // 1.6.1 (B1): the window is the half hour the refresh ran in; a run that crossed one (five gate runs, 22-24 Nov)
+        // read the next half hour below, so either is the new window
+        let windowAtRefresh = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
         await m.refreshGuideIfStale(maxAge: 0)
         try await eventually { !m.guidePagingActive && !m.guideHasMore }
         SwapServer.duringGuidePage = nil
@@ -80,8 +83,9 @@ final class GuideRefreshSwapTests: XCTestCase {
         XCTAssertEqual(changes(), [1250], "the new guide reaches the Guide once, whole")
         XCTAssertGreaterThan(m.guideProgrammesVersion, versionBefore, "told as a programme change: the rows keep their count")
         // It is the new day's guide, as a load from scratch would leave it.
-        let window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
-        XCTAssertEqual(m.window, window)
+        let windowNow = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
+        XCTAssertTrue([windowAtRefresh, windowNow].contains(m.window), "\(m.window) is neither \(windowAtRefresh) nor \(windowNow)")
+        let window = m.window
         XCTAssertEqual(m.guide.map(\.rawID), (0..<1250).map { "p\($0)" })
         XCTAssertEqual(m.guide[700].programmes, ProductionGuideFixture.channels(count: 701, window: window)[700].programmes)
         XCTAssertNil(m.guideError)
