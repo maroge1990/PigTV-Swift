@@ -1640,7 +1640,9 @@ final class BrowseModel: ObservableObject {
         do {
             let body = RuleBody(kind: "game", match: game.title, preBufferMin: before, postBufferMin: after, gameId: game.id)
             let rule: RecordingRule = try await client.request("recordings/rules", method: "POST", body: body)
-            actionMessage = "It will record once it's in the TV guide."
+            // 1.4.2 (server 1045): a rule Record re-armed may schedule its listing at once
+            actionMessage = (rule.scheduled ?? 0) > 0 ? "Recording scheduled. You can review it in Recordings."
+                : "It will record once it's in the TV guide."
             PigHaptic.play(.record)
             return rule.id
         } catch {
