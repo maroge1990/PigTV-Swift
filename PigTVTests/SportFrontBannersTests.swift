@@ -1526,6 +1526,40 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(R.ladderShown(shown, hidden: true, scoresUnavailable: false), .placeholder, "scores hidden: blank")
     }
 
+    /// 1.4.3 (item 24, Mark 07:31Z): a banner with no ladder (tennis, cricket) still drew the divider and its two gaps,
+    /// so its tiles started in from the bar's edge. No ladder column: no divider, the first tile at the bar's inset. An
+    /// international cricket side never has a ladder, so it is never a blank placeholder.
+    func testABannerWithNoLadderHasNoDividerAndItsTilesStartAtTheInset() throws {
+        typealias R = SportFrontBannerRules
+        let json = """
+        {"now": 1793410062253, "spoilerFree": false, "scores": "fresh", "banners": [
+          {"follow": {"name": "Australia", "league": "Cricket", "sport": "Cricket"}, "events": []},
+          {"follow": {"name": "Alex de Minaur", "league": "ATP", "kind": "player"}, "events": []}
+        ]}
+        """
+        let answer = try JSONDecoder().decode(SportBanners.self, from: Data(json.utf8))
+        XCTAssertEqual(answer.banners.count, 2)
+        let cricket = answer.banners[0], tennis = answer.banners[1]
+        XCTAssertEqual(cricket.follow.kind, .team, "an older answer's national side reads as a team")
+        for banner in [cricket, tennis] {
+            let shown = R.ladderShown(banner, hidden: false, scoresUnavailable: false)
+            XCTAssertEqual(shown, .nothing, banner.follow.name)
+            XCTAssertFalse(R.barShowsLadder(shown, scoresUnavailable: false), "no ladder column, no divider")
+            XCTAssertEqual(R.barFirstTileX(showsLadder: R.barShowsLadder(shown, scoresUnavailable: false),
+                                           inset: SportFrontMetrics.barInset, ladderWidth: SportFrontMetrics.ladderWidth,
+                                           gap: PigSpacing.l),
+                           SportFrontMetrics.barInset, "the first tile at the bar's inset")
+            XCTAssertTrue(R.barShowsLadder(R.ladderShown(banner, hidden: false, scoresUnavailable: true), scoresUnavailable: true),
+                          "the scores-unavailable note keeps its column")
+        }
+        // A club's held-back ladder keeps its blank rows, and so its column and divider.
+        let arsenal = try banners().banners[1]
+        XCTAssertTrue(R.barShowsLadder(R.ladderShown(arsenal, hidden: false, scoresUnavailable: false), scoresUnavailable: false))
+        XCTAssertEqual(R.barFirstTileX(showsLadder: true, inset: SportFrontMetrics.barInset,
+                                       ladderWidth: SportFrontMetrics.ladderWidth, gap: PigSpacing.l),
+                       SportFrontMetrics.barInset + SportFrontMetrics.ladderWidth + 2 * PigSpacing.l + 1)
+    }
+
     /// A21: an F1 tile or backdrop with no art showed nothing; it now shows the series logo (C-Z `follow.seriesLogo`).
     func testAnF1TileWithNoArtShowsTheSeriesLogo() throws {
         typealias R = SportFrontBannerRules

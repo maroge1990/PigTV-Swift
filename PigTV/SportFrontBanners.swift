@@ -730,10 +730,19 @@ struct SportBannerCarousel: View {
     // MARK: The bar
 
     private func bar(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
-        HStack(spacing: PigSpacing.l) {
-            ladder(banner)
-                .frame(width: SportFrontMetrics.ladderWidth, alignment: .leading)
-            Rectangle().fill(Color.pigBorder).frame(width: 1, height: SportFrontMetrics.divider).accessibilityHidden(true)
+        // 1.4.3 (item 24): no ladder column (and no divider) when it would hold nothing: the tiles start at the inset
+        // (`SportFrontBannerRules.barFirstTileX`).
+        let showsLadder = SportFrontBannerRules.barShowsLadder(
+            SportFrontBannerRules.ladderShown(banner, hidden: hidden, scoresUnavailable: scoresUnavailable),
+            scoresUnavailable: scoresUnavailable)
+        return HStack(spacing: PigSpacing.l) {
+            if showsLadder {
+                ladder(banner)
+                    .frame(width: SportFrontMetrics.ladderWidth, alignment: .leading)
+                Rectangle().fill(Color.pigBorder)
+                    .frame(width: SportFrontBannerRules.barDivider, height: SportFrontMetrics.divider)
+                    .accessibilityHidden(true)
+            }
             tiles(banner, state)
         }
         .padding(.horizontal, SportFrontMetrics.barInset)

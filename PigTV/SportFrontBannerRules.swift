@@ -637,7 +637,24 @@ nonisolated enum SportFrontBannerRules {
         if let ladder = showsLadder(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
             return .rows(Array(ladder.rows.prefix(ladderRows)))
         }
-        return banner.follow.kind == .team ? .placeholder : .nothing
+        // 1.4.3 (item 24): an international cricket side never has a ladder, so a blank one would be invented: nothing.
+        let neverHasLadder = internationalCricket.contains(banner.follow.league)
+        return banner.follow.kind == .team && !neverHasLadder ? .placeholder : .nothing
+    }
+
+    /// 1.4.3 (item 24): the bar draws its ladder column and the divider after it only when the column holds something
+    /// (the rows, their blank placeholder, or the scores-unavailable note). With nothing (a driver, a player, a
+    /// national side) the tiles start at the bar's inset; before, the divider and both its gaps stayed and pushed them in.
+    static func barShowsLadder(_ shown: LadderShown, scoresUnavailable: Bool) -> Bool {
+        scoresUnavailable || shown != .nothing
+    }
+
+    /// The bar's 1 pt divider between the ladder column and the tiles.
+    static let barDivider: CGFloat = 1
+
+    /// The first tile's x in the bar: its inset, then (with the ladder column) the column, a gap, the divider and a gap.
+    static func barFirstTileX(showsLadder: Bool, inset: CGFloat, ladderWidth: CGFloat, gap: CGFloat) -> CGFloat {
+        showsLadder ? inset + ladderWidth + gap + barDivider + gap : inset
     }
 
     // MARK: Art
