@@ -2,32 +2,34 @@ import SwiftUI
 
 // The branded start-up view (Pig family brand), maroge1990/PigTV#342 option C, "Into the header" (Mark, 18 Nov 2026).
 // One pig from the first frame to the last:
-//   0-0.6 s   the launch frame: the canvas colour, the pig and its static halo, exactly the launch image (BrandLayout is
-//             the geometry of both; Tools/render-launch.swift draws the image), so nothing jumps.
-//   0.6 s on  the halo's bloom swells and settles (1.5 s); the name alone (the kit's wordmark, placed where the stacked
-//             lockup has it, never a second pig) rises 10 pt and fades in under the pig (from 0.95 s, 0.65 s).
-//   2.0 s on  (or later: once start-up has finished and the page Home opens on has its first content in and laid out,
-//             capped at 4 s past that point) the name fades out; the pig glides and shrinks onto the pig mark of
-//             Home's page header (PigPageHeader; on the Apple TV the tab view's corner pig, PigCornerMark) while the
-//             halo, the bloom and the canvas fade and Home fades in and glides
-//             18 pt up into place; at 3.2 s the header's own mark takes over at the same place and size, so nothing visibly swaps.
+//   the launch frame: the canvas colour, the pig and its static halo, exactly the launch image (BrandLayout is the
+//             geometry of both; Tools/render-launch.swift draws the image), so nothing jumps. It holds (at least 0.6 s)
+//             until the app is ready: start-up has finished, the page Home opens on has its first content in and laid
+//             out, and the first freshness pass (the guide, the Top Shelf) is done; the page and the pass are waited
+//             for at most 4 s past start-up's end (1.6.2, Mark: the animation stalled while the app worked under it).
+//   from ready (A) the halo's bloom swells and settles (1.5 s); the name alone (the kit's wordmark, placed where the
+//             stacked lockup has it, never a second pig) rises 10 pt and fades in under the pig (from A + 0.35 s, 0.65 s).
+//   A + 1.4 s the name fades out; the pig glides and shrinks onto the pig mark of Home's page header (PigPageHeader; on
+//             the Apple TV the tab view's corner pig, PigCornerMark) while the halo, the bloom and the canvas fade and
+//             Home fades in and glides 18 pt up into place; at A + 2.6 s the header's own mark takes over at the same
+//             place and size, so nothing visibly swaps. Nothing loads while it plays (`AppRootCover.keepFresh`).
 // Home's glide is drawn, never laid out: a UIKit transform on the view that holds Home's tabs (found from the header's
 // landing spot, `SplashGlideProbe`), which SwiftUI's layout never sees. A SwiftUI offset (or visualEffect, or projection)
 // moved Home against the screen's safe area and SwiftUI laid the page out again by its new insets (60 pt lower on the
 // Apple TV, a 1-2 pt shimmer on the iPad and iPhone), so the pig landed where the header was while risen and the page
 // jumped when it settled. Home without tabs (sign-in, Offline) has no header to land on and only fades.
-// The splash holds its full length even when start-up is quicker (this changes brand §8's "never adds delay"; Mark's
-// choice), and waits for the opening page's first content so the pig lands on a page that is already still (Mark, 19 Nov
-// 2026). It plays on a cold launch only: a return from the background shows the app as it was left, with no splash. With
+// The splash plays its full sequence even when start-up is quicker (this changes brand §8's "never adds delay"; Mark's
+// choice), and only once the opening page's first content is in, so the pig lands on a page that is already still (Mark,
+// 19 Nov 2026). It plays on a cold launch only: a return from the background shows the app as it was left, with no splash. With
 // no saved sign-in there is no splash (LaunchStep): the first screen is sign-in, not Home.
 //
 // Reduce Motion: no bloom, the name fades in without rising, and the splash cross-fades to Home (no flight). Reduce
-// Transparency: plain canvas, no glow. The quiet progress indicator shows only when start-up is still running after
-// the sequence would have ended.
+// Transparency: plain canvas, no glow. The quiet progress indicator shows over the launch frame only when start-up is
+// still running after the whole sequence would have ended.
 
 /// #342: the splash's timeline in seconds from its first frame, and its decisions (pure, `SplashTimelineTests`).
 nonisolated enum SplashTimeline {
-    /// The launch frame holds.
+    /// The launch frame holds at least this long.
     static let launchHold: Double = 0.6
     /// The bloom swells, then settles.
     static let bloomSwell: Double = 0.75
@@ -37,6 +39,8 @@ nonisolated enum SplashTimeline {
     static let nameIn: Double = 0.65
     /// The earliest hand-off: the pig and the name have settled.
     static let settled: Double = 2.0
+    /// From the animation's start (the launch frame's end) to the settled pig and name, the hand-off's start: 1.4 s.
+    static var playToSettled: Double { settled - launchHold }
     /// From the hand-off's start: the name fades out at once; the pig flies after `flightDelay`; Home glides in after
     /// `revealDelay`. Both end together.
     static let nameOut: Double = 0.3
@@ -58,39 +62,47 @@ nonisolated enum SplashTimeline {
 
     /// The page Home opens on is laid out this long after it says its first content is in (`splashPageReady`).
     static let pageSettle: Double = 0.15
-    /// The longest the hand-off waits for that page, past the settled pig and name (or start-up's end, if later).
-    static let pageWaitCap: Double = 4
+    /// The longest the launch frame waits for that page and the first freshness pass, past start-up's end.
+    static let readyWaitCap: Double = 4
 
-    /// When the hand-off starts: once the pig and the name have settled, start-up has finished, and the opening page's
-    /// first content is in and laid out (`pageReadyAt` + `pageSettle`), whichever is latest; but never more than
-    /// `pageWaitCap` after the first two. nil while start-up still runs (the splash waits on the settled pig and name).
-    /// `pageReadyAt`: when the page said its content is in; nil: not yet (the answer is then the cap, which a later
-    /// answer can only bring forward); 0: no page to wait for (sign-in, Offline).
-    static func handoffStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0) -> Double? {
+    /// 1.6.2: when the launch frame ends and the whole animation plays (the app is ready): start-up has finished, the
+    /// opening page's first content is in and laid out (`pageReadyAt` + `pageSettle`) and the first freshness pass has
+    /// finished (`freshAt`), and the launch frame has held `launchHold`, whichever is latest; but the page and the pass
+    /// are waited for at most `readyWaitCap` past start-up's end. nil while start-up still runs (it has no cap).
+    /// `pageReadyAt`, `freshAt`: when the page said its content is in, when the pass finished; nil: not yet (the answer
+    /// is then the cap, which a later answer can only bring forward); 0: nothing to wait for (sign-in, Offline).
+    static func animationStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
         guard let restoreFinishedAt else { return nil }
-        let earliest = max(settled, restoreFinishedAt)
-        let latest = earliest + pageWaitCap
-        guard let pageReadyAt else { return latest }
-        return min(max(earliest, pageReadyAt + pageSettle), latest)
+        let earliest = max(launchHold, restoreFinishedAt)
+        let latest = max(earliest, restoreFinishedAt + readyWaitCap)
+        guard let pageReadyAt, let freshAt else { return latest }
+        return min(max(earliest, pageReadyAt + pageSettle, freshAt), latest)
+    }
+
+    /// When the hand-off starts: the settled pig and name, `playToSettled` after the animation's start.
+    static func handoffStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
+        animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt).map { $0 + playToSettled }
     }
 
     /// When Home is on its own.
-    static func end(restoreFinishedAt: Double?, pageReadyAt: Double? = 0) -> Double? {
-        handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt).map { $0 + handoff }
+    static func end(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
+        handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt).map { $0 + handoff }
     }
 
-    /// The quiet progress indicator: only when start-up is still running after the sequence would have ended.
+    /// The quiet progress indicator (over the launch frame): only when start-up is still running after the whole
+    /// sequence would have ended.
     static func showsProgress(at t: Double, restoreFinished: Bool) -> Bool {
         !restoreFinished && t >= minimumLength
     }
 
     nonisolated enum Phase: Equatable, Sendable { case launchFrame, namingIn, settled, handingOff, done }
 
-    static func phase(at t: Double, restoreFinishedAt: Double?, pageReadyAt: Double? = 0) -> Phase {
-        if let end = end(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt), t >= end { return .done }
-        if let start = handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt), t >= start { return .handingOff }
-        if t < launchHold { return .launchFrame }
-        return t < launchHold + nameDelay + nameIn ? .namingIn : .settled
+    static func phase(at t: Double, restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Phase {
+        guard let start = animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt),
+              t >= start else { return .launchFrame }
+        if t >= start + playToSettled + handoff { return .done }
+        if t >= start + playToSettled { return .handingOff }
+        return t < start + nameDelay + nameIn ? .namingIn : .settled
     }
 
     nonisolated enum Handoff: Equatable, Sendable { case flight, crossFade }
@@ -202,12 +214,14 @@ final class SplashHandoff {
         glideView = nil
     }
 
-    /// Waits for the hand-off's start (start-up, then the opening page's first content, capped: SplashTimeline), then up
-    /// to 0.6 s for the header to report its pig. Cancelled (the splash went away): the tabs' view is put back in place.
-    func waitForHandoff(poll: Duration = .milliseconds(50)) async throws {
+    /// Waits on the launch frame for the app to be ready (start-up, then the opening page's first content and the first
+    /// freshness pass, capped: `SplashTimeline.animationStart`), then up to 0.6 s for the header to report its pig, so
+    /// the whole animation plays with the landing spot known. Cancelled (the splash went away): the tabs' view is put
+    /// back in place.
+    func waitForStart(poll: Duration = .milliseconds(50)) async throws {
         do {
             while true {
-                if let start = handoffStart, elapsed >= start { break }
+                if let start = animationStart, elapsed >= start { break }
                 try await Task.sleep(for: poll)
             }
             // Home has just been laid out under the splash: give its header a moment to report where its pig is.
@@ -236,8 +250,31 @@ final class SplashHandoff {
         return pagesReadyAt[landingTitle]
     }
 
+    /// 1.6.2: the launch waits for the first freshness pass (`AppRootCover.keepFresh`): set once signed in, with a guide
+    /// to keep fresh. False: nothing to wait for (sign-in, Offline).
+    @ObservationIgnored var awaitsFreshness = false
+    /// When the first freshness pass finished (the guide, the Top Shelf), in seconds from the splash's first frame.
+    @ObservationIgnored private(set) var freshnessFinishedAt: Double?
+    /// The first freshness pass has finished: the first time counts.
+    func freshnessFinished() { if freshnessFinishedAt == nil { freshnessFinishedAt = elapsed } }
+    /// When the first freshness pass finished; 0 when the launch does not wait for one.
+    var freshAt: Double? { awaitsFreshness ? freshnessFinishedAt : 0 }
+
+    /// When the launch frame ends and the animation plays (SplashTimeline), nil while start-up runs.
+    var animationStart: Double? {
+        SplashTimeline.animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt)
+    }
+
     /// When the hand-off starts (SplashTimeline), nil while start-up runs.
-    var handoffStart: Double? { SplashTimeline.handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt) }
+    var handoffStart: Double? {
+        SplashTimeline.handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt)
+    }
+
+    /// 1.6.2: returns once the splash has gone (at once when it never played), so work that would run under its
+    /// animation (a later freshness pass, the provider reminders) waits for it. Throws when cancelled.
+    func waitUntilLanded(poll: Duration = .milliseconds(50)) async throws {
+        while !landed { try await Task.sleep(for: poll) }
+    }
 
     /// A header mark's frame (window coordinates), taken until Home starts gliding in. It is the settled frame whatever
     /// the glide's transform, so the landing spot is the frame as reported.
@@ -493,21 +530,26 @@ struct BrandSplashView: View {
         }
     }
 
-    /// Plays the timeline from the launch frame (the first frame is already on screen).
+    /// Holds the launch frame (the first frame is already on screen) until the app is ready, then plays the whole
+    /// timeline from there (1.6.2: nothing loads under it).
     private func play() async {
         let clock = ContinuousClock()
-        let start = clock.now
-        func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
         do {
-            try await at(SplashTimeline.launchHold)
+            if let handoff {
+                try await handoff.waitForStart()
+            } else {
+                try await clock.sleep(for: .milliseconds(Int(SplashTimeline.launchHold * 1000))) // the splash alone
+            }
+            let start = clock.now
+            func at(_ t: Double) async throws { try await clock.sleep(until: start + .milliseconds(Int(t * 1000))) }
+            withAnimation(PigMotion.standard) { slowStart = false }
             if !reduceMotion { withAnimation(SplashTimeline.bloomSwellAnimation) { bloom = .peak } }
-            try await at(SplashTimeline.launchHold + SplashTimeline.nameDelay)
+            try await at(SplashTimeline.nameDelay)
             withAnimation(SplashTimeline.nameInAnimation) { nameShown = true }
-            try await at(SplashTimeline.launchHold + SplashTimeline.bloomSwell)
+            try await at(SplashTimeline.bloomSwell)
             if !reduceMotion { withAnimation(SplashTimeline.bloomSettleAnimation) { bloom = .rest } }
-            try await at(SplashTimeline.settled)
+            try await at(SplashTimeline.playToSettled)
             guard let handoff else { return } // the splash alone stays on the settled pig and name
-            try await handoff.waitForHandoff()
             try await handOff(handoff, clock: clock)
         } catch {
             handoff?.resetGlide() // cancelled: the view went away; Home's tabs are never left drawn low

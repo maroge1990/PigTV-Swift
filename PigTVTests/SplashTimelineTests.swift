@@ -29,12 +29,19 @@ final class SplashTimelineTests: XCTestCase {
         XCTAssertEqual(SplashTimeline.phase(at: 3.2, restoreFinishedAt: 0.2), .done)
     }
 
-    func testASlowStartUpWaitsOnTheSettledPigAndName() {
+    /// 1.6.2 (Mark: the splash was jumpy): the launch frame holds while start-up runs, and the whole animation plays from
+    /// its end. Before (2a4807b) the bloom and the name played on a timer from 0.6 s and a slow start-up waited on the
+    /// settled pig and name (the hand-off at 5 s, Home on its own at 6.2 s, `.settled` at 10 s).
+    func testASlowStartUpHoldsTheLaunchFrameThenPlaysTheWholeAnimation() {
         XCTAssertNil(SplashTimeline.handoffStart(restoreFinishedAt: nil))
-        XCTAssertEqual(SplashTimeline.phase(at: 10, restoreFinishedAt: nil), .settled, "never leaves while start-up runs")
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 5), 5)
-        XCTAssertEqual(SplashTimeline.end(restoreFinishedAt: 5) ?? 0, 6.2, accuracy: 1e-9)
-        XCTAssertEqual(SplashTimeline.phase(at: 5.5, restoreFinishedAt: 5), .handingOff)
+        XCTAssertEqual(SplashTimeline.phase(at: 10, restoreFinishedAt: nil), .launchFrame, "the still pig while start-up runs")
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 5), 5)
+        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 5) ?? 0, 6.4, accuracy: 1e-9, "the bloom and the name first")
+        XCTAssertEqual(SplashTimeline.end(restoreFinishedAt: 5) ?? 0, 7.6, accuracy: 1e-9)
+        XCTAssertEqual(SplashTimeline.phase(at: 5.5, restoreFinishedAt: 5), .namingIn)
+        XCTAssertEqual(SplashTimeline.phase(at: 6.2, restoreFinishedAt: 5), .settled)
+        XCTAssertEqual(SplashTimeline.phase(at: 6.5, restoreFinishedAt: 5), .handingOff)
+        XCTAssertEqual(SplashTimeline.phase(at: 7.6, restoreFinishedAt: 5), .done)
     }
 
     /// Mark, 19 Nov 2026: Home's 18 pt glide is back, drawn as a UIKit transform on the tabs' view, which SwiftUI's layout
@@ -71,7 +78,7 @@ final class SplashTimelineTests: XCTestCase {
         let tabs = UIView()
         handoff.glide(tabs, rise: 18)
         XCTAssertEqual(tabs.transform.ty, 18)
-        let wait = Task { try await handoff.waitForHandoff(poll: .milliseconds(10)) } // start-up never finishes
+        let wait = Task { try await handoff.waitForStart(poll: .milliseconds(10)) } // start-up never finishes
         try? await Task.sleep(for: .milliseconds(60))
         wait.cancel()
         _ = await wait.result
@@ -128,22 +135,59 @@ final class SplashTimelineTests: XCTestCase {
         XCTAssertEqual(third.transform.ty, 18)
     }
 
-    /// Mark, 19 Nov 2026 (TestFlight 324): the pig lands on a page that is already still. The hand-off waits for the opening
-    /// page's first content (and `pageSettle` for its layout), but never more than 4 s past the settled pig and name (or
-    /// start-up's end). Before Apple 325 it went at max(2.0, start-up) whatever the page showed (no pageReadyAt: these
-    /// fail to compile on 324).
-    func testTheHandoffWaitsForTheOpeningPagesFirstContentCapped() {
-        XCTAssertEqual(SplashTimeline.pageWaitCap, 4)
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: 0.6), 2.0, "in before the pig settles: no wait")
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: 3.0) ?? 0, 3.0 + SplashTimeline.pageSettle,
-                       accuracy: 1e-9, "the page's content came at 3.0 s: it is laid out, then the pig flies")
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: nil), 6.0, "not in yet: the cap, 4 s past the settled pig")
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: 9.0), 6.0, "too late: handed over at the cap")
-        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 5.0, pageReadyAt: nil), 9.0, "the cap counts from start-up's end when later")
-        XCTAssertNil(SplashTimeline.handoffStart(restoreFinishedAt: nil, pageReadyAt: 1.0), "start-up first")
-        XCTAssertEqual(SplashTimeline.phase(at: 4.0, restoreFinishedAt: 0.2, pageReadyAt: nil), .settled, "still waiting on the page")
-        XCTAssertEqual(SplashTimeline.phase(at: 6.5, restoreFinishedAt: 0.2, pageReadyAt: nil), .handingOff)
-        XCTAssertEqual(SplashTimeline.end(restoreFinishedAt: 0.2, pageReadyAt: 3.0) ?? 0, 3.15 + 1.2, accuracy: 1e-9)
+    /// Mark, 19 Nov 2026 (TestFlight 324): the pig lands on a page that is already still. 1.6.2: the launch frame waits
+    /// for the opening page's first content (and `pageSettle` for its layout), but never more than 4 s past start-up's
+    /// end, and only then does the animation play. Before (2a4807b) the hand-off waited for the page from the settled
+    /// pig, with the bloom and the name already played over the page's loading and layout (the 817 ms frozen frame in
+    /// the name's fade); `readyWaitCap` and `animationStart` fail to compile there.
+    func testTheAnimationWaitsForTheOpeningPagesFirstContentCapped() {
+        XCTAssertEqual(SplashTimeline.readyWaitCap, 4)
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.2, pageReadyAt: 0.3) ?? 0, 0.6, accuracy: 1e-9,
+                       "in and laid out before the launch frame's 0.6 s: no wait")
+        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: 0.3) ?? 0, 2.0, accuracy: 1e-9)
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.2, pageReadyAt: 3.0) ?? 0, 3.0 + SplashTimeline.pageSettle,
+                       accuracy: 1e-9, "the page's content came at 3.0 s: it is laid out, then the animation plays")
+        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.2, pageReadyAt: 3.0) ?? 0, 3.15 + 1.4, accuracy: 1e-9)
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.2, pageReadyAt: nil) ?? 0, 4.2, accuracy: 1e-9,
+                       "not in yet: the cap, 4 s past start-up's end")
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.2, pageReadyAt: 9.0) ?? 0, 4.2, accuracy: 1e-9,
+                       "too late: played at the cap")
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 5.0, pageReadyAt: nil), 9.0, "the cap counts from start-up's end")
+        XCTAssertNil(SplashTimeline.animationStart(restoreFinishedAt: nil, pageReadyAt: 1.0), "start-up first, with no cap")
+        XCTAssertEqual(SplashTimeline.phase(at: 4.0, restoreFinishedAt: 0.2, pageReadyAt: nil), .launchFrame, "still waiting on the page")
+        XCTAssertEqual(SplashTimeline.phase(at: 4.5, restoreFinishedAt: 0.2, pageReadyAt: nil), .namingIn)
+        XCTAssertEqual(SplashTimeline.end(restoreFinishedAt: 0.2, pageReadyAt: 3.0) ?? 0, 3.15 + 1.4 + 1.2, accuracy: 1e-9)
+    }
+
+    /// 1.6.2 (Mark: the splash stalled while the app worked under it): the launch frame also waits for the first
+    /// freshness pass (the guide refresh and the Top Shelf export, `AppRootCover.keepFresh`), so it never runs under the
+    /// animation; capped like the page. Before (2a4807b) nothing waited for it (no `freshAt`: fails to compile there),
+    /// and the bloom played from 0.6 s whatever ran under it.
+    func testTheAnimationWaitsForTheFirstFreshnessPassCapped() {
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 2.5), 2.5,
+                       "the pass finished last: the animation starts then, not before")
+        XCTAssertEqual(SplashTimeline.phase(at: 2.0, restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 2.5), .launchFrame)
+        XCTAssertEqual(SplashTimeline.handoffStart(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 2.5) ?? 0, 3.9, accuracy: 1e-9,
+                       "the hand-off is the settled pig and name, 1.4 s after the animation's start")
+        XCTAssertEqual(SplashTimeline.end(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 2.5) ?? 0, 5.1, accuracy: 1e-9)
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: nil), 4.5,
+                       "the pass still running: the cap, 4 s past start-up's end")
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 7), 4.5, "too late: the cap")
+        XCTAssertEqual(SplashTimeline.animationStart(restoreFinishedAt: 0.5, pageReadyAt: 1.0, freshAt: 0.8) ?? 0, 1.15, accuracy: 1e-9,
+                       "in before the page: the page decides")
+
+        let handoff = SplashHandoff(playing: true)
+        XCTAssertEqual(handoff.freshAt, 0, "no session to keep fresh (sign-in, Offline): nothing to wait for")
+        handoff.awaitsFreshness = true
+        XCTAssertNil(handoff.freshAt, "signed in: the first pass has not finished")
+        handoff.restoreFinished()
+        XCTAssertEqual(handoff.animationStart ?? 0, SplashTimeline.readyWaitCap, accuracy: 0.5, "the cap while the pass runs")
+        handoff.freshnessFinished()
+        let first = try? XCTUnwrap(handoff.freshAt)
+        XCTAssertNotNil(first)
+        handoff.freshnessFinished()
+        XCTAssertEqual(handoff.freshAt, first, "the first time counts")
+        XCTAssertEqual(handoff.animationStart, SplashTimeline.launchHold, "all in quickly: the launch frame's own hold")
     }
 
     func testTheHandoffKnowsWhenTheOpeningPageIsReady() {

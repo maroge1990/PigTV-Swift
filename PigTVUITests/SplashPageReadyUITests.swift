@@ -3,8 +3,10 @@ import XCTest
 /// #342 (Mark, 19 Nov 2026, TestFlight 324): the splash's pig lands on a page that is already still. The hand-off waits
 /// until the opening page (Sport) has its first content, so when the splash goes the page is never its loading
 /// placeholder. PIGTV_UI_TEST_LAUNCH=home is the real start-up path with a saved sign-in; PIGTV_UI_TEST_FRONT_DELAY makes the
-/// Sport answer come 3 s after start-up, about 3.6 s into the splash (it would otherwise hand over from 2.0 s and be gone at
-/// 3.2 s, on the placeholders: Apple 324; the cap, 6 s, leaves room on a slow simulator).
+/// Sport answer come 2 s after start-up, about 2.5 s into the splash (it would otherwise play from 0.6 s and be gone at
+/// 3.2 s, on the placeholders: Apple 324). 1.6.2: the launch frame now holds until the page is in and the whole
+/// animation (2.6 s) plays after it, so the delay is 2 s, not 3: the splash ends near 5.3 s, the cap (4 s past
+/// start-up's end) near 7.1 s, and the 6.5 s bound stays between them.
 final class SplashPageReadyUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -20,14 +22,14 @@ final class SplashPageReadyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_LAUNCH"] = "home"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-        app.launchEnvironment["PIGTV_UI_TEST_FRONT_DELAY"] = "3"
+        app.launchEnvironment["PIGTV_UI_TEST_FRONT_DELAY"] = "2"
         app.launch()
         let splash = app.otherElements["Starting PigTV"]
         XCTAssertTrue(splash.waitForExistence(timeout: 10), "the splash plays")
         let shown = Date()
         // The page under the splash is hidden from accessibility until the splash has gone: then it is checked at once.
-        XCTAssertTrue(waitUntil(20) { !splash.exists }, "the splash hands over (at the latest 4 s past the settled pig)")
-        // The answer is in at about 3.6 s, so the hand-off ends near 5 s; waiting out the cap would end at 7.2 s.
+        XCTAssertTrue(waitUntil(20) { !splash.exists }, "the splash hands over (it plays at the latest 4 s past start-up's end)")
+        // The answer is in at about 2.5 s, so the splash ends near 5.3 s; waiting out the cap would end near 7.1 s.
         XCTAssertLessThan(Date().timeIntervalSince(shown), 6.5, "the splash went when the page was ready, not at the cap")
         let loading = app.descendants(matching: .any)["sport.front.loading"]
         XCTAssertFalse(loading.exists, "the splash handed over to the Sport page's placeholders")
