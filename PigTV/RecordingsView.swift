@@ -689,6 +689,21 @@ private struct FeaturedRecording: View {
                 if item.isPreparingForPlayback {
                     Text("Preparing for playback…").font(RecordingsMetrics.featuredMeta).foregroundStyle(.secondary)
                 }
+                #if os(iOS)
+                // 1.8.0 (#387, A6): on a narrow column (the 11-inch iPad upright) the buttons never squeeze their words
+                // ("Resume" one letter a line): each keeps one line, and the row breaks in two, else stacks.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PigSpacing.m) { primaryButtons; secondaryButtons }
+                    VStack(alignment: .leading, spacing: PigSpacing.m) {
+                        HStack(spacing: PigSpacing.m) { primaryButtons }
+                        HStack(spacing: PigSpacing.m) { secondaryButtons }
+                    }
+                    VStack(alignment: .leading, spacing: PigSpacing.m) { primaryButtons; secondaryButtons }
+                }
+                .lineLimit(1)
+                .padding(.top, PigSpacing.m)
+                .defaultFocus($primaryFocused, true)
+                #else
                 HStack(spacing: PigSpacing.m) {
                     if let label = item.playLabel {
                         Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
@@ -719,6 +734,7 @@ private struct FeaturedRecording: View {
                 }
                 .padding(.top, PigSpacing.m)
                 .defaultFocus($primaryFocused, true)
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -726,6 +742,47 @@ private struct FeaturedRecording: View {
         .accessibilityLabel(RecordingLabel.text(item, progress: progress))
         .accessibilityIdentifier("recordings.featured")
     }
+
+    #if os(iOS)
+    /// Play or Resume (or Watch from start and from live), and Download: each at its own width, one line (#387).
+    @ViewBuilder
+    private var primaryButtons: some View {
+        if let label = item.playLabel {
+            Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
+                .pigPrimaryButton()
+                .fixedSize()
+                .focused($primaryFocused)
+                .accessibilityLabel(progress.fraction == nil ? label : "Resume \(item.title)")
+                .accessibilityIdentifier("recordings.featured.play")
+        } else if canWatchFromStart {
+            Button("Watch from start", systemImage: "play.fill") { play(true) }
+                .pigPrimaryButton()
+                .fixedSize()
+                .focused($primaryFocused)
+                .accessibilityIdentifier("recordings.featured.watchFromStart")
+            Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
+                .fixedSize()
+                .accessibilityIdentifier("recordings.featured.playFromLive")
+        }
+        // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
+        RecordingDownloadButton(recording: item, client: client).pigSecondaryButton().fixedSize()
+    }
+
+    /// Details and Delete (#387: one line each).
+    @ViewBuilder
+    private var secondaryButtons: some View {
+        Button("Details") { details() }
+            .pigSecondaryButton()
+            .fixedSize()
+            .accessibilityLabel("Details of \(item.title)")
+            .accessibilityIdentifier("recordings.featured.details")
+        Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDanger) }
+            .pigSecondaryButton()
+            .fixedSize()
+            .accessibilityLabel("Delete \(item.title)")
+            .accessibilityIdentifier("recordings.featured.delete")
+    }
+    #endif
 }
 
 // MARK: Cards
