@@ -40,8 +40,16 @@ final class PageHeaderPlacementUITests: XCTestCase {
             return last
         }
 
-        XCTAssertTrue(title("Sport").waitForExistence(timeout: 15), "the fixture did not open on Sport")
+        // 1.8.0 (A3): the iPad Sport home has no header row (its pig sits on the tab line); the other tabs keep theirs.
+        let padSport = UIDevice.current.userInterfaceIdiom == .pad
+        if padSport {
+            XCTAssertTrue(app.descendants(matching: .any)["sport.pad.pig"].waitForExistence(timeout: 15), "the fixture did not open on Sport")
+            XCTAssertFalse(title("Sport").exists, "A3: no header row on the iPad Sport home")
+        } else {
+            XCTAssertTrue(title("Sport").waitForExistence(timeout: 15), "the fixture did not open on Sport")
+        }
         for (index, name) in tabs.enumerated() {
+            if index == 0 && padSport { continue }
             if index > 0 {
                 #if os(tvOS)
                 XCUIRemote.shared.press(.right)
@@ -125,6 +133,12 @@ final class PageHeaderPlacementUITests: XCTestCase {
             app.staticTexts.matching(identifier: "page.header.title").matching(NSPredicate(format: "label == %@", name)).firstMatch
         }
         let sport = title("Sport")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // 1.8.0 (A3): no header row (no title, no date) on the iPad Sport home; the pig on the tab line stands for it.
+            XCTAssertTrue(app.descendants(matching: .any)["sport.pad.pig"].waitForExistence(timeout: 15), "the pig on the tab line")
+            XCTAssertFalse(sport.exists, "A3: no page title")
+            return
+        }
         XCTAssertTrue(sport.waitForExistence(timeout: 15), "the Sport front page has the shared page header")
         let date = Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         XCTAssertTrue(app.staticTexts[date].exists, "the header's date reads like the guide's: \(date)")

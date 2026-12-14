@@ -50,7 +50,10 @@ struct SportFrontView: View {
                 #else
                 // sport-followed-redesign (8 Dec 2026): an iPad in landscape draws the Apple TV page (AgreedIPadL); the
                 // iPhone its own, and an iPad in portrait the iPhone's widened (AgreedPhone, AgreedIPadP).
-                if layout == .tv {
+                if PadIdiom.isPad {
+                    // 1.8.0 (iPad parity, B): one iPad page in both orientations (IP7, IP9).
+                    SportFrontPadPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+                } else if layout == .tv {
                     SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
                 } else {
                     SportFrontPhonePage(app: app, browse: browse, wide: layout == .padPortrait) { sport in
@@ -77,6 +80,10 @@ struct SportFrontView: View {
                 #endif
             }
         }
+        #if os(iOS)
+        // 1.8.0 (A3, Mark 14 Dec: Sport screens only): no header row; the pig sits on the tab line, top-left.
+        .overlay(alignment: .topLeading) { if PadIdiom.isPad { SportPadPig() } }
+        #endif
         // The event page and channel picker belong to the screen (SportPresenter), with the plays' origin.
         .sportPages(app: app, browse: browse, clock: Date(), origin: Self.origin)
         #if DEBUG

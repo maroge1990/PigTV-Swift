@@ -1,0 +1,133 @@
+import XCTest
+
+// 1.8.0 (iPad parity, SPEC-1.8.0 E; T3): the iPad Sport home and sport pages are one screen in both orientations (no
+// scroll view, nothing past the foot), "All N games ›" only when games are hidden, and the pig on the tab line. On the
+// sport-pages fixture (times moved to the clock), no server. Screenshots go to the attachments, named by device and orientation. Run on the iPad Pro
+// 13-inch (M5) and the iPad Air 11-inch (M4).
+final class IPadParityUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private static func shifted(_ value: Any, by delta: Double) -> Any {
+        if var dict = value as? [String: Any] {
+            for (key, inner) in dict {
+                if let number = inner as? Double, number > 1e12, !(inner is Bool) { dict[key] = number + delta } else { dict[key] = shifted(inner, by: delta) }
+            }
+            return dict
+        }
+        if let list = value as? [Any] { return list.map { shifted($0, by: delta) } }
+        return value
+    }
+
+    private func launch(_ environment: [String: String] = [:]) throws -> XCUIApplication {
+        let fixture = try UIFixture.url("sport-pages-d43.json")
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        for (key, value) in environment { app.launchEnvironment[key] = value }
+        app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
+            .base64EncodedString()
+        app.launch()
+        return app
+    }
+
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    #if os(iOS)
+    private var device: String { max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300 ? "ipad-13" : "ipad-11" }
+    private let orientations: [(UIDeviceOrientation, String)] = [(.landscapeLeft, "landscape"), (.portrait, "portrait")]
+    #endif
+
+    /// B, A1, A3: the Sport home fits the screen in both orientations, with the pig on the tab line.
+    @MainActor
+    func testSportHomeIsOneScreen() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        for (orientation, name) in orientations {
+            XCUIDevice.shared.orientation = orientation
+            let app = try launch()
+            let any = app.descendants(matching: .any)
+            let page = any["sport.front"]
+            XCTAssertTrue(page.waitForExistence(timeout: 15), "\(name): the Sport home")
+            XCTAssertTrue(any["sport.front.row"].waitForExistence(timeout: 10), "\(name): the game grid")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "180-sport-home-\(device)-\(name)")
+            let window = app.windows.firstMatch.frame
+            XCTAssertEqual(page.scrollViews.count, 0, "\(name): A1, nothing on the page scrolls")
+            let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).allElementsBoundByIndex
+            XCTAssertFalse(chips.isEmpty, "\(name): the sport buttons")
+            for chip in chips {
+                XCTAssertLessThanOrEqual(chip.frame.maxY, window.maxY - 19, "\(name): B6, \(chip.identifier) at the foot, on screen")
+                XCTAssertEqual(chip.frame.height, 48, accuracy: 1, "\(name): B6, 48 pt")
+            }
+            let tiles = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).allElementsBoundByIndex
+            for tile in tiles {
+                XCTAssertLessThanOrEqual(tile.frame.maxY, window.maxY, "\(name): \(tile.identifier) on screen")
+            }
+            let link = any["sport.front.allGames"]
+            if link.exists {
+                // B4: the link says how many games there are, more than the grid shows.
+                let words = link.label.components(separatedBy: " ")
+                let total = words.count > 1 ? Int(words[1]) ?? 0 : 0
+                XCTAssertGreaterThan(total, tiles.count, "\(name): the link only when some games are hidden")
+            }
+            let pig = any["sport.pad.pig"]
+            XCTAssertTrue(pig.exists, "\(name): A3, the pig on the tab line")
+            // The mark's frame is wider than its ink (BrandLayout.markInkFraction): the 36 pt ink, top at 28, centres at 46.
+            XCTAssertEqual(pig.frame.midY, 46, accuracy: 2, "\(name): A3, the 36 pt pig from y 28 (its centre \(pig.frame.midY))")
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// A2, B4: "All N games ›" opens every game as a centred card; a tap outside closes it.
+    @MainActor
+    func testAllGamesOpensACardThatClosesOnATapOutside() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.front.row"].waitForExistence(timeout: 15))
+        let link = any["sport.front.allGames"]
+        guard link.exists else { throw XCTSkip("every game of the fixture fits this screen") }
+        link.tap()
+        let card = any["sport.front.allGames.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the full list's card")
+        attach(app, "180-all-games-\(device)")
+        XCTAssertEqual(card.scrollViews.count, 0, "A2: the card splits into columns, never scrolls")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "A2: a tap outside closes the card")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// SPEC-1.8.0 addendum: a Plus or Pro Max iPhone is regular width in landscape, and still keeps the phone layout
+    /// (the iPad layouts are gated on the idiom, never on the size class). Run on an iPhone Pro Max.
+    @MainActor
+    func testARegularWidthPhoneKeepsThePhoneLayout() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the Sport home")
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "iphone-landscape-sport-home")
+        XCTAssertFalse(any["sport.pad.pig"].exists, "no iPad pig on the tab line")
+        XCTAssertFalse(any["sport.front.allGames"].exists, "no iPad \"All N games\" link")
+        #else
+        throw XCTSkip("iPhone only")
+        #endif
+    }
+}

@@ -102,6 +102,87 @@ enum SportFrontMetrics {
     static let backdropOpacity = 0.14
 }
 
+/// 1.8.0 (iPad parity, B5): the banner carousel's sizes as one value, so the iPad Sport home can draw the TV banner's
+/// content at its own size (220 high on the 13-inch, 196 on the 11-inch; title 30 or 26 pt; the last-result strip 56
+/// high) while the Apple TV and the iPhone keep `SportFrontMetrics` (`.standard`).
+struct SportFrontBannerMetrics {
+    var panelHeight: CGFloat
+    var barHeight: CGFloat
+    var topInset: EdgeInsets
+    var barInset: CGFloat
+    var ladderWidth: CGFloat
+    var ladderRow: CGFloat
+    var ladderPos: CGFloat
+    var divider: CGFloat
+    var tile: CGFloat
+    var openTile: CGFloat
+    var tileLogo: CGFloat
+    var sessionWidth: CGFloat
+    var sessionMinWidth: CGFloat
+    var sessionHeight: CGFloat
+    var todayLine: CGSize
+    var backdrop: CGFloat
+    var backdropOpacity: Double
+    var liveDot: CGFloat
+    var kicker: Font
+    var title: Font
+    var meta: Font
+    var session: Font
+    var small: Font
+    var ladder: Font
+    var tileTitle: Font
+    var chipText: Font
+    var noteTitle: Font
+
+    /// The platform's own (Apple TV, iPhone).
+    static let standard = SportFrontBannerMetrics(
+        panelHeight: SportFrontMetrics.panelHeight, barHeight: SportFrontMetrics.barHeight,
+        topInset: SportFrontMetrics.topInset, barInset: SportFrontMetrics.barInset,
+        ladderWidth: SportFrontMetrics.ladderWidth, ladderRow: SportFrontMetrics.ladderRow,
+        ladderPos: SportFrontMetrics.ladderPos, divider: SportFrontMetrics.divider, tile: SportFrontMetrics.tile,
+        openTile: SportFrontMetrics.openTile, tileLogo: SportFrontMetrics.tileLogo,
+        sessionWidth: SportFrontMetrics.sessionWidth, sessionMinWidth: SportFrontMetrics.sessionMinWidth,
+        sessionHeight: SportFrontMetrics.sessionHeight, todayLine: SportFrontMetrics.todayLine,
+        backdrop: SportFrontMetrics.backdrop, backdropOpacity: SportFrontMetrics.backdropOpacity,
+        liveDot: SportFrontMetrics.liveDot, kicker: SportFrontMetrics.kicker, title: SportFrontMetrics.title,
+        meta: SportFrontMetrics.meta, session: SportFrontMetrics.session, small: SportFrontMetrics.small,
+        ladder: SportFrontMetrics.ladder, tileTitle: SportFrontMetrics.tileTitle, chipText: SportFrontMetrics.chipText,
+        noteTitle: SportFrontMetrics.noteTitle)
+
+    /// B5 on the iPad (IP7, IP9): the whole banner `SportPadHomeLayout.bannerHeight` high, a 56 pt last-result strip.
+    static func pad(_ size: PadMetrics.Size) -> SportFrontBannerMetrics {
+        let large = size == .large
+        return SportFrontBannerMetrics(
+            panelHeight: CGFloat(SportPadHomeLayout.bannerHeight(size)), barHeight: SportBannerPad.barHeight,
+            topInset: EdgeInsets(top: large ? 18 : 14, leading: 20, bottom: 12, trailing: 20), barInset: 20,
+            ladderWidth: 120, ladderRow: 15, ladderPos: 18, divider: 40, tile: 40, openTile: 200, tileLogo: 22,
+            sessionWidth: 92, sessionMinWidth: 76, sessionHeight: 48, todayLine: CGSize(width: 3, height: 30),
+            backdrop: 150, backdropOpacity: SportFrontMetrics.backdropOpacity, liveDot: 8,
+            kicker: .system(size: PigPadType.small, weight: .bold), title: .system(size: SportBannerPad.title(size), weight: .heavy),
+            meta: .system(size: PigPadType.meta), session: .system(size: PigPadType.meta, weight: .bold), small: .system(size: PigPadType.small),
+            ladder: .system(size: PigPadType.small, weight: .semibold), tileTitle: .system(size: PigPadType.small, weight: .heavy),
+            chipText: .system(size: PigPadType.small, weight: .heavy), noteTitle: .system(size: PigPadType.label, weight: .bold))
+    }
+}
+
+/// B5's numbers, pure (the tests).
+nonisolated enum SportBannerPad {
+    static let barHeight: CGFloat = 56
+    /// The title: 30 pt on the 13-inch, 26 on the 11-inch.
+    static func title(_ size: PadMetrics.Size) -> CGFloat { size == .large ? PigPadType.title : PigPadType.titleSmall }
+}
+
+private struct SportFrontBannerMetricsKey: EnvironmentKey {
+    static let defaultValue = SportFrontBannerMetrics.standard
+}
+
+extension EnvironmentValues {
+    var sportBannerMetrics: SportFrontBannerMetrics {
+        get { self[SportFrontBannerMetricsKey.self] }
+        set { self[SportFrontBannerMetricsKey.self] = newValue }
+    }
+}
+
 /// Build 2 (D9, D12; M2 option A): the banner strip's layout, pure. Every card sits at `index * pitch` inside the strip,
 /// and only the strip moves (`stripOffset`), so at any moment of a move every card, and everything inside it, has the
 /// same offset as every other: no part of a card moves at a different speed.
@@ -339,6 +420,8 @@ struct SportBannerCarousel: View {
     var reveal: SportFrontBannerRules.Reveal? = nil
     var revealed: () -> Void = {}
     @Environment(\.sportPresenter) private var presenter
+    /// 1.8.0 (B5): the banner's sizes; the iPad Sport home sets its own (`SportFrontBannerMetrics.pad`), else the platform's.
+    @Environment(\.sportBannerMetrics) private var m
     /// The panel shown, by its follow (a list reordered by the next answer keeps it).
     @State private var currentKey: String?
     /// The event each panel shows, by follow; absent: its default (the server's featured).
@@ -374,11 +457,11 @@ struct SportBannerCarousel: View {
                             }
                         }
                     }
-                    .frame(width: container, height: SportFrontMetrics.panelHeight, alignment: .topLeading)
+                    .frame(width: container, height: m.panelHeight, alignment: .topLeading)
                     .offset(x: SportBannerStrip.stripOffset(current: current, container: container))
                     .pigGlide(value: current)
                 }
-                .frame(height: SportFrontMetrics.panelHeight)
+                .frame(height: m.panelHeight)
             }
         }
         .onChange(of: focus) { _, value in chose(value) }
@@ -498,7 +581,7 @@ struct SportBannerCarousel: View {
         PigEmptyState(title: SportFrontBannerRules.noFollowsTitle, text: SportFrontBannerRules.noFollowsText,
                       action: settings ? PigStateAction(label: SportFrontBannerRules.chooseTeams) { app.openSettings(.sport) } : nil,
                       identifier: "sport.front.empty")
-            .frame(maxWidth: .infinity, minHeight: SportFrontMetrics.panelHeight)
+            .frame(maxWidth: .infinity, minHeight: m.panelHeight)
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
     }
 
@@ -511,7 +594,7 @@ struct SportBannerCarousel: View {
         let step = index - current
         let dim = SportBannerStrip.dimmed(index: index, current: current)
         return panel(banner, live: live)
-            .frame(width: width, height: SportFrontMetrics.panelHeight)
+            .frame(width: width, height: m.panelHeight)
             .brightness(dim ? SportBannerStrip.neighbourBrightness : 0)
             .saturation(dim ? SportBannerStrip.neighbourSaturation : 1)
             .disabled(!live)
@@ -577,9 +660,9 @@ struct SportBannerCarousel: View {
         // The follow's logo, faded, at the right of the top.
         if let logo = SportFrontBannerRules.backdropArt(banner.follow), let client {
             ChannelArtwork(logo: logo, client: client, fill: true)
-                .frame(width: SportFrontMetrics.backdrop, height: SportFrontMetrics.backdrop)
-                .opacity(SportFrontMetrics.backdropOpacity)
-                .padding(.trailing, SportFrontMetrics.barInset)
+                .frame(width: m.backdrop, height: m.backdrop)
+                .opacity(m.backdropOpacity)
+                .padding(.trailing, m.barInset)
                 .frame(maxHeight: .infinity, alignment: .center)
                 .accessibilityHidden(true)
         }
@@ -598,7 +681,7 @@ struct SportBannerCarousel: View {
             // into each other
             if !sessions.isEmpty { sessionTiles(banner, state, sessions).layoutPriority(1) }
         }
-        .padding(SportFrontMetrics.topInset)
+        .padding(m.topInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -630,22 +713,22 @@ struct SportBannerCarousel: View {
         if let top = state.top {
             // Codex round 47 (medium): on the team colour, red, pink and grey words lost contrast: all white ("live now"
             // says the state in words)
-            Text(top.kicker).font(SportFrontMetrics.kicker).lineLimit(1).foregroundStyle(Color.pigMediaText)
+            Text(top.kicker).font(m.kicker).lineLimit(1).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.kicker")
-            Text(top.title).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+            Text(top.title).font(m.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
             if !top.meta.isEmpty {
-                Text(top.meta).font(SportFrontMetrics.meta).pigFigures().foregroundStyle(Color.pigMediaText).lineLimit(1)
+                Text(top.meta).font(m.meta).pigFigures().foregroundStyle(Color.pigMediaText).lineLimit(1)
                     .accessibilityIdentifier("sport.front.banner.meta")
             }
         } else {
-            Text(banner.follow.name).font(SportFrontMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
+            Text(banner.follow.name).font(m.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("sport.front.banner.title")
             // A2: a follow out of season says so
             Text(SportFrontBannerRules.offSeasonKicker(banner) ?? PageWords.nothingSoonTitle)
-                .font(SportFrontMetrics.meta).foregroundStyle(Color.pigMediaText)
+                .font(m.meta).foregroundStyle(Color.pigMediaText)
                 .accessibilityIdentifier("sport.front.banner.meta")
         }
     }
@@ -690,7 +773,7 @@ struct SportBannerCarousel: View {
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        Text(session.name).font(SportFrontMetrics.session.weight(marked ? .heavy : .bold)).lineLimit(1)
+                        Text(session.name).font(m.session.weight(marked ? .heavy : .bold)).lineLimit(1)
                             .pigMinimumScale(0.85, size: PigType.cardTitle)
                             .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
                         Spacer(minLength: 0)
@@ -699,15 +782,15 @@ struct SportBannerCarousel: View {
                             SportBannerChip(text: "Live")
                         } else {
                             Text(SportFrontBannerRules.shortDate(SportFrontText.date(session.start), now: now))
-                                .font(SportFrontMetrics.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
+                                .font(m.small).pigFigures().foregroundStyle(Color.pigSecondary).lineLimit(1)
                                 .pigMinimumScale(0.85, size: PigType.caption)
                         }
                     }
                     .padding(PigSpacing.m)
                     // A9: each tile its own width (narrower, never overlapping, when five do not fit)
-                    .frame(minWidth: SportFrontMetrics.sessionMinWidth, idealWidth: SportFrontMetrics.sessionWidth,
-                           maxWidth: SportFrontMetrics.sessionWidth, minHeight: SportFrontMetrics.sessionHeight,
-                           maxHeight: SportFrontMetrics.sessionHeight, alignment: .topLeading)
+                    .frame(minWidth: m.sessionMinWidth, idealWidth: m.sessionWidth,
+                           maxWidth: m.sessionWidth, minHeight: m.sessionHeight,
+                           maxHeight: m.sessionHeight, alignment: .topLeading)
                     .background(marked ? Color.pigSelection : Color.pigSurface,
                                 in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                     .overlay(alignment: .topTrailing) {
@@ -738,16 +821,16 @@ struct SportBannerCarousel: View {
         return HStack(spacing: PigSpacing.l) {
             if showsLadder {
                 ladder(banner)
-                    .frame(width: SportFrontMetrics.ladderWidth, alignment: .leading)
+                    .frame(width: m.ladderWidth, alignment: .leading)
                 Rectangle().fill(Color.pigBorder)
-                    .frame(width: SportFrontBannerRules.barDivider, height: SportFrontMetrics.divider)
+                    .frame(width: SportFrontBannerRules.barDivider, height: m.divider)
                     .accessibilityHidden(true)
             }
             tiles(banner, state)
         }
-        .padding(.horizontal, SportFrontMetrics.barInset)
+        .padding(.horizontal, m.barInset)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: SportFrontMetrics.barHeight)
+        .frame(height: m.barHeight)
         .background(Color.pigSurface)
         .defaultFocus($focus, state.eventIndex.map { SportBannerFocus.event($0) }, priority: .userInitiated)
         .tvFocusSection()
@@ -757,8 +840,8 @@ struct SportBannerCarousel: View {
     private func ladder(_ banner: SportBanners.Banner) -> some View {
         if scoresUnavailable {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text(SportFrontBannerRules.noScoresTitle).font(SportFrontMetrics.noteTitle)
-                Text(SportFrontBannerRules.noScoresText).font(SportFrontMetrics.small).foregroundStyle(Color.pigSecondary)
+                Text(SportFrontBannerRules.noScoresTitle).font(m.noteTitle)
+                Text(SportFrontBannerRules.noScoresText).font(m.small).foregroundStyle(Color.pigSecondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sport.front.scoresUnavailable")
@@ -778,7 +861,7 @@ struct SportBannerCarousel: View {
             ForEach(0..<SportFrontBannerRules.ladderRows, id: \.self) { _ in
                 RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous).fill(Color.pigRaised)
                     .frame(maxWidth: .infinity)
-                    .frame(height: SportFrontMetrics.ladderRow)
+                    .frame(height: m.ladderRow)
             }
         }
         .accessibilityHidden(true)
@@ -790,14 +873,14 @@ struct SportBannerCarousel: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: PigSpacing.s) {
                     Text(row.pos).foregroundStyle(Color.pigSecondary)
-                        .frame(width: SportFrontMetrics.ladderPos, alignment: .leading)
+                        .frame(width: m.ladderPos, alignment: .leading)
                     Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
                     Spacer(minLength: PigSpacing.s)
                     Text(row.value ?? "").fontWeight(.heavy)
                 }
-                .font(SportFrontMetrics.ladder).pigFigures()
+                .font(m.ladder).pigFigures()
                 .padding(.horizontal, PigSpacing.s)
-                .frame(height: SportFrontMetrics.ladderRow)
+                .frame(height: m.ladderRow)
                 .background(row.followed ? Color.pigSelection : Color.clear,
                             in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
             }
@@ -814,7 +897,7 @@ struct SportBannerCarousel: View {
                     tile(banner, event, index: index, open: state.eventIndex == index)
                     if today == index {
                         Capsule().fill(Color.pigText)
-                            .frame(width: SportFrontMetrics.todayLine.width, height: SportFrontMetrics.todayLine.height)
+                            .frame(width: m.todayLine.width, height: m.todayLine.height)
                             .accessibilityHidden(true)
                     }
                 }
@@ -829,8 +912,8 @@ struct SportBannerCarousel: View {
         // leading edge gives a little room for the first tile's ring, less than the gap to the divider.
         .mask {
             Rectangle().fill(Color.pigAccent) // a mask reads only alpha: any opaque role
-                .padding(EdgeInsets(top: -SportFrontMetrics.barHeight, leading: -PigSpacing.s,
-                                    bottom: -SportFrontMetrics.barHeight, trailing: -SportFrontMetrics.barInset))
+                .padding(EdgeInsets(top: -m.barHeight, leading: -PigSpacing.s,
+                                    bottom: -m.barHeight, trailing: -m.barInset))
         }
     }
 
@@ -862,15 +945,15 @@ struct SportBannerCarousel: View {
             HStack(spacing: PigSpacing.m) {
                 // A21: an F1 tile with no art of its own shows the series' logo
                 SportBannerLogo(logo: SportFrontBannerRules.tileArt(event, follow: banner.follow), client: client,
-                                size: SportFrontMetrics.tileLogo)
+                                size: m.tileLogo)
                 if open {
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                        Text(lines.title).font(SportFrontMetrics.tileTitle).lineLimit(1)
+                        Text(lines.title).font(m.tileTitle).lineLimit(1)
                         if !lines.details.isEmpty {
                             HStack(spacing: PigSpacing.xs) {
                                 if lines.live {
                                     Circle().fill(Color.pigDanger)
-                                        .frame(width: SportFrontMetrics.liveDot, height: SportFrontMetrics.liveDot)
+                                        .frame(width: m.liveDot, height: m.liveDot)
                                         .accessibilityHidden(true)
                                 }
                                 SportTileDetail(details: lines.details)
@@ -881,7 +964,7 @@ struct SportBannerCarousel: View {
                 }
             }
             .padding(.horizontal, open ? PigSpacing.m : 0)
-            .frame(width: open ? SportFrontMetrics.openTile : SportFrontMetrics.tile, height: SportFrontMetrics.tile,
+            .frame(width: open ? m.openTile : m.tile, height: m.tile,
                    alignment: open ? .leading : .center)
             // S7 (D-85): a game ahead is on the resting fill, never outlined.
             .background(open ? Color.pigSelection : ahead ? Color.pigFillSecondary : Color.pigRaised, in: shape)

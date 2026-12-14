@@ -190,10 +190,14 @@ final class SportPhoneFrontUITests: XCTestCase {
     /// icon in its corner, not a row. Before, the marked card grew by a row.
     @MainActor
     func testAnIPadCardWithARecordMarkIsAsTallAsWithout() throws {
-        let id = "espn:australian-football/afl:6"
-        let card = { (app: XCUIApplication) in app.descendants(matching: .any)["sport.front.game.\(id)"] }
+        // 1.8.0 (B): the iPad's Sport home is a grid of the live and soon games (the TV's order), so the card is the
+        // grid's first tile, whichever game that is (before: the AFL card of the widened iPhone page).
         let plain = try launch(idiom: .pad)
-        XCTAssertTrue(card(plain).waitForExistence(timeout: 15), "the AFL card")
+        let first = plain.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15), "a game tile")
+        let id = String(first.identifier.dropFirst("sport.front.game.".count))
+        let card = { (app: XCUIApplication) in app.descendants(matching: .any)["sport.front.game.\(id)"] }
         let before = card(plain).frame
         shot(plain, "310-ipad-card-plain")
         plain.terminate()

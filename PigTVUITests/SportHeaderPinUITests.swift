@@ -89,6 +89,8 @@ final class SportHeaderPinUITests: XCTestCase {
         #if os(tvOS)
         throw XCTSkip("build 2 (D2): the television's Sport home has no header row (testTheTVPageHasNoHeaderAndStaysPut)")
         #else
+        // 1.8.0 (A3): the iPad Sport home has no header row and does not scroll (IPadParityUITests.testSportHomeIsOneScreen).
+        if UIDevice.current.userInterfaceIdiom == .pad { throw XCTSkip("1.8.0 A3: no header row on the iPad Sport home") }
         let app = try launch()
         let title = app.staticTexts.matching(identifier: "page.header.title")
             .matching(NSPredicate(format: "label == %@", "Sport")).firstMatch

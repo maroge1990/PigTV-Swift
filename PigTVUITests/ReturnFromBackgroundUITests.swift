@@ -30,6 +30,10 @@ final class ReturnFromBackgroundUITests: XCTestCase {
         #else
         let title = app.descendants(matching: .any).matching(identifier: "page.header.title")
             .allElementsBoundByIndex.first { $0.isHittable }
+        // 1.8.0 (A3): the iPad Sport home has no header row; its pig on the tab line stands for it.
+        if title == nil, UIDevice.current.userInterfaceIdiom == .pad, app.descendants(matching: .any)["sport.pad.pig"].exists {
+            return "Sport"
+        }
         return title?.label
         #endif
     }

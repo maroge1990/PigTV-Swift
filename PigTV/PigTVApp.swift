@@ -28,6 +28,11 @@ struct PigTVApp: App {
     #endif
 
     #if os(iOS)
+    // 1.8.0 (iPad parity): the layout rules read the device's idiom from here (`PadIdiom`).
+    init() {
+        PadIdiom.detect()
+    }
+
     // Orientation lock for full-screen playback on iPhone (PlaybackWindow.swift).
     @UIApplicationDelegateAdaptor(PigTVAppDelegate.self) private var appDelegate
     #endif

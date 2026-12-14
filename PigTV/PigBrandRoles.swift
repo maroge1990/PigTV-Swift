@@ -189,3 +189,19 @@ extension View {
         #endif
     }
 }
+
+/// 1.8.0 (iPad parity, SPEC-1.8.0 A6, boards IP7-IP10): the iPad pages own sizes, never under 12 pt. The Apple TV and
+/// the iPhone keep `PigType`.
+nonisolated enum PigPadType {
+    /// The smallest iPad text (A6).
+    static let small: CGFloat = 12
+    static let meta: CGFloat = 13
+    /// Names, labels, links and "‹ Sport" (A5, B1, B4).
+    static let label: CGFloat = 14
+    static let table: CGFloat = 15
+    static let cardTitle: CGFloat = 20
+    static let heading: CGFloat = 22
+    /// The banner and page titles: 30 on the 13-inch (and every sport page), 26 on the 11-inch banner (B5, C1).
+    static let titleSmall: CGFloat = 26
+    static let title: CGFloat = 30
+}
