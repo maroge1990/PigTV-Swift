@@ -158,7 +158,55 @@ private struct SportPages: ViewModifier {
             } message: {
                 Text(presenter.notice ?? "")
             }
-            .detailCover(item: $presenter.presented, onDismiss: presenter.dismissed) { presentation in
+            .detailCover(item: pagesBinding, onDismiss: presenter.dismissed) { presentation in
+                page(presentation)
+            }
+            #if os(iOS)
+            // 1.8.0 (A2, C9): on the iPad the sport event and Choose a channel open as centred cards over the dimmed
+            // page (a full-screen presentation with the pop-up backdrop), never a sheet or a page.
+            .fullScreenCover(item: cardsBinding, onDismiss: presenter.dismissed) { presentation in
+                padCard(presentation)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+                if PadIdiom.isPad { presenter.presented = nil }
+            }
+            #endif
+    }
+
+    /// The pages' presentation: everything but the iPad's cards.
+    private var pagesBinding: Binding<SportPresentation?> {
+        Binding(get: { PadIdiom.isPad ? nil : presenter.presented }, set: { if !PadIdiom.isPad { presenter.presented = $0 } })
+    }
+
+    /// The iPad's cards (A2).
+    private var cardsBinding: Binding<SportPresentation?> {
+        Binding(get: { PadIdiom.isPad ? presenter.presented : nil }, set: { if PadIdiom.isPad { presenter.presented = $0 } })
+    }
+
+    #if os(iOS)
+    @ViewBuilder
+    private func padCard(_ presentation: SportPresentation) -> some View {
+        switch presentation.page {
+        case .details:
+            // The event's page in a card the screen's height less its margins (its own scroll, a deviation logged in
+            // docs/PARITY.md until the event page is split into columns).
+            PadCard(width: .medium, hug: false, close: { presenter.presented = nil }) {
+                SportEventDetails(event: presentation.event, app: app, browse: browse, play: presenter.close(then:),
+                                  gameID: presentation.gameID)
+            }
+        case .channels:
+            // The Apple TV's channel card (item 18) draws its own card.
+            PadCard(width: .medium, chrome: false, close: { presenter.presented = nil }) {
+                SportChannelCard(event: presentation.event, app: app, browse: browse, clock: clock,
+                                 play: presenter.close(then:), close: { presenter.presented = nil },
+                                 gameID: presentation.gameID)
+            }
+        }
+    }
+    #endif
+
+    @ViewBuilder
+    private func page(_ presentation: SportPresentation) -> some View {
                 switch presentation.page {
                 case .details:
                     SportEventDetails(event: presentation.event, app: app, browse: browse, play: presenter.close(then:),
@@ -176,7 +224,6 @@ private struct SportPages: ViewModifier {
                                            play: presenter.close(then:), gameID: presentation.gameID)
                     }
                 }
-            }
     }
 }
 
