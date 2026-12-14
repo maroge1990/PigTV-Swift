@@ -293,7 +293,10 @@ struct PadLivePlayerChrome: View {
             .disabled(busy)
         case .record:
             PadCardButton(button: button, accessibility: "Record this programme") {
-                touch(); busy = true
+                touch()
+                let at = Date()
+                guard playback.programme(at: viewing(at))?.start == playback.programme(at: at)?.start else { return }
+                busy = true
                 Task {
                     notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
                     busy = false

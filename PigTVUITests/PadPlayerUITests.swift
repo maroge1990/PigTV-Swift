@@ -114,8 +114,9 @@ final class PadPlayerUITests: XCTestCase {
         // A row tap switches and closes.
         app.buttons["player.pad.feed.1"].tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.quality").exists }, "a row tap did not close Quality")
-        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves).
-        XCTAssertTrue(waitUntil(10) { !self.element(app, "player.pad.card").exists }, "the feed tapped did not start a play")
+        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves), well inside
+        // the 4 s idle hide that the row tap restarted.
+        XCTAssertTrue(waitUntil(2.5) { !self.element(app, "player.pad.card").exists }, "the feed tapped did not start a play")
         app.terminate()
     }
 
@@ -140,8 +141,9 @@ final class PadPlayerUITests: XCTestCase {
         let chosen = row.identifier
         row.tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.channels").exists }, "a row tap did not close Channels")
-        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves).
-        XCTAssertTrue(waitUntil(10) { !self.element(app, "player.pad.card").exists }, "\(chosen) did not start a play")
+        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves), well inside
+        // the 4 s idle hide that the row tap restarted.
+        XCTAssertTrue(waitUntil(2.5) { !self.element(app, "player.pad.card").exists }, "\(chosen) did not start a play")
         app.terminate()
     }
 
