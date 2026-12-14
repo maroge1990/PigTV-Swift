@@ -99,14 +99,15 @@ final class RecordingPlayerModel: ObservableObject {
         self.fromLive = fromLive && !noLive
         self.noLive = noLive
         self.liveJoinPending = fromLive && !noLive
-        // Codex round 2: only the Apple TV's player shows previews, so only it asks for them (the request can start the
-        // server making them).
+        // Codex round 2: only the players that show previews ask for them (the request can start the server making them):
+        // the Apple TV's and, from 1.10.0 (SPEC-1.10.0, Scrubbing), the iPad's. The iPhone shows none.
         #if os(tvOS)
-        self.thumbnails = recording.status == "completed" && download == nil && client.recordingThumbnailsEnabled
-            ? PlayerThumbnailStore(client: client, recordingID: recording.id) : nil
+        let showsPreviews = true
         #else
-        self.thumbnails = nil
+        let showsPreviews = UIDevice.current.userInterfaceIdiom == .pad
         #endif
+        self.thumbnails = showsPreviews && recording.status == "completed" && download == nil && client.recordingThumbnailsEnabled
+            ? PlayerThumbnailStore(client: client, recordingID: recording.id) : nil
         player.allowsExternalPlayback = false
     }
 

@@ -453,6 +453,11 @@ struct PlayerScreen: View {
     @State private var hold = PlayerControlHold()
     @StateObject private var pip = PiPHandle()
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// 1.10.0 (SPEC-1.10.0 P1, P6): the iPad's card, pills, transport and open list.
+    @State private var padChrome = PadPlayerChromeState()
+    /// The iPad player (1.10.0) rather than the touch chrome the iPhone keeps.
+    private var padPlayer: Bool { PadPlayerGate.applies(horizontal: sizeClass, vertical: verticalSizeClass) }
     #endif
 
     var body: some View {
@@ -580,7 +585,14 @@ struct PlayerScreen: View {
             if ["player-channels", "player-games"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
                 // PIGTV_UI_TEST_LIST=other-channels (with PIGTV_UI_TEST_GAME_CHANNELS=1): the game's Other channels list.
                 if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LIST"] == "other-channels" { listSection = .otherChannels }
-                showingGuide = true
+                if padPlayer {
+                    // 1.10.0: the iPad opens the list above its button (Quality for the game's other channels).
+                    let screen = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"]
+                    padChrome.tapListButton(screen == "player-channels" ? .channels
+                                            : listSection == .otherChannels ? .quality : .liveGames)
+                } else {
+                    showingGuide = true
+                }
             }
         }
         #endif
@@ -636,13 +648,23 @@ struct PlayerScreen: View {
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
                 .onTapGesture {
-                    chromeVisible = PlayerChromeTimer.afterTap(visible: chromeVisible)
+                    // 1.10.0 (P1): on iPad the card, the pills and the transport show and hide together.
+                    if padPlayer { padChrome.tapPicture() }
+                    else { chromeVisible = PlayerChromeTimer.afterTap(visible: chromeVisible) }
                     lastInput = Date()
                 }
                 .accessibilityLabel("Video")
                 .accessibilityHint("Shows or hides the player controls")
+            if padPlayer {
+                // #349: no controls under the tuning card until the picture shows.
+                if padChrome.visible, playback.hasPlayed, let browse = app.browse {
+                    PadLivePlayerChrome(playback: playback, app: app, browse: browse, pip: pip, state: $padChrome,
+                                        close: { dismiss() }, touch: { lastInput = Date() })
+                        .transition(.opacity)
+                }
+            }
             // #349: no controls under the tuning card (its Close is the only one) until the picture shows.
-            if chromeVisible, playback.hasPlayed, let browse = app.browse {
+            else if chromeVisible, playback.hasPlayed, let browse = app.browse {
                 TouchPlayerChrome(playback: playback, app: app, browse: browse, pip: pip,
                                   close: { dismiss() },
                                   openChannels: { section in listSection = section; showingGuide = true; lastInput = Date() },
@@ -652,7 +674,7 @@ struct PlayerScreen: View {
             }
             // The channel list (#334: the live games for a play from Sport): the iPad's side panel, and on iPhone
             // (compact width) the same see-through panel from the bottom edge (it was the opaque system sheet).
-            if showingGuide {
+            if showingGuide, !padPlayer {
                 if sizeClass == .regular {
                     PlayerSidePanel(app: app, section: listSection) { showingGuide = false; lastInput = Date() }
                         .pigSlide(from: .leading)
@@ -665,13 +687,19 @@ struct PlayerScreen: View {
         .environment(\.playerControlHold, hold)
         .pigAnimation(value: chromeVisible)
         .pigAnimation(value: showingGuide, moves: true)
+        .pigAnimation(value: padChrome.visible) // 1.10.0: card, pills and transport fade together (standard, 0.2 s)
         .task(id: lastInput) {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 let paused = playback.player.timeControlStatus == .paused
-                if !UIAccessibility.isVoiceOverRunning,
-                   PlayerChromeTimer.shouldHide(visible: chromeVisible, lastInput: hold.lastInput(lastInput), now: Date(),
-                                                paused: paused, panelOpen: showingGuide || enteringNumber, held: hold.held) {
+                guard !UIAccessibility.isVoiceOverRunning else { continue }
+                if padPlayer {
+                    if PlayerChromeTimer.shouldHide(visible: padChrome.visible, lastInput: hold.lastInput(lastInput), now: Date(),
+                                                    paused: paused, panelOpen: padChrome.panelOpen, held: hold.held) {
+                        padChrome.hide()
+                    }
+                } else if PlayerChromeTimer.shouldHide(visible: chromeVisible, lastInput: hold.lastInput(lastInput), now: Date(),
+                                                       paused: paused, panelOpen: showingGuide || enteringNumber, held: hold.held) {
                     chromeVisible = false
                 }
             }

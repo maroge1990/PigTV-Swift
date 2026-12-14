@@ -27,6 +27,11 @@ struct RecordingTouchPlayer: View {
 
     /// iPad (both size classes regular), as the live player's: the row above the bar, labels on the bar's buttons.
     private var regular: Bool { sizeClass == .regular && verticalSizeClass == .regular }
+    /// 1.10.0 (SPEC-1.10.0): the iPad's recordings card (`PadRecordingChrome`); the iPhone keeps these controls.
+    private var padPlayer: Bool { PadPlayerGate.applies(horizontal: sizeClass, vertical: verticalSizeClass) }
+    @State private var padChrome = PadPlayerChromeState()
+    /// The controls are up (the iPad's card, pills and transport, or the touch chrome).
+    private var shown: Bool { padPlayer ? padChrome.visible : chromeVisible }
 
     var body: some View {
         ZStack {
@@ -35,15 +40,21 @@ struct RecordingTouchPlayer: View {
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
                 .onTapGesture {
-                    chromeVisible = PlayerChromeTimer.afterTap(visible: chromeVisible)
+                    if padPlayer { padChrome.tapPicture() }
+                    else { chromeVisible = PlayerChromeTimer.afterTap(visible: chromeVisible) }
                     lastInput = Date()
                 }
                 .accessibilityLabel("Video")
                 .accessibilityHint("Shows or hides the player controls")
-            if chromeVisible { chrome.transition(.opacity) }
+            if padPlayer {
+                if padChrome.visible {
+                    PadRecordingChrome(model: model, pip: pip, state: $padChrome, close: close, touch: { lastInput = Date() })
+                        .transition(.opacity)
+                }
+            } else if chromeVisible { chrome.transition(.opacity) }
             // #335: with the controls up, the Back to notice sits in them, above the scrub panel (never over its edge).
             // #58: with the controls up, Skip break is on the bar.
-            if !chromeVisible, model.inBreak != nil || model.goLiveUndo != nil {
+            if !shown, model.inBreak != nil || model.goLiveUndo != nil {
                 VStack(alignment: .trailing, spacing: PigSpacing.s) {
                     Spacer()
                     if let undo = model.goLiveUndo { undoNotice(undo) }
@@ -65,14 +76,20 @@ struct RecordingTouchPlayer: View {
         }
         .environment(\.playerControlHold, hold)
         .pigAnimation(value: chromeVisible)
+        .pigAnimation(value: padChrome.visible) // 1.10.0: card, pills and transport fade together (standard, 0.2 s)
         .pigAnimation(value: model.inBreak != nil)
         .pigAnimation(value: model.goLiveUndo)
         .task(id: lastInput) {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                if !UIAccessibility.isVoiceOverRunning,
-                   PlayerChromeTimer.shouldHide(visible: chromeVisible, lastInput: hold.lastInput(lastInput), now: Date(),
-                                                paused: model.paused, panelOpen: false, held: hold.held) {
+                guard !UIAccessibility.isVoiceOverRunning else { continue }
+                if padPlayer {
+                    if PlayerChromeTimer.shouldHide(visible: padChrome.visible, lastInput: hold.lastInput(lastInput), now: Date(),
+                                                    paused: model.paused, panelOpen: padChrome.panelOpen, held: hold.held) {
+                        padChrome.hide()
+                    }
+                } else if PlayerChromeTimer.shouldHide(visible: chromeVisible, lastInput: hold.lastInput(lastInput), now: Date(),
+                                                       paused: model.paused, panelOpen: false, held: hold.held) {
                     chromeVisible = false
                 }
             }

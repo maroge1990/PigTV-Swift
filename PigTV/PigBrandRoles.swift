@@ -18,6 +18,8 @@ nonisolated enum PigRadius {
     static let hero: CGFloat = 22
     #endif
     static let inner: CGFloat = 6
+    /// 1.10.0 (SPEC-1.10.0, Layout): the iPad player's info card, regular glass at radius 28.
+    static let padPlayerCard: CGFloat = 28
 }
 
 /// Spacing by step (maroge1990/PigTV#243): every padding and stack spacing in the views is one of these, so screens built

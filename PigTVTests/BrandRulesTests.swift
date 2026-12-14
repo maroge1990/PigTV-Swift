@@ -42,6 +42,8 @@ final class BrandRulesTests: XCTestCase {
     private static let playerFiles: Set<String> = [
         "CustomPlayer.swift", "PlayerControls.swift", "PlayerExtras.swift", "PlayerShared.swift",
         "RecordingPlayer.swift", "RecordingTouchChrome.swift", "PlayerTVViews.swift",
+        // 1.10.0: the iPad players.
+        "PadPlayerViews.swift", "PadPlayerChrome.swift",
     ]
 
     private struct Line { let file: String; let number: Int; let text: String }

@@ -78,6 +78,8 @@ final class TouchPlayerButtonsUITests: XCTestCase {
 
     @MainActor
     func testLiveTVHasStartOverAtTheBarsStartAndGoToLiveAtItsEnd() throws {
+        // 1.10.0 (SPEC-1.10.0): the iPad player has no Start over (PadPlayerUITests covers its card).
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("no Start over on the iPad player (1.10.0)") }
         let app = try launch("player", ["PIGTV_UI_TEST_START_OVER": "1"])
         let pause = app.buttons["player.playPause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 20))

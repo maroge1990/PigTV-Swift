@@ -74,6 +74,20 @@ nonisolated enum PigMotion {
     static func slide(_ edge: Edge, reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
     }
+
+    /// 1.10.0 (SPEC-1.10.0, Motion): the iPad player's lists rise from their button over 0.25 s (the card, pills and
+    /// transport fade in together on `standard`, 0.2 s). Reduce Motion: the standard fade.
+    static let padListDuration: Double = 0.25
+    static func padList(reduceMotion: Bool) -> Animation {
+        reduceMotion ? standard : .easeOut(duration: padListDuration)
+    }
+
+    /// A list's arrival: growing up out of its caret (`anchor`, the caret's point at the list's bottom edge), or a fade
+    /// under Reduce Motion.
+    static func padListRise(anchor: UnitPoint, reduceMotion: Bool) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        return .scale(scale: 0.92, anchor: anchor).combined(with: .offset(y: PigSpacing.m)).combined(with: .opacity)
+    }
 }
 
 private struct PigAnimationModifier<V: Equatable>: ViewModifier {
