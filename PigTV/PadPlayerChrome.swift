@@ -187,7 +187,9 @@ struct PadLivePlayerChrome: View {
     }
 
     private func playingGame(_ games: [PlayerGame]) -> Int? {
-        PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: playback.channel.id)
+        // Codex round 2: with the Sport event known, only that event (a channel match could pick another game on it).
+        let event = app.sportPlay?.eventID
+        return PlayerGames.playing(games, eventID: event, channelID: event == nil ? playback.channel.id : nil)
     }
 
     private func cardView(screen: PadScreen, now: Date, games: [PlayerGame], buttons: [PadPlayerButton]) -> some View {
@@ -198,7 +200,7 @@ struct PadLivePlayerChrome: View {
         return PadCardSurface(size: screen.card.size) {
             identity(games: games, now: now, span: span, way: way)
             ForEach(Array(buttons.enumerated()), id: \.element) { index, button in
-                cardButton(button, games: games)
+                cardButton(button, games: games, now: now)
                     .padPlaced(x: layout.buttonLeft(index, of: buttons.count, cardWidth: width, way), y: layout.buttonTop(way),
                                width: layout.buttonCell, height: layout.buttonCircle + layout.buttonLabelGap + 32,
                                alignment: .top)
@@ -256,7 +258,7 @@ struct PadLivePlayerChrome: View {
     }
 
     @ViewBuilder
-    private func cardButton(_ button: PadPlayerButton, games: [PlayerGame]) -> some View {
+    private func cardButton(_ button: PadPlayerButton, games: [PlayerGame], now: Date) -> some View {
         let open = state.list == button
         switch button {
         case .liveGames:
@@ -297,7 +299,8 @@ struct PadLivePlayerChrome: View {
                     busy = false
                 }
             }
-            .disabled(busy)
+            // Codex round 2: Record takes the programme on air; rewound into an earlier one (shown on the card), it waits.
+            .disabled(busy || playback.programme(at: viewing(now))?.start != playback.programme(at: now)?.start)
         case .lastChannel:
             PadCardButton(button: button, accessibility: "Last channel, \(app.previousChannel?.name ?? "")") {
                 touch(); app.returnToPreviousChannelWithItsGame()

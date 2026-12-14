@@ -958,14 +958,14 @@ final class AppModel: ChangeSuppressing {
         }
         let leaving = PlayContext(channelID: current.channel.id, sportPlay: sportPlay, zapList: zapList)
         leavingContext = leaving
+        zapList = context.zapList // first: its didSet clears sportPlay (Codex round 2)
         sportPlay = context.sportPlay
-        zapList = context.zapList
         switchPlayback(to: previousChannel)
         leavingContext = nil
         // A switch that did not happen (the session ending) leaves the game and list as they were.
         if currentPlayback === current {
-            sportPlay = leaving.sportPlay
             zapList = leaving.zapList
+            sportPlay = leaving.sportPlay
         }
     }
 

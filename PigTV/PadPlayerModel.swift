@@ -343,15 +343,15 @@ nonisolated enum PadPlayerCard {
     /// P2: the Live games circle: how many other games are live (the one playing is not counted).
     static func liveGamesCircle(otherLiveGames: Int) -> String { "\(max(0, otherLiveGames))" }
 
-    /// P2: the Quality circle: the quality playing now (4K, HD or SD): the server's measure of the channel, else the
-    /// picture's decoded height, else the channel's name ("… UHD", "… 4K", "… HD"); a dash before any is known.
+    /// P2: the Quality circle: the quality playing now (4K, HD or SD): the picture's decoded height, else the server's
+    /// measure of the channel, else the channel's name ("… UHD", "… 4K", "… HD"); a dash before any is known.
     static func qualityCircle(measured: MeasuredQuality?, channelName: String, decodedHeight: CGFloat) -> String {
-        if let label = measured?.known?.label { return word(label) }
-        // Codex 1.10.0: what is decoding beats what the name claims ("Fox Sports 4K" playing 720p says HD).
+        // Codex 1.10.0: what is decoding beats the server's measure and the name ("Fox Sports 4K" playing 720p says HD).
         let height = max(0, decodedHeight)
         if height >= 2000 { return "4K" }
         if height >= 700 { return "HD" }
         if height > 0 { return "SD" }
+        if let label = measured?.known?.label { return word(label) }
         return nameQuality(channelName) ?? "–"
     }
 
