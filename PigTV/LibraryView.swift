@@ -13,13 +13,14 @@ struct LibraryView: View {
     nonisolated static func openingTab(sportEnabled: Bool) -> String { sportEnabled ? "sport" : "guide" }
     /// D-44: the tab bar's order by tag, as `body` builds it: Sport (when the server has it), TV Guide, Recordings, Settings.
     /// Build 2 (D5): on the Apple TV, Search is a tab of its own before Settings.
-    nonisolated static func tabOrder(sportEnabled: Bool) -> [String] {
-        (sportEnabled ? ["sport"] : []) + ["guide", "recordings"] + (hasSearchTab ? ["search"] : []) + ["settings"]
+    /// 1.9.0 (iPad, SPEC-1.8.0 A3 and SPEC-1.9.0): the iPad has the Search tab too.
+    nonisolated static func tabOrder(sportEnabled: Bool, search: Bool = hasSearchTab) -> [String] {
+        (sportEnabled ? ["sport"] : []) + ["guide", "recordings"] + (search ? ["search"] : []) + ["settings"]
     }
     #if os(tvOS)
-    nonisolated static let hasSearchTab = true
+    nonisolated static var hasSearchTab: Bool { true }
     #else
-    nonisolated static let hasSearchTab = false
+    nonisolated static var hasSearchTab: Bool { PadIdiom.isPad }
     #endif
     /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
     nonisolated static let homeLinkTab = "sport"
@@ -43,6 +44,11 @@ struct LibraryView: View {
     /// D-66 (#57): the page headers' magnifier opens Search above every tab, once signed in.
     private var openSearch: (@MainActor () -> Void)? {
         guard model.browse != nil else { return nil }
+        // 1.9.0 (iPad): Search is a tab, so the magnifier goes to it.
+        if Self.hasSearchTab {
+            let app = model
+            return { app.requestedTab = "search" }
+        }
         let presenter = model.presenter
         let from = Self.title(of: selection)
         return { presenter.present(.search(from: from)) }
@@ -116,6 +122,15 @@ struct LibraryView: View {
                     .tabItem { Label("Search", systemImage: "magnifyingglass") }
                     .tag("search")
                 .onAppear { PigTVSignpost.tabContentAppeared("search") }
+                #else
+                // 1.9.0 (iPad, A3): Search is a tab, before Settings, as on the TV (the Guide has no Search button).
+                if Self.hasSearchTab {
+                    GuidePadSearchTab(app: model, browse: browse)
+                        .id(ObjectIdentifier(browse))
+                        .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                        .tag("search")
+                    .onAppear { PigTVSignpost.tabContentAppeared("search") }
+                }
                 #endif
             }
             LibrarySettings(model: model, isTab: true)

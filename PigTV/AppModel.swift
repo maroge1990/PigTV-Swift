@@ -512,11 +512,8 @@ final class AppModel: ChangeSuppressing {
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
-            #if os(tvOS)
-            let all = client.info?.features.guideCategories == true
-            #else
-            let all = false // 1.2.0 is the Apple TV's: the iPhone and iPad keep the plain list (Codex round 2)
-            #endif
+            // The Apple TV (1.2.0) and the iPad (1.9.0) leave hidden categories out of All; the iPhone keeps the plain list.
+            let all = Self.honoursHiddenCategories && client.info?.features.guideCategories == true
             let answer: [Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
@@ -530,16 +527,26 @@ final class AppModel: ChangeSuppressing {
         }
     }
 
-    /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
-    /// not yet saved. 1.2.0 is the Apple TV's: the iPhone and iPad keep every category and leave nothing out of All.
-    func setCategories(_ all: [Category], confirmed: Bool = true) {
+    /// Hidden categories leave the Guide (C1): the Apple TV since 1.2.0, the iPad since 1.9.0; the iPhone keeps them all.
+    nonisolated static var honoursHiddenCategories: Bool {
         #if os(tvOS)
-        categories = all.filter { !$0.hidden }
-        hiddenCategories = all.filter(\.hidden)
+        true
         #else
-        categories = all
-        hiddenCategories = []
+        PadIdiom.isPad
         #endif
+    }
+
+    /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
+    /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
+    /// out of All.
+    func setCategories(_ all: [Category], confirmed: Bool = true) {
+        if Self.honoursHiddenCategories {
+            categories = all.filter { !$0.hidden }
+            hiddenCategories = all.filter(\.hidden)
+        } else {
+            categories = all
+            hiddenCategories = []
+        }
         categoriesLoaded = true
         categoriesSettled = confirmed
         if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }

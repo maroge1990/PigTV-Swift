@@ -45,6 +45,8 @@ struct GuideGridActions {
     /// D-44 (Apple 107): a long press (Select held on the TV, touch and hold on the iPad) on a programme (nil: the
     /// channel tile), with its visible frame in window coordinates: GuideView opens the menu card beside it.
     var menu: (GuideChannel, GuideProgramme?, CGRect) -> Void = { _, _, _ in }
+    /// 1.9.0 (iPad, G2): a tap on a channel cell opens the channel card; nil (the TV, the iPhone) plays the channel.
+    var openChannel: ((GuideChannel) -> Void)? = nil
 }
 
 struct GuideGridView: UIViewControllerRepresentable {
@@ -70,6 +72,8 @@ struct GuideGridView: UIViewControllerRepresentable {
     var focusRestoreToken = 0
     /// D-44 (Apple 107): the menu card is open: no cell takes focus, so focus stays in the card.
     var menuOpen = false
+    /// 1.9.0 (iPad): what the timeline shows across (two hours in landscape, ninety minutes in portrait); nil keeps two hours.
+    var visibleDuration: TimeInterval? = nil
     let actions: GuideGridActions
 
     func makeUIViewController(context: Context) -> GuideGridViewController {
@@ -202,6 +206,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
 
     private func rebuildTimeHeader() {
         timeHeader.configure(origin: layout.origin, duration: layout.loadedDuration, metrics: layout.metrics)
+        timeHeader.showNow(clock, origin: layout.origin, metrics: layout.metrics)
         timeHeader.follow(offsetX: collectionView.contentOffset.x)
     }
 
@@ -234,6 +239,13 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         if view.rowsVersion != rowsVersion {
             rowsVersion = view.rowsVersion
             apply(rows: view.rows)
+        }
+        if let duration = view.visibleDuration, duration != layout.visibleDuration {
+            // 1.9.0 (iPad): a turn of the iPad changes the time across; the next layout pass re-lays the grid at the new
+            // scale and keeps the same time at its left edge (viewDidLayoutSubviews).
+            layout.visibleDuration = duration
+            lastWidth = 0
+            self.view.setNeedsLayout()
         }
         if view.clock != clock {
             clockChanged(to: view.clock)
@@ -615,6 +627,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     private func clockChanged(to now: Date) {
         clock = now
         layout.now = now
+        timeHeader.showNow(now, origin: layout.origin, metrics: layout.metrics)
         reconfigureVisible()
     }
 
@@ -953,7 +966,13 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         collectionView.deselectItem(at: indexPath, animated: false)
         guard store.rows.indices.contains(indexPath.section), !store.isHeading(indexPath.section), let actions else { return }
         let channel = store.rows[indexPath.section]
-        if let programme = programme(indexPath) { actions.select(channel, programme) } else { actions.play(channel) }
+        if let programme = programme(indexPath) {
+            actions.select(channel, programme)
+        } else if indexPath.item == 0, let openChannel = actions.openChannel {
+            openChannel(channel) // 1.9.0 (iPad, G2): the channel cell opens the channel card
+        } else {
+            actions.play(channel)
+        }
     }
 
     #if os(iOS)

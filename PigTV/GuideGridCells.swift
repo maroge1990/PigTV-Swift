@@ -122,7 +122,9 @@ struct GuideGridProgrammeView: View {
                 .fixedSize()
         }
         #else
-        if let programme = info.programme {
+        if PadIdiom.isPad, let programme = info.programme {
+            padContent(programme)
+        } else if let programme = info.programme {
             VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
                 HStack(spacing: PigSpacing.s) {
                     if let caption = info.caption { Text(caption).lineLimit(1).layoutPriority(1) }
@@ -237,6 +239,43 @@ nonisolated enum GuideStatusMarkMetrics {
     static let side: CGFloat = 14
     #endif
 }
+
+#if os(iOS)
+extension GuideGridProgrammeView {
+    /// 1.9.0 (SPEC-1.9.0, iPad): as the TV's cell at the iPad's sizes: the title (15 bold), then a 13 pt line (red Live
+    /// while on air, the times, New, the episode); the rose recording mark top-right.
+    func padContent(_ programme: GuideProgramme) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+            HStack(spacing: PigSpacing.xs) {
+                if let caption = info.caption { Text(caption).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1) }
+                Text(programme.title).lineLimit(1).truncationMode(.tail)
+            }
+            .font(.system(size: CGFloat(GuidePadLayout.titleSize), weight: .bold))
+            .foregroundStyle(.primary)
+            .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+            HStack(spacing: PigSpacing.xs) {
+                let tags = ProgrammeTags(programme, onAir: info.progress != nil)
+                if info.progress != nil {
+                    PigLiveLabel(text: ProgrammeTags.Badge.live.rawValue, upcoming: false,
+                                 font: .system(size: CGFloat(GuidePadLayout.lineSize), weight: .semibold))
+                        .accessibilityHidden(true)
+                } else if tags.live {
+                    ProgrammeTagBadge(badge: .live, onAir: false)
+                }
+                Text(programme.timeRange).pigFigures()
+                if tags.new { Text("·"); Text(ProgrammeTags.Badge.new.rawValue) }
+                if let episode = tags.episodeLine(title: programme.title) { Text("·"); Text(episode).truncationMode(.tail) }
+                if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
+            }
+            .font(.system(size: CGFloat(GuidePadLayout.lineSize))).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            if let mark = info.recordingMark { PigRecordingMark(state: mark).padding(.top, PigSpacing.xs) }
+        }
+    }
+}
+#endif
 
 final class GuideGridProgrammeCell: UICollectionViewCell {
     static let reuseID = "guide.programme"
@@ -474,6 +513,38 @@ final class GuideGridTimeHeader: UIView {
     /// Follows the grid's contentOffset.x.
     func follow(offsetX: CGFloat) {
         strip.frame = CGRect(x: -offsetX, y: 0, width: 1, height: bounds.height)
+    }
+
+    /// 1.9.0 (SPEC-1.9.0, iPad): the current time as a rose pill over its place in the header (the now line runs down from
+    /// it, behind the cells). Nothing on the TV or the iPhone.
+    private var nowPill: UILabel?
+    private static let pillFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm"
+        return formatter
+    }()
+
+    func showNow(_ now: Date, origin: Date, metrics: GuideGridMetrics) {
+        guard PadIdiom.isPad else { return }
+        let pill = nowPill ?? {
+            let label = UILabel()
+            label.font = Self.roundedMonospacedDigits(ofSize: CGFloat(GuidePadLayout.lineSize))
+            label.textColor = .white
+            label.textAlignment = .center
+            label.backgroundColor = UIColor(named: "AccentColor") ?? .systemPink
+            label.layer.masksToBounds = true
+            label.accessibilityIdentifier = "guide.time.now"
+            nowPill = label
+            return label
+        }()
+        pill.text = Self.pillFormatter.string(from: now)
+        let size = pill.sizeThatFits(CGSize(width: 200, height: metrics.headerHeight))
+        let height = min(metrics.headerHeight - 4, size.height + 6)
+        let width = size.width + 16
+        let x = GuideGridMath.headerLabelX(mark: now, origin: origin, offsetX: 0, metrics: metrics) - metrics.inset
+        pill.frame = CGRect(x: x - width / 2, y: (metrics.headerHeight - height) / 2, width: width, height: height)
+        pill.layer.cornerRadius = height / 2
+        strip.addSubview(pill) // last, so it sits over the half-hour label it meets
     }
 }
 

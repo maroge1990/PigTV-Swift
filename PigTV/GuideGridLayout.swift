@@ -176,7 +176,16 @@ final class GuideGridLayout: UICollectionViewLayout {
     var revealedRows = Int.max
     private(set) var metrics = GuideGridMetrics()
 
-    private let zTile = 10, zProgramme = 0, zNowLine = 5
+    /// 1.9.0 (iPad): what the timeline shows across (two hours in landscape, ninety minutes in portrait); the TV and the
+    /// iPhone keep two hours. Set by the grid's controller, which re-lays the grid when it changes.
+    var visibleDuration: TimeInterval {
+        get { metrics.visibleDuration }
+        set { metrics.visibleDuration = newValue }
+    }
+
+    // 1.9.0 (SPEC-1.9.0): on the iPad the now line sits behind the cells (it shows in the gaps between them).
+    private let zTile = 10, zProgramme = 0
+    private var zNowLine: Int { PadIdiom.isPad ? -1 : 5 }
 
     init(store: GuideGridStore) {
         self.store = store

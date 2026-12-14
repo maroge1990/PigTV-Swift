@@ -11,8 +11,11 @@ final class SettingsMenuTests: XCTestCase {
                        "an older server keeps no sports for the account")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: true),
                        [.sport, .tvGuide, .account, .appearance, .labs, .diagnostics, .about], "1.2.0: TV Guide after Sport")
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false),
-                       [.sport, .account, .appearance, .labs, .about], "the Apple TV only")
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: false),
+                       [.sport, .account, .appearance, .labs, .about], "not on the iPhone")
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: true),
+                       [.sport, .tvGuide, .account, .appearance, .labs, .about],
+                       "1.9.0: the iPad's Edit categories… opens it (SPEC-1.9.0 G3)")
     }
 
     func testTheSplitViewOpensOnTheFirstPageAndThePhoneOnTheMenu() {

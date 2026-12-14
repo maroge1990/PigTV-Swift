@@ -360,13 +360,16 @@ struct FavouriteButton: View {
     let model: BrowseModel
     private let library: LibraryStore
     let channel: Channel
+    /// The words before the channel is a favourite (1.9.0: the iPad channel card says "Favourite").
+    let addTitle: String
     @State private var busy = false
     @State private var failed = false
 
-    init(model: BrowseModel, channel: Channel) {
+    init(model: BrowseModel, channel: Channel, addTitle: String = "Add to favourites") {
         self.model = model
         self.library = model.library
         self.channel = channel
+        self.addTitle = addTitle
     }
 
     var body: some View {
@@ -379,7 +382,7 @@ struct FavouriteButton: View {
             }
         } label: {
             // 1.5.0 (R6): the one button look: words only, filling the width its group gives it.
-            PigOneWidthLabel(failed ? "Try again" : (saved ? "In favourites" : "Add to favourites"))
+            PigOneWidthLabel(failed ? "Try again" : (saved ? "In favourites" : addTitle))
         }
         .pigSecondaryButton()
         .disabled(busy)

@@ -205,72 +205,15 @@ struct GuideView: View {
                 // Never compact on the TV. The reader's first pass has zero
                 // size, which read as compact and built the phone menu only to
                 // throw it away (part of the first visit's stall).
-                let compact = false
+                standardPage(pageState, compact: false)
                 #else
-                let compact = geometry.size.width < 700
-                #endif
-                let state = pageState
-                VStack(alignment: .leading, spacing: slim ? PigSpacing.xs : PigSpacing.s) {
-                    Group {
-                        if slim {
-                            slimBar
-                        } else {
-                            // Build 2 (D2): no header row on the Apple TV; the category line starts at y 140.
-                            #if !os(tvOS)
-                            header(compact: compact)
-                            #endif
-                            // #280: the guide failed: the header, then the error (no strip or chips over nothing).
-                            if state.failure == nil {
-                                staleNotice(state)
-                                #if os(tvOS)
-                                // C8: the band's two halves: the Category button over the day strip, and the focused
-                                // programme's panel (the category line under the tab bar is gone, C4).
-                                tvBand.padding(.horizontal, PigSpacing.l)
-                                #else
-                                // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
-                                if !compact { focusStrip.padding(.horizontal, PigSpacing.l) }
-                                filters(compact: compact)
-                                #endif
-                            } else if state.failure == PageWords.favouritesFailed {
-                                // #355: only the favourites failed: the chips stay, so another chip shows the channels.
-                                #if os(tvOS)
-                                tvBand.padding(.horizontal, PigSpacing.l)
-                                #else
-                                filters(compact: compact)
-                                #endif
-                            }
-                        }
-                    }
-                    // The menu card and the category list card hold focus while they are open.
-                    .disabled(menu != nil || categoryListOpen)
-                    if slim { staleNotice(state) }
-                    if let failure = state.failure {
-                        // #280 (R1): retried by the app's next freshness pass (its countdown), or now.
-                        ScrollView {
-                            PigErrorState(failure: failure, retry: {
-                                if failure == PageWords.favouritesFailed { await model.loadFavourites() } else { await model.retryGuide() }
-                            }, identifier: "guide.error",
-                                          schedule: guideStore.schedule)
-                                .pigStateFillsPage()
-                        }
-                    } else if usesOnNowList {
-                        // Build 29: the UIKit grid on iPad too (free touch
-                        // scrolling there); iPhone keeps the On now list.
-                        onNowList(state)
-                    } else {
-                        gridView(state)
-                    }
+                // 1.9.0 (SPEC-1.9.0): the iPad's own page (the band, the time header and the grid at fixed places).
+                if PadIdiom.isPad {
+                    padPage(pageState)
+                } else {
+                    standardPage(pageState, compact: geometry.size.width < 700)
                 }
-                #if os(tvOS)
-                // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim. A
-                // cover, so focus and Menu stay in it (Codex round 1 on 1.2.0: the tab bar and the page's own actions
-                // were reachable around an overlay).
-                .fullScreenCover(isPresented: $categoryListOpen, onDismiss: categoryListClosed) { categoryListCard }
                 #endif
-                // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
-                // header: it sits at the same corner on every tab (PigPageHeader).
-                .pigTabRootTop("guide")
-                .padding(.top, slim ? PigSpacing.xs : 0).padding(.bottom, slim ? PigSpacing.xs : PigSpacing.s)
             }
             .overlay {
                 if let menu {
@@ -419,6 +362,72 @@ struct GuideView: View {
             filter == "favourites" && model.favourites.isEmpty && !library.favouritesAnswered))
     }
 
+    /// The page on the Apple TV and the iPhone (and the iPad before 1.9.0).
+    @ViewBuilder
+    private func standardPage(_ state: PageState, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: slim ? PigSpacing.xs : PigSpacing.s) {
+            Group {
+                if slim {
+                    slimBar
+                } else {
+                    // Build 2 (D2): no header row on the Apple TV; the category line starts at y 140.
+                    #if !os(tvOS)
+                    header(compact: compact)
+                    #endif
+                    // #280: the guide failed: the header, then the error (no strip or chips over nothing).
+                    if state.failure == nil {
+                        staleNotice(state)
+                        #if os(tvOS)
+                        // C8: the band's two halves: the Category button over the day strip, and the focused
+                        // programme's panel (the category line under the tab bar is gone, C4).
+                        tvBand.padding(.horizontal, PigSpacing.l)
+                        #else
+                        // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
+                        if !compact { focusStrip.padding(.horizontal, PigSpacing.l) }
+                        filters(compact: compact)
+                        #endif
+                    } else if state.failure == PageWords.favouritesFailed {
+                        // #355: only the favourites failed: the chips stay, so another chip shows the channels.
+                        #if os(tvOS)
+                        tvBand.padding(.horizontal, PigSpacing.l)
+                        #else
+                        filters(compact: compact)
+                        #endif
+                    }
+                }
+            }
+            // The menu card and the category list card hold focus while they are open.
+            .disabled(menu != nil || categoryListOpen)
+            if slim { staleNotice(state) }
+            if let failure = state.failure {
+                // #280 (R1): retried by the app's next freshness pass (its countdown), or now.
+                ScrollView {
+                    PigErrorState(failure: failure, retry: {
+                        if failure == PageWords.favouritesFailed { await model.loadFavourites() } else { await model.retryGuide() }
+                    }, identifier: "guide.error",
+                                  schedule: guideStore.schedule)
+                        .pigStateFillsPage()
+                }
+            } else if usesOnNowList {
+                // Build 29: the UIKit grid on iPad too (free touch
+                // scrolling there); iPhone keeps the On now list.
+                onNowList(state)
+            } else {
+                gridView(state)
+            }
+        }
+        #if os(tvOS)
+        // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim. A
+        // cover, so focus and Menu stay in it (Codex round 1 on 1.2.0: the tab bar and the page's own actions
+        // were reachable around an overlay).
+        .fullScreenCover(isPresented: $categoryListOpen, onDismiss: categoryListClosed) { categoryListCard }
+        #endif
+        // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
+        // header: it sits at the same corner on every tab (PigPageHeader).
+        .pigTabRootTop("guide")
+        .padding(.top, slim ? PigSpacing.xs : 0).padding(.bottom, slim ? PigSpacing.xs : PigSpacing.s)
+    }
+
     /// #280: what the page shows: the model's state, or E1 when the chosen chip leaves no channels.
     private var pageState: PageState {
         // #342 (Codex sign-off of 325): the paging running now, not the retry cursor: paging stopped on a failure with no
@@ -495,8 +504,10 @@ struct GuideView: View {
     // A2.1: the UIKit grid in place of the SwiftUI time header and rows. It
     // draws its own pinned time header. Now sits in the guide header next to
     // Earlier/Later (build 22), where Up from the grid's top row lands.
+    /// `pad`: the iPad's page (1.9.0): its time across, the channel cell opening the channel card, and touch and hold
+    /// opening the programme card (G1, G2); no padding (the page places the grid).
     @ViewBuilder
-    private func gridView(_ state: PageState) -> some View {
+    private func gridView(_ state: PageState, pad: GuidePadLayout? = nil) -> some View {
         ZStack(alignment: .topLeading) {
             // Not in the first frame: the shell (header, chips) is built and
             // shown first, then the grid, so the first visit is several short
@@ -509,10 +520,14 @@ struct GuideView: View {
                     scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
                     menuOpen: menu != nil || categoryListOpen,
+                    visibleDuration: pad?.visibleDuration,
                     actions: GuideGridActions(
                         select: { channel, programme in
-                            if programme.isLive(at: Date()) { play(channel) }
-                            else { open(channel, programme) }
+                            // G1: on now is watched, anything else opens its card (its page before 1.9.0).
+                            switch GuideTapRule.tap(programme, now: Date()) {
+                            case .watch: play(channel)
+                            case .card: open(channel, programme)
+                            }
                         },
                         play: { play($0) },
                         // #360 (G1): only the strip observes this; the body is not re-evaluated by a move.
@@ -523,7 +538,15 @@ struct GuideView: View {
                         viewportChanged: { setViewport($0) },
                         leaveUp: { headerNowFocused = true },
                         enterFromAbove: { claimGridFocus() },
-                        menu: { openMenu($0, $1, anchor: $2) }))
+                        menu: { channel, programme, anchor in
+                            if pad != nil {
+                                // G1: touch and hold opens the programme's card (the channel cell's: the channel card).
+                                if let programme { open(channel, programme) } else { openChannel(channel) }
+                            } else {
+                                openMenu(channel, programme, anchor: anchor)
+                            }
+                        },
+                        openChannel: pad == nil ? nil : { openChannel($0) }))
                 }
                     .focused($gridHasFocus)
                     // #280: kept (it is built once) but not drawn while its shape stands in for it.
@@ -538,7 +561,7 @@ struct GuideView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, PigSpacing.l)
+        .padding(.horizontal, pad == nil ? PigSpacing.l : 0)
     }
 
     /// The focus strip, which alone observes the focus (#360, G1).
@@ -649,6 +672,111 @@ struct GuideView: View {
     /// F3 B: Play/Pause returns to Now.
     private func backToNow() {
         goTo(GuideDayStrip.playPauseTarget(now: Date()))
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: The iPad's page (1.9.0, SPEC-1.9.0)
+
+    /// A3 and G1–G4: no header row and no details panel. The pig on the tab line; the one-line band at y 80 (the Category
+    /// button, then four day chips); the grid's time header at y 140 and its rows from y 168, panning freely through time
+    /// and channels. No Earlier, Later, Search or Jump to: the chips and the pan move the grid, Search is a tab.
+    private func padPage(_ state: PageState) -> some View {
+        GeometryReader { proxy in
+            let layout = GuidePadLayout.make(width: proxy.size.width, height: proxy.size.height)
+            let margin = CGFloat(layout.metrics.margin)
+            ZStack(alignment: .topLeading) {
+                if state.failure == nil || state.failure == PageWords.favouritesFailed {
+                    padBand(layout)
+                        .disabled(categoryListOpen)
+                        .offset(x: margin, y: CGFloat(GuidePadLayout.bandTop))
+                }
+                Group {
+                    if let failure = state.failure {
+                        // #280 (R1): retried by the app's next freshness pass (its countdown), or now.
+                        ScrollView {
+                            PigErrorState(failure: failure, retry: {
+                                if failure == PageWords.favouritesFailed { await model.loadFavourites() } else { await model.retryGuide() }
+                            }, identifier: "guide.error", schedule: guideStore.schedule)
+                                .pigStateFillsPage()
+                        }
+                    } else if usesOnNowList {
+                        // An iPad window as narrow as a phone (Slide Over, a split): the iPhone's On now list.
+                        onNowList(state)
+                    } else {
+                        gridView(state, pad: layout)
+                    }
+                }
+                .frame(width: CGFloat(layout.metrics.contentWidth), height: CGFloat(layout.gridHeight), alignment: .topLeading)
+                .offset(x: margin, y: CGFloat(GuidePadLayout.timeTop))
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .overlay(alignment: .bottom) { staleNotice(state).padding(.bottom, margin) }
+            // G3: the list card under the Category button, over the dimmed page. A cover, so a tap anywhere outside it
+            // closes it and nothing else on the page is reached meanwhile.
+            .fullScreenCover(isPresented: $categoryListOpen, onDismiss: padCategoryListClosed) { padCategoryList }
+        }
+        // The page lays itself out in the window's points (A3: the tab bar floats over its top), as the Sport home.
+        .ignoresSafeArea()
+        .overlay(alignment: .topLeading) { SportPadPig() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("guide.pad")
+    }
+
+    /// G4: the band's chips follow the grid's committed viewport (its slot, read here so a new one redraws the band) and
+    /// the clock.
+    private func padBand(_ layout: GuidePadLayout) -> some View {
+        _ = stripSlot
+        return GuideClockReader(clock: clock) { now in
+            let chips = GuidePadDays.chips(now: now)
+            GuidePadBand(layout: layout, category: padCategoryTitle, chips: chips,
+                         lit: GuidePadDays.lit(chips, visibleStart: viewport, now: now),
+                         openCategories: { padSetCategoryList(open: true) },
+                         choose: { chip in goTo(GuidePadDays.target(chip, now: Date()), focusGrid: false) })
+        }
+    }
+
+    /// The Category button's title: the chosen row's name ("All" for All).
+    private var padCategoryTitle: String {
+        GuideChips.make(categories: app.categories).first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.title
+            ?? "All"
+    }
+
+    /// G3: the list card, in its cover over the Guide.
+    private var padCategoryList: some View {
+        let chips = GuideChips.make(categories: app.categories)
+        return GeometryReader { proxy in
+            GuidePadCategoryList(layout: GuidePadLayout.make(width: proxy.size.width, height: proxy.size.height),
+                                 chips: chips,
+                                 chosen: chips.first { GuideChips.isSelected($0, filter: filter, in: app.categories) }?.id,
+                                 choose: { id in
+                                     filter = id
+                                     padSetCategoryList(open: false)
+                                 },
+                                 // Straight to Settings › TV Guide › Categories once the card has gone; only where the
+                                 // server keeps the account's categories.
+                                 edit: model.guideCategoriesEnabled ? {
+                                     editCategoriesPending = true
+                                     padSetCategoryList(open: false)
+                                 } : nil,
+                                 close: { padSetCategoryList(open: false) })
+        }
+        .ignoresSafeArea()
+        .presentationBackground(.clear)
+    }
+
+    /// The list comes and goes at once (no slide), as on the TV.
+    private func padSetCategoryList(open: Bool) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { categoryListOpen = open }
+    }
+
+    /// The list has gone: Edit categories… opens Settings › TV Guide › Categories.
+    private func padCategoryListClosed() {
+        guard editCategoriesPending else { return }
+        editCategoriesPending = false
+        app.openSettings(.tvGuide)
     }
     #endif
 
@@ -820,11 +948,13 @@ struct GuideView: View {
     /// C-AB: a stored filter naming a category the account no longer shows (hidden here or on another device, or gone)
     /// falls back to All once the categories are known.
     private func fallBackIfHidden() {
-        #if os(tvOS)
+        #if !os(tvOS)
+        // 1.9.0 (G3): the iPad's list shows the account's shown categories, so its stored filter falls back as the TV's.
+        guard PadIdiom.isPad else { return }
+        #endif
         // Only on a list the server confirmed: a hide it refuses must not leave the Guide on All.
         let next = GuideCategoryList.filter(filter, shown: app.categories, loaded: app.categoriesLoaded && app.categoriesSettled)
         if next != filter { filter = next }
-        #endif
     }
 
     private func refreshRows(force: Bool = false) {
@@ -899,6 +1029,12 @@ struct GuideView: View {
         #if os(tvOS)
         let slot = GuideDayStrip.slot(of: date)
         if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the committed viewport
+        #else
+        // 1.9.0 (G4): the iPad's lit day chip follows the grid the same way.
+        if PadIdiom.isPad {
+            let slot = GuideDayStrip.slot(of: date)
+            if slot != stripSlot { stripSlot = slot }
+        }
         #endif
         let day = Calendar.current.startOfDay(for: date)
         if day != shownDay {
@@ -933,13 +1069,25 @@ struct GuideView: View {
     }
     // MARK: Pages (D-44, #49)
 
-    /// Pushes a programme's page.
+    /// Pushes a programme's page. 1.9.0 (iPad, G1): opens its card instead (a pop-up, not a page).
     private func open(_ channel: GuideChannel, _ programme: GuideProgramme) {
+        if PadIdiom.isPad {
+            // A Watch from the card plays in the grid's order (channel up and down), as a Watch from the grid does.
+            app.zapList = model.playableChannels(rows)
+            app.presenter.present(.programmeCard(channel, programme, origin: "guide"))
+            return
+        }
         path.append(.programme(channel: channel.id, start: programme.startTime))
     }
 
-    /// Pushes a channel's page (D-44, Apple 109: the schedule and "Channel and favourites" in one).
+    /// Pushes a channel's page (D-44, Apple 109: the schedule and "Channel and favourites" in one). 1.9.0 (iPad, G2):
+    /// opens its card instead.
     private func openChannel(_ channel: GuideChannel) {
+        if PadIdiom.isPad {
+            app.zapList = model.playableChannels(rows)
+            app.presenter.present(.channelCard(channel, origin: "guide"))
+            return
+        }
         path.append(.channel(channel.id))
     }
 

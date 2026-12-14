@@ -20,6 +20,11 @@ enum AppPresentation: Identifiable {
     case watchAsk(Recording, position: Double)
     /// D-66 (#57): Search and Jump to, from a page header's magnifier on any tab (`from`: that tab's name).
     case search(from: String)
+    /// 1.9.0 (iPad, SPEC-1.9.0 G1): a programme's card, the one programme details pop-up on the iPad (the Guide, Search and
+    /// the channel card open it). `origin`: what a Watch from it says it played from.
+    case programmeCard(GuideChannel, GuideProgramme, origin: String)
+    /// 1.9.0 (iPad, G2): a channel's card (on now, then its schedule in one scrolling column).
+    case channelCard(GuideChannel, origin: String)
 
     var id: String {
         switch self {
@@ -30,6 +35,16 @@ enum AppPresentation: Identifiable {
         case .playRecording(let recording, _, _): "play:\(recording.id)"
         case .watchAsk(let recording, _): "ask:\(recording.id)"
         case .search: "search"
+        case .programmeCard(let channel, let programme, _): "programmeCard:\(channel.id)|\(programme.startTime)"
+        case .channelCard(let channel, _): "channelCard:\(channel.id)"
+        }
+    }
+
+    /// 1.9.0: an iPad card (A2: centred over the dimmed page, full screen so the page stays under it).
+    var isPadCard: Bool {
+        switch self {
+        case .programmeCard, .channelCard: true
+        default: false
         }
     }
 
@@ -47,6 +62,7 @@ enum AppPresentation: Identifiable {
         if isPlayer { return true }
         #if os(iOS)
         if case .search = self { return true }
+        if isPadCard { return true }
         #endif
         return false
     }
@@ -219,7 +235,7 @@ extension View {
                         .pigPopUpPresentation()
                 case .search(let from):
                     AppSearchHost(app: app, browse: browse, from: from)
-                case .recordingPlayer, .playRecording:
+                case .recordingPlayer, .playRecording, .programmeCard, .channelCard:
                     EmptyView()
                 }
             }
@@ -233,6 +249,11 @@ extension View {
                 if let browse, case .search(let from) = item {
                     // iOS only (`coversScreen`): Search as a full page, as the Guide's.
                     AppSearchHost(app: app, browse: browse, from: from)
+                } else if let browse, item.isPadCard {
+                    #if os(iOS)
+                    // 1.9.0 (iPad, A2): the programme and channel cards, centred over the dimmed page.
+                    GuidePadCardHost(presentation: item, app: app, browse: browse)
+                    #endif
                 } else if let browse, case .recordingPlayer(let recording, let noLive) = item {
                     RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: true, noLive: noLive) {
                         Task { await browse.loadRecordings() }

@@ -33,25 +33,29 @@ extension GuideGridMetrics {
 nonisolated struct GuideGridMetrics: Equatable, Sendable {
     // Same numbers as GuideView (R16): one 8 pt gap everywhere. Round 53: the television's rows are on an 84 pitch (two
     // lines: the title, then the times and tags); touch keeps 80.
-    var channelWidth: CGFloat = 176
+    // 1.9.0 (SPEC-1.9.0, iPad): channel cells 96 wide and rows 56 high, 6 apart, under a 28 pt time header
+    // (GuidePadLayout). The iPhone keeps its own numbers.
     #if os(tvOS)
+    var channelWidth: CGFloat = 176
     var rowHeight: CGFloat = 84
     #else
-    var rowHeight: CGFloat = 80
+    var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176
+    var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80
     #endif
     /// #372: a divider channel's section heading, about half a row (GuideGridRowGeometry).
     #if os(tvOS)
     var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
-    #else
-    var headingHeight: CGFloat = 40
-    #endif
     var gap: CGFloat = 8
+    #else
+    var headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40
+    var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8
+    #endif
     // Time header above the rows (a separate view that follows the
     // horizontal offset; the rows scroll beneath it, never under it).
     #if os(tvOS)
     var headerHeight: CGFloat = 56
     #else
-    var headerHeight: CGFloat = 34
+    var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34
     #endif
     // Visible width of the timeline (the collection view width minus the
     // channel column); `visibleDuration` of programme time fits in it.

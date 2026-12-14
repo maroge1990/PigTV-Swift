@@ -83,6 +83,8 @@ final class GuideQuietTests: XCTestCase {
     /// 377 the 30 s tick no longer runs it, so a card left open past its programme's end kept offering to record a
     /// programme that had finished. The card now reads the clock: the tick after the end takes the RECORD items away.
     func testAMenuLeftOpenPastItsProgrammesEndDropsTheRecordItemsAtTheTick() async throws {
+        // 1.9.0 (G1): on the iPad a hold opens the programme card, not this menu.
+        try XCTSkipIf(PadIdiom.isPad, "the iPad has no long-press menu on the Guide")
         let (_, grid) = try await hostGuide()
         GuideView.menuItemsForTesting = nil
         let programme = try XCTUnwrap(grid.openMenuForTesting(section: 0), "row 0 has a programme on now or later")

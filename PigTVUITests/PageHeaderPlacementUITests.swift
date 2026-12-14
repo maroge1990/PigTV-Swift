@@ -59,6 +59,13 @@ final class PageHeaderPlacementUITests: XCTestCase {
                 (tab.exists ? tab : app.buttons[name].firstMatch).tap()
                 #endif
             }
+            // 1.9.0 (SPEC-1.9.0, A3): the iPad Guide has no header row either; its pig is on the tab line.
+            if padSport && name == "TV Guide" {
+                XCTAssertTrue(app.descendants(matching: .any)["guide.category"].waitForExistence(timeout: 15), "the iPad Guide's band")
+                XCTAssertTrue(app.descendants(matching: .any)["sport.pad.pig"].exists, "A3: the pig on the tab line")
+                XCTAssertFalse(title(name).exists, "A3: no header row on the iPad Guide")
+                continue
+            }
             let frame = try XCTUnwrap(headerFrame(name), "\(name): no page header title")
             frames.append((name, frame))
             print(String(format: "HEADER %@ x %.1f y %.1f h %.1f", name, frame.minX, frame.minY, frame.height))

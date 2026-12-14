@@ -414,8 +414,12 @@ final class SportFrontTests: XCTestCase {
         XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true), ["sport", "guide", "recordings", "search", "settings"])
         XCTAssertEqual(LibraryView.tabOrder(sportEnabled: false), ["guide", "recordings", "search", "settings"])
         #else
-        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true), ["sport", "guide", "recordings", "settings"])
-        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: false), ["guide", "recordings", "settings"])
+        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true, search: false), ["sport", "guide", "recordings", "settings"],
+                       "the iPhone")
+        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: false, search: false), ["guide", "recordings", "settings"])
+        // 1.9.0 (SPEC-1.9.0, A3): the iPad has Search as a tab, as the TV.
+        XCTAssertEqual(LibraryView.tabOrder(sportEnabled: true, search: true), ["sport", "guide", "recordings", "search", "settings"])
+        XCTAssertEqual(LibraryView.hasSearchTab, PadIdiom.isPad)
         #endif
     }
 

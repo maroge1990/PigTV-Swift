@@ -45,11 +45,13 @@ nonisolated enum SettingsMenu {
 
     /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories) on the Apple
     /// TV where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
-    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV) -> [SettingsPage] {
+    /// 1.9.0 (iPad, SPEC-1.9.0 G3): the iPad has TV Guide too (the Guide's Edit categories… opens it), drawn for touch.
+    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV,
+                      isPad: Bool = PadIdiom.isPad) -> [SettingsPage] {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
-            case .tvGuide: guideCategories && isTV
+            case .tvGuide: guideCategories && (isTV || isPad)
             case .diagnostics: isTV
             default: true
             }
@@ -499,7 +501,8 @@ struct LibrarySettings: View {
             #if os(tvOS)
             if let browse = model.browse { GuideCategoriesSettingsPage(model: browse.guideCategories) }
             #else
-            EmptyView()
+            // 1.9.0 (iPad): the same list for touch (switches, and the shown ones dragged into their order).
+            if PadIdiom.isPad, let browse = model.browse { GuideCategoriesTouchPage(model: browse.guideCategories) }
             #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
