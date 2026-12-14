@@ -96,6 +96,11 @@ struct CricketPageView: View {
     /// M5: the full list asked for ("All N matches ›").
     var list: SportListRoute? = nil
     @Environment(\.sportShape) private var shape
+    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
+    @Environment(\.sportPadPage) private var padPage
+    /// 1.8.0 C8: Also today's full list as a card (iPad), and the match pressed in it (opened once the card has gone).
+    @State private var padList = false
+    @State private var padPending: CricketOther?
 
     init(app: AppModel, browse: BrowseModel, embedded: Bool = false, scope: CricketLeagueScope? = nil, fallback: AnyView? = nil,
          list: SportListRoute? = nil) {
@@ -261,7 +266,13 @@ struct CricketPageView: View {
                 .padding(.top, SportSkeletonMetrics.headingGap)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("cricket.alsoToday")
-                if let total = picked.more {
+                if let total = picked.more, padPage != nil {
+                    // 1.8.0 C8: on the iPad a rose link right-aligned below Also today (never a row); its card holds them all.
+                    SportPadAllLink(text: SportSkeletonText.moreLabel(total, noun: "matches"), identifier: "cricket.alsoToday.all") {
+                        padList = true
+                    }
+                    .padding(.top, CGFloat(SportPadPageLayout.gap))
+                } else if let total = picked.more {
                     Button {
                         browse.sportNavigation.path.append(SportRoute(sport: "Cricket", list: SportListRoute(league: scope.league, kind: .matches)))
                     } label: {
@@ -295,6 +306,18 @@ struct CricketPageView: View {
                                           phase: other.status == .live ? .live : other.status == .done ? .finished : .upcoming)
             }) { skeletonFocus = .row(id) }
             _ = periods
+        }
+        .sportPadListCover(isPresented: $padList, onDismiss: {
+            guard let other = padPending else { return }
+            padPending = nil
+            select(other)
+        }) {
+            SportPadListCard(title: SportLabels.label(scope.league, in: scope.labels), items: page.mine,
+                             rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = false }) { other in
+                skeletonOtherRow(other, now: now, onPress: { padPending = other; padList = false })
+            }
+            .environment(\.sportPadPage, padPage)
+            .environment(\.sportShape, shape)
         }
     }
 
@@ -352,13 +375,14 @@ struct CricketPageView: View {
 
     /// Round 50: an "Also today" match as a skeleton row; its status in two short lines ("Resumes" / "Sat 10:30 am"),
     /// never cut (CricketSkeletonRules.otherStatus).
-    private func skeletonOtherRow(_ other: CricketOther, now: Date) -> some View {
+    /// `onPress`: 1.8.0 C8, a row in the full list's card (closes the card first; the match opens once it has gone).
+    private func skeletonOtherRow(_ other: CricketOther, now: Date, onPress: (() -> Void)? = nil) -> some View {
         let event = CricketPageText.event(other)
         let sides = other.teams.enumerated().map { index, team in
             SportSkeletonSide(name: team.name, logo: team.logo, score: index < other.scores.count ? other.scores[index] : nil,
                               followed: isFollowed(team.name))
         }
-        return Button { select(other) } label: {
+        return Button { if let onPress { onPress() } else { select(other) } } label: {
             SportSkeletonRowLabel(sides: sides, league: "Cricket",
                                   status: CricketSkeletonRules.otherStatus(other, channel: event.best?.name, now: now),
                                   client: browse.client)

@@ -298,6 +298,16 @@ struct SportTennisSkeleton: View {
     @FocusState private var focus: SportFocusKey?
     @Environment(\.sportShape) private var shape
     @State private var opened = false
+    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
+    @Environment(\.sportPadPage) private var padPage
+    /// 1.8.0 C8: the round whose full list shows as a card (iPad).
+    @State private var padList: PadList?
+
+    struct PadList: Identifiable {
+        let title: String
+        let matches: [TennisMatch]
+        var id: String { title }
+    }
 
     var body: some View {
         if let event = SportEventsSkeletonRules.event(page) {
@@ -325,6 +335,14 @@ struct SportTennisSkeleton: View {
                 SportHeadingLine(title: "Draw", note: event.draws.first?.name, identifier: "sport.tennis.draw.heading")
                 draw(event).padding(.top, SportSkeletonMetrics.stripGap)
             }
+            .sportPadListCover(isPresented: Binding(get: { padList != nil }, set: { if !$0 { padList = nil } })) {
+                SportPadListCard(title: padList?.title ?? "", items: padList?.matches ?? [],
+                                 rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = nil }) { match in
+                    SportTennisRow(match: match, event: event, hidden: hidden, now: now)
+                }
+                .environment(\.sportPadPage, padPage)
+                .environment(\.sportShape, shape)
+            }
             .task(id: event.id) {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -344,7 +362,8 @@ struct SportTennisSkeleton: View {
 
     private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String, round: String?) -> some View {
         let slots = shape.rowsPerColumn
-        let trimmed = SportSkeletonText.pick(matches, slots: slots) {
+        // 1.8.0 C8: on the iPad every slot is a match and "All N … matches ›" is a link below the column.
+        let trimmed = SportSkeletonText.pick(matches, slots: slots, link: padPage != nil) {
             SportSkeletonText.PickKey(start: $0.start, followed: $0.players.contains { SportEventsText.followed($0.name, in: event) },
                                       phase: SportEventsSkeletonRules.phase($0.status))
         }
@@ -361,7 +380,7 @@ struct SportTennisSkeleton: View {
                         SportTennisRow(match: match, event: event, hidden: hidden, now: now)
                             .focused($focus, equals: .row(match.id))
                     }
-                    if trimmed.trimmed {
+                    if trimmed.trimmed && padPage == nil {
                         SportRowLine()
                         Button {
                             navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .matches,
@@ -372,6 +391,13 @@ struct SportTennisSkeleton: View {
                         .sportRowButton()
                         .accessibilityIdentifier("sport.tennis.\(id).all")
                     }
+                }
+                if trimmed.trimmed && padPage != nil {
+                    SportPadAllLink(text: "All \(trimmed.total) \(title) matches", identifier: "sport.tennis.\(id).all") {
+                        padList = PadList(title: [event.name, title].joined(separator: " · "),
+                                          matches: matches.sorted { $0.start < $1.start })
+                    }
+                    .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
             }
         }
@@ -397,25 +423,42 @@ struct SportTennisSkeleton: View {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.tennis.draw.hidden")
             } else if lines.isEmpty {
                 SportSkeletonNote(text: "No draw yet.")
-            } else {
-                SportSkeletonCard {
-                    ForEach(Array(lines.prefix(12).enumerated()), id: \.offset) { offset, line in
-                        if offset > 0 { SportRowLine() }
-                        HStack(spacing: PigSpacing.s) {
-                            Text(line.1).font(SportSkeletonType.table).lineLimit(1).pigMinimumScale(0.8, size: PigType.secondary)
-                            Spacer(minLength: PigSpacing.xs)
-                            if !line.2.isEmpty {
-                                Text(line.2).font(SportSkeletonType.detail).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                            }
-                        }
-                        .padding(.horizontal, SportSkeletonMetrics.rowInset)
-                        .frame(height: SportSkeletonMetrics.listRow)
+            } else if let padPage {
+                // 1.8.0 C7: the draw splits into columns before it would run past the screen's foot (portrait: below
+                // the main area, two columns of six).
+                let shown = Array(lines.prefix(12))
+                let count = padPage.listColumns(lines: shown.count, row: SportPadPageLayout.listRow + 1,
+                                                top: padPage.eventSideTop)
+                HStack(alignment: .top, spacing: CGFloat(SportPadPageLayout.gap)) {
+                    ForEach(Array(SportSkeletonText.columns(shown, per: (shown.count + count - 1) / count).enumerated()),
+                            id: \.offset) { _, column in
+                        drawCard(column).frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
                     }
                 }
+            } else {
+                drawCard(Array(lines.prefix(12)))
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.tennis.draw")
+    }
+
+    /// The draw's one-line rows in one card.
+    private func drawCard(_ lines: [(String, String, String)]) -> some View {
+        SportSkeletonCard {
+            ForEach(Array(lines.enumerated()), id: \.offset) { offset, line in
+                if offset > 0 { SportRowLine() }
+                HStack(spacing: PigSpacing.s) {
+                    Text(line.1).font(SportSkeletonType.table).lineLimit(1).pigMinimumScale(0.8, size: PigType.secondary)
+                    Spacer(minLength: PigSpacing.xs)
+                    if !line.2.isEmpty {
+                        Text(line.2).font(SportSkeletonType.detail).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, SportSkeletonMetrics.rowInset)
+                .frame(height: SportSkeletonMetrics.listRow)
+            }
+        }
     }
 }
 
@@ -460,6 +503,10 @@ struct SportGolfSkeleton: View {
     @FocusState private var focus: SportFocusKey?
     @Environment(\.sportShape) private var shape
     @State private var opened = false
+    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
+    @Environment(\.sportPadPage) private var padPage
+    /// 1.8.0 C8: the whole field as a card (iPad).
+    @State private var padList = false
 
     var body: some View {
         if let event = SportEventsSkeletonRules.event(page) {
@@ -512,6 +559,16 @@ struct SportGolfSkeleton: View {
                     .accessibilityIdentifier("sport.golf.next")
                 }
             }
+            .sportPadListCover(isPresented: $padList) {
+                SportPadListCard(title: event.name, items: event.leaderboard.enumerated().map {
+                    SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
+                                                      index: $0.offset)
+                }, rowHeight: CGFloat(SportPadPageLayout.listRow), tiles: false, close: { padList = false }) { row in
+                    SportGolfTable(rows: [row], header: false)
+                }
+                .environment(\.sportPadPage, padPage)
+                .environment(\.sportShape, shape)
+            }
             .task(id: event.id) {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -532,14 +589,16 @@ struct SportGolfSkeleton: View {
         let followed = indexed.filter { SportEventsText.followed($0.element.name, in: event) }
         // The iPhone shows every player (rule 31).
         let fits = shape == .phone || (indexed.count <= 10 && field <= 10)
+        // 1.8.0 C8: on the iPad ten players and "All N players ›" as a link below the board (never a row).
         let shown: [(offset: Int, element: GolfRow)] = fits ? indexed
-            : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(9))
+            : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(padPage == nil ? 9 : 10))
                 .sorted { $0.offset < $1.offset }
         let rows = shown.map { SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
                                                                  index: $0.offset) }
-        return SportSkeletonCard {
+        return VStack(alignment: .trailing, spacing: CGFloat(SportPadPageLayout.gap)) {
+          SportSkeletonCard {
             SportGolfTable(rows: rows, column: column)
-            if !fits {
+            if !fits && padPage == nil {
                 SportRowLine()
                 Button {
                     navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .players, event: event.id)))
@@ -551,6 +610,11 @@ struct SportGolfSkeleton: View {
                 .focused($focus, equals: .more(league))
                 .accessibilityIdentifier("sport.golf.all")
             }
+          }
+          if !fits && padPage != nil {
+              SportPadAllLink(text: SportSkeletonText.moreLabel(max(field, indexed.count), noun: SportEventsSkeletonRules.players),
+                              identifier: "sport.golf.all") { padList = true }
+          }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.golf.leaderboard")

@@ -121,7 +121,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
             XCTAssertTrue(table.exists, "the table")
             XCTAssertLessThanOrEqual(table.frame.maxY, window.maxY + 1, "no scrolling: the table ends on screen (\(table.frame) in \(window))")
             let row = games(app).firstMatch.frame
-            XCTAssertEqual(row.height, 92, accuracy: 2, "92 pt rows")
+            // 1.8.0 (C3): 72 pt rows on the iPad (92 before), two columns of five with 8 between.
+            XCTAssertEqual(row.height, 72, accuracy: 2, "72 pt rows")
             if !landscape {
                 XCTAssertGreaterThan(table.frame.minY, row.maxY, "portrait: the side below the main area")
             }
@@ -130,7 +131,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
 
             app = try launch(.pad, sport: "American football", landscape: landscape)
             XCTAssertTrue(any()["sport.fixture.all"].waitForExistence(timeout: 15), "All 16 games")
-            XCTAssertEqual(games(app).count, 9, "nine games")
+            // 1.8.0 (C3, C8): two columns of five, every slot a game; "All 16 games ›" sits below them, not in a slot.
+            XCTAssertEqual(games(app).count, 10, "ten games")
             XCTAssertTrue(any()["sport.fixture.all"].label.contains("All 16 games"), any()["sport.fixture.all"].label)
             XCTAssertEqual(any()["sport.page.title"].label, "NFL", "a one-league sport is titled by its league")
             shot(app, "r50-ipad\(tag)-nfl")

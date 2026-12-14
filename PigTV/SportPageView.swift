@@ -217,34 +217,53 @@ struct SportPageView: View {
         // pills too, moved up while the league loaded and back down when its page (which fits) arrived.
         Color.clear.overlay(alignment: .topLeading) { skeletonStack(now: now) }
         #else
-        skeletonStack(now: now)
+        if PadIdiom.isPad && shape.isPad {
+            // 1.8.0 C, A6: the iPad lays its page out in window coordinates from y 80 (below the system tab bar), with
+            // the A6 margin; the reader spans the whole window (under the tab bar) to measure it.
+            GeometryReader { geo in
+                let frame = geo.frame(in: .global)
+                let pad = SportPadPageLayout(width: Double(geo.size.width), height: Double(frame.maxY),
+                                             landscape: shape == .padLandscape)
+                skeletonStack(now: now, pad: pad)
+                    .padding(.top, max(0, CGFloat(pad.backTop) - frame.minY))
+                    .environment(\.sportPadPage, pad)
+            }
+            .ignoresSafeArea(.container, edges: .vertical)
+        } else {
+            skeletonStack(now: now)
+        }
         #endif
     }
 
     @ViewBuilder
-    private func skeletonStack(now: Date) -> some View {
+    private func skeletonStack(now: Date, pad: SportPadPageLayout? = nil) -> some View {
         let shownLeague = model.front.flatMap { shown(in: $0) }
+        // 1.8.0 C2: on an iPad the strip starts 12 below the title line.
+        let belowHeader = pad == nil ? SportSkeletonMetrics.belowHeader : CGFloat(SportPadPageLayout.stripGap)
         VStack(alignment: .leading, spacing: 0) {
             #if os(iOS)
             // Round 2 M4: the iPad's fixed page has its accessible "‹ Sport" too (the full list keeps its rose chevron).
-            if list == nil { SportPageBack() }
+            // 1.8.0 C1: on its own line, 4 above the title line.
+            if list == nil {
+                SportPageBack().padding(.bottom, pad == nil ? 0 : CGFloat(SportPadPageLayout.backGap))
+            }
             #endif
             switch model.state {
             case .loading:
                 header(pills: [], shown: nil)
-                SportSkeletonPlaceholder().padding(.top, SportSkeletonMetrics.belowHeader)
+                SportSkeletonPlaceholder().padding(.top, belowHeader)
             case .failed(let failure):
                 header(pills: [], shown: nil)
                 PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.page.error", schedule: model.schedule)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, SportSkeletonMetrics.belowHeader)
+                    .padding(.top, belowHeader)
             case .content, .stale, .empty, .emptyStale:
                 if let front = model.front {
                     header(pills: SportPageRules.pills(sport, in: front, labels: model.labels), shown: shownLeague)
                     if let shownLeague, skeletonDrawn(shownLeague) {
                         SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
                                            labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
-                            .padding(.top, SportSkeletonMetrics.belowHeader)
+                            .padding(.top, belowHeader)
                     } else {
                         // Leagues not yet drawn in the skeleton keep their scrolling content under the real header.
                         ScrollView(.vertical) {
@@ -256,7 +275,7 @@ struct SportPageView: View {
                                     SportOffSeason(browse: browse, label: sport, now: now)
                                 }
                             }
-                            .padding(.top, SportSkeletonMetrics.belowHeader)
+                            .padding(.top, belowHeader)
                             .padding(.bottom, PigSpacing.section)
                         }
                         .scrollClipDisabled()
@@ -270,8 +289,9 @@ struct SportPageView: View {
         .frame(maxHeight: Self.testHeight, alignment: .top)
         #endif
         #if os(iOS)
-        .padding(.horizontal, PigSpacing.xl)
-        .padding(.top, PigSpacing.m)
+        // 1.8.0 A6: the iPad's margin (24 pt on the 13-inch, 20 on the 11-inch); its top is the window's y 80.
+        .padding(.horizontal, pad.map { CGFloat($0.margin) } ?? PigSpacing.xl)
+        .padding(.top, pad == nil ? PigSpacing.m : 0)
         #endif
     }
 
@@ -444,11 +464,25 @@ struct SportPageBack: View {
     /// Where it goes back to: "Sport", or the page above a full list (round 50).
     var title = "Sport"
     @Environment(\.dismiss) private var dismiss
+    /// 1.8.0 C1, A5: the iPad page's own line (nil on the iPhone).
+    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
         Button { dismiss() } label: {
-            Text("‹ \(title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
-                .pigTouchTarget(alignment: .leading)
+            if pad != nil {
+                // 1.8.0 C1, A5: rose, 14 pt semibold, a 20 pt line; its touch target still 44 pt (A6), outside the line.
+                let outset = CGFloat((PadMetrics.minTarget - SportPadPageLayout.backHeight) / 2)
+                let line = CGFloat(SportPadPageLayout.backHeight)
+                Text("‹ \(title)").font(.system(size: CGFloat(PadMetrics.backSize), weight: .semibold))
+                    .foregroundStyle(Color.pigAccentText).lineLimit(1)
+                    .frame(minWidth: CGFloat(PadMetrics.minTarget), minHeight: line, maxHeight: line, alignment: .leading)
+                    .padding(.vertical, outset)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -outset)
+            } else {
+                Text("‹ \(title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
+                    .pigTouchTarget(alignment: .leading)
+            }
         }
         .pigPressable()
         .accessibilityLabel("Back to \(title)")

@@ -379,7 +379,8 @@ nonisolated enum SportSkeletonText {
     /// The items that fill `slots`: all of them when they fit; else `slots - 1` of them (the last slot is the "All N ›"
     /// row), picked followed first, then live, then the next to start, then the most recently finished; shown in kick-off
     /// order (ties keep the answer's order).
-    static func pick<T>(_ items: [T], slots: Int, key: (T) -> PickKey) -> Trimmed<T> {
+    /// 1.8.0 C8 (`link`): on an iPad the "All N ›" link sits below the section, never in a slot, so every slot is an item.
+    static func pick<T>(_ items: [T], slots: Int, link: Bool = false, key: (T) -> PickKey) -> Trimmed<T> {
         let keyed = items.enumerated().map { (index: $0.offset, key: key($0.element), item: $0.element) }
         func kickOff(_ a: (index: Int, key: PickKey, item: T), _ b: (index: Int, key: PickKey, item: T)) -> Bool {
             a.key.start != b.key.start ? a.key.start < b.key.start : a.index < b.index
@@ -400,7 +401,7 @@ nonisolated enum SportSkeletonText {
             if ga == 3, a.key.start != b.key.start { return a.key.start > b.key.start }
             return kickOff(a, b)
         }
-        return Trimmed(shown: ranked.prefix(slots - 1).sorted(by: kickOff).map(\.item), total: items.count)
+        return Trimmed(shown: ranked.prefix(link ? slots : slots - 1).sorted(by: kickOff).map(\.item), total: items.count)
     }
 
     /// A list split into columns of `per` (the first columns full).
@@ -484,6 +485,8 @@ nonisolated enum SportShape: Equatable, Sendable {
     var sideBelow: Bool { self == .padPortrait || self == .phone }
     /// The side's table in two columns side by side (the iPad in portrait).
     var splitsSide: Bool { self == .padPortrait }
+    /// 1.8.0 C: an iPad's shape (the iPad page's layout applies only on an iPad, `PadIdiom.isPad`).
+    var isPad: Bool { self == .padLandscape || self == .padPortrait }
     /// The table's rows before "All N teams ›" (the iPhone), else all.
     var tableRows: Int { self == .phone ? 10 : Int.max }
 

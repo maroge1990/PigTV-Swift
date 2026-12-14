@@ -308,8 +308,11 @@ struct SportPageHeader: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var stacked: Bool { sizeClass == .compact }
+    /// 1.8.0 C1: the iPad page's title line (nil elsewhere).
+    @Environment(\.sportPadPage) private var pad
     #else
     private let stacked = false
+    private let pad: SportPadPageLayout? = nil
     #endif
 
     /// Round 50 (rule 18, skeleton step 2): the Apple TV shows a sport's one league as its one pill; touch, from two.
@@ -357,10 +360,15 @@ struct SportPageHeader: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(iOS)
+        // 1.8.0 C1: the title and the pills (36 pt) on one 36 pt line.
+        .frame(height: pad == nil ? nil : CGFloat(SportPadPageLayout.titleLine))
+        #endif
     }
 
     private var titleText: some View {
-        Text(title).font(SportB2Metrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.pageTitle)
+        Text(title).font(pad == nil ? SportB2Metrics.title : Font.system(size: CGFloat(SportPadPageLayout.titleSize), weight: .heavy))
+            .lineLimit(1).pigMinimumScale(0.7, size: PigType.pageTitle)
             .fixedSize(horizontal: !stacked, vertical: false)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("sport.page.title")
@@ -379,6 +387,10 @@ struct SportPageHeader: View {
                     .foregroundStyle(on ? Color.pigText : Color.secondary)
             }
             .padding(.horizontal, PigSpacing.s)
+            #if os(iOS)
+            // 1.8.0 C1: a 36 pt pill (the style's 8 pt above and below a 20 pt line).
+            .frame(height: pad == nil ? nil : CGFloat(SportPadPageLayout.pillHeight - 2 * 8))
+            #endif
         }
         .buttonStyle(GuideFilterStyle(selected: on))
         .focused(focus, equals: pill.league)

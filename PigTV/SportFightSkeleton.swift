@@ -100,6 +100,10 @@ struct SportFightSkeleton: View {
     @FocusState private var focus: SportFocusKey?
     @Environment(\.sportShape) private var shape
     @State private var opened = false
+    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
+    @Environment(\.sportPadPage) private var padPage
+    /// 1.8.0 C8: the event's bouts as a card (iPad).
+    @State private var padList = false
 
     var body: some View {
         let periods = SportFightSkeletonRules.periods(page, chosen: navigation.periods[league])
@@ -138,6 +142,14 @@ struct SportFightSkeleton: View {
                     .accessibilityIdentifier("sport.fight.early")
                 }
             }
+            .sportPadListCover(isPresented: $padList) {
+                SportPadListCard(title: event.name, items: cards.early + cards.prelims + cards.main,
+                                 rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = false }) { bout in
+                    row(bout, event: event, mainEvent: cards.main.last?.id)
+                }
+                .environment(\.sportPadPage, padPage)
+                .environment(\.sportShape, shape)
+            }
             .task(id: event.id) {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -160,7 +172,8 @@ struct SportFightSkeleton: View {
     private func column(_ title: String, _ bouts: [FightBout], event: SportEventsEvent, mainEvent: String?, id: String) -> some View {
         let slots = shape.rowsPerColumn
         // Running order: the main card ends with the main event.
-        let shown = bouts.count > slots ? Array(bouts.suffix(slots - 1)) : bouts
+        // 1.8.0 C8: on the iPad every slot is a bout and "All N bouts ›" is a link below the column.
+        let shown = bouts.count > slots ? Array(bouts.suffix(padPage == nil ? slots - 1 : slots)) : bouts
         return VStack(alignment: .leading, spacing: 0) {
             Text(title).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary)
                 .frame(height: SportSkeletonMetrics.headingHeight, alignment: .bottomLeading)
@@ -173,7 +186,7 @@ struct SportFightSkeleton: View {
                         if offset > 0 { SportRowLine() }
                         row(bout, event: event, mainEvent: mainEvent)
                     }
-                    if shown.count < bouts.count {
+                    if shown.count < bouts.count && padPage == nil {
                         SportRowLine()
                         Button {
                             navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .bouts, event: event.id)))
@@ -184,6 +197,11 @@ struct SportFightSkeleton: View {
                         .focused($focus, equals: .more(id))
                         .accessibilityIdentifier("sport.fight.\(id).all")
                     }
+                }
+                if shown.count < bouts.count && padPage != nil {
+                    SportPadAllLink(text: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"),
+                                    identifier: "sport.fight.\(id).all") { padList = true }
+                        .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
             }
         }

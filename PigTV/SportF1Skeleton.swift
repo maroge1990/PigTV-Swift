@@ -77,7 +77,7 @@ struct SportF1Skeleton: View {
             }
         }()
         SportSkeletonLayout {
-            SportStrip(title: weekend.name, periods: periods,
+            SportStrip(title: weekend.name, titleInRow: true, periods: periods,
                        selected: periods.first(where: \.selected)?.key, now: now, focus: $focus) { period in
                 if let session = weekend.sessions.first(where: { $0.id == period.key }) { press(session) }
             }
