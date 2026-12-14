@@ -134,13 +134,17 @@ struct SportRecordMenu: View {
     var team: String? = nil
     /// #347: a sport page item's front card id (when there is no `game`).
     var card: String? = nil
+    @Environment(\.sportMenuGate) private var gate
 
     var body: some View {
         let items = flow.menuItems(event, game: game, team: team, card: card)
         if !items.isEmpty {
             Section("Record") {
                 ForEach(items) { item in
-                    Button { flow.run(item, event: event, game: game, team: team, card: card) } label: {
+                    Button {
+                        let run: @MainActor () -> Void = { flow.run(item, event: event, game: game, team: team, card: card) }
+                        if let gate { gate(run) } else { run() }
+                    } label: {
                         Label {
                             Text(item.title)
                             if let detail = item.detail { Text(detail) }
@@ -260,6 +264,7 @@ struct SportCardMenu: View {
     /// #347: a sport page item's front card id (an F1 session, a fixture or a cricket match with no `game`).
     var card: String? = nil
     @Environment(\.sportPresenter) private var presenter
+    @Environment(\.sportMenuGate) private var gate
 
     var body: some View {
         let now = Date()
@@ -267,7 +272,10 @@ struct SportCardMenu: View {
         let hold = SportCardRules.hold(game: game, event: event, now: now)
         if let shown {
             if hold.watchAnother, let presenter {
-                Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") { presenter.open(shown, .channels, gameID: game?.id ?? card) }
+                Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") {
+                    let open: @MainActor () -> Void = { presenter.open(shown, .channels, gameID: game?.id ?? card) }
+                    if let gate { gate(open) } else { open() }
+                }
                     .accessibilityIdentifier("menu.watchAnother")
             }
             if hold.record { SportRecordMenu(flow: flow, event: shown, game: game, team: team, card: card) }
@@ -288,6 +296,7 @@ private struct SportListingMenu: View {
     let game: SportsGame
     var team: String? = nil
     @Environment(\.sportPresenter) private var presenter
+    @Environment(\.sportMenuGate) private var gate
 
     var body: some View {
         if let presenter, let offer = presenter.futureOffer(game) {
@@ -297,7 +306,8 @@ private struct SportListingMenu: View {
                        role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
                     .accessibilityIdentifier("menu.recordWhenListed")
                 Button(ProgrammeMenuItem.moreOptions.title, systemImage: ProgrammeMenuItem.moreOptions.systemImage) {
-                    flow.recordWhenListed(game, team: team, presenter: presenter)
+                    let open: @MainActor () -> Void = { flow.recordWhenListed(game, team: team, presenter: presenter) }
+                    if let gate { gate(open) } else { open() }
                 }
                 .accessibilityIdentifier("menu.moreOptions")
             }

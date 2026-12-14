@@ -155,7 +155,7 @@ struct SportFrontBannerMetrics {
         return SportFrontBannerMetrics(
             panelHeight: CGFloat(SportPadHomeLayout.bannerHeight(size)), barHeight: SportBannerPad.barHeight,
             topInset: EdgeInsets(top: large ? 18 : 14, leading: 20, bottom: 12, trailing: 20), barInset: 20,
-            ladderWidth: 120, ladderRow: 15, ladderPos: 18, divider: 40, tile: 40, openTile: 200, tileLogo: 22,
+            ladderWidth: 120, ladderRow: 15, ladderPos: 18, divider: 40, tile: 44, openTile: 200, tileLogo: 22,
             sessionWidth: 92, sessionMinWidth: 76, sessionHeight: 48, todayLine: CGSize(width: 3, height: 30),
             backdrop: 150, backdropOpacity: SportFrontMetrics.backdropOpacity, liveDot: 8,
             kicker: .system(size: PigPadType.small, weight: .bold), title: .system(size: SportBannerPad.title(size), weight: .heavy),

@@ -193,11 +193,18 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
     static let cardTitle: Double = 28
     static let cardTitleGap: Double = 12
 
-    func card(items: Int, row: Double) -> Card {
+    /// `minColumn`: the narrowest a column's row reads at (Codex round 1: the golf field's five scores need more than a
+    /// third of the wide card). Columns stop where the widest card can't give each one that, and the card widens to fit.
+    func card(items: Int, row: Double, minColumn: Double = 0) -> Card {
         let available = height - 2 * margin - 2 * Self.cardPadding - Self.cardTitle - Self.cardTitleGap
-        let columns = PadCardWidth.columns(items: items, row: row, available: available, maxColumns: Self.maxColumns)
+        let inner = { (kind: PadCardWidth) in kind.fitted(screen: self.width) - 2 * Self.cardPadding }
+        let room = minColumn > 0 ? Int((inner(.wide) + Self.gap) / (minColumn + Self.gap)) : Self.maxColumns
+        let most = max(1, min(Self.maxColumns, room))
+        let columns = PadCardWidth.columns(items: items, row: row, available: available, maxColumns: most)
         let per = max(1, (items + columns - 1) / columns)
-        let kind: PadCardWidth = columns <= 1 ? .narrow : columns == 2 ? .medium : .wide
+        var kind: PadCardWidth = columns <= 1 ? .narrow : columns == 2 ? .medium : .wide
+        let needed = Double(columns) * minColumn + Double(columns - 1) * Self.gap
+        while inner(kind) < needed - 0.001 && kind != .wide { kind = kind == .narrow ? .medium : .wide }
         let tall = Double(per) * row + Double(max(0, per - 1)) * Self.gap
         return Card(columns: columns, perColumn: per, width: kind.fitted(screen: width), scrolls: tall > available + 0.001)
     }
@@ -255,6 +262,8 @@ struct SportPadListCard<Item, Row: View>: View {
     let title: String
     let items: [Item]
     let rowHeight: CGFloat
+    /// The narrowest a column reads at (0: any width).
+    var minColumn: Double = 0
     /// Each item drawn on its own raised tile (a game row), else one card of rows.
     var tiles = true
     let close: () -> Void
@@ -263,7 +272,7 @@ struct SportPadListCard<Item, Row: View>: View {
     var body: some View {
         GeometryReader { geo in
             let layout = SportPadPageLayout(width: Double(geo.size.width), height: Double(geo.size.height))
-            let card = layout.card(items: items.count, row: Double(rowHeight))
+            let card = layout.card(items: items.count, row: Double(rowHeight), minColumn: minColumn)
             ZStack {
                 Color.clear
                     .contentShape(Rectangle())
@@ -319,15 +328,45 @@ struct SportPadListCard<Item, Row: View>: View {
 extension View {
     /// C8: the full-list card as a pop-up (A2, the Record card's presentation) on an iPad; nothing on the Apple TV.
     /// `onDismiss` runs once the card has gone (a row's press, so a second card never stacks on the first).
+    /// A hold menu inside the card opens its cover once the card has gone, and the app's close-covers signal (playback
+    /// started elsewhere) closes it (Codex round 1).
     @ViewBuilder
     func sportPadListCover<Card: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                        @ViewBuilder card: @escaping () -> Card) -> some View {
         #if os(iOS)
-        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) {
-            card().pigPopUpPresentation()
-        }
+        modifier(SportPadListCover(isPresented: isPresented, onDismiss: onDismiss, card: card))
         #else
         self
         #endif
     }
 }
+
+#if os(iOS)
+private struct SportPadListCover<Card: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let onDismiss: (() -> Void)?
+    let card: () -> Card
+    @State private var pending: (@MainActor () -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $isPresented, onDismiss: {
+                onDismiss?()
+                if let action = pending {
+                    pending = nil
+                    action()
+                }
+            }) {
+                card().pigPopUpPresentation()
+                    .environment(\.sportMenuGate) { action in
+                        pending = action
+                        isPresented = false
+                    }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+                pending = nil
+                isPresented = false
+            }
+    }
+}
+#endif

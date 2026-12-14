@@ -101,10 +101,14 @@ final class SportPadHomeLayoutTests: XCTestCase {
     }
 
     // B5: the banner's title and last-result strip.
+    @MainActor
     func testBannerTitleAndStrip() {
         XCTAssertEqual(SportBannerPad.title(.large), 30)
         XCTAssertEqual(SportBannerPad.title(.small), 26)
         XCTAssertEqual(SportBannerPad.barHeight, 56)
+        // Codex round 1 (low): the strip's result buttons are A6 touch targets.
+        XCTAssertGreaterThanOrEqual(SportFrontBannerMetrics.pad(.small).tile, CGFloat(PadMetrics.minTarget))
+        XCTAssertGreaterThanOrEqual(SportFrontBannerMetrics.pad(.large).tile, CGFloat(PadMetrics.minTarget))
     }
 
     // A2: a list in a card splits into columns before it would scroll.
@@ -114,6 +118,24 @@ final class SportPadHomeLayoutTests: XCTestCase {
         XCTAssertEqual(PadCardWidth.columns(items: 5, row: 90, available: 600), 1)
         XCTAssertEqual(PadCardWidth.wide.fitted(screen: 820), 780, "never wider than the screen less its margins")
         XCTAssertEqual(PadCardWidth.wide.fitted(screen: 1376), 960)
+    }
+
+    // Codex round 1 (high): a busy day's 24 games in the wide card fit on every size without scrolling or clipping. The
+    // room is the card's inner size: width 960 (780 on the 11-inch upright) less 48, height (screen − 160) less 48 and the
+    // title line (36).
+    func testAllGamesCardFitsABusyDayOnEverySize() {
+        typealias M = SportPadAllGamesMetrics
+        let l11 = M.layout(items: 24, width: 912, height: 576)
+        XCTAssertEqual(l11.columns, 4, "11-inch landscape: a fourth column, each 222 wide")
+        XCTAssertEqual(l11.rows, 6)
+        XCTAssertFalse(l11.scrolls)
+        XCTAssertLessThanOrEqual(Double(l11.rows) * l11.row + Double(l11.rows - 1) * PadMetrics.gap, 576 + 0.001, "every row fits")
+        XCTAssertGreaterThanOrEqual(l11.row, M.compactRow)
+        let l13 = M.layout(items: 24, width: 912, height: 788)
+        XCTAssertEqual(l13, M.Fit(columns: 3, rows: 8, row: 90, scrolls: false), "13-inch landscape: three columns at 90")
+        let p11 = M.layout(items: 24, width: 732, height: 936)
+        XCTAssertEqual(p11, M.Fit(columns: 3, rows: 8, row: 90, scrolls: false), "11-inch upright: too narrow for a fourth")
+        XCTAssertTrue(M.layout(items: 60, width: 912, height: 576).scrolls, "only past four columns of 72 pt rows")
     }
 }
 #endif

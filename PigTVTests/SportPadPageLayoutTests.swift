@@ -196,5 +196,17 @@ final class SportPadPageLayoutTests: XCTestCase {
         XCTAssertEqual(small.layout.card(items: 16, row: SportPadPageLayout.gameRow).columns, 2)
         XCTAssertEqual(small.layout.card(items: 4, row: SportPadPageLayout.gameRow).columns, 1)
     }
+
+    // Codex round 1: a golf field's rows (five scores) never get columns narrower than they read at; the card widens.
+    func testACardsColumnsAreNeverNarrowerThanTheirRows() {
+        for size in all {
+            let layout = size.layout
+            let card = layout.card(items: 70, row: SportPadPageLayout.listRow, minColumn: SportGolfTable.padRowWidth)
+            let inner = card.width - 2 * SportPadPageLayout.cardPadding
+            let column = (inner - Double(card.columns - 1) * SportPadPageLayout.gap) / Double(card.columns)
+            XCTAssertGreaterThanOrEqual(column + 0.001, SportGolfTable.padRowWidth, "\(size.name): \(card.columns) columns of \(column)")
+            XCTAssertLessThanOrEqual(card.width, size.width - 2 * layout.margin, size.name)
+        }
+    }
 }
 #endif

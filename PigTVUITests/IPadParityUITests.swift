@@ -111,6 +111,49 @@ final class IPadParityUITests: XCTestCase {
         #endif
     }
 
+    /// Codex round 1 (high): every tile in the All games card is on screen (24 games clipped on the 11-inch), and a hold
+    /// menu's "Watch another channel" closes the list before the channel card opens (cards never stack, A2).
+    @MainActor
+    func testAllGamesCardShowsEveryTileAndItsMenuReplacesTheCard() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.front.row"].waitForExistence(timeout: 15))
+        let link = any["sport.front.allGames"]
+        guard link.exists else { throw XCTSkip("every game of the fixture fits this screen") }
+        link.tap()
+        let card = any["sport.front.allGames.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the full list's card")
+        let window = app.windows.firstMatch.frame
+        let tiles = card.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'"))
+            .allElementsBoundByIndex
+        XCTAssertFalse(tiles.isEmpty)
+        for tile in tiles {
+            XCTAssertLessThanOrEqual(tile.frame.maxY, window.maxY - 80 + 1, "\(tile.identifier): inside the card, on screen")
+            XCTAssertGreaterThanOrEqual(tile.frame.height, 72 - 1, "\(tile.identifier): at least 72 pt")
+        }
+        // The first tile whose hold menu offers another channel.
+        for tile in tiles.prefix(6) {
+            tile.press(forDuration: 1.0)
+            let watch = app.buttons["menu.watchAnother"]
+            if watch.waitForExistence(timeout: 2) {
+                watch.tap()
+                XCTAssertTrue(card.waitForNonExistence(timeout: 5), "the list closes first")
+                XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 5), "then the channel card opens, alone")
+                attach(app, "180-all-games-menu-\(device)")
+                return
+            }
+            // No such item: close the menu and try the next tile.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        }
+        throw XCTSkip("no tile in the fixture offers Watch another channel")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
     /// SPEC-1.8.0 addendum: a Plus or Pro Max iPhone is regular width in landscape, and still keeps the phone layout
     /// (the iPad layouts are gated on the idiom, never on the size class). Run on an iPhone Pro Max.
     @MainActor

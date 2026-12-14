@@ -842,3 +842,17 @@ struct SportEventDetails: View {
         }
     }
 }
+
+/// 1.8.0 (Codex round 1): a hold menu inside an iPad list card (All N games, a sport page's full list) must not open a
+/// second cover over the list (A2: cards never stack). The list's owner sets this gate: it keeps the menu's action,
+/// closes the list, and runs the action once the list has gone. Nil everywhere else, where the action runs at once.
+private struct SportMenuGateKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var sportMenuGate: (@MainActor (@escaping @MainActor () -> Void) -> Void)? {
+        get { self[SportMenuGateKey.self] }
+        set { self[SportMenuGateKey.self] = newValue }
+    }
+}

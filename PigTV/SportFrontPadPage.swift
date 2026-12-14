@@ -122,6 +122,10 @@ struct SportFrontPadPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .fullScreenCover(isPresented: $showsAll, onDismiss: {
+            if let action = pendingMenu {
+                pendingMenu = nil
+                action()
+            }
             guard let game = chosen else { return }
             chosen = nil
             SportGamePress.select(game, app: app, presenter: presenter)
@@ -134,8 +138,21 @@ struct SportFrontPadPage: View {
                                  })
             }
             .environment(\.sportPresenter, presenter)
+            .environment(\.sportMenuGate) { action in
+                pendingMenu = action
+                showsAll = false
+            }
+        }
+        // Playback started elsewhere (Watch when it starts) closes every cover: the list too, with nothing queued.
+        .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+            chosen = nil
+            pendingMenu = nil
+            showsAll = false
         }
     }
+
+    /// A hold menu's action from a tile in the All games card, run once the card has gone (A2).
+    @State private var pendingMenu: (@MainActor () -> Void)?
 
     @Environment(\.sportPresenter) private var presenter
 
@@ -430,33 +447,58 @@ struct SportPadAllGames: View {
     var body: some View {
         GeometryReader { proxy in
             let room = proxy.size.height - SportPadAllGamesMetrics.title - PadMetrics.gap
-            let columns = PadCardWidth.columns(items: games.count, row: SportPadAllGamesMetrics.row, available: room)
-            let rows = max(1, (games.count + columns - 1) / columns)
+            let fit = SportPadAllGamesMetrics.layout(items: games.count, width: proxy.size.width, height: room)
             VStack(alignment: .leading, spacing: PadMetrics.gap) {
                 Text(SportPadHomeMetrics.allGames(games.count).replacingOccurrences(of: " ›", with: ""))
                     .font(.system(size: PigPadType.cardTitle, weight: .heavy)).accessibilityAddTraits(.isHeader)
                     .frame(height: SportPadAllGamesMetrics.title, alignment: .leading)
-                HStack(alignment: .top, spacing: PadMetrics.gap) {
-                    ForEach(0..<columns, id: \.self) { column in
-                        VStack(spacing: PadMetrics.gap) {
-                            ForEach(Array(games.dropFirst(column * rows).prefix(rows))) { game in
-                                SportPadTile(game: game, front: front, labels: labels, hidden: hidden, now: now, app: app,
-                                             client: client, flow: flow, choose: choose)
-                                    .frame(height: SportPadAllGamesMetrics.row)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .top)
-                    }
+                if fit.scrolls {
+                    // A2's last resort: more games than four columns of compact rows hold scroll inside the card.
+                    ScrollView { grid(fit) }.scrollIndicators(.hidden)
+                } else {
+                    grid(fit)
                 }
             }
         }
         .accessibilityIdentifier("sport.front.allGames.card")
+    }
+
+    private func grid(_ fit: SportPadAllGamesMetrics.Fit) -> some View {
+        HStack(alignment: .top, spacing: PadMetrics.gap) {
+            ForEach(0..<fit.columns, id: \.self) { column in
+                VStack(spacing: PadMetrics.gap) {
+                    ForEach(Array(games.dropFirst(column * fit.rows).prefix(fit.rows))) { game in
+                        SportPadTile(game: game, front: front, labels: labels, hidden: hidden, now: now, app: app,
+                                     client: client, flow: flow, choose: choose)
+                            .frame(height: fit.row)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+        }
     }
 }
 
 nonisolated enum SportPadAllGamesMetrics {
     static let title: Double = 28
     static let row: Double = 90
+    /// The shortest a tile gets before the card scrolls (C3's row height).
+    static let compactRow: Double = 72
+    /// The narrowest a column of tiles gets: a fourth column only when each stays this wide.
+    static let minColumn: Double = 200
+
+    struct Fit: Equatable { let columns: Int; let rows: Int; let row: Double; let scrolls: Bool }
+
+    /// A2: the full list fits the card: up to three columns (four when each stays `minColumn` wide) at 90 pt, then the
+    /// rows shrink to 72 pt, and only then does the grid scroll (Codex round 1: 24 games clipped on the 11-inch).
+    static func layout(items: Int, width: Double, height: Double) -> Fit {
+        let most = (width - 3 * PadMetrics.gap) / 4 >= minColumn ? 4 : 3
+        let columns = PadCardWidth.columns(items: items, row: row, available: height, maxColumns: most)
+        let rows = max(1, (max(1, items) + columns - 1) / columns)
+        let fitted = (height - Double(rows - 1) * PadMetrics.gap) / Double(rows)
+        if fitted >= compactRow { return Fit(columns: columns, rows: rows, row: min(row, fitted), scrolls: false) }
+        return Fit(columns: columns, rows: rows, row: compactRow, scrolls: true)
+    }
 }
 
 /// A3: the pig on the tab line, top-left (x = margin, y 28, 36 pt), on the Sport tab's pages (1.8.0: the other tabs keep

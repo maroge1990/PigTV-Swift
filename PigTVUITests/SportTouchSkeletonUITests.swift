@@ -137,7 +137,8 @@ final class SportTouchSkeletonUITests: XCTestCase {
             XCTAssertEqual(any()["sport.page.title"].label, "NFL", "a one-league sport is titled by its league")
             shot(app, "r50-ipad\(tag)-nfl")
             any()["sport.fixture.all"].tap()
-            XCTAssertTrue(any()["sport.list.heading"].waitForExistence(timeout: 5), "the full list")
+            // 1.8.0 C8, A2: the full list is a centred card, closed by a tap outside it.
+            XCTAssertTrue(any()["sport.pad.list.card"].waitForExistence(timeout: 5), "the full list card")
             XCTAssertTrue(waitUntil(5) { self.games(app).count == 16 }, "all sixteen")
             if !landscape {
                 let xs = Set(games(app).allElementsBoundByIndex.map { Int($0.frame.minX.rounded()) })
@@ -145,10 +146,9 @@ final class SportTouchSkeletonUITests: XCTestCase {
                 let left = games(app).allElementsBoundByIndex.filter { Int($0.frame.minX.rounded()) == xs.min() }
                 XCTAssertEqual(left.count, 8)
             }
-            XCTAssertTrue(any()["sport.list.back"].exists, "the rose chevron and title go back")
             shot(app, "r50-ipad\(tag)-nfl-all")
-            any()["sport.list.back"].tap()
-            XCTAssertTrue(waitUntil(5) { !any()["sport.list.heading"].exists }, "back on the page")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+            XCTAssertTrue(waitUntil(5) { !any()["sport.pad.list.card"].exists }, "back on the page")
             app.terminate()
 
             app = try launch(.pad, sport: "Golf", landscape: landscape)
@@ -212,7 +212,7 @@ final class SportTouchSkeletonUITests: XCTestCase {
             for sport in sports {
                 let app = try launch(.pad, sport: sport, landscape: landscape)
                 let tag = "\(sport) \(landscape ? "landscape" : "portrait")"
-                XCTAssertTrue(any()["sport.page.title"].waitForExistence(timeout: 15), "\(tag): the page")
+                XCTAssertTrue(app.descendants(matching: .any)["sport.page.title"].waitForExistence(timeout: 15), "\(tag): the page")
                 Thread.sleep(forTimeInterval: 1)
                 shot(app, "180-ipad\(size)-\(landscape ? "L" : "P")-\(sport.replacingOccurrences(of: " ", with: "-").lowercased())")
                 XCTAssertEqual(app.scrollViews.count, 0, "\(tag): A1, nothing on the page scrolls")

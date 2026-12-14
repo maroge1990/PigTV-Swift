@@ -34,11 +34,19 @@ final class IPadSportCardsUITests: XCTestCase {
                 .base64EncodedString()
             app.launch()
             let any = app.descendants(matching: .any)
-            let tile = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.front.game.")).firstMatch
-            XCTAssertTrue(tile.waitForExistence(timeout: 15), "\(orientation.rawValue): a game")
-            tile.tap()
+            let tiles = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.front.game."))
+            XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 15), "\(orientation.rawValue): a game")
+            // A tap plays a game with one channel; the hold menu's "Watch another channel" opens the channel card.
+            var opened = false
+            for tile in tiles.allElementsBoundByIndex.prefix(8) {
+                tile.press(forDuration: 1.0)
+                let watch = app.buttons["menu.watchAnother"]
+                if watch.waitForExistence(timeout: 2) { watch.tap(); opened = true; break }
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+            }
+            guard opened else { throw XCTSkip("no game in the fixture offers another channel") }
             let card = any["pad.card"]
-            XCTAssertTrue(card.waitForExistence(timeout: 8), "\(orientation.rawValue): A2, the game opens a centred card")
+            XCTAssertTrue(card.waitForExistence(timeout: 8), "\(orientation.rawValue): A2, the channels open in a centred card")
             let window = app.windows.firstMatch.frame
             XCTAssertLessThanOrEqual(card.frame.width, 641, "C9: at most 640 wide (\(card.frame.width))")
             XCTAssertEqual(card.frame.midX, window.midX, accuracy: 2, "A2: centred across")

@@ -560,15 +560,18 @@ struct SportGolfSkeleton: View {
                 }
             }
             .sportPadListCover(isPresented: $padList) {
-                SportPadListCard(title: event.name, items: event.leaderboard.enumerated().map {
+                // The page's spoiler decision holds in the card too (Codex round 1): hidden results list nobody.
+                SportPadListCard(title: event.name, items: shownHidden ? [] : event.leaderboard.enumerated().map {
                     SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
                                                       index: $0.offset)
-                }, rowHeight: CGFloat(SportPadPageLayout.listRow), tiles: false, close: { padList = false }) { row in
+                }, rowHeight: CGFloat(SportPadPageLayout.listRow), minColumn: SportGolfTable.padRowWidth, tiles: false,
+                   close: { padList = false }) { row in
                     SportGolfTable(rows: [row], header: false)
                 }
                 .environment(\.sportPadPage, padPage)
                 .environment(\.sportShape, shape)
             }
+            .onChange(of: shownHidden) { _, hides in if hides { padList = false } }
             .task(id: event.id) {
                 guard !opened else { return }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -682,6 +685,13 @@ struct SportGolfTable: View {
     #else
     static let value: CGFloat = 56
     #endif
+
+    /// The narrowest an iPad row reads at: its insets, the place, a 120 pt name, the five scores and the gaps between.
+    static var padRowWidth: Double {
+        let values = Double(SportEventsSkeletonRules.golfHeads.count)
+        return Double(2 * SportSkeletonMetrics.rowInset + SportSkeletonMetrics.statusWidth / 3) + 120
+            + values * Double(value) + (values + 2) * Double(PigSpacing.s)
+    }
 }
 
 /// Side lines for other events: name and the state or leader.
