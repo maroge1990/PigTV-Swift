@@ -33,6 +33,11 @@ final class PadPlayerUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
 
+    /// The screen: the player sits in its own window, so `windows.firstMatch` can be an empty one; the largest window.
+    private func screenFrame(_ app: XCUIApplication) -> CGRect {
+        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width * $0.height < $1.width * $1.height } ?? app.frame
+    }
+
     /// A tap on the picture away from the card, the pills and the transport.
     private func tapPicture(_ app: XCUIApplication) {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)).tap()
@@ -43,7 +48,7 @@ final class PadPlayerUITests: XCTestCase {
         XCTAssertTrue(element(app, "player.pad.card").waitForExistence(timeout: 5), "\(context): no card")
         XCTAssertTrue(app.buttons[close].exists, "\(context): no Close pill")
         XCTAssertTrue(app.buttons[pause].exists, "\(context): no middle transport")
-        let window = app.windows.firstMatch.frame
+        let window = screenFrame(app)
         let card = element(app, "player.pad.card").frame
         XCTAssertTrue(window.insetBy(dx: -1, dy: -1).contains(card), "\(context): card \(card) is off the screen \(window)")
         // P4: Close top-left, aligned to the card's left edge.
@@ -62,7 +67,7 @@ final class PadPlayerUITests: XCTestCase {
         XCTAssertTrue(listElement.waitForExistence(timeout: 3), "\(context): \(list) did not open")
         let frame = listElement.frame, card = element(app, "player.pad.card").frame, buttonFrame = app.buttons[button].frame
         XCTAssertLessThanOrEqual(frame.maxY, card.minY + 1, "\(context): \(list) \(frame) is not above the card \(card)")
-        XCTAssertTrue(app.windows.firstMatch.frame.insetBy(dx: -1, dy: -1).contains(frame), "\(context): \(list) is off the screen")
+        XCTAssertTrue(screenFrame(app).insetBy(dx: -1, dy: -1).contains(frame), "\(context): \(list) is off the screen")
         XCTAssertTrue(frame.minX - 1 <= buttonFrame.midX && buttonFrame.midX <= frame.maxX + 1,
                       "\(context): \(list) \(frame) is not over its button \(buttonFrame)")
     }
@@ -162,7 +167,7 @@ final class PadPlayerUITests: XCTestCase {
                     return card.waitForExistence(timeout: 1)
                 }
                 XCTAssertTrue(shown, "\(screen) \(orientation.rawValue): no card")
-                let window = app.windows.firstMatch.frame
+                let window = screenFrame(app)
                 XCTAssertTrue(window.insetBy(dx: -1, dy: -1).contains(card.frame),
                               "\(screen) \(orientation.rawValue): card \(card.frame) off the screen \(window)")
                 XCTAssertEqual(window.maxY - card.frame.maxY, 24, accuracy: 2, "\(screen): the card is not 24 above the bottom")
@@ -226,7 +231,8 @@ final class PadPlayerShotsUITests: XCTestCase {
 
     /// To the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (mac-gate --shots).
     private func shoot(_ app: XCUIApplication, _ name: String) {
-        let screenshot = app.screenshot()
+        // The screen, not the app: the player has its own window, whose capture comes out turned and cut in landscape.
+        let screenshot = XCUIScreen.main.screenshot()
         let shot = XCTAttachment(screenshot: screenshot)
         shot.name = "pad-player-\(name)"
         shot.lifetime = .keepAlways
