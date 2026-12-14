@@ -49,19 +49,22 @@ struct PadLivePlayerChrome: View {
     private var sportMode: Bool { app.playerShowsGames }
 
     var body: some View {
-        GeometryReader { geometry in
-            let screen = PadScreen(size: geometry.size, safeTop: geometry.safeAreaInsets.top)
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                if sportMode {
-                    PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
-                        layers(screen: screen, now: context.date, games: games)
+        // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
+        GeometryReader { safe in
+            GeometryReader { geometry in
+                let screen = PadScreen(size: geometry.size, safeTop: safe.safeAreaInsets.top)
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    if sportMode {
+                        PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+                            layers(screen: screen, now: context.date, games: games)
+                        }
+                    } else {
+                        layers(screen: screen, now: context.date, games: [])
                     }
-                } else {
-                    layers(screen: screen, now: context.date, games: [])
                 }
             }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .foregroundStyle(Color.pigMediaText)
         .environment(\.colorScheme, .dark)
         .animation(PigMotion.padList(reduceMotion: reduceMotion), value: state.list)
@@ -169,6 +172,13 @@ struct PadLivePlayerChrome: View {
 
     // MARK: Card
 
+    /// Codex 1.10.0 (C-E): the time on screen: once behind live, the playhead's, so a rewind across a programme boundary
+    /// shows the programme being watched, its start and what follows it.
+    private func viewing(_ now: Date) -> Date {
+        guard let window = playback.seekWindow(), !window.isLive(at: window.fraction) else { return now }
+        return now.addingTimeInterval(-window.behindLive(at: window.fraction))
+    }
+
     private var hasLastChannel: Bool { app.previousChannel.map { $0.id != playback.channel.id } ?? false }
 
     private func cardButtons() -> [PadPlayerButton] {
@@ -221,7 +231,7 @@ struct PadLivePlayerChrome: View {
                              span: span, orientation: way)
         } else {
             // C-E: once rewound, what is on screen, not what is live.
-            let programme = playback.programme(at: now)
+            let programme = playback.programme(at: viewing(now))
             PadGeneralIdentity(artwork: programme?.image, logo: browse.logo(for: playback.channel) ?? playback.channel.logo,
                                channelName: playback.channel.name, client: browse.client,
                                title: programme?.title ?? "No programme information",
@@ -290,7 +300,7 @@ struct PadLivePlayerChrome: View {
             .disabled(busy)
         case .lastChannel:
             PadCardButton(button: button, accessibility: "Last channel, \(app.previousChannel?.name ?? "")") {
-                touch(); app.returnToPreviousChannel()
+                touch(); app.returnToPreviousChannelWithItsGame()
             }
         case .tracks:
             PadCardButton(button: button) { touch(); state.openTracks() }
@@ -306,12 +316,13 @@ struct PadLivePlayerChrome: View {
         let slots = layout.liveProgress(cardWidth: width, way, next: PadPlayerCard.showsNext(sport: sportMode))
         let top = layout.progressCentre(way) - layout.progressHeight / 2
         let height = layout.progressHeight
-        let programme = playback.programme(at: now)
+        let watched = viewing(now)
+        let programme = playback.programme(at: watched)
         let window = playback.seekWindow()
         let fraction = dragFraction ?? window?.fraction
         let live = window.map { $0.isLive(at: fraction ?? $0.fraction) } ?? true
         return ZStack(alignment: .topLeading) {
-            Text(startText(programme: programme, window: window, fraction: fraction, now: now))
+            Text(startText(programme: programme, window: window, fraction: fraction, now: watched))
                 .font(.system(size: PadPlayerLayout.small, weight: .semibold)).pigFigures().lineLimit(1)
                 .padPlaced(x: slots.start.lowerBound, y: top, width: slots.start.upperBound - slots.start.lowerBound,
                            height: height)
@@ -321,11 +332,11 @@ struct PadLivePlayerChrome: View {
                         dragFraction = value; touch()
                     }, ended: { value in
                         playback.seek(toFraction: value); dragFraction = nil; touch()
-                    }, skip: { seconds in touch(); playback.skip(seconds) })
+                    }, skip: { seconds in touch(); playback.skip(seconds) }, released: { dragFraction = nil })
                     .accessibilityLabel("Position")
                     .accessibilityValue(window.readout(at: fraction ?? window.fraction))
                 } else {
-                    PigProgressBar(fraction: programme.map { PlayerInfoText.progress($0, at: now) } ?? 0, height: 6)
+                    PigProgressBar(fraction: programme.map { PlayerInfoText.progress($0, at: watched) } ?? 0, height: 6)
                         .frame(height: 6)
                 }
             }
@@ -342,7 +353,7 @@ struct PadLivePlayerChrome: View {
             .padPlaced(x: slots.live.lowerBound, y: top, width: slots.live.upperBound - slots.live.lowerBound, height: height,
                        alignment: sportMode ? .trailing : .leading)
             if let next = slots.next {
-                Text(PlayerInfoText.next(playback.nextProgramme(after: now)) ?? "")
+                Text(PlayerInfoText.next(playback.nextProgramme(after: watched)) ?? "")
                     .font(.system(size: PadPlayerLayout.small, weight: .semibold)).lineLimit(1)
                     .padPlaced(x: next.lowerBound, y: top, width: next.upperBound - next.lowerBound, height: height)
                     .accessibilityIdentifier("player.card.next")
@@ -399,7 +410,8 @@ struct PadLivePlayerChrome: View {
     /// P2: this match on its feeds (the one playing included, with the ring); without a list of them, the one playing.
     private var qualityFeeds: [Channel] {
         let feeds = app.playerGameChannels
-        return feeds.isEmpty ? [playback.channel] : feeds
+        // Codex 1.10.0: a server fallback can play a channel outside the game's list: it is listed (and ringed) first.
+        return feeds.contains { $0.id == playback.channel.id } ? feeds : [playback.channel] + feeds
     }
 
     private func placedList<Row: View>(title: String, count: Int, screen: PadScreen, buttonX: CGFloat, scrollTo: Int? = nil,
@@ -463,13 +475,15 @@ struct PadRecordingChrome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geometry in
-            let screen = PadScreen(size: geometry.size, safeTop: geometry.safeAreaInsets.top)
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                layers(screen: screen, timeline: model.timeline())
+        GeometryReader { safe in
+            GeometryReader { geometry in
+                let screen = PadScreen(size: geometry.size, safeTop: safe.safeAreaInsets.top)
+                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                    layers(screen: screen, timeline: model.timeline())
+                }
             }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .foregroundStyle(Color.pigMediaText)
         .environment(\.colorScheme, .dark)
         .pigAnimation(value: state.tracks)
@@ -615,7 +629,7 @@ struct PadRecordingChrome: View {
                     dragFraction = value; touch()
                 }, ended: { value in
                     model.seek(toFraction: value); dragFraction = nil; touch()
-                }, skip: { seconds in touch(); model.skip(seconds) })
+                }, skip: { seconds in touch(); model.skip(seconds) }, released: { dragFraction = nil })
                 .accessibilityLabel("Position")
                 .accessibilityValue("\(RecordingTimeline.clock(timeline.end * fraction)) of \(RecordingTimeline.clock(timeline.end))")
                 .padPlaced(x: slots.bar.lowerBound, y: top, width: slots.bar.upperBound - slots.bar.lowerBound, height: height)

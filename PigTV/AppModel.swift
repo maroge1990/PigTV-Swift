@@ -112,6 +112,11 @@ final class AppModel: ChangeSuppressing {
     // channel; not touched by beginPlayback, so leaving and reopening the
     // player on the same channel keeps the previous memory.
     private(set) var previousChannel: Channel?
+    /// 1.10.0 (Codex): the Sport game and channel list `previousChannel` was playing, for the iPad's Last channel
+    /// (`returnToPreviousChannelWithItsGame`). `leavingContext` is the one a switch about to happen is leaving, when
+    /// the caller has already replaced `sportPlay` and `zapList`. Apple TV and iPhone never read them.
+    @ObservationIgnored private var previousContext: PlayContext?
+    @ObservationIgnored private var leavingContext: PlayContext?
     // C-I: "Watch <channel> when it starts" on an upcoming sport event.
     private(set) var pendingWatch: PendingWatch?
     @ObservationIgnored private var pendingWatchTask: Task<Void, Never>?
@@ -850,6 +855,8 @@ final class AppModel: ChangeSuppressing {
         cancelHandoff() // #178
         guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return }
         previousChannel = old.channel
+        previousContext = leavingContext ?? PlayContext(channelID: old.channel.id, sportPlay: sportPlay, zapList: zapList)
+        leavingContext = nil
         let model = PlaybackModel(channel: channel, client: client, programmes: browse?.programmes(for: channel) ?? [],
                                   pressedAt: scopedPressedAt)
         // D-39: a zap inside the player keeps the play's origin; a new choice from a page names its own.
@@ -941,6 +948,27 @@ final class AppModel: ChangeSuppressing {
         switchPlayback(to: previousChannel)
     }
 
+    /// 1.10.0 (Codex): the iPad's Last channel puts back the Sport game and its channels with the channel, so the card,
+    /// Live games and Quality describe what plays again; without a saved context it is `returnToPreviousChannel`.
+    func returnToPreviousChannelWithItsGame() {
+        guard let previousChannel else { return }
+        guard let context = previousContext, context.channelID == previousChannel.id, let current = currentPlayback else {
+            returnToPreviousChannel()
+            return
+        }
+        let leaving = PlayContext(channelID: current.channel.id, sportPlay: sportPlay, zapList: zapList)
+        leavingContext = leaving
+        sportPlay = context.sportPlay
+        zapList = context.zapList
+        switchPlayback(to: previousChannel)
+        leavingContext = nil
+        // A switch that did not happen (the session ending) leaves the game and list as they were.
+        if currentPlayback === current {
+            sportPlay = leaving.sportPlay
+            zapList = leaving.zapList
+        }
+    }
+
     // C-A (iOS "Go to number"): the channel with this number, looked up in the
     // zap list first, then the whole guide.
     func channel(number: Int) -> Channel? {
@@ -983,6 +1011,10 @@ final class AppModel: ChangeSuppressing {
         let channels = event.channels.map(browse.playable)
         guard let chosen = channel.map(browse.playable) ?? channels.first else { return }
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
+        // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
+        if let currentPlayback, currentPlayback.channel.id != chosen.id {
+            leavingContext = PlayContext(channelID: currentPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
+        }
         zapList = channels
         sportPlay = fromSport ? SportPlay(eventID: event.id, serverEventID: event.serverEventID) : nil
         if let currentPlayback {
@@ -990,6 +1022,7 @@ final class AppModel: ChangeSuppressing {
         } else {
             beginPlayback(chosen, origin: origin)
         }
+        leavingContext = nil
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
@@ -1057,6 +1090,7 @@ final class AppModel: ChangeSuppressing {
             // #13: the next play sets its own list; one that sets none zaps through the guide.
             zapList = []
             sportPlay = nil // #334: and lists channels unless it starts from Sport
+            previousContext = nil // 1.10.0: a later play's Last channel tunes the channel alone, as before
             warmer.playerClosed()
             // #54: decided now, not by the caller: a play of a refused session's teardown never shows its release's failure.
             if let message, reportingFailure, !silencedPlaybacks.contains(where: { $0 === model }) {
@@ -1290,6 +1324,13 @@ final class AppModel: ChangeSuppressing {
         user = GuideFixtures.user()
     }
     #endif
+}
+
+/// 1.10.0 (Codex): what a channel was playing as: its Sport game and the channel list that went with it.
+struct PlayContext: Equatable {
+    let channelID: String
+    let sportPlay: SportPlay?
+    let zapList: [Channel]
 }
 
 /// #334: a live play started from Sport: the event played (its id marks the playing game in the player's list).

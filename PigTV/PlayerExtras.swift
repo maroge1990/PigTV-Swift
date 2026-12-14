@@ -750,6 +750,8 @@ struct TouchScrubBar: View {
     let changed: (Double) -> Void
     let ended: (Double) -> Void
     let skip: (Double) -> Void
+    /// 1.10.0 (Codex): the drag let go or was cancelled; the iPad clears its preview (a cancel never seeks).
+    var released: (() -> Void)? = nil
     /// Codex review of 406: a drag in progress (reset by SwiftUI on a cancel too) holds the controls up.
     @GestureState private var dragging = false
     @Environment(\.playerControlHold) private var hold
@@ -772,7 +774,7 @@ struct TouchScrubBar: View {
                 .onEnded { ended(PlayerSeekWindow.fraction(forX: $0.location.x, width: width)) })
         }
         .frame(height: 44)
-        .onChange(of: dragging) { _, down in hold?.set(down) }
+        .onChange(of: dragging) { _, down in hold?.set(down); if !down { released?() } }
         .onDisappear { if dragging { hold?.set(false) } }
         .accessibilityElement()
         .accessibilityAdjustableAction { direction in

@@ -76,7 +76,9 @@ final class PadPlayerUITests: XCTestCase {
             let recording = screen.hasPrefix("recording")
             let pause = recording ? "recording.playPause" : "player.playPause"
             let close = recording ? "recording.close" : "player.close"
-            XCTAssertTrue(app.buttons[pause].waitForExistence(timeout: 20), "\(screen): the player did not show its controls")
+            // Codex 1.10.0: the sport fixture opens Live games, which hides Pause, so wait for the card or a list.
+            let up = waitUntil(20) { self.element(app, "player.pad.card").exists || self.element(app, "player.pad.list.liveGames").exists }
+            XCTAssertTrue(up, "\(screen): the player did not show its controls")
             if element(app, "player.pad.list.liveGames").exists { tapPicture(app) } // the fixture opened Live games
             // Hide, then one tap brings everything back together.
             tapPicture(app)
@@ -112,6 +114,10 @@ final class PadPlayerUITests: XCTestCase {
         // A row tap switches and closes.
         app.buttons["player.pad.feed.1"].tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.quality").exists }, "a row tap did not close Quality")
+        // Codex 1.10.0: the switch happened: the feed tapped is now the one ringed.
+        app.buttons["player.pad.quality"].tap()
+        XCTAssertTrue(app.buttons["player.pad.feed.1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(10) { app.buttons["player.pad.feed.1"].isSelected }, "the feed tapped is not playing")
         app.terminate()
     }
 
@@ -133,8 +139,13 @@ final class PadPlayerUITests: XCTestCase {
         app.buttons["player.channels"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.pad.channel.' AND selected == false")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 3))
+        let chosen = row.identifier
         row.tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.channels").exists }, "a row tap did not close Channels")
+        // Codex 1.10.0: the switch happened: the channel tapped is now the one ringed.
+        XCTAssertTrue(app.buttons["player.channels"].waitForExistence(timeout: 10))
+        app.buttons["player.channels"].tap()
+        XCTAssertTrue(waitUntil(10) { app.buttons[chosen].isSelected }, "the channel tapped is not playing")
         app.terminate()
     }
 

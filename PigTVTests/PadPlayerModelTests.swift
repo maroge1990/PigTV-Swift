@@ -158,6 +158,7 @@ final class PadPlayerModelTests: XCTestCase {
         XCTAssertEqual(card.qualityCircle(measured: nil, channelName: "Kayo 1", decodedHeight: 2160), "4K")
         XCTAssertEqual(card.qualityCircle(measured: nil, channelName: "Kayo 1", decodedHeight: 576), "SD")
         XCTAssertEqual(card.qualityCircle(measured: nil, channelName: "Kayo 1", decodedHeight: 0), "–")
+        XCTAssertEqual(card.qualityCircle(measured: nil, channelName: "Fox Sports 4K", decodedHeight: 720), "HD", "decoded beats the name")
     }
 
     func testAQualityRowSaysHowItsFeedDiffers() {

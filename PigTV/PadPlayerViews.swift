@@ -388,7 +388,7 @@ struct PadNotice: View {
 // MARK: Lists (P6)
 
 /// The list's outline: a rounded rectangle with its caret under it, pointing at the button.
-struct PadCalloutShape: Shape {
+nonisolated struct PadCalloutShape: Shape {
     /// The caret's centre x in the shape.
     let caretX: CGFloat
 
