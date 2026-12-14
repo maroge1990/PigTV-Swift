@@ -307,8 +307,21 @@ struct SportTennisSkeleton: View {
     /// taken when it opened (Codex round 2: a copy kept results the page had since withheld).
     struct PadList: Identifiable {
         let title: String
-        let current: Bool
+        /// The event and round the card was opened on (Codex fix check: a column can hold another round after a refresh).
+        let eventID: String
+        let round: String?
         var id: String { title }
+    }
+
+    /// The card's matches from the current answer: the round it was opened on, in the event it was opened on, else none
+    /// (the card then closes).
+    private func padMatches(_ list: PadList?, event: SportEventsEvent,
+                            rounds: (current: [TennisMatch], label: String, previous: [TennisMatch],
+                                     previousLabel: String?, key: String)) -> [TennisMatch] {
+        guard let list, list.eventID == event.id else { return [] }
+        if rounds.key == list.round { return rounds.current }
+        if rounds.previous.first.map(SportEventsSkeletonRules.roundKey) == list.round { return rounds.previous }
+        return []
     }
 
     var body: some View {
@@ -339,12 +352,15 @@ struct SportTennisSkeleton: View {
             }
             .sportPadListCover(isPresented: Binding(get: { padList != nil }, set: { if !$0 { padList = nil } })) {
                 SportPadListCard(title: padList?.title ?? "",
-                                 items: (padList.map { $0.current ? rounds.current : rounds.previous } ?? []).sorted { $0.start < $1.start },
+                                 items: padMatches(padList, event: event, rounds: rounds).sorted { $0.start < $1.start },
                                  rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = nil }) { match in
                     SportTennisRow(match: match, event: event, hidden: hidden, now: now)
                 }
                 .environment(\.sportPadPage, padPage)
                 .environment(\.sportShape, shape)
+            }
+            .onChange(of: padList != nil && padMatches(padList, event: event, rounds: rounds).isEmpty) { _, gone in
+                if gone { padList = nil }
             }
             .task(id: event.id) {
                 guard !opened else { return }
@@ -397,7 +413,7 @@ struct SportTennisSkeleton: View {
                 }
                 if trimmed.trimmed && padPage != nil {
                     SportPadAllLink(text: "All \(trimmed.total) \(title) matches", identifier: "sport.tennis.\(id).all") {
-                        padList = PadList(title: [event.name, title].joined(separator: " · "), current: id == "current")
+                        padList = PadList(title: [event.name, title].joined(separator: " · "), eventID: event.id, round: round)
                     }
                     .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
