@@ -3,8 +3,8 @@ import XCTest
 #if os(iOS)
 // Round 50 phase 3 (boards R50IPadL*, R50IPadP*, R50Phone*, R52bIPad*NFL*, R52bPhoneNFL, FrontIPad*, FrontPhone*): the
 // sport skeleton on touch screens, on PigTVTests/Fixtures/sport-pages-d43.json and nfl-page-0379.json (times moved to the
-// clock). An iPad in landscape and portrait: nothing scrolls, nine and "All 16 games ›", the full list 8 + 8 in
-// portrait with the rose chevron and title as its back control. The iPhone: one scrolling column with every game, the
+// clock). An iPad in landscape and portrait: nothing scrolls, ten games and "All 16 games ›" below them (1.8.0 C8),
+// the full list 8 + 8 in portrait with the rose chevron and title as its back control. The iPhone: one scrolling column with every game, the
 // table's top ten and "All 20 teams ›". Screenshots go to the attachments and, with PIGTV_SCREENSHOT_DIR, that folder.
 final class SportTouchSkeletonUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -197,6 +197,34 @@ final class SportTouchSkeletonUITests: XCTestCase {
         app = try launch(.phone, sport: "Golf")
         XCTAssertTrue(any()["sport.golf.heading"].waitForExistence(timeout: 15))
         shot(app, "r50-iphone-golf")
+    }
+
+    /// 1.8.0 (SPEC-1.8.0 E, A1, C1-C7): every sport page on the fixture, both ways round on this iPad: the title shows,
+    /// nothing on the page scrolls, and nothing sits past the window's foot. One screenshot each, named by size and
+    /// orientation, for the four-size review.
+    @MainActor
+    func testEveryIPadSportPageIsOneScreen() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }
+        continueAfterFailure = true
+        let size = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300 ? "13" : "11"
+        let sports = ["Motorsport", "Australian football", "Cricket", "Combat", "Tennis", "Golf", "Football", "American football"]
+        for landscape in [true, false] {
+            for sport in sports {
+                let app = try launch(.pad, sport: sport, landscape: landscape)
+                let tag = "\(sport) \(landscape ? "landscape" : "portrait")"
+                XCTAssertTrue(any()["sport.page.title"].waitForExistence(timeout: 15), "\(tag): the page")
+                Thread.sleep(forTimeInterval: 1)
+                shot(app, "180-ipad\(size)-\(landscape ? "L" : "P")-\(sport.replacingOccurrences(of: " ", with: "-").lowercased())")
+                XCTAssertEqual(app.scrollViews.count, 0, "\(tag): A1, nothing on the page scrolls")
+                let window = app.windows.firstMatch.frame
+                let parts = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.")).allElementsBoundByIndex
+                for part in parts where part.frame.height > 0 && part.frame.height < window.height {
+                    XCTAssertLessThanOrEqual(part.frame.maxY, window.maxY + 1, "\(tag): \(part.identifier) past the foot (\(part.frame.maxY))")
+                }
+                app.terminate()
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
     }
 
     private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
