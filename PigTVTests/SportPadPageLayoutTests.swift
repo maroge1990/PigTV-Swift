@@ -197,6 +197,22 @@ final class SportPadPageLayoutTests: XCTestCase {
         XCTAssertEqual(small.layout.card(items: 4, row: SportPadPageLayout.gameRow).columns, 1)
     }
 
+    // A1: the golf board keeps its link on screen on the 11-inch in landscape (nine rows there, ten elsewhere).
+    func testTheGolfBoardFitsTheElevenInchLandscape() {
+        XCTAssertEqual(SportPadPageLayout(width: 1180, height: 820, landscape: true).golfRows, 9)
+        XCTAssertEqual(SportPadPageLayout(width: 1376, height: 1032, landscape: true).golfRows, 10)
+        XCTAssertEqual(SportPadPageLayout(width: 820, height: 1180, landscape: false).golfRows, 10)
+    }
+
+    // Codex round 2: 14 golfers in one card of rows (1 pt lines, not 8 pt gaps) fit the 11-inch landscape unscrolled.
+    func testAFourteenPlayerGolfCardFitsWithoutScrolling() {
+        let layout = SportPadPageLayout(width: 1180, height: 820, landscape: true)
+        let card = layout.card(items: 14, row: SportPadPageLayout.listRow, minColumn: SportGolfTable.padRowWidth,
+                               rowGap: SportPadPageLayout.rowLine)
+        XCTAssertFalse(card.scrolls, "14 rows of 44 with 1 pt lines fit (\(card))")
+        XCTAssertEqual(card.columns, 1)
+    }
+
     // Codex round 1: a golf field's rows (five scores) never get columns narrower than they read at; the card widens.
     func testACardsColumnsAreNeverNarrowerThanTheirRows() {
         for size in all {

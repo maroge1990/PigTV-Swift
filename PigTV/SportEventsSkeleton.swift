@@ -303,9 +303,11 @@ struct SportTennisSkeleton: View {
     /// 1.8.0 C8: the round whose full list shows as a card (iPad).
     @State private var padList: PadList?
 
+    /// Which round the card lists, resolved from the page's current (sanitised) answer each time it draws, never a copy
+    /// taken when it opened (Codex round 2: a copy kept results the page had since withheld).
     struct PadList: Identifiable {
         let title: String
-        let matches: [TennisMatch]
+        let current: Bool
         var id: String { title }
     }
 
@@ -336,7 +338,8 @@ struct SportTennisSkeleton: View {
                 draw(event).padding(.top, SportSkeletonMetrics.stripGap)
             }
             .sportPadListCover(isPresented: Binding(get: { padList != nil }, set: { if !$0 { padList = nil } })) {
-                SportPadListCard(title: padList?.title ?? "", items: padList?.matches ?? [],
+                SportPadListCard(title: padList?.title ?? "",
+                                 items: (padList.map { $0.current ? rounds.current : rounds.previous } ?? []).sorted { $0.start < $1.start },
                                  rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = nil }) { match in
                     SportTennisRow(match: match, event: event, hidden: hidden, now: now)
                 }
@@ -394,8 +397,7 @@ struct SportTennisSkeleton: View {
                 }
                 if trimmed.trimmed && padPage != nil {
                     SportPadAllLink(text: "All \(trimmed.total) \(title) matches", identifier: "sport.tennis.\(id).all") {
-                        padList = PadList(title: [event.name, title].joined(separator: " · "),
-                                          matches: matches.sorted { $0.start < $1.start })
+                        padList = PadList(title: [event.name, title].joined(separator: " · "), current: id == "current")
                     }
                     .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
@@ -594,7 +596,7 @@ struct SportGolfSkeleton: View {
         let fits = shape == .phone || (indexed.count <= 10 && field <= 10)
         // 1.8.0 C8: on the iPad ten players and "All N players ›" as a link below the board (never a row).
         let shown: [(offset: Int, element: GolfRow)] = fits ? indexed
-            : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(padPage == nil ? 9 : 10))
+            : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(padPage.map { $0.golfRows } ?? 9))
                 .sorted { $0.offset < $1.offset }
         let rows = shown.map { SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
                                                                  index: $0.offset) }

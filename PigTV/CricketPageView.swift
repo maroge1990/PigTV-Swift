@@ -319,6 +319,10 @@ struct CricketPageView: View {
             .environment(\.sportPadPage, padPage)
             .environment(\.sportShape, shape)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+            // Codex round 2: playback started elsewhere (Watch when it starts) drops a row press still waiting on the card.
+            padPending = nil
+        }
     }
 
     /// Round 2 M2: a series match's chip opens its match as its row would: its front card (Watch, Record), its

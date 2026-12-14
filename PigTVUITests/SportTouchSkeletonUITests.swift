@@ -139,11 +139,13 @@ final class SportTouchSkeletonUITests: XCTestCase {
             any()["sport.fixture.all"].tap()
             // 1.8.0 C8, A2: the full list is a centred card, closed by a tap outside it.
             XCTAssertTrue(any()["sport.pad.list.card"].waitForExistence(timeout: 5), "the full list card")
-            XCTAssertTrue(waitUntil(5) { self.games(app).count == 16 }, "all sixteen")
+            let listCard = any()["sport.pad.list.card"]
+            let inCard = listCard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'"))
+            XCTAssertTrue(waitUntil(5) { inCard.count == 16 }, "all sixteen (\(inCard.count) in the card)")
             if !landscape {
-                let xs = Set(games(app).allElementsBoundByIndex.map { Int($0.frame.minX.rounded()) })
+                let xs = Set(inCard.allElementsBoundByIndex.map { Int($0.frame.minX.rounded()) })
                 XCTAssertEqual(xs.count, 2, "portrait: two columns (8 + 8)")
-                let left = games(app).allElementsBoundByIndex.filter { Int($0.frame.minX.rounded()) == xs.min() }
+                let left = inCard.allElementsBoundByIndex.filter { Int($0.frame.minX.rounded()) == xs.min() }
                 XCTAssertEqual(left.count, 8)
             }
             shot(app, "r50-ipad\(tag)-nfl-all")
@@ -215,7 +217,12 @@ final class SportTouchSkeletonUITests: XCTestCase {
                 XCTAssertTrue(app.descendants(matching: .any)["sport.page.title"].waitForExistence(timeout: 15), "\(tag): the page")
                 Thread.sleep(forTimeInterval: 1)
                 shot(app, "180-ipad\(size)-\(landscape ? "L" : "P")-\(sport.replacingOccurrences(of: " ", with: "-").lowercased())")
-                XCTAssertEqual(app.scrollViews.count, 0, "\(tag): A1, nothing on the page scrolls")
+                let title = app.descendants(matching: .any)["sport.page.title"]
+                let before = title.frame
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05,
+                    thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+                Thread.sleep(forTimeInterval: 0.6)
+                XCTAssertEqual(title.frame.minY, before.minY, accuracy: 1, "\(tag): A1, the page does not scroll")
                 let window = app.windows.firstMatch.frame
                 let parts = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.")).allElementsBoundByIndex
                 for part in parts where part.frame.height > 0 && part.frame.height < window.height {

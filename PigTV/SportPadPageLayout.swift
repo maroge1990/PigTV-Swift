@@ -44,6 +44,8 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
     static let linkHeight: Double = 20
     /// A one-line list row (golf, tennis's draw), as today.
     static let listRow: Double = 44
+    /// The 1 pt line between rows in one card of rows (`SportRowLine`).
+    static let rowLine: Double = 1
     /// C7: the most columns a table or list splits into before it would scroll.
     static let maxColumns = 3
 
@@ -63,6 +65,10 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
     var contentWidth: Double { metrics.contentWidth }
     /// The screen's foot less its margin: nothing is drawn below it.
     var foot: Double { height - margin }
+
+    /// C7, A1: the golf leaderboard's rows above "All N players ›": ten, or nine on a screen under 900 pt tall (the
+    /// 11-inch in landscape, where ten put the link 6 pt past the screen's foot in the 14 Dec simulator run).
+    var golfRows: Int { height < 900 ? 9 : 10 }
 
     // MARK: Vertical (window coordinates)
 
@@ -195,17 +201,19 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
 
     /// `minColumn`: the narrowest a column's row reads at (Codex round 1: the golf field's five scores need more than a
     /// third of the wide card). Columns stop where the widest card can't give each one that, and the card widens to fit.
-    func card(items: Int, row: Double, minColumn: Double = 0) -> Card {
+    /// `rowGap`: the space between rows as drawn (8 between tiles, a 1 pt line in one card of rows; Codex round 2).
+    func card(items: Int, row: Double, minColumn: Double = 0, rowGap: Double = SportPadPageLayout.gap) -> Card {
         let available = height - 2 * margin - 2 * Self.cardPadding - Self.cardTitle - Self.cardTitleGap
         let inner = { (kind: PadCardWidth) in kind.fitted(screen: self.width) - 2 * Self.cardPadding }
         let room = minColumn > 0 ? Int((inner(.wide) + Self.gap) / (minColumn + Self.gap)) : Self.maxColumns
         let most = max(1, min(Self.maxColumns, room))
-        let columns = PadCardWidth.columns(items: items, row: row, available: available, maxColumns: most)
+        let perColumn = max(1, Int((available + rowGap) / (row + rowGap)))
+        let columns = items <= 0 ? 1 : min(most, max(1, (items + perColumn - 1) / perColumn))
         let per = max(1, (items + columns - 1) / columns)
         var kind: PadCardWidth = columns <= 1 ? .narrow : columns == 2 ? .medium : .wide
         let needed = Double(columns) * minColumn + Double(columns - 1) * Self.gap
         while inner(kind) < needed - 0.001 && kind != .wide { kind = kind == .narrow ? .medium : .wide }
-        let tall = Double(per) * row + Double(max(0, per - 1)) * Self.gap
+        let tall = Double(per) * row + Double(max(0, per - 1)) * rowGap
         return Card(columns: columns, perColumn: per, width: kind.fitted(screen: width), scrolls: tall > available + 0.001)
     }
 
@@ -272,7 +280,8 @@ struct SportPadListCard<Item, Row: View>: View {
     var body: some View {
         GeometryReader { geo in
             let layout = SportPadPageLayout(width: Double(geo.size.width), height: Double(geo.size.height))
-            let card = layout.card(items: items.count, row: Double(rowHeight), minColumn: minColumn)
+            let card = layout.card(items: items.count, row: Double(rowHeight), minColumn: minColumn,
+                                   rowGap: tiles ? SportPadPageLayout.gap : SportPadPageLayout.rowLine)
             ZStack {
                 Color.clear
                     .contentShape(Rectangle())

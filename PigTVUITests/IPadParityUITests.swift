@@ -146,7 +146,7 @@ final class IPadParityUITests: XCTestCase {
                 return
             }
             // No such item: close the menu and try the next tile.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).tap()
         }
         throw XCTSkip("no tile in the fixture offers Watch another channel")
         #else

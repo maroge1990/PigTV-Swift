@@ -269,6 +269,8 @@ struct SportChannelCard: View {
                         Button { choose(button.copy) } label: {
                             Text(button.title).lineLimit(1).pigFigures()
                                 .frame(width: labelWidth)
+                                // 1.8.0 A6 (Codex round 2): on the iPad each channel button is a 44 pt touch target.
+                                .frame(minHeight: PadIdiom.isPad ? CGFloat(PadMetrics.minTarget) - 2 * PigSpacing.s : nil)
                         }
                         .disabled(!enabled[column])
                         .focused($focus, equals: Position(row: index, column: column))

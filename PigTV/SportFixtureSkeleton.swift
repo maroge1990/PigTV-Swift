@@ -375,6 +375,10 @@ struct SportFixtureSkeleton: View {
             .environment(\.sportPadPage, padPage)
             .environment(\.sportShape, shape)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+            // Codex round 2: playback started elsewhere (Watch when it starts) drops a row press still waiting on the card.
+            padPending = nil
+        }
     }
 
     /// 1.8.0 C3: the iPad's games, two columns of five 72 pt tiles with 8 between them, the five rows' height whatever

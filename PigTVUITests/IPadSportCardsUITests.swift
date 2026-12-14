@@ -42,7 +42,7 @@ final class IPadSportCardsUITests: XCTestCase {
                 tile.press(forDuration: 1.0)
                 let watch = app.buttons["menu.watchAnother"]
                 if watch.waitForExistence(timeout: 2) { watch.tap(); opened = true; break }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).tap()
             }
             guard opened else { throw XCTSkip("no game in the fixture offers another channel") }
             let card = any["pad.card"]
@@ -50,6 +50,13 @@ final class IPadSportCardsUITests: XCTestCase {
             let window = app.windows.firstMatch.frame
             XCTAssertLessThanOrEqual(card.frame.width, 641, "C9: at most 640 wide (\(card.frame.width))")
             XCTAssertEqual(card.frame.midX, window.midX, accuracy: 2, "A2: centred across")
+            // Codex round 2: each channel button is an A6 touch target.
+            let channels = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.channel.")).allElementsBoundByIndex
+                .filter { $0.elementType == .button }
+            XCTAssertFalse(channels.isEmpty, "the channel buttons")
+            for button in channels {
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5, "\(button.identifier): A6, 44 pt high")
+            }
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "c9-card-\(orientation == .portrait ? "portrait" : "landscape")"
             shot.lifetime = .keepAlways
