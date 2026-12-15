@@ -48,6 +48,18 @@ enum AppPresentation: Identifiable {
         }
     }
 
+    /// 1.11.1 (item 13): a centred pop-up on the iPad (Record, the Watch card, the programme and channel cards), hosted
+    /// over the blurred page (`PigPopUpHost`) rather than in a sheet or a cover. The rest are pages or players.
+    var isPadPopUp: Bool {
+        switch self {
+        case .record, .watchAsk, .programmeCard, .channelCard: true
+        default: false
+        }
+    }
+
+    /// Shown by the iPad's pop-up host on this device: a pop-up, on an iPad.
+    var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
+
     /// Shown full screen on every platform (a player), not as a page.
     var isPlayer: Bool {
         switch self {
@@ -214,7 +226,8 @@ final class AppPresenter {
 extension View {
     /// The presentation layer's host, at the tab container (LibraryView): the presenter's page as a detail cover.
     func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
-        detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen ? nil : $0 } }, set: { presenter.hostSet($0) }),
+        detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen || $0.hostedPopUp ? nil : $0 } },
+                                  set: { presenter.hostSet($0) }),
                     onDismiss: { presenter.didDismiss() }) { item in
             if let browse {
                 switch item {
@@ -243,17 +256,12 @@ extension View {
         // The player's own layer: full screen on iOS too (a page is a sheet there). Hosted on a background so it never
         // shares a view with the page cover.
         .background {
-            Color.clear.fullScreenCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen ? $0 : nil } },
+            Color.clear.fullScreenCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen && !$0.hostedPopUp ? $0 : nil } },
                                                       set: { presenter.hostSet($0) }),
                                         onDismiss: { presenter.didDismiss() }) { item in
                 if let browse, case .search(let from) = item {
                     // iOS only (`coversScreen`): Search as a full page, as the Guide's.
                     AppSearchHost(app: app, browse: browse, from: from)
-                } else if let browse, item.isPadCard {
-                    #if os(iOS)
-                    // 1.9.0 (iPad, A2): the programme and channel cards, centred over the dimmed page.
-                    GuidePadCardHost(presentation: item, app: app, browse: browse)
-                    #endif
                 } else if let browse, case .recordingPlayer(let recording, let noLive) = item {
                     RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: true, noLive: noLive) {
                         Task { await browse.loadRecordings() }
@@ -265,6 +273,46 @@ extension View {
                     }
                 }
             }
+        }
+        // 1.11.1 (item 13): the iPad's pop-ups (Record, the Watch card, the programme and channel cards) in the pop-up
+        // host over the blurred page, never a sheet or a cover; the presenter's one-at-a-time rule holds (its
+        // `didDismiss` once the card has gone).
+        .pigPopUp(item: Binding(get: { presenter.presented.flatMap { $0.hostedPopUp ? $0 : nil } },
+                                set: { presenter.hostSet($0) }),
+                  onDismiss: { presenter.didDismiss() }) { item in
+            if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
+        }
+    }
+}
+
+/// 1.11.1 (item 13): an app-level pop-up on the iPad (`AppPresentation.isPadPopUp`), drawn by the pop-up host.
+private struct AppPopUp: View {
+    let item: AppPresentation
+    let app: AppModel
+    let browse: BrowseModel
+    let presenter: AppPresenter
+
+    var body: some View {
+        switch item {
+        case .record(let request):
+            // On the iPad a card over the blurred page (RecordPage draws it in the host), no longer a form sheet.
+            RecordPage(model: browse, presenter: presenter, request: request) { presenter.dismiss() }
+        case .watchAsk(let recording, let position):
+            // R4: Resume or Start again replaces the card with the player (the presenter closes it first).
+            WatchAskCard(title: recording.title, position: position,
+                         resume: { presenter.present(.playRecording(recording, resumeAt: position)) },
+                         startAgain: { presenter.present(.playRecording(recording, fromBeginning: true)) },
+                         close: { presenter.dismiss() })
+                .pigPopUpPresentation(width: .narrow)
+        case .programmeCard, .channelCard:
+            #if os(iOS)
+            // 1.9.0 (iPad, A2): the programme and channel cards, centred over the page.
+            GuidePadCardHost(presentation: item, app: app, browse: browse)
+            #else
+            EmptyView()
+            #endif
+        default:
+            EmptyView()
         }
     }
 }

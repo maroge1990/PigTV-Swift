@@ -27,6 +27,9 @@ private struct GuideFocus: Hashable {
     @Published var focus: GuideFocus?
     /// The committed half-hour the grid shows (not published: read when it is needed, the header's day apart).
     var viewport = GuideNavigation.rounded(Date())
+    /// 1.11.1 (item 11): the iPad strip's live left edge while the grid scrolls (not the committed viewport: that is written
+    /// only by the commit path). Cleared by the commit.
+    var stripEdge: Date?
 }
 
 /// #360 (G5): the Guide's clock, ticked every 30 s while it is on screen. GuideView holds it without observing it, so a
@@ -546,7 +549,9 @@ struct GuideView: View {
                                 openMenu(channel, programme, anchor: anchor)
                             }
                         },
-                        openChannel: pad == nil ? nil : { openChannel($0) }))
+                        openChannel: pad == nil ? nil : { openChannel($0) },
+                        // 1.11.1 (item 11): the iPad's day chips follow the grid while it scrolls (the TV passes nil).
+                        edgeMoved: pad != nil ? { padEdgeMoved($0) } : nil))
                 }
                     .focused($gridHasFocus)
                     // #280: kept (it is built once) but not drawn while its shape stands in for it.
@@ -712,9 +717,10 @@ struct GuideView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .overlay(alignment: .bottom) { staleNotice(state).padding(.bottom, margin) }
-            // G3: the list card under the Category button, over the dimmed page. A cover, so a tap anywhere outside it
-            // closes it and nothing else on the page is reached meanwhile.
-            .fullScreenCover(isPresented: $categoryListOpen, onDismiss: padCategoryListClosed) { padCategoryList }
+            // G3: the list card under the Category button, over the dimmed page. A pop-up, so a tap anywhere outside it
+            // closes it and nothing else on the page is reached meanwhile. 1.11.1 (item 13): in the pop-up host, over
+            // the blurred page.
+            .pigPopUp(isPresented: $categoryListOpen, afterClose: padCategoryListClosed) { padCategoryList }
         }
         // The page lays itself out in the window's points (A3: the tab bar floats over its top), as the Sport home.
         .ignoresSafeArea()
@@ -730,7 +736,7 @@ struct GuideView: View {
         return GuideClockReader(clock: clock) { now in
             let chips = GuidePadDays.chips(now: now)
             GuidePadBand(layout: layout, category: padCategoryTitle, chips: chips,
-                         lit: GuidePadDays.lit(chips, visibleStart: viewport, now: now),
+                         lit: GuidePadDays.lit(chips, visibleStart: GuidePadDays.visibleStart(edge: moment.stripEdge, committed: viewport), now: now),
                          openCategories: { padSetCategoryList(open: true) },
                          choose: { chip in goTo(GuidePadDays.target(chip, now: Date()), focusGrid: false) })
         }
@@ -762,10 +768,9 @@ struct GuideView: View {
                                  close: { padSetCategoryList(open: false) })
         }
         .ignoresSafeArea()
-        .presentationBackground(.clear)
     }
 
-    /// The list comes and goes at once (no slide), as on the TV.
+    /// The list comes and goes with no slide (1.11.1, item 13: the pop-up host's fade and grow, as every pop-up).
     private func padSetCategoryList(open: Bool) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -1023,9 +1028,18 @@ struct GuideView: View {
             Task { await model.loadGuide(keepVisible: true) }
         }
     }
+    /// 1.11.1 (item 11): mid-scroll, the strip alone follows the left edge: only when its slot (so its lit chip) changes,
+    /// and without the day loading or Earlier/Later checks (those wait for the committed viewport).
+    private func padEdgeMoved(_ date: Date) {
+        let slot = GuideDayStrip.slot(of: date)
+        guard slot != stripSlot else { return }
+        moment.stripEdge = date
+        stripSlot = slot
+    }
     /// #360 (G1): the viewport changes without re-evaluating the page; only a new day redraws the header's date.
     private func moveViewport(to date: Date) {
         moment.viewport = date
+        moment.stripEdge = nil // 1.11.1 (item 11): the committed viewport takes the strip back
         #if os(tvOS)
         let slot = GuideDayStrip.slot(of: date)
         if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the committed viewport

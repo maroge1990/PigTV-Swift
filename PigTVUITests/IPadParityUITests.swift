@@ -18,7 +18,9 @@ final class IPadParityUITests: XCTestCase {
         return value
     }
 
-    private func launch(_ environment: [String: String] = [:]) throws -> XCUIApplication {
+    /// `busy`: 1.11.1 (Codex round 2), the fixture with more games than any grid holds and a game on two channels
+    /// (`PopUpSportFixture`), so the All games tests never skip.
+    private func launch(_ environment: [String: String] = [:], busy: Bool = false) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-pages-d43.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
@@ -26,8 +28,10 @@ final class IPadParityUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         for (key, value) in environment { app.launchEnvironment[key] = value }
-        app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
-            .base64EncodedString()
+        let large = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300
+        app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = busy
+            ? try PopUpSportFixture.pages(copies: PopUpSportFixture.landscapeCardCopies(large: large))
+            : try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta)).base64EncodedString()
         app.launch()
         return app
     }
@@ -59,7 +63,10 @@ final class IPadParityUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "180-sport-home-\(device)-\(name)")
             let window = app.windows.firstMatch.frame
-            XCTAssertEqual(page.scrollViews.count, 0, "\(name): A1, nothing on the page scrolls")
+            // A1: the page itself does not scroll; the banner's horizontal pager (item 2) is the only scroll view.
+            let pager = any["sport.front.banners"].frame
+            let scrolling = page.scrollViews.allElementsBoundByIndex.filter { !pager.contains($0.frame) || pager.isEmpty }
+            XCTAssertEqual(scrolling.count, 0, "\(name): A1, nothing on the page scrolls vertically")
             let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).allElementsBoundByIndex
             XCTAssertFalse(chips.isEmpty, "\(name): the sport buttons")
             for chip in chips {
@@ -79,8 +86,8 @@ final class IPadParityUITests: XCTestCase {
             }
             let pig = any["sport.pad.pig"]
             XCTAssertTrue(pig.exists, "\(name): A3, the pig on the tab line")
-            // The mark's frame is wider than its ink (BrandLayout.markInkFraction): the 36 pt ink, top at 28, centres at 46.
-            XCTAssertEqual(pig.frame.midY, 46, accuracy: 2, "\(name): A3, the 36 pt pig from y 28 (its centre \(pig.frame.midY))")
+            // The mark's frame is wider than its ink (BrandLayout.markInkFraction): the 44 pt pig centred on the bar (y 31-75), centre 53.
+            XCTAssertEqual(pig.frame.midY, 53, accuracy: 2, "\(name): R1, the 44 pt pig centred at y 53 (its centre \(pig.frame.midY))")
             app.terminate()
         }
         #else
@@ -94,16 +101,18 @@ final class IPadParityUITests: XCTestCase {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         XCUIDevice.shared.orientation = .landscapeLeft
-        let app = try launch()
+        let app = try launch(busy: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front.row"].waitForExistence(timeout: 15))
         let link = any["sport.front.allGames"]
-        guard link.exists else { throw XCTSkip("every game of the fixture fits this screen") }
+        XCTAssertTrue(link.exists, "more games than the grid holds: the link")
         link.tap()
         let card = any["sport.front.allGames.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the full list's card")
         attach(app, "180-all-games-\(device)")
-        XCTAssertEqual(card.scrollViews.count, 0, "A2: the card splits into columns, never scrolls")
+        XCTAssertTrue(any["pad.card"].exists, "A2: the list is a card (PadCard)")
+        XCTAssertTrue(any["pad.card"].descendants(matching: .any)["sport.front.allGames.card"].exists, "the card holds the list")
+        XCTAssertEqual(any["pad.card"].scrollViews.count, 0, "A2: the card splits into columns, never scrolls")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "A2: a tap outside closes the card")
         #else
@@ -118,37 +127,34 @@ final class IPadParityUITests: XCTestCase {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         XCUIDevice.shared.orientation = .landscapeLeft
-        let app = try launch()
+        let app = try launch(busy: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front.row"].waitForExistence(timeout: 15))
         let link = any["sport.front.allGames"]
-        guard link.exists else { throw XCTSkip("every game of the fixture fits this screen") }
+        XCTAssertTrue(link.exists, "more games than the grid holds: the link")
         link.tap()
         let card = any["sport.front.allGames.card"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the full list's card")
         let window = app.windows.firstMatch.frame
-        let tiles = card.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'"))
+        // PadCard is the container ("pad.card"); the list's own identifier lands on its first child (its title).
+        let container = any["pad.card"]
+        let tiles = container.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'"))
             .allElementsBoundByIndex
         XCTAssertFalse(tiles.isEmpty)
         for tile in tiles {
-            XCTAssertLessThanOrEqual(tile.frame.maxY, window.maxY - 80 + 1, "\(tile.identifier): inside the card, on screen")
+            XCTAssertLessThanOrEqual(tile.frame.maxY, window.maxY - 100 + 1, "\(tile.identifier): inside the card, on screen")
             XCTAssertGreaterThanOrEqual(tile.frame.height, 72 - 1, "\(tile.identifier): at least 72 pt")
         }
-        // The first tile whose hold menu offers another channel.
-        for tile in tiles.prefix(6) {
-            tile.press(forDuration: 1.0)
-            let watch = app.buttons["menu.watchAnother"]
-            if watch.waitForExistence(timeout: 2) {
-                watch.tap()
-                XCTAssertTrue(card.waitForNonExistence(timeout: 5), "the list closes first")
-                XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 5), "then the channel card opens, alone")
-                attach(app, "180-all-games-menu-\(device)")
-                return
-            }
-            // No such item: close the menu and try the next tile.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).tap()
-        }
-        throw XCTSkip("no tile in the fixture offers Watch another channel")
+        // The game on two channels: its hold menu offers another.
+        let tile = container.descendants(matching: .any)["sport.front.game.\(PopUpSportFixture.twoChannelGame)"]
+        XCTAssertTrue(tile.exists, "the two-channel game is in the list")
+        tile.press(forDuration: 1.0)
+        let watch = app.buttons["menu.watchAnother"]
+        XCTAssertTrue(watch.waitForExistence(timeout: 3), "Watch another channel")
+        watch.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "the list closes first")
+        XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 5), "then the channel card opens, alone")
+        attach(app, "180-all-games-menu-\(device)")
         #else
         throw XCTSkip("iPad layout only")
         #endif

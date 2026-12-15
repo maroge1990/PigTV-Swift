@@ -59,7 +59,39 @@ nonisolated enum PigTabRootLayout {
     /// The padding that puts the content's top at `contentTop` when the page's own frame starts at `pageMinY` (window
     /// coordinates). Negative when the page starts lower (the content then reaches up into the page's top inset).
     static func topPadding(pageMinY: CGFloat) -> CGFloat { contentTop - pageMinY.rounded() }
+
+    /// 1.11.1 (R1): the same for another content top (the iPad's y 100, `PadMetrics.contentTop`).
+    static func topPadding(pageMinY: CGFloat, contentTop top: CGFloat) -> CGFloat { top - pageMinY.rounded() }
 }
+
+extension View {
+    /// 1.11.1 (R1): on the iPad, a tab root laid out inside the safe area (Settings: its columns are a stack, not a
+    /// window-sized page) starts its content at y 100 in window coordinates, under the tab line, as the TV's `pigTabRootTop`
+    /// does at 140. Nothing on the iPhone or the Apple TV.
+    @ViewBuilder
+    func padTabRootTop(_ name: String) -> some View {
+        #if os(iOS)
+        if PadIdiom.isPad { modifier(PadTabRootTop(name: name)) } else { self }
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct PadTabRootTop: ViewModifier {
+    let name: String
+    /// The page's outer frame's top in window coordinates (nil until measured: no padding before the first layout).
+    @State private var pageMinY: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, pageMinY.map { PigTabRootLayout.topPadding(pageMinY: $0, contentTop: CGFloat(PadMetrics.contentTop)) } ?? 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { pageMinY = $0 }
+    }
+}
+#endif
 
 extension View {
     /// D2: on the Apple TV, a tab root's content starts at y 140 (window coordinates), under the tab bar, whatever the

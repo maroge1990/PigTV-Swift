@@ -571,6 +571,19 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportSkeletonFields.hiddenText("spoilerFree"), "Scores hidden")
     }
 
+    /// 1.11.1 (item 8, Mark): the iPad's F1 page: the Constructors heading is level with Last race and Drivers, which sit
+    /// below the strip and `gapAbove`. Before, the side column began at the strip's top (no `sideTop`, so the heading's y
+    /// was 0 against the others' 66).
+    func testTheConstructorsHeadingIsLevelWithLastRaceAndDriversOnTheIPad() {
+        typealias R = SportF1SkeletonRules
+        let strip = SportPadPageLayout.chipHeight, gap = Double(SportSkeletonMetrics.gapAbove)
+        let main = R.mainHeadingTop(stripHeight: strip, gapAbove: gap)
+        XCTAssertEqual(main, strip + gap)
+        XCTAssertEqual(R.sideTop(padLandscape: true, stripHeight: strip, gapAbove: gap), main, "the three headings are level")
+        XCTAssertEqual(R.sideTop(padLandscape: false, stripHeight: strip, gapAbove: gap), 0,
+                       "portrait (below the main area), the Apple TV and the iPhone: no offset")
+    }
+
     /// M3: under `unwatched` only the game's own recording hides it (other scores stay); `spoilerFree`/`unknown` hide
     /// all; a server-redacted played game shows dashes; no scores feed: "Live" with the channel, never a stale clock.
     func testEachRowDecidesItsOwnVisibility() {

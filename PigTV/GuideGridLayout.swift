@@ -183,9 +183,9 @@ final class GuideGridLayout: UICollectionViewLayout {
         set { metrics.visibleDuration = newValue }
     }
 
-    // 1.9.0 (SPEC-1.9.0): on the iPad the now line sits behind the cells (it shows in the gaps between them).
+    // 1.11.1 (item 12): the now line is drawn above the cells on the iPad too (1.9.0 had it behind them, in the gaps).
     private let zTile = 10, zProgramme = 0
-    private var zNowLine: Int { PadIdiom.isPad ? -1 : 5 }
+    private let zNowLine = 5
 
     init(store: GuideGridStore) {
         self.store = store

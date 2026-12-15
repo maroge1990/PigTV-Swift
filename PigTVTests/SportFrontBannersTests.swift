@@ -129,6 +129,60 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(R.dot(watch: .none, status: .finished, recording: set), .none)
     }
 
+    // 1.11.1 (item 5): a game to come whose provider is not known (no channel, so no `recording` on its card) with a
+    // `game` rule waiting for the guide to list it still shows the scheduled mark. Before, `dot` read only `recording`,
+    // so that tile drew nothing (the call is new: `waitingRule`).
+    func testAWaitingGameRuleShowsTheScheduledDotWithNoChannel() throws {
+        typealias R = SportFrontBannerRules
+        XCTAssertEqual(R.dot(watch: .none, status: .scheduled, recording: nil, waitingRule: true), .scheduled)
+        XCTAssertEqual(R.dot(watch: .none, status: .scheduled, recording: nil), .none, "no rule, no recording: no mark")
+        XCTAssertEqual(R.dot(watch: .none, status: .finished, recording: nil, waitingRule: true), .none, "a game over has none")
+        XCTAssertEqual(R.dot(watch: .none, status: .live, recording: nil, waitingRule: true), .none, "nor one under way")
+        XCTAssertEqual(R.dot(watch: .init(state: .unwatched), status: .scheduled, recording: nil, waitingRule: true), .unwatched,
+                       "a recording's own state still leads")
+        let event = try JSONDecoder().decode(SportBanners.Event.self, from: Data(
+            #"{"id":"espn:soccer/eng.1:9","name":"Arsenal v Fulham","start":4102444800000,"status":"scheduled","channel":null,"gameRule":{"id":4,"waiting":true}}"#.utf8))
+        XCTAssertNil(event.channel)
+        XCTAssertNil(event.recording)
+        XCTAssertEqual(R.dot(watch: event.watch, status: event.status, recording: event.recording,
+                             waitingRule: event.gameRule?.waiting == true), .scheduled)
+        XCTAssertTrue(SportBannerCarousel.showsWaitingRule == !isTV, "iPad draws it; the Apple TV's tiles are unchanged")
+    }
+    // 1.11.1 (item 5): a card (the iPad tile) draws the waiting mark from this device's own answer too: Record on a game with
+    // no channel, before the card's `recordWhenListed` has refreshed. Before, the tile read the card alone (no `answered:`).
+    func testACardHonoursThisDevicesWaitingRule() throws {
+        let json = #"{"id":"g1","league":"EPL","title":"Arsenal v Fulham","start":4102444800000,"end":4102452000000,"session":null,"circuit":null,"format":null,"competitors":[{"id":"a","name":"Arsenal","logo":null},{"id":"b","name":"Fulham","logo":null}],"status":"scheduled","freshness":"fresh","progress":{},"scores":null,"situation":null,"breakLabel":null,"availability":"unmatched","broadcastStatus":"not-on-tv","channels":[],"events":[],"canWatch":false,"dataSource":null}"#
+        let game = try JSONDecoder().decode(SportsGame.self, from: Data(json.utf8))
+        XCTAssertNil(SportCardMark(game, answered: nil), "no rule, no recording: no mark")
+        let mark = try XCTUnwrap(SportCardMark(game, answered: .init(basis: nil, rule: 7)))
+        XCTAssertEqual(mark.shape, .waiting)
+        XCTAssertNil(SportCardMark(game, answered: .init(basis: nil, rule: nil)), "removed on this device: no mark")
+    }
+
+    // Codex round 1: the banner tile honours this device's own answer (same basis as Record: the card's rule, else the event's).
+    func testABannerTileHonoursThisDevicesAnswer() throws {
+        typealias R = SportFrontBannerRules
+        func event(_ rule: String) throws -> SportBanners.Event {
+            try JSONDecoder().decode(SportBanners.Event.self, from: Data(
+                #"{"id":"espn:soccer/eng.1:9","name":"Arsenal v Fulham","start":4102444800000,"status":"scheduled"\#(rule)}"#.utf8))
+        }
+        let none = try event(""), waiting = try event(#","gameRule":{"id":4,"waiting":true}"#)
+        XCTAssertFalse(R.waiting(none, cardRule: nil, answered: nil))
+        XCTAssertTrue(R.waiting(none, cardRule: nil, answered: .init(basis: nil, rule: 7)), "Record just answered")
+        XCTAssertTrue(R.waiting(waiting, cardRule: nil, answered: nil))
+        XCTAssertFalse(R.waiting(waiting, cardRule: nil, answered: .init(basis: 4, rule: nil)), "removed on this device")
+        XCTAssertTrue(R.waiting(waiting, cardRule: nil, answered: .init(basis: nil, rule: nil)), "a stale answer is ignored")
+        XCTAssertTrue(R.waiting(none, cardRule: 5, answered: nil), "the card's rule")
+    }
+
+    private var isTV: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     func testWhichButtonsAnEventOffers() {
         typealias R = SportFrontBannerRules
         func labels(_ status: SportBanners.Status, _ state: SportBanners.WatchState, recording: Bool = false,

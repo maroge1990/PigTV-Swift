@@ -2,8 +2,8 @@ import SwiftUI
 
 // 1.8.0 (iPad parity, SPEC-1.8.0 B; boards IP7 landscape, IP9 portrait, IP8 a quiet day): the iPad Sport home, one page in
 // both orientations (before: landscape drew the Apple TV page and portrait the iPhone's widened). A3: no header row; the
-// pig is on the tab line (`SportPadPig`, drawn by `SportFrontView`). One screen (A1): the banner at y 80 (220 high on the
-// 13-inch, 196 on the 11-inch, never slimmer), the live count, a grid of always-open game tiles (B1) in the TV's order
+// pig is on the tab line (`SportPadPig`, drawn by `SportFrontView`). One screen (A1): the banner at y 80 (264 high on the
+// 13-inch, 240 on the 11-inch since 1.11.1 R2, never slimmer), the live count, a grid of always-open game tiles (B1) in the TV's order
 // (B2), "All N games ›" when some do not fit (B4), the sport buttons at the foot (B6). `SportPadHomeLayout` is the maths.
 
 #if os(iOS)
@@ -91,7 +91,9 @@ struct SportFrontPadPage: View {
                 SportBannerCarousel(banners: banners, front: front, hidden: shown, now: now, app: app, client: browse.client,
                                     flow: flow, settings: browse.sportFollowsEnabled, labels: model.labels, reveal: model.reveal,
                                     revealed: { model.revealed() })
-                    .environment(\.sportBannerMetrics, .pad(layout.metrics.size))
+                    // 1.11.1 (R2.5): a window under 900 wide (the 11-inch upright) takes the narrow bar.
+                    .environment(\.sportBannerMetrics,
+                                 .pad(layout.metrics.size, narrow: SportBannerPad.narrow(width: layout.metrics.width)))
                     .frame(height: layout.bannerHeight)
                     .clipped()
             }
@@ -121,7 +123,8 @@ struct SportFrontPadPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .fullScreenCover(isPresented: $showsAll, onDismiss: {
+        // 1.11.1 (item 13): the full games list in the pop-up host, over the blurred page (the wide card grows from 97 %).
+        .pigPopUp(isPresented: $showsAll, afterClose: {
             if let action = pendingMenu {
                 pendingMenu = nil
                 action()
@@ -195,7 +198,7 @@ struct SportFrontPadPage: View {
         return LazyVGrid(columns: columns, alignment: .leading, spacing: PadMetrics.gap) {
             ForEach(games) { game in
                 SportPadTile(game: game, front: front, labels: model.labels, hidden: hidden, now: now, app: app,
-                             client: browse.client, flow: flow)
+                             client: browse.client, flow: flow, height: layout.tileHeight)
                     .frame(width: layout.tileWidth, height: layout.tileHeight)
             }
         }
@@ -220,9 +223,9 @@ struct SportFrontPadPage: View {
 }
 
 /// B1: a game tile, always open (A4: the TV shows it open only on focus). Both sides (disc 16, name 14, the score live or
-/// finished, else the record), "venue · channel" (the venue gives way first, the channel stays whole), then the clock or
-/// start bottom-left and the competition badge bottom-right. Padding 8/12. A followed team: the pink tint and ★. Tap is
-/// the TV's Select (Watch), touch and hold its long press (the card menu).
+/// finished, else the record), then the clock or start bottom-left and the competition badge bottom-right. Padding 8/12
+/// (6 above and below on a 72 pt tile). 1.11.1 (R2.7): no "venue · channel" line (the tile's pop-up has it). A followed
+/// team: the pink tint and ★. Tap is the TV's Select (Watch), touch and hold its long press (the card menu).
 struct SportPadTile: View {
     let game: SportsGame
     let front: SportFront
@@ -232,19 +235,29 @@ struct SportPadTile: View {
     let app: AppModel
     let client: APIClient?
     let flow: SportRecordFlow
+    /// R2.7: the tile's height, for its padding (`SportPadHomeLayout.tilePadding`).
+    var height: Double = SportPadHomeLayout.hug(.small)
     /// In a card (B4): the choice goes to the card's owner, which selects it once the card has gone (A2).
     var choose: ((SportsGame) -> Void)? = nil
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        // 1.11.1 (item 5): this device's own waiting-rule answer shows at once (the reader observes the presenter).
+        if let presenter {
+            SportCardMarkReader(presenter: presenter, game: game) { tile(mark: $0) }
+        } else {
+            tile(mark: SportCardMark(game, waiting: game.recordWhenListed != nil))
+        }
+    }
+
+    private func tile(mark: SportCardMark?) -> some View {
         let followed = game.followed == true
         let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden)
         let words = SportRowTile.words(game, in: front, hidden: hidden, labels: labels, now: now)
         let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
-        let mark = SportCardMark(game, waiting: game.recordWhenListed != nil)
         let records = SportRowTile.records(game, in: front, hidden: hidden)
-        Button {
+        return Button {
             if let choose { choose(game) } else { SportGamePress.select(game, app: app, presenter: presenter) }
         } label: {
             face(scores: SportFrontBannerRules.tileScores(scores, open: true), records: records, words: words,
@@ -260,13 +273,12 @@ struct SportPadTile: View {
                       mark: SportCardMark?) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let light = scheme == .light
-        return VStack(alignment: .leading, spacing: SportPadTileMetrics.lineGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             sides(scores: scores, records: records, stars: stars, followed: followed)
-            place
-            Spacer(minLength: 0)
+            Spacer(minLength: SportPadTileMetrics.timeGap)
             bottomLine(words, mark: mark)
         }
-        .padding(.vertical, SportPadTileMetrics.vertical)
+        .padding(.vertical, CGFloat(SportPadHomeLayout.tilePadding(height)))
         .padding(.horizontal, SportPadTileMetrics.horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
@@ -315,22 +327,6 @@ struct SportPadTile: View {
             .accessibilityHidden(true)
     }
 
-    /// "venue · channel": the venue truncates first, the channel stays whole (B1).
-    private var place: some View {
-        let channel = game.channels.first?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let venue = game.venueName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return HStack(spacing: 0) {
-            if !venue.isEmpty {
-                Text(venue).lineLimit(1).truncationMode(.tail)
-                if !channel.isEmpty { Text(" · ").fixedSize() }
-            }
-            if !channel.isEmpty { Text(channel).lineLimit(1).fixedSize().layoutPriority(1) }
-        }
-        .font(SportPadTileMetrics.small).foregroundStyle(Color.pigSecondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
     private func bottomLine(_ words: SportRowTile.Words, mark: SportCardMark?) -> some View {
         HStack(spacing: PigSpacing.xs) {
             if words.live && words.rest.isEmpty {
@@ -352,14 +348,15 @@ struct SportPadTile: View {
     }
 }
 
-/// B1's sizes, pure (A6: type at least 12 pt).
+/// B1's sizes, pure (A6: type at least 12 pt). The padding above and below is `SportPadHomeLayout.tilePadding`.
 nonisolated enum SportPadTileMetrics {
-    static let vertical: CGFloat = 8
     static let horizontal: CGFloat = 12
     static let disc: CGFloat = 16
     static let sideHeight: CGFloat = 18
     static let sidesGap: CGFloat = 1
-    static let lineGap: CGFloat = 2
+    /// 1.11.1 (R2.7): at least this between the second team line and the time line (whose 12 pt words sit centred in its
+    /// 22 pt height, so about 4 pt of clear space at the hug height).
+    static let timeGap: CGFloat = 1
     static let name: Font = .system(size: PigPadType.label, weight: .semibold)
     static let score: Font = .system(size: PigPadType.label, weight: .heavy)
     static let record: Font = .system(size: PigPadType.small, weight: .semibold)
@@ -452,6 +449,9 @@ struct SportPadAllGames: View {
                 Text(SportPadHomeMetrics.allGames(games.count).replacingOccurrences(of: " ›", with: ""))
                     .font(.system(size: PigPadType.cardTitle, weight: .heavy)).accessibilityAddTraits(.isHeader)
                     .frame(height: SportPadAllGamesMetrics.title, alignment: .leading)
+                    // 1.11.1 (gate): the list's name is on its title. On the whole grid it overrode every tile's own
+                    // identifier ("sport.front.game.<id>"); PadCard ("pad.card") is the container.
+                    .accessibilityIdentifier("sport.front.allGames.card")
                 if fit.scrolls {
                     // A2's last resort: more games than four columns of compact rows hold scroll inside the card.
                     ScrollView { grid(fit) }.scrollIndicators(.hidden)
@@ -460,7 +460,6 @@ struct SportPadAllGames: View {
                 }
             }
         }
-        .accessibilityIdentifier("sport.front.allGames.card")
     }
 
     private func grid(_ fit: SportPadAllGamesMetrics.Fit) -> some View {
@@ -469,7 +468,7 @@ struct SportPadAllGames: View {
                 VStack(spacing: PadMetrics.gap) {
                     ForEach(Array(games.dropFirst(column * fit.rows).prefix(fit.rows))) { game in
                         SportPadTile(game: game, front: front, labels: labels, hidden: hidden, now: now, app: app,
-                                     client: client, flow: flow, choose: choose)
+                                     client: client, flow: flow, height: fit.row, choose: choose)
                             .frame(height: fit.row)
                     }
                 }
@@ -501,19 +500,69 @@ nonisolated enum SportPadAllGamesMetrics {
     }
 }
 
-/// A3: the pig on the tab line, top-left (x = margin, y 28, 36 pt), on the Sport tab's pages (1.8.0: the other tabs keep
-/// their header until their own builds, Mark 14 Dec).
+/// 1.11.1 (R1): the tab bar's measured frame in window points, written by `PadTabBarProbe` (nil until found). The corner pig
+/// centres on it (`PadMetrics.pigFrame(bar:)`); with none it sits where the bar is known to be (y 31-75).
+@Observable @MainActor
+final class PadTabBarState {
+    static let shared = PadTabBarState()
+    private(set) var bar: CGRect?
+
+    func update(_ frame: CGRect?) {
+        let frame = frame.map { CGRect(x: $0.minX.rounded(), y: $0.minY.rounded(), width: $0.width.rounded(), height: $0.height.rounded()) }
+        if frame != bar { bar = frame }
+    }
+}
+
+/// A3, 1.11.1 (R1): the one corner pig on every iPad tab (Sport, Guide, Search, Recordings, Settings; the tabs have no
+/// header row): 44 pt at x = margin, centred on the system tab bar, whose frame is measured (fallback y 31-75, centre 53).
+/// The splash's pig lands on it (`SplashTimeline.padCornerKey`). The name keeps its callers (`SportFrontView`, `GuideView`).
 struct SportPadPig: View {
+    private let tabBar = PadTabBarState.shared
+
     var body: some View {
         GeometryReader { proxy in
             let metrics = PadMetrics(width: proxy.size.width, height: proxy.size.height)
+            let frame = metrics.pigFrame(bar: tabBar.bar)
             PigBrandMark(width: PadMetrics.pigSize, height: PadMetrics.pigSize)
                 .frame(width: PadMetrics.pigSize, height: PadMetrics.pigSize)
-                .offset(x: metrics.margin, y: PadMetrics.pigTop)
+                .offset(x: frame.minX, y: frame.minY)
+                .splashLandingSpot(SplashTimeline.padCornerKey) // R1, item 1: the splash's pig lands here
                 .accessibilityIdentifier("sport.pad.pig")
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+        .background { PadTabBarProbe().frame(width: 0, height: 0).accessibilityHidden(true) }
+    }
+}
+
+/// Finds the tab bar controller above this view and keeps `PadTabBarState` at its bar's frame in window coordinates.
+private struct PadTabBarProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ probe: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            measure()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            measure()
+        }
+
+        private func measure() {
+            guard let window else { return }
+            var view = superview
+            while let candidate = view {
+                if let tabs = candidate.next as? UITabBarController {
+                    let bar = tabs.tabBar
+                    PadTabBarState.shared.update(bar.isHidden ? nil : bar.convert(bar.bounds, to: window))
+                    return
+                }
+                view = candidate.superview
+            }
+        }
     }
 }
 #endif

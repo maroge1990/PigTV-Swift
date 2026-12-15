@@ -88,6 +88,16 @@ nonisolated enum PigMotion {
         if reduceMotion { return .opacity }
         return .scale(scale: 0.92, anchor: anchor).combined(with: .offset(y: PigSpacing.m)).combined(with: .opacity)
     }
+
+    /// 1.11.1 (items 13-14, POPUP-MOTION-SPEC B "Fade and grow"): an iPad pop-up's curves (`PigPopUpMotion`, pure): the
+    /// backdrop's and the fade's ease-out, the grow's spring. `instant`: no animation.
+    static func popUp(_ curve: PigPopUpMotion.Curve) -> Animation? {
+        switch curve {
+        case .instant: nil
+        case .decelerate(let seconds): .easeOut(duration: seconds)
+        case .settle(let response, let damping): .spring(response: response, dampingFraction: damping)
+        }
+    }
 }
 
 private struct PigAnimationModifier<V: Equatable>: ViewModifier {

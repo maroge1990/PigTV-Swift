@@ -192,7 +192,9 @@ final class TouchLayoutUITests: XCTestCase {
         app.launch()
         let settings = app.buttons["Settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
-        let title = app.staticTexts.matching(identifier: "page.header.title").matching(NSPredicate(format: "label == 'Settings'")).firstMatch
+        // 1.11.1 (R1): the iPad's Settings has no header of its own (the corner pig is shared by every tab): its first menu
+        // row is what must not move.
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'settings.menu.'")).firstMatch
         settings.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         sleep(1)

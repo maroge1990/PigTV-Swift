@@ -8,7 +8,8 @@ import SwiftUI
 // and the "today" line; the selected tile is open (name and competition, or the date of a game to come), and moving across
 // the tiles changes which event the top shows. Left of the first button, or right of the last session or tile, moves to
 // the previous or next follow. What everything says is pure (`SportFrontBannerRules`). The iPad draws this page too;
-// its peeks are tapped to move, and a swipe across the top moves too (504 item 27).
+// its peeks are tapped to move, and a swipe across the top moves too (504 item 27; since 1.11.1 item 2 the iPad's banners
+// are a paging scroll that follows the finger).
 // Build 2 (D9, D12; M2 option A): the banners are ONE horizontal strip of whole cards (1712 wide, a 1740 pitch on the
 // television) moved by a single offset with one 0.6 s glide; every part of a card is fixed inside it (no per-part
 // fades, offsets or matched geometry), and the neighbours are the same cards, dimmed with brightness and saturation
@@ -103,8 +104,8 @@ enum SportFrontMetrics {
 }
 
 /// 1.8.0 (iPad parity, B5): the banner carousel's sizes as one value, so the iPad Sport home can draw the TV banner's
-/// content at its own size (220 high on the 13-inch, 196 on the 11-inch; title 30 or 26 pt; the last-result strip 56
-/// high) while the Apple TV and the iPhone keep `SportFrontMetrics` (`.standard`).
+/// content at its own size (264 high on the 13-inch, 240 on the 11-inch since 1.11.1 R2; title 30 or 26 pt; the
+/// last-result strip 88 high) while the Apple TV and the iPhone keep `SportFrontMetrics` (`.standard`).
 struct SportFrontBannerMetrics {
     var panelHeight: CGFloat
     var barHeight: CGFloat
@@ -133,6 +134,25 @@ struct SportFrontBannerMetrics {
     var tileTitle: Font
     var chipText: Font
     var noteTitle: Font
+    /// 1.11.1 (R2.2): how far a ladder row's highlight reaches left of the bar's inset, and its words' inset inside it.
+    var ladderBleed: CGFloat = 0
+    var ladderRowPadding: CGFloat = PigSpacing.s
+    /// R2.2 (Codex round 2): a ladder name keeps its room first and the value is never cut (the iPad banner only; the
+    /// Apple TV and the iPhone lay the row out as before).
+    var ladderFullNames = false
+    /// R2.3: a result chip's words from its sides.
+    var chipPadding: CGFloat = PigSpacing.xs
+    /// R2.4: a tile's recording mark and its disc.
+    var recDisc: CGFloat = PigRecordingMarkMetrics.tileDisc
+    var recMark: CGFloat = PigRecordingMarkMetrics.tileMark
+    /// R2.6: the head's buttons' height (nil: the button styles' own).
+    var buttonHeight: CGFloat? = nil
+    /// R2.5: the bar leaves out its oldest finished game (`SportBannerPad.droppedPast`).
+    var dropsPast = false
+    /// 1.11.1 (item 9): the words of the head's second button (From start beside Resume, Watched, Delete); nil: the
+    /// secondary style's own. On the iPad the touch secondary style's grey (`pigSecondary`) sat on the team colour,
+    /// against S6 (every label on the team colour solid white); the Apple TV's style draws them white already.
+    var secondaryWords: Color? = nil
 
     /// The platform's own (Apple TV, iPhone).
     static let standard = SportFrontBannerMetrics(
@@ -149,27 +169,33 @@ struct SportFrontBannerMetrics {
         ladder: SportFrontMetrics.ladder, tileTitle: SportFrontMetrics.tileTitle, chipText: SportFrontMetrics.chipText,
         noteTitle: SportFrontMetrics.noteTitle)
 
-    /// B5 on the iPad (IP7, IP9): the whole banner `SportPadHomeLayout.bannerHeight` high, a 56 pt last-result strip.
-    static func pad(_ size: PadMetrics.Size) -> SportFrontBannerMetrics {
+    /// B5 on the iPad (IP7, IP9): the whole banner `SportPadHomeLayout.bannerHeight` high. 1.11.1 (R2): the Apple TV bar
+    /// scaled (`SportBannerPad`): an 88 pt bar, the ladder 240 (180 `narrow`), 64 pt tiles, 44 pt buttons.
+    static func pad(_ size: PadMetrics.Size, narrow: Bool = false) -> SportFrontBannerMetrics {
         let large = size == .large
         return SportFrontBannerMetrics(
             panelHeight: CGFloat(SportPadHomeLayout.bannerHeight(size)), barHeight: SportBannerPad.barHeight,
-            topInset: EdgeInsets(top: large ? 18 : 14, leading: 20, bottom: 12, trailing: 20), barInset: 20,
-            ladderWidth: 120, ladderRow: 15, ladderPos: 18, divider: 40, tile: 44, openTile: 200, tileLogo: 22,
+            topInset: EdgeInsets(top: large ? 18 : 14, leading: 20, bottom: SportBannerPad.buttonsAbove, trailing: 20),
+            barInset: 20, ladderWidth: SportBannerPad.ladderWidth(narrow: narrow), ladderRow: SportBannerPad.ladderRow,
+            ladderPos: SportBannerPad.ladderPos, divider: 40, tile: SportBannerPad.tile,
+            openTile: SportBannerPad.openTile(narrow: narrow), tileLogo: SportBannerPad.tileLogo,
             sessionWidth: 92, sessionMinWidth: 76, sessionHeight: 48, todayLine: CGSize(width: 3, height: 30),
             backdrop: 150, backdropOpacity: SportFrontMetrics.backdropOpacity, liveDot: 8,
             kicker: .system(size: PigPadType.small, weight: .bold), title: .system(size: SportBannerPad.title(size), weight: .heavy),
             meta: .system(size: PigPadType.meta), session: .system(size: PigPadType.meta, weight: .bold), small: .system(size: PigPadType.small),
-            ladder: .system(size: PigPadType.small, weight: .semibold), tileTitle: .system(size: PigPadType.small, weight: .heavy),
-            chipText: .system(size: PigPadType.small, weight: .heavy), noteTitle: .system(size: PigPadType.label, weight: .bold))
+            ladder: .system(size: PigPadType.label, weight: .semibold), tileTitle: .system(size: PigPadType.small, weight: .heavy),
+            chipText: .system(size: PigPadType.small, weight: .heavy), noteTitle: .system(size: PigPadType.label, weight: .bold),
+            ladderBleed: SportBannerPad.ladderBleed, ladderRowPadding: SportBannerPad.ladderBleed, ladderFullNames: true,
+            chipPadding: SportBannerPad.chipPadding, recDisc: PigRecordingMarkMetrics.padBannerDisc,
+            recMark: PigRecordingMarkMetrics.padBannerMark, buttonHeight: SportBannerPad.buttonHeight, dropsPast: narrow,
+            secondaryWords: Color.pigMediaText)
     }
-}
 
-/// B5's numbers, pure (the tests).
-nonisolated enum SportBannerPad {
-    static let barHeight: CGFloat = 56
-    /// The title: 30 pt on the 13-inch, 26 on the 11-inch.
-    static func title(_ size: PadMetrics.Size) -> CGFloat { size == .large ? PigPadType.title : PigPadType.titleSmall }
+    /// R2.6: the height of a head button's words for `buttonHeight` (the system prominent style's inset for the primary,
+    /// the secondary style's own for the others); nil: the styles' own.
+    func buttonWords(primary: Bool) -> CGFloat? {
+        buttonHeight.map { $0 - 2 * (primary ? SportBannerPad.prominentInset : PigSpacing.s) }
+    }
 }
 
 private struct SportFrontBannerMetricsKey: EnvironmentKey {
@@ -303,9 +329,25 @@ private struct SportCarouselSwipe: ViewModifier {
     let next: () -> Void
     /// Only the current card follows a swipe (the neighbours are the same cards, dimmed).
     var enabled = true
+    /// 1.11.1 (item 2): the cards are in a paging scroll (the iPad), which moves them itself: no drag here at all, so
+    /// nothing competes with the scroll's own.
+    var paging = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if os(iOS)
+        if paging {
+            content
+        } else {
+            swipe(content)
+        }
+        #else
+        content
+        #endif
+    }
+
+    #if os(iOS)
+    private func swipe(_ content: Content) -> some View {
         content
             .contentShape(Rectangle())
             // simultaneous: the page's vertical scroll (the iPad page scrolls) and the buttons keep working
@@ -319,9 +361,22 @@ private struct SportCarouselSwipe: ViewModifier {
                         if across < 0 { next() } else { previous() }
                     }
             )
-        #else
-        content
-        #endif
+    }
+    #endif
+}
+
+/// 1.11.1 (R2.2): the iPad ladder rows' highlight reaching `bleed` left of the bar's inset; with none (the Apple TV, the
+/// iPhone) the rows as they were, untouched.
+private struct SportLadderBleed: ViewModifier {
+    let bleed: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if bleed != 0 {
+            content.padding(.leading, -bleed)
+        } else {
+            content
+        }
     }
 }
 
@@ -351,27 +406,45 @@ struct SportBannerLogo: View {
 
 /// A tile's corner mark, the shared rose recording mark on its dark disc (rules 13, 14, 41; D-85; the 12 pt mark on the
 /// 22 pt disc, as on every tile), so neither the tile's surface nor a chosen tile's rose tint shows through: a dot
-/// (recorded, not watched), a half (partly watched) or a ring (set to record; red before D-85).
+/// (recorded, not watched), a half (partly watched) or a ring (set to record; red before D-85). 1.11.1 (R2.4): the iPad
+/// banner's is a 7 pt mark on a 16 pt disc (`sportBannerMetrics`), so it no longer covers the 36 pt logo.
 struct SportBannerDotView: View {
     let dot: SportFrontBannerRules.Dot
+    @Environment(\.sportBannerMetrics) private var m
 
     var body: some View {
         switch dot {
         case .none:
             EmptyView()
         case .unwatched:
-            PigRecordingMark(state: .recorded, disc: true).accessibilityLabel("Recorded, not watched")
+            PigRecordingMark(state: .recorded, disc: true, discSize: m.recDisc, markSize: m.recMark)
+                .accessibilityLabel("Recorded, not watched")
         case .partial:
-            PigRecordingMark(state: .partlyWatched, disc: true)
+            PigRecordingMark(state: .partlyWatched, disc: true, discSize: m.recDisc, markSize: m.recMark)
         case .scheduled:
-            PigRecordingMark(state: .willRecord, disc: true)
+            PigRecordingMark(state: .willRecord, disc: true, discSize: m.recDisc, markSize: m.recMark)
         }
     }
 }
 
-/// A result or LIVE chip at a tile's bottom-left.
+/// 1.11.1 (Codex round 1): iPad's tile dot observes this device's own Record-when-listed answer, so the mark changes at once.
+struct SportBannerObservedDot: View {
+    @ObservedObject var presenter: SportPresenter
+    let event: SportBanners.Event
+    let cardRule: Int?
+
+    var body: some View {
+        let waiting = SportFrontBannerRules.waiting(event, cardRule: cardRule, answered: presenter.futureAnswers[event.id])
+        SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording,
+                                                          waitingRule: waiting))
+    }
+}
+
+/// A result or LIVE chip at a tile's bottom-left. 1.11.1 (R2.3): its type and padding are the banner's
+/// (`sportBannerMetrics`: on the iPad banner 12 pt, 5 either side); elsewhere the platform's own.
 struct SportBannerChip: View {
     let text: String
+    @Environment(\.sportBannerMetrics) private var m
 
     var body: some View {
         let tone = SportFrontBannerRules.chipTone(text)
@@ -379,7 +452,7 @@ struct SportBannerChip: View {
             // S1 / N2: "Live" beside the red dot, in the live-text role; never a red badge.
             HStack(spacing: PigSpacing.xxs) {
                 SportLiveDot()
-                Text(text).font(SportFrontMetrics.chipText).foregroundStyle(Color.pigLiveText)
+                Text(text).font(m.chipText).foregroundStyle(Color.pigLiveText)
             }
         } else {
             chip(tone)
@@ -387,9 +460,9 @@ struct SportBannerChip: View {
     }
 
     private func chip(_ tone: SportFrontBannerRules.ChipTone) -> some View {
-        Text(text).font(SportFrontMetrics.chipText).pigFigures()
+        Text(text).font(m.chipText).pigFigures()
             .foregroundStyle(tone == .plain || tone == .draw ? Color.pigText : Color.pigOnStatus)
-            .padding(.horizontal, PigSpacing.xs)
+            .padding(.horizontal, m.chipPadding)
             .background(fill(tone), in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
     }
 
@@ -404,6 +477,13 @@ struct SportBannerChip: View {
 }
 
 struct SportBannerCarousel: View {
+    /// 1.11.1 (item 5): iPad's tiles mark a game whose `game` rule waits for its listing (no channel yet); the Apple TV's
+    /// are unchanged.
+    #if os(tvOS)
+    static let showsWaitingRule = false
+    #else
+    static let showsWaitingRule = true
+    #endif
     let banners: SportBanners
     let front: SportFront
     /// Scores hidden (the page's decision, or the banners' own `spoilerFree`).
@@ -429,12 +509,25 @@ struct SportBannerCarousel: View {
     /// The session chosen on an event, by "<follow>|<event>"; absent: the event's own words.
     @State private var chosenSession: [String: Int] = [:]
     @FocusState private var focus: SportBannerFocus?
+    /// 1.11.1 (item 2): the card the iPad's paging scroll rests on (`pagingStrip`), kept in step with `currentKey`.
+    @State private var scrolledKey: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var current: Int {
         currentKey.flatMap { key in banners.banners.firstIndex { $0.id == key } } ?? 0
     }
 
     private var scoresUnavailable: Bool { banners.scoresUnavailable || front.scoresUnavailable }
+
+    /// 1.11.1 (item 2): on the iPad the banners are a paging scroll that follows the finger (`pagingStrip`); the Apple TV
+    /// (and an iPhone drawing this page) keep the one strip and its glide.
+    private var pages: Bool {
+        #if os(iOS)
+        PadIdiom.isPad
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         Group {
@@ -443,23 +536,15 @@ struct SportBannerCarousel: View {
             } else {
                 GeometryReader { proxy in
                     let container = proxy.size.width
-                    let width = SportBannerStrip.cardWidth(container: container)
-                    // D12: one strip. Each card has its fixed place in it (`cardOrigin`); only the strip moves, by one
-                    // offset with one glide (PigMotion.glide: 0.6 s, no bounce), so every card and every part of it
-                    // moves together. Two cards either side are drawn, so the one leaving glides out of sight and the
-                    // one coming glides in (Mark, 9 Dec 2026, 423); they appear and go without a transition of their own.
-                    ZStack(alignment: .topLeading) {
-                        ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
-                            if SportBannerStrip.drawn(index: index, current: current) {
-                                card(banner, index: index, width: width)
-                                    .offset(x: SportBannerStrip.cardOrigin(index: index, container: container))
-                                    .transition(.identity)
-                            }
-                        }
+                    #if os(iOS)
+                    if pages {
+                        pagingStrip(container: container)
+                    } else {
+                        glidingStrip(container: container)
                     }
-                    .frame(width: container, height: m.panelHeight, alignment: .topLeading)
-                    .offset(x: SportBannerStrip.stripOffset(current: current, container: container))
-                    .pigGlide(value: current)
+                    #else
+                    glidingStrip(container: container)
+                    #endif
                 }
                 .frame(height: m.panelHeight)
             }
@@ -469,6 +554,80 @@ struct SportBannerCarousel: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.banners")
     }
+
+    /// D12: one strip. Each card has its fixed place in it (`cardOrigin`); only the strip moves, by one offset with one
+    /// glide (PigMotion.glide: 0.6 s, no bounce), so every card and every part of it moves together. Two cards either side
+    /// are drawn, so the one leaving glides out of sight and the one coming glides in (Mark, 9 Dec 2026, 423); they appear
+    /// and go without a transition of their own.
+    private func glidingStrip(container: CGFloat) -> some View {
+        let width = SportBannerStrip.cardWidth(container: container)
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
+                if SportBannerStrip.drawn(index: index, current: current) {
+                    card(banner, index: index, width: width)
+                        .offset(x: SportBannerStrip.cardOrigin(index: index, container: container))
+                        .transition(.identity)
+                }
+            }
+        }
+        .frame(width: container, height: m.panelHeight, alignment: .topLeading)
+        .offset(x: SportBannerStrip.stripOffset(current: current, container: container))
+        .pigGlide(value: current)
+    }
+
+    #if os(iOS)
+    /// 1.11.1 (item 2): the iPad's banners, one paging scroll: the cards follow the finger and settle on a team, one card
+    /// a swipe (before, a drag moved nothing until it was lifted, then stepped one card: the banner "grabbed"). The card
+    /// it settles on becomes the current one (`settle`); a move made another way (a peek tapped, a Top Shelf game
+    /// revealed, a reordered list) scrolls to its card. Each card's own row of tiles still scrolls sideways inside it.
+    /// Cards beyond the drawn window hold their place, blank; none is dimmed (no neighbour peeks on a card as wide as the
+    /// screen, and a dimmed card would light up only once it had settled).
+    private func pagingStrip(container: CGFloat) -> some View {
+        let width = SportBannerStrip.cardWidth(container: container)
+        return ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: SportBannerStrip.gap) {
+                ForEach(Array(banners.banners.enumerated()), id: \.element.id) { index, banner in
+                    Group {
+                        if SportBannerStrip.drawn(index: index, current: current) {
+                            card(banner, index: index, width: width, dims: false)
+                        } else {
+                            Color.clear.frame(width: width, height: m.panelHeight)
+                        }
+                    }
+                    .id(banner.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+        .scrollPosition(id: $scrolledKey)
+        .frame(width: container, height: m.panelHeight)
+        .onChange(of: scrolledKey) { _, key in settle(on: key) }
+        .onChange(of: currentKey, initial: true) { followCurrent() }
+        .onChange(of: banners.banners.map(\.id)) { followCurrent() }
+    }
+
+    /// The paging scroll rests on a card: it becomes the current one. Only the current card changes (not `go`'s fresh
+    /// start on the featured event): the scroll may report a neighbour part-way through a drag that then springs back.
+    private func settle(on key: String?) {
+        if let key = SportBannerPaging.settled(on: key, keys: banners.banners.map(\.id), current: current) {
+            currentKey = key
+        }
+    }
+
+    /// The paging scroll follows the current card, gliding to it (none under Reduce Motion; at once the first time).
+    private func followCurrent() {
+        guard banners.banners.indices.contains(current) else { return }
+        let key = banners.banners[current].id
+        guard scrolledKey != key else { return }
+        if scrolledKey == nil {
+            scrolledKey = key
+        } else {
+            withAnimation(PigMotion.animation(moves: true, glide: true, reduceMotion: reduceMotion)) { scrolledKey = key }
+        }
+    }
+    #endif
 
     /// Codex round 1 (medium): a Top Shelf game link moves to the banner with that event and selects it (its session,
     /// when the link named one).
@@ -589,10 +748,10 @@ struct SportBannerCarousel: View {
 
     /// D9/D12: a whole card. The current one is live; a neighbour is the same card, dimmed (brightness and saturation:
     /// solid, never faded), out of focus's and VoiceOver's reach. On touch a neighbour is tapped to move to it.
-    private func card(_ banner: SportBanners.Banner, index: Int, width: CGFloat) -> some View {
+    private func card(_ banner: SportBanners.Banner, index: Int, width: CGFloat, dims: Bool = true) -> some View {
         let live = index == current
         let step = index - current
-        let dim = SportBannerStrip.dimmed(index: index, current: current)
+        let dim = dims && SportBannerStrip.dimmed(index: index, current: current)
         return panel(banner, live: live)
             .frame(width: width, height: m.panelHeight)
             .brightness(dim ? SportBannerStrip.neighbourBrightness : 0)
@@ -637,7 +796,8 @@ struct SportBannerCarousel: View {
         return VStack(spacing: 0) {
             // Round 47: the top always on the dark base with the team's colour, its words white in light mode too.
             top(banner, state)
-                .modifier(SportCarouselSwipe(previous: { go(-1) }, next: { go(1) }, enabled: live))
+                // 1.11.1 (item 2): not on the iPad, whose paging scroll moves the cards
+                .modifier(SportCarouselSwipe(previous: { go(-1) }, next: { go(1) }, enabled: live, paging: pages))
                 .background(alignment: .trailing) { backdrop(banner) }
                 .background(Self.wash(banner))
                 .background(Color.pigMediaSolidPanel)
@@ -745,7 +905,7 @@ struct SportBannerCarousel: View {
                         perform(button.action, id: id, recordingId: state.recordingId, team: banner.follow.name,
                                 watched: SportFrontBannerRules.watchedTarget(button))
                     }
-                } label: { PigOneWidthLabel(button.label) }
+                } label: { buttonWords(button.label, primary: index == 0) }
                 Group {
                     if index == 0 { press.pigPrimaryButton() } else { press.pigSecondaryButton() }
                 }
@@ -756,6 +916,18 @@ struct SportBannerCarousel: View {
             }
         }
         .frame(minHeight: PigFocus.minTarget)
+    }
+
+    /// 1.11.1 (R2.6): on the iPad the words' line is tall enough for a 44 pt button (`buttonWords`); elsewhere as it was.
+    /// Item 9: a second button's words in the banner's own colour (`secondaryWords`: solid white on the iPad).
+    @ViewBuilder
+    private func buttonWords(_ title: String, primary: Bool) -> some View {
+        let colour = primary ? nil : m.secondaryWords
+        if let height = m.buttonWords(primary: primary) {
+            PigOneWidthLabel(title, colour: colour).frame(minHeight: height)
+        } else {
+            PigOneWidthLabel(title, colour: colour)
+        }
     }
 
     private func sessionTiles(_ banner: SportBanners.Banner, _ state: Shown, _ sessions: [SportBanners.Session]) -> some View {
@@ -820,8 +992,10 @@ struct SportBannerCarousel: View {
             scoresUnavailable: scoresUnavailable)
         return HStack(spacing: PigSpacing.l) {
             if showsLadder {
+                // 1.11.1 (R2.2): the rows' highlight bleeds `ladderBleed` left of the inset (`ladderRows`), so the column
+                // takes that much less of the bar and its highlight is `ladderWidth` wide.
                 ladder(banner)
-                    .frame(width: m.ladderWidth, alignment: .leading)
+                    .frame(width: m.ladderWidth - m.ladderBleed, alignment: .leading)
                 Rectangle().fill(Color.pigBorder)
                     .frame(width: SportFrontBannerRules.barDivider, height: m.divider)
                     .accessibilityHidden(true)
@@ -864,37 +1038,52 @@ struct SportBannerCarousel: View {
                     .frame(height: m.ladderRow)
             }
         }
+        .modifier(SportLadderBleed(bleed: m.ladderBleed))
         .accessibilityHidden(true)
         .accessibilityIdentifier("sport.front.banner.ladder.placeholder")
     }
 
+    /// 1.11.1 (R2.2): on the iPad banner (`ladderFullNames`) the server's name in full ("Chiefs"): it keeps its room
+    /// before the gap to the value gives way, and the value's digits are never cut. Elsewhere the row as it was.
     private func ladderRows(_ rows: [SportBanners.LadderRow]) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: PigSpacing.s) {
                     Text(row.pos).foregroundStyle(Color.pigSecondary)
                         .frame(width: m.ladderPos, alignment: .leading)
-                    Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
-                    Spacer(minLength: PigSpacing.s)
-                    Text(row.value ?? "").fontWeight(.heavy)
+                    let name = Text(row.name).fontWeight(row.followed ? .heavy : .semibold).lineLimit(1)
+                    let value = Text(row.value ?? "").fontWeight(.heavy)
+                    if m.ladderFullNames {
+                        name.layoutPriority(1)
+                        Spacer(minLength: PigSpacing.s)
+                        value.fixedSize()
+                    } else {
+                        name
+                        Spacer(minLength: PigSpacing.s)
+                        value
+                    }
                 }
                 .font(m.ladder).pigFigures()
-                .padding(.horizontal, PigSpacing.s)
+                .padding(.horizontal, m.ladderRowPadding)
                 .frame(height: m.ladderRow)
                 .background(row.followed ? Color.pigSelection : Color.clear,
                             in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
             }
         }
+        .modifier(SportLadderBleed(bleed: m.ladderBleed))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("sport.front.banner.ladder")
     }
 
     private func tiles(_ banner: SportBanners.Banner, _ state: Shown) -> some View {
         let today = SportFrontBannerRules.todayLineAfter(banner.events)
+        // 1.11.1 (R2.5): a narrow iPad window's bar shows one past game fewer (the oldest; never the chosen one).
+        let dropped = m.dropsPast
+            ? SportBannerPad.droppedPast(finished: banner.events.map { $0.status == .finished }, open: state.eventIndex) : nil
         return ScrollView(.horizontal) {
             HStack(spacing: PigSpacing.m) {
                 ForEach(Array(banner.events.enumerated()), id: \.offset) { index, event in
-                    tile(banner, event, index: index, open: state.eventIndex == index)
+                    if index != dropped { tile(banner, event, index: index, open: state.eventIndex == index) }
                     if today == index {
                         Capsule().fill(Color.pigText)
                             .frame(width: m.todayLine.width, height: m.todayLine.height)
@@ -906,6 +1095,8 @@ struct SportBannerCarousel: View {
             .pigAnimation(value: state.eventIndex, moves: true)
         }
         .scrollIndicators(.hidden)
+        // 1.11.1 (item 2): on the iPad a row of tiles that fits does not take a swipe, so it pages the banners
+        .scrollBounceBehavior(pages ? .basedOnSize : .automatic, axes: .horizontal)
         .scrollClipDisabled()
         // A7 (TestFlight 504): tiles scrolled along stay in their own strip, never sliding under the divider and the
         // ladder on the left; above, below and on the right a focused tile's lift and ring still draw outside it. The
@@ -973,8 +1164,16 @@ struct SportBannerCarousel: View {
                 if let chip { SportBannerChip(text: chip).padding(PigSpacing.xs) }
             }
             .overlay(alignment: .topTrailing) {
-                SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording))
-                    .padding(PigSpacing.xs)
+                let cardRule = front.game(event.id)?.recordWhenListed?.ruleId
+                Group {
+                    if Self.showsWaitingRule, let presenter {
+                        SportBannerObservedDot(presenter: presenter, event: event, cardRule: cardRule)
+                    } else {
+                        SportBannerDotView(dot: SportFrontBannerRules.dot(watch: event.watch, status: event.status, recording: event.recording,
+                                                                          waitingRule: Self.showsWaitingRule && SportFrontBannerRules.waiting(event, cardRule: cardRule, answered: nil)))
+                    }
+                }
+                .padding(PigSpacing.xs)
             }
         }
         .buttonStyle(SportBannerCardStyle())

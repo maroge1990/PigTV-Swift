@@ -414,6 +414,21 @@ final class GuideQuietTests: XCTestCase {
         XCTAssertEqual(nowLine?.frame.height, grid.bounds.height, "\(label): the now line spans the rows", file: file, line: line)
     }
 
+    /// 1.11.1 (item 12): the now line is drawn above the programme cells on the iPad as on the TV (it was -1 there, behind
+    /// them). Fails before: with `PadIdiom.isPad` set, the line's zIndex was -1, below every programme cell's 0.
+    func testTheNowLineIsDrawnAboveTheProgrammeCellsOnTheIPad() throws {
+        let was = PadIdiom.isPad
+        defer { PadIdiom.isPad = was }
+        PadIdiom.isPad = true
+        let (controller, layout) = try hostGrid(rows: 3, now: Date() + 3600)
+        let grid = try XCTUnwrap(controller.collectionView)
+        let line = try XCTUnwrap(layout.layoutAttributesForDecorationView(ofKind: GuideGridLayout.nowLineKind,
+                                                                           at: IndexPath(item: 0, section: 0)))
+        let cells = try XCTUnwrap(layout.layoutAttributesForElements(in: grid.bounds)).filter { $0.representedElementCategory == .cell && $0.indexPath.item > 0 }
+        XCTAssertFalse(cells.isEmpty)
+        for cell in cells { XCTAssertGreaterThan(line.zIndex, cell.zIndex, "\(cell.indexPath): the now line is above its cell") }
+    }
+
     /// Every scroll step used to invalidate the whole layout (`shouldInvalidateLayout(forBoundsChange:)` true, the default
     /// context), so UIKit redid every visible element's attributes on each frame of a vertical scroll. Only the now line
     /// follows the vertical offset (the tiles and the clipping follow the horizontal one), so a vertical step now

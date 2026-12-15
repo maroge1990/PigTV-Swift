@@ -580,23 +580,95 @@ nonisolated struct CricketLeagueScope: Equatable, Sendable {
     let labels: [String: String]
     /// The C-R cricket cards' ESPN match ids (the id's last part) by league.
     let cardLeagues: [String: String]
+    /// 1.11.1 (item 7): the iPad's International pages show the same games as the Sport home's row: the top international
+    /// game (`CricketNations.inRow`), not an unfollowed associate nations' match. False: every match (Apple TV,
+    /// iPhone).
+    let topFlightOnly: Bool
+    /// 1.11.1 (item 7): `inRow` for each international C-R card, by ESPN match id (the server's answer, else its rule).
+    let cardInRow: [String: Bool]
+    /// 1.11.1 (item 7): the followed names, lower-cased, for a match with no C-R card.
+    let followedNames: Set<String>
 
-    init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:]) {
+    init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:],
+         topFlightOnly: Bool = false, cardInRow: [String: Bool] = [:], followedNames: Set<String> = []) {
         self.league = league; self.leagues = leagues; self.labels = labels; self.cardLeagues = cardLeagues
+        self.topFlightOnly = topFlightOnly; self.cardInRow = cardInRow; self.followedNames = followedNames
     }
 
     /// From the front page's answer: the cards of every cricket league on the page.
-    init(league: String, leagues: [String], labels: [String: String], games: [SportsGame]) {
+    init(league: String, leagues: [String], labels: [String: String], games: [SportsGame], follows: [String] = [],
+         topFlightOnly: Bool = false) {
         var cards: [String: String] = [:]
+        var inRow: [String: Bool] = [:]
         for game in games where leagues.contains(game.league) {
-            if let last = game.id.split(separator: ":").last { cards[String(last)] = game.league }
+            guard let last = game.id.split(separator: ":").last else { continue }
+            cards[String(last)] = game.league
+            if CricketLeagueFilter.internationalGroups.contains(game.league) { inRow[String(last)] = CricketNations.inRow(game) }
         }
-        self.init(league: league, leagues: leagues, labels: labels, cardLeagues: cards)
+        self.init(league: league, leagues: leagues, labels: labels, cardLeagues: cards, topFlightOnly: topFlightOnly,
+                  cardInRow: inRow, followedNames: Set(follows.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }))
+    }
+
+    /// 1.11.1 (Codex round 2): a tour's match (it has no sides: judged by its card, else kept).
+    func keepsSeriesMatch(_ match: CricketSeries.Match) -> Bool {
+        let cardID = match.card?.split(separator: ":").last.map(String.init)
+        return keeps(id: match.id, teams: []) && (cardID.map { keeps(id: $0, teams: []) } ?? true)
+    }
+
+    /// 1.11.1 (item 7): whether a match belongs on this page. Always, unless `topFlightOnly` on an International page: then
+    /// its C-R card's `inRow` when it has one (by ESPN id), else a followed side or two ICC full members (as `inRow`
+    /// judges a game with no server answer); a match without two sides has nothing to judge by and stays.
+    func keeps(id: String, teams: [CricketTeam]) -> Bool {
+        guard topFlightOnly, CricketLeagueFilter.internationalGroups.contains(league) else { return true }
+        if let known = cardInRow[id] { return known }
+        guard teams.count == 2 else { return true }
+        if teams.contains(where: { followedNames.contains($0.name.trimmingCharacters(in: .whitespaces).lowercased()) }) { return true }
+        return teams.allSatisfy { CricketNations.fullMember($0.name) }
     }
 }
 
 nonisolated enum CricketLeagueFilter {
     static let internationalGroups: Set<String> = ["Cricket", "Women's Cricket"]
+
+    /// 1.11.1 (Codex round 1): the top-flight filter applies on an iPad, to the International and Women's pages only (a
+    /// domestic league keeps every game), on every route (the C-S page and the C-R games).
+    static func topFlightOnly(league: String, pad: Bool) -> Bool { pad && internationalGroups.contains(league) }
+
+    /// 1.11.1 (Codex fix check 1): the strip once the tour's matches are filtered. A Test's day strip (`dayN`) is left
+    /// whole. A match strip is windowed again as the server does (`sportPeriods.js` `strip`: five around the selected
+    /// match, shifted at the ends): from the filtered matches, keeping the server's chip (sub, recording mark) for each
+    /// match it sent; a match it did not send has only what the series carries (label, dates, status). The server's
+    /// selection stays when it is kept, else the series' current match when none is live (as `cricketStrip`), else the
+    /// first live, the first not finished, the last (`defaultKey`).
+    static func rebuiltStrip(_ server: [SportPeriod], series: CricketSeries) -> [SportPeriod] {
+        guard server.contains(where: { !($0.key.hasPrefix("day") && Int($0.key.dropFirst(3)) != nil) }) else { return server }
+        let known = Dictionary(server.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let all: [SportPeriod] = series.matches.map { match in
+            var period = known[match.id] ?? SportPeriod(
+                key: match.id, label: match.label ?? match.id,
+                state: match.status == .done ? .finished : (match.status == .live || match.status == .onBreak) ? .live : .upcoming,
+                live: match.status == .live || match.status == .onBreak ? 1 : 0, start: match.start, end: match.end)
+            period.selected = false
+            return period
+        }
+        guard !all.isEmpty else { return [] }
+        let chosen = server.first(where: \.selected)?.key
+        let key: String
+        if let chosen, all.contains(where: { $0.key == chosen }) {
+            key = chosen
+        } else if let current = series.matches.first(where: \.current), !all.contains(where: { $0.state == .live }) {
+            key = current.id
+        } else {
+            key = (all.first { $0.state == .live } ?? all.first { $0.state != .finished } ?? all[all.count - 1]).key
+        }
+        let index = all.firstIndex { $0.key == key } ?? 0
+        let from = max(0, min(index - 2, all.count - 5))
+        return all[from..<min(all.count, from + 5)].enumerated().map { offset, period in
+            var shown = period
+            shown.selected = from + offset == index
+            return shown
+        }
+    }
 
     /// What the page shows for one league.
     struct Scoped: Equatable, Sendable {
@@ -642,11 +714,21 @@ nonisolated enum CricketLeagueFilter {
         var out = Scoped(lead: nil, series: nil, mine: [])
         out.spoiler = page.skeleton.spoiler
         out.periods = page.skeleton.periods
-        if let lead = page.lead, isMine(lead.id, lead.league, lead.competition) {
+        if let lead = page.lead, isMine(lead.id, lead.league, lead.competition), scope.keeps(id: lead.id, teams: lead.teams) {
             out.lead = lead
             out.series = page.series
+            // 1.11.1 (Codex round 2): the tour's matches and the strip's match chips follow the same filter (the server builds
+            // the series from every match in the competition); a Test's day chips (`dayN`) stay with the kept lead.
+            if scope.topFlightOnly, var series = page.series {
+                let dropped = Set(series.matches.filter { !scope.keepsSeriesMatch($0) }.map(\.id))
+                if !dropped.isEmpty {
+                    series.matches.removeAll { dropped.contains($0.id) }
+                    out.series = series
+                    out.periods = page.skeleton.periods.map { rebuiltStrip($0, series: series) }
+                }
+            }
         }
-        out.mine = page.others.filter { isMine($0.id, $0.league, $0.competition) }
+        out.mine = page.others.filter { isMine($0.id, $0.league, $0.competition) && scope.keeps(id: $0.id, teams: $0.teams) }
         return out
     }
 }

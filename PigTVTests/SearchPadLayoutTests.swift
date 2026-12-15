@@ -1,7 +1,7 @@
 import XCTest
 @testable import PigTV
 
-// 1.11.0 R8: the iPad Search tab. The field at y 80 under the tab line, the pills 12 below it, the list 12 below them
+// 1.11.0 R8: the iPad Search tab. The field at y 100 under the tab line, the pills 12 below it, the list 12 below them
 // ending above the keyboard (or the page's margin without one); how many rows fit there; what a row opens on the iPad
 // (its centred programme or channel card, nothing for a recording, a team or a game, whose action is their only control) and its one action (the
 // Apple TV's).
@@ -19,14 +19,14 @@ final class SearchPadLayoutTests: XCTestCase {
     func testThe13InchLandscapeWithoutAKeyboard() {
         let layout = SearchPadLayout.make(width: 1376, height: 1032, keyboard: 0)
         XCTAssertEqual(layout.metrics.margin, 24)
-        XCTAssertEqual(SearchPadLayout.fieldTop, 80, "A3: content starts at y 80")
+        XCTAssertEqual(SearchPadLayout.fieldTop, 100, "R1: content starts at y 100")
         XCTAssertEqual(SearchPadLayout.fieldHeight, 44, "A6: a touch target")
         XCTAssertEqual(SearchPadLayout.pillHeight, 36, "A6: a visible pill")
-        XCTAssertEqual(layout.pillsTop, 80 + 44 + 12)
-        XCTAssertEqual(layout.listTop, 80 + 44 + 12 + 36 + 12)
+        XCTAssertEqual(layout.pillsTop, 100 + 44 + 12)
+        XCTAssertEqual(layout.listTop, 100 + 44 + 12 + 36 + 12)
         XCTAssertEqual(layout.listBottom, 1032 - 24, "no keyboard: the margin under the list")
-        // (1008 - 184 + 8) / (56 + 8) = 13
-        XCTAssertEqual(layout.rowsShown, 13)
+        // (1008 - 204 + 8) / (56 + 8) = 12.7
+        XCTAssertEqual(layout.rowsShown, 12)
     }
 
     func testThe11InchPortraitEndsAboveTheKeyboard() {
@@ -36,7 +36,7 @@ final class SearchPadLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(layout.listTop + Double(layout.rowsShown) * SearchPadLayout.row
                                      + Double(max(0, layout.rowsShown - 1)) * PadMetrics.gap,
                                  1180 - 398, "every whole row shown is above the keyboard")
-        // (774 - 184 + 8) / 64 = 9.3
+        // (774 - 204 + 8) / 64 = 9.03
         XCTAssertEqual(layout.rowsShown, 9)
     }
 

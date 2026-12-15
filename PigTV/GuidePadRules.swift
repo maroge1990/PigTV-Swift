@@ -3,14 +3,15 @@ import Foundation
 // 1.9.0 (iPad parity, part 2: the TV Guide; SPEC-1.9.0 G1–G4 on the Apple TV Guide's C1–C10 and SPEC-1.8.0 A1–A6): the iPad
 // Guide's pure rules. Only an iPad (`PadIdiom.isPad`) draws from these; the Apple TV and the iPhone keep their own.
 
-/// The iPad Guide's page, top to bottom: the tab line (A3), the one-line band at y 80 (the Category button, then four equal
-/// day chips), the time header at y 140 and the grid from y 168 to the foot less the margin. Band and grid share the page's
+/// The iPad Guide's page, top to bottom: the tab line (A3), the one-line band at y 100 (the Category button, then four equal
+/// day chips), the time header at y 160 and the grid from y 188 to the foot less the margin. Band and grid share the page's
 /// margins, so they share one right edge.
 nonisolated struct GuidePadLayout: Equatable, Sendable {
     static let bandTop: Double = PadMetrics.contentTop
     static let bandHeight: Double = 44
-    static let timeTop: Double = 140
-    static let gridTop: Double = 168
+    /// 1.11.1 (R1): follow the content top (100): the time header 60 below it, the grid 88 below it (y 160 and 188).
+    static let timeTop: Double = PadMetrics.contentTop + 60
+    static let gridTop: Double = PadMetrics.contentTop + 88
     /// Channel cells 96 wide, rows 56 high, 6 apart (the grid's pitch carries the gap, as on the TV).
     static let cellWidth: Double = 96
     static let cellHeight: Double = 56
@@ -64,7 +65,7 @@ nonisolated struct GuidePadLayout: Equatable, Sendable {
                               visibleDuration: metrics.landscape ? landscapeSpan : portraitSpan)
     }
 
-    /// The grid's height, its time header included (from y 140 to the foot less the margin).
+    /// The grid's height, its time header included (from y 160 to the foot less the margin).
     var gridHeight: Double { max(0, metrics.height - Self.timeTop - metrics.margin) }
     /// A1: the rows on screen (whole rows; the grid itself pans for the rest).
     var rowsShown: Int {
@@ -92,6 +93,27 @@ nonisolated enum GuidePadDays {
     static func lit(_ chips: [GuideDayChip], visibleStart: Date, now: Date) -> GuideDayChip? {
         GuideDayStrip.chosen(chips, viewport: max(visibleStart, now))
     }
+
+    /// 1.11.1 (item 11): the time at the grid's left edge for a mid-scroll offset, to the minute (rounded at the half
+    /// second, so a boundary reached exactly counts): what the strip reads while the grid is still moving, so the lit chip
+    /// changes exactly as the day boundary (6 pm, midnight) reaches the edge. Not the half-hour snap of the committed viewport.
+    static func edgeStart(offsetX: CGFloat, origin: Date, metrics: GuideGridMetrics) -> Date {
+        let t = GuideGridMath.viewport(forOffsetX: offsetX, origin: origin, metrics: metrics).timeIntervalSince1970
+        return Date(timeIntervalSince1970: ((t + 0.5) / 60).rounded(.down) * 60)
+    }
+
+    /// 1.11.1 (item 11): what the lit chip reads: the live left edge while the grid scrolls, else the committed viewport.
+    static func visibleStart(edge: Date?, committed: Date) -> Date { edge ?? committed }
+
+    /// 1.11.1 (item 11): whether a scroll offset may drive the strip live: a finger's drag or its deceleration, and not while
+    /// the grid is moving itself (a chip jump can start over a deceleration still running).
+    static func allowsLiveEdge(dragging: Bool, decelerating: Bool, programmatic: Bool) -> Bool {
+        !programmatic && (dragging || decelerating)
+    }
+
+    /// 1.11.1 (item 11): only a user's chip jump / category reset, and only where the live edge is on (the iPad), suppresses
+    /// it; a rotation or a day-origin change never does (its scroll end must still commit).
+    static func suppressesLiveEdge(userJump: Bool, edgeEnabled: Bool) -> Bool { userJump && edgeEnabled }
 
     /// Where a chip moves the grid: Now to the present, the others to their chip's time (Tonight and a day: 6 pm).
     static func target(_ chip: GuideDayChip, now: Date) -> Date { chip.kind == .now ? now : chip.target }

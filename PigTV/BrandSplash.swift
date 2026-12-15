@@ -110,6 +110,19 @@ nonisolated enum SplashTimeline {
 
     nonisolated enum Handoff: Equatable, Sendable { case flight, crossFade }
 
+    /// 1.11.1 (R1): the key the iPad's corner pig reports its frame under (every tab shares the one pig, so it is not a tab's
+    /// title). Item 1: the iPad's splash pig did not reduce to the top corner, as its tabs have no header mark of their own.
+    static let padCornerKey = "pad.cornerPig"
+
+    /// 1.11.1 (R1): which reported frame the splash lands on. The iPad lands on its corner pig whatever the opening tab (its
+    /// frame is the same on every tab), else on the tab's own header mark; any other device on the tab's header mark alone,
+    /// as before. nil: nothing to land on (a cross-fade).
+    static func landingKey(title: String?, frames: [String: CGRect], isPad: Bool) -> String? {
+        if isPad, frames[padCornerKey] != nil { return padCornerKey }
+        guard let title, frames[title] != nil else { return nil }
+        return title
+    }
+
     /// The flight needs motion and a header pig to land on (sign-in or Offline has none): else a plain cross-fade.
     static func handoff(reduceMotion: Bool, hasTarget: Bool) -> Handoff {
         !reduceMotion && hasTarget ? .flight : .crossFade
@@ -293,10 +306,10 @@ final class SplashHandoff {
         markFrames[title] = frame
     }
 
-    /// Where the pig lands: the opening tab's header mark.
+    /// Where the pig lands: the opening tab's header mark; on the iPad its corner pig (1.11.1 R1, `SplashTimeline.landingKey`).
     var target: CGRect? {
-        guard let landingTitle else { return nil }
-        return markFrames[landingTitle]
+        guard let key = SplashTimeline.landingKey(title: landingTitle, frames: markFrames, isPad: PadIdiom.isPad) else { return nil }
+        return markFrames[key]
     }
 
     func flying(to target: CGRect) { flewTo = target }

@@ -1,6 +1,6 @@
 import XCTest
 
-// 1.11.0 R8: the iPad Search tab is the Apple TV's design: the field at y 80, the five filter pills with their counts once
+// 1.11.0 R8: the iPad Search tab is the Apple TV's design: the field at y 100, the five filter pills with their counts once
 // something is typed, one ranked list; no Jump to and no hint sentence. On the offline library fixture opened on the
 // Search tab (PIGTV_UI_TEST_SCREEN=tab-search) with the fixture's server search (PIGTV_UI_TEST_LIBRARY_SEARCH=1:
 // "carlton" finds a team, a game, programmes, a channel and a recording). Landscape and portrait, on the iPad Pro 13-inch
@@ -64,8 +64,8 @@ final class IPadSearchUITests: XCTestCase {
             XCTAssertTrue(any["search.pad"].waitForExistence(timeout: 15), "\(name): the iPad Search tab")
             let field = any["search.field"]
             XCTAssertTrue(field.waitForExistence(timeout: 5), "\(name): the search field")
-            // The text sits centred in the field's 44 pt line at y 80.
-            XCTAssertEqual(field.frame.midY, 80 + 22, accuracy: 2, "\(name): the field's line at y 80")
+            // 1.11.1 (R1): the text sits centred in the field's 44 pt line at y 100.
+            XCTAssertEqual(field.frame.midY, 100 + 22, accuracy: 2, "\(name): the field's line at y 100")
             XCTAssertFalse(any["search.pill.all"].exists, "\(name): no pills before typing")
             assertNoJumpOrHint(app, "\(name), before typing")
 

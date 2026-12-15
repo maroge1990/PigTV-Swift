@@ -52,13 +52,31 @@ nonisolated struct PadMetrics: Equatable, Sendable {
     static let minTarget: Double = 44
     static let pill: Double = 36
 
-    /// A3: the system tab bar's line (y 24, 44 high, centred) and the pig at its left (x = margin, y 28, 36 pt).
-    static let tabBarTop: Double = 24
+    /// 1.11.1 (R1, RESPACE-SPEC): the system tab bar measured at y 31-75 (44 high, centre 53); 1.8.0 had assumed y 24-68. The
+    /// pig is 44 x 44 at x = margin, centred on the bar (as the Apple TV's `PigCornerMarkLayout.frame(bar:)`), and every
+    /// tab's content starts at y 100.
+    static let tabBarTop: Double = 31
     static let tabBarHeight: Double = 44
-    static let pigTop: Double = 28
-    static let pigSize: Double = 36
+    static let pigSize: Double = 44
+    /// The pig's top for the bar at `tabBarTop`: centred on it (y 31).
+    static var pigTop: Double { tabBarTop + (tabBarHeight - pigSize) / 2 }
     /// Where a page's content starts under the tab line.
-    static let contentTop: Double = 80
+    static let contentTop: Double = 100
+
+    /// 1.11.1 (R1): the corner pig's frame (window points) for the tab bar's measured frame: x = margin, `pigSize` square,
+    /// centred on the bar's middle. A bar that was not measured, or one that cannot be the tab line (wrong height, or not at
+    /// the top of the screen), gives the bar's known place (centre 53).
+    func pigFrame(bar: CGRect?) -> CGRect {
+        let mid = Self.tabBarMidY(bar)
+        return CGRect(x: margin, y: (mid - Self.pigSize / 2).rounded(), width: Self.pigSize, height: Self.pigSize)
+    }
+
+    /// The bar's middle: the measured one when it is a plausible tab line (30-90 high, starting above y 150), else 53.
+    nonisolated static func tabBarMidY(_ bar: CGRect?) -> Double {
+        let known = tabBarTop + tabBarHeight / 2
+        guard let bar, bar.height >= 30, bar.height <= 90, bar.minY >= 0, bar.minY < 150 else { return known }
+        return Double(bar.midY)
+    }
 
     /// A5: "‹ Sport" above a page's title, rose, 14 pt semibold.
     static let backSize: Double = 14
@@ -97,10 +115,16 @@ nonisolated struct SportPadHomeLayout: Equatable, Sendable {
     let buttonsTop: Double
     let buttonWidth: Double
 
-    /// The banner's height: 220 on the 13-inch, 196 on the 11-inch, in both orientations (B5: it never slims).
-    static func bannerHeight(_ size: PadMetrics.Size) -> Double { size == .large ? 220 : 196 }
-    /// A tile's hug height: its content at the 13-inch's and the 11-inch's widths (IP7: 90 and 95).
-    static func hug(_ size: PadMetrics.Size) -> Double { size == .large ? 90 : 95 }
+    /// The banner's height in both orientations (B5: it never slims). 1.11.1 (R2.1): 264 on the 13-inch, 240 on the
+    /// 11-inch (were 220 and 196), for the Apple TV bar scaled (88).
+    static func bannerHeight(_ size: PadMetrics.Size) -> Double { size == .large ? 264 : 240 }
+    /// A tile's hug height. 1.11.1 (R2.7): the venue and channel line has gone (it stays on the tile's pop-up): 72 on the
+    /// 13-inch, 76 on the 11-inch (were 90 and 95): two team lines (18 + 1 + 18), 1 pt, the time line (22), and
+    /// `tilePadding` above and below.
+    static func hug(_ size: PadMetrics.Size) -> Double { size == .large ? 72 : 76 }
+    /// R2.7: a tile's padding above and below: 6 on a tile under the 11-inch's hug (the 13-inch's 72, the time line's
+    /// words then 4 under the second team line), else 8.
+    static func tilePadding(_ height: Double) -> Double { height < hug(.small) ? 6 : 8 }
 
     /// How many rows of `height` fit `space` with 8 pt between them.
     static func rowsFitting(_ space: Double, height: Double) -> Int {

@@ -84,7 +84,7 @@ final class IPadRecordingsUITests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 1)
             attach(app, "1110-recording-card-\(device)-\(name(orientation))")
-            any["pad.card.outside"].coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "a tap outside closes it")
             app.terminate()
         }

@@ -63,6 +63,10 @@ struct LibraryView: View {
     /// D3/D4: the system tab bar's frame and opacity, for the corner pig.
     @State private var tabBarState = PigTabBarState()
     #endif
+    #if os(iOS)
+    /// 1.11.1 (items 13-14): the iPad's one pop-up host (PigPopUpHost), over every tab.
+    @State private var popUps = PigPopUpHost.forLaunch()
+    #endif
 
     /// The tab shown: the chosen one, else the opening tab (Settings until signed in).
     private var selection: String {
@@ -100,6 +104,7 @@ struct LibraryView: View {
                 if browse.sportEnabled {
                     SportsLandingView(app: model, browse: browse)
                         .id(ObjectIdentifier(browse))
+                        .pigPopUpCoveredPage()
                         .tabItem { Label("Sport", systemImage: "sportscourt") }
                         .tag("sport")
                     .onAppear { PigTVSignpost.tabContentAppeared("sport") }
@@ -108,10 +113,12 @@ struct LibraryView: View {
                 GuideView(app: model, model: browse)
                     // D-66: the Guide's Search is in its own tools and header (with Jump to on its grid).
                     .environment(\.pigOpenSearch, nil)
+                    .pigPopUpCoveredPage()
                     .tabItem { Label("TV Guide", systemImage: "calendar") }
                     .tag("guide")
                 .onAppear { PigTVSignpost.tabContentAppeared("guide") }
                 RecordingsView(model: browse, presenter: model.presenter, openGuide: { model.requestedTab = "guide" })
+                    .pigPopUpCoveredPage()
                     .tabItem { Label("Recordings", systemImage: "record.circle") }
                     .tag("recordings")
                 .onAppear { PigTVSignpost.tabContentAppeared("recordings") }
@@ -128,6 +135,7 @@ struct LibraryView: View {
                 if Self.hasSearchTab {
                     SearchTabPad(app: model, browse: browse)
                         .id(ObjectIdentifier(browse))
+                        .pigPopUpCoveredPage()
                         .tabItem { Label("Search", systemImage: "magnifyingglass") }
                         .tag("search")
                     .onAppear { PigTVSignpost.tabContentAppeared("search") }
@@ -135,6 +143,7 @@ struct LibraryView: View {
                 #endif
             }
             LibrarySettings(model: model, isTab: true)
+                .pigPopUpCoveredPage()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag("settings")
                 .onAppear { PigTVSignpost.tabContentAppeared("settings") }
@@ -149,6 +158,10 @@ struct LibraryView: View {
         #endif
         // #49 groundwork: the app-level presentation layer's page, above every tab.
         .appPresentations(model.presenter, app: model, browse: model.browse)
+        #if os(iOS)
+        // 1.11.1 (items 13-14): every centred pop-up on the iPad, in one overlay over the blurred tabs (the iPad only).
+        .pigPopUpHost(popUps)
+        #endif
         #if DEBUG
         .overlay(alignment: .bottomTrailing) {
             if TabSwitchProbe.enabled { TabSwitchProbeLabel() }

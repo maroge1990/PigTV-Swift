@@ -23,6 +23,17 @@ nonisolated enum SportF1SkeletonRules {
         page.skeleton.tableState(accountHidden: accountHidden)
     }
 
+    /// 1.11.1 (item 8, Mark): the iPad's landscape side column (Constructors) sat beside the strip, its heading above
+    /// "Last race" and "Drivers". The main column's headings start below the strip and `gapAbove`; the side column starts
+    /// at the same y, so the three headings are level. Elsewhere (portrait: the side is below the main area; the
+    /// Apple TV and the iPhone) no offset.
+    static func sideTop(padLandscape: Bool, stripHeight: Double, gapAbove: Double) -> Double {
+        padLandscape ? stripHeight + gapAbove : 0
+    }
+
+    /// Where the main column's headings start below the column's top (the strip, then `gapAbove`).
+    static func mainHeadingTop(stripHeight: Double, gapAbove: Double) -> Double { stripHeight + gapAbove }
+
     static func periods(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [SportPeriod] {
         let tiles = SportMotorText.tiles(weekend, now: now, spoilerFree: spoilerFree)
         let pick = tiles.firstIndex { $0.state == .live } ?? tiles.firstIndex { $0.state == .next }
@@ -62,8 +73,15 @@ struct SportF1Skeleton: View {
     let press: (F1Session) -> Void
     @FocusState private var focus: SportFocusKey?
     @State private var opened = false
+    @Environment(\.sportShape) private var shape
+    /// 1.11.1 (item 8): the iPad page's layout (nil on the Apple TV and the iPhone).
+    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
+        // 1.11.1 (item 8): the Constructors heading level with Last race and Drivers (iPad landscape only).
+        let sideTop = SportF1SkeletonRules.sideTop(padLandscape: pad?.landscape == true && shape.isPad,
+                                                   stripHeight: SportPadPageLayout.chipHeight,
+                                                   gapAbove: Double(SportSkeletonMetrics.gapAbove))
         let periods = SportF1SkeletonRules.periods(weekend, now: now, spoilerFree: spoilerFree)
         let grid = SportF1SkeletonRules.grid(page, followed: followed)
         let title = page.results.map { $0.kind == "grid" ? "Starting grid" : $0.title } ?? "Last race"
@@ -108,6 +126,7 @@ struct SportF1Skeleton: View {
             .padding(.top, SportSkeletonMetrics.gapAbove)
         } side: {
             SportHeadingLine(title: "Constructors", note: note, identifier: "f1.constructors.heading")
+                .padding(.top, CGFloat(sideTop))
             side(SportF1SkeletonRules.standings(page.standings?.constructors ?? [], followed: [], limit: 11),
                  id: "f1.standings.constructors")
         }

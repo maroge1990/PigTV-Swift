@@ -392,6 +392,12 @@ struct SportCardMark: Equatable {
         }
     }
 
+    /// 1.11.1 (item 5): the mark a card draws, with this device's own waiting-rule answer (`answered`, the presenter's) ahead
+    /// of the card's: Record on a game whose provider is not known shows the dashed ring at once.
+    init?(_ game: SportsGame, answered: SportFutureRecord.Answer?) {
+        self.init(game, waiting: SportFutureRecord.waiting(game, answered: answered) != nil)
+    }
+
     /// The width a row reserves beside it (the icon and a gap).
     static var reserved: CGFloat { icon + PigSpacing.s }
     /// The first row's height the icon centres on: a team row (its logo) or a session card's kicker line.
@@ -433,12 +439,12 @@ struct SportCardMarkIcon: View {
 }
 
 /// Reads the presenter's answers, so the mark (and the room it reserves) changes at once when this device answers (Apple 154).
-private struct SportCardMarkReader<Content: View>: View {
+struct SportCardMarkReader<Content: View>: View {
     @ObservedObject var presenter: SportPresenter
     let game: SportsGame
     @ViewBuilder let content: (SportCardMark?) -> Content
 
-    var body: some View { content(SportCardMark(game, waiting: presenter.futureRule(game) != nil)) }
+    var body: some View { content(SportCardMark(game, answered: presenter.futureAnswer(game))) }
 }
 
 /// A game card in a rail or a league's games.

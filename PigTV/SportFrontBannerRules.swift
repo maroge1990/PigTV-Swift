@@ -14,12 +14,25 @@ nonisolated enum SportFrontBannerRules {
     /// recording set for a game to come (a small ring).
     enum Dot: Equatable, Sendable { case none, unwatched, partial, scheduled }
 
-    static func dot(watch: SportBanners.Watch, status: SportBanners.Status, recording: SportsGame.RecordingMark?) -> Dot {
+    /// 1.11.1 (Codex round 1): whether an event's game rule is waiting, this device's own answer first. The basis is the
+    /// rule the Record action saw (`recordGame`: the card's, else the event's waiting one), as `SportFutureRecord.waiting`.
+    static func waiting(_ event: SportBanners.Event, cardRule: Int?, answered: SportFutureRecord.Answer?) -> Bool {
+        let basis = cardRule ?? (event.gameRule?.waiting == true ? event.gameRule?.id : nil)
+        if let answered, answered.basis == basis { return answered.rule != nil }
+        return basis != nil
+    }
+
+    /// 1.11.1 (item 5): `waitingRule` is the event's `game` rule waiting for the guide to list the game (its provider and
+    /// channel are not known yet, so the server sends no `recording`): a game to come with one is set to record too, so it
+    /// shows the same ring, not nothing.
+    static func dot(watch: SportBanners.Watch, status: SportBanners.Status, recording: SportsGame.RecordingMark?,
+                    waitingRule: Bool = false) -> Dot {
         switch watch.state {
         case .unwatched: return .unwatched
         case .partial: return .partial
         case .watched: return .none
         case .none:
+            if status == .scheduled, waitingRule { return .scheduled }
             guard status == .scheduled || status == .live, recording?.isValid == true else { return .none }
             return .scheduled
         }
@@ -883,27 +896,13 @@ nonisolated enum SportFrontBannerRules {
         return RowLabel(live: "\(live) live", rest: nil)
     }
 
-    /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
-    /// it is followed or both sides are full members (the twelve Test nations); the associates' games stay on the
-    /// Cricket page. 1.3.1: the server decides (C-R `inRow`, on every card); this rule is for an older server.
-    static func inRow(_ game: SportsGame) -> Bool {
-        if let server = game.inRow?.value { return server }
-        guard internationalCricket.contains(game.league), game.followed != true else { return true }
-        guard game.competitors.count == 2 else { return true } // a guide listing with no sides: nothing to judge by
-        return game.competitors.allSatisfy { fullMember($0.name) }
-    }
+    /// The row's international cricket rule (`CricketNations`, a file of its own so the cricket page's models, and the
+    /// contract checks that compile them, need nothing else of this file).
+    static func inRow(_ game: SportsGame) -> Bool { CricketNations.inRow(game) }
 
-    static let internationalCricket: Set<String> = ["Cricket", "Women's Cricket"]
+    static var internationalCricket: Set<String> { CricketNations.internationalCricket }
 
-    /// The ICC's twelve full members, by the side's name ("England", "India Women", "West Indies Men").
-    static func fullMember(_ name: String) -> Bool {
-        var nation = name.trimmingCharacters(in: .whitespaces)
-        for suffix in [" Women", " Men"] where nation.hasSuffix(suffix) { nation = String(nation.dropLast(suffix.count)) }
-        return fullMembers.contains(nation)
-    }
-
-    static let fullMembers: Set<String> = ["Afghanistan", "Australia", "Bangladesh", "England", "India", "Ireland",
-                                           "New Zealand", "Pakistan", "South Africa", "Sri Lanka", "West Indies", "Zimbabwe"]
+    static func fullMember(_ name: String) -> Bool { CricketNations.fullMember(name) }
 
     private static func grouped(_ games: [SportsGame], front: SportFront, live: Bool) -> [Group] {
         var order: [String] = []

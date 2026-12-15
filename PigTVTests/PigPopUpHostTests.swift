@@ -1,0 +1,214 @@
+import SwiftUI
+import XCTest
+@testable import PigTV
+
+/// 1.11.1 (item 13): the iPad's pop-up host keeps one pop-up, closes it from wherever its open has got to, hands its
+/// site's binding back, runs its `onDismiss` once its close has finished, and opens a second only after the first has
+/// gone. On 1.11.0 there was no host (every pop-up was its own cover or sheet), so this file did not build.
+@MainActor
+final class PigPopUpHostTests: XCTestCase {
+    /// A host whose closes finish at the next turn of the main actor.
+    private func host(hold: Double? = nil) -> PigPopUpHost {
+        let host = PigPopUpHost(hold: hold)
+        host.sleep = { _ in }
+        return host
+    }
+
+    /// Lets the host's close (and open) timers run.
+    private func settle() async {
+        for _ in 0..<10 { await Task.yield() }
+    }
+
+    private func present(_ host: PigPopUpHost, owner: UUID, key: String, log: @escaping (String) -> Void) {
+        host.present(owner: owner, key: AnyHashable(key), content: AnyView(Text(key)), environment: EnvironmentValues(),
+                     close: { log("close \(key)") }, onDismiss: { log("dismissed \(key)") })
+    }
+
+    func testAPopUpOpensFromItsStartOnceDrawnAndBlocksThePage() throws {
+        let host = host()
+        var log: [String] = []
+        present(host, owner: UUID(), key: "card") { log.append($0) }
+        let entry = try XCTUnwrap(host.entry)
+        XCTAssertEqual(host.stage, .before, "drawn first at the start values (94 %, transparent, no blur)")
+        XCTAssertTrue(host.blocksPage, "the backdrop takes the touches and the page is hidden from VoiceOver")
+        host.appeared(entry.token.id)
+        XCTAssertEqual(host.stage, .open)
+        XCTAssertEqual(log, [])
+    }
+
+    func testATapOutsideDuringTheOpenClosesFromWhereItIsAndHandsTheBindingBack() async throws {
+        let host = host()
+        var log: [String] = []
+        present(host, owner: UUID(), key: "card") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        host.requestClose()
+        XCTAssertEqual(host.stage, .after, "closing from the open's present values (SwiftUI retargets)")
+        XCTAssertFalse(host.blocksPage, "touches reach the page from the moment the close starts")
+        XCTAssertEqual(log, ["close card"], "its site's binding is set back")
+        XCTAssertNotNil(host.entry, "still drawn while it closes")
+        await settle()
+        XCTAssertNil(host.entry)
+        XCTAssertEqual(log, ["close card", "dismissed card"], "onDismiss once the close has finished")
+    }
+
+    func testWhileItSavesATapOutsideLeavesItUp() throws {
+        let host = host()
+        var log: [String] = []
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        host.dismissDisabled = true
+        host.requestClose()
+        XCTAssertEqual(host.stage, .open)
+        XCTAssertEqual(log, [])
+    }
+
+    func testASecondPopUpClosesTheFirstThenOpensNeverStacked() async throws {
+        let host = host()
+        var log: [String] = []
+        present(host, owner: UUID(), key: "programme") { log.append($0) }
+        let first = try XCTUnwrap(host.entry)
+        host.appeared(first.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        XCTAssertTrue(host.entry === first, "the first stays until its close has finished")
+        XCTAssertEqual(host.stage, .after)
+        XCTAssertEqual(log, ["close programme"])
+        await settle()
+        let second = try XCTUnwrap(host.entry)
+        XCTAssertEqual(second.key, AnyHashable("record"))
+        XCTAssertEqual(host.stage, .before, "the second opens from its own start")
+        XCTAssertEqual(log, ["close programme", "dismissed programme"])
+    }
+
+    func testTheSameSiteAgainOnlyRefreshesItsContent() throws {
+        let host = host()
+        let owner = UUID()
+        var log: [String] = []
+        present(host, owner: owner, key: "card") { log.append($0) }
+        let entry = try XCTUnwrap(host.entry)
+        present(host, owner: owner, key: "card") { log.append($0) }
+        host.update(owner: owner, key: AnyHashable("card"), content: AnyView(EmptyView()), environment: EnvironmentValues())
+        XCTAssertTrue(host.entry === entry, "no close and reopen for a site drawing again")
+        XCTAssertEqual(log, [])
+    }
+
+    func testASiteClosingAPopUpThatWasStillWaitingRunsItsOnDismiss() async throws {
+        let host = host()
+        let waiting = UUID()
+        var log: [String] = []
+        present(host, owner: UUID(), key: "first") { log.append($0) }
+        present(host, owner: waiting, key: "second") { log.append($0) }
+        host.dismiss(owner: waiting)
+        XCTAssertEqual(log, ["close first", "dismissed second"], "the app presenter's didDismiss never waits for ever")
+        await settle()
+        XCTAssertNil(host.entry, "nothing opens after the first")
+    }
+
+    func testAHeldOpeningStopsPartWay() throws {
+        let host = host(hold: 100)
+        present(host, owner: UUID(), key: "card") { _ in }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        XCTAssertEqual(host.stage, .held(milliseconds: 100))
+    }
+
+    private func recording(_ id: Int) throws -> Recording {
+        try JSONDecoder().decode(Recording.self, from: Data(#"{"id":\#(id),"title":"Show \#(id)","status":"completed"}"#.utf8))
+    }
+
+    /// Codex round 1 (high): A closing, the app presenter's B waiting, C takes B's place. Before, B's onDismiss ran but
+    /// the presenter's binding still held B, so its next close set `closing` with nothing left to clear it: the presenter
+    /// never opened anything again. Now B's binding is set back (it still held B) and its dismissal completes once.
+    func testAThirdPopUpReplacingThePresentersWaitingOneLeavesThePresenterFree() async throws {
+        let host = host()
+        let presenter = AppPresenter()
+        // As AppPresenter's site binds it (`appPresentations`).
+        let binding = Binding<AppPresentation?>(get: { presenter.presented }, set: { presenter.hostSet($0) })
+        var log: [String] = []
+        present(host, owner: UUID(), key: "A") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        let b = AppPresentation.watchAsk(try recording(1), position: 30)
+        presenter.present(b)
+        let site = UUID()
+        var dismissals = 0
+        host.present(owner: site, key: AnyHashable(b.id), content: AnyView(EmptyView()), environment: EnvironmentValues(),
+                     close: PigPopUpCancel.item(binding, id: b.id),
+                     onDismiss: { dismissals += 1; presenter.didDismiss() })
+        XCTAssertEqual(log, ["close A"], "A closes; B waits")
+        present(host, owner: UUID(), key: "C") { log.append($0) }
+        XCTAssertNil(presenter.presented, "B's binding is set back: it will not show")
+        XCTAssertFalse(presenter.closing, "and its dismissal has completed")
+        XCTAssertEqual(dismissals, 1)
+        host.dismiss(owner: site) // the site's binding going back, a render later
+        await settle()
+        XCTAssertEqual(dismissals, 1, "exactly once")
+        XCTAssertEqual(host.entry?.key, AnyHashable("C"), "C opens once A has gone")
+        let next = AppPresentation.watchAsk(try recording(2), position: 30)
+        presenter.present(next)
+        XCTAssertEqual(presenter.presented?.id, next.id, "the presenter opens the next at once, not wedged")
+    }
+
+    /// Codex round 2: Watch on recording A (its action kept for after the card), then B and C tapped while A fades out.
+    /// Before, dropping B ran the site's one onDismiss, which took A's Watch and started it while A was still closing.
+    /// Now a dropped request only acknowledges; the kept action runs once A, the card it was chosen on, has gone.
+    func testADroppedRequestNeverRunsTheShownCardsAction() async throws {
+        let host = host()
+        let owner = UUID() // RecordingsView's one `pigPopUp(item: $padCard, afterClose:)`
+        var padAfter: (() -> Void)?
+        var log: [String] = []
+        let afterClose = {
+            guard let after = padAfter else { return }
+            padAfter = nil
+            after()
+        }
+        func show(_ key: String) {
+            host.present(owner: owner, key: AnyHashable(key), content: AnyView(EmptyView()),
+                         environment: EnvironmentValues(), close: {}, onDismiss: { log.append("dismissed \(key)") },
+                         afterClose: afterClose)
+        }
+        show("A")
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        padAfter = { log.append("watch A") } // afterCard: keep the action, set the binding back
+        host.dismiss(owner: owner)
+        show("B")
+        show("C")
+        XCTAssertEqual(log, ["dismissed B"], "B is acknowledged, A's Watch waits for A")
+        XCTAssertNotNil(padAfter)
+        await settle()
+        XCTAssertEqual(log, ["dismissed B", "dismissed A", "watch A"], "A's Watch once A has gone, once")
+        XCTAssertEqual(host.entry?.key, AnyHashable("C"))
+    }
+
+    /// A late cancel (a waiting one dropped, a close as it closes) never clears a newer request from the binding.
+    func testACancelClearsOnlyItsOwnRequest() {
+        let site = Site()
+        let binding = Binding<Identified?>(get: { site.held.map(Identified.init) }, set: { site.held = $0?.id })
+        let stale = PigPopUpCancel.item(binding, id: "first")
+        site.held = "second"
+        stale()
+        XCTAssertEqual(site.held, "second", "the site moved on: left alone")
+        PigPopUpCancel.item(binding, id: "second")()
+        XCTAssertNil(site.held)
+        PigPopUpCancel.flag(Binding(get: { site.flag }, set: { site.flag = $0 }))()
+        XCTAssertFalse(site.flag)
+    }
+
+    private struct Identified: Identifiable { let id: String }
+
+    private final class Site: @unchecked Sendable {
+        var held: String? = "first"
+        var flag = true
+    }
+
+    func testRecordWatchAndTheCardsAreTheIPadsPopUps() throws {
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":1,"title":"Show","status":"completed"}"#.utf8))
+        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).isPadPopUp)
+        XCTAssertFalse(AppPresentation.recording(recording).isPadPopUp, "a page")
+        XCTAssertFalse(AppPresentation.playRecording(recording).isPadPopUp, "a player")
+        XCTAssertFalse(AppPresentation.search(from: "Sport").isPadPopUp, "a page")
+        let savedIdiom = PadIdiom.isPad
+        defer { PadIdiom.isPad = savedIdiom }
+        PadIdiom.isPad = true
+        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).hostedPopUp)
+        PadIdiom.isPad = false
+        XCTAssertFalse(AppPresentation.watchAsk(recording, position: 30).hostedPopUp, "the iPhone and the TV keep theirs")
+    }
+}

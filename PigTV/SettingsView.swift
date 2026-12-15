@@ -337,7 +337,8 @@ struct LibrarySettings: View {
             VStack(alignment: .leading, spacing: 0) {
                 // At the page's corner like every tab's header (it insets itself). Build 2 (D2): none on the Apple TV.
                 #if !os(tvOS)
-                PigPageHeader(title: "Settings")
+                // 1.11.1 (R1): the iPad has the corner pig instead (below) and starts its columns at y 100.
+                if !PadIdiom.isPad { PigPageHeader(title: "Settings") }
                 #endif
                 // tvOS 27's NavigationSplitView inside the tab bar drew its sidebar across the whole screen and never the
                 // page beside it (checked on the simulator), so the TV puts the two columns side by side itself, each a
@@ -368,7 +369,7 @@ struct LibrarySettings: View {
                     #endif
                 }
                 #if !os(tvOS)
-                .padding(.top, PigSpacing.m)
+                .padding(.top, PadIdiom.isPad ? 0 : PigSpacing.m)
                 #endif
                 #if os(tvOS)
                 // #57: Down from the header's magnifier (top right, above a page that may have nothing to focus yet)
@@ -384,6 +385,11 @@ struct LibrarySettings: View {
             }
             // D2: the menu and the page start at y 140 under the tab bar (a tab on the Apple TV).
             .pigTabRootTop("settings", isTabRoot: isTab)
+            // 1.11.1 (R1): the iPad's columns start at y 100 and the corner pig sits on the tab line.
+            .padTabRootTop("settings")
+            #if os(iOS)
+            .overlay(alignment: .topLeading) { if PadIdiom.isPad { SportPadPig() } }
+            #endif
             // The app's page, not the system's blurred backdrop (build 28).
             .pigTabRootBackdrop(isTab) // A19: pinned behind the tabs on the TV when a tab
         }

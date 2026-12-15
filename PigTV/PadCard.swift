@@ -2,9 +2,10 @@ import SwiftUI
 
 // 1.8.0 (iPad parity, SPEC-1.8.0 A2): what opened a new page opens a centred card over the dimmed page. Three widths
 // (`PadCardWidth`), the card hugs its content, never taller than the screen less its margins (its content splits into
-// columns before it would scroll), a tap outside closes it. The iPad Record card (1.5.0) is the model: the presentation's
-// background is `PigPopUpBackdrop`, so the page stays under it. Present it in a `fullScreenCover`; cards never stack (a
-// second one replaces the first).
+// columns before it would scroll), a tap outside closes it. Cards never stack (a second one replaces the first).
+// 1.11.1 (items 13-14): present it with `pigPopUp` (the iPad's pop-up host, `PigPopUpHost`): the host draws the one
+// backdrop over the blurred page and the card fades and grows in (`pigPopUpCard`: from 97 % for the wide card, 94 % for
+// the others); the card sets no background of its own.
 
 struct PadCard<Content: View>: View {
     let width: PadCardWidth
@@ -22,12 +23,12 @@ struct PadCard<Content: View>: View {
             let screen = proxy.size
             let room = PadCardMetrics.maxHeight(screen: screen.height)
             ZStack {
-                // A tap on the dimmed page closes the card.
+                // A tap on the dimmed page closes the card. 1.11.1 (Codex round 1): hidden from VoiceOver, so its focus
+                // lands on the card's heading, not on a "Close" ahead of it; VoiceOver closes the card with its escape
+                // gesture (the card's, and the pop-up host's).
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(perform: close)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("Close")
-                    .accessibilityIdentifier("pad.card.outside")
+                    .accessibilityHidden(true)
                 Group {
                     if chrome {
                         content()
@@ -41,13 +42,16 @@ struct PadCard<Content: View>: View {
                         content().frame(maxHeight: room)
                     }
                 }
+                .pigPopUpCard(width: width)
                 .accessibilityElement(children: .contain)
+                .accessibilityAction(.escape, close)
                 .accessibilityIdentifier("pad.card")
             }
             .frame(width: screen.width, height: screen.height)
         }
-        .ignoresSafeArea()
-        .presentationBackground { PigPopUpBackdrop() }
+        // 1.11.1 (item 13): the keyboard's room is kept, so a card with a field rises above it.
+        .ignoresSafeArea(.container)
+        .pigPopUpBackground()
     }
 }
 

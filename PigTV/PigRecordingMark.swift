@@ -65,22 +65,29 @@ nonisolated enum PigRecordingMarkMetrics {
     /// Rule 14: on a tile, a 12 pt mark on a 22 pt dark disc.
     static let tileMark: CGFloat = 12
     static let tileDisc: CGFloat = 22
+    /// 1.11.1 (R2.4): the iPad banner's tiles (36 pt logos): a 7 pt mark on a 16 pt disc (the 22 pt disc covered its 22 pt
+    /// logo). The Apple TV and the iPhone keep the tile pair above.
+    static let padBannerMark: CGFloat = 7
+    static let padBannerDisc: CGFloat = 16
 }
 
-/// The rose recording mark. `disc: true` puts it on the 22 pt dark disc for a tile's corner (rule 41).
+/// The rose recording mark. `disc: true` puts it on the 22 pt dark disc for a tile's corner (rule 41); `discSize` and
+/// `markSize` change that pair (the iPad banner's, 1.11.1 R2.4).
 struct PigRecordingMark: View {
     let state: PigRecordingState
     var disc = false
     var overVideo = false
     var size: CGFloat = PigRecordingMarkMetrics.inline
+    var discSize: CGFloat = PigRecordingMarkMetrics.tileDisc
+    var markSize: CGFloat = PigRecordingMarkMetrics.tileMark
 
     var body: some View {
         let rose = overVideo ? Color.pigMediaAccent : Color.pigAccent
-        let side = disc ? PigRecordingMarkMetrics.tileMark : size
+        let side = disc ? markSize : size
         ZStack {
             if disc {
                 Circle().fill(Color.pigMediaCanvas.opacity(0.7))
-                    .frame(width: PigRecordingMarkMetrics.tileDisc, height: PigRecordingMarkMetrics.tileDisc)
+                    .frame(width: discSize, height: discSize)
             }
             Group {
                 switch state.shape {

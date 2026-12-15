@@ -100,12 +100,12 @@ struct GuidePadCategoryList: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.pigCanvas.opacity(0.55).ignoresSafeArea()
+            // 1.11.1 (item 14): no dim of its own; the pop-up host's backdrop is the one (PigPopUpHost). Codex round 2:
+            // hidden from VoiceOver, so its focus lands in the list; VoiceOver's escape closes it (the list's, the host's).
+            Color.clear.ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: close)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Close")
-                .accessibilityIdentifier("guide.categories.outside")
+                .accessibilityHidden(true)
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -145,12 +145,14 @@ struct GuidePadCategoryList: View {
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
             .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape, close)
             .accessibilityIdentifier("guide.categories")
+            // 1.11.1 (item 13): it fades and grows about its own centre, as every pop-up.
+            .pigPopUpCard(width: .narrow)
             .offset(x: CGFloat(layout.listOrigin.x), y: CGFloat(layout.listOrigin.y))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .presentationBackground(.clear)
     }
 
     private func row(_ chip: GuideChip) -> some View {

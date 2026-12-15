@@ -50,6 +50,53 @@ final class GuidePadTests: XCTestCase {
         XCTAssertEqual(lit(date(13, 22, 0)), "Now", "panned into the past: still Now")
     }
 
+    /// 1.11.1 (item 11): the strip follows the grid mid-scroll. A scroll offset (not yet snapped by the end of the pan) gives
+    /// the half hour at the left edge, and the lit chip changes as the day boundary passes under it. Fails before:
+    /// `GuidePadDays.edgeStart` did not exist (the strip read only the committed viewport, when scrolling stopped).
+    func testTheLitChipFollowsTheLeftEdgeMidScroll() {
+        let now = date(14, 12, 40)
+        let chips = GuidePadDays.chips(now: now, calendar: calendar)
+        let origin = date(14, 0)
+        let metrics = GuideGridMetrics()
+        func offset(_ time: Date) -> CGFloat { GuideGridMath.offsetX(forViewport: time, origin: origin, metrics: metrics) }
+        func lit(_ time: Date) -> String? {
+            GuidePadDays.lit(chips, visibleStart: GuidePadDays.edgeStart(offsetX: offset(time), origin: origin, metrics: metrics),
+                             now: now)?.title
+        }
+        XCTAssertEqual(GuidePadDays.edgeStart(offsetX: offset(date(14, 19, 10)), origin: origin, metrics: metrics), date(14, 19, 10),
+                       "a mid-scroll offset is the real edge time, to the minute (not the half-hour snap)")
+        XCTAssertEqual(lit(date(14, 17, 59)), "Now", "17:59 is not yet Tonight")
+        XCTAssertEqual(lit(date(14, 18, 0)), "Tonight", "18:00 is")
+        XCTAssertEqual(lit(date(14, 23, 59)), "Tonight")
+        XCTAssertEqual(lit(date(15, 0, 0)), "Tomorrow", "midnight is")
+    }
+
+    /// 1.11.1 (item 11, Codex round 2): the strip reads the live edge when there is one, else the committed viewport (which
+    /// the live update never writes). The programmatic case (a chip jump) is covered by the grid ignoring scrolls that are
+    /// neither dragging nor decelerating, and by the commit clearing the edge. Fails before: `visibleStart` did not exist.
+    func testTheStripReadsTheLiveEdgeElseTheCommittedViewport() {
+        let committed = date(14, 18, 0), edge = date(15, 0, 0)
+        XCTAssertEqual(GuidePadDays.visibleStart(edge: edge, committed: committed), edge)
+        XCTAssertEqual(GuidePadDays.visibleStart(edge: nil, committed: committed), committed)
+    }
+
+    /// 1.11.1 (item 11, fix check 1). Fails before: `allowsLiveEdge` did not exist (the guard was dragging || decelerating
+    /// alone, so a jump over a running deceleration let the live edge back in).
+    func testALiveEdgeNeverDrivesTheStripDuringAProgrammaticMove() {
+        XCTAssertTrue(GuidePadDays.allowsLiveEdge(dragging: true, decelerating: false, programmatic: false))
+        XCTAssertTrue(GuidePadDays.allowsLiveEdge(dragging: false, decelerating: true, programmatic: false))
+        XCTAssertFalse(GuidePadDays.allowsLiveEdge(dragging: false, decelerating: true, programmatic: true), "a jump over a deceleration")
+        XCTAssertFalse(GuidePadDays.allowsLiveEdge(dragging: false, decelerating: false, programmatic: false), "no finger")
+    }
+
+    /// 1.11.1 (item 11, fix check 2). Fails before: `suppressesLiveEdge` did not exist (every `setOffset`, a rotation's too,
+    /// set the flag, and so skipped the gesture's commit; on the iPhone as well).
+    func testOnlyAUserJumpOnTheIPadSuppressesTheLiveEdge() {
+        XCTAssertTrue(GuidePadDays.suppressesLiveEdge(userJump: true, edgeEnabled: true))
+        XCTAssertFalse(GuidePadDays.suppressesLiveEdge(userJump: false, edgeEnabled: true), "rotation, resize, day origin")
+        XCTAssertFalse(GuidePadDays.suppressesLiveEdge(userJump: true, edgeEnabled: false), "the iPhone and the TV")
+    }
+
     func testAfterSixNowRunsToMidnight() {
         let now = date(14, 19, 10)
         let chips = GuidePadDays.chips(now: now, calendar: calendar)
@@ -135,9 +182,9 @@ final class GuidePadTests: XCTestCase {
     func testTheBandAndGridAtTheFourSizes() {
         let sizes: [(name: String, width: Double, height: Double, category: Double, chip: Double, span: TimeInterval, rows: Int)] = [
             ("13-inch landscape", 1376, 1032, 420, 219, 2 * 3600, 13),
-            ("11-inch landscape", 1180, 820, 420, 172, 2 * 3600, 10),
-            ("13-inch portrait", 1032, 1376, 420, 133, 90 * 60, 19),
-            ("11-inch portrait", 820, 1180, 300, 112, 90 * 60, 16),
+            ("11-inch landscape", 1180, 820, 420, 172, 2 * 3600, 9),
+            ("13-inch portrait", 1032, 1376, 420, 133, 90 * 60, 18),
+            ("11-inch portrait", 820, 1180, 300, 112, 90 * 60, 15),
         ]
         for size in sizes {
             let layout = GuidePadLayout.make(width: size.width, height: size.height)
@@ -149,9 +196,9 @@ final class GuidePadTests: XCTestCase {
             let bandRight = layout.metrics.margin + layout.categoryWidth + 4 * (PadMetrics.gap + layout.chipWidth)
             XCTAssertEqual(bandRight, size.width - layout.metrics.margin, accuracy: 0.001, size.name)
         }
-        XCTAssertEqual(GuidePadLayout.bandTop, 80)
-        XCTAssertEqual(GuidePadLayout.timeTop, 140)
-        XCTAssertEqual(GuidePadLayout.gridTop, 168)
+        XCTAssertEqual(GuidePadLayout.bandTop, 100)
+        XCTAssertEqual(GuidePadLayout.timeTop, 160)
+        XCTAssertEqual(GuidePadLayout.gridTop, 188)
     }
 
     /// Codex (rebase check): a narrow window (a split, Slide Over) gave the four chips what the fixed Category button left,
@@ -181,7 +228,7 @@ final class GuidePadTests: XCTestCase {
         XCTAssertEqual(pad.channelWidth, 102, "96 pt cells and a 6 pt gap")
         XCTAssertEqual(pad.rowHeight, 62, "56 pt rows and a 6 pt gap")
         XCTAssertEqual(pad.gap, 6)
-        XCTAssertEqual(pad.headerHeight, 28, "the time header from y 140 to the grid at 168")
+        XCTAssertEqual(pad.headerHeight, 28, "the time header from y 160 to the grid at 188")
         PadIdiom.isPad = false
         let phone = GuideGridMetrics()
         XCTAssertEqual(phone.channelWidth, 176, "the iPhone keeps its grid")

@@ -73,7 +73,8 @@ struct PigOneWidthLabel: View {
 }
 
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
-/// under it).
+/// under it). 1.11.1 (item 14): the Apple TV's and the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it
+/// (the real page blurred 6 pt under a 15 % scrim, `PigPopUpHost`; under Reduce Transparency no blur and a solid scrim).
 struct PigPopUpBackdrop: View {
     /// How much the page behind is frosted.
     enum Blur: Equatable { case ultraThin, regular }
@@ -99,10 +100,44 @@ struct PigPopUpBackdrop: View {
 }
 
 extension View {
-    /// The content of a pop-up's presentation: centred over the dimmed, blurred page it came from.
-    func pigPopUpPresentation() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity)
-            .presentationBackground { PigPopUpBackdrop() }
+    /// The content of a pop-up's presentation: centred over the dimmed, blurred page it came from. 1.11.1 (items 13-14):
+    /// hosted on the iPad (`PigPopUpHost`), the card grows from `width`'s start (nil: the content grows its own card,
+    /// `pigPopUpCard`) and the host draws the one backdrop.
+    func pigPopUpPresentation(width: PadCardWidth? = .medium) -> some View {
+        modifier(PigPopUpPresentation(width: width))
+    }
+
+    /// 1.11.1 (item 14): the one background a pop-up's presentation sets, `PigPopUpBackdrop`, where it is a cover (the
+    /// Apple TV; the iPhone, "iPhone later"). Hosted on the iPad it sets none: the host's backdrop is the only one.
+    func pigPopUpBackground() -> some View {
+        modifier(PigPopUpBackground())
+    }
+}
+
+private struct PigPopUpPresentation: ViewModifier {
+    let width: PadCardWidth?
+
+    func body(content: Content) -> some View {
+        grown(content)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .pigPopUpBackground()
+    }
+
+    @ViewBuilder
+    private func grown(_ content: Content) -> some View {
+        if let width { content.pigPopUpCard(width: width) } else { content }
+    }
+}
+
+private struct PigPopUpBackground: ViewModifier {
+    @Environment(\.pigPopUpCard) private var hosted
+
+    func body(content: Content) -> some View {
+        if hosted != nil {
+            content
+        } else {
+            content.presentationBackground { PigPopUpBackdrop() }
+        }
     }
 }
 
@@ -194,7 +229,8 @@ private struct WatchAskPopUp: ViewModifier {
     @State private var chosen: (recording: Recording, resumeAt: Double?)?
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $ask, onDismiss: {
+        // 1.11.1 (item 13): on the iPad in the pop-up host over the blurred page; a cover elsewhere, as before.
+        content.pigPopUp(item: $ask, afterClose: {
             guard let chosen else { return }
             self.chosen = nil
             play(chosen.recording, chosen.resumeAt)
@@ -203,7 +239,7 @@ private struct WatchAskPopUp: ViewModifier {
                          resume: { chosen = (asked.recording, asked.position); ask = nil },
                          startAgain: { chosen = (asked.recording, nil); ask = nil },
                          close: { ask = nil })
-                .pigPopUpPresentation()
+                .pigPopUpPresentation(width: .narrow)
         }
         .closesForOutsidePlay { ask = nil }
     }

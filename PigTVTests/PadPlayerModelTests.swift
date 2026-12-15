@@ -170,6 +170,27 @@ final class PadPlayerModelTests: XCTestCase {
         XCTAssertNil(PadPlayerCard.feedDetail(measured: nil, channelName: "Kayo 1"))
     }
 
+    /// 1.11.1 (items 15, 16). Fail before: `channelListRow` / `qualityListRow` did not exist; the rows were built in the view
+    /// with the channel's number in the title and the quality as the sub text.
+    func testAChannelListRowIsTheNameAloneWithTheProgrammeBelow() {
+        let row = PadPlayerCard.channelListRow(channelName: "Kayo 1", programme: "Test cricket")
+        XCTAssertEqual(row.title, "Kayo 1", "no channel number")
+        XCTAssertEqual(row.detail, "Test cricket")
+        XCTAssertNil(PadPlayerCard.channelListRow(channelName: "Kayo 1", programme: nil).detail)
+    }
+
+    func testAQualityListRowLeadsWithTheQualityAndTheChannelIsTheSubText() {
+        let feed = PadPlayerCard.feedDetail(measured: MeasuredQuality(label: .uhd, fps: 50), channelName: "Kayo 1")
+        let row = PadPlayerCard.qualityListRow(quality: feed, channelName: "Kayo 1")
+        XCTAssertEqual(row.title, "4K · 50 fps")
+        XCTAssertEqual(row.detail, "Kayo 1")
+        XCTAssertEqual(PadPlayerCard.qualityListRow(quality: PadPlayerCard.feedDetail(measured: MeasuredQuality(label: .fhd), channelName: "x"),
+                                                    channelName: "x").title, "HD 1080")
+        let unknown = PadPlayerCard.qualityListRow(quality: PadPlayerCard.feedDetail(measured: nil, channelName: "Kayo 1"), channelName: "Kayo 1")
+        XCTAssertEqual(unknown.title, "Quality unknown", "nothing says the quality")
+        XCTAssertEqual(unknown.detail, "Kayo 1")
+    }
+
     func testTheLiveGamesCircleCountsTheOtherGames() {
         XCTAssertEqual(PadPlayerCard.liveGamesCircle(otherLiveGames: 3), "3")
         XCTAssertEqual(PadPlayerCard.liveGamesCircle(otherLiveGames: 0), "0")

@@ -59,6 +59,19 @@ enum DetailMetrics {
     #endif
 }
 
+/// The page's own presentation background, except in the iPad's pop-up host (1.11.1, item 14: the host's is the one).
+private struct DetailPresentationBackground: ViewModifier {
+    let hosted: Bool
+
+    func body(content: Content) -> some View {
+        if hosted {
+            content
+        } else {
+            content.presentationBackground { PigPageBackground() }
+        }
+    }
+}
+
 /// A full-screen detail page: the app's page background, a scroll view, and
 /// content at a comfortable width. iOS gets a Done button (tvOS uses Menu).
 struct DetailPage<Content: View>: View {
@@ -68,6 +81,9 @@ struct DetailPage<Content: View>: View {
     var pushedFrom: String? = nil
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
+    /// 1.11.1 (Codex round 2): in the iPad's pop-up host (the sport event card) Done closes the pop-up, which no SwiftUI
+    /// presentation holds, and the page sets no presentation background of its own.
+    @Environment(\.pigPopUpDismiss) private var closePopUp
 
     var body: some View {
         if let pushedFrom {
@@ -79,12 +95,27 @@ struct DetailPage<Content: View>: View {
         } else {
             NavigationStack {
                 scroll(back: nil)
-                    .background(PigPageBackground())
+                    .background { pageBackground }
                     #if os(iOS)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { done() } } }
                     #endif
             }
-            .presentationBackground { PigPageBackground() }
+            .modifier(DetailPresentationBackground(hosted: closePopUp != nil))
+        }
+    }
+
+    private func done() {
+        if let closePopUp { closePopUp() } else { dismiss() }
+    }
+
+    /// The page's background on a page of its own; in the iPad's pop-up host (the sport event card) the card's surface
+    /// (Codex fix check 1: the page background is opaque and is not the card's).
+    @ViewBuilder
+    private var pageBackground: some View {
+        if closePopUp != nil {
+            Color.pigSurface
+        } else {
+            PigPageBackground()
         }
     }
 

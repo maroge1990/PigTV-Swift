@@ -1,7 +1,7 @@
 import XCTest
 
 // 1.9.0 (iPad parity, part 2; SPEC-1.9.0 T1–T3): the iPad TV Guide against the offline guide fixture (`tab-guide`, no
-// server). In both orientations: no header row and no Earlier, Later or Jump to; the band at y 80 (the Category button and
+// server). In both orientations: no header row and no Earlier, Later or Jump to; the band at y 100 (the Category button and
 // the day chips); the Category list opens under its button and a tap outside closes it; touch and hold on a programme
 // opens its card, whose Channel replaces it with the channel card; a tap on a channel cell opens the channel card.
 // Screenshots go to the attachments (and PIGTV_SCREENSHOT_DIR when set), named by device and orientation. Run on the iPad
@@ -73,7 +73,7 @@ final class IPadGuideUITests: XCTestCase {
             XCTAssertEqual(header.count, 0, "\(name): no header row")
             let category = any["guide.category"]
             XCTAssertTrue(category.exists, "\(name): the Category button")
-            XCTAssertEqual(category.frame.minY, 80, accuracy: 1, "\(name): the band at y 80")
+            XCTAssertEqual(category.frame.minY, 100, accuracy: 1, "\(name): the band at y 100")
             XCTAssertEqual(category.frame.height, 44, accuracy: 1, "\(name): one line, 44 high")
             let chips = ["Now", "Tomorrow"].map { any["guide.day.\($0)"] }
             for chip in chips {
@@ -82,7 +82,7 @@ final class IPadGuideUITests: XCTestCase {
             }
             XCTAssertTrue(any["guide.day.Now"].isSelected, "\(name): G4, Now is lit at the present")
             let grid = app.collectionViews["guide.grid"]
-            XCTAssertEqual(grid.frame.minY, 168, accuracy: 1, "\(name): the grid's rows from y 168")
+            XCTAssertEqual(grid.frame.minY, 188, accuracy: 1, "\(name): the grid's rows from y 188")
             XCTAssertEqual(grid.frame.maxX, category.frame.minX + (app.windows.firstMatch.frame.width - 2 * category.frame.minX),
                            accuracy: 1, "\(name): band and grid share one right edge")
             // G4: Tomorrow moves the grid and lights its chip; Now returns to the present.
@@ -110,11 +110,13 @@ final class IPadGuideUITests: XCTestCase {
             let any = app.descendants(matching: .any)
             XCTAssertTrue(app.collectionViews["guide.grid"].waitForExistence(timeout: 15), "\(name): the grid")
             let button = any["guide.category"]
+            // 1.11.1 (item 13): the page is hidden from VoiceOver while a pop-up is up, so the button is measured first.
+            let buttonFrame = button.frame
             button.tap()
             let list = any["guide.categories"]
             XCTAssertTrue(list.waitForExistence(timeout: 5), "\(name): the list card")
-            XCTAssertGreaterThanOrEqual(list.frame.minY, button.frame.maxY, "\(name): under its button")
-            XCTAssertEqual(list.frame.minX, button.frame.minX, accuracy: 1, "\(name): at its button's left edge")
+            XCTAssertGreaterThanOrEqual(list.frame.minY, buttonFrame.maxY, "\(name): under its button")
+            XCTAssertEqual(list.frame.minX, buttonFrame.minX, accuracy: 1, "\(name): at its button's left edge")
             XCTAssertTrue(app.buttons["guide.filter.all"].exists, "\(name): All")
             XCTAssertTrue(app.buttons["guide.filter.favourites"].exists, "\(name): Favourites")
             XCTAssertTrue(app.buttons["guide.filter.all"].isSelected, "\(name): the chosen row")
@@ -151,6 +153,8 @@ final class IPadGuideUITests: XCTestCase {
             let card = any["pad.card"]
             let programmeCard = any["card.programme.status"]
             XCTAssertTrue(programmeCard.waitForExistence(timeout: 5), "\(name): G1, the programme card")
+            // 1.11.1: the card grows in from 94 %: read its frame once it is full size.
+            _ = waitUntil(2) { abs(card.frame.width - 520) < 1 }
             XCTAssertEqual(card.frame.width, 520, accuracy: 1, "\(name): 520 wide")
             XCTAssertEqual(card.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1, "\(name): centred")
             XCTAssertTrue(app.buttons["card.channel"].exists, "\(name): Channel")
@@ -160,11 +164,12 @@ final class IPadGuideUITests: XCTestCase {
             XCTAssertTrue(any["card.channel.list"].waitForExistence(timeout: 5), "\(name): G2, the channel card")
             XCTAssertTrue(waitUntil { !programmeCard.exists }, "\(name): cards never stack")
             XCTAssertEqual(any.matching(identifier: "pad.card").count, 1, "\(name): one card")
+            _ = waitUntil(2) { abs(channelCard.frame.width - 560) < 1 }
             XCTAssertEqual(channelCard.frame.width, 560, accuracy: 1, "\(name): 560 wide")
             let window = app.windows.firstMatch.frame
             XCTAssertEqual(channelCard.frame.height, (window.height * 0.7).rounded(), accuracy: 2, "\(name): about 70 % high")
             attach(app, "190-channel-card-\(device)-\(name)")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.97)).tap()
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(waitUntil { !channelCard.exists }, "\(name): a tap outside closes the card")
             let channel = cell(app, programme: false)
             XCTAssertTrue(channel.exists, "\(name): a channel cell")

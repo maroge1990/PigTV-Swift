@@ -371,6 +371,18 @@ nonisolated enum PadPlayerCard {
         return nameQuality(channelName)
     }
 
+    /// 1.11.1 (items 15, 16): a row of the player's Channel list: the channel's name alone (no number), the programme on now
+    /// as its sub text.
+    static func channelListRow(channelName: String, programme: String?) -> (title: String, detail: String?) {
+        (channelName, programme)
+    }
+
+    /// 1.11.1 (items 15, 16): a row of the Quality list: the quality is the main line ("4K · 50 fps", "HD 1080"; "Quality
+    /// unknown" when nothing says), the channel's name (no number) the sub text.
+    static func qualityListRow(quality: String?, channelName: String) -> (title: String, detail: String?) {
+        (quality ?? "Quality unknown", channelName)
+    }
+
     static func word(_ label: MeasuredQuality.Label) -> String {
         switch label {
         case .uhd: return "4K"

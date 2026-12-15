@@ -58,7 +58,7 @@ nonisolated enum RecordingsPad {
     static func allScheduled(_ count: Int) -> String? { RecordingsTV.allScheduledTitle(count) }
 }
 
-/// R3: where the page's parts go, in the window's points (A3: the content starts at y 80 under the tab line).
+/// R3: where the page's parts go, in the window's points (A3: the content starts at y 100 (1.11.1 R1; 80 before) under the tab line).
 nonisolated struct RecordingsPadLayout: Equatable, Sendable {
     /// R2: the Apple TV's recording row.
     static let rowHeight: Double = 116

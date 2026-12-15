@@ -47,6 +47,9 @@ struct GuideGridActions {
     var menu: (GuideChannel, GuideProgramme?, CGRect) -> Void = { _, _, _ in }
     /// 1.9.0 (iPad, G2): a tap on a channel cell opens the channel card; nil (the TV, the iPhone) plays the channel.
     var openChannel: ((GuideChannel) -> Void)? = nil
+    /// 1.11.1 (item 11, iPad): the half hour at the left edge changed while the grid is still scrolling, so the day chips
+    /// can follow it. nil (the TV, the iPhone): the grid reports only when scrolling stops, and does no work per scroll.
+    var edgeMoved: ((Date) -> Void)? = nil
 }
 
 struct GuideGridView: UIViewControllerRepresentable {
@@ -106,6 +109,15 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     private var viewport = GuideGridMath.liveBaseline(now: Date())
     /// Up/Down keep this time column (GuideView's `anchor`).
     private var anchor = Date()
+    #if !os(tvOS)
+    /// 1.11.1 (item 11): the last half hour reported to the strip mid-scroll, and whether one was (so the commit re-reports
+    /// a viewport that ends where it began).
+    private var lastEdge: Date?
+    private var edgeReported = false
+    /// 1.11.1 (item 11): the grid is moving itself (a chip jump, Now, a reset), possibly over a deceleration still running:
+    /// no live edge reports and no end-of-deceleration commit until a finger takes over (`scrollViewWillBeginDragging`).
+    private var programmaticScroll = false
+    #endif
     /// Focused item while focus is inside the grid.
     private var focused: IndexPath?
     /// Last focused channel/programme; survives reloads and focus leaving.
@@ -212,6 +224,17 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         timeHeader.follow(offsetX: scrollView.contentOffset.x)
+        #if !os(tvOS)
+        // 1.11.1 (item 11): report the left-edge half hour as it changes (a multiply and a round per scroll; the report
+        // itself only when the half hour moves). Only where GuideView asked (the iPad); the commit below stays the only
+        // heavy path (day loading, Earlier/Later).
+        // Only a finger's scroll or its deceleration: a programmatic move (a chip jump) is committed by its own path.
+        if GuidePadDays.allowsLiveEdge(dragging: scrollView.isDragging, decelerating: scrollView.isDecelerating,
+                                       programmatic: programmaticScroll), let edgeMoved = actions?.edgeMoved {
+            let edge = GuidePadDays.edgeStart(offsetX: scrollView.contentOffset.x, origin: layout.origin, metrics: layout.metrics)
+            if edge != lastEdge { lastEdge = edge; edgeReported = true; edgeMoved(edge) }
+        }
+        #endif
     }
 
     override var preferredFocusEnvironments: [UIFocusEnvironment] { [collectionView] }
@@ -275,6 +298,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             commit(GuideGridMath.liveBaseline(now: Date()))
             anchor = Date()
             animator.stop()
+            beginUserJump()
             collectionView.layoutIfNeeded()
             collectionView.setX(clampedX(for: viewport))
             collectionView.contentOffset.y = 0
@@ -284,6 +308,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             requestID = request.id
             commit(GuideGridMath.snapped(request.viewport))
             anchor = max(request.viewport, Date())
+            beginUserJump()
             setOffset(for: viewport, animated: true)
             // Now / Earlier / Later / Jump to: the programme under the new
             // anchor in the focused row (else the first visible row) becomes
@@ -658,6 +683,16 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     /// ease-in-out, or at once with Reduce Motion. Only this moves the grid
     /// horizontally (GuideGridCollectionView ignores the focus engine's own
     /// horizontal scrolling); vertical scrolling stays the system's.
+    /// 1.11.1 (item 11): a chip jump or category reset (the user's tap) over a scroll that may still be decelerating: the live
+    /// edge is ignored and the interrupted scroll's end does not commit, until a finger takes over. Only where the iPad asked
+    /// for live edges: the iPhone and the TV never set it. Rotation, resize and day-origin changes (also `setOffset`) do not.
+    private func beginUserJump() {
+        #if !os(tvOS)
+        guard GuidePadDays.suppressesLiveEdge(userJump: true, edgeEnabled: actions?.edgeMoved != nil) else { return }
+        programmaticScroll = true; edgeReported = false; lastEdge = nil
+        #endif
+    }
+
     private func setOffset(for viewport: Date, animated: Bool) {
         let target = clampedX(for: viewport)
         if animated && !reduceMotion {
@@ -729,6 +764,9 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     // Touch: a new pan takes over from a header button's animation.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if touchScrolling { animator.stop() }
+        #if !os(tvOS)
+        programmaticScroll = false
+        #endif
     }
 
     // Touch: when a pan or its deceleration ends, the half hour at the left
@@ -742,9 +780,22 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     }
 
     private func commitScrolledViewport() {
+        #if !os(tvOS)
+        // 1.11.1 (item 11): an interrupted deceleration's end must not overwrite a chip jump's target.
+        if programmaticScroll { return }
+        #endif
         let x = collectionView.contentOffset.x
         collectionView.setX(x)
-        commit(GuideGridMath.snapped(GuideGridMath.viewport(forOffsetX: x, origin: layout.origin, metrics: layout.metrics)))
+        let committed = GuideGridMath.snapped(GuideGridMath.viewport(forOffsetX: x, origin: layout.origin, metrics: layout.metrics))
+        #if !os(tvOS)
+        // 1.11.1 (item 11): a scroll that ends where it began must still put the strip back on the committed viewport.
+        if edgeReported {
+            edgeReported = false
+            lastEdge = nil
+            if committed == viewport { DispatchQueue.main.async { [weak self] in self?.actions?.viewportChanged(committed) } }
+        }
+        #endif
+        commit(committed)
     }
 
     // tvOS: focus-driven vertical scrolling. tvOS asks for the final offset

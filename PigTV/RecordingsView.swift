@@ -511,7 +511,9 @@ struct RecordingsView: View {
             retry: { await model.loadRecordings() }, schedule: store.schedule,
             message: model.actionError ?? model.actionMessage)
             .refreshable { await model.loadRecordings(); await model.reloadRules() }
-            .fullScreenCover(item: $padCard, onDismiss: {
+            // 1.11.1 (item 13): the cards in the pop-up host, over the blurred page.
+            // Codex round 2: the card's own action, run only once that card (not one dropped meanwhile) has gone.
+            .pigPopUp(item: $padCard, afterClose: {
                 guard let after = padAfter else { return }
                 padAfter = nil
                 after()
@@ -586,7 +588,6 @@ struct RecordingsView: View {
             }
         }
         .ignoresSafeArea()
-        .presentationBackground { PigPopUpBackdrop() }
     }
     #endif
 

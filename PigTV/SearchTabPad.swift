@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-// 1.11.0 R8: the iPad's Search tab is the Apple TV's (SearchTab.swift, build 2 D5/D8): the search field at y 80 under the
+// 1.11.0 R8: the iPad's Search tab is the Apple TV's (SearchTab.swift, build 2 D5/D8): the search field at y 100 (1.11.1 R1) under the
 // tab line, then the filter pills with their counts (All · Teams · Games · Recordings · Channels), then one ranked list of
 // rows, each with ONE action (Follow / Following, Watch, Record, Play), ending above the keyboard. Before typing: this
 // device's recent searches, and no hint. No Jump to (1.9.0 G4). The list, the pills' counts, the ranking and each row's

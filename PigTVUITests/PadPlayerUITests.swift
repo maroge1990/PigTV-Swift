@@ -82,16 +82,25 @@ final class PadPlayerUITests: XCTestCase {
             let pause = recording ? "recording.playPause" : "player.playPause"
             let close = recording ? "recording.close" : "player.close"
             // Codex 1.10.0: the sport fixture opens Live games, which hides Pause, so wait for the card or a list.
-            let up = waitUntil(20) { self.element(app, "player.pad.card").exists || self.element(app, "player.pad.list.liveGames").exists }
+            // 1.11.1: the controls hide after 4 idle seconds, which on a loaded Mac (Xcode 27.3) passed before the first
+            // query: the picture was playing with the controls already hidden. Tap them back up, as the card test does.
+            let up = waitUntil(20) {
+                if self.element(app, "player.pad.card").exists || self.element(app, "player.pad.list.liveGames").exists { return true }
+                self.tapPicture(app)
+                return self.element(app, "player.pad.card").waitForExistence(timeout: 1)
+            }
             XCTAssertTrue(up, "\(screen): the player did not show its controls")
             if element(app, "player.pad.list.liveGames").exists { tapPicture(app) } // the fixture opened Live games
-            // Hide, then one tap brings everything back together.
-            tapPicture(app)
-            XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.card").exists }, "\(screen): a second tap did not hide")
+            // 1.11.1: start from hidden whichever way it gets there (a tap, or the 4 s idle hide racing a slow query), then
+            // one tap brings everything back together and a second, at once, hides it again.
+            if !waitUntil(6, { !self.element(app, "player.pad.card").exists }) { tapPicture(app) }
+            XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.card").exists }, "\(screen): the controls did not hide")
             XCTAssertFalse(app.buttons[close].exists, "\(screen): the pills stayed")
             tapPicture(app)
             assertChromeShown(app, pause: pause, close: close, screen)
             XCTAssertFalse(element(app, "player.pad.list.liveGames").exists, "\(screen): a list opened on the first tap")
+            tapPicture(app)
+            XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.card").exists }, "\(screen): a second tap did not hide")
             app.terminate()
         }
     }
@@ -130,7 +139,13 @@ final class PadPlayerUITests: XCTestCase {
     @MainActor
     func testChannelsOpensAboveItsButtonAndARowCloses() throws {
         let app = try launch("player", orientation: specOrientation)
-        XCTAssertTrue(app.buttons["player.channels"].waitForExistence(timeout: 20))
+        // 1.11.1: the 4 s idle hide can pass before the first query on a loaded Mac: tap the controls back up.
+        let up = waitUntil(20) {
+            if app.buttons["player.channels"].exists { return true }
+            self.tapPicture(app)
+            return app.buttons["player.channels"].waitForExistence(timeout: 1)
+        }
+        XCTAssertTrue(up, "the general card's Channels button never showed")
         XCTAssertTrue(app.buttons["player.pad.favourite"].exists, "the general card keeps Favourite")
         app.buttons["player.channels"].tap()
         assertListAbove(app, list: "player.pad.list.channels", button: "player.channels", "Channels")

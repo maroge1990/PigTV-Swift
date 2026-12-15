@@ -75,9 +75,12 @@ nonisolated enum SportPageRules {
     }
 
     /// A league's games (its rails), in the server's order.
-    static func games(league: String, in front: SportFront) -> [SportsGame] {
+    /// 1.11.1 (item 7): `topFlightOnly` (the iPad's International cricket pages) leaves out the games the Sport home's row
+    /// leaves out (`SportFrontBannerRules.inRow`).
+    static func games(league: String, in front: SportFront, topFlightOnly: Bool = false) -> [SportsGame] {
         var seen = Set<String>()
-        return front.rails.filter { $0.league == league }.flatMap { front.games(in: $0) }.filter { seen.insert($0.id).inserted }
+        let all = front.rails.filter { $0.league == league }.flatMap { front.games(in: $0) }.filter { seen.insert($0.id).inserted }
+        return topFlightOnly ? all.filter(SportFrontBannerRules.inRow) : all
     }
 
     /// The hero: a follow of this sport live (the server's own pick when it is one, else the first in the order sent),
@@ -417,7 +420,8 @@ struct SportLeagueContent: View {
                                     sport: sport, fullList: list != nil, listKind: list?.kind, listGroup: list?.group)
             case .cricket(let selected):
                 CricketPageView(app: app, browse: browse, embedded: true,
-                                scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games),
+                                scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games,
+                                                          follows: front.follows.map(\.name), topFlightOnly: CricketLeagueFilter.topFlightOnly(league: selected, pad: PadIdiom.isPad)),
                                 fallback: AnyView(games(selected)), list: list)
             case .events:
                 SportEventsContent(app: app, browse: browse, league: league, leagues: leagues, front: front,
@@ -436,7 +440,9 @@ struct SportLeagueContent: View {
 
     @ViewBuilder
     private func games(_ league: String) -> some View {
-        let games = SportPageRules.games(league: league, in: front)
+        // 1.11.1 (Codex round 1): the iPad's International and Women's cricket games, whichever route draws them.
+        let games = SportPageRules.games(league: league, in: front,
+                                         topFlightOnly: CricketLeagueFilter.topFlightOnly(league: league, pad: PadIdiom.isPad))
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             if games.isEmpty {
                 // B2 (off-season): what belongs here, when it returns, and See all sports.

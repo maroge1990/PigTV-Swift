@@ -163,8 +163,9 @@ private struct SportPages: ViewModifier {
             }
             #if os(iOS)
             // 1.8.0 (A2, C9): on the iPad the sport event and Choose a channel open as centred cards over the dimmed
-            // page (a full-screen presentation with the pop-up backdrop), never a sheet or a page.
-            .fullScreenCover(item: cardsBinding, onDismiss: presenter.dismissed) { presentation in
+            // page, never a sheet or a page. 1.11.1 (item 13): in the pop-up host, over the blurred page.
+            // Codex fix check 1: `dismissed` runs the play kept for after the card, so only once a shown card has gone.
+            .pigPopUp(item: cardsBinding, afterClose: presenter.dismissed) { presentation in
                 padCard(presentation)
             }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in

@@ -37,10 +37,10 @@ final class SportPadPageLayoutTests: XCTestCase {
         XCTAssertEqual(smallPortrait.layout.margin, 20)
     }
 
-    func testTheTitleBlockStartsAtY80AndTheStripSits12BelowTheTitleLine() {
+    func testTheTitleBlockStartsAtY100AndTheStripSits12BelowTheTitleLine() {
         for size in all {
             let layout = size.layout
-            XCTAssertEqual(layout.backTop, 80, size.name)
+            XCTAssertEqual(layout.backTop, 100, size.name)
             XCTAssertEqual(layout.titleBottom - layout.titleTop, 36, "C1: the title and the pills share a 36 pt line, \(size.name)")
             XCTAssertEqual(layout.stripTop - layout.titleBottom, 12, "C2, \(size.name)")
             XCTAssertEqual(layout.stripBottom - layout.stripTop, 48, "C2: 48 pt cells (old chips: 60), \(size.name)")

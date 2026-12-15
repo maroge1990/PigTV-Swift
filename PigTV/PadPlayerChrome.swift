@@ -393,8 +393,11 @@ struct PadLivePlayerChrome: View {
                        scrollTo: feeds.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.quality") { index in
                 if feeds.indices.contains(index) {
                     let feed = feeds[index]
-                    channelRow(feed, detail: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured,
-                                                                      channelName: feed.name),
+                    // 1.11.1 (item 16): the quality is the main line, the channel's name (no number, item 15) the sub text.
+                    let row = PadPlayerCard.qualityListRow(
+                        quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured, channelName: feed.name),
+                        channelName: feed.name)
+                    channelRow(feed, title: row.title, detail: row.detail,
                                identifier: "player.pad.feed.\(index)")
                 }
             }
@@ -404,7 +407,9 @@ struct PadLivePlayerChrome: View {
                        scrollTo: channels.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.channels") { index in
                 if channels.indices.contains(index) {
                     let channel = channels[index]
-                    channelRow(channel, detail: GuideNavigation.programme(in: browse.programmes(for: channel), at: now)?.title,
+                    let row = PadPlayerCard.channelListRow(
+                        channelName: channel.name, programme: GuideNavigation.programme(in: browse.programmes(for: channel), at: now)?.title)
+                    channelRow(channel, title: row.title, detail: row.detail,
                                identifier: "player.pad.channel.\(index)")
                 }
             }
@@ -451,9 +456,10 @@ struct PadLivePlayerChrome: View {
         }
     }
 
-    private func channelRow(_ channel: Channel, detail: String?, identifier: String) -> some View {
+    /// 1.11.1 (item 15): list rows carry no channel number (the card's own title keeps it).
+    private func channelRow(_ channel: Channel, title: String, detail: String?, identifier: String) -> some View {
         let playing = channel.id == playback.channel.id
-        return PadListRow(title: [channel.numberText, channel.name].compactMap { $0 }.joined(separator: "  "), detail: detail,
+        return PadListRow(title: title, detail: detail,
                           playing: playing, identifier: identifier) {
             touch(); state.choseRow()
             if !playing { app.switchPlayback(to: channel) }

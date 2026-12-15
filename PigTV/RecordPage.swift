@@ -626,6 +626,8 @@ struct RecordPage: View {
     @State private var busy = false
     private enum Focus: Hashable { case primary, cancel, channelRow, extraRow, channel(Int), before, after }
     @FocusState private var focus: Focus?
+    /// 1.11.1 (item 13): non-nil in the iPad's pop-up host (a card over the blurred page, not a form sheet).
+    @Environment(\.pigPopUpCard) private var hosted
 
     init(model: BrowseModel, presenter: AppPresenter, request: RecordRequest, close: @escaping () -> Void) {
         self.model = model
@@ -678,23 +680,7 @@ struct RecordPage: View {
 
     var body: some View {
         let now = Date()
-        ZStack {
-            #if !os(tvOS)
-            PigPageBackground().ignoresSafeArea()
-            #endif
-            GeometryReader { geometry in
-                ScrollView {
-                    VStack {
-                        card(now: now)
-                            .frame(maxWidth: Metrics.cardWidth)
-                            .padding(Metrics.outer)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: Metrics.centred ? geometry.size.height : nil,
-                           alignment: Metrics.centred ? .center : .top)
-                }
-                .scrollClipDisabled()
-            }
-        }
+        page(now: now)
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
         // Back (Menu) on the Channel or Extra time page returns to the main page; on the main page it closes the sheet.
@@ -703,11 +689,11 @@ struct RecordPage: View {
         #if os(tvOS)
         // 1.5.0 (R5, Q2 A): a centred card over the page it came from, dimmed and blurred, not a full-screen page.
         .presentationBackground { PigPopUpBackdrop() }
-        #else
-        .presentationBackground { PigPageBackground() }
         #endif
-        .modifier(SheetSize(screen: screen, compact: compact))
+        .modifier(SheetSize(screen: screen, compact: compact, hosted: hosted != nil))
         .interactiveDismissDisabled(busy)
+        // 1.11.1 (item 13): the iPad's pop-up stays up while it saves, as its sheet did.
+        .pigPopUpDismissDisabled(busy)
         .defaultFocus($focus, .primary)
         .accessibilityIdentifier("record.page")
         // Codex 5a round 1: once it records, Start early shows (and keeps) the schedule's own value, never an edit that
@@ -746,6 +732,53 @@ struct RecordPage: View {
         case .extra: target = startLocked ? .after : .before
         }
         Task { @MainActor in focus = target }
+    }
+
+    /// The sheet's page (the iPhone; the television's cover), or on the iPad the pop-up host's card.
+    @ViewBuilder
+    private func page(now: Date) -> some View {
+        #if os(iOS)
+        if hosted != nil {
+            // 1.11.1 (items 13-14): a card over the blurred page, as every iPad pop-up, not a form sheet with a page
+            // background of its own: the medium card's width, hugging its page up to the screen's room. A tap outside
+            // closes it unless it is saving.
+            GeometryReader { proxy in
+                PadCard(width: .medium, chrome: false, close: { if !busy { close() } }) {
+                    PadHugScroll(cap: CGFloat(PadCardMetrics.maxHeight(screen: Double(proxy.size.height)))) {
+                        card(now: now).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(width: CGFloat(PadCardWidth.medium.fitted(screen: Double(proxy.size.width))))
+                    .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+                }
+            }
+            .ignoresSafeArea(.container)
+        } else {
+            sheetPage(now: now)
+        }
+        #else
+        sheetPage(now: now)
+        #endif
+    }
+
+    private func sheetPage(now: Date) -> some View {
+        ZStack {
+            #if !os(tvOS)
+            PigPageBackground().ignoresSafeArea()
+            #endif
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack {
+                        card(now: now)
+                            .frame(maxWidth: Metrics.cardWidth)
+                            .padding(Metrics.outer)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Metrics.centred ? geometry.size.height : nil,
+                           alignment: Metrics.centred ? .center : .top)
+                }
+                .scrollClipDisabled()
+            }
+        }
     }
 
     private func card(now: Date) -> some View {
@@ -1445,14 +1478,28 @@ struct RecordPage: View {
     }
 
     /// iPhone (#358, Mark's iPhone design): a half-height sheet for the main and Extra time pages, the full height for the
-    /// Channel page; iPad: the centred form sheet. The television's cover is the whole screen.
+    /// Channel page, on the page background. The television's cover is the whole screen. 1.11.1 (items 13-14): the
+    /// iPad's is a card in the pop-up host (`hosted`): no sheet, so nothing to size and no background of its own (the form
+    /// sheet remains only for an iPad without the host).
     private struct SheetSize: ViewModifier {
         let screen: Screen
         let compact: Bool
+        let hosted: Bool
         func body(content: Content) -> some View {
             #if os(tvOS)
             content
             #else
+            if hosted {
+                content
+            } else {
+                sized(content).presentationBackground { PigPageBackground() }
+            }
+            #endif
+        }
+
+        #if !os(tvOS)
+        @ViewBuilder
+        private func sized(_ content: Content) -> some View {
             if compact {
                 content
                     .presentationDetents(Set<PresentationDetent>([screen == .channel ? .large : .medium]))
@@ -1462,8 +1509,8 @@ struct RecordPage: View {
             } else {
                 content
             }
-            #endif
         }
+        #endif
     }
 
     private enum Metrics {

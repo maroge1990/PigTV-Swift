@@ -328,6 +328,8 @@ struct SportPadListCard<Item, Row: View>: View {
         .padding(CGFloat(SportPadPageLayout.cardPadding))
         .frame(width: CGFloat(card.width))
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        // 1.11.1 (item 13): grows about its own centre in the pop-up host (less when it is the wide card).
+        .pigPopUpCard(width: card.width > PadCardWidth.medium.points + 0.5 ? .wide : .medium)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
         .accessibilityIdentifier("sport.pad.list.card")
@@ -359,14 +361,17 @@ private struct SportPadListCover<Card: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $isPresented, onDismiss: {
+            // 1.11.1 (item 13): in the pop-up host, over the blurred page; the card grows itself (its width varies).
+            // Codex fix check 1: the caller's `onDismiss` (a row's press kept for after the card: Fixture, Cricket) is a
+            // viewer's action, so it runs after the close of the card it was chosen on, never for a dropped request.
+            .pigPopUp(isPresented: $isPresented, afterClose: {
                 onDismiss?()
                 if let action = pending {
                     pending = nil
                     action()
                 }
             }) {
-                card().pigPopUpPresentation()
+                card().pigPopUpPresentation(width: nil)
                     .environment(\.sportMenuGate) { action in
                         pending = action
                         isPresented = false
