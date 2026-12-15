@@ -132,6 +132,10 @@ struct RecordingsView: View {
     @State private var filter: RecordingsTV.Filter = .all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// 1.11.0 (iPad, A2): the centred card up (cards never stack: a second replaces the first), and what runs once it
+    /// has gone (Watch opens the player or the Resume card only after the card has closed).
+    @State private var padCard: RecordingsPadCard?
+    @State private var padAfter: (@MainActor () -> Void)?
     #endif
 
     init(model: BrowseModel, presenter: AppPresenter, openGuide: @escaping () -> Void = {}) {
@@ -174,7 +178,12 @@ struct RecordingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
+                #if os(iOS)
+                // 1.11.0 (iPad parity R1-R4): the iPad's own page in both orientations; a compact window keeps the stack.
+                if compact { stack } else if PadIdiom.isPad { padPage } else { wide }
+                #else
                 if compact { stack } else { wide }
+                #endif
             }
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
@@ -223,6 +232,10 @@ struct RecordingsView: View {
                     await model.reloadRules()
                 }
             }
+            #if os(iOS)
+            // 1.11.0 (A3): no header row on the iPad; the pig sits on the tab line, top-left.
+            .overlay(alignment: .topLeading) { if PadIdiom.isPad && !compact && path.isEmpty { SportPadPig() } }
+            #endif
             .recordingPlayerCover($playing, model: model)
             .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
             .onDisappear { watchPress = nil }
@@ -479,6 +492,104 @@ struct RecordingsView: View {
                     #endif
     }
 
+    // MARK: iPad (1.11.0)
+
+    #if os(iOS)
+    private var padContinuing: [Recording] { RecordingsPad.continueRow(shelf) { model.progress(for: $0) } }
+
+    private var padPage: some View {
+        let continuing = padContinuing
+        return RecordingsPadPage(
+            state: state, continuing: continuing, latest: RecordingsPad.latest(shelf, continuing: continuing),
+            total: shelf.count, comingUp: comingUp, comingUpEmpty: comingUpEmpty,
+            progress: { model.progress(for: $0) },
+            teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
+            league: { RecordingsTV.league($0, games: games) },
+            client: model.client, showsDownloads: showsDownloads,
+            open: { padCard = .recording($0.id) }, openAll: { padCard = .all }, openScheduled: { padCard = .scheduled },
+            openDownloads: { path.append(.downloads) }, openGuide: openGuide,
+            retry: { await model.loadRecordings() }, schedule: store.schedule,
+            message: model.actionError ?? model.actionMessage)
+            .refreshable { await model.loadRecordings(); await model.reloadRules() }
+            .fullScreenCover(item: $padCard, onDismiss: {
+                guard let after = padAfter else { return }
+                padAfter = nil
+                after()
+            }) { card in
+                padCardView(card)
+            }
+            // Playback started elsewhere closes every cover, with nothing queued.
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+                padAfter = nil
+                padCard = nil
+            }
+            #if DEBUG
+            .onAppear {
+                // UI tests: PIGTV_UI_TEST_RECORDINGS_CARD=scheduled|recording opens that card once the page is up.
+                switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_CARD"] {
+                case "scheduled": padCard = .scheduled
+                case "recording": if let first = shelf.first { padCard = .recording(first.id) }
+                default: break
+                }
+            }
+            #endif
+    }
+
+    /// Downloads on this device (or a list that could not be read: its page says why).
+    private var showsDownloads: Bool {
+        guard let scope = RecordingDownloads.scope(model.client) else { return false }
+        return RecordingDownloads.shared.manifestUnreadable || !RecordingDownloads.shared.list(scope: scope).isEmpty
+    }
+
+    /// Closes the card, then runs `action` (A2: never a second cover over the card).
+    private func afterCard(_ action: @escaping @MainActor () -> Void) {
+        padAfter = action
+        padCard = nil
+    }
+
+    @ViewBuilder
+    private func padCardView(_ card: RecordingsPadCard) -> some View {
+        GeometryReader { proxy in
+            let cap = CGFloat(PadCardMetrics.maxHeight(screen: proxy.size.height) - 2 * PadCardMetrics.padding)
+            switch card {
+            case .recording(let id):
+                if let item = model.recordings.first(where: { $0.id == id }) {
+                    PadCard(width: .medium, close: { padCard = nil }) {
+                        PadHugScroll(cap: cap) {
+                            RecordingPadCard(model: model, item: item, progress: model.progress(for: item),
+                                             teams: RecordingTeams.match(item, games: games, known: knownTeams),
+                                             league: RecordingsTV.league(item, games: games),
+                                             watch: { afterCard { watch(item) } },
+                                             watchFromStart: { afterCard { playing = RecordingPlay(recording: item, fromStart: true) } },
+                                             watchFromLive: { afterCard { playing = RecordingPlay(recording: item, fromLive: true) } },
+                                             delete: { afterCard { model.deleteWithUndo(item, presenter: presenter) } })
+                        }
+                    }
+                } else {
+                    // Deleted (or gone) meanwhile: nothing to show.
+                    Color.clear.onAppear { padCard = nil }
+                }
+            case .scheduled:
+                PadCard(width: .wide, close: { padCard = nil }) {
+                    PadHugScroll(cap: cap) {
+                        ScheduledPage(model: model, presenter: presenter, openGuide: { afterCard(openGuide) }, card: true,
+                                      closeForUndo: { padCard = nil })
+                    }
+                }
+            case .all:
+                PadCard(width: .wide, hug: false, close: { padCard = nil }) {
+                    RecordingsPadAllList(items: shelf, progress: { model.progress(for: $0) },
+                                         teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
+                                         league: { RecordingsTV.league($0, games: games) }, client: model.client,
+                                         open: { item in afterCard { padCard = .recording(item.id) } })
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .presentationBackground { PigPopUpBackdrop() }
+    }
+    #endif
+
     // MARK: iPhone
 
     private var all: [Recording] { featured.map { [$0] + cards } ?? cards }
@@ -545,6 +656,14 @@ struct RecordingsView: View {
         .refreshable { await model.loadRecordings(); await model.reloadRules() }
         #endif
     }
+}
+
+/// 1.11.0 (iPad): the centred card the Recordings page shows.
+enum RecordingsPadCard: Hashable, Identifiable {
+    case recording(Int)
+    case scheduled
+    case all
+    var id: Self { self }
 }
 
 /// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action.

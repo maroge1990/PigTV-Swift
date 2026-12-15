@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // 1.9.0 (iPad parity, part 2; SPEC-1.9.0 G3, G4): the iPad Guide's one-line band (the Category button, then four equal day
 // chips), the Category list card that opens under its button, and Settings › TV Guide › Categories on touch (its Edit
@@ -178,35 +179,47 @@ struct GuidePadCategoryList: View {
     }
 }
 
-/// Settings › TV Guide › Categories on touch (G3's Edit categories… opens it): the account's categories, a switch each to
-/// show or hide, and the shown ones moved by dragging their handles (the TV's hold Select, D14). Hidden ones sit at the
-/// end, dimmed. No hint, count or footer (C9). The model is the TV page's (`GuideCategoriesModel`), so each change saves the
-/// whole list as there.
+/// Settings › TV Guide on the iPad (G3's Edit categories… opens it). 1.11.0 R9: the account's categories in two columns
+/// (`GuideCategoryColumns`: down the left, then down the right), each row a ≡ to drag it into its place and a switch to
+/// show or hide it. Hidden ones sit at the end, dimmed, without a ≡. No hint, count or footer (C9). The model is the TV
+/// page's (`GuideCategoriesModel`), so each change saves the whole list as there (a drag saves once, at its drop).
 struct GuideCategoriesTouchPage: View {
     @ObservedObject var model: GuideCategoriesModel
+    /// The ≡ drag under way: the dragged category and the order previewed (saved at the drop, cleared at any other end).
+    @State private var drag = GuideCategoryDrag()
+    /// Codex r2: the ≡ handles' drag delegate, one for the editor's life (a row's own would go when a drag across the
+    /// columns redraws the row, and with it the drag's end).
+    @State private var dragController = CategoryDragController()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let rowHeight: CGFloat = 52
+    static let columnGap: CGFloat = 12
+    /// The menu rows' text and the first row's on one line (#227, as `SettingsPageBody`'s top margin).
+    static let topLine: CGFloat = 5
 
     var body: some View {
         Group {
             if let failed = model.failed, !model.fresh {
                 PigErrorState(failure: failed, retry: { await model.refresh() }, identifier: "settings.categories.error")
             } else if let categories = model.categories {
-                List {
-                    let shown = categories.filter { !$0.hidden }
-                    Section {
-                        ForEach(shown) { category in row(category) }
-                            .onMove { from, to in
-                                var order = shown.map(\.id)
-                                order.move(fromOffsets: from, toOffset: to)
-                                model.setShownOrder(order)
-                            }
+                let columns = GuideCategoryColumns.split(arranged(categories))
+                ScrollView {
+                    HStack(alignment: .top, spacing: Self.columnGap) {
+                        column(columns.left, id: "left")
+                        column(columns.right, id: "right")
                     }
-                    let hidden = categories.filter(\.hidden)
-                    if !hidden.isEmpty {
-                        Section { ForEach(hidden) { category in row(category) } }
-                    }
+                    .padding(.horizontal, SettingsMetrics.pagePadding)
+                    .padding(.top, Self.topLine)
+                    .padding(.bottom, PigSpacing.xl)
+                    .animation(reduceMotion ? nil : PigMotion.reorder, value: drag.order)
                 }
-                .environment(\.editMode, .constant(.active))
                 .disabled(!model.fresh)
+                // A drop outside any row still ends the drag with the order made (only this editor's own drag).
+                .onDrop(of: [.text], isTargeted: nil) { _ in commitDrag() }
+                .onAppear {
+                    dragController.begin = { id in drag.begin(id, shown: shownIDs) }
+                    dragController.end = { id in drag.end(id) }
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -216,31 +229,144 @@ struct GuideCategoriesTouchPage: View {
         .accessibilityIdentifier("settings.page")
     }
 
-    private func row(_ category: Category) -> some View {
-        Toggle(isOn: Binding(get: { !category.hidden }, set: { _ in model.toggle(category.id) })) {
-            Text(category.name).foregroundStyle(category.hidden ? Color.pigSecondary : Color.pigText)
-                .lineLimit(1).truncationMode(.tail)
+    /// The list as drawn: the drag's order while one moves, else the account's.
+    private func arranged(_ categories: [Category]) -> [Category] {
+        guard let order = drag.order else { return categories }
+        return GuideCategoryList.reordered(categories, shownOrder: order)
+    }
+
+    private func column(_ rows: [Category], id: String) -> some View {
+        VStack(spacing: CGFloat(PadMetrics.gap)) {
+            ForEach(rows) { category in row(category) }
         }
-        .tint(Color.pigAccent)
-        .accessibilityIdentifier("settings.categories.row.\(category.id)")
+        .frame(maxWidth: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.categories.column.\(id)")
+    }
+
+    private func row(_ category: Category) -> some View {
+        HStack(spacing: PigSpacing.m) {
+            handle(category)
+            Toggle(isOn: Binding(get: { !category.hidden }, set: { _ in model.toggle(category.id) })) {
+                Text(category.name).foregroundStyle(category.hidden ? Color.pigSecondary : Color.pigText)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .tint(Color.pigAccent)
+            .accessibilityIdentifier("settings.categories.row.\(category.id)")
+        }
+        .padding(.trailing, PigSpacing.l)
+        .frame(height: Self.rowHeight)
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .opacity(drag.item == category.id ? 0.5 : 1)
+        .onDrop(of: [.text], delegate: CategoryDrop(target: category, page: self))
+    }
+
+    /// ≡: dragged to move a shown category (hidden ones keep their place at the end and have none).
+    @ViewBuilder
+    private func handle(_ category: Category) -> some View {
+        let glyph = Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
+            .foregroundStyle(Color.pigSecondary)
+            .frame(width: CGFloat(PadMetrics.minTarget), height: Self.rowHeight)
+            .contentShape(Rectangle())
+        if category.hidden {
+            glyph.hidden().accessibilityHidden(true)
+        } else {
+            glyph
+                .overlay(CategoryDragHandle(id: category.id, controller: dragController))
+                .accessibilityElement()
+                .accessibilityLabel("Reorder \(category.name)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("settings.categories.handle.\(category.id)")
+                .accessibilityActions {
+                    Button("Move up") { step(category.id, by: -1) }
+                    Button("Move down") { step(category.id, by: 1) }
+                }
+        }
+    }
+
+    private var shownIDs: [String] { (model.categories ?? []).filter { !$0.hidden }.map(\.id) }
+
+    /// VoiceOver's Move up / Move down: one place, saved at once.
+    private func step(_ id: String, by delta: Int) {
+        let order = shownIDs
+        guard let index = order.firstIndex(of: id), order.indices.contains(index + delta) else { return }
+        model.setShownOrder(GuideCategoryColumns.moved(order, moving: id, onto: order[index + delta]))
+    }
+
+    fileprivate var acceptsDrop: Bool { drag.accepts }
+
+    fileprivate func dragEntered(_ target: Category) {
+        guard !target.hidden else { return }
+        drag.entered(target.id, shown: shownIDs)
+    }
+
+    /// The drop: saves the order made, only from this editor's own drag (a drop from anywhere else is refused).
+    fileprivate func commitDrag() -> Bool {
+        let accepted = drag.accepts
+        if let order = drag.drop(shown: shownIDs) { model.setShownOrder(order) }
+        return accepted
+    }
+
+    /// A row the dragged category passes over takes it into its place; the drop saves the order made.
+    private struct CategoryDrop: DropDelegate {
+        let target: Category
+        let page: GuideCategoriesTouchPage
+
+        func validateDrop(info: DropInfo) -> Bool { page.acceptsDrop }
+        func dropEntered(info: DropInfo) { page.dragEntered(target) }
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: page.acceptsDrop ? .move : .forbidden) }
+        func performDrop(info: DropInfo) -> Bool { page.commitDrag() }
     }
 }
 
-/// 1.9.0 (A3): the iPad's Search tab: the Search page (its results open the programme and channel cards over it). No Jump
-/// to: the Guide's day chips and its free pan move the grid (G4).
-struct GuidePadSearchTab: View {
-    let app: AppModel
-    let browse: BrowseModel
+/// Codex r1/r2: the ≡ handles' drag delegate, in UIKit, because SwiftUI's `onDrag` never says when a drag ends without a
+/// drop here. One per editor, held in its `@State` (a `UIDragInteraction` holds its delegate weakly). The drag's end
+/// (dropped, released outside the editor, cancelled) is reported for the category it began with, and the handle it began
+/// on is kept until then: a drag across the columns redraws its row, which would otherwise drop the handle, its
+/// interaction and so the end, leaving the preview on screen. The drag stays inside the app.
+@MainActor
+final class CategoryDragController: NSObject, UIDragInteractionDelegate {
+    var begin: (String) -> Void = { _ in }
+    var end: (String) -> Void = { _ in }
+    /// The drag under way: its category and the handle it began on (kept alive until the drag ends).
+    private var active: (id: String, handle: UIView, session: UIDragSession)?
 
-    var body: some View {
-        NavigationStack {
-            GuideSearchPage(model: browse, date: GuideNavigation.rounded(Date()), canJump: false, startWithJump: false,
-                            openChannel: { app.presenter.present(.channelCard($0, origin: "Search")) },
-                            openProgramme: { app.presenter.present(.programmeCard($0, $1, origin: "Search")) },
-                            showGuide: { _ in }, actions: .app(app, browse: browse))
-                .toolbar(.hidden, for: .navigationBar)
-        }
-        .overlay(alignment: .topLeading) { SportPadPig() }
+    func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: UIDragSession) -> [UIDragItem] {
+        // Codex r2 check: one category at a time; a second finger's drag would overwrite the first's preview and cleanup.
+        guard active == nil, let handle = interaction.view as? CategoryHandleView, let id = handle.categoryID else { return [] }
+        active = (id, handle, session)
+        begin(id)
+        return [UIDragItem(itemProvider: NSItemProvider(object: id as NSString))]
     }
+
+    func dragInteraction(_ interaction: UIDragInteraction,
+                         sessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
+
+    func dragInteraction(_ interaction: UIDragInteraction, session: UIDragSession, didEndWith operation: UIDropOperation) {
+        guard let active, active.session === session else { return }
+        self.active = nil
+        end(active.id)
+    }
+}
+
+/// The ≡'s touch area: carries its category for the editor's drag delegate.
+final class CategoryHandleView: UIView {
+    var categoryID: String?
+}
+
+private struct CategoryDragHandle: UIViewRepresentable {
+    let id: String
+    let controller: CategoryDragController
+
+    func makeUIView(context: Context) -> CategoryHandleView {
+        let view = CategoryHandleView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+        view.categoryID = id
+        view.addInteraction(UIDragInteraction(delegate: controller))
+        return view
+    }
+
+    func updateUIView(_ view: CategoryHandleView, context: Context) { view.categoryID = id }
 }
 #endif

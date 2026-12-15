@@ -124,8 +124,9 @@ struct LibraryView: View {
                 .onAppear { PigTVSignpost.tabContentAppeared("search") }
                 #else
                 // 1.9.0 (iPad, A3): Search is a tab, before Settings, as on the TV (the Guide has no Search button).
+                // 1.11.0 R8: the TV's design (the field, counted pills, one ranked list, one action a row).
                 if Self.hasSearchTab {
-                    GuidePadSearchTab(app: model, browse: browse)
+                    SearchTabPad(app: model, browse: browse)
                         .id(ObjectIdentifier(browse))
                         .tabItem { Label("Search", systemImage: "magnifyingglass") }
                         .tag("search")

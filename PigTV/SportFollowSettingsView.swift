@@ -44,14 +44,46 @@ private struct SportQuestionAlert: ViewModifier {
         content
             .alert(q?.title ?? "", isPresented: Binding(get: { presenter.current != nil },
                                                         set: { if !$0 { presenter.dismiss() } }), presenting: q) { q in
-                Button(q.confirm, role: q.confirmIsDestructive ? .destructive : .cancel) { presenter.answer(true) }
+                let roles = q.roles(isPad: PadIdiom.isPad)
+                Button(q.confirm, role: roles.confirm.button) { presenter.answer(true) }
                     .accessibilityIdentifier("settings.sport.question.confirm")
-                Button(q.cancel, role: q.confirmIsDestructive ? .cancel : .destructive) { presenter.answer(false) }
+                Button(q.cancel, role: roles.cancel.button) { presenter.answer(false) }
                     .accessibilityIdentifier("settings.sport.question.cancel")
             } message: { q in
                 if let message = q.message { Text(message) }
             }
             .onDisappear { presenter.dismiss() }
+    }
+}
+
+/// A question's button role: its destructive choice, the safe Cancel, or a plain one.
+nonisolated enum SportQuestionRole: Equatable, Sendable {
+    case destructive, cancel, plain
+
+    var button: ButtonRole? {
+        switch self {
+        case .destructive: .destructive
+        case .cancel: .cancel
+        case .plain: nil
+        }
+    }
+}
+
+nonisolated extension SportFollowLogic {
+    /// A followed sport's page has nothing left to show: the follows are read and the sport is not among them.
+    static func pageGone(_ sport: String, follows: SportFollows?) -> Bool {
+        guard let follows else { return false }
+        return follows.entry(sport) == nil
+    }
+}
+
+nonisolated extension SportQuestion {
+    /// The confirm and cancel buttons' roles. The safe choice keeps the cancel role (the alert's default). Codex r1: on the
+    /// iPad nothing is red (red only for live and Recording), so the destructive choice (Stop following, Remove) is plain
+    /// there; the Apple TV and the iPhone keep it destructive.
+    func roles(isPad: Bool) -> (confirm: SportQuestionRole, cancel: SportQuestionRole) {
+        let risky: SportQuestionRole = isPad ? .plain : .destructive
+        return confirmIsDestructive ? (risky, .cancel) : (.cancel, risky)
     }
 }
 
@@ -180,7 +212,8 @@ struct SportSettingsSection: View {
             // Round 53: the scores first (Hide scores, Score delay), then your sport.
             Section {
                 spoilerRow(follows.spoilerFree)
-                if delay.shown { scoreDelayLink }
+                // R9 (iPad): Score delay is edited here, in place; the iPhone opens its page.
+                if delay.shown { if PadIdiom.isPad { SportScoreDelayRow(delay: delay) } else { scoreDelayLink } }
             }
             Section {
                 // #317 (Mark, 14 Nov 2026): each sport always shows its reorder handle; the drop is saved at once.
@@ -424,7 +457,7 @@ struct SportSettingsSection: View {
         #else
         return Button { route = .addSport } label: {
             HStack {
-                Label("Add a sport", systemImage: "plus").foregroundStyle(Color.pigAccentText)
+                SettingsPlainLabel(title: "Add a sport", systemImage: "plus").foregroundStyle(Color.pigAccentText)
                 Spacer(minLength: 8)
                 PushChevron()
             }
@@ -697,7 +730,7 @@ private struct SportSuggestionRow: View {
         #else
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             text
-            HStack(spacing: PigSpacing.l) { buttons }.buttonStyle(.borderless)
+            HStack(spacing: PigSpacing.l) { buttons.settingsPadButton() }.buttonStyle(.borderless)
         }
         .listRowBackground(Color.pigRaised)
         .accessibilityElement(children: .contain)
@@ -729,13 +762,36 @@ struct SportFollowScreen: View {
     @Environment(\.colorScheme) private var scheme
     /// Follow a team…'s search (a cover on the TV, pushed on iOS from outside the Form, which is in edit mode).
     @State private var searching = false
+    #if os(iOS)
+    /// R9 (iPad): this page is a step beside the Settings menu; it opens the search as a step and finishes by going back.
+    @Environment(\.settingsSteps) private var steps
+    #endif
 
     var body: some View {
         page
             .sportQuestions(questions)
-            .onAppear { model.message = "" }
+            .onAppear {
+                model.message = ""
+                // Codex r2: it went while a step above it was shown (its Follow search): Back closes it as well.
+                if SportFollowLogic.pageGone(sport, follows: model.follows) { close() }
+            }
             // Stopped following here or on another device: nothing left to show.
-            .onChange(of: model.entry(sport) == nil) { _, gone in if gone && model.follows != nil { dismiss() } }
+            .onChange(of: SportFollowLogic.pageGone(sport, follows: model.follows)) { _, gone in if gone { close() } }
+    }
+
+    /// Back to Settings › Sport: the iPad's step goes back, a pushed page or a cover is dismissed.
+    private func close() {
+        #if os(iOS)
+        if let steps { steps.close(); return }
+        #endif
+        dismiss()
+    }
+
+    private func openSearch() {
+        #if os(iOS)
+        if let steps { steps.open(.follow(sport)); return }
+        #endif
+        searching = true
     }
 
     @ViewBuilder
@@ -774,15 +830,21 @@ struct SportFollowScreen: View {
 
     @ViewBuilder
     private var stopAction: some View {
+        #if os(tvOS)
         let stop = Button(role: .destructive) {
-            Task { if await model.removeSport(sport, ask: questions.ask) { dismiss() } }
+            Task { if await model.removeSport(sport, ask: questions.ask) { close() } }
         } label: { Label("Stop following \(sport)", systemImage: "xmark.circle") }
             .disabled(!model.canEdit)
             .accessibilityIdentifier("settings.sport.stop")
-        #if os(tvOS)
         DetailActions { stop }
         #else
-        stop
+        // R9 (iPad): words only, in the text colour (red only for live and Recording).
+        Button(role: PadIdiom.isPad ? nil : .destructive) {
+            Task { if await model.removeSport(sport, ask: questions.ask) { close() } }
+        } label: { SettingsPlainLabel(title: "Stop following \(sport)", systemImage: "xmark.circle") }
+            .settingsPadButton(width: nil)
+            .disabled(!model.canEdit)
+            .accessibilityIdentifier("settings.sport.stop")
         #endif
     }
 
@@ -826,7 +888,11 @@ struct SportFollowScreen: View {
 
     private func addLeagueButton(_ league: SportCatalog.League) -> some View {
         Button { Task { await model.addLeague(sport, league.league) } } label: {
+            #if os(tvOS)
             Label(league.label, systemImage: "plus")
+            #else
+            SettingsPlainLabel(title: league.label, systemImage: "plus")
+            #endif
         }
         .disabled(!model.canEdit)
         .accessibilityIdentifier("settings.sport.addLeague.\(league.league)")
@@ -901,9 +967,9 @@ struct SportFollowScreen: View {
             .disabled(!model.canEdit || full)
             .accessibilityIdentifier("settings.sport.follow")
         #else
-        Button { searching = true } label: {
+        Button { openSearch() } label: {
             HStack {
-                Label(title, systemImage: "magnifyingglass").foregroundStyle(Color.pigAccentText)
+                SettingsPlainLabel(title: title, systemImage: "magnifyingglass").foregroundStyle(Color.pigAccentText)
                 Spacer(minLength: 8)
                 PushChevron()
             }
@@ -934,6 +1000,10 @@ struct SportAddSportScreen: View {
     /// The sport just followed (nil: none).
     let done: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    /// R9 (iPad): a step beside the Settings menu; a sport added goes back to Settings › Sport.
+    @Environment(\.settingsSteps) private var steps
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -975,7 +1045,7 @@ struct SportAddSportScreen: View {
             #if os(tvOS)
             done(added ? sport : nil)
             #else
-            if added { dismiss() }
+            if added { if let steps { steps.close() } else { dismiss() } }
             done(added ? sport : nil)
             #endif
         }
@@ -990,6 +1060,10 @@ struct SportNameSearchScreen: View {
     let sport: String
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    /// R9 (iPad): a step beside the Settings menu; a name followed goes back to the sport's page.
+    @Environment(\.settingsSteps) private var steps
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -1044,7 +1118,13 @@ struct SportNameSearchScreen: View {
     }
 
     private func choose(_ name: String) {
-        Task { if await model.follow(sport, name) { dismiss() } }
+        Task {
+            guard await model.follow(sport, name) else { return }
+            #if os(iOS)
+            if let steps { steps.close(); return }
+            #endif
+            dismiss()
+        }
     }
 }
 
@@ -1123,9 +1203,13 @@ private struct SportRowAction: View {
             #if os(tvOS)
             Text(title)
             #else
-            Image(systemName: systemImage)
+            // R9 (iPad): words only, one width for every row's action.
+            if PadIdiom.isPad { Text(title) } else { Image(systemName: systemImage) }
             #endif
         }
+        #if os(iOS)
+        .settingsPadButton(width: SettingsPadButtons.rowAction)
+        #endif
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
     }

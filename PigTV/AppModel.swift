@@ -1178,6 +1178,9 @@ final class AppModel: ChangeSuppressing {
         model.guideCategories.useFixture(GuideFixtures.categories())
         serverInfo = info
         user = GuideFixtures.user()
+        // 1.11.0 R9: signed in to the fixture's server, as a real sign-in leaves it (Settings › Account showed a blank
+        // server on a simulator that had never signed in: the fixture never set it).
+        if serverText.isEmpty { serverText = address.url.absoluteString }
     }
 
     // Offline player fixture (build 29, PIGTV_UI_TEST_SCREEN=player |

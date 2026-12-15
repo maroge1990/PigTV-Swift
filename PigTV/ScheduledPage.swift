@@ -109,16 +109,27 @@ struct ScheduledPage: View {
     var openGuide: () -> Void = {}
     private let store: RecordingsStore
     private let actions: ActionState
+    /// 1.11.0 (iPad R7): drawn inside the centred Scheduled card: its title in the card, no page scroll or bar of its own
+    /// (the card hugs it and scrolls inside past its cap).
+    var card = false
+    /// Codex r1 (high): in the card, an action that starts the 10 s Undo closes the card first, so its toast (drawn at the
+    /// app's root, under a full-screen cover) is on screen before the removal commits.
+    var closeForUndo: () -> Void = {}
+    /// R7: the card's width; under 860 pt (the 11-inch upright) its columns stack, so Coming up's names have room.
+    @State private var cardWidth: CGFloat = 0
     /// #12 (D-42): the losing schedule whose "Record this one instead" is being confirmed.
     @State private var choosing: ScheduledRecording?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
-    init(model: BrowseModel, presenter: AppPresenter, openGuide: @escaping () -> Void = {}) {
+    init(model: BrowseModel, presenter: AppPresenter, openGuide: @escaping () -> Void = {}, card: Bool = false,
+         closeForUndo: @escaping () -> Void = {}) {
         self.model = model
         self.presenter = presenter
         self.openGuide = openGuide
+        self.card = card
+        self.closeForUndo = closeForUndo
         self.store = model.recordingStore
         self.actions = model.actions
     }
@@ -147,10 +158,43 @@ struct ScheduledPage: View {
     }
 
     var body: some View {
+        if card {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("scheduled.card")
+                .task { await model.reloadRules() }
+                .modifier(ScheduledChoice(model: model, choosing: $choosing))
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ScrollView {
+            content
+            .padding(.horizontal, ScheduledMetrics.pagePadding)
+            .padding(.bottom, PigSpacing.l)
+        }
+        #if os(iOS)
+        .refreshable { await model.loadRecordings(); await model.reloadRules() }
+        .navigationTitle("Scheduled")
+        .navigationBarTitleDisplayMode(.large)
+        #endif
+        .pigPageBackdrop()
+        .accessibilityIdentifier("scheduled.page")
+        .task { await model.reloadRules() }
+        .modifier(ScheduledChoice(model: model, choosing: $choosing))
+    }
+
+    private var content: some View {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
                 #if os(tvOS)
                 Text("Scheduled").font(ScheduledMetrics.heading).accessibilityAddTraits(.isHeader)
+                #else
+                if card {
+                    Text("Scheduled").font(.system(size: PigPadType.heading, weight: .bold)).accessibilityAddTraits(.isHeader)
+                }
                 #endif
                 status
                 if case .failed(let failure) = state {
@@ -177,6 +221,12 @@ struct ScheduledPage: View {
                             }
                         }
                     }
+                } else if card && cardWidth > 0 && cardWidth < 860 {
+                    VStack(alignment: .leading, spacing: PigSpacing.xl) {
+                        comingUp
+                        rulesSection
+                        attentionSection
+                    }
                 } else {
                     HStack(alignment: .top, spacing: ScheduledMetrics.columnGap) {
                         comingUp.frame(maxWidth: .infinity, alignment: .leading).tvFocusSection()
@@ -189,18 +239,6 @@ struct ScheduledPage: View {
                     }
                 }
             }
-            .padding(.horizontal, ScheduledMetrics.pagePadding)
-            .padding(.bottom, PigSpacing.l)
-        }
-        #if os(iOS)
-        .refreshable { await model.loadRecordings(); await model.reloadRules() }
-        .navigationTitle("Scheduled")
-        .navigationBarTitleDisplayMode(.large)
-        #endif
-        .pigPageBackdrop()
-        .accessibilityIdentifier("scheduled.page")
-        .task { await model.reloadRules() }
-        .modifier(ScheduledChoice(model: model, choosing: $choosing))
     }
 
     @ViewBuilder
@@ -209,7 +247,9 @@ struct ScheduledPage: View {
             PigStaleNotice(since: state.staleSince, retry: { await model.loadRecordings() }, identifier: "scheduled.stale")
         }
         if let error = actions.actionError {
-            Text(error).font(ScheduledMetrics.detail).foregroundStyle(Color.pigDanger).accessibilityIdentifier("scheduled.error")
+            // Codex r2: red only for live and Recording on the iPad; the TV and iPhone keep their style.
+            Text(error).font(ScheduledMetrics.detail).foregroundStyle(PadIdiom.isPad ? Color.pigText : Color.pigDanger)
+                .accessibilityIdentifier("scheduled.error")
         } else if let message = actions.actionMessage {
             Text(message).font(ScheduledMetrics.detail).foregroundStyle(.secondary)
         }
@@ -240,6 +280,7 @@ struct ScheduledPage: View {
                                 } else {
                                     model.cancelWithUndo(item, presenter: presenter)
                                 }
+                                closeForUndo()
                             }, choose: { choosing = item })
             }
         }
@@ -248,14 +289,20 @@ struct ScheduledPage: View {
     // MARK: Rules
 
     private var rulesSection: some View {
-        ScheduledRulesList(model: model, rules: rules, remove: { model.removeRuleWithUndo($0, presenter: presenter) })
+        ScheduledRulesList(model: model, rules: rules, remove: {
+            model.removeRuleWithUndo($0, presenter: presenter)
+            closeForUndo()
+        })
     }
 
     // MARK: Needs attention
 
     private var attentionSection: some View {
         ScheduledAttentionList(items: attention, busy: actions.mutationBusy, loading: state == .loading,
-                               delete: { ScheduledRows.delete($0, model: model, presenter: presenter) })
+                               delete: {
+                                   ScheduledRows.delete($0, model: model, presenter: presenter)
+                                   closeForUndo()
+                               })
     }
 }
 
@@ -327,7 +374,7 @@ private struct ScheduleRow: View {
                         Text(when).font(ScheduledMetrics.chip).pigFigures().foregroundStyle(.secondary)
                     }
                     HStack(spacing: PigSpacing.s) {
-                        Text(item.title).font(ScheduledMetrics.title).lineLimit(1)
+                        Text(PadIdiom.isPad ? RecordingsPad.title(item.title) : item.title).font(ScheduledMetrics.title).lineLimit(1)
                         if let rule, !compact { RuleChip(text: rule) }
                     }
                     Text((item.isWaitingForChannel ? [state] : [item.channel_name ?? "Channel unavailable", compact ? rule : state])
@@ -432,7 +479,10 @@ struct ScheduledRulesList: View {
             ForEach(rules) { rule in
                 HStack(spacing: PigSpacing.m) {
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                        Text(rule.summary).font(ScheduledMetrics.title).lineLimit(1)
+                        // 1.11.0 (iPad): a long rule name wraps to a second line.
+                        Text(PadIdiom.isPad ? RecordingsPad.title(rule.summary) : rule.summary).font(ScheduledMetrics.title)
+                            .lineLimit(PadIdiom.isPad ? 2 : 1)
+                            .fixedSize(horizontal: false, vertical: PadIdiom.isPad)
                         Text([rule.detail, rule.setBy].compactMap { $0 }.joined(separator: " · "))
                             .font(ScheduledMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
                             .accessibilityIdentifier("rules.setBy.\(rule.id)")
@@ -478,17 +528,20 @@ struct ScheduledAttentionList: View {
             ForEach(items) { item in
                 let (kind, title, detail) = Self.text(item)
                 HStack(spacing: PigSpacing.m) {
+                    // 1.11.0 (iPad): red is for live and Recording only; Failed is in the text colour.
+                    let tint = kind == "Missed" ? Color.pigWarning : PadIdiom.isPad ? Color.pigText : Color.pigDanger
                     Text(kind).font(ScheduledMetrics.chip)
-                        .foregroundStyle(kind == "Missed" ? Color.pigWarning : Color.pigDanger)
+                        .foregroundStyle(tint)
                         .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
-                        .background((kind == "Missed" ? Color.pigWarning : Color.pigDanger).opacity(0.16),
+                        .background((kind == "Missed" ? Color.pigWarning : PadIdiom.isPad ? Color.pigRaised : Color.pigDanger)
+                                        .opacity(kind == "Missed" || !PadIdiom.isPad ? 0.16 : 1),
                                     in: RoundedRectangle(cornerRadius: PigRadius.inner))
                     VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                         Text(title).font(ScheduledMetrics.title).lineLimit(1)
                         Text(detail).font(ScheduledMetrics.detail).foregroundStyle(.secondary).lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { delete(item) } label: { Text("Delete").foregroundStyle(Color.pigDanger) }
+                    Button { delete(item) } label: { Text("Delete").foregroundStyle(PadIdiom.isPad ? Color.pigText : Color.pigDanger) }
                         .disabled(busy)
                         .accessibilityLabel("Delete \(title)")
                         .accessibilityIdentifier("scheduled.delete.\(item.id)")
@@ -521,8 +574,14 @@ private struct ScheduledSectionTitle: View {
         #if os(tvOS)
         Text(text).font(ScheduledMetrics.section).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
         #else
-        Text(text.uppercased()).font(ScheduledMetrics.section).tracking(1.2).foregroundStyle(.secondary)
-            .accessibilityAddTraits(.isHeader)
+        // 1.11.0 (iPad): sentence case, as every iPad label.
+        if PadIdiom.isPad {
+            Text(text).font(.system(size: PigPadType.label, weight: .bold)).foregroundStyle(Color.pigText)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text.uppercased()).font(ScheduledMetrics.section).tracking(1.2).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+        }
         #endif
     }
 }
@@ -571,7 +630,7 @@ struct ScheduledSubpage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: PigSpacing.m) {
                 if let error = actions.actionError {
-                    Text(error).font(ScheduledMetrics.detail).foregroundStyle(Color.pigDanger)
+                    Text(error).font(ScheduledMetrics.detail).foregroundStyle(PadIdiom.isPad ? Color.pigText : Color.pigDanger)
                 }
                 if route == .rules {
                     ScheduledRulesList(model: model, rules: ScheduledRows.rules(store.rules, hidden: store.pendingRemovals),

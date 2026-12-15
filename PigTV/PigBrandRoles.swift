@@ -201,6 +201,8 @@ nonisolated enum PigPadType {
     /// Names, labels, links and "‹ Sport" (A5, B1, B4).
     static let label: CGFloat = 14
     static let table: CGFloat = 15
+    /// 1.11.0 (R2): a recording row's names and status at the iPad's size.
+    static let rowTitle: CGFloat = 17
     static let cardTitle: CGFloat = 20
     static let heading: CGFloat = 22
     /// The banner and page titles: 30 on the 13-inch (and every sport page), 26 on the 11-inch banner (B5, C1).

@@ -57,7 +57,7 @@ struct PigTVApp: App {
             GuideTestScreen()
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "home" {
             HomeTestScreen()
-        } else if ["tab-guide", "tab-recordings", "tab-settings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
+        } else if ["tab-guide", "tab-recordings", "tab-search", "tab-settings"].contains(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "") {
             // The library fixture inside the tab bar, opened on that tab (design checks).
             HomeTestScreen(initialTab: String((ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] ?? "").dropFirst(4)))
         } else if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCREEN"] == "splash" {
@@ -292,7 +292,11 @@ private struct HomeTestScreen: View {
             // The Undo toast, as ContentView shows it over the tabs (Apple 122).
             .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
             .task {
-                model.injectHomeFixture()
+                // The fixture's server search (PIGTV_UI_TEST_LIBRARY_SEARCH=1) with the account's follows, as the
+                // record screens have them: AFL and Collingwood followed (Following), so Carlton offers Follow.
+                let librarySearch = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LIBRARY_SEARCH"] == "1"
+                model.injectHomeFixture(sportFollows: librarySearch)
+                if librarySearch, let browse = model.browse { GuideFixtures.applySearchFollows(to: browse) }
                 if let front = Self.front { model.browse?.sportFront.setFixture(front) }
                 if initialTab == "recordings", let browse = model.browse { GuideFixtures.addSchedules(to: browse) }
                 PageStateFixtures.apply(model)
