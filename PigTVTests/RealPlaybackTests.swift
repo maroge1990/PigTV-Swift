@@ -938,11 +938,19 @@ final class RealPlaybackTests: XCTestCase {
         return (app, browse, event)
     }
 
+    /// 1.12.0 Codex R1 #7: the quiet step-down is the Apple TV's alone (Q7 B); the touch apps play a game as before.
+    private func requireStepDown() throws {
+        #if !os(tvOS)
+        throw XCTSkip("the step-down is the Apple TV's")
+        #endif
+    }
+
     /// 1.12.0 (item 12, Q7 B, Mark): Select on a game plays the best feed at once (the tuning card); when it fails to
     /// start (here its resolve), the next feed plays quietly: the same play, no error, never forced. Before this change
     /// the play stopped on "This channel couldn't start" with the game's other feeds untried.
     func testASportPlayStepsDownQuietlyWhenTheBestFeedsResolveFails() async throws {
         try requireFixture()
+        try requireStepDown()
         let server = try sportServer(failing: ["701"])
         let (app, _, event) = try await sportApp(server)
         app.playSportEvent(event)
@@ -965,6 +973,7 @@ final class RealPlaybackTests: XCTestCase {
     /// deadline) also steps down, its session released before the next resolve.
     func testASportPlayStepsDownWhenTheBestFeedNeverShowsAPicture() async throws {
         try requireFixture()
+        try requireStepDown()
         let server = try sportServer(failing: ["701"], hangs: true)
         let (app, _, event) = try await sportApp(server)
         app.playSportEvent(event)
@@ -986,6 +995,7 @@ final class RealPlaybackTests: XCTestCase {
     /// feed (here 2:88) without resolving it.
     func testAStepDownWhoseReleaseFailsUsesUpNoFeed() async throws {
         try requireFixture()
+        try requireStepDown()
         let server = try FakePigTVServer(resolve: { count, _ in FakePigTVServer.decision(session: count == 1 ? "hang1" : "s\(count)") },
                                          routes: .init(answer: { request in
             request.method == "DELETE" && request.path == "/api/playback/hang1"
@@ -1008,6 +1018,7 @@ final class RealPlaybackTests: XCTestCase {
     /// when it fails to start, the next feed is the one after it. Before, the adopted feed (1:702) was tried again.
     func testAStepDownNeverRetriesTheFeedAServerFallbackPlayed() async throws {
         try requireFixture()
+        try requireStepDown()
         let fallback = #"{"strategy":"transcode","url":"/api/transcode/hang1/master.m3u8","sessionId":"hang1","container":"hls","videoMode":"copy","info":{"fps":"25/1","video":"h264","width":320,"height":180},"fallback":{"reason":"placeholder","from":{"sourceId":1,"id":"701","name":"ESPN UHD"},"to":{"sourceId":1,"id":"702","name":"ESPN HD"}}}"#
         let server = try FakePigTVServer(resolve: { count, _ in
             count == 1 ? .json(fallback) : FakePigTVServer.decision(session: "s\(count)")
@@ -1025,8 +1036,36 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R1 #7: a feed whose airing of the game has ended by the time its resolve would go (checked again just
+    /// before it) is never tuned: here every feed's airing ends while the failed feed's session is released, so the play
+    /// stops on the error with nothing past the first resolve. Before, the step-down kept the list made at the press.
+    func testAStepDownNeverTunesAFeedWhoseAiringEndedMeanwhile() async throws {
+        try requireFixture()
+        try requireStepDown()
+        let released = Locked(false)
+        let server = try FakePigTVServer(resolve: { count, _ in FakePigTVServer.decision(session: count == 1 ? "hang1" : "s\(count)") },
+                                         routes: .init(answer: { request in
+            if request.method == "DELETE", request.path == "/api/playback/hang1" { released.value = true }
+            return nil
+        }))
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["1:702", "2:88"])
+        let over = event.end.addingTimeInterval(60)
+        playback.clock = { released.value ? over : Date() }
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the error", timeout: 20) { playback.error != nil }
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701"], "no feed tuned outside its airing")
+        XCTAssertFalse(playback.canRetry, "Try again would tune it")
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
     /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
     func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
+        try requireStepDown()
         let server = try sportServer(failing: ["701", "702", "88"])
         let (app, _, event) = try await sportApp(server)
         app.playSportEvent(event)
@@ -1049,7 +1088,11 @@ final class RealPlaybackTests: XCTestCase {
         app.playSportEvent(event)
         let playback = try XCTUnwrap(app.playback)
         XCTAssertEqual(playback.channel.id, "1:702", "the kept feed")
+        #if os(tvOS)
         XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["1:701", "2:88"], "then the best, and the rest")
+        #else
+        XCTAssertTrue(playback.stepDown.isEmpty, "Codex R1 #7: no automatic step-down on the touch apps")
+        #endif
         await app.endPlayback(playback)
         app.playSportEvent(event, channel: event.channels[2])
         let named = try XCTUnwrap(app.playback)

@@ -44,4 +44,29 @@ final class SportFeedsTests: XCTestCase {
     func testAGameWithNoFeedHasNothingToPlay() {
         XCTAssertNil(SportFeeds.pick(game([]), kept: nil, now: now))
     }
+
+    /// 1.12.0 Codex R1 #7: the default and the step-down are feeds airing the game now, by their own airing: never one
+    /// starting within five minutes, and never the best when none airs (it would tune what its channel shows first).
+    /// Before, a feed starting in 3 minutes was the default and a game with no feed on air played its best regardless.
+    func testOnlyFeedsAiringTheGameNowArePickedOrSteppedTo() throws {
+        let soon = game([feed("701", from: 3, to: 120), feed("702"), feed("88", from: 4, to: 100)])
+        let pick = try XCTUnwrap(SportFeeds.pick(soon, kept: nil, now: now))
+        XCTAssertEqual(pick.feed.id, "1:702", "the best starts in 3 minutes: not yet")
+        XCTAssertEqual(pick.stepDown.map(\.id), [], "nor is a feed starting in 4 minutes stepped to")
+        XCTAssertEqual(SportFeeds.pick(soon, kept: "1:701", now: now)?.feed.id, "1:702", "a kept feed not on yet")
+        let none = game([feed("701", from: 3, to: 120), feed("702", from: -60, to: -1)])
+        XCTAssertNil(SportFeeds.pick(none, kept: nil, now: now), "nothing airs: nothing is tuned")
+        XCTAssertNil(SportFeeds.pick(none, kept: "1:701", now: now))
+    }
+
+    /// Codex R1 #7: a step-down feed is checked again just before its resolve: the first still airing the game.
+    func testAStepDownFeedIsTunedOnlyInsideItsAiring() {
+        let at = { (minutes: Double) in self.now.addingTimeInterval(minutes * 60) }
+        XCTAssertTrue(SportFeeds.airs(start: at(-10), end: at(10), at: now))
+        XCTAssertFalse(SportFeeds.airs(start: at(-10), end: now, at: now), "its airing has ended")
+        XCTAssertFalse(SportFeeds.airs(start: at(1), end: at(10), at: now), "not on yet")
+        let airings = [(start: at(-60), end: at(-1)), (start: at(2), end: at(30)), (start: at(-5), end: at(30))]
+        XCTAssertEqual(SportFeeds.nextAiring(airings, now: now), 2)
+        XCTAssertNil(SportFeeds.nextAiring(Array(airings.prefix(2)), now: now))
+    }
 }

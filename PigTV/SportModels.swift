@@ -283,11 +283,23 @@ nonisolated enum SportFeeds {
         let stepDown: [SportEventChannel]
     }
 
+    /// 1.12.0 Codex R1 #7: only feeds airing the game now, by their own airing (no five minutes early: tuning early is
+    /// the explicit "Watch when it starts" path's alone), and nil when none does: never the best regardless, which would
+    /// tune whatever its channel shows first.
     static func pick(_ event: SportEvent, kept: String?, now: Date) -> Pick? {
-        let playing = event.channels.filter { SportRows.channelAction(event, on: $0, now: now) == .play }
-        let keptFeed = kept.flatMap { id in playing.first { $0.id == id } }
-        guard let feed = keptFeed ?? event.best else { return nil }
-        return Pick(feed: feed, stepDown: playing.filter { $0.id != feed.id })
+        let airing = event.channels.filter { event.isLive(on: $0, at: now) }
+        let keptFeed = kept.flatMap { id in airing.first { $0.id == id } }
+        guard let feed = keptFeed ?? airing.first else { return nil }
+        return Pick(feed: feed, stepDown: airing.filter { $0.id != feed.id })
+    }
+
+    /// Whether a feed's airing (`start` up to `end`) covers `now`: a step-down feed is tuned only then, checked again
+    /// just before its resolve (Codex R1 #7).
+    static func airs(start: Date, end: Date, at now: Date) -> Bool { start <= now && now < end }
+
+    /// The first of a step-down's feeds (their airings, in order) airing the game at `now`; nil when none does.
+    static func nextAiring(_ airings: [(start: Date, end: Date)], now: Date) -> Int? {
+        airings.firstIndex { airs(start: $0.start, end: $0.end, at: now) }
     }
 }
 

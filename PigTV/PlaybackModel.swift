@@ -21,8 +21,18 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// 1.12.0 (item 12, Q7 B): a Sport game's other feeds on air, best first (`SportFeeds.pick`, set by AppModel). Until
     /// the play has shown a picture, a feed that fails to start (its resolve, or its item) gives way quietly to the next:
     /// no error, the tuning card stays; only the last one's failure is shown. Conflicts are never stepped past (a
-    /// takeover needs the viewer's choice) and nothing is ever forced.
-    var stepDown: [(channel: Channel, programmes: [GuideProgramme])] = []
+    /// takeover needs the viewer's choice) and nothing is ever forced. Codex R1 #7: each feed carries its airing of the
+    /// game and is tuned only inside it (checked when stepped to and again just before its resolve); the Apple TV's only.
+    var stepDown: [StepDownFeed] = []
+    struct StepDownFeed {
+        let channel: Channel
+        let programmes: [GuideProgramme]
+        let start: Date
+        let end: Date
+    }
+    /// Codex R1 #7: the airing of the feed stepped to, until the play shows a picture (nil for the play's own feed,
+    /// checked at the press, and once a picture has shown: a game running long is never cut off).
+    private var feedAiring: (start: Date, end: Date)?
     let player = AVPlayer()
     // Awaited before resolving: used when switching channels so the previous
     // provider stream is released first.
@@ -459,6 +469,15 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     sessionID = nil
                 }
                 guard !ended else { return }
+                // 1.12.0 Codex R1 #7: a feed stepped to is checked again just before its resolve: one whose airing of the
+                // game has ended meanwhile gives way to the next still airing it; with none, nothing is tuned.
+                if !hasPlayed, let airing = feedAiring, !SportFeeds.airs(start: airing.start, end: airing.end, at: clock()),
+                   !stepToNextFeed() {
+                    reconnecting = false
+                    error = "This game is no longer on."
+                    canRetry = false
+                    return
+                }
                 resolveBegan = Date()
                 readyAt = nil
                 modeSwitchedAt = nil
@@ -543,11 +562,15 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// 1.12.0 (item 12, Q7 B): before the first picture, moves the play onto the next feed of `stepDown` (its channel and
     /// guide); false when there is none left, or the play has shown a picture or ended.
+    /// Codex R1 #7: the next feed still airing the game (`clock`); feeds skipped on the way have ended.
     private func stepToNextFeed() -> Bool {
-        guard !hasPlayed, !ended, !stepDown.isEmpty else { return false }
-        let next = stepDown.removeFirst()
+        guard !hasPlayed, !ended,
+              let index = SportFeeds.nextAiring(stepDown.map { (start: $0.start, end: $0.end) }, now: clock()) else { return false }
+        let next = stepDown[index]
+        stepDown.removeFirst(index + 1)
         channel = next.channel
         programmes = next.programmes
+        feedAiring = (start: next.start, end: next.end)
         return true
     }
 
@@ -884,6 +907,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         #endif
         itemPlayed = true
         hasPlayed = true
+        feedAiring = nil // Codex R1 #7: the feed now plays; a recovery or Try again never judges it by its listing
         reconnecting = false
         if !firstPlayReported, var event = eventContext {
             firstPlayReported = true

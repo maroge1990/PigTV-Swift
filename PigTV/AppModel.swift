@@ -1014,9 +1014,13 @@ final class AppModel: ChangeSuppressing {
         let channels = event.channels.map(browse.playable)
         // 1.12.0 (item 12, Q7 B): with no channel named, the feed kept for this game, else the best; the others on air
         // are the play's quiet step-down when it fails to start. A named channel (a choice) plays alone, as before.
+        // Codex R1 #7: by the feeds' own airings; with none airing the game now nothing is tuned (never the first channel
+        // regardless). Tuning early is the explicit "Watch when it starts" path's, which names its channel.
         let pick = channel == nil ? SportFeeds.pick(event, kept: chosenFeeds[event.id], now: Date()) : nil
-        guard let chosen = (channel ?? pick?.feed).map(browse.playable) ?? channels.first else { return }
+        guard let chosen = (channel ?? pick?.feed).map(browse.playable) else { return }
+        #if os(tvOS)
         let before = currentPlayback
+        #endif
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let currentPlayback, currentPlayback.channel.id != chosen.id {
@@ -1030,12 +1034,18 @@ final class AppModel: ChangeSuppressing {
             beginPlayback(chosen, origin: origin)
         }
         leavingContext = nil
-        // Only on the play just made for this choice (a refused or deferred play made none).
+        #if os(tvOS)
+        // Only on the play just made for this choice (a refused or deferred play made none). Codex R1 #7: the Apple TV's
+        // alone (Q7 B); the touch apps keep their plays as they were, with no automatic step-down.
         if let pick, let model = currentPlayback, model !== before, model.channel.id == chosen.id {
-            model.stepDown = pick.stepDown.map(browse.playable)
-                .filter { !browse.isGuideHeading(id: $0.id) } // #372: never a section heading
-                .map { (channel: $0, programmes: browse.programmes(for: $0)) }
+            model.stepDown = pick.stepDown.compactMap { feed -> PlaybackModel.StepDownFeed? in
+                let channel = browse.playable(feed)
+                guard !browse.isGuideHeading(id: channel.id) else { return nil } // #372: never a section heading
+                return PlaybackModel.StepDownFeed(channel: channel, programmes: browse.programmes(for: channel),
+                                                  start: event.start(on: feed), end: event.end(on: feed))
+            }
         }
+        #endif
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
