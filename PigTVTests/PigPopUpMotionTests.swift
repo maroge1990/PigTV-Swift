@@ -30,6 +30,16 @@ final class PigPopUpMotionTests: XCTestCase {
         XCTAssertEqual(PigPopUpMotion.backdropCurve(into: .before), .instant, "the start is drawn, not animated")
     }
 
+    /// 1.12.0 (item 1, S16 on the Apple TV): the TV cover draws the page's capture blurred under the scrim; under Reduce
+    /// Transparency the solid dim (no blur, capture or not); with no capture the 15 % dim alone, never the old frost.
+    func testTheTVBackdropDrawsTheCaptureBlurredElseSolidOrDim() {
+        XCTAssertEqual(PigPopUpMotion.backdropLook(hasCapture: true, reduceTransparency: false), .blurredCapture)
+        XCTAssertEqual(PigPopUpMotion.backdropLook(hasCapture: true, reduceTransparency: true), .solid)
+        XCTAssertEqual(PigPopUpMotion.backdropLook(hasCapture: false, reduceTransparency: true), .solid)
+        XCTAssertEqual(PigPopUpMotion.backdropLook(hasCapture: false, reduceTransparency: false), .dim)
+        XCTAssertEqual(PigPopUpMotion.captureScale, 1, "one pixel a point under a 6 pt blur")
+    }
+
     // MARK: The card
 
     func testTheCardGrowsFrom94PercentAnd97ForTheWideCard() {

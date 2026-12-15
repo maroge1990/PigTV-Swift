@@ -30,7 +30,7 @@ final class PigPopUpStructureTests: XCTestCase {
     static let allowed: [String: [Kind: (count: Int, reason: String)]] = [
         "PigPopUp.swift": [.background: (1, "the Apple TV's and the iPhone's pop-up cover backdrop (PigPopUpBackground: none when hosted)")],
         "PigPopUpHost.swift": [.cover: (2, "pigPopUp's cover where there is no host: the iPhone (iPhone later) and the Apple TV")],
-        "RecordPage.swift": [.background: (1, "the iPhone's Record sheet (SheetSize: none when hosted on the iPad)"),
+        "RecordPage.swift": [.background: (1, "the iPhone's Record sheet, a page background (SheetSize: none when hosted on the iPad)"),
                              .detents: (1, "the iPhone's half-height Record sheet")],
         "DetailComponents.swift": [.background: (1, "DetailPage: a full page in a sheet (none when hosted: the sport event card)"),
                                    .sheet: (3, "detailCover: the iPhone's pages, and pages on the iPad (Settings), not pop-ups")],
@@ -97,6 +97,46 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(root.contains(".pigPopUpHost("), "the tabs install the host")
         let card = Self.code(try SourceFiles.text("PadCard.swift")).joined(separator: "\n")
         XCTAssertTrue(card.contains(".pigPopUpCard(width: width)"), "the card grows by its width")
+    }
+
+    /// 1.12.0 (item 1, S16 on the Apple TV): in the code compiled for tvOS no pop-up sets its own backdrop either. The one
+    /// pop-up `presentationBackground` is the helper's (`pigPopUpBackground`, PigPopUp.swift), and it draws no material;
+    /// the others are pages' own page backgrounds, named here with why (RecordPage's `SheetSize` one, the third page
+    /// background, is the iPhone's sheet and not compiled for tvOS). On 1.11.0 RecordPage drew `PigPopUpBackdrop` itself,
+    /// the Guide's Category list set a clear background, and the helper's backdrop was the ultraThinMaterial frost.
+    static let televisionBackgrounds: [String: (count: Int, reason: String)] = [
+        "PigPopUp.swift": (1, "pigPopUpBackground: the one pop-up backdrop (S16)"),
+        "DetailComponents.swift": (1, "DetailPage: a full page's own page background, a page, not a pop-up"),
+        "AppSearchHost.swift": (1, "the Search page's own page background, a page, not a pop-up"),
+    ]
+
+    /// The tvOS code of `text`, without `//` comments.
+    static func televisionCode(_ text: String) -> [String] {
+        BrandRulesTests.tvOSCode(text).components(separatedBy: "\n").map { raw in
+            raw.range(of: "//").map { String(raw[..<$0.lowerBound]) } ?? raw
+        }
+    }
+
+    func testNoTelevisionPopUpSetsItsOwnBackdropAndTheOneBackdropIsNoFrost() throws {
+        let names = try SourceFiles.swiftFiles()
+        XCTAssertGreaterThan(names.count, 50, "the PigTV sources were not found")
+        var problems: [String] = []
+        for name in names {
+            let lines = Self.televisionCode(try SourceFiles.text(name))
+            let count = Self.counts(lines)[.background] ?? 0
+            let allowed = Self.televisionBackgrounds[name]
+            if count != (allowed?.count ?? 0) {
+                problems.append("\(name): \(count) × presentationBackground on tvOS, \(allowed?.count ?? 0) allowed"
+                                + (allowed.map { " (\($0.reason))" } ?? " (a pop-up uses pigPopUpBackground)"))
+            }
+            if name != "PigPopUp.swift", lines.contains(where: { $0.contains("PigPopUpBackdrop(") }) {
+                problems.append("\(name) draws the pop-up backdrop itself (use pigPopUpBackground)")
+            }
+        }
+        XCTAssertTrue(problems.isEmpty, "TV pop-up backdrops outside the helper:\n" + problems.joined(separator: "\n"))
+        let helper = Self.televisionCode(try SourceFiles.text("PigPopUp.swift")).joined(separator: "\n")
+        XCTAssertFalse(helper.contains("Material"), "the TV's pop-up backdrop is the S16 blur, never the frost")
+        XCTAssertTrue(helper.contains("PigPopUpMotion.backdropLook("), "the TV's backdrop picks its look by the one rule")
     }
 
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {

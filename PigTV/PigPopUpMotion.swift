@@ -82,6 +82,29 @@ nonisolated enum PigPopUpMotion {
         reduceTransparency ? solidDimOpacity : dimOpacity
     }
 
+    /// 1.12.0 (item 1, S16 on the Apple TV): what a TV pop-up's cover draws under its card. A cover cannot blur the live
+    /// page without a material (the frost Mark ruled out), so the cover draws a capture of the page taken as it opens,
+    /// blurred 6 pt under the 15 % scrim. Reduce Transparency: no blur, the solid dim. No capture: the 15 % dim alone
+    /// over the page (never the frost).
+    enum BackdropLook: Equatable, Sendable {
+        /// The page's capture, blurred `blurRadius`, under the `dimOpacity` scrim.
+        case blurredCapture
+        /// Reduce Transparency: the scrim at `solidDimOpacity`, no blur.
+        case solid
+        /// No capture: the `dimOpacity` scrim alone.
+        case dim
+    }
+
+    /// The TV backdrop's look for a capture there or not.
+    static func backdropLook(hasCapture: Bool, reduceTransparency: Bool) -> BackdropLook {
+        if reduceTransparency { return .solid }
+        return hasCapture ? .blurredCapture : .dim
+    }
+
+    /// The scale a TV capture is drawn at: one pixel a point is plenty under a 6 pt blur (a quarter of a 4K capture's
+    /// memory), and it is released when the cover closes.
+    static let captureScale: Double = 1
+
     /// The card's opacity.
     static func cardOpacity(_ stage: Stage, reduceMotion: Bool) -> Double {
         switch stage {

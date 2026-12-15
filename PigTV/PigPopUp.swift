@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // 1.5.0 (recording actions, board RFinal): the pieces the new action groups and pop-ups share. A group's buttons are one
 // width (the widest label sets it), words only. A pop-up (the R4 Watch card, the R5 record card) is a card centred over
@@ -72,9 +73,104 @@ struct PigOneWidthLabel: View {
     }
 }
 
+#if os(tvOS)
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
-/// under it). 1.11.1 (item 14): the Apple TV's and the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it
-/// (the real page blurred 6 pt under a 15 % scrim, `PigPopUpHost`; under Reduce Transparency no blur and a solid scrim).
+/// under it). 1.12.0 (item 1, S16 on the Apple TV, the iPad's standard): the page blurred 6 pt under a 15 %
+/// media-canvas scrim, no frost. The cover keeps the system's focus containment, Menu, focus return and one-at-a-time,
+/// but it cannot blur the live page without a material, so it draws a capture of the page taken once as the cover
+/// arrives (`PigPopUpCaptureView`), kept in this view's state and released with the cover. The capture is still: a
+/// video playing under the card shows frozen (or blank where the system will not draw it). Reduce Transparency: no
+/// blur, the solid dim; no capture: the 15 % dim alone (`PigPopUpMotion.backdropLook`).
+struct PigPopUpBackdrop: View {
+    /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
+    static let scrim = Color.pigMediaCanvas
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The page as it was when this pop-up opened.
+    @State private var capture: UIImage?
+
+    var body: some View {
+        let stage = PigPopUpMotion.Stage.open
+        let look = PigPopUpMotion.backdropLook(hasCapture: capture != nil, reduceTransparency: reduceTransparency)
+        ZStack {
+            if look == .blurredCapture, let capture {
+                Image(uiImage: capture)
+                    .resizable()
+                    .blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
+            }
+            Self.scrim.opacity(PigPopUpMotion.dim(reduceTransparency: reduceTransparency) * PigPopUpMotion.backdrop(stage))
+        }
+        .background { PigPopUpCaptureView { capture = $0 } }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// 1.12.0 (item 1): takes the page under a TV pop-up's cover, once, as the cover's view arrives in the window (before
+/// its first frame; nothing on a scroll or a redraw), and hands it to the backdrop after the current update.
+private struct PigPopUpCaptureView: UIViewRepresentable {
+    let captured: @MainActor (UIImage?) -> Void
+
+    final class Probe: UIView {
+        var captured: (@MainActor (UIImage?) -> Void)?
+        private var taken = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard !taken, window != nil else { return }
+            taken = true
+            let image = PigPopUpCapture.page(under: self)
+            let captured = self.captured
+            // Not during SwiftUI's update (the view is arriving): the state is set just after.
+            Task { @MainActor in captured?(image) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let view = Probe(frame: .zero)
+        view.isHidden = true
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.captured = captured
+        return view
+    }
+
+    func updateUIView(_ view: Probe, context: Context) { view.captured = captured }
+}
+
+/// 1.12.0 (item 1): the screen under a presentation, drawn into one image: the root's view, then each presentation above
+/// it up to (not including) the one holding `view`. Nil when that presentation is not found (the backdrop then dims only).
+@MainActor
+enum PigPopUpCapture {
+    static func page(under view: UIView) -> UIImage? {
+        guard let window = view.window, let root = window.rootViewController else { return nil }
+        var layers: [UIView] = []
+        var next: UIViewController? = root
+        var found = false
+        while let controller = next, let shown = controller.viewIfLoaded {
+            if view.isDescendant(of: shown) {
+                found = true
+                break
+            }
+            if shown.window === window { layers.append(shown) }
+            next = controller.presentedViewController
+        }
+        guard found, !layers.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = CGFloat(PigPopUpMotion.captureScale)
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            for layer in layers {
+                layer.drawHierarchy(in: layer.convert(layer.bounds, to: window), afterScreenUpdates: false)
+            }
+        }
+    }
+}
+#else
+/// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
+/// under it). 1.11.1 (item 14): the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it (the real page
+/// blurred 6 pt under a 15 % scrim, `PigPopUpHost`; under Reduce Transparency no blur and a solid scrim). The Apple TV
+/// draws S16 from a capture of the page (1.12.0, item 1, above).
 struct PigPopUpBackdrop: View {
     /// How much the page behind is frosted.
     enum Blur: Equatable { case ultraThin, regular }
@@ -98,6 +194,7 @@ struct PigPopUpBackdrop: View {
         .accessibilityHidden(true)
     }
 }
+#endif
 
 extension View {
     /// The content of a pop-up's presentation: centred over the dimmed, blurred page it came from. 1.11.1 (items 13-14):

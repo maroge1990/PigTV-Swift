@@ -716,7 +716,8 @@ struct RecordPage: View {
         #endif
         #if os(tvOS)
         // 1.5.0 (R5, Q2 A): a centred card over the page it came from, dimmed and blurred, not a full-screen page.
-        .presentationBackground { PigPopUpBackdrop() }
+        // 1.12.0 (item 1): through the one pop-up background (S16), never one of its own.
+        .pigPopUpBackground()
         #endif
         .modifier(SheetSize(screen: screen, compact: compact, hosted: hosted != nil))
         .interactiveDismissDisabled(busy)

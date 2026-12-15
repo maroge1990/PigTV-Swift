@@ -618,7 +618,8 @@ struct GuideView: View {
                 .padding(.leading, GuideCategoryMetrics.cardOrigin.x).padding(.top, GuideCategoryMetrics.cardOrigin.y)
         }
         .ignoresSafeArea()
-        .presentationBackground(.clear)
+        // 1.12.0 (item 1): the one pop-up backdrop (S16: the Guide blurred 6 pt under the 15 % scrim), not a clear one.
+        .pigPopUpBackground()
     }
 
     /// The card comes and goes at once (no slide).
