@@ -396,9 +396,11 @@ final class PlayerTVModelTests: XCTestCase {
         XCTAssertEqual(PigMotion.playerRiseDuration(distance: 2000, pitch: 105), PigMotion.playerRiseCap, accuracy: 1e-9)
     }
 
-    func testTheSportSectionsAreLiveGamesAndThisGame() {
-        XCTAssertEqual(PlayerSwitcherText.title(.liveGames), "Live games")
-        XCTAssertEqual(PlayerSwitcherText.title(.otherChannels), "This game", "P-D2")
+    /// 1.12.0 (item 5, Q9 C): Up opens Live games only, no pills; the game's other feeds are the card's Quality list, so
+    /// nothing is reached two ways. Before, the TV's switcher had Live games and This game pills (P-D2).
+    func testUpOpensLiveGamesOnlyWithNoThisGame() {
+        XCTAssertEqual(PlayerSwitcherSections.tv(otherLiveGames: 9), [.liveGames])
+        XCTAssertEqual(PlayerSwitcherSections.tv(otherLiveGames: 0), [], "L4, K20: only the game watched is live: Up does nothing")
     }
 
     /// Live switcher B (L1, L2, L3). Before: game peeks were 560 wide against the open row's 640, so the clock moved as a

@@ -79,10 +79,10 @@ final class PlayerButtonsUITests: XCTestCase {
     }
 
     /// 1.12.0 (item 5, Q9 C): a play from Sport's card is Pause · Record · Quality · … with no Favourite; Select on Quality
-    /// opens the game's feeds above it on the feed playing, Back returns to the card on Quality. Before, the card had
-    /// Favourite and no Quality.
+    /// opens the game's feeds above it on the feed playing, Back returns to the card on Quality; Up opens Live games and
+    /// Left/Right find no other section. Before, the card had Favourite and no Quality, and Up's stack had This game.
     @MainActor
-    func testTheLiveSportCardHasQualityAndNoFavourite() throws {
+    func testTheLiveSportCardHasQualityAndNoFavouriteAndUpIsLiveGamesOnly() throws {
         let (app, surface) = try launch("player-games", ["PIGTV_UI_TEST_MEASURED": "1"])
         expect(surface, "info; action=0; line=row; button=playPause", "the card opens on Pause", timeout: 8)
         expect(surface, "row=playPause,record,quality")
@@ -100,6 +100,13 @@ final class PlayerButtonsUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         expect(surface, "info; ", "Back returns to the card")
         expect(surface, "button=quality", "on Quality")
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        XCUIRemote.shared.press(.up)
+        expect(surface, "channels", "Up opens Live games")
+        XCTAssertFalse(app.descendants(matching: .any)["player.section.otherChannels"].exists, "no This game pill")
+        XCTAssertFalse(app.descendants(matching: .any)["player.section.liveGames"].exists, "no pills at all")
+        Self.save("player-sport-live-games")
         XCUIRemote.shared.press(.menu)
         expect(surface, "hidden")
         app.terminate()

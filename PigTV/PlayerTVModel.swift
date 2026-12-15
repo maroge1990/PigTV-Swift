@@ -444,18 +444,13 @@ nonisolated enum PlayerSwitcherLayout {
     }
 }
 
-/// The player's switcher sections on the Apple TV (P-D2): a Sport play has Live games and This game (the same match on its
-/// other channels); live TV has one list of channels and no pills.
-nonisolated enum PlayerSwitcherText {
-    static let liveGames = "Live games"
-    static let thisGame = "This game"
-
-    static func title(_ section: PlayerListSection) -> String {
-        switch section {
-        case .liveGames: liveGames
-        case .otherChannels: thisGame
-        }
-    }
+/// 1.12.0 (item 5, T11, T12; Q9 C, Mark 15 Dec 2026): what Up opens on the Apple TV. A play from Sport has one list, Live
+/// games, with no pills: the game's other feeds are the Quality button's (`PlayerQualityList`), so nothing is reached two
+/// ways. L4: the game playing is never a row, so with no other live game Up does nothing (K20). Live TV keeps its one
+/// list of channels. (The iPad keeps its Live games and Quality buttons.)
+nonisolated enum PlayerSwitcherSections {
+    /// `otherLiveGames`: the Live games rows, the game playing left out (`PlayerGames.switcherGames`).
+    static func tv(otherLiveGames: Int) -> [PlayerListSection] { otherLiveGames > 0 ? [.liveGames] : [] }
 }
 
 // MARK: Quality list (1.12.0 item 5; Q7 B, Q9 C, S17)

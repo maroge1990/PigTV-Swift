@@ -431,6 +431,21 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertNil(PlayerGames.openingSection(PlayerGames.sections(alone, playing: 0, gameChannels: [])))
     }
 
+    /// 1.12.0 (item 5, Q9 C; L4): on the Apple TV, Up opens Live games only: the game watched is never a row, the count is
+    /// the other live games, and a game on several channels adds no This game section (its feeds are the card's Quality
+    /// list). With only the game watched live, Up opens nothing. Fails before: `PlayerSwitcherSections` did not exist, and
+    /// the TV's sections were `PlayerGames.sections` (This game whenever the game had two channels).
+    func testUpOnTheTVIsLiveGamesOnlyWithoutTheGameWatched() throws {
+        let rows = PlayerGames.list(try Self.front([Self.game("a"), Self.game("b"), Self.game("c")]), hidden: false)
+        let playing = try XCTUnwrap(PlayerGames.playing(rows, eventID: "b", channelID: nil))
+        let shown = PlayerGames.switcherGames(rows, playing: playing)
+        XCTAssertEqual(shown.map(\.id), ["a", "c"], "the game watched is left out")
+        XCTAssertEqual(PlayerGames.liveCount(shown), 2, "the count leaves it out too")
+        XCTAssertEqual(PlayerSwitcherSections.tv(otherLiveGames: shown.count), [.liveGames], "Live games only, no This game")
+        let alone = PlayerGames.switcherGames(Array(rows.prefix(1)), playing: 0)
+        XCTAssertEqual(PlayerSwitcherSections.tv(otherLiveGames: alone.count), [], "only the game watched is live: nothing opens")
+    }
+
     /// L1: every row names a team by ESPN's short name (served `shortName`), else its abbreviation, else its name.
     func testTheRowsNameTheTeamsByTheirShortNames() throws {
         let competitors: [[String: Any]] = [["id": "1", "name": "Philadelphia Eagles", "abbreviation": "PHI", "shortName": "Eagles"],

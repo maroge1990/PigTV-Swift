@@ -774,21 +774,15 @@ struct PlayerTracksCard: View {
 
 // MARK: Switcher (P-D1, P-D2, P-D3, P-D7)
 
-/// The switcher: the section pills (Sport) and a three-row stack bottom-left, one piece: the full row in the ring, a peek
-/// above and below on darker glass. 1.4.1 (R1): a conveyor: the ring stays where it is and the rows slide through it, all
-/// placed from `conveyor`'s one clock (`PlayerConveyorSlot`). A section change pushes the rows sideways under still pills.
+/// The switcher: a three-row stack bottom-left: the full row in the ring, a peek above and below on darker glass. 1.4.1
+/// (R1): a conveyor: the ring stays where it is and the rows slide through it, all placed from `conveyor`'s one clock
+/// (`PlayerConveyorSlot`). 1.12.0 (item 5, Q9 C): one list, no pills: Live games for a play from Sport (the game's other
+/// feeds are the card's Quality list), the channels for live TV.
 struct PlayerSwitcher<Row: View, Peek: View>: View {
-    /// The pills (a Sport play); empty for live TV.
-    let sections: [PlayerListSection]
-    let current: PlayerListSection
-    /// The games under way (the Live games pill's red dot and count).
-    let liveCount: Int
     let count: Int
     let conveyor: PlayerConveyor
     /// Game rows (116) or channel rows (84).
     let gameRows: Bool
-    /// The last section change went right (the push's direction).
-    let pushForward: Bool
     /// A row's words alone: its glass, its ring and its lift are the conveyor's.
     @ViewBuilder let row: (Int) -> Row
     @ViewBuilder let peek: (Int) -> Peek
@@ -803,45 +797,31 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     var body: some View {
-        let layout = PlayerSwitcherLayout.self
         ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                // Made once a press, not on every frame: a frame only places them.
-                let items = conveyor.window(count: count).map { Item(id: $0, row: row($0), peek: peek($0)) }
-                if reduceMotion {
-                    still(items)
-                } else {
-                    TimelineView(.animation(paused: conveyor.settled(at: Self.now))) { _ in
-                        // A list that got shorter while open ends at its last row.
-                        let position = min(conveyor.position(at: Self.now), Double(max(0, count - 1)))
-                        ZStack(alignment: .topLeading) {
-                            ForEach(items) { item in
-                                let place = Double(item.id) - position
-                                if abs(place) < 2 { slot(item, at: place) }
-                            }
+            // Made once a press, not on every frame: a frame only places them.
+            let items = conveyor.window(count: count).map { Item(id: $0, row: row($0), peek: peek($0)) }
+            if reduceMotion {
+                still(items)
+            } else {
+                TimelineView(.animation(paused: conveyor.settled(at: Self.now))) { _ in
+                    // A list that got shorter while open ends at its last row.
+                    let position = min(conveyor.position(at: Self.now), Double(max(0, count - 1)))
+                    ZStack(alignment: .topLeading) {
+                        ForEach(items) { item in
+                            let place = Double(item.id) - position
+                            if abs(place) < 2 { slot(item, at: place) }
                         }
-                        .frame(width: 1920, height: 1080, alignment: .topLeading)
                     }
+                    .frame(width: 1920, height: 1080, alignment: .topLeading)
                 }
-                if count > 0 { ring }
             }
-            .frame(width: 1920, height: 1080, alignment: .topLeading)
-            .id(current)
-            .transition(PigMotion.push(forward: pushForward, reduceMotion: reduceMotion))
-            // After the rows: nothing is drawn over the pills.
-            if !sections.isEmpty {
-                HStack(spacing: PigSpacing.s) {
-                    ForEach(sections, id: \.self) { section in pill(section) }
-                }
-                .screenPlaced(x: layout.left, y: layout.pillTop, width: layout.rowWidth, height: layout.pillHeight,
-                              alignment: .leading)
-            }
+            if count > 0 { ring }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .foregroundStyle(Color.pigMediaText)
         .environment(\.colorScheme, .dark)
-        // 1.4.3 (item 17): far enough for the pills (or the peek above the cursor row) to clear the screen.
-        .transition(PigMotion.rise(game: gameRows || !sections.isEmpty, reduceMotion: reduceMotion))
+        // 1.4.3 (item 17): far enough for the peek above the cursor row to clear the screen.
+        .transition(PigMotion.rise(game: gameRows, reduceMotion: reduceMotion))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.switcher")
     }
@@ -893,26 +873,6 @@ struct PlayerSwitcher<Row: View, Peek: View>: View {
             .scaleEffect(PlayerRowPanel.lift, anchor: .leading)
             .offset(x: layout.left, y: layout.cursorCentre(game: gameRows) - height / 2)
             .accessibilityHidden(true)
-    }
-
-    /// K7, K8: every pill semibold (only the fill changes, so nothing shifts), no heading line, no arrow; the open one rose.
-    private func pill(_ section: PlayerListSection) -> some View {
-        let open = section == current
-        return HStack(spacing: PigSpacing.xs) {
-            Text(PlayerSwitcherText.title(section))
-            if section == .liveGames, liveCount > 0 {
-                Circle().fill(Color.pigDanger).frame(width: PigLiveLabelMetrics.dot, height: PigLiveLabelMetrics.dot)
-                Text("\(liveCount)").pigFigures()
-            }
-        }
-        .font(.system(size: PigType.caption, weight: .semibold))
-        .foregroundStyle(open ? Color.pigOnAccent : Color.pigMediaText)
-        .padding(.horizontal, PigSpacing.m)
-        .frame(height: PlayerSwitcherLayout.pillHeight)
-        .background(open ? Color.pigMediaAccent : Color.clear, in: Capsule())
-        .playerGlass(.clear, in: Capsule())
-        .accessibilityAddTraits(open ? [.isHeader, .isSelected] : .isHeader)
-        .accessibilityIdentifier("player.section.\(section == .liveGames ? "liveGames" : "otherChannels")")
     }
 }
 

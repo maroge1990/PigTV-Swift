@@ -25,9 +25,9 @@ import AVKit
 //                      play from Sport's card has Pause, Record, Quality, Audio & subtitles, Last channel (no Favourite)
 //                      and no Next; Select on Quality opens the game's feeds above it (Up/Down, Select plays one and
 //                      keeps it for the game, Back returns to the card)
-//   Switcher:          Up/Down → move the rows past the cursor · Select → switch · Back → close. A play from Sport: two
-//                      sections, Live games and This game (the game's other channels), Left/Right push between them.
-//                      L4: Live games leaves out the game playing and opens on the game next to it in list order
+//   Switcher:          Up/Down → move the rows past the cursor · Select → switch · Back → close. A play from Sport: Live
+//                      games only, no pills (1.12.0, Q9 C); L4: it leaves out the game playing and opens on the game
+//                      next to it in list order
 // Overlays hide themselves after a few idle seconds (not while paused).
 
 enum PlayerChrome: Equatable {
@@ -64,8 +64,6 @@ struct CustomPlayerView: View {
     @State private var transportCeiling: Double?
     /// When the paused picture last followed a scrub (live has no thumbnails: the picture is the preview).
     @State private var previewedAt = Date.distantPast
-    /// The last section change went right (the switcher's push).
-    @State private var pushForward = true
     /// 1.12.0 (item 5): the remote's row in the Quality list.
     @State private var qualityCursor = 0
     @FocusState private var focused: Bool
@@ -92,20 +90,13 @@ struct CustomPlayerView: View {
     private func playingGame(in games: [PlayerGame]) -> Int? {
         PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: playback.channel.id)
     }
-    /// #348: the game's own channels, the This game section.
-    private var gameChannels: [Channel] { gamesMode ? app.playerGameChannels : [] }
-    /// Which of a play from Sport's two sections is open (Left/Right switches).
-    @State private var listSection: PlayerListSection = .liveGames
-    /// How many rows the open section has.
-    private var listCount: Int {
-        guard gamesMode else { return channels.count }
-        return listSection == .otherChannels ? gameChannels.count : gameRows.count
-    }
     /// 1.12.0 (item 5, Q9 C): the game's feeds, the Quality list's rows (#348's channels of the game, best first; the one
     /// playing listed first when a fallback put it outside them).
     private var qualityFeeds: [Channel] {
         PlayerQualityList.feeds(app.playerGameChannels, playing: playback.channel) { $0.id }
     }
+    /// How many rows the switcher has (Live games, or the channels).
+    private var listCount: Int { gamesMode ? gameRows.count : channels.count }
     /// The switcher's rows by id, as it draws them.
     private struct OpenList: Equatable {
         let section: PlayerListSection?
@@ -119,9 +110,9 @@ struct CustomPlayerView: View {
         if row != cursor { placeCursor(row) }
         if new.section == .liveGames { drawnGames = new.ids }
     }
-    /// 1.6.1 (A5): the Live games rows as they are when the switcher opens or its section changes.
+    /// 1.6.1 (A5): the Live games rows as they are when the switcher opens.
     private func noteDrawnGames() {
-        drawnGames = gamesMode && listSection == .liveGames ? gameRows.map(\.id) : []
+        drawnGames = gamesMode ? gameRows.map(\.id) : []
     }
     // #58 option B: Start over (#308) and Go to live (only when behind or paused) on the progress row, the rest in the row.
     // 1.12.0 (item 5, T5; Q9 C): a play from Sport has the live sport card's row (Quality, no Favourite).
@@ -177,7 +168,7 @@ struct CustomPlayerView: View {
         .buttonStyle(BlankButtonStyle())
         #if DEBUG
         .accessibilityIdentifier("review.livePlayer")
-        .accessibilityValue("\(chrome); \(PlayerCursor.describe(buttonCursor, buttons())); row=\(buttons().row.map(\.rawValue).joined(separator: ",")); track=\(trackCursor); channel=\(cursor); section=\(listSection == .liveGames ? "liveGames" : "otherChannels"); quality=\(qualityCursor); playing=\(playback.channel.id); selected=\(allTracks.filter { $0.selected }.map(\.id).joined(separator: ","))")
+        .accessibilityValue("\(chrome); \(PlayerCursor.describe(buttonCursor, buttons())); row=\(buttons().row.map(\.rawValue).joined(separator: ",")); track=\(trackCursor); channel=\(cursor); quality=\(qualityCursor); playing=\(playback.channel.id); selected=\(allTracks.filter { $0.selected }.map(\.id).joined(separator: ","))")
         #endif
         .focusEffectDisabled()
         .environment(\.colorScheme, .dark)
@@ -252,12 +243,8 @@ struct CustomPlayerView: View {
             browseRows(by: -1)
         case (.channels, .down):
             browseRows(by: 1)
-        case (.channels, .left):
-            switchListSection(step: -1)
-        case (.channels, .right):
-            switchListSection(step: 1)
         case (.channels, _):
-            break
+            break // 1.12.0 (Q9 C): one list, nothing to the side
         case (.quality, .up):
             qualityCursor = PlayerQualityList.step(qualityCursor, by: -1, count: qualityFeeds.count)
         case (.quality, .down):
@@ -303,11 +290,10 @@ struct CustomPlayerView: View {
         }
     }
 
+    /// 1.12.0 (Q9 C, L4): a play from Sport switches only to another live game (its feeds are the card's Quality list).
     private var canSwitch: Bool {
         guard gamesMode else { return channels.count > 1 }
-        let games = self.allGames
-        return PlayerGames.openingSection(PlayerGames.sections(games, playing: playingGame(in: games),
-                                                               gameChannels: gameChannels)) != nil
+        return !PlayerSwitcherSections.tv(otherLiveGames: gameRows.count).isEmpty
     }
 
     // MARK: Transport (#378)
@@ -399,19 +385,9 @@ struct CustomPlayerView: View {
             guard let item = buttonCursor.current(in: buttons()) else { return }
             run(item)
         case .channels:
-            let liveGames = gamesMode && listSection == .liveGames
             // 1.6.1 (A5, Codex round 1): the Live games row is judged on the rows as drawn, not on a list read since
-            cursor = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: liveGames ? drawnGames.count : listCount)
+            cursor = conveyor.chosen(at: ProcessInfo.processInfo.systemUptime, count: gamesMode ? drawnGames.count : listCount)
             if gamesMode {
-                if listSection == .otherChannels {
-                    let gameChannels = self.gameChannels
-                    guard gameChannels.indices.contains(cursor) else { return }
-                    // #348: another channel of the game playing (This game, inside the player).
-                    let target = gameChannels[cursor]
-                    setChrome(.hidden)
-                    if target.id != playback.channel.id { app.switchPlayback(to: target) }
-                    return
-                }
                 let games = self.allGames
                 let playing = playingGame(in: games)
                 let rows = PlayerGames.switcherGames(games, playing: playing)
@@ -474,51 +450,20 @@ struct CustomPlayerView: View {
         }
     }
 
-    /// Opens the switcher one row above the one playing (K4). #334: for a play from Sport, the Live games section on the
-    /// game next to the one playing (L4), else This game, when no other game is live, else not at all (K20).
+    /// Opens the switcher one row above the one playing (K4). #334: for a play from Sport, Live games on the game next to
+    /// the one playing (L4); with no other game live, not at all (K20; 1.12.0, Q9 C: no This game to fall back to).
     private func openSwitcher() {
         if gamesMode {
             let games = self.allGames
             let playing = playingGame(in: games)
-            let gameChannels = self.gameChannels
-            let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
-            guard let section = PlayerGames.openingSection(available) else { return }
-            listSection = section
-            placeCursor(openingRow(section: section, games: games, playing: playing, gameChannels: gameChannels))
+            let rows = PlayerGames.switcherGames(games, playing: playing)
+            guard !PlayerSwitcherSections.tv(otherLiveGames: rows.count).isEmpty else { return }
+            placeCursor(PlayerGames.switcherOpeningRow(playing: playing, count: rows.count))
         } else {
             placeCursor(PlayerSwitcherStack.openingRow(playing: channels.firstIndex { $0.id == playback.channel.id },
                                                        count: channels.count))
         }
         setChrome(.channels)
-    }
-
-    /// This game: one row above the channel playing (K4). Live games (L4): the game next to the one playing in list order
-    /// (the list leaves the one playing out).
-    private func openingRow(section: PlayerListSection, games: [PlayerGame], playing: Int?, gameChannels: [Channel]) -> Int {
-        if section == .liveGames {
-            return PlayerGames.switcherOpeningRow(playing: playing,
-                                                  count: PlayerGames.switcherGames(games, playing: playing).count)
-        }
-        let row = PlayerGames.openingRow(section: section, gameChannels: gameChannels, playingChannel: playback.channel.id,
-                                         playingGame: playing)
-        let playingRow = gameChannels.firstIndex { $0.id == playback.channel.id }
-        return playingRow == nil ? row : PlayerSwitcherStack.openingRow(playing: playingRow, count: gameChannels.count)
-    }
-
-    /// Left/Right in a play from Sport's switcher: the section that way, one row above its row playing; the rows push
-    /// sideways under still pills (P-D7).
-    private func switchListSection(step: Int) {
-        guard gamesMode else { return }
-        let games = self.allGames
-        let playing = playingGame(in: games)
-        let gameChannels = self.gameChannels
-        let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
-        guard let next = PlayerGames.neighbour(of: listSection, step: step, in: available) else { return }
-        pushForward = step > 0
-        withAnimation(PigMotion.playerStack(reduceMotion: reduceMotion)) {
-            listSection = next
-            placeCursor(openingRow(section: next, games: games, playing: playing, gameChannels: gameChannels))
-        }
     }
 
     /// The remote's Play/Pause: plays from a scan or a scrub; otherwise pauses (the strip shows, as Apple's player) or
@@ -815,36 +760,24 @@ struct CustomPlayerView: View {
     @ViewBuilder private func switcher(now: Date) -> some View {
         if gamesMode, let browse {
             PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
-                let playing = playingGame(in: games)
-                // L4: the game playing is not a Live games row, nor in the pill's count.
-                let rows = PlayerGames.switcherGames(games, playing: playing)
-                let gameChannels = self.gameChannels
-                let available = PlayerGames.sections(games, playing: playing, gameChannels: gameChannels)
-                let thisGame = listSection == .otherChannels
-                PlayerSwitcher(sections: PlayerGames.tabs(open: listSection, available: available), current: listSection,
-                               liveCount: PlayerGames.liveCount(rows), count: thisGame ? gameChannels.count : rows.count,
-                               conveyor: conveyor, gameRows: !thisGame, pushForward: pushForward) { index in
-                    if thisGame {
-                        channelRow(gameChannels, index, now: now)
-                    } else if rows.indices.contains(index) {
+                // L4: the game playing is not a Live games row. 1.12.0 (Q9 C): Live games only, no pills.
+                let rows = PlayerGames.switcherGames(games, playing: playingGame(in: games))
+                PlayerSwitcher(count: rows.count, conveyor: conveyor, gameRows: true) { index in
+                    if rows.indices.contains(index) {
                         PlayerSwitcherGameRow(game: rows[index], client: browse.client)
                     }
                 } peek: { index in
-                    if thisGame {
-                        channelPeek(gameChannels, index, now: now)
-                    } else if rows.indices.contains(index) {
+                    if rows.indices.contains(index) {
                         PlayerSwitcherGamePeek(game: rows[index], client: browse.client)
                     }
                 }
-                .onChange(of: OpenList(section: listSection,
-                                       ids: thisGame ? gameChannels.map { "\($0.id)" } : rows.map { "\($0.id)" })) { old, new in
+                .onChange(of: OpenList(section: .liveGames, ids: rows.map { "\($0.id)" })) { old, new in
                     listChanged(from: old, to: new)
                 }
             }
         } else {
             let channels = self.channels
-            PlayerSwitcher(sections: [], current: .liveGames, liveCount: 0, count: channels.count, conveyor: conveyor,
-                           gameRows: false, pushForward: true) { index in
+            PlayerSwitcher(count: channels.count, conveyor: conveyor, gameRows: false) { index in
                 channelRow(channels, index, now: now)
             } peek: { index in
                 channelPeek(channels, index, now: now)
