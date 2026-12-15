@@ -478,12 +478,17 @@ nonisolated enum PlayerQualityList {
         return Row(title: words.title, detail: words.detail, checked: playing)
     }
 
-    /// Select on a row (Codex R1 #8): the feed is kept for its game first, the feed already playing included (one the
-    /// automatic step-down reached, chosen now by the viewer); true when another feed must play.
+    /// Select on a row (Codex R1 #8): the feed already playing (one the automatic step-down reached, chosen now by the
+    /// viewer) is kept for its game here; true when another feed must play. 1.12.0 Codex V1: another feed is not kept
+    /// here: only once its switch is accepted (`AppModel.switchFeed`, then `keep`), so one refused because its airing of
+    /// the game has ended never becomes the feed the next Watch plays.
     static func choose(_ channelID: String, playing: String, forEvents eventIDs: [String],
                        in kept: inout [String: String]) -> Bool {
-        keep(channelID, forEvents: eventIDs, in: &kept)
-        return channelID != playing
+        guard channelID != playing else {
+            keep(channelID, forEvents: eventIDs, in: &kept)
+            return false
+        }
+        return true
     }
 
     /// 1.12.0 Codex R2 #5: the player's notice for a feed chosen after its airing of the game has ended (nothing plays).

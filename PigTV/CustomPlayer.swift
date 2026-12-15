@@ -418,17 +418,19 @@ struct CustomPlayerView: View {
 
     /// 1.12.0 (item 5; Q7 B, Q9 C): Select in the Quality list. Another feed plays (#348's switch, as This game's was)
     /// and is kept for the game (`AppModel.chosenFeeds`, read by `SportFeeds.pick`), so Select on the game plays it next
-    /// time; the feed playing just closes the list. Codex R1 #8: the choice is saved before that decision, so choosing the
-    /// feed playing (one the step-down reached) keeps it too.
+    /// time; the feed playing just closes the list. Codex R1 #8: choosing the feed playing (one the step-down reached)
+    /// keeps it too. Codex V1: another feed is kept only once its switch is accepted.
     private func chooseFeed() {
         let feeds = qualityFeeds
         guard feeds.indices.contains(qualityCursor) else { return }
         let target = feeds[qualityCursor]
-        guard PlayerQualityList.choose(target.id, playing: playback.channel.id, forEvents: playingGameIDs(),
+        let games = playingGameIDs()
+        guard PlayerQualityList.choose(target.id, playing: playback.channel.id, forEvents: games,
                                        in: &app.chosenFeeds) else { setChrome(.info); return }
         setChrome(.hidden)
         // Codex R2 #5: only while it airs the game (refused with a notice otherwise), checked again before its resolve.
-        app.switchFeed(to: target)
+        // 1.12.0 Codex V1: kept for the game only once the switch is accepted (a refused feed is never saved).
+        if app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }
     }
 
     /// Every id the game playing is known by: the play's event id, the Sport front game's and its event's.

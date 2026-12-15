@@ -91,7 +91,19 @@ final class PlayerQualityListTests: XCTestCase {
         XCTAssertFalse(PlayerQualityList.choose("1:702", playing: "1:702", forEvents: ["game-1"], in: &kept), "no switch")
         XCTAssertEqual(kept["game-1"], "1:702", "but the choice is kept")
         XCTAssertTrue(PlayerQualityList.choose("1:701", playing: "1:702", forEvents: ["game-1"], in: &kept), "another feed plays")
-        XCTAssertEqual(kept["game-1"], "1:701")
+        XCTAssertEqual(kept["game-1"], "1:702", "1.12.0 Codex V1: not kept until its switch is accepted")
+    }
+
+    /// 1.12.0 Codex V1: another feed is kept only once its switch is accepted. Select on a feed whose airing of the game
+    /// has ended is refused (`AppModel.switchFeed`), and the game's kept feed stays as it was, so the next Watch never
+    /// plays the refused one. Before, `choose` saved it before the switch was checked.
+    func testARefusedFeedIsNeverKept() throws {
+        var kept: [String: String] = ["game-1": "1:702"]
+        XCTAssertTrue(PlayerQualityList.choose("2:88", playing: "1:702", forEvents: ["game-1", "event-1"], in: &kept))
+        XCTAssertEqual(kept, ["game-1": "1:702"], "nothing saved before the switch is checked")
+        let player = try SourceFiles.text("CustomPlayer.swift")
+        XCTAssertTrue(player.contains("if app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }"),
+                      "the Quality list keeps another feed only when its switch is accepted")
     }
 
     /// Q7 B: a choice made in the player's Quality list is kept for that game, under every id the game is known by.
