@@ -798,16 +798,19 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// `origin`: the tab the play starts from (D-39), sent with the play-start event.
-    func beginPlayback(_ channel: Channel, origin: String? = nil) {
+    /// `airing` (1.12.0 Codex V1, R2 #5): a feed of a game tuned only inside its airing of the game (checked just before
+    /// the resolve, `PlaybackModel.feedAiring`); carried through a play that waits for a Start over's release.
+    func beginPlayback(_ channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) {
         // #372 (Codex sign-off of 405): never a channel the loaded guide draws as a section heading, whichever page asked
         // (the Guide's own Search host and its detail pages called this without the check).
         if browse?.isGuideHeading(id: channel.id) == true { return }
-        if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin) }) { return }
+        if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
         guard !playbackBusy, currentPlayback == nil, !sessionEnding, let client else { return }
         let model = PlaybackModel(channel: channel, client: client, programmes: browse?.programmes(for: channel) ?? [],
                                   pressedAt: scopedPressedAt)
         model.origin = origin ?? scopedPlayOrigin
+        if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         prepareFallback(model)
         currentPlayback = model
         playback = model
@@ -837,26 +840,29 @@ final class AppModel: ChangeSuppressing {
 
     // Change channel without leaving the player. The old session is released
     // first (the provider allows one stream), then the new one resolves.
-    func switchPlayback(to channel: Channel, origin: String? = nil) {
+    /// `airing`: as `beginPlayback`'s (1.12.0 Codex V1, R2 #5), also for a switch that waits for a Start over's release.
+    /// Returns whether the switch was made, or deferred until that release (Codex V1: a Quality choice is saved only then).
+    @discardableResult
+    func switchPlayback(to channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) -> Bool {
         // #372 (Codex check of 412): a switch from an active player (a Top Shelf link, Last channel) refuses a heading too,
         // before anything changes: the current play goes on.
-        if browse?.isGuideHeading(id: channel.id) == true { return }
+        if browse?.isGuideHeading(id: channel.id) == true { return false }
         // Codex sign-off of 408: a switch waiting for a Start over's release keeps what a switch keeps: the channel it
         // leaves (Last channel), the zap list and the Sport play (its event id), put back only if it still owns the
         // hand-off when it runs (endPlayback clears them).
         if let leaving = currentPlayback, startOverRelease != nil {
             let left = leaving.channel, list = zapList, sport = sportPlay, origin = origin ?? leaving.origin
             if afterStartOverRelease({ app in
-                guard left.id != channel.id else { app.beginPlayback(channel, origin: origin); return }
+                guard left.id != channel.id else { app.beginPlayback(channel, origin: origin, airing: airing); return }
                 app.previousChannel = left
                 app.zapList = list
                 app.sportPlay = sport
-                app.beginPlayback(channel, origin: origin)
-            }) { return }
+                app.beginPlayback(channel, origin: origin, airing: airing)
+            }) { return true }
         }
-        if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin) }) { return }
+        if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return true }
         cancelHandoff() // #178
-        guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return }
+        guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
         previousChannel = old.channel
         previousContext = leavingContext ?? PlayContext(channelID: old.channel.id, sportPlay: sportPlay, zapList: zapList)
         leavingContext = nil
@@ -864,6 +870,7 @@ final class AppModel: ChangeSuppressing {
                                   pressedAt: scopedPressedAt)
         // D-39: a zap inside the player keeps the play's origin; a new choice from a page names its own.
         model.origin = origin ?? scopedPlayOrigin ?? old.origin
+        if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         prepareFallback(model)
         #if os(tvOS)
         // #35 (Apple 399): the TV keeps the old channel's display mode while the next one tunes (no drop to the default
@@ -877,6 +884,7 @@ final class AppModel: ChangeSuppressing {
         playback = model
         updateWarming(for: model, justSwitched: true)
         if !playerShown { armPlayerWatchdog(model) } // #179: still no player: the replacement is watched too
+        return true
     }
 
     /// #348: a play of one of the current Sport game's channels names the game (`eventId`), and a `fallback` in its
@@ -1078,7 +1086,8 @@ final class AppModel: ChangeSuppressing {
     /// airs the game (`SportPlay.airings`): one whose airing has ended is refused at the press (the play goes on, the
     /// player says so), and the switch's own resolve checks it again after the release (`PlaybackModel.feedAiring`), so a
     /// long-running player never switches from the match to whatever now follows on the other feed. A feed with no airing
-    /// known switches as before. Returns whether it switched.
+    /// known switches as before. Returns whether it switched (or will, after a Start over's release).
+    /// Codex V1 (R2 #5): the airing goes with the switch itself, so one that waits for a Start over's release keeps it.
     @discardableResult
     func switchFeed(to channel: Channel, now: Date = Date()) -> Bool {
         let airing = sportPlay?.airings[channel.id]
@@ -1086,11 +1095,7 @@ final class AppModel: ChangeSuppressing {
             playerNotice = PlayerQualityList.notAiring(channel.name)
             return false
         }
-        let before = currentPlayback
-        switchPlayback(to: channel)
-        guard let model = currentPlayback, model !== before, model.channel.id == channel.id else { return false }
-        if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
-        return true
+        return switchPlayback(to: channel, airing: airing)
     }
 
     /// "Watch <channel> when it starts": plays at once when the event starts

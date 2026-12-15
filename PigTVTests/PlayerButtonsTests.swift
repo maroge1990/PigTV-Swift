@@ -716,6 +716,29 @@ final class StartOverHandoffTests: XCTestCase {
         XCTAssertEqual(app.zapList.map(\.id), rows.map { browse.asChannel($0).id }, "the event's channels")
     }
 
+    /// 1.12.0 Codex V1 (R2 #5): a Quality choice made while Start over's release is in flight keeps its feed's airing of
+    /// the game when it plays after the release, so its resolve is checked against it. Before, the deferred switch made
+    /// the play with `beginPlayback`, which knew no airing: the feed was tuned whatever it showed by then.
+    func testAQualityChoiceDuringTheReleaseKeepsItsAiring() async throws {
+        let (app, browse, playback, recording) = try await playing(releaseDelay: 0.6)
+        let rows = [browse.guide[2], browse.guide[3]]
+        let now = Date().timeIntervalSince1970 * 1000
+        let event = SportEvent(id: "e1", title: "Event", league: "AFL", startTime: now - 60_000, endTime: now + 3_600_000,
+                               channels: rows.map { SportEventChannel(sourceId: $0.sourceId, rawID: $0.rawID, name: $0.name) })
+        app.playSportEvent(event, channel: event.channels[0]) // already on that channel: the play becomes the event's
+        let other = browse.asChannel(rows[1])
+        let airing = try XCTUnwrap(app.sportPlay?.airings[other.id])
+        app.startOver(playback, recording: recording)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(app.switchFeed(to: other), "accepted: it plays once the release is done")
+        try await Task.sleep(for: .milliseconds(1500))
+        let switched = try XCTUnwrap(app.playback)
+        XCTAssertFalse(switched === playback)
+        XCTAssertEqual(switched.channel.id, other.id)
+        XCTAssertEqual(switched.feedAiring?.start, airing.start, "the feed's airing went with the deferred switch")
+        XCTAssertEqual(switched.feedAiring?.end, airing.end)
+    }
+
     func testGoingToTheBackgroundDuringTheReleaseDropsIt() async throws {
         let (app, _, playback, recording) = try await playing(releaseDelay: 0.6)
         app.startOver(playback, recording: recording)
