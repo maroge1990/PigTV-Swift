@@ -322,6 +322,8 @@ struct ProgrammeMenuOverlay: View {
     #if os(tvOS)
     /// The menu's motion and its capture of the page, as a pop-up cover's.
     @State private var cover = PigPopUpCoverState()
+    /// Codex V2: the close under way and the item's step queued behind it (an outside play drops the step).
+    @State private var closer = ProgrammeMenuClose()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
 
@@ -363,7 +365,8 @@ struct ProgrammeMenuOverlay: View {
         .pigPopUpOverlayBackground(cover)
         .onAppear { begin() }
         // Codex V1: an outside play closes it with the same close (the Guide leaves it to the menu on the TV).
-        .closesForOutsidePlay { dismiss() }
+        // Codex V2: and drops an item's next step queued behind a close already playing (the outside play is next).
+        .closesForOutsidePlay { closer.dropPending(); dismiss() }
         // It comes and goes by its own motion: every close (Menu, an item that worked, an outside play) has played
         // before the Guide lets it go, so nothing is left to fade. Before, an item that worked faded it out only.
         .transition(.identity)
@@ -384,16 +387,18 @@ struct ProgrammeMenuOverlay: View {
     /// Every close (Menu, an item that worked, an outside play): on the TV the shared close plays (the fade, the card
     /// shrinking to 97 % about its centre, still beside its programme), then the Guide lets the menu go, then `then` runs
     /// (the item's next step). The iPad lets it go at once, then `then`, as before. A close already playing wins.
+    /// Codex V2: the step waits in `closer`, which an outside play during the close empties.
     private func dismiss(then: (@MainActor () -> Void)? = nil) {
         #if os(tvOS)
-        guard cover.stage != .after else { return }
+        guard cover.stage != .after, closer.begin(then: then) else { return }
         cover.stage = .after
         let seconds = PigPopUpMotion.closeSeconds(reduceMotion: reduceMotion)
         let close = self.close
+        let closer = self.closer
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             close()
-            then?()
+            closer.finish()?()
         }
         #else
         close()
