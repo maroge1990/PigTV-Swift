@@ -38,9 +38,17 @@ struct PigRootPillStyle: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: PigRootHeaderMetrics.pillSize, weight: selected ? .bold : .medium))
-            .foregroundStyle(selected && !focused ? Color.pigAccentText : Color.pigText)
+        // 1.12.0 (fix 2): the label is drawn once in bold and hidden, so the pill always has the bold width; the visible
+        // one (bold when chosen, medium at rest) sits on top. The chosen pill no longer grows and pushes the others.
+        ZStack {
+            configuration.label
+                .font(.system(size: PigRootHeaderMetrics.pillSize, weight: .bold))
+                .opacity(0)
+                .accessibilityHidden(true)
+            configuration.label
+                .font(.system(size: PigRootHeaderMetrics.pillSize, weight: selected ? .bold : .medium))
+                .foregroundStyle(selected && !focused ? Color.pigAccentText : Color.pigText)
+        }
             // #377: one line, cut short with an ellipsis when the row caps a pill at its width (PigRootPillFlow); the
             // label is the whole name for VoiceOver.
             .lineLimit(1).truncationMode(.tail)
