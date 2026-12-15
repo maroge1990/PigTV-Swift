@@ -19,14 +19,18 @@ struct GuideWatchOnCard: View {
                 Text(event.title).font(Metrics.title).foregroundStyle(Color.pigText).lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
             }
-            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-                ForEach(choices) { choice in row(choice) }
+            // 1.12.0 (Codex V1): the feeds as they are while they fit; a longer list scrolls inside the card (focus scrolls
+            // it on the TV), so no choice and no Cancel is ever off-screen. Before, the list could not scroll.
+            ViewThatFits(in: .vertical) {
+                feeds
+                ScrollView { feeds }
+                    .scrollClipDisabled()
             }
             #if os(tvOS)
             .focusSection()
             #endif
             #if os(iOS)
-            // Touch has no Menu button: the card's own way out.
+            // Touch has no Menu button: the card's own way out (outside the scrolling list, so always on the card).
             Button("Cancel", action: close)
                 .pigSecondaryButton()
                 .frame(maxWidth: .infinity)
@@ -35,8 +39,11 @@ struct GuideWatchOnCard: View {
             #endif
         }
         .padding(Metrics.padding)
-        .frame(width: Metrics.width)
+        // 1.12.0 (Codex V1): up to its width, narrower where the container is (a narrow iPhone), and kept off the
+        // container's edges. Before, a fixed 420 pt on touch could clip.
+        .frame(maxWidth: Metrics.width)
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .padding(Metrics.margin)
         #if os(tvOS)
         .onExitCommand(perform: close)
         #endif
@@ -44,6 +51,13 @@ struct GuideWatchOnCard: View {
         .onAppear { focused = choices.first?.id }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("watchOn")
+    }
+
+    /// The feed rows (only these scroll when the list is long).
+    private var feeds: some View {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            ForEach(choices) { choice in row(choice) }
+        }
     }
 
     /// One feed: the quality over the channel's name (two text views, the name in the secondary colour).
@@ -68,6 +82,8 @@ struct GuideWatchOnCard: View {
     private enum Metrics {
         #if os(tvOS)
         static let width: CGFloat = 720
+        /// Between the card and the screen's safe area.
+        static let margin: CGFloat = 48
         static let padding = EdgeInsets(top: 48, leading: 48, bottom: 48, trailing: 48)
         static let gap: CGFloat = 32
         static let rowSpacing: CGFloat = 12
@@ -79,6 +95,8 @@ struct GuideWatchOnCard: View {
         static let note: Font = .system(size: PigType.caption)
         #else
         static let width: CGFloat = 420
+        /// Between the card and the container's edges (a narrow iPhone).
+        static let margin: CGFloat = 16
         static let padding = EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24)
         static let gap: CGFloat = 16
         static let rowSpacing: CGFloat = 8

@@ -260,6 +260,37 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(helper.contains("background { PigPopUpBackdrop(cover: cover) }"), "the overlay's backdrop is the one backdrop")
     }
 
+    /// The text of the declaration that starts at `marker`, through its braces' balance (nil when it is not there).
+    static func declaration(_ marker: String, in code: String) -> String? {
+        guard let start = code.range(of: marker), let open = code[start.upperBound...].firstIndex(of: "{") else { return nil }
+        var depth = 0
+        var index = open
+        while index < code.endIndex {
+            if code[index] == "{" { depth += 1 }
+            if code[index] == "}" {
+                depth -= 1
+                if depth == 0 { return String(code[start.lowerBound...index]) }
+            }
+            index = code.index(after: index)
+        }
+        return nil
+    }
+
+    /// 1.12.0 (Codex V1): the Guide's Watch on card fits its container (up to its width, never a fixed one: a narrow
+    /// iPhone) and a long feed list scrolls inside it, with touch's Cancel outside the scrolling list. Before, the card
+    /// was a fixed 420 pt on touch and its list could not scroll, so choices or Cancel could be off-screen.
+    func testTheWatchOnCardFitsItsContainerAndScrollsItsFeedsOnly() throws {
+        let card = Self.code(try SourceFiles.text("GuideWatchOnCard.swift")).joined(separator: "\n")
+        XCTAssertFalse(card.contains(".frame(width:"), "no fixed width")
+        XCTAssertTrue(card.contains(".frame(maxWidth: Metrics.width)"), "up to its width, narrower where the container is")
+        XCTAssertTrue(card.contains("ScrollView { feeds }"), "the feed list scrolls when it does not fit")
+        let feeds = Self.declaration("private var feeds: some View", in: card)
+        XCTAssertNotNil(feeds, "the feed rows are their own view")
+        XCTAssertTrue(feeds?.contains("ForEach(choices)") == true, "the feeds are the rows")
+        XCTAssertFalse(feeds?.contains("Cancel") == true, "Cancel is outside the scrolling list")
+        XCTAssertTrue(card.contains("Button(\"Cancel\", action: close)"), "touch keeps its Cancel")
+    }
+
     func testTheScrimScanSeesAScreenWideCanvasLayer() {
         let sample = """
         Color.pigCanvas.opacity(0.7)
