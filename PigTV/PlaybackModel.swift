@@ -33,6 +33,10 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// Codex R1 #7: the airing of the feed stepped to, until the play shows a picture (nil for the play's own feed,
     /// checked at the press, and once a picture has shown: a game running long is never cut off).
     private var feedAiring: (start: Date, end: Date)?
+    /// 1.12.0 Codex R2 #2: the feed (`channel.id`) whose resolve answered a conflict. A takeover the viewer confirms
+    /// forces that feed alone: a play that has since moved on (its airing ended, the step-down went to the next feed)
+    /// resolves the next feed unforced, and the consent is gone.
+    private var conflictFeed: String?
     let player = AVPlayer()
     // Awaited before resolving: used when switching channels so the previous
     // provider stream is released first.
@@ -478,6 +482,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     canRetry = false
                     return
                 }
+                // 1.12.0 Codex R2 #2: consent is bound to the feed that met the conflict, and used once.
+                let forcing = force && conflictFeed == channel.id
+                conflictFeed = nil
                 resolveBegan = Date()
                 readyAt = nil
                 modeSwitchedAt = nil
@@ -489,7 +496,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 feedFailed = true
                 let decision: PlaybackDecision = try await client.request("playback/resolve", method: "POST",
                     body: ResolveBody(sourceId: channel.sourceId, channelId: channel.rawID,
-                        capabilities: PlaybackCapabilities.current(), force: force,
+                        capabilities: PlaybackCapabilities.current(), force: forcing,
                         audioEncode: audioEncode ? true : nil, eventId: eventID))
                 PigTVSignpost.event("LiveResolveResponse")
                 warmAdopted = decision.warm == true
@@ -530,8 +537,10 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 reconnecting = false
                 var retryAfter: TimeInterval?
                 if case PigTVError.recordingConflict(let conflict) = error {
+                    conflictFeed = channel.id // Codex R2 #2
                     recordingConflict = conflict
                 } else if case PigTVError.viewerConflict(let message) = error {
+                    conflictFeed = channel.id
                     viewerConflict = message
                 } else if hasPlayed, recovering, let wait = Self.retryWait(after: error), let delay = takeRecoverySlot() {
                     // #5: a reconnect's resolve failed for a passing reason (the provider may still be coming back):
@@ -568,6 +577,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
               let index = SportFeeds.nextAiring(stepDown.map { (start: $0.start, end: $0.end) }, now: clock()) else { return false }
         let next = stepDown[index]
         stepDown.removeFirst(index + 1)
+        conflictFeed = nil // Codex R2 #2: a takeover confirmed for the feed left behind never forces this one
         channel = next.channel
         programmes = next.programmes
         feedAiring = (start: next.start, end: next.end)

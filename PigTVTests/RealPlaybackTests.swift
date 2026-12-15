@@ -1070,6 +1070,75 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R2: the fake's live game with each feed's own airing (C-I's per-channel `start`/`end`): 1:701 and
+    /// 1:702 air it until 30 minutes from `now`, 2:88 until 110 minutes from now.
+    private static func feedsEndingApart(now: Date) -> String {
+        let t = (now.timeIntervalSince1970 * 1000).rounded()
+        func ms(_ minutes: Double) -> String { String(Int64(t + minutes * 60_000)) }
+        return #"""
+        {"now":\#(Int64(t)),"events":[
+         {"id":"nfl-1","title":"Kansas City Chiefs vs Buffalo Bills","league":"NFL","start":\#(ms(-70)),"end":\#(ms(110)),"live":true,
+          "channels":[{"sourceId":1,"id":"701","stableId":"espn-uhd","name":"ESPN UHD","quality":"UHD","start":\#(ms(-70)),"end":\#(ms(30))},
+                      {"sourceId":1,"id":"702","stableId":"espn","name":"ESPN HD","quality":"HD","start":\#(ms(-70)),"end":\#(ms(30))},
+                      {"sourceId":2,"id":"88","name":"NFL Network","quality":"HD","start":\#(ms(-70)),"end":\#(ms(110))}]}
+        ]}
+        """#
+    }
+
+    /// 1.12.0 Codex R2 #2: a takeover the viewer confirms is for the feed that met the conflict. Here 1:702 (stepped to)
+    /// answers a viewer conflict, and its airing ends before the viewer confirms: the step-down moves to 2:88, which is
+    /// resolved unforced. Before, the confirmed `force: true` went with 2:88's resolve, taking over a stream for a feed the
+    /// viewer never agreed to.
+    func testATakeoverConfirmedForOneFeedNeverForcesAnother() async throws {
+        try requireFixture()
+        try requireStepDown()
+        let server = try FakePigTVServer(resolve: { count, _ in
+            switch count {
+            case 1: return .json(#"{"error":"This channel is not available right now."}"#, status: 503)
+            case 2: return .json(#"{"conflict":{"type":"viewer-in-progress","message":"Another device is watching."}}"#, status: 409)
+            default: return FakePigTVServer.decision(session: "s\(count)")
+            }
+        }, sportEvents: Self.feedsEndingApart(now: Date()))
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["1:702", "2:88"])
+        playback.start()
+        try await waitFor("the takeover question") { playback.viewerConflict != nil }
+        XCTAssertEqual(playback.channel.id, "1:702", "the conflict is 1:702's")
+        let later = Date().addingTimeInterval(40 * 60) // 1:702's airing has ended; 2:88's has not
+        playback.clock = { later }
+        playback.confirmViewerStop()
+        try await waitFor("the next feed playing", timeout: 15) { isPlaying(playback) }
+        XCTAssertEqual(playback.channel.id, "2:88")
+        let bodies = server.resolveBodies()
+        XCTAssertEqual(bodies.map { $0["channelId"] as? String }, ["701", "702", "88"])
+        XCTAssertEqual(bodies.map { $0["force"] as? Bool }, [false, false, false], "the consent was 1:702's alone")
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 Codex R2 #2 (control): confirmed for the feed still airing, the takeover forces that feed, once.
+    func testATakeoverConfirmedForTheSameFeedForcesIt() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer(resolve: { count, _ in
+            count == 1 ? .json(#"{"conflict":{"type":"viewer-in-progress","message":"Another device is watching."}}"#, status: 409)
+                : FakePigTVServer.decision(session: "s\(count)")
+        }, sportEvents: Self.feedsEndingApart(now: Date()))
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.start()
+        try await waitFor("the takeover question") { playback.viewerConflict != nil }
+        playback.confirmViewerStop()
+        try await waitFor("the feed playing", timeout: 15) { isPlaying(playback) }
+        let bodies = server.resolveBodies()
+        XCTAssertEqual(bodies.map { $0["channelId"] as? String }, ["701", "701"])
+        XCTAssertEqual(bodies.map { $0["force"] as? Bool }, [false, true])
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
     /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
     func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
         try requireStepDown()
