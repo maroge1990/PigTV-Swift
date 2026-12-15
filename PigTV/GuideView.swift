@@ -360,7 +360,7 @@ struct GuideView: View {
             .onPlayPauseCommand { backToNow() }
             #endif
             // #179; 1.12.0 (Codex R2 #8): Edit categories… waiting for the list card to close is dropped too.
-            .closesForOutsidePlay { path = []; menu = nil; editCategoriesPending = false }
+            .closesForOutsidePlay { path = []; closeMenuForOutsidePlay(); editCategoriesPending = false }
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
         // error state), not on channels the saved chip filters to none while more pages load.
@@ -1249,8 +1249,20 @@ struct GuideView: View {
         }
     }
 
-    /// What a menu item does on the Guide; nil when it worked (the card closes), else the error to show in the card.
-    private func runMenu(_ item: ProgrammeMenuItem, _ target: GuideMenuTarget) async -> String? {
+    /// 1.12.0 (Codex V1, R2 #11): an outside play closes the menu. On the TV the menu hears it itself, plays the shared
+    /// close and then lets go (`ProgrammeMenuOverlay`); the iPad lets it go at once, as before.
+    private func closeMenuForOutsidePlay() {
+        #if !os(tvOS)
+        menu = nil
+        #endif
+    }
+
+    /// What a menu item does on the Guide: the card stays (with the error to show, if any), or it closes and then the
+    /// item's next step runs.
+    /// 1.12.0 (Codex V1, R2 #11): the card closes itself (`ProgrammeMenuOverlay`: on the TV the shared close plays first,
+    /// the fade and shrink to 97 %), then the next step (a page, a pop-up) runs. Before, the Guide let the card go at once
+    /// and it only faded out (an opacity removal) while the next step opened.
+    private func runMenu(_ item: ProgrammeMenuItem, _ target: GuideMenuTarget) async -> ProgrammeMenuOutcome {
         let channel = target.channel
         // Review of 377 and the sign-offs of 380/381: a RECORD item is checked against the menu as it would be built now
         // (the TV card's subject is the one it opened with). After its programme's end it does nothing (the card is
@@ -1260,57 +1272,52 @@ struct GuideView: View {
         let current = menuSubject(channel, target.programme)
         guard Self.stillOffered(item, current, now: now) else {
             clock.now = Date()
-            guard let programme = target.programme, programme.end > now else { return nil }
+            guard let programme = target.programme, programme.end > now else { return .stays(error: nil) }
             if menu != nil { menu = GuideMenuTarget(channel: channel, programme: programme, subject: current, anchor: target.anchor) }
-            return Self.refusal(item, current)
+            return .stays(error: Self.refusal(item, current))
         }
         switch item {
         case .recordThis:
-            guard let programme = target.programme else { return nil }
+            guard let programme = target.programme else { return .stays(error: nil) }
             // 1.12.0 (Codex R1 #2): through the record pop-up's own press (`BrowseModel.record`): the scheduled list read
             // at the press, and this device's own cancel held by its open Undo committed (confirmed) before the write.
             let request = model.recordRequest(channel: channel, programme: programme)
             guard let airing = request.airings.first,
                   await model.record(request, airing: airing, before: nil, after: nil) else {
-                return model.actionError ?? "The recording could not be scheduled."
+                return .stays(error: model.actionError ?? "The recording could not be scheduled.")
             }
-            closeMenu()
-        case .changeRecording:
+            return .closes {}
+        case .changeRecording, .moreOptions:
             // Apple 114: the record page as Change recording (its padding; Cancel recording there, with Undo).
-            closeMenu()
-            if let programme = target.programme { app.presenter.present(.record(model.recordRequest(channel: channel, programme: programme))) }
+            return .closes {
+                if let programme = target.programme { app.presenter.present(.record(model.recordRequest(channel: channel, programme: programme))) }
+            }
         case .recordEvery:
-            guard let programme = target.programme else { return nil }
+            guard let programme = target.programme else { return .stays(error: nil) }
             guard await model.addRule(RuleBody(kind: "series", match: programme.title, sourceId: channel.sourceId,
                                                channelId: channel.rawID, channelName: channel.name, newOnly: true)) else {
-                return model.actionError ?? "The rule could not be added."
+                return .stays(error: model.actionError ?? "The rule could not be added.")
             }
-            closeMenu()
-        case .moreOptions:
-            closeMenu()
-            if let programme = target.programme { app.presenter.present(.record(model.recordRequest(channel: channel, programme: programme))) }
+            return .closes {}
         case .watchOn:
             let event = liveEvent(channel, target.programme)
-            closeMenu()
-            watchOn = event
+            return .closes { watchOn = event }
         case .watchFromStart:
-            closeMenu()
-            if let programme = target.programme, let recording = model.recordingInProgress(channel: channel, programme: programme) {
-                app.presenter.present(.recordingPlayer(recording))
+            return .closes {
+                if let programme = target.programme, let recording = model.recordingInProgress(channel: channel, programme: programme) {
+                    app.presenter.present(.recordingPlayer(recording))
+                }
             }
         case .details:
-            closeMenu()
-            if let programme = target.programme { open(channel, programme) }
+            return .closes { if let programme = target.programme { open(channel, programme) } }
         case .schedule:
-            closeMenu()
-            openChannel(channel)
+            return .closes { openChannel(channel) }
         case .favourite(_, let isFavourite):
-            guard await model.setFavourite(asChannel(channel), !isFavourite) else { return "Favourites could not be changed." }
-            closeMenu()
+            guard await model.setFavourite(asChannel(channel), !isFavourite) else { return .stays(error: "Favourites could not be changed.") }
+            return .closes {}
         case .cancelling:
-            break // disabled: an earlier recording of this is being cancelled
+            return .stays(error: nil) // disabled: an earlier recording of this is being cancelled
         }
-        return nil
     }
 
 }

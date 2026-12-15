@@ -271,6 +271,34 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(helper.contains("background { PigPopUpBackdrop(cover: cover) }"), "the overlay's backdrop is the one backdrop")
     }
 
+    /// 1.12.0 (Codex V1, R2 #11): every close of the Guide's long-press menu on the TV (Menu, an item that worked, an
+    /// outside play) plays the shared close (the fade and the shrink to 97 %: `cover.stage = .after`, which the card's
+    /// `pigPopUpCard` and fade follow), then the Guide lets it go, then the item's next step runs. Before, an item that
+    /// worked called the Guide's `closeMenu()` itself and an outside play set `menu = nil`, so the overlay left at once by
+    /// an opacity-only removal.
+    func testEveryCloseOfTheGuideMenuPlaysTheSharedCloseFirst() throws {
+        let menu = Self.televisionCode(try SourceFiles.text("ProgrammeMenu.swift")).joined(separator: "\n")
+        XCTAssertFalse(menu.contains("removal: .opacity"), "no opacity-only removal")
+        XCTAssertTrue(menu.contains(".transition(.identity)"), "it leaves once its close has played")
+        XCTAssertTrue(menu.contains("case .closes(let then): dismiss(then: then)"), "an item that worked closes by the close")
+        XCTAssertTrue(menu.contains(".closesForOutsidePlay { dismiss() }"), "an outside play closes by the close")
+        XCTAssertTrue(menu.contains("close: { dismiss() }"), "Menu closes by the close")
+        let dismiss = try XCTUnwrap(Self.declaration("private func dismiss(then:", in: menu), "the menu's one close")
+        let stage = try XCTUnwrap(dismiss.range(of: "cover.stage = .after"), "the close plays")
+        let wait = try XCTUnwrap(dismiss.range(of: "PigPopUpMotion.closeSeconds("), "for the close's time")
+        let close = try XCTUnwrap(dismiss.range(of: "close()"), "then the Guide lets it go")
+        let then = try XCTUnwrap(dismiss.range(of: "then?()"), "then the item's next step")
+        XCTAssertLessThan(stage.lowerBound, wait.lowerBound)
+        XCTAssertLessThan(wait.lowerBound, close.lowerBound)
+        XCTAssertLessThan(close.lowerBound, then.lowerBound)
+        let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
+        let run = try XCTUnwrap(Self.declaration("private func runMenu(", in: guide), "the Guide's menu items")
+        XCTAssertFalse(run.contains("closeMenu()"), "an item never lets the menu go itself")
+        XCTAssertTrue(run.contains("return .closes"), "an item that worked asks the menu to close")
+        let outside = Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")
+        XCTAssertFalse(outside?.contains("menu = nil") ?? true, "an outside play leaves the menu to its own close on the TV")
+    }
+
     /// The text of the declaration that starts at `marker`, through its braces' balance (nil when it is not there).
     static func declaration(_ marker: String, in code: String) -> String? {
         guard let start = code.range(of: marker), let open = code[start.upperBound...].firstIndex(of: "{") else { return nil }

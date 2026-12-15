@@ -144,10 +144,19 @@ nonisolated enum ProgrammeMenu {
     }
 }
 
-/// What each item does, supplied by the screen that opens the menu. `run` answers nil when it worked (the screen then
-/// closes the menu) or the error to show in the card.
+/// What each item does, supplied by the screen that opens the menu: whether the card stays (with the error to show in
+/// it, if any) or closes, then runs the item's next step.
 struct ProgrammeMenuActions {
-    var run: (ProgrammeMenuItem) async -> String?
+    var run: (ProgrammeMenuItem) async -> ProgrammeMenuOutcome
+}
+
+/// 1.12.0 (Codex V1, R2 #11): what an item did. The card closes itself (`ProgrammeMenuOverlay`: on the TV the shared
+/// close plays first), then `then` runs. Before, the screen let the card go at once, so on the TV it only faded out.
+enum ProgrammeMenuOutcome {
+    /// It did not work, or did nothing: the card stays, showing `error` if any.
+    case stays(error: String?)
+    /// It worked: the card closes, then the next step (a page, a pop-up) runs.
+    case closes(then: @MainActor () -> Void)
 }
 
 /// The card (Apple TV, iPad): the programme's title and channel, RECORD with its three items, a divider, then the rest.
@@ -296,9 +305,11 @@ nonisolated enum ProgrammeMenuPlacement {
 /// 1.12.0 (Codex R2 #11): on the Apple TV the menu is a pop-up like the rest: the S16 backdrop (the page's capture
 /// blurred 6 pt under the 15 % media-canvas scrim, solid under Reduce Transparency: `pigPopUpOverlayBackground`) and
 /// the fade and grow (`PigPopUpMotion`, the card about its own centre from 94 %), still anchored beside its programme
-/// with its focus as before. Menu plays the close, then the Guide lets it go; when the Guide lets it go first (an item
-/// that worked, an outside play) it fades over the close's time. Before, it drew a 70 % canvas scrim of its own and
-/// faded in and out with the standard motion. The iPad keeps its scrim (it has no page capture).
+/// with its focus as before. Before, it drew a 70 % canvas scrim of its own and faded in and out with the standard
+/// motion. The iPad keeps its scrim (it has no page capture).
+/// Codex V1: every close (Menu, an item that worked, an outside play) plays the shared close, then the Guide lets it go,
+/// then the item's next step runs (`dismiss(then:)`). Before, an item that worked or an outside play let it go at once
+/// and it only faded out.
 struct ProgrammeMenuOverlay: View {
     let subject: ProgrammeMenuSubject
     let anchor: CGRect
@@ -351,9 +362,11 @@ struct ProgrammeMenuOverlay: View {
         #if os(tvOS)
         .pigPopUpOverlayBackground(cover)
         .onAppear { begin() }
-        // It comes in by its own motion; the Guide letting it go before its close has played fades it over that time.
-        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(
-            PigMotion.popUp(PigPopUpMotion.fadeCurve(into: .after, reduceMotion: reduceMotion)))))
+        // Codex V1: an outside play closes it with the same close (the Guide leaves it to the menu on the TV).
+        .closesForOutsidePlay { dismiss() }
+        // It comes and goes by its own motion: every close (Menu, an item that worked, an outside play) has played
+        // before the Guide lets it go, so nothing is left to fade. Before, an item that worked faded it out only.
+        .transition(.identity)
         #else
         .transition(.opacity)
         #endif
@@ -368,8 +381,10 @@ struct ProgrammeMenuOverlay: View {
     }
     #endif
 
-    /// Menu: on the TV the close plays, then the Guide lets the menu go.
-    private func dismiss() {
+    /// Every close (Menu, an item that worked, an outside play): on the TV the shared close plays (the fade, the card
+    /// shrinking to 97 % about its centre, still beside its programme), then the Guide lets the menu go, then `then` runs
+    /// (the item's next step). The iPad lets it go at once, then `then`, as before. A close already playing wins.
+    private func dismiss(then: (@MainActor () -> Void)? = nil) {
         #if os(tvOS)
         guard cover.stage != .after else { return }
         cover.stage = .after
@@ -378,19 +393,27 @@ struct ProgrammeMenuOverlay: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             close()
+            then?()
         }
         #else
         close()
+        then?()
         #endif
     }
 
     private func choose(_ item: ProgrammeMenuItem) {
+        #if os(tvOS)
+        guard cover.stage != .after else { return } // closing: no other item
+        #endif
         busy = item
         error = nil
         Task {
-            let failure = await actions.run(item)
+            let outcome = await actions.run(item)
             busy = nil
-            error = failure
+            switch outcome {
+            case .stays(let failure): error = failure
+            case .closes(let then): dismiss(then: then)
+            }
         }
     }
 }
