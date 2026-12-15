@@ -336,8 +336,25 @@ nonisolated enum WatchOn {
         return current.channels.contains(channel) ? current : nil
     }
 
-    /// "Sky Sports F1 · UHD": one choice in the list.
-    static func label(_ channel: SportEventChannel) -> String {
-        [channel.name, channel.quality?.rawValue].compactMap { $0 }.joined(separator: " · ")
+    /// 1.12.0 Codex R1 #11 (S17): one choice in the list, as the shared Quality rows read (`FeedQualityLabel`): the
+    /// quality first ("4K · 50 fps", "HD 1080", "Quality unknown"), the channel's name under it, no number. `channel` is
+    /// the feed it plays (checked again at the press, `play`).
+    struct Choice: Equatable, Sendable, Identifiable {
+        let channel: SportEventChannel
+        let title: String
+        let detail: String
+        var id: String { channel.id }
+        /// The button's words: the quality over the channel's name.
+        var label: String { "\(title)\n\(detail)" }
+    }
+
+    /// The list's choices: the channels airing the event now, best first, one per row (copies that read the same and
+    /// start together fold into one, as in the Record pop-up's and the player's lists).
+    static func choices(_ event: SportEvent, now: Date) -> [Choice] {
+        let channels = onAir(event, now: now).channels
+        let rows = FeedQualityLabel.rows(channels.map {
+            FeedQualityLabel.Feed(measured: $0.measured, server: $0.quality, channelName: $0.name, start: event.airing(on: $0).start)
+        })
+        return rows.map { Choice(channel: channels[$0.copy], title: $0.title, detail: $0.channel) }
     }
 }

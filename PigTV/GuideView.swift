@@ -237,16 +237,17 @@ struct GuideView: View {
                 if let date = note.object as? Date { clock.now = date }
             }
             #endif
-            // #257: the channels carrying the live event, best first; choosing one plays it there.
+            // #257: the channels carrying the live event, best first; choosing one plays it there (checked again at the
+            // press). 1.12.0 Codex R1 #11 (S17): each reads as the shared Quality rows, quality over the channel's name.
             .confirmationDialog("Watch on", isPresented: Binding(get: { watchOn != nil }, set: { if !$0 { watchOn = nil } }),
                                 titleVisibility: .visible, presenting: watchOn) { event in
-                ForEach(WatchOn.onAir(event, now: Date()).channels) { channel in
-                    Button(WatchOn.label(channel)) {
-                        if let current = WatchOn.play(event, on: channel, now: Date()) {
-                            app.playSportEvent(current, channel: channel, origin: "TV Guide", fromSport: false)
+                ForEach(WatchOn.choices(event, now: Date())) { choice in
+                    Button(choice.label) {
+                        if let current = WatchOn.play(event, on: choice.channel, now: Date()) {
+                            app.playSportEvent(current, channel: choice.channel, origin: "TV Guide", fromSport: false)
                         }
                     }
-                    .accessibilityIdentifier("watchOn.\(channel.id)")
+                    .accessibilityIdentifier("watchOn.\(choice.channel.id)")
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { event in Text(event.title) }

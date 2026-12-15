@@ -35,7 +35,27 @@ final class WatchOnTests: XCTestCase {
                                    stableId: nil, programme: programme, now: now), "one channel: nothing to choose")
         XCTAssertNil(WatchOn.event(in: [race(channels: [channel("pos_1", "A"), channel("pos_2", "B")], replay: true)], sourceId: 1,
                                    rawID: "pos_2", stableId: nil, programme: programme, now: now), "never a replay")
-        XCTAssertEqual(WatchOn.label(channel("pos_1", "Sky Sports F1", quality: .uhd)), "Sky Sports F1 · UHD")
+    }
+
+    /// 1.12.0 Codex R1 #11 (S17): the Guide's Watch on choices are the shared Quality rows: the quality first, the
+    /// channel's name under it, no number, and only channels airing it now. Before, each read "Sky Sports F1 · UHD"
+    /// (the name, then the server's raw code).
+    func testTheChoicesReadQualityFirstWithTheChannelUnder() {
+        var measured = channel("pos_1", "Sky Sports F1", quality: .uhd)
+        measured.measured = MeasuredQuality(label: .uhd, fps: 50)
+        var numbered = channel("pos_2", "Fox Sports 506", quality: .fhd)
+        numbered.number = 506
+        var ended = channel("pos_4", "Viaplay", quality: .hd)
+        ended.startTime = ms - 7_200_000
+        ended.endTime = ms - 60_000
+        let event = race(channels: [measured, numbered, channel("pos_3", "Kayo 1", quality: nil), ended])
+        let choices = WatchOn.choices(event, now: now)
+        XCTAssertEqual(choices.map(\.channel.rawID), ["pos_1", "pos_2", "pos_3"], "best first, only those on air")
+        XCTAssertEqual(choices.map(\.title), ["4K · 50 fps", "HD 1080", "Quality unknown"])
+        XCTAssertEqual(choices.map(\.detail), ["Sky Sports F1", "Fox Sports 506", "Kayo 1"], "the name alone: no number")
+        XCTAssertEqual(choices[1].label, "HD 1080\nFox Sports 506", "the quality over the channel's name")
+        XCTAssertEqual(choices[1].title, FeedQualityLabel.lines(measured: nil, server: .fhd, channelName: "Fox Sports 506").title,
+                       "the shared label's words")
     }
 
     func testTheMenuOffersWatchOnOnlyWithAChoice() {
