@@ -346,13 +346,13 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let fox = try rig.airing(request, "fox"), kayo = try rig.airing(request, "kayo2")
         let browse = rig.browse
         var reads = rig.sent("GET", "/api/recordings/scheduled")
-        // The first read answers after the Undo has run out, and well after the second has failed: URLSession retries a
-        // dropped GET once, so the second fails only after two of its delays (0.2 s), never near the first's answer.
+        // The first read answers after the Undo has run out, and well after the second has failed. The second fails after
+        // the Undo's end (150 ms here) too: 0.2 s, or 0.4 s if URLSession retries the dropped GET once, never near 1 s.
         rig.dvr.scheduledDelay.value = 1.0
         let first = Task { await browse.record(request, airing: kayo, before: nil, after: nil) }
         try await waitForRead(rig, after: reads)
         reads = rig.sent("GET", "/api/recordings/scheduled")
-        rig.dvr.scheduledDelay.value = 0.1
+        rig.dvr.scheduledDelay.value = 0.2
         rig.dvr.scheduledDrop.value = true // the second gets no answer, before the first's comes
         let second = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
         try await waitForRead(rig, after: reads)

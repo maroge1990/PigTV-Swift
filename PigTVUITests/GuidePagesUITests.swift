@@ -4,6 +4,9 @@ import XCTest
 // D-44 batch 4 (Apple 106–110): the TV Guide's strip, chips and tools, its long-press menu, and its pages (programme
 // details, the channel page; 1.12.0: no Jump to), on the offline guide fixture (PIGTV_UI_TEST_SCREEN=guide; no server).
 final class GuidePagesUITests: XCTestCase {
+    /// A focused control is drawn 6 % larger (`PigFocus`, `.control`), and its frame with it.
+    static let focusLift: CGFloat = 1.06
+
     private let tile = "Sky Sports Main Event"
     /// The channel tile's own label: its number, then its name, as a current server's guide reads (the fixture numbers it 501).
     private let tileLabel = "501 Sky Sports Main Event"
@@ -152,7 +155,7 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["card.watch"].exists, "a programme to come has no Watch")
         XCTAssertFalse(app.buttons["details.record"].exists, "the programme page is gone")
         XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
-        XCTAssertEqual(record.frame.width, channel.frame.width, accuracy: 1, "one width")
+        XCTAssertEqual(record.frame.width / Self.focusLift, channel.frame.width, accuracy: 1, "one width (Record is focused)")
         XCTAssertEqual(record.frame.midY, channel.frame.midY, accuracy: 1, "one row")
         XCTAssertEqual((record.frame.minX + channel.frame.maxX) / 2, card.frame.midX, accuracy: 4, "centred under the story")
         attach(app, "Programme card")
@@ -182,7 +185,7 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["channel.watch"].exists, "the channel page is gone")
         XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
         XCTAssertEqual(card.frame.height, 900, accuracy: 2, "a fixed height")
-        XCTAssertEqual(watch.frame.width, favourite.frame.width, accuracy: 1, "one width")
+        XCTAssertEqual(watch.frame.width / Self.focusLift, favourite.frame.width, accuracy: 1, "one width (Watch live is focused)")
         XCTAssertEqual(watch.frame.midY, favourite.frame.midY, accuracy: 1, "one row")
         let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
         XCTAssertTrue(row.exists, "no rows to come")

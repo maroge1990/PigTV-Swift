@@ -323,7 +323,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let card = Self.code(try SourceFiles.text("GuideWatchOnCard.swift")).joined(separator: "\n")
         XCTAssertFalse(card.contains(".frame(width:"), "no fixed width")
         XCTAssertTrue(card.contains(".frame(maxWidth: Metrics.width)"), "up to its width, narrower where the container is")
-        XCTAssertTrue(card.contains("ScrollView { feeds"), "the feed list scrolls when it does not fit")
+        XCTAssertTrue(card.contains("ScrollView { feeds.padding(Metrics.liftRoom) }"), "the feed list alone scrolls when it does not fit")
         let feeds = Self.declaration("private var feeds: some View", in: card)
         XCTAssertNotNil(feeds, "the feed rows are their own view")
         XCTAssertTrue(feeds?.contains("ForEach(choices)") == true, "the feeds are the rows")
