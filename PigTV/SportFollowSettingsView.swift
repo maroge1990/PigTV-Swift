@@ -985,24 +985,52 @@ struct SportFollowScreen: View {
         .modifier(TeamRowValue(value: row.accessibilityValue))
         .accessibilityAction(named: SportTeamRow.unfollowActionName) { if row.canUnfollow { unfollowing = name } }
         #else
-        // iPad: tap flips the mark; touch and hold (menu) or a swipe is Unfollow. The Form is in edit mode, so the
-        // row is a plain button.
-        Button(action: flip) { content }
-            .buttonStyle(.plain)
-            .contextMenu {
-                if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
-            }
-            .swipeActions(edge: .trailing) {
-                if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.accessibilityLabel)
-            .accessibilityAddTraits(row.records ? .isToggle : [])
-            .accessibilityIdentifier("settings.sport.name.\(name).record")
-            .modifier(TeamRowValue(value: row.accessibilityValue))
-            .accessibilityAction(named: SportTeamRow.unfollowActionName) { if row.canUnfollow { _ = unfollow() } }
+        if SportTeamRow.isSwitch(isPad: PadIdiom.isPad) {
+            // iPad: tap flips the mark; touch and hold (menu) or a swipe is Unfollow. The Form is in edit mode, so the
+            // row is a plain button.
+            Button(action: flip) { content }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
+                }
+                .swipeActions(edge: .trailing) {
+                    if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.accessibilityLabel)
+                .accessibilityAddTraits(row.records ? .isToggle : [])
+                .accessibilityIdentifier("settings.sport.name.\(name).record")
+                .modifier(TeamRowValue(value: row.accessibilityValue))
+                .accessibilityAction(named: SportTeamRow.unfollowActionName) { if row.canUnfollow { _ = unfollow() } }
+        } else {
+            phoneTeamRow(row)
+        }
         #endif
     }
+
+    #if os(iOS)
+    /// Codex R1 #9: Q5b C is the Apple TV's and the iPad's; the iPhone keeps its row from before 1.12.0: the name with its
+    /// star and Unfollow, then the Record every game toggle under it.
+    @ViewBuilder
+    private func phoneTeamRow(_ row: SportTeamRow) -> some View {
+        let name = row.name
+        SportItemRow {
+            Label { Text(name) } icon: { Image(systemName: "star.fill").foregroundStyle(Color.pigAccent) }
+        } actions: {
+            SportRowAction(title: "Unfollow", systemImage: "minus.circle", id: "settings.sport.name.\(name).unfollow") {
+                Task { await model.unfollow(sport, name, ask: questions.ask) }
+            }
+            .disabled(!model.canEdit)
+        }
+        if row.records {
+            Toggle("Record every game\(row.by)", isOn: Binding(get: { row.on }, set: { value in
+                Task { await model.setRecording(sport, name, on: value, ask: questions.ask) }
+            }))
+            .disabled(!model.canEdit || model.ruleIsBusy(sport, name))
+            .accessibilityIdentifier("settings.sport.name.\(name).record")
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func followButton(_ entry: SportFollows.Entry, people: Bool) -> some View {

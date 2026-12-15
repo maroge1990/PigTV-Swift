@@ -42,4 +42,14 @@ nonisolated struct SportTeamRow: Equatable, Sendable {
     var accessibilityLabel: String { records ? "\(name), Records every game\(by)" : name }
     var accessibilityValue: String? { records ? (on ? "On" : "Off") : nil }
     static let unfollowActionName = "Unfollow"
+
+    /// Codex R1 #9: where the row is the switch. Q5b C is "Apple TV and iPad"; the iPhone keeps its row from before
+    /// 1.12.0 (the name with ★ and an Unfollow button, then a Record every game toggle).
+    static func isSwitch(isPad: Bool) -> Bool {
+        #if os(tvOS)
+        true
+        #else
+        isPad
+        #endif
+    }
 }

@@ -44,13 +44,33 @@ final class SportTeamRowTests: XCTestCase {
         XCTAssertEqual(row(on: true, records: false).accessibilityLabel, "Arsenal")
     }
 
-    /// Source scan: the team row keeps no Unfollow or Record button and no star (BrandRulesTests style).
-    func testViewSourceHasNoUnfollowButtonOrStarOnTheTeamRow() throws {
-        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("PigTV/SportFollowSettingsView.swift")
-        let source = try String(contentsOf: path, encoding: .utf8)
+    /// Codex R1 #9: Q5b C is "Apple TV and iPad"; the iPhone keeps its previous row.
+    func testTheRowIsTheSwitchOnTheTVAndThePadOnly() {
+        XCTAssertTrue(SportTeamRow.isSwitch(isPad: true), "the iPad's (and the TV's) row is the switch")
+        #if os(tvOS)
+        XCTAssertTrue(SportTeamRow.isSwitch(isPad: false), "the Apple TV's row is the switch")
+        #else
+        XCTAssertFalse(SportTeamRow.isSwitch(isPad: false), "the iPhone keeps its toggle and Unfollow")
+        #endif
+    }
+
+    /// Source scan: on the Apple TV the team row keeps no Unfollow or Record button and no star (BrandRulesTests style).
+    func testViewSourceHasNoUnfollowButtonOrStarOnTheTVTeamRow() throws {
+        let source = SourceScope.appleTV(try SourceFiles.text("SportFollowSettingsView.swift"))
         XCTAssertFalse(source.contains("SportRowAction(title: \"Unfollow\""), "Unfollow is hold Select, not a row button")
         XCTAssertFalse(source.contains("Record every game\\(by): "), "no wide Record every game: On/Off button")
         XCTAssertFalse(source.contains("Label { Text(name) } icon: { Image(systemName: \"star.fill\")"), "no star on the team row")
+    }
+
+    /// Codex R1 #9: touch draws the switch row on the iPad only; the iPhone's row (star, Unfollow, the toggle) is back.
+    func testTheIPhoneKeepsItsTeamRow() throws {
+        let source = try SourceFiles.text("SportFollowSettingsView.swift")
+        XCTAssertTrue(source.contains("if SportTeamRow.isSwitch(isPad: PadIdiom.isPad) {"), "the iPad's switch row is iPad only")
+        let phone = try XCTUnwrap(source.range(of: "private func phoneTeamRow(")).upperBound
+        let body = String(source[phone...].prefix(1400))
+        XCTAssertTrue(body.contains("Label { Text(name) } icon: { Image(systemName: \"star.fill\")"), "the iPhone's star")
+        XCTAssertTrue(body.contains("SportRowAction(title: \"Unfollow\""), "the iPhone's Unfollow")
+        XCTAssertTrue(body.contains("Toggle(\"Record every game\\(row.by)\""), "the iPhone's Record every game toggle")
+        XCTAssertTrue(body.contains(".accessibilityIdentifier(\"settings.sport.name.\\(name).record\")"))
     }
 }
