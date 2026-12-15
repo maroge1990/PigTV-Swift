@@ -174,23 +174,33 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(helper.contains("PigPopUpMotion.keptCapture(image, drawn: drawn)"), "an incomplete draw is dropped")
     }
 
-    /// The body of the first `closesForOutsidePlay` closure in `code` (to its first closing brace).
-    static func outsidePlayClosure(_ code: String) -> String? {
-        guard let start = code.range(of: ".closesForOutsidePlay {") else { return nil }
+    /// The body of the first `closesForOutsidePlay` closure in `code` after `marker` (its own call site), to its first
+    /// closing brace; nil when there is none.
+    /// Codex V1: by call site. Before, the first closure of the file was read, which in the Guide is now Watch on's.
+    static func outsidePlayClosure(_ code: String, after marker: String) -> String? {
+        guard let site = code.range(of: marker),
+              let start = code.range(of: ".closesForOutsidePlay {", range: site.upperBound..<code.endIndex) else { return nil }
         return String(code[start.upperBound...].prefix { $0 != "}" })
     }
 
     /// 1.12.0 (Codex R2 #8): an outside play (the close-covers notification) drops the viewer's choice kept for after a
-    /// pop-up's close: the Watch card's `chosen` (played by `afterClose`) and the Guide's Edit categories… (opened at the
+    /// pop-up's close: the Watch card's choice (`PigPopUpDeferredChoice`, driven through the dismissal by the
+    /// notification in PigPopUpDeferredChoiceTests), the Guide's Watch on feed and its Edit categories… (opened at the
     /// Category list's dismissal). The app presenter drops its `queued` card and deferred plays (AppPresenterTests).
     /// Before, only the request was set back, so the close still under way played the recording or opened Settings.
     func testAnOutsidePlayDropsTheChoiceKeptForAfterTheClose() throws {
         let watch = Self.televisionCode(try SourceFiles.text("PigPopUp.swift")).joined(separator: "\n")
-        let watchClose = Self.outsidePlayClosure(watch)
+        let watchClose = Self.outsidePlayClosure(watch, after: "content.pigPopUp(item: $ask")
         XCTAssertNotNil(watchClose, "the Watch card closes for an outside play")
-        XCTAssertTrue(watchClose?.contains("chosen = nil") == true, "the Watch card's choice is dropped")
+        XCTAssertTrue(watchClose?.contains("ask = nil") == true, "the Watch card closes")
+        XCTAssertTrue(watch.contains("@State private var chosen = PigPopUpDeferredChoice<"),
+                      "the Watch card's choice is kept where an outside play drops it")
+        XCTAssertTrue(watch.contains("guard let choice = chosen.take() else { return }"), "the dismissal takes it once")
         let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
-        XCTAssertTrue(Self.outsidePlayClosure(guide)?.contains("editCategoriesPending = false") == true,
+        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".pigPopUp(item: $watchOn")?.contains("watchOnChosen = nil") == true,
+                      "the Watch on feed is dropped")
+        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")?
+                        .contains("editCategoriesPending = false") == true,
                       "Edit categories… is dropped")
         let presenter = Self.televisionCode(try SourceFiles.text("AppPresenter.swift")).joined(separator: "\n")
         XCTAssertTrue(presenter.contains("forName: .pigCloseCovers"), "the presenter hears the outside play")

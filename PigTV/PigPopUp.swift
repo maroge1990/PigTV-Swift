@@ -324,26 +324,24 @@ private struct WatchAskPopUp: ViewModifier {
     @Binding var ask: WatchAsk?
     let play: (Recording, Double?) -> Void
     /// The choice made, played once the card has gone (a player cannot present over the closing card).
-    @State private var chosen: (recording: Recording, resumeAt: Double?)?
+    /// 1.12.0 (Codex V1): kept in `PigPopUpDeferredChoice`, which drops it itself for an outside play (tested through
+    /// the dismissal by the notification, PigPopUpDeferredChoiceTests).
+    @State private var chosen = PigPopUpDeferredChoice<(recording: Recording, resumeAt: Double?)>()
 
     func body(content: Content) -> some View {
         // 1.11.1 (item 13): on the iPad in the pop-up host over the blurred page; a cover elsewhere, as before.
         content.pigPopUp(item: $ask, afterClose: {
-            guard let chosen else { return }
-            self.chosen = nil
-            play(chosen.recording, chosen.resumeAt)
+            guard let choice = chosen.take() else { return }
+            play(choice.recording, choice.resumeAt)
         }) { asked in
             WatchAskCard(title: asked.recording.title, position: asked.position,
-                         resume: { chosen = (asked.recording, asked.position); ask = nil },
-                         startAgain: { chosen = (asked.recording, nil); ask = nil },
+                         resume: { chosen.choose((recording: asked.recording, resumeAt: asked.position)); ask = nil },
+                         startAgain: { chosen.choose((recording: asked.recording, resumeAt: nil)); ask = nil },
                          close: { ask = nil })
                 .pigPopUpPresentation(width: .narrow)
         }
-        // 1.12.0 (Codex R2 #8): an outside play drops the choice too, so the card's close (already under way when the
-        // choice was made) never plays the recording over it.
-        .closesForOutsidePlay {
-            chosen = nil
-            ask = nil
-        }
+        // 1.12.0 (Codex R2 #8): an outside play closes the card; its choice drops itself (`PigPopUpDeferredChoice`), so
+        // the card's close (already under way when the choice was made) never plays the recording over it.
+        .closesForOutsidePlay { ask = nil }
     }
 }
