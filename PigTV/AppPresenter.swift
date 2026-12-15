@@ -219,14 +219,46 @@ final class AppPresenter {
         undoTimer = Task { [weak self] in
             do { try await sleep(Self.undoWindow) } catch { return }
             guard let self, self.pendingUndo?.id == pending.id else { return }
+            // 1.12.0 (Codex R2 #3): reserved by a Record pressed inside the window: its end waits for that Record.
+            if let key = pending.key, self.reservedUndoKey == key {
+                self.reservedUndoExpired = true
+                return
+            }
             self.commitPendingUndo()
         }
+    }
+
+    /// 1.12.0 (Codex R2 #3, high): the open Undo a Record pressed inside its window depends on (`BrowseModel.record`).
+    /// Reserved at the press, before anything is awaited, its 10 s end no longer commits it on its own: the Record decides
+    /// (takes it back or commits it), or releases it. Undo by the viewer, and the app going to the background, still act.
+    @ObservationIgnored private var reservedUndoKey: String?
+    /// The reserved Undo's 10 s ran out while it was reserved: released, it commits at once.
+    @ObservationIgnored private var reservedUndoExpired = false
+
+    /// Reserves the open Undo of `key`; false when it is not the one open.
+    @discardableResult
+    func reserveUndo(key: String) -> Bool {
+        guard pendingUndo?.key == key else { return false }
+        reservedUndoKey = key
+        reservedUndoExpired = false
+        return true
+    }
+
+    /// Ends the reservation of `key`: an Undo still open whose 10 s ran out meanwhile commits now.
+    func releaseUndo(key: String) {
+        guard reservedUndoKey == key else { return }
+        let expired = reservedUndoExpired
+        reservedUndoKey = nil
+        reservedUndoExpired = false
+        if expired { commitPendingUndo(key: key) }
     }
 
     /// Undo: the pending action never runs.
     func undoPending() {
         undoTimer?.cancel()
         undoTimer = nil
+        reservedUndoKey = nil
+        reservedUndoExpired = false
         let undone = pendingUndo?.undone
         pendingUndo = nil
         undone?()
@@ -243,6 +275,8 @@ final class AppPresenter {
         guard let pending = pendingUndo else { return }
         undoTimer?.cancel()
         undoTimer = nil
+        reservedUndoKey = nil
+        reservedUndoExpired = false
         pendingUndo = nil
         pending.commit()
     }

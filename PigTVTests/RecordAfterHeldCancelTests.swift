@@ -41,7 +41,10 @@ final class RecordAfterHeldCancelTests: XCTestCase {
                 var rows: [String] = []
                 if status.value != "cancelled" { rows.append(row7()) }
                 if made.value { rows.append(row8) }
-                return .json("[\(rows.joined(separator: ","))]")
+                var answer = LocalHTTPServer.Response.json("[\(rows.joined(separator: ","))]")
+                answer.delay = scheduledDelay.value
+                answer.drop = scheduledDrop.value
+                return answer
             case ("GET", "/api/recordings"):
                 var answer = LocalHTTPServer.Response.json("[]")
                 answer.delay = filesDelay.value
@@ -237,6 +240,51 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         await rig.settle()
         XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 1, "the Record was sent: \(rig.order())")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the game scheduled: \(rig.order())")
+    }
+
+    /// Codex R2 #3 (high): Record pressed near the Undo's end, its press-time read of the scheduled list still out when
+    /// the 10 s run out. The held cancel is reserved at the press, so it never goes on its own: the Record takes it back
+    /// and moves the schedule, and the game ends scheduled. Before, the Undo ran out during the read and sent the DELETE,
+    /// and the Record then found the cancel in flight and made nothing.
+    func testRecordPressedAsTheUndoRunsOutStillEndsScheduled() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.presenter.sleep = { _ in try await Task.sleep(for: .milliseconds(150)) } // the Undo's end, soon after the press
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let kayo = try rig.airing(request, "kayo2")
+        rig.dvr.scheduledDelay.value = 0.6 // the press-time read answers after the Undo has run out
+
+        let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil)
+        XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
+        XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel never went on its own: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
+    }
+
+    /// Codex R2 #3: a Record that ends without deciding (here its press-time read fails) releases the held cancel, and
+    /// an Undo that ran out meanwhile commits then, as it would have: the cancel is sent once, never lost or kept open.
+    func testAReservedUndoThatRanOutCommitsWhenTheRecordGivesUp() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.presenter.sleep = { _ in try await Task.sleep(for: .milliseconds(150)) }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox")
+        rig.dvr.scheduledDelay.value = 0.6
+        rig.dvr.scheduledDrop.value = true // the press-time read gets no answer
+
+        let made = await rig.browse.record(request, airing: fox, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.scheduleCheckFailed)
+        XCTAssertNil(rig.presenter.pendingUndo, "the Undo that ran out during the read has committed")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
     }
 
     /// Codex R1 #3 (high): the game recording now on Fox Footy, its stop held by the Undo, and Record pressed on Kayo 2:

@@ -1044,6 +1044,13 @@ final class BrowseModel: ObservableObject {
     /// Signed out or switched while a read was out (#357, Codex sign-off of 359-364, high): nothing is sent and nothing
     /// is said (the session has gone).
     func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?) async -> Bool {
+        // 1.12.0 (Codex R2 #3, high): the held cancel this Record depends on is reserved at the press, before anything is
+        // awaited, so its Undo cannot run out and send the cancel while the press-time read or the wait for the slot is
+        // out (the Record then found it in flight and made nothing: the game lost). The read below is the revalidation;
+        // the reservation ends with the Record (an Undo that ran out meanwhile and was neither taken back nor committed
+        // here commits then, as it would have).
+        let reserved = reserveHeldCancel(request, airing: airing)
+        defer { if let reserved { reserved.host.releaseUndo(key: reserved.key) } }
         var outcome = await readSchedulesOnce()
         guard !isRetired else { return false }
         if outcome == .superseded {
@@ -1081,7 +1088,8 @@ final class BrowseModel: ObservableObject {
         // Codex R1 #3 (high): the held cancel and the replacement are ONE operation. The mutation slot is taken (after any
         // change already in flight) before the cancel is committed and held across its send, the refresh after it and
         // the write, so no other write can come between them and leave the game cancelled with nothing made; what the
-        // wait may have changed is checked again first (the Undo ran out meanwhile: that cancel is sent, so it waits).
+        // wait may have changed is checked again first (the cancel sent meanwhile, as when the app went to the background:
+        // it waits; its Undo's own end no longer sends it, Codex R2 #3).
         var cancelled: Int?
         var holdsSlot = false
         defer { if holdsSlot { mutationBusy = false } }
@@ -1396,6 +1404,15 @@ final class BrowseModel: ObservableObject {
         let key = PendingRemoval.key(.cancelSchedule, schedule.id)
         guard let host = undoHosts[key], host.pendingUndo?.key == key else { return }
         host.undoPending()
+    }
+
+    /// 1.12.0 (Codex R2 #3): the held cancel an airing waits for (`heldCancel`, by the list on show at the press), its
+    /// Undo reserved (`AppPresenter.reserveUndo`); nil when there is none.
+    private func reserveHeldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> (key: String, host: AppPresenter)? {
+        guard let held = heldCancel(request, airing: airing) else { return nil }
+        let key = PendingRemoval.key(.cancelSchedule, held.id)
+        guard let host = undoHosts[key], host.reserveUndo(key: key) else { return nil }
+        return (key, host)
     }
 
     /// Who waits on a committed removal's answer (`commitHeldCancel`), by key.
