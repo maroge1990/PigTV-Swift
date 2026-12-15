@@ -491,6 +491,12 @@ nonisolated enum SportShape: Equatable, Sendable {
     var splitsSide: Bool { self == .padPortrait }
     /// 1.8.0 C: an iPad's shape (the iPad page's layout applies only on an iPad, `PadIdiom.isPad`).
     var isPad: Bool { self == .padLandscape || self == .padPortrait }
+    /// 1.12.0 (item 7, T9): whether a side table draws a "Table" heading. The TV and the iPad do not (the head row is enough,
+    /// 1.8.0 C4/C5); a group's name (`groups` > 1), a frozen table's label (`hasNote`) and a hidden or missing table's words
+    /// (not `plain`) keep theirs, and so does the iPhone's top ten.
+    func showsTableHeading(groups: Int, hasNote: Bool, plain: Bool) -> Bool {
+        self == .phone || groups > 1 || hasNote || !plain
+    }
     /// The table's rows before "All N teams ›" (the iPhone), else all.
     var tableRows: Int { self == .phone ? 10 : Int.max }
 

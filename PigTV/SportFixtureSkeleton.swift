@@ -1,3 +1,5 @@
+            // 1.12.0 (item 7, T9): the same on the TV (a split table's head row is enough).
+            let heading = shape.showsTableHeading(groups: tables.count, hasNote: note(choice) != nil, plain: choice == .shown(note: nil))
 import SwiftUI
 
 // Round 50 (9 Dec 2026, boards R50TvFootball, R52bTvNFL, R52bTvNFLAll): a fixture league (any C-T league, the NFL) in the
@@ -537,9 +539,10 @@ struct SportFixtureSkeleton: View {
             let table = SportFixtureSkeletonRules.group(tables, chosen: group)
             let choice = SportFixtureSkeletonRules.sideTable(fixture.skeleton, accountHidden: hidden, scoresMissing: scoresMissing,
                                                              note: nil, now: now)
-            // 1.8.0 C4, C5: the iPad's one table has no "Table" heading (its head row is enough); a group's name, a frozen
+            // 1.8.0 C4, C5: the iPad's (and now the TV's) one table has no "Table" heading (its head row is enough); a group's name, a frozen
             // table's label and a hidden table's words keep theirs.
-            let heading = padPage == nil || tables.count > 1 || note(choice) != nil || choice != .shown(note: nil)
+            // 1.12.0 (item 7, T9): the TV's split table too: no Table heading, the head row is enough.
+            let heading = shape.showsTableHeading(groups: tables.count, hasNote: note(choice) != nil, plain: choice == .shown(note: nil))
             if heading {
                 SportHeadingLine(title: tables.count > 1 ? table?.title ?? "Table" : "Table", note: note(choice),
                                  identifier: "sport.fixture.table.heading")
