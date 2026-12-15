@@ -7,8 +7,12 @@ import SwiftUI
 enum GuideRoute: Hashable {
     case programme(channel: String, start: Double)
     case channel(String)
-    /// Search (1.12.0, item 11: the page has no jump mode).
+    /// Search (1.12.0, item 11: the Apple TV's page has no jump mode).
     case search
+    #if os(iOS)
+    /// Codex R1 #9: the same page opened from Jump to… on touch, so focus starts on the day (the iPhone keeps Jump to).
+    case jump
+    #endif
 }
 
 /// #57: the channels and programmes Search opened, kept so a route resolves when the loaded guide does not have them

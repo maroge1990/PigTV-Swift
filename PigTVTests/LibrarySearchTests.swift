@@ -412,6 +412,24 @@ final class LibrarySearchTests: XCTestCase {
         XCTAssertEqual(presenter.presented?.isPlayer, true, "the recording player is full screen")
     }
 
+    #if os(iOS)
+    // Codex R1 #9: touch keeps Jump to; its Show guide on the app-level Search page leaves the time for the Guide.
+    func testShowGuideLeavesTheTimeForTheGuide() {
+        let presenter = AppPresenter()
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        presenter.present(.search(from: "Sport"))
+        presenter.dismiss { presenter.guideJump = time }
+        XCTAssertNil(presenter.guideJump, "not until the page has gone")
+        presenter.didDismiss()
+        XCTAssertEqual(presenter.guideJump, time)
+    }
+
+    // #57: every Jump to time chip fits whole ("12 pm" was "12…" six a row).
+    func testJumpToHasFourHoursARow() {
+        XCTAssertEqual(GuideJump.hourColumns, 4)
+    }
+    #endif
+
     // MARK: The endpoint
 
     func testTheRequestAsksForTwentyRows() throws {

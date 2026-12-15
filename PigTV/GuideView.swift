@@ -115,8 +115,16 @@ struct GuideView: View {
     @State private var shownDay = Calendar.current.startOfDay(for: Date())
     /// #360 (G5): the 30 s clock, not observed here (`GuideClock`).
     @State private var clock = GuideClock()
+    #if os(iOS)
+    /// Jump to's Show guide (touch only since 1.12.0, Codex R1 #9): the time to show once the Guide is back on screen (the
+    /// page has popped).
+    @State private var pendingJump: Date?
+    /// The tool that opened the Search page, where a pop puts focus back.
+    private enum PageTool: Hashable { case search, jump }
+    #else
     /// The tool that opened the Search page, where a pop puts focus back.
     private enum PageTool: Hashable { case search }
+    #endif
     @FocusState private var pageToolFocus: PageTool?
     /// D-44 (#49, Apple 108): the pages pushed on the Guide's NavigationStack (programme details, …).
     @State private var path: [GuideRoute] = []
@@ -278,6 +286,13 @@ struct GuideView: View {
                 // The guide always opens at the current half-hour; restoring a
                 // later browsing position stranded the grid hours ahead.
                 moveViewport(to: GuideNavigation.rounded(Date()))
+                #if os(iOS)
+                // D-66: unless Jump to on the app-level Search page sent the viewer here for another time (touch only).
+                if let jump = app.presenter.guideJump {
+                    app.presenter.guideJump = nil
+                    goTo(jump)
+                }
+                #endif
                 // Shared with Home (build 28): whichever appears first loads.
                 await model.loadInitialGuide()
                 // Build 31: not on every appearance, only when stale.
@@ -320,6 +335,14 @@ struct GuideView: View {
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
+            #if os(iOS)
+            // Jump to's Show guide (touch): once the page has popped and the Guide is back on screen, the grid moves there.
+            .onAppear {
+                guard let date = pendingJump else { return }
+                pendingJump = nil
+                goTo(date)
+            }
+            #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
             #if os(tvOS)
             .onPlayPauseCommand { backToNow() }
@@ -762,6 +785,11 @@ struct GuideView: View {
         Button { shift(GuideNavigation.step) } label: { GuideToolLabel(title: "Later", systemImage: "chevron.right", trailingIcon: true) }
         Button { path.append(.search) } label: { GuideToolLabel(title: "Search", systemImage: "magnifyingglass") }
             .focused($pageToolFocus, equals: .search)
+        #if os(iOS)
+        // Codex R1 #9: touch keeps Jump to… (1.12.0 item 11 removed it from the Apple TV only).
+        Button { path.append(.jump) } label: { GuideToolLabel(title: "Jump to…", systemImage: "calendar") }
+            .focused($pageToolFocus, equals: .jump)
+        #endif
     }
 
     /// Landscape phone: title, date, the category menu and icon-only controls
@@ -782,6 +810,12 @@ struct GuideView: View {
                     Button("Later", systemImage: "chevron.right") { shift(GuideNavigation.step) }
                 }
                 Button("Search", systemImage: "magnifyingglass") { path.append(.search) }
+                #if os(iOS)
+                // Codex R1 #9: the landscape iPhone keeps Jump to… (the Apple TV has none, 1.12.0 item 11).
+                if !usesOnNowList {
+                    Button("Jump to…", systemImage: "calendar") { path.append(.jump) }
+                }
+                #endif
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
@@ -805,6 +839,11 @@ struct GuideView: View {
                     Button("Later", systemImage: "chevron.right") { shift(GuideNavigation.step) }
                 }
                 Button("Search", systemImage: "magnifyingglass") { path.append(.search) }
+                #if os(iOS)
+                if !usesOnNowList {
+                    Button("Jump to…", systemImage: "calendar") { path.append(.jump) }
+                }
+                #endif
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
@@ -1076,14 +1115,32 @@ struct GuideView: View {
             } else {
                 missingPage
             }
+        #if os(iOS)
+        // Codex R1 #9: touch's Search page keeps Jump to beside it (`.jump`: opened from Jump to…, focus on the day).
+        case .search:
+            searchPage(jump: false)
+        case .jump:
+            searchPage(jump: true)
+        #else
         case .search:
             GuideSearchPage(model: model,
                             openChannel: { channel in searchFound.keep(channel); openChannel(channel) },
                             openProgramme: { channel, programme in searchFound.keep(channel, programme); open(channel, programme) },
                             pushedFrom: "TV Guide",
                             actions: searchActions)
+        #endif
         }
     }
+
+    #if os(iOS)
+    private func searchPage(jump: Bool) -> some View {
+        GuideSearchPage(model: model, date: viewport, canJump: usesGridView, startWithJump: jump,
+                        openChannel: { channel in searchFound.keep(channel); openChannel(channel) },
+                        openProgramme: { channel, programme in searchFound.keep(channel, programme); open(channel, programme) },
+                        showGuide: { date in pendingJump = date; path = [] }, pushedFrom: "TV Guide",
+                        actions: searchActions)
+    }
+    #endif
 
     /// #57: Search's actions from the Guide: a Watch goes back to the grid first (the player closes onto it).
     private var searchActions: SearchActions {
@@ -1356,4 +1413,3 @@ private struct CategoryContentFade: ViewModifier {
             }
     }
 }
-

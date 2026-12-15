@@ -116,6 +116,11 @@ final class AppPresenter {
     /// The open one was asked to close and its dismissal has not finished.
     private(set) var closing = false
     @ObservationIgnored private var afterClose: [() -> Void] = []
+    #if os(iOS)
+    /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it
+    /// then, and clears it). Touch only since 1.12.0 (Codex R1 #9: the Apple TV has no Jump to, item 11).
+    var guideJump: Date?
+    #endif
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored var refusing = false
@@ -165,7 +170,7 @@ final class AppPresenter {
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
-    /// page, the one queued after it is dropped, and so are the actions waiting for the page to
+    /// page, the one queued after it and (touch) Search's guide jump are dropped, and so are the actions waiting for the page to
     /// close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
     /// never run. The host resolves a page against whatever session exists when it draws, so one left here would reopen
     /// in the next session (another server or account). The host's late onDismiss for the page that was open then finds
@@ -175,6 +180,9 @@ final class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
+        #if os(iOS)
+        guideJump = nil
+        #endif
     }
 
     // MARK: Undo toast

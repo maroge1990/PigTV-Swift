@@ -3,7 +3,8 @@ import SwiftUI
 // D-66 (#57): Search from any tab. Every page header (PigPageHeader) carries a magnifier that opens the same Search page
 // (GuideSearchPage) through the app's presentation layer, above every tab. The page has its own
 // stack, so a result's programme or channel page is pushed on it and Back returns to the results. The TV Guide keeps its own Search (its tools
-// and header), pushed on its own stack.
+// and header), pushed on its own stack. Touch only (Codex R1 #9; the Apple TV has none since 1.12.0 item 11): the day and
+// hour panel sits beside Search, and its button closes the page and moves the Guide there (the presenter's pending time).
 
 private struct PigOpenSearchKey: EnvironmentKey {
     static let defaultValue: (@MainActor () -> Void)? = nil
@@ -41,16 +42,35 @@ struct AppSearchHost: View {
     let from: String
     @State private var path: [GuideRoute] = []
     @State private var found = SearchFound()
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Jump to moves the grid; the upright iPhone's Guide is the On now list, with no time to move (as the Guide's own).
+    /// Codex R1 #9: touch keeps Jump to (1.12.0 item 11 removed it from the Apple TV only).
+    private var canJump: Bool { sizeClass != .compact }
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
+            #if os(iOS)
+            GuideSearchPage(model: browse, date: GuideNavigation.rounded(Date()), canJump: canJump, startWithJump: false,
+                            openChannel: open, openProgramme: open,
+                            showGuide: { date in
+                                let presenter = app.presenter
+                                presenter.dismiss {
+                                    presenter.guideJump = date
+                                    app.requestedTab = "guide"
+                                }
+                            },
+                            pushedFrom: from, actions: .app(app, browse: browse))
+                .navigationDestination(for: GuideRoute.self) { destination($0) }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { app.presenter.dismiss() } } }
+            #else
             GuideSearchPage(model: browse,
                             openChannel: open, openProgramme: open,
                             pushedFrom: from, actions: .app(app, browse: browse))
                 .navigationDestination(for: GuideRoute.self) { destination($0) }
-                #if os(iOS)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { app.presenter.dismiss() } } }
-                #endif
+            #endif
         }
         .presentationBackground { PigPageBackground() }
     }
@@ -90,6 +110,10 @@ struct AppSearchHost: View {
             }
         case .search:
             EmptyView()
+        #if os(iOS)
+        case .jump:
+            EmptyView()
+        #endif
         }
     }
 
