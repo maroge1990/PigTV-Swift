@@ -506,7 +506,12 @@ private struct DesignTestScreen: View {
         case "schedule":
             ChannelPageView(model: browse, presenter: app.presenter, channel: channel, watch: {}, openProgramme: { _ in })
         case "channel":
+            #if os(tvOS)
+            // 1.12.0 (item 8, T3 = Q1 B): the channel card, opened as the Guide opens it.
+            Color.clear.task { app.presenter.present(.channelCard(channel, origin: "fixture")) }
+            #else
             ChannelPageView(model: browse, presenter: app.presenter, channel: channel, watch: {}, openProgramme: { _ in })
+            #endif
         case "recordings":
             RecordingsView(model: browse, presenter: app.presenter, openGuide: { app.requestedTab = "guide" })
                 .pigPinnedTabBackdrop() // A19: outside the tabs, the canvas the tab view pins behind it

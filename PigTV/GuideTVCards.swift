@@ -3,8 +3,8 @@ import SwiftUI
 // 1.12.0 (item 8, T2 = Q1 B): the Apple TV's programme card, a pop-up in the 1120 Record pop-up family over the page that
 // opened it (the Guide's grid, its long-press menu and its Search page, the Search tab), replacing the pushed programme
 // page. It opens through the app's presentation layer (`AppPresentation.programmeCard`) and its pop-up slot
-// (`pigPopUp`), so Channel and Record replace it (the presenter closes it first: never stacked), and Menu closes it with
-// focus back on what opened it. Rules and sizes: GuideTVCardRules.swift.
+// (`pigPopUp`), so Channel and Record replace it (the presenter closes it first: never stacked), and Menu closes it (the
+// pop-up's cover, with its close motion) with focus back on what opened it. Rules and sizes: GuideTVCardRules.swift.
 
 #if os(tvOS)
 /// The programme card: the art left, the "channel · series" line, the title and the live status right of it, the story
@@ -17,8 +17,6 @@ struct GuideTVProgrammeCard: View {
     let programme: GuideProgramme
     /// A button was chosen (the host plays, swaps the card or opens the Record pop-up).
     let choose: (Action) -> Void
-    /// Menu: the card closes.
-    let close: () -> Void
     @FocusState private var focused: Action?
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the card opened with.
@@ -100,7 +98,6 @@ struct GuideTVProgrammeCard: View {
         .focusSection()
         // Q1: focus lands on the first button.
         .defaultFocus($focused, actions.first)
-        .onExitCommand(perform: close)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guide.card.programme")
     }
@@ -125,6 +122,132 @@ struct GuideTVProgrammeCard: View {
             .accessibilityLabel(action == .cancelling ? PageWords.cancellingLabel : action.title)
             .accessibilityIdentifier(action.identifier)
         if primary { button.pigPrimaryButton() } else { button.pigSecondaryButton() }
+    }
+}
+
+/// 1.12.0 (item 8, T3 = Q1 B): the channel card, 1120 wide and a fixed height (its list scrolls inside; the cut last row is
+/// the only cue): the logo and name with Watch live · Favourite (one width) right of the name, the tinted block on now
+/// with its progress, then the rows to come under "Later today", "Tomorrow" and the next days' headings. Focus opens on
+/// Watch live, then goes straight down the list; a programme swaps this card for its own.
+struct GuideTVChannelCard: View {
+    let model: BrowseModel
+    let channel: GuideChannel
+    let watch: () -> Void
+    /// The block on now or a row: replaces this card with the programme's.
+    let openProgramme: (GuideProgramme) -> Void
+    @FocusState private var watchFocused: Bool
+
+    private var programmes: [GuideProgramme] { model.guideChannel(id: channel.id)?.programmes ?? channel.programmes }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            card(now: context.date)
+        }
+    }
+
+    private func card(now: Date) -> some View {
+        let schedule = GuideChannelCardSchedule.make(programmes, now: now)
+        return VStack(alignment: .leading, spacing: PigSpacing.xl) {
+            header
+            if let current = schedule.onNow { onNow(current, now: now) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                    ForEach(GuideTVChannelCardList.rows(schedule)) { item in
+                        switch item {
+                        case .heading(let title):
+                            Text(title).font(.system(size: PigType.body, weight: .bold)).foregroundStyle(Color.pigSecondary)
+                                .padding(.top, PigSpacing.m)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("card.channel.day")
+                        case .programme(let programme):
+                            row(programme)
+                        }
+                    }
+                    if schedule.sections.isEmpty && schedule.onNow == nil {
+                        Text("No programme information for this channel.")
+                            .font(.system(size: PigType.body)).foregroundStyle(Color.pigSecondary)
+                    }
+                }
+                .padding(PigSpacing.xs)
+            }
+            .accessibilityIdentifier("card.channel.list")
+        }
+        .padding(PigSpacing.section)
+        .frame(width: CGFloat(GuideTVCardMetrics.width), height: CGFloat(GuideTVCardMetrics.channelHeight), alignment: .topLeading)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .focusSection()
+        .defaultFocus($watchFocused, true)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("guide.card.channel")
+    }
+
+    /// The logo and name, Watch live · Favourite right of the name (Fable: the channel card's buttons sit there).
+    private var header: some View {
+        HStack(alignment: .center, spacing: PigSpacing.l) {
+            ChannelLogoTile(logo: model.logo(for: channel), client: model.client, name: channel.name,
+                            size: DetailMetrics.smallLogo)
+            Text(channel.name).font(.system(size: PigType.pageTitle, weight: .heavy)).foregroundStyle(Color.pigText)
+                .lineLimit(1).truncationMode(.tail)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            PigOneWidthRow(spacing: PigSpacing.l) {
+                Button(action: watch) { PigOneWidthLabel(ProgrammeActions.watchLive) }
+                    .pigPrimaryButton()
+                    .focused($watchFocused)
+                    .accessibilityIdentifier("card.watch")
+                FavouriteButton(model: model, channel: model.asChannel(channel), addTitle: "Favourite")
+            }
+            .fixedSize()
+        }
+    }
+
+    /// The block on now: tinted, its status, title and progress.
+    private func onNow(_ programme: GuideProgramme, now: Date) -> some View {
+        Button { openProgramme(programme) } label: {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                HStack(spacing: PigSpacing.s) {
+                    PigLiveLabel(text: ProgrammeTags.Badge.live.rawValue, font: .system(size: PigType.body, weight: .semibold))
+                    Text(GuideProgrammeCardText.status(programme, now: now)).pigFigures().foregroundStyle(Color.pigSecondary)
+                }
+                .font(.system(size: PigType.body))
+                .lineLimit(1)
+                Text(programme.title).font(.system(size: PigType.sectionTitle, weight: .heavy)).foregroundStyle(Color.pigText)
+                    .lineLimit(1).truncationMode(.tail)
+                ProgressView(value: GuideTVChannelCardList.progress(programme, now: now)).tint(Color.pigAccent)
+                    .accessibilityHidden(true)
+            }
+            .padding(PigSpacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row, restingFill: Color.pigSelection))
+        .accessibilityIdentifier("card.channel.onNow")
+    }
+
+    /// A row to come: 64 high, the time in its fixed column, the rose mark top-right when it will record.
+    private func row(_ programme: GuideProgramme) -> some View {
+        let set = model.marks.scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: programme.startTime))
+        return Button { openProgramme(programme) } label: {
+            HStack(spacing: PigSpacing.m) {
+                Text(GuideDayStrip.time(programme.start, calendar: .current))
+                    .font(.system(size: PigType.body)).pigFigures().foregroundStyle(Color.pigSecondary)
+                    .frame(width: CGFloat(GuideTVCardMetrics.timeColumn), alignment: .leading)
+                Text(programme.title).font(.system(size: PigType.cardTitle, weight: .bold))
+                    .foregroundStyle(Color.pigText).lineLimit(1).truncationMode(.tail)
+                    .padding(.trailing, set ? PigSpacing.xl : 0)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, PigSpacing.m)
+            .frame(height: CGFloat(GuideTVCardMetrics.row))
+            .overlay(alignment: .topTrailing) {
+                if set { PigRecordingMark(state: .willRecord).padding(PigSpacing.xs).accessibilityHidden(true) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact, lift: .row, restingFill: Color.pigRaised,
+                                           ringInside: true))
+        .accessibilityValue(set ? PigRecordingState.willRecord.words : "")
+        .accessibilityIdentifier("card.channel.row")
     }
 }
 
@@ -170,8 +293,11 @@ struct GuideTVCardHost: View {
         switch presentation {
         case .programmeCard(let channel, let programme, let origin):
             GuideTVProgrammeCard(model: browse, channel: channel, programme: programme,
-                                 choose: { choose($0, channel: channel, programme: programme, origin: origin) },
-                                 close: { presenter.dismiss() })
+                                 choose: { choose($0, channel: channel, programme: programme, origin: origin) })
+        case .channelCard(let channel, let origin):
+            GuideTVChannelCard(model: browse, channel: channel,
+                               watch: { watch(channel, origin: origin) },
+                               openProgramme: { presenter.present(.programmeCard(channel, $0, origin: origin)) })
         default:
             EmptyView()
         }

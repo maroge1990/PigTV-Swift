@@ -1042,9 +1042,9 @@ struct GuideView: View {
     }
 
     /// Pushes a channel's page (D-44, Apple 109: the schedule and "Channel and favourites" in one). 1.9.0 (iPad, G2):
-    /// opens its card instead.
+    /// opens its card instead. 1.12.0 (item 8, T3): the Apple TV's too (Q1 B).
     private func openChannel(_ channel: GuideChannel) {
-        if PadIdiom.isPad {
+        if AppPresentation.programmesOpenCards {
             app.zapList = model.playableChannels(rows)
             app.presenter.present(.channelCard(channel, origin: "guide"))
             return

@@ -196,13 +196,12 @@ nonisolated enum SearchTabMetrics {
 #if os(tvOS)
 // MARK: The tab
 
-/// The Apple TV's Search tab (D5, D8), with its own stack for the pages a result opens.
+/// The Apple TV's Search tab (D5, D8). 1.12.0 (item 8, Q1 B): a programme or channel result opens its card over the tab (the
+/// presentation layer's pop-up), so the tab no longer keeps a stack of pages.
 struct SearchTabPage: View {
     let app: AppModel
     let browse: BrowseModel
 
-    @State private var path: [GuideRoute] = []
-    @State private var found = SearchFound()
     @State private var query = ""
     @State private var filter: SearchTabFilter = .all
     /// The server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
@@ -226,7 +225,7 @@ struct SearchTabPage: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: PigSpacing.m) {
                     page
@@ -238,7 +237,6 @@ struct SearchTabPage: View {
             .searchable(text: $query, prompt: Text(runner.usesGuide ? "Channel or programme"
                                                                     : "Team, game, programme, channel or recording"))
             .onSubmit(of: .search) { remember() }
-            .navigationDestination(for: GuideRoute.self) { destination($0) }
         }
         .onAppear {
             recent = RecentSearches().all
@@ -585,50 +583,16 @@ struct SearchTabPage: View {
         }
     }
 
-    // MARK: Pages (as AppSearchHost)
+    // MARK: Cards (1.12.0, item 8)
 
+    /// A channel opens its card over the tab (Menu returns to the result).
     private func open(_ channel: GuideChannel) {
-        found.keep(channel)
-        path.append(.channel(channel.id))
+        app.presenter.present(.channelCard(channel, origin: "Search"))
     }
 
-    /// 1.12.0 (item 8, Q1 B): a programme opens its card over the tab (Menu returns to the result), not a page.
+    /// A programme opens its card over the tab (Menu returns to the result), not a page.
     private func open(_ channel: GuideChannel, _ programme: GuideProgramme) {
         app.presenter.present(.programmeCard(channel, programme, origin: "Search"))
-    }
-
-    /// A page's Watch: the pages close, then the player opens (it cannot present over a page).
-    private func watch(_ channel: GuideChannel) {
-        app.playAfterClosingPages { app.beginPlayback(browse.asChannel(channel), origin: "Search") }
-    }
-
-    @ViewBuilder
-    private func destination(_ route: GuideRoute) -> some View {
-        switch route {
-        case .programme(let id, let start):
-            if case let (channel, programme)? = found.programme(id: id, start: start, in: browse) {
-                ProgrammeDetails(model: browse, presenter: app.presenter, channel: channel, programme: programme,
-                                 watch: { watch(channel) }, openSchedule: { open(channel) },
-                                 openProgramme: { open(channel, $0) }, pushedFrom: "Search")
-            } else {
-                missingPage
-            }
-        case .channel(let id):
-            if let channel = found.channel(id: id, in: browse) {
-                ChannelPageView(model: browse, presenter: app.presenter, channel: channel, watch: { watch(channel) },
-                                openProgramme: { open(channel, $0) }, pushedFrom: "Search")
-            } else {
-                missingPage
-            }
-        case .search:
-            EmptyView()
-        }
-    }
-
-    private var missingPage: some View {
-        DetailPage(pushedFrom: "Search") {
-            Text("This is no longer in the guide.").font(DetailType.meta).foregroundStyle(Color.pigSecondary)
-        }
     }
 }
 #endif

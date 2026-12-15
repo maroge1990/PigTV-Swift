@@ -161,10 +161,11 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
     }
 
-    /// 109: the menu's Channel schedule pushes the one channel page (hero with Watch live and the favourite, UP NEXT,
-    /// then the days); "Channel and favourites" is gone; Back returns focus to the programme.
+    /// 109, 1.12.0 (item 8, T3 = Q1 B): the menu's Channel schedule opens the channel card over the grid, not a page: a
+    /// fixed height, Watch live · Favourite one width right of the name (focus on Watch live), the tinted block on now,
+    /// rows 64 high under day headings; Menu closes it and focus is on the programme again.
     @MainActor
-    func testChannelScheduleOpensTheChannelPage() throws {
+    func testChannelScheduleOpensTheChannelCard() throws {
         let app = launch()
         enterFirstRow(app)
         let programme = focusedLabel(app)
@@ -173,20 +174,47 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(schedule.waitForExistence(timeout: 3), "no menu card")
         for _ in 0..<6 where !schedule.hasFocus { XCUIRemote.shared.press(.down) }
         XCUIRemote.shared.press(.select)
-        let watch = app.buttons["channel.watch"]
-        XCTAssertTrue(watch.waitForExistence(timeout: 5), "no channel page")
-        XCTAssertTrue(waitUntil { watch.hasFocus }, "Watch live is not focused: \(focusedLabel(app))")
-        XCTAssertTrue(app.staticTexts["UP NEXT"].exists, "no Up next")
-        let hero = app.descendants(matching: .any)["programme.hero"]
-        XCTAssertTrue(hero.exists && hero.frame.contains(watch.frame) && hero.frame.contains(app.staticTexts["UP NEXT"].frame),
-                      "the same hero as the programme page, Watch live inside, Up next beside")
-        XCTAssertTrue(app.buttons["details.favourite"].exists, "no favourite on the channel page")
-        XCTAssertTrue(app.staticTexts["Today"].exists || app.staticTexts["Tomorrow"].exists, "no days list")
-        XCTAssertFalse(app.buttons["Channel and favourites"].exists)
-        attach(app, "Channel page")
+        let card = app.descendants(matching: .any)["guide.card.channel"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "no channel card")
+        let watch = app.buttons["card.watch"], favourite = app.buttons["details.favourite"]
+        XCTAssertTrue(waitUntil { watch.hasFocus }, "Watch live is not focused: \(focusedID(app))")
+        Thread.sleep(forTimeInterval: 0.5) // the card's appearance
+        XCTAssertFalse(app.buttons["channel.watch"].exists, "the channel page is gone")
+        XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
+        XCTAssertEqual(card.frame.height, 900, accuracy: 2, "a fixed height")
+        XCTAssertEqual(watch.frame.width, favourite.frame.width, accuracy: 1, "one width")
+        XCTAssertEqual(watch.frame.midY, favourite.frame.midY, accuracy: 1, "one row")
+        let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
+        XCTAssertTrue(row.exists, "no rows to come")
+        XCTAssertEqual(row.frame.height, 64, accuracy: 1, "rows are 64 high")
+        XCTAssertTrue(app.staticTexts.matching(identifier: "card.channel.day").firstMatch.exists, "no day heading")
+        attach(app, "Channel card")
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil { !watch.exists }, "Back did not leave the page")
+        XCTAssertTrue(waitUntil { !card.exists }, "Menu did not close the card")
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
+    }
+
+    /// 1.12.0 (item 8): Channel on the programme card swaps it for the channel card (never both up); a row there swaps
+    /// back to that programme's card.
+    @MainActor
+    func testChannelOnTheProgrammeCardSwapsTheCard() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "programme"
+        app.launch()
+        let programmeCard = app.descendants(matching: .any)["guide.card.programme"]
+        let channelCard = app.descendants(matching: .any)["guide.card.channel"]
+        XCTAssertTrue(programmeCard.waitForExistence(timeout: 15), "no programme card")
+        let channel = app.buttons["card.channel"]
+        for _ in 0..<4 where !channel.hasFocus { XCUIRemote.shared.press(.right); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(channel.hasFocus, "could not focus Channel: \(focusedID(app))")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(channelCard.waitForExistence(timeout: 5), "Channel did not open the channel card")
+        XCTAssertFalse(programmeCard.exists, "the programme card is still up under it (stacked)")
+        let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
+        moveFocus(app, to: row, "the first row to come")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(programmeCard.waitForExistence(timeout: 5), "a row did not open its programme's card")
+        XCTAssertFalse(channelCard.exists, "the channel card is still up under it (stacked)")
     }
 
     /// 110 (#57's Apple half): the day strip's last chip, Search, opens the Guide's Search page (1.12.0: no Jump to, no
