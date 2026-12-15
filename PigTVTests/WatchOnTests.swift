@@ -100,6 +100,10 @@ final class WatchOnTests: XCTestCase {
         XCTAssertTrue(guide.contains("GuideWatchOnCard(event: event, choices: WatchOn.choices(event, now: Date())"))
         XCTAssertTrue(guide.contains("if let current = WatchOn.play(event, on: choice.channel, now: Date())"),
                       "the choice is checked again at the press")
+        // 1.12.0 Codex V1 (R1 #11): and again once the card has gone, the feed tuned only inside its airing.
+        XCTAssertTrue(guide.contains("app.playWatchOn(chosen.event, channel: chosen.channel)"),
+                      "the play after the close goes through playWatchOn")
+        XCTAssertFalse(guide.contains("app.playSportEvent(chosen.event"), "never a named play with no airing check")
         let card = try SourceFiles.text("GuideWatchOnCard.swift")
         XCTAssertTrue(card.contains("Text(choice.title)"), "the quality is its own text")
         XCTAssertTrue(card.contains("Text(choice.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary)"),

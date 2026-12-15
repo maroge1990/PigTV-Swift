@@ -243,10 +243,12 @@ struct GuideView: View {
             // press). 1.12.0 Codex R1 #11 (S17): each reads as the shared Quality rows, quality over the channel's name.
             // Follow-up: a pop-up card of the ✓-list rows (two text views each), not a system dialog of joined strings;
             // the checked choice plays once the card has gone (a player cannot present over the closing card).
+            // 1.12.0 Codex V1 (R1 #11): checked again once the card has gone, and tuned only inside its airing
+            // (`AppModel.playWatchOn`): an airing that ends during the close plays nothing.
             .pigPopUp(item: $watchOn, afterClose: {
                 guard let chosen = watchOnChosen else { return }
                 watchOnChosen = nil
-                app.playSportEvent(chosen.event, channel: chosen.channel, origin: "TV Guide", fromSport: false)
+                app.playWatchOn(chosen.event, channel: chosen.channel)
             }) { event in
                 GuideWatchOnCard(event: event, choices: WatchOn.choices(event, now: Date()), choose: { choice in
                     if let current = WatchOn.play(event, on: choice.channel, now: Date()) {

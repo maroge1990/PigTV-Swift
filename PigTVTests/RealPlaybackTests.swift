@@ -1204,6 +1204,33 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex V1 (R1 #11): the Guide's Watch on plays its choice once the card has gone, checked again then: a feed
+    /// whose airing of the game ended during the close plays nothing, and one still airing it is tuned only inside that
+    /// airing (here it ends while the resolve waits for nothing but the clock). Before, the play after the close named the
+    /// channel with no airing constraint, so an expired feed was tuned whatever it now showed.
+    func testTheGuidesWatchOnIsCheckedAgainAfterTheCardCloses() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer()
+        let (app, _, event) = try await sportApp(server)
+        let over = event.end.addingTimeInterval(60)
+
+        XCTAssertFalse(app.playWatchOn(event, channel: event.channels[1], now: over), "its airing ended during the close")
+        XCTAssertNil(app.playback, "nothing plays")
+
+        XCTAssertTrue(app.playWatchOn(event, channel: event.channels[1]))
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertEqual(playback.channel.id, "1:702")
+        XCTAssertNil(app.sportPlay, "the Guide's play lists channels")
+        XCTAssertNotNil(playback.feedAiring, "the chosen feed's airing goes with the play")
+        playback.clock = { over }
+        playback.start()
+        try await waitFor("the error") { playback.error != nil }
+        XCTAssertEqual(server.resolves.count, 0, "nothing tuned outside the feed's airing")
+        XCTAssertFalse(playback.canRetry)
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
     /// 1.12.0 Codex R2 #7: a rate-limited resolve (429) is not the feed's failure: the play shows the error with every
     /// other feed still ahead of it. Before, any resolve error moved on, so a server-wide refusal used up every feed.
     func testARateLimitedResolveNeverStepsDown() async throws {
