@@ -20,6 +20,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let made = Locked(false) // schedule 8, a new Record
         let deleteStatus = Locked(200)
         let deleteDelay = Locked<TimeInterval>(0)
+        let filesDelay = Locked<TimeInterval>(0) // `/recordings`: the refresh after each write
         init(start: Int64) { self.start = start }
 
         func row7(_ status: String? = nil) -> String {
@@ -42,7 +43,14 @@ final class RecordAfterHeldCancelTests: XCTestCase {
                 if made.value { rows.append(row8) }
                 return .json("[\(rows.joined(separator: ","))]")
             case ("GET", "/api/recordings"):
-                return .json("[]")
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.delay = filesDelay.value
+                return answer
+            case ("POST", "/api/recordings/scheduled/7/choose"):
+                // Another write ("Record this one instead"), slow to answer.
+                var answer = LocalHTTPServer.Response.json("{}")
+                answer.delay = 1.0
+                return answer
             case ("DELETE", "/api/recordings/scheduled/7"):
                 guard deleteStatus.value == 200 else { return .json(#"{"error":"Internal error"}"#, status: deleteStatus.value) }
                 // A slow answer (in flight): the list keeps the row meanwhile, as it was when the cancel was sent.
@@ -204,6 +212,52 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "no Record: \(rig.order())")
         XCTAssertEqual(rig.dvr.status.value, "scheduled", "the schedule stands")
         XCTAssertFalse(rig.browse.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 7)), "and shows again")
+    }
+
+    /// Codex R1 #3 (high): another write pressed while the confirmed cancel's refresh is out never comes between the held
+    /// cancel and the Record: the slot is held across the cancel, its refresh and the write, and the game ends scheduled.
+    /// Before, the cancel released the slot before its refresh, "Record this one instead" took it, and the Record was
+    /// refused as busy with the cancel already made (the game left unrecorded).
+    func testAnotherWriteCannotComeBetweenTheHeldCancelAndTheRecord() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.dvr.filesDelay.value = 0.6
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox")
+        let browse = rig.browse
+        let record = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
+        // The cancel confirmed and its refresh out: another write is pressed then.
+        for _ in 0..<300 where rig.sent("GET", "/api/recordings") == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "\(rig.order())")
+        await browse.choose(item)
+        let made = await record.value
+        XCTAssertTrue(made, "\(String(describing: browse.actionError))")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 1, "the Record was sent: \(rig.order())")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the game scheduled: \(rig.order())")
+    }
+
+    /// Codex R1 #3 (high): the game recording now on Fox Footy, its stop held by the Undo, and Record pressed on Kayo 2:
+    /// a recording in progress never moves, so the move is refused as without the cancel, and the running capture is
+    /// kept (the held stop is taken back). Before, the stop was sent and a new schedule made (cancel-and-create).
+    func testRecordingNowIsNeverStoppedToMoveIt() async throws {
+        let rig = try await rig(status: "recording")
+        defer { rig.http.stop() }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let kayo = try rig.airing(request, "kayo2")
+
+        let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.cannotMoveRecordingText("Fox Footy"))
+        XCTAssertNil(rig.presenter.pendingUndo, "the held stop is taken back")
+        await rig.settle()
+        XCTAssertEqual(rig.order(), [], "nothing is stopped, moved or made")
+        XCTAssertEqual(rig.dvr.status.value, "recording", "the running capture is kept")
+        XCTAssertFalse(rig.browse.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 7)))
     }
 
     /// A cancel already sent (in flight, its Undo gone) keeps today's wait: nothing races it.

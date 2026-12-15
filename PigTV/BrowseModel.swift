@@ -945,8 +945,11 @@ final class BrowseModel: ObservableObject {
     /// Cancelling… check uses guide bounds, while `programEnd` still sends the rolled end (C-M unchanged).
     /// `context` (Codex sign-off of #347): the sport request and the airing being recorded, so the write is checked by the
     /// same rule as the page shows (its slots resolve each cancelling schedule to its own guide slot); never a stricter one.
+    /// `ownsSlot` (1.12.0, Codex R1 #3): the caller already holds the mutation slot (`record`, after committing a held
+    /// cancel): the write is that operation's last step, never refused as busy; the slot is released when it ends.
     func schedule(channel: GuideChannel, programme: GuideProgramme, guideEnd: Double? = nil, before: Int?, after: Int?,
-                  gameId: String? = nil, context: (request: RecordRequest, airing: RecordRequest.Airing)? = nil) async -> Bool {
+                  gameId: String? = nil, context: (request: RecordRequest, airing: RecordRequest.Airing)? = nil,
+                  ownsSlot: Bool = false) async -> Bool {
         // The request is checked before anything else happens (Codex review of 320: never settle a cancellation for a
         // request that is then refused).
         guard programme.end > Date(), programme.end > programme.start else {
@@ -961,7 +964,7 @@ final class BrowseModel: ObservableObject {
             actionError = PageWords.cancellingEarlierText
             return false
         }
-        guard !mutationBusy else { return false }
+        guard ownsSlot || !mutationBusy else { return false }
         // #357 (Codex sign-off of 359-364, high): never on a retired session's token.
         guard !isRetired else { return false }
         mutationBusy = true
@@ -1074,15 +1077,41 @@ final class BrowseModel: ObservableObject {
         //   "Record on B instead" (`moveSchedule`);
         // - otherwise: the cancel is committed at once and the Record is sent only once the server has confirmed it; a
         //   refused or unanswered cancel sends nothing and says why, as when the Undo runs out.
+        // Codex R1 #3 (high): the held cancel and the replacement are ONE operation. The mutation slot is taken (after any
+        // change already in flight) before the cancel is committed and held across its send, the refresh after it and
+        // the write, so no other write can come between them and leave the game cancelled with nothing made; what the
+        // wait may have changed is checked again first (the Undo ran out meanwhile: that cancel is sent, so it waits).
         var cancelled: Int?
+        var holdsSlot = false
+        defer { if holdsSlot { mutationBusy = false } }
+        if heldCancel(request, airing: airing) != nil {
+            await waitForMutation()
+            guard !isRetired else { return false }
+            if cancellingEarlier(request, airing: airing, exceptHeld: true) {
+                actionError = PageWords.cancellingEarlierText
+                return false
+            }
+        }
         if let held = heldCancel(request, airing: airing) {
-            if moves, case .move(let live)? = RecordPlan.move(request, to: airing, schedules: schedules), live.id == held.id {
+            let plan = moves ? RecordPlan.move(request, to: airing, schedules: schedules) : nil
+            if case .move(let live)? = plan, live.id == held.id {
                 withdrawHeldCancel(held)
-                await waitForMutation()
-                guard !isRetired else { return false }
                 return await moveSchedule(live, to: airing)
             }
-            guard await commitHeldCancel(held) else { return false }
+            // Codex R1 #3: the same game being recorded now on another feed is never cancelled to make a new one: the
+            // move is refused as it is without a cancel (`cannotMoveRecordingText`), and the running capture is kept (its
+            // held stop is taken back, as Undo does).
+            if case .recordingNow(let live)? = plan, live.id == held.id {
+                withdrawHeldCancel(held)
+                actionError = PageWords.cannotMoveRecordingText(live.channel_name)
+                return false
+            }
+            mutationBusy = true // nothing awaited since the wait above: no other write has taken the slot
+            holdsSlot = true
+            slotHeldFor = PendingRemoval.key(.cancelSchedule, held.id)
+            let confirmed = await commitHeldCancel(held)
+            slotHeldFor = nil
+            guard confirmed else { return false }
             guard !isRetired else { return false }
             cancelled = held.id
             if cancellingEarlier(request, airing: airing) {
@@ -1101,13 +1130,18 @@ final class BrowseModel: ObservableObject {
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false
         case .move(let live)?:
-            return await moveSchedule(live, to: airing)
+            return await moveSchedule(live, to: airing, ownsSlot: holdsSlot)
         case nil:
             break
         }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,
-                              before: before, after: after, gameId: request.gameId, context: (request, airing))
+                              before: before, after: after, gameId: request.gameId, context: (request, airing),
+                              ownsSlot: holdsSlot)
     }
+
+    /// 1.12.0 (Codex R1 #3): the held cancel `record` is committing while it holds the mutation slot: its send runs inside
+    /// that operation (`sendRemoval` neither waits for nor takes the slot), by its key; nil otherwise.
+    private var slotHeldFor: String?
 
     /// An accepted scheduled-list read: when it was asked for, and an open record page waiting on one is told.
     private func noteScheduleRead(_ askedAt: Date) {
@@ -1206,8 +1240,9 @@ final class BrowseModel: ObservableObject {
     /// 1.6.2 (item 29, #329): "Record on B instead": the game's schedule (not started) moves to `airing`, keeping its id,
     /// game and padding (the web's words when it has: "Now recording on B instead of A."). A refusal says why in the
     /// server's words (it started recording meanwhile, or something else has that slot).
-    func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing) async -> Bool {
-        guard !mutationBusy, !isRetired else { return false }
+    /// `ownsSlot` (1.12.0, Codex R1 #3): as `schedule`'s.
+    func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool {
+        guard ownsSlot || !mutationBusy, !isRetired else { return false }
         mutationBusy = true
         actionError = nil
         actionMessage = nil
@@ -1561,13 +1596,15 @@ final class BrowseModel: ObservableObject {
     /// Sends one removal (a committed Undo, or one replayed from the log) and settles the log and the lists.
     private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, logged op: PendingRemoval?) {
         let key = PendingRemoval.key(kind, id)
+        // 1.12.0 (Codex R1 #3): a held cancel committed by `record`, which holds the slot for it (`slotHeldFor`).
+        let insideRecord = slotHeldFor == key
         if let op { removalLog.inFlight.insert(op.flightKey) }
         BackgroundWork.run("PigTV: \(key)") {
             defer { if let op { self.removalLog.inFlight.remove(op.flightKey) } }
-            await self.waitForMutation()
+            if !insideRecord { await self.waitForMutation() }
             // Done meanwhile by another send of the same operation: nothing to do.
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); return }
-            let outcome = await self.performRemoval(kind, id: id)
+            let outcome = await self.performRemoval(kind, id: id, takesSlot: !insideRecord)
             switch outcome {
             case .done:
                 if let op { self.removalLog.remove(op) }
@@ -1615,12 +1652,13 @@ final class BrowseModel: ObservableObject {
     enum RemovalOutcome: Equatable { case done, failed(String), unknown(String) }
 
     /// One removal's call. The item already gone (404, or the server's "not found") counts as done.
-    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int) async -> RemovalOutcome {
+    /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
+    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, takesSlot: Bool = true) async -> RemovalOutcome {
         struct Deleted: Decodable { let cancelled: Int? }
-        mutationBusy = true
+        if takesSlot { mutationBusy = true }
         actionError = nil
         actionMessage = nil
-        defer { mutationBusy = false }
+        defer { if takesSlot { mutationBusy = false } }
         do {
             switch kind {
             case .recording:
