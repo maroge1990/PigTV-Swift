@@ -21,6 +21,10 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let deleteStatus = Locked(200)
         let deleteDelay = Locked<TimeInterval>(0)
         let filesDelay = Locked<TimeInterval>(0) // `/recordings`: the refresh after each write
+        /// 1.12.0 (Codex V1, high): the scheduled list's answer, as each read arrives: how late, and whether it never
+        /// comes (the connection closed, a transport error). The Codex R2 #3 tests used these with no declaration.
+        let scheduledDelay = Locked<TimeInterval>(0)
+        let scheduledDrop = Locked(false)
         init(start: Int64) { self.start = start }
 
         func row7(_ status: String? = nil) -> String {
