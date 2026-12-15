@@ -128,5 +128,8 @@ final class PlayerQualityListTests: XCTestCase {
                        "both deferred paths keep it after beginPlayback")
         XCTAssertTrue(app.contains("guard currentPlayback?.channel.id == channel.id else { return }"),
                       "only when the switch's channel is the one now playing")
+        // Codex V4: each call comes right after its beginPlayback, never before it.
+        let after = #"app\.beginPlayback\(channel, origin: origin, airing: airing\)\s*\n\s*app\.madeSwitch\(to: channel, onSwitch\)"#
+        XCTAssertEqual(app.ranges(of: try Regex(after)).count, 2, "kept only after beginPlayback has taken the channel")
     }
 }
