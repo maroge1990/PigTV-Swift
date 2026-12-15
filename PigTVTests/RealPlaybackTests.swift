@@ -1325,6 +1325,45 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R2 #6: a switch (the Quality list's among them) whose previous stream the server does not confirm
+    /// releasing resolves nothing: the new play shows the release's failure with Try again, which releases that stream
+    /// again first and only then resolves. Before, the stop's answer was dropped and the next resolve went out while the
+    /// old provider session still existed.
+    func testASwitchWhoseReleaseFailsResolvesNothingUntilTryAgainReleasesIt() async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/s1" && refuse.value
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        first.start()
+        try await waitFor("first channel playing") { isPlaying(first) }
+        app.switchPlayback(to: channel())
+        let second = try XCTUnwrap(app.playback)
+        second.start()
+        try await waitFor("the release failure", timeout: 15) { second.error != nil }
+        XCTAssertEqual(server.resolves.count, 1, "no resolve after a release the server did not confirm")
+        XCTAssertTrue(second.canRetry)
+        XCTAssertFalse(second.ready)
+
+        refuse.value = false
+        second.retry()
+        try await waitFor("second channel playing", timeout: 15) { isPlaying(second) }
+        XCTAssertNil(second.error)
+        let order = server.http.requests.map { "\($0.method) \($0.path)" }
+        XCTAssertEqual(order.filter { $0 == "DELETE /api/playback/s1" }.count, 2, "Try again released it again")
+        let released = try XCTUnwrap(order.lastIndex(of: "DELETE /api/playback/s1"))
+        let resolved = try XCTUnwrap(order.lastIndex(of: "POST /api/playback/resolve"))
+        XCTAssertLessThan(released, resolved, "released before the next resolve")
+        XCTAssertEqual(server.resolves.count, 2)
+        await app.endPlayback(second)
+        server.http.stop()
+    }
+
     /// #6: a start that never shows a picture keeps the tuning card (hasPlayed stays false), then after the start
     /// timeout reports `start-timeout` (not a media error) and offers Retry instead of a black screen for ever.
     func testNothingPlayingWithinTheStartTimeoutFailsTheStart() async throws {

@@ -43,6 +43,18 @@ final class PlaybackModel: ObservableObject, Identifiable {
     // Awaited before resolving: used when switching channels so the previous
     // provider stream is released first.
     var prerequisite: Task<Void, Never>?
+    /// 1.12.0 Codex R2 #6: the play a switch replaces (`replacing`). Its stop is the prerequisite; a stream release it could
+    /// not confirm stops this play before its resolve.
+    private var replaced: PlaybackModel?
+
+    /// 1.12.0 Codex R2 #6: a switch (Quality, a zap, This game): `old` stops, and its stream is released, before this
+    /// play resolves. When the server does not confirm that release, nothing is resolved: this play takes over the
+    /// unreleased session and shows the release's failure with Try again, which releases it again first (as a recovery's
+    /// release does) and only then resolves.
+    func replacing(_ old: PlaybackModel) {
+        replaced = old
+        prerequisite = Task { _ = await old.stop() }
+    }
     /// R11: told while this play is resolving, so no warm request runs then.
     weak var warmer: ChannelWarmer?
     /// R11: the resolve adopted a stream the app warmed earlier.
@@ -464,6 +476,23 @@ final class PlaybackModel: ObservableObject, Identifiable {
             defer { resolveTask = nil; warmer?.endStart(id) }
             await prerequisite?.value
             guard !ended else { return }
+            if let old = replaced {
+                replaced = nil
+                // Codex R2 #6: the stop's own answer (awaited above, so given at once); a release it could not confirm is
+                // never followed by a resolve.
+                if let failure = await old.stop() {
+                    guard !ended else { return }
+                    if sessionID == nil, let left = old.sessionID {
+                        sessionID = left
+                        old.sessionID = nil
+                    }
+                    reconnecting = false
+                    error = failure
+                    canRetry = true
+                    return
+                }
+                guard !ended else { return }
+            }
             // 1.12.0 Codex R1 #6: only this feed's own failure (its resolve refused or failed, or an answer with no usable
             // address) steps down; a release that fails, or the audio session, stays on its own path and uses up no feed.
             var feedFailed = false

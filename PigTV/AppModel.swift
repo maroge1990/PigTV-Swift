@@ -870,7 +870,9 @@ final class AppModel: ChangeSuppressing {
         // mode and back: two HDMI resyncs); the next channel asks again only for a different mode.
         TVDisplayModeHold.shared.handOver(from: old.id, to: model.id)
         #endif
-        model.prerequisite = Task { _ = await old.stop() }
+        // 1.12.0 Codex R2 #6: released first; a release the server does not confirm stops the switch before its resolve
+        // (the new play shows it, with Try again).
+        model.replacing(old)
         currentPlayback = model
         playback = model
         updateWarming(for: model, justSwitched: true)
