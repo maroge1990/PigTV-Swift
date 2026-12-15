@@ -118,4 +118,15 @@ final class PlayerQualityListTests: XCTestCase {
         PlayerQualityList.keep("1:pos_3", forEvents: ["game-1"], in: &kept)
         XCTAssertEqual(kept["game-1"], "1:pos_3", "the latest choice wins")
     }
+
+    /// 1.12.0 Codex V3: a Quality switch waiting for Start over's release keeps its feed only when `beginPlayback` took
+    /// it (not one the guide now draws as a heading, nor one refused for any other reason). Before, the deferred switch
+    /// kept it just before `beginPlayback` checked.
+    func testADeferredSwitchKeepsItsFeedOnlyWhenItsPlayIsMade() throws {
+        let app = try SourceFiles.text("AppModel.swift")
+        XCTAssertEqual(app.components(separatedBy: "app.madeSwitch(to: channel, onSwitch)").count - 1, 2,
+                       "both deferred paths keep it after beginPlayback")
+        XCTAssertTrue(app.contains("guard currentPlayback?.channel.id == channel.id else { return }"),
+                      "only when the switch's channel is the one now playing")
+    }
 }

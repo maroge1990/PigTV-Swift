@@ -742,9 +742,11 @@ final class StartOverHandoffTests: XCTestCase {
     /// 1.12.0 Codex V2: a Quality choice waiting for Start over's release is kept for the game only when its play is
     /// made. A newer play during the release cancels it, and the choice is never saved. Before, the switch reported
     /// success as soon as it was queued and the Quality list saved the feed then.
+    /// Codex V3: the newer play is a channel that is not one of the game's feeds, so it is told apart from the choice.
     func testADeferredQualityChoiceCancelledByANewerPlayIsNeverKept() async throws {
         let (app, browse, playback, recording) = try await playing(releaseDelay: 0.6)
         let rows = [browse.guide[2], browse.guide[3]]
+        let newer = browse.asChannel(browse.guide[4])
         let now = Date().timeIntervalSince1970 * 1000
         let event = SportEvent(id: "e1", title: "Event", league: "AFL", startTime: now - 60_000, endTime: now + 3_600_000,
                                channels: rows.map { SportEventChannel(sourceId: $0.sourceId, rawID: $0.rawID, name: $0.name) })
@@ -755,10 +757,11 @@ final class StartOverHandoffTests: XCTestCase {
         var kept = 0
         XCTAssertTrue(app.switchFeed(to: other) { kept += 1 }, "queued behind the release")
         XCTAssertEqual(kept, 0, "not kept while it waits")
-        app.zap(1) // a newer play during the release takes the hand-off
+        app.switchPlayback(to: newer) // a newer play during the release takes the hand-off
         try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertEqual(app.playback?.channel.id, newer.id, "the newer play wins")
+        XCTAssertNotEqual(newer.id, other.id)
         XCTAssertEqual(kept, 0, "the cancelled choice is never kept")
-        XCTAssertNotEqual(app.playback?.channel.id, other.id)
     }
 
     /// 1.12.0 Codex V2: a deferred Quality choice that does play is kept then, once.

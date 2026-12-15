@@ -862,17 +862,18 @@ final class AppModel: ChangeSuppressing {
         if let leaving = currentPlayback, startOverRelease != nil {
             let left = leaving.channel, list = zapList, sport = sportPlay, origin = origin ?? leaving.origin
             if afterStartOverRelease(needsRelease: true, { app in
-                onSwitch?()
-                guard left.id != channel.id else { app.beginPlayback(channel, origin: origin, airing: airing); return }
-                app.previousChannel = left
-                app.zapList = list
-                app.sportPlay = sport
+                if left.id != channel.id {
+                    app.previousChannel = left
+                    app.zapList = list
+                    app.sportPlay = sport
+                }
                 app.beginPlayback(channel, origin: origin, airing: airing)
+                app.madeSwitch(to: channel, onSwitch)
             }) { return true }
         }
         if afterStartOverRelease(needsRelease: true, { app in
-            onSwitch?()
             app.beginPlayback(channel, origin: origin, airing: airing)
+            app.madeSwitch(to: channel, onSwitch)
         }) { return true }
         cancelHandoff() // #178
         guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
@@ -899,6 +900,13 @@ final class AppModel: ChangeSuppressing {
         if !playerShown { armPlayerWatchdog(model) } // #179: still no player: the replacement is watched too
         onSwitch?()
         return true
+    }
+
+    /// 1.12.0 Codex V3: a deferred switch's `onSwitch` runs only when `beginPlayback` took the channel (it refuses one the
+    /// guide now draws as a heading, a busy player, the session's end): its play is the one now current.
+    private func madeSwitch(to channel: Channel, _ onSwitch: (@MainActor () -> Void)?) {
+        guard currentPlayback?.channel.id == channel.id else { return }
+        onSwitch?()
     }
 
     /// #348: a play of one of the current Sport game's channels names the game (`eventId`), and a `fallback` in its
