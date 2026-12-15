@@ -21,8 +21,10 @@ final class SportChannelCardTests: XCTestCase {
         XCTAssertFalse(SportPage.offersChoice(tv: true), "the player's Quality list is the TV's only choice")
         XCTAssertTrue(SportPage.offersChoice(tv: false), "iPhone and iPad keep Choose a channel")
         // The two ways in ask the rule, and the TV's page presentation never draws the card.
-        XCTAssertTrue(try SourceFiles.text("SportGameCard.swift").contains("hold.watchAnother, SportPage.offersChoice"))
-        XCTAssertTrue(try SourceFiles.text("CricketPageView.swift").contains("SportPage.offersChoice"))
+        let card = try SourceFiles.text("SportGameCard.swift")
+        let cricket = try SourceFiles.text("CricketPageView.swift")
+        XCTAssertTrue(card.contains("hold.watchAnother, SportPage.offersChoice"))
+        XCTAssertTrue(cricket.contains("SportPage.offersChoice"))
         let pages = try SourceFiles.text("SportPages.swift")
         XCTAssertFalse(pages.contains(".pigPopUpPresentation()"), "the TV's pop-up channel card")
     }
