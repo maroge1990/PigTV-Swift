@@ -1102,19 +1102,24 @@ final class BrowseModel: ObservableObject {
             }
         }
         if let held = heldCancel(request, airing: airing) {
-            let plan = moves ? RecordPlan.move(request, to: airing, schedules: schedules) : nil
-            if case .move(let live)? = plan, live.id == held.id {
-                withdrawHeldCancel(held)
-                return await moveSchedule(live, to: airing)
-            }
+            // Codex R2 #4 (high): whether this is the same game on another feed is decided whatever the move capability
+            // (it was only asked with `moves`, so without the server feature or the feed's stable id a running capture
+            // fell through to DELETE and create, cut short).
+            let sameGame = RecordPlan.move(request, to: airing, schedules: schedules)
             // Codex R1 #3: the same game being recorded now on another feed is never cancelled to make a new one: the
             // move is refused as it is without a cancel (`cannotMoveRecordingText`), and the running capture is kept (its
             // held stop is taken back, as Undo does).
-            if case .recordingNow(let live)? = plan, live.id == held.id {
+            if case .recordingNow(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
                 actionError = PageWords.cannotMoveRecordingText(live.channel_name)
                 return false
             }
+            if moves, case .move(let live)? = sameGame, live.id == held.id {
+                withdrawHeldCancel(held)
+                return await moveSchedule(live, to: airing)
+            }
+            // Not recording yet and no move available: nothing has been captured, so the cancel goes first and a new
+            // schedule is made (below), as for any other Record after a held cancel.
             mutationBusy = true // nothing awaited since the wait above: no other write has taken the slot
             holdsSlot = true
             slotHeldFor = PendingRemoval.key(.cancelSchedule, held.id)

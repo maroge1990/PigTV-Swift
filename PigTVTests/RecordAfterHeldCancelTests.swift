@@ -102,12 +102,13 @@ final class RecordAfterHeldCancelTests: XCTestCase {
     }
 
     /// The game on Kayo 2 (listed first) and Fox Footy, set to record on Fox Footy.
-    private func rig(status: String = "scheduled") async throws -> Rig {
+    /// `moveFeature`: the server can move a schedule by stable id; `kayoStable`: Kayo 2's stable id (Codex R2 #4).
+    private func rig(status: String = "scheduled", moveFeature: Bool = true, kayoStable: String? = "k2") async throws -> Rig {
         let dvr = DVR(start: start)
         dvr.status.value = status
         let http = try LocalHTTPServer { dvr.answer($0) }
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
-            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":true}}"#.utf8))
+            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":\#(moveFeature)}}"#.utf8))
         let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1),
                                  accountID: 1)
         browse.removalLog = PendingRemovalLog(defaults: UserDefaults(suiteName: "pigtv.heldcancel.\(UUID().uuidString)")!)
@@ -116,7 +117,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         browse.presenter = presenter
         await browse.readSchedulesNow()
         let channels = [
-            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
+            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: kayoStable, name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
             SportEventChannel(sourceId: 1, rawID: "fox", stableId: "fx", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000)),
         ]
         let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000),
@@ -306,6 +307,33 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.order(), [], "nothing is stopped, moved or made")
         XCTAssertEqual(rig.dvr.status.value, "recording", "the running capture is kept")
         XCTAssertFalse(rig.browse.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 7)))
+    }
+
+    /// Codex R2 #4 (high): the same running capture, its stop held by the Undo, and Record pressed on Kayo 2 where no move
+    /// is possible (a server without the stable-id move, or a feed with no stable id): still the same game on another
+    /// feed, so the capture is kept (the held stop taken back) and the move refused with the same words. Before, the
+    /// guard was only asked when a move was possible, so the stop was sent and a new schedule made (the capture cut short).
+    func testRecordingNowIsKeptWhenNoMoveIsPossible() async throws {
+        let cases: [(moveFeature: Bool, kayoStable: String?, why: String)] = [
+            (false, "k2", "no move feature"), (true, nil, "no stable id"),
+        ]
+        for (moveFeature, kayoStable, why) in cases {
+            let rig = try await rig(status: "recording", moveFeature: moveFeature, kayoStable: kayoStable)
+            defer { rig.http.stop() }
+            let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+            rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+            let request = try rig.request()
+            let kayo = try rig.airing(request, "kayo2")
+
+            let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil)
+            XCTAssertFalse(made, why)
+            XCTAssertEqual(rig.browse.actionError, PageWords.cannotMoveRecordingText("Fox Footy"), why)
+            XCTAssertNil(rig.presenter.pendingUndo, "the held stop is taken back: \(why)")
+            await rig.settle()
+            XCTAssertEqual(rig.order(), [], "nothing is stopped, moved or made: \(why)")
+            XCTAssertEqual(rig.dvr.status.value, "recording", "the running capture is kept: \(why)")
+            XCTAssertFalse(rig.browse.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 7)), why)
+        }
     }
 
     /// A cancel already sent (in flight, its Undo gone) keeps today's wait: nothing races it.
