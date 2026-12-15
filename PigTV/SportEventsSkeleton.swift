@@ -597,6 +597,21 @@ struct SportGolfSkeleton: View {
                 }
             }
             .sportPadListCover(isPresented: $padList) {
+                #if os(tvOS)
+                // 1.12.0 (Codex R1 #13, item 9 Q3 A): the TV's field of ~45 or fewer as a card in columns, as every other
+                // list; the spoiler decision holds (hidden results list nobody). Rows are display only, focusable to read.
+                SportTVListCard(kicker: event.name,
+                                title: SportSkeletonText.moreLabel(max(field, board.count), noun: SportEventsSkeletonRules.players),
+                                items: shownHidden ? [] : event.leaderboard.enumerated().map {
+                                    SportGolfCardRow(line: SportEventsSkeletonRules.golfLine(
+                                        $0.element, followed: SportEventsText.followed($0.element.name, in: event), index: $0.offset))
+                                },
+                                live: { _ in false }, upcoming: { _ in false }, start: { _ in 0 }) { row in
+                    SportGolfTable(rows: [row.line], header: false)
+                        .sportDisplayRow()
+                }
+                .environment(\.sportShape, shape)
+                #else
                 // The page's spoiler decision holds in the card too (Codex round 1): hidden results list nobody.
                 SportPadListCard(title: event.name, items: shownHidden ? [] : event.leaderboard.enumerated().map {
                     SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
@@ -607,6 +622,7 @@ struct SportGolfSkeleton: View {
                 }
                 .environment(\.sportPadPage, padPage)
                 .environment(\.sportShape, shape)
+                #endif
             }
             .onChange(of: shownHidden) { _, hides in if hides { padList = false } }
             .task(id: event.id) {
@@ -641,6 +657,8 @@ struct SportGolfSkeleton: View {
             if !fits && padPage == nil {
                 SportRowLine()
                 Button {
+                    // 1.12.0 (Codex R1 #13, item 9): on the TV the row slot opens the field as a card; over ~45 a page.
+                    if SportListCardRules.golfOpensOnTV(field: field, rows: indexed.count) { padList = true; return }
                     navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .players, event: event.id)))
                 } label: {
                     SportMoreRowLabel(text: SportSkeletonText.moreLabel(max(field, indexed.count), noun: SportEventsSkeletonRules.players),
@@ -660,6 +678,14 @@ struct SportGolfSkeleton: View {
         .accessibilityIdentifier("sport.golf.leaderboard")
     }
 }
+
+#if os(tvOS)
+/// 1.12.0 (Codex R1 #13): one golf line as an item of the TV's full-list card (its items are Identifiable).
+struct SportGolfCardRow: Identifiable {
+    let line: SportTableLine
+    var id: String { line.id }
+}
+#endif
 
 /// Golf's rows: place, name and star, to par (bold), R1–R4; `listRow` points each.
 struct SportGolfTable: View {

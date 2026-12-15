@@ -107,6 +107,20 @@ final class SportListCardRulesTests: XCTestCase {
         XCTAssertNil(arrival([]))
     }
 
+    /// Codex R1 #13: golf's "All N players" decides as the other lists: a card for a field of ~45 or fewer on the TV,
+    /// the page above that (and on touch). It pushed the page for every field.
+    func testGolfsFullFieldFollowsTheSameSizeDecision() throws {
+        XCTAssertTrue(R.golfOpensOnTV(field: 45, rows: 45, tv: true), "45 players: a card")
+        XCTAssertTrue(R.golfOpensOnTV(field: 0, rows: 30, tv: true), "no field count: the board's rows")
+        XCTAssertFalse(R.golfOpensOnTV(field: 46, rows: 20, tv: true), "the row names 46: the page")
+        XCTAssertFalse(R.golfOpensOnTV(field: 156, rows: 156, tv: true), "a full field stays a page")
+        XCTAssertFalse(R.golfOpensOnTV(field: 30, rows: 30, tv: false), "touch keeps its page and the iPad its link")
+        let source = try SourceFiles.text("SportEventsSkeleton.swift")
+        XCTAssertTrue(source.contains("if SportListCardRules.golfOpensOnTV(field: field, rows: indexed.count) { padList = true; return }"),
+                      "golf's All N row opens the card")
+        XCTAssertTrue(source.contains("SportGolfCardRow(line:"), "the TV's cover draws the field as the list card")
+    }
+
     /// The rose league kicker sits above the title; the title says how many are live.
     func testTheTitleSaysHowManyAreLive() {
         XCTAssertEqual(R.title("All 15 games", live: 4), "All 15 games · 4 live")

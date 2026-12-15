@@ -60,6 +60,10 @@ nonisolated enum SportListCardRules {
     /// own link and card (1.8.0 C8).
     static func opensOnTV(_ count: Int, tv: Bool = onTV) -> Bool { tv && opensAsCard(count) }
 
+    /// Codex R1 #13: golf's "All N players" decides as every other list, on the size its row names (the larger of the
+    /// field count and the board's rows): a card up to ~45, else the page.
+    static func golfOpensOnTV(field: Int, rows: Int, tv: Bool = onTV) -> Bool { opensOnTV(max(field, rows), tv: tv) }
+
     static var onTV: Bool {
         #if os(tvOS)
         true
