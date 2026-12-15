@@ -114,6 +114,49 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertEqual(log, ["undone A", "commit B"])
     }
 
+    /// 1.12.0 (Codex V1, medium): two Records hold the same Undo, the second pressed after its 10 s ran out. The end is
+    /// kept until the last one lets go, which commits it once. Before, the second press reset the run-out flag, and the
+    /// Undo then stayed open for good when both let go.
+    func testAReservedUndoCommitsOnceWhenItsLastRecordLetsGo() async throws {
+        let (presenter, clock) = presenterWithClock()
+        var committed = 0
+        presenter.offerUndo("Recording cancelled", key: "schedule:7") { committed += 1 }
+        let first = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"))
+        await settle()
+        clock.fire()
+        await settle()
+        XCTAssertNotNil(presenter.pendingUndo, "held: the 10 s end waits")
+        let second = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"), "a second Record holds it too")
+        XCTAssertNil(presenter.reserveUndo(key: "schedule:8"), "only the Undo open")
+        presenter.releaseUndo(first)
+        XCTAssertEqual(committed, 0, "the second Record still holds it")
+        XCTAssertNotNil(presenter.pendingUndo)
+        presenter.releaseUndo(second)
+        XCTAssertEqual(committed, 1, "the last to let go commits it")
+        XCTAssertNil(presenter.pendingUndo)
+        presenter.releaseUndo(second)
+        XCTAssertEqual(committed, 1, "once")
+    }
+
+    /// 1.12.0 (Codex V1, medium): a hold on an Undo that has gone never touches a newer Undo of the same item.
+    func testAnOlderHoldNeverReleasesANewerUndo() async throws {
+        let (presenter, clock) = presenterWithClock()
+        var committed: [String] = []
+        presenter.offerUndo("A", key: "schedule:7") { committed.append("A") }
+        let old = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"))
+        presenter.undoPending()
+        presenter.offerUndo("B", key: "schedule:7") { committed.append("B") }
+        let new = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"))
+        await settle()
+        clock.fire()
+        await settle()
+        presenter.releaseUndo(old)
+        XCTAssertEqual(committed, [], "the older hold does not let go of the newer Undo")
+        XCTAssertEqual(presenter.pendingUndo?.message, "B")
+        presenter.releaseUndo(new)
+        XCTAssertEqual(committed, ["B"])
+    }
+
     /// 1.12.0 (Codex R2 #8): an outside play (the close-covers notification: a Top Shelf channel, a reminder) during a
     /// programme → channel card swap. The programme card is closing and the channel card waits in `queued`. The outside
     /// play drops the waiting card, so nothing opens over the play at the native dismissal. Before, only the hosts'

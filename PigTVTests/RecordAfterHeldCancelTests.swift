@@ -292,6 +292,82 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
     }
 
+    /// Waits until the scheduled list has been asked for more than `count` times (a Record's press-time read is out).
+    private func waitForRead(_ rig: Rig, after count: Int) async throws {
+        for _ in 0..<200 where rig.sent("GET", "/api/recordings/scheduled") <= count {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertGreaterThan(rig.sent("GET", "/api/recordings/scheduled"), count, "the Record's read went out")
+    }
+
+    /// Codex V1 (medium): two Records hold the same held cancel, the second pressed after its Undo has run out, and both
+    /// reads fail. The Undo commits once, when the last of them gives up. Before, the second press wiped out that the
+    /// 10 s had run out, so neither release committed it and the Undo stayed open for good.
+    func testTwoRecordsAcrossTheUndosEndCommitItOnceWhenBothGiveUp() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.presenter.sleep = { _ in try await Task.sleep(for: .milliseconds(150)) }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox"), kayo = try rig.airing(request, "kayo2")
+        let browse = rig.browse
+        rig.dvr.scheduledDelay.value = 0.6
+        rig.dvr.scheduledDrop.value = true // neither read gets an answer
+        let reads = rig.sent("GET", "/api/recordings/scheduled")
+        let first = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
+        try await waitForRead(rig, after: reads)
+        try await Task.sleep(for: .milliseconds(300)) // the Undo's 10 s run out while the first read is out
+        let second = Task { await browse.record(request, airing: kayo, before: nil, after: nil) }
+
+        let firstMade = await first.value
+        XCTAssertFalse(firstMade)
+        XCTAssertNotNil(rig.presenter.pendingUndo, "the second Record still holds the Undo")
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "\(rig.order())")
+        let secondMade = await second.value
+        XCTAssertFalse(secondMade)
+        XCTAssertNil(rig.presenter.pendingUndo, "the last to give up commits it")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "once: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 0, "\(rig.order())")
+    }
+
+    /// Codex V1 (medium): two Records hold the same held cancel across its Undo's end; the later one's read fails first,
+    /// the earlier one's answers. The failed one lets go without committing (the other still holds it), and the one that
+    /// answers moves the schedule: the game ends scheduled. Before, the first to let go committed the cancel for both.
+    func testTwoRecordsAcrossTheUndosEndTheOneThatAnswersEndsScheduled() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.presenter.sleep = { _ in try await Task.sleep(for: .milliseconds(150)) }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox"), kayo = try rig.airing(request, "kayo2")
+        let browse = rig.browse
+        var reads = rig.sent("GET", "/api/recordings/scheduled")
+        rig.dvr.scheduledDelay.value = 0.6 // the first read answers after the Undo has run out
+        let first = Task { await browse.record(request, airing: kayo, before: nil, after: nil) }
+        try await waitForRead(rig, after: reads)
+        reads = rig.sent("GET", "/api/recordings/scheduled")
+        rig.dvr.scheduledDelay.value = 0.3
+        rig.dvr.scheduledDrop.value = true // the second gets no answer, before the first's comes
+        let second = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
+        try await waitForRead(rig, after: reads)
+
+        let secondMade = await second.value
+        XCTAssertFalse(secondMade)
+        XCTAssertNotNil(rig.presenter.pendingUndo, "the first Record still holds the Undo")
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "\(rig.order())")
+        let firstMade = await first.value
+        XCTAssertTrue(firstMade, "\(String(describing: browse.actionError))")
+        XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel never went: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
+    }
+
     /// Codex R1 #3 (high): the game recording now on Fox Footy, its stop held by the Undo, and Record pressed on Kayo 2:
     /// a recording in progress never moves, so the move is refused as without the cancel, and the running capture is
     /// kept (the held stop is taken back). Before, the stop was sent and a new schedule made (cancel-and-create).

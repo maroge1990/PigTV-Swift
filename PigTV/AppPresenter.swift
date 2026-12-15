@@ -248,7 +248,8 @@ final class AppPresenter {
             do { try await sleep(Self.undoWindow) } catch { return }
             guard let self, self.pendingUndo?.id == pending.id else { return }
             // 1.12.0 (Codex R2 #3): reserved by a Record pressed inside the window: its end waits for that Record.
-            if let key = pending.key, self.reservedUndoKey == key {
+            // Codex V1: by this Undo's own id, while any Record still holds it.
+            if self.reservedUndoID == pending.id, !self.undoClaims.isEmpty {
                 self.reservedUndoExpired = true
                 return
             }
@@ -259,34 +260,51 @@ final class AppPresenter {
     /// 1.12.0 (Codex R2 #3, high): the open Undo a Record pressed inside its window depends on (`BrowseModel.record`).
     /// Reserved at the press, before anything is awaited, its 10 s end no longer commits it on its own: the Record decides
     /// (takes it back or commits it), or releases it. Undo by the viewer, and the app going to the background, still act.
-    @ObservationIgnored private var reservedUndoKey: String?
-    /// The reserved Undo's 10 s ran out while it was reserved: released, it commits at once.
+    /// Codex V1 (medium): one Record's hold on one Undo (by that Undo's id, not its key), so overlapping Records each
+    /// hold it: an older Record can never release a newer one's hold, nor a later press wipe out that the 10 s ran out.
+    struct UndoReservation {
+        fileprivate let undo: UUID
+        fileprivate let claim = UUID()
+    }
+    /// The Undo reserved (`PendingUndo.id`), and the Records holding it.
+    @ObservationIgnored private var reservedUndoID: UUID?
+    @ObservationIgnored private var undoClaims: Set<UUID> = []
+    /// The reserved Undo's 10 s ran out while it was reserved: kept until the last Record lets go, which commits it.
     @ObservationIgnored private var reservedUndoExpired = false
 
-    /// Reserves the open Undo of `key`; false when it is not the one open.
-    @discardableResult
-    func reserveUndo(key: String) -> Bool {
-        guard pendingUndo?.key == key else { return false }
-        reservedUndoKey = key
-        reservedUndoExpired = false
-        return true
+    /// Reserves the open Undo of `key` for one Record; nil when it is not the one open.
+    func reserveUndo(key: String) -> UndoReservation? {
+        guard let pending = pendingUndo, pending.key == key else { return nil }
+        if reservedUndoID != pending.id {
+            reservedUndoID = pending.id
+            undoClaims = []
+            reservedUndoExpired = false
+        }
+        let reservation = UndoReservation(undo: pending.id)
+        undoClaims.insert(reservation.claim)
+        return reservation
     }
 
-    /// Ends the reservation of `key`: an Undo still open whose 10 s ran out meanwhile commits now.
-    func releaseUndo(key: String) {
-        guard reservedUndoKey == key else { return }
+    /// Ends one Record's hold: once no Record holds it, an Undo still open whose 10 s ran out meanwhile commits now. A
+    /// hold on an Undo already gone (taken back, committed, replaced) does nothing.
+    func releaseUndo(_ reservation: UndoReservation) {
+        guard reservedUndoID == reservation.undo, undoClaims.remove(reservation.claim) != nil, undoClaims.isEmpty else { return }
         let expired = reservedUndoExpired
-        reservedUndoKey = nil
+        clearUndoReservation()
+        if expired, pendingUndo?.id == reservation.undo { commitPendingUndo() }
+    }
+
+    private func clearUndoReservation() {
+        reservedUndoID = nil
+        undoClaims = []
         reservedUndoExpired = false
-        if expired { commitPendingUndo(key: key) }
     }
 
     /// Undo: the pending action never runs.
     func undoPending() {
         undoTimer?.cancel()
         undoTimer = nil
-        reservedUndoKey = nil
-        reservedUndoExpired = false
+        clearUndoReservation()
         let undone = pendingUndo?.undone
         pendingUndo = nil
         undone?()
@@ -303,8 +321,7 @@ final class AppPresenter {
         guard let pending = pendingUndo else { return }
         undoTimer?.cancel()
         undoTimer = nil
-        reservedUndoKey = nil
-        reservedUndoExpired = false
+        clearUndoReservation()
         pendingUndo = nil
         pending.commit()
     }

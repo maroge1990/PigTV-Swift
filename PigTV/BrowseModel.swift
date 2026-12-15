@@ -1050,7 +1050,7 @@ final class BrowseModel: ObservableObject {
         // the reservation ends with the Record (an Undo that ran out meanwhile and was neither taken back nor committed
         // here commits then, as it would have).
         let reserved = reserveHeldCancel(request, airing: airing)
-        defer { if let reserved { reserved.host.releaseUndo(key: reserved.key) } }
+        defer { if let reserved { reserved.host.releaseUndo(reserved.reservation) } }
         var outcome = await readSchedulesOnce()
         guard !isRetired else { return false }
         if outcome == .superseded {
@@ -1413,11 +1413,13 @@ final class BrowseModel: ObservableObject {
 
     /// 1.12.0 (Codex R2 #3): the held cancel an airing waits for (`heldCancel`, by the list on show at the press), its
     /// Undo reserved (`AppPresenter.reserveUndo`); nil when there is none.
-    private func reserveHeldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> (key: String, host: AppPresenter)? {
+    /// Codex V1: the reservation is this Record's own (by the Undo's id), released by it alone.
+    private func reserveHeldCancel(_ request: RecordRequest, airing: RecordRequest.Airing)
+        -> (reservation: AppPresenter.UndoReservation, host: AppPresenter)? {
         guard let held = heldCancel(request, airing: airing) else { return nil }
         let key = PendingRemoval.key(.cancelSchedule, held.id)
-        guard let host = undoHosts[key], host.reserveUndo(key: key) else { return nil }
-        return (key, host)
+        guard let host = undoHosts[key], let reservation = host.reserveUndo(key: key) else { return nil }
+        return (reservation, host)
     }
 
     /// Who waits on a committed removal's answer (`commitHeldCancel`), by key.
