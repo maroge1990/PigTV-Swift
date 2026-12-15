@@ -200,7 +200,8 @@ final class PigPopUpStructureTests: XCTestCase {
     /// Category list) leaves Menu to its cover inside one (`pigPopUp`): the cover's close plays, then the request is set
     /// back (`PigPopUpMotion.CoverFlow.menu`). Before, each card's handler cleared the caller's binding at once.
     func testATelevisionPopUpCardLeavesMenuToItsCover() throws {
-        for name in ["PigPopUp.swift", "GuideCategories.swift"] {
+        // Codex V1: the Guide's Watch on card too (it cleared the request at once).
+        for name in ["PigPopUp.swift", "GuideCategories.swift", "GuideWatchOnCard.swift"] {
             let code = Self.televisionCode(try SourceFiles.text(name)).joined(separator: "\n")
             XCTAssertFalse(code.contains(".onExitCommand(perform: close)"), "\(name): the card's Menu skips the cover's close")
             XCTAssertTrue(code.contains(".onExitCommand(perform: cover == nil ? close : nil)"),
