@@ -42,4 +42,19 @@ final class RecordPopUpRulesTests: XCTestCase {
         XCTAssertEqual(RecordPopUpRules.pillWidth(widest: 300, width: 976, perRow: 2, spacing: 18), 300)
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: 976, count: 2, spacing: 18), 2, "two stay a row")
     }
+
+    /// Codex R2 #10 (Q6 A, "default = best feed airing"): a new game recording's Quality default is the first (best)
+    /// airing on now, else the first still to come; never a better feed starting later while the game is on.
+    func testTheQualityDefaultIsTheBestFeedAiringNowElseTheFirstToCome() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), hour: TimeInterval = 3600
+        func at(_ start: TimeInterval, _ end: TimeInterval) -> (start: Date, end: Date) {
+            (now.addingTimeInterval(start * hour), now.addingTimeInterval(end * hour))
+        }
+        XCTAssertEqual(RecordPopUpRules.defaultFeed([at(1, 3), at(-1, 2), at(-1, 2)], now: now), 1, "the first on now")
+        XCTAssertEqual(RecordPopUpRules.defaultFeed([at(-1, 2), at(-1, 2)], now: now), 0, "the best when both are on")
+        XCTAssertEqual(RecordPopUpRules.defaultFeed([at(2, 4), at(1, 3)], now: now), 0, "none on now: the first to come")
+        XCTAssertEqual(RecordPopUpRules.defaultFeed([at(-3, -2), at(1, 3)], now: now), 1, "an ended one is never the default")
+        XCTAssertEqual(RecordPopUpRules.defaultFeed([at(0, 2)], now: now), 0, "starting now is on now")
+        XCTAssertNil(RecordPopUpRules.defaultFeed([], now: now))
+    }
 }

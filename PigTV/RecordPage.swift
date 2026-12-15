@@ -539,7 +539,11 @@ extension BrowseModel {
                                     sport: sportFront.front?.sports.first { $0.league == event.league }?.sport, isGame: true,
                                     schedule: bound.schedule)
         request.preferredChannel = bound.channel
+        // 1.12.0 (Codex R2 #10, Q6 A): a new recording (nothing bound, no channel asked for) opens on the best feed airing
+        // the game now, else the first still to come, never a better feed starting later while the game is on.
         request.preferredAiring = bound.index.map { airings[$0].id }
+            ?? RecordPopUpRules.defaultFeed(airings.map { (start: $0.programme.start, end: $0.programme.end) }, now: now)
+                .map { airings[$0].id }
         if airings.count > 1 {
             request.airingSchedules = Dictionary(zip(airings, perAiring).compactMap { airing, schedule in
                 schedule.map { (airing.id, $0) } }, uniquingKeysWith: { first, _ in first })

@@ -168,6 +168,34 @@ final class RecordPageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(browse.recordRequest(event: event, now: now, preferredChannel: other.id)).schedule?.id, 7)
     }
 
+    /// 1.12.0 (Codex R2 #10, Q6 A "default = best feed airing"): a new game recording's Quality starts on the best feed
+    /// airing the game now, else the first still to come. Before, the better feed starting later (listed first) won while
+    /// the game was already on another. An explicit channel and a bound schedule still decide.
+    @MainActor
+    func testANewGameRecordingDefaultsToTheBestFeedAiringNow() throws {
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", accountID: 1),
+                                 accountID: 1)
+        let nowMS = now.timeIntervalSince1970 * 1000, hour = 3_600_000.0
+        let later = SportEventChannel(sourceId: 1, rawID: "uhd", name: "Kayo UHD", startTime: nowMS + hour, endTime: nowMS + 3 * hour)
+        let onNow = SportEventChannel(sourceId: 1, rawID: "hd", name: "Kayo HD", startTime: nowMS - hour, endTime: nowMS + 2 * hour)
+        let alsoOn = SportEventChannel(sourceId: 1, rawID: "sd", name: "Kayo SD", startTime: nowMS - hour, endTime: nowMS + 2 * hour)
+        let event = SportEvent(id: "e2", title: "Packers v Bears", league: "NFL", startTime: nowMS - hour, endTime: nowMS + 3 * hour,
+                               channels: [later, onNow, alsoOn])
+        let opened = try XCTUnwrap(browse.recordRequest(event: event, now: now))
+        XCTAssertEqual(opened.airings.first?.channel.rawID, "uhd", "the server's best first is kept as the list's order")
+        XCTAssertEqual(opened.airings[RecordPlan.openingAiring(opened)].channel.rawID, "hd", "the best feed on now")
+        let chosen = try XCTUnwrap(browse.recordRequest(event: event, now: now, preferredChannel: later.id))
+        XCTAssertEqual(chosen.airings[RecordPlan.openingAiring(chosen)].channel.rawID, "uhd", "an explicit channel decides")
+        // Nothing on now: the first still to come (the best of those).
+        let future = SportEvent(id: "e3", title: "Packers v Bears", league: "NFL", startTime: nowMS + hour, endTime: nowMS + 4 * hour,
+                                channels: [
+                                    SportEventChannel(sourceId: 1, rawID: "uhd", name: "Kayo UHD", startTime: nowMS + 2 * hour, endTime: nowMS + 4 * hour),
+                                    SportEventChannel(sourceId: 1, rawID: "hd", name: "Kayo HD", startTime: nowMS + hour, endTime: nowMS + 3 * hour),
+                                ])
+        let ahead = try XCTUnwrap(browse.recordRequest(event: future, now: now))
+        XCTAssertEqual(ahead.airings[RecordPlan.openingAiring(ahead)].channel.rawID, "uhd", "none on now: the best to come")
+    }
+
     /// Codex 5a round 1 (medium): the open page diffs against the schedule as the list has it now. Once it records, an
     /// edited Start early is left out and Finish late still goes; once it is gone there is nothing to change.
     func testTheOpenPageFollowsItsScheduleWhenItStartsRecordingOrEnds() throws {

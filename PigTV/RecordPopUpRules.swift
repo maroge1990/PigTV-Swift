@@ -43,4 +43,13 @@ nonisolated enum RecordPopUpRules {
 
     /// How far a pill's words may shrink to fit its share (the brand's 23 pt TV floor still holds, `pigMinimumScale`).
     static let pillMinimumScale: Double = 0.7
+
+    /// 1.12.0 (Codex R2 #10, Q6 A "default = best feed airing"): a new game recording's Quality default among its airings
+    /// (best first, none ended): the first airing the game now, else the first still to come, else the first. Before, the
+    /// best of all won, so a better feed starting later beat the one on air. Nil when there are none.
+    static func defaultFeed(_ airings: [(start: Date, end: Date)], now: Date) -> Int? {
+        airings.firstIndex { $0.start <= now && now < $0.end }
+            ?? airings.firstIndex { $0.start > now }
+            ?? (airings.isEmpty ? nil : 0)
+    }
 }
