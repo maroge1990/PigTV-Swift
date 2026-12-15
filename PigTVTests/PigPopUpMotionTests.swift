@@ -44,14 +44,100 @@ final class PigPopUpMotionTests: XCTestCase {
     /// plays the close before it leaves, and a request made meanwhile waits for that close (never stacked).
     func testTheTVCoverOpensClosesFirstAndNeverStacks() {
         let first = AnyHashable("first"), second = AnyHashable("second")
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: nil, requested: nil, closing: false), .none)
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: nil, requested: first, closing: false), .open)
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: first, closing: false), .none, "the same one again")
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: nil, closing: false), .close, "the close plays first")
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: second, closing: false), .close,
-                       "a second closes the first; it opens once the first has gone")
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: second, closing: true), .none, "already closing")
-        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: nil, closing: true), .none)
+        var flow = PigPopUpMotion.CoverFlow()
+        XCTAssertEqual(flow.request(nil), [])
+        XCTAssertEqual(flow.request(first), [.present(first)])
+        XCTAssertEqual(flow.request(first), [], "the same one again")
+        XCTAssertEqual(flow.request(second), [.playClose(first)], "a second closes the first; it opens once the first has gone")
+        XCTAssertEqual(flow.request(nil), [], "already closing")
+        XCTAssertEqual(flow.request(second), [])
+        XCTAssertEqual(flow.closePlayed(first), [.remove(first)], "the site holds the second: its request is not touched")
+        XCTAssertEqual(flow.coverGone(first), [.dismissed(first), .present(second)])
+
+        var closing = PigPopUpMotion.CoverFlow()
+        _ = closing.request(first)
+        XCTAssertEqual(closing.request(nil), [.playClose(first)], "the site let it go: the close plays first")
+        XCTAssertEqual(closing.closePlayed(first), [.remove(first)])
+        XCTAssertEqual(closing.coverGone(first), [.dismissed(first)])
+        XCTAssertEqual(closing.phase, .idle)
+        XCTAssertNil(closing.shown)
+    }
+
+    /// Codex R1 #4 (medium): the cover counts as gone only once SwiftUI reports it (`onDismiss`). Menu plays the close
+    /// first and then sets the site's request back; a request arriving meanwhile waits and opens only once the old cover
+    /// is gone (never two covers, never a lost request); a stale report changes nothing. On 744c0dc Menu cleared the
+    /// request at once and the end of the close let a new request open before `onDismiss`, and `CoverFlow` did not exist.
+    func testMenuClosesThenReleasesAndARequestMeanwhileWaitsForOnDismiss() {
+        let first = AnyHashable("first"), second = AnyHashable("second")
+        var flow = PigPopUpMotion.CoverFlow()
+        XCTAssertEqual(flow.request(first), [.present(first)])
+        XCTAssertEqual(flow.menu(), [.playClose(first)], "Menu animates first: the site's request is not cleared yet")
+        XCTAssertEqual(flow.requested, first)
+        XCTAssertEqual(flow.phase, .closing)
+        XCTAssertEqual(flow.menu(), [], "once")
+        XCTAssertEqual(flow.closePlayed(first), [.release(first), .remove(first)], "then the matching request is cleared")
+        XCTAssertEqual(flow.phase, .dismissing)
+        XCTAssertNil(flow.requested)
+        XCTAssertEqual(flow.request(nil), [], "the site's binding going back: nothing more")
+        XCTAssertEqual(flow.request(second), [], "a new request waits: the old cover has not gone yet")
+        XCTAssertEqual(flow.shown, first, "never two covers")
+        XCTAssertEqual(flow.coverGone(second), [], "a report for another request is ignored")
+        XCTAssertEqual(flow.coverGone(first), [.dismissed(first), .present(second)], "gone, then the waiting one opens")
+        XCTAssertEqual(flow.shown, second)
+        XCTAssertEqual(flow.phase, .open)
+        XCTAssertEqual(flow.coverGone(first), [], "a stale onDismiss for the older request is ignored")
+        XCTAssertEqual(flow.shown, second)
+    }
+
+    func testARequestDuringMenusCloseIsNeverLostAndALateCloseIsIgnored() {
+        let first = AnyHashable("first"), second = AnyHashable("second")
+        var flow = PigPopUpMotion.CoverFlow()
+        _ = flow.request(first)
+        _ = flow.menu()
+        XCTAssertEqual(flow.request(second), [], "it waits")
+        XCTAssertEqual(flow.closePlayed(second), [], "not the close playing")
+        XCTAssertEqual(flow.closePlayed(first), [.remove(first)], "the site holds the second: Menu's release is dropped")
+        XCTAssertEqual(flow.closePlayed(first), [], "once")
+        XCTAssertEqual(flow.coverGone(first), [.dismissed(first), .present(second)])
+
+        // The site lets go and asks for the same one again while it closes: it opens again once the cover has gone.
+        var again = PigPopUpMotion.CoverFlow()
+        _ = again.request(first)
+        _ = again.menu()
+        _ = again.request(nil)
+        _ = again.request(first)
+        XCTAssertEqual(again.closePlayed(first), [.remove(first)], "the site spoke since Menu: its request is kept")
+        XCTAssertEqual(again.coverGone(first), [.dismissed(first), .present(first)])
+    }
+
+    func testTheSystemTakingTheCoverDownLetsTheSiteGoAndWaitsForOnDismiss() {
+        let first = AnyHashable("first"), second = AnyHashable("second")
+        var flow = PigPopUpMotion.CoverFlow()
+        _ = flow.request(first)
+        XCTAssertEqual(flow.systemClosed(second), [], "not this cover")
+        XCTAssertEqual(flow.systemClosed(first), [.release(first), .remove(first)])
+        XCTAssertEqual(flow.request(nil), [])
+        XCTAssertEqual(flow.request(second), [], "waits for onDismiss")
+        XCTAssertEqual(flow.systemClosed(first), [], "once")
+        XCTAssertEqual(flow.coverGone(first), [.dismissed(first), .present(second)])
+    }
+
+    /// The site's dismissal (run as the old cover goes) may ask for another: the waiting one is never presented and
+    /// the site's request now opens instead.
+    func testAWaitingRequestOvertakenByTheSitesDismissalGivesWayToTheNewOne() {
+        let first = AnyHashable("first"), second = AnyHashable("second"), third = AnyHashable("third")
+        var flow = PigPopUpMotion.CoverFlow()
+        _ = flow.request(first)
+        _ = flow.request(second)
+        _ = flow.closePlayed(first)
+        XCTAssertEqual(flow.coverGone(first), [.dismissed(first), .present(second)])
+        XCTAssertEqual(flow.notPresented(first, now: third), [], "not the one due")
+        XCTAssertEqual(flow.notPresented(second, now: third), [.present(third)])
+        XCTAssertEqual(flow.shown, third)
+        var none = PigPopUpMotion.CoverFlow()
+        _ = none.request(first)
+        XCTAssertEqual(none.notPresented(first, now: nil), [])
+        XCTAssertEqual(none.phase, .idle)
     }
 
     // MARK: The card

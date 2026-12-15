@@ -157,6 +157,10 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(host.contains("transaction.disablesAnimations = true"), "the cover comes and goes without the system fade")
         XCTAssertTrue(host.contains(".onExitCommand(perform: close)"), "Menu plays the close")
         XCTAssertTrue(host.contains("cover.dismissDisabled"), "Menu leaves it up while its content says so (Record saving)")
+        // Codex R1 #4: the cover counts as gone only at its native onDismiss, and Menu clears the request after its close.
+        XCTAssertTrue(host.contains("onDismiss: dismissed"), "the cover's native onDismiss reports it gone")
+        XCTAssertTrue(host.contains("cover.flow.coverGone("), "a waiting request opens only once the old cover has gone")
+        XCTAssertTrue(host.contains("run(cover.flow.menu())"), "Menu plays the close before the request is set back")
     }
 
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {

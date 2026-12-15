@@ -105,20 +105,130 @@ nonisolated enum PigPopUpMotion {
     /// memory), and it is released when the cover closes.
     static let captureScale: Double = 1
 
-    /// 1.12.0 (item 3, fade and grow on the Apple TV): what a TV pop-up's cover does when its site's request changes.
-    enum CoverStep: Equatable, Sendable {
-        case none
-        /// Show the request now (nothing is up).
-        case open
-        /// Play the close; the cover leaves at its end, and a request made meanwhile opens then (never stacked).
-        case close
-    }
+    /// 1.12.0 (item 3, fade and grow on the Apple TV; Codex R1 #4): a TV pop-up's cover and its site's requests, pure.
+    /// A request opens at once when nothing is up. The site letting it go, another request, or Menu plays the close; at
+    /// its end the cover is let go, and only once SwiftUI reports it gone (the cover's native `onDismiss`) does it count
+    /// as gone: the site's dismissal runs and a request made meanwhile opens. So there are never two covers, and no
+    /// request is lost. Menu sets the site's request back only once its close has played, and only if the site still
+    /// holds that request. Before, Menu cleared the site's request at once and the end of the close treated the cover
+    /// as gone, so a request arriving before `onDismiss` opened while the old cover was still leaving.
+    struct CoverFlow: Equatable {
+        enum Phase: Equatable, Sendable {
+            /// No cover.
+            case idle
+            /// The cover is up (opening or open).
+            case open
+            /// Its close is playing; the cover is still presented.
+            case closing
+            /// The cover was let go; SwiftUI has not yet reported it gone.
+            case dismissing
+        }
 
-    /// The cover's step for the request on screen (`shown`), the site's request now, and whether a close is playing.
-    static func coverStep(shown: AnyHashable?, requested: AnyHashable?, closing: Bool) -> CoverStep {
-        guard let shown else { return requested == nil ? .none : .open }
-        if requested == shown || closing { return .none }
-        return .close
+        enum Effect: Equatable {
+            /// Present the cover for this request (nothing is up).
+            case present(AnyHashable)
+            /// Play the close of the cover showing this request.
+            case playClose(AnyHashable)
+            /// Set the site's request back, if it still holds this one (Menu's close has played).
+            case release(AnyHashable)
+            /// Let the cover go (SwiftUI dismisses it, then reports it gone).
+            case remove(AnyHashable)
+            /// It has gone: the site's dismissal.
+            case dismissed(AnyHashable)
+        }
+
+        private(set) var phase: Phase = .idle
+        /// The request the cover holds (presented, closing or leaving).
+        private(set) var shown: AnyHashable?
+        /// The site's request now.
+        private(set) var requested: AnyHashable?
+        /// The close playing was Menu's: its end sets the site's request back (unless the site has spoken since).
+        private(set) var releasesOnClose = false
+
+        init() {}
+
+        /// The site's request changed (nil: it let the pop-up go).
+        mutating func request(_ id: AnyHashable?) -> [Effect] {
+            requested = id
+            switch phase {
+            case .idle:
+                guard let id else { return [] }
+                shown = id
+                phase = .open
+                return [.present(id)]
+            case .open:
+                guard let shown, id != shown else { return [] }
+                phase = .closing
+                releasesOnClose = false
+                return [.playClose(shown)]
+            case .closing:
+                // It waits for the cover to go; the site has spoken, so Menu's close no longer sets it back.
+                releasesOnClose = false
+                return []
+            case .dismissing:
+                return []
+            }
+        }
+
+        /// Menu (the content let it): the close plays first; the site's request is set back once it has.
+        mutating func menu() -> [Effect] {
+            guard phase == .open, let shown else { return [] }
+            phase = .closing
+            releasesOnClose = true
+            return [.playClose(shown)]
+        }
+
+        /// The close of `id` has played: the cover is let go.
+        mutating func closePlayed(_ id: AnyHashable) -> [Effect] {
+            guard phase == .closing, shown == id else { return [] }
+            phase = .dismissing
+            var effects: [Effect] = []
+            if releasesOnClose, requested == id {
+                requested = nil
+                effects.append(.release(id))
+            }
+            releasesOnClose = false
+            effects.append(.remove(id))
+            return effects
+        }
+
+        /// The system took the cover of `id` down itself: the site lets it go too.
+        mutating func systemClosed(_ id: AnyHashable) -> [Effect] {
+            guard phase == .open || phase == .closing, shown == id else { return [] }
+            phase = .dismissing
+            var effects: [Effect] = []
+            if requested == id {
+                requested = nil
+                effects.append(.release(id))
+            }
+            releasesOnClose = false
+            effects.append(.remove(id))
+            return effects
+        }
+
+        /// SwiftUI reports the cover of `id` gone (its `onDismiss`): the site's dismissal, then a request made meanwhile
+        /// opens. A report for any other request (a stale one) changes nothing.
+        mutating func coverGone(_ id: AnyHashable) -> [Effect] {
+            guard phase == .dismissing, shown == id else { return [] }
+            shown = nil
+            phase = .idle
+            var effects: [Effect] = [.dismissed(id)]
+            if let next = requested {
+                shown = next
+                phase = .open
+                effects.append(.present(next))
+            }
+            return effects
+        }
+
+        /// The cover for `id` was due but the site's request had moved on (its dismissal, just run, asked for another):
+        /// it is never presented, and the flow takes the site's request `now`.
+        mutating func notPresented(_ id: AnyHashable, now: AnyHashable?) -> [Effect] {
+            guard phase == .open, shown == id else { return [] }
+            shown = nil
+            phase = .idle
+            return request(now)
+        }
     }
 
     /// The card's opacity.

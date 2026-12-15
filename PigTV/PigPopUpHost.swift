@@ -271,8 +271,11 @@ final class PigPopUpCoverState {
     var stage: PigPopUpMotion.Stage = .before
     /// `pigPopUpDismissDisabled`: Menu leaves it up.
     var dismissDisabled = false
-    /// The close playing now: its end dismisses the cover only if no other close or open came meanwhile.
+    /// The close playing now: its end lets the cover go only if no other close or open came meanwhile.
     @ObservationIgnored var closing: UUID?
+    /// Codex R1 #4: the cover and its site's requests (`PigPopUpMotion.CoverFlow`): what is shown, closing or leaving,
+    /// and what waits for it to have gone.
+    @ObservationIgnored var flow = PigPopUpMotion.CoverFlow()
 
     /// The cover's first frame is drawn at the start values: now it opens.
     func appeared() {
@@ -686,6 +689,8 @@ private struct PigPopUpFlagRequest: Identifiable {
 /// and grow by `PigPopUpMotion` (94 % to 100 %, 97 % for the wide card; Reduce Motion a fade only). The cover itself comes
 /// and goes without the system's fade: it shows the site's request (`shown`) at once, and when the site lets it go the
 /// close plays first and the cover leaves at its end. A second request waits for that, then opens (never stacked).
+/// Codex R1 #4: the cover counts as gone only at its native `onDismiss` (`PigPopUpMotion.CoverFlow`): a request made
+/// before then waits for it, and Menu sets the site's request back only once its close has played.
 /// Simulator check (the Mac gate): that presenting under `disablesAnimations` drops tvOS's cover fade. If it does not,
 /// the result is the system's fade with the grow inside it, acceptable for now.
 private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
@@ -719,14 +724,31 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         return presented
     }
 
+    /// The site's request, as the flow names it.
+    private var requested: AnyHashable? { item.map { AnyHashable($0.id) } }
+
+    /// The site's request changed.
     private func sync() {
-        let step = PigPopUpMotion.coverStep(shown: shown.map { AnyHashable($0.id) },
-                                            requested: item.map { AnyHashable($0.id) },
-                                            closing: cover.stage == .after)
-        switch step {
-        case .open: if let item { open(item) }
-        case .close: close()
-        case .none: break
+        run(cover.flow.request(requested))
+    }
+
+    /// Codex R1 #4: does what the cover's flow says.
+    private func run(_ effects: [PigPopUpMotion.CoverFlow.Effect]) {
+        for effect in effects {
+            switch effect {
+            case .present(let id):
+                // The site's dismissal (run just before) may have changed its request: then the flow takes the new one.
+                if let item, AnyHashable(item.id) == id { open(item) } else { run(cover.flow.notPresented(id, now: requested)) }
+            case .playClose(let id): close(id)
+            case .release(let id):
+                if let item, AnyHashable(item.id) == id { self.item = nil }
+            case .remove(let id):
+                guard let shown, AnyHashable(shown.id) == id else { break }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { self.shown = nil }
+            case .dismissed: finish()
+            }
         }
     }
 
@@ -739,45 +761,48 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         withTransaction(transaction) { shown = request }
     }
 
-    /// The close plays (the backdrop clears, the card fades and shrinks), then the cover leaves at once.
-    private func close() {
-        guard shown != nil, cover.stage != .after else { return }
+    /// The close plays (the backdrop clears, the card fades and shrinks), then the cover is let go.
+    private func close(_ id: AnyHashable) {
         cover.stage = .after
         let token = UUID()
         cover.closing = token
         let cover = self.cover
-        let shownState = $shown
         let seconds = PigPopUpMotion.closeSeconds(reduceMotion: reduceMotion)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
             guard cover.closing == token else { return }
             cover.closing = nil
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { shownState.wrappedValue = nil }
+            run(cover.flow.closePlayed(id))
         }
     }
 
-    /// Menu (unless the content handles it, or keeps the pop-up up while it saves): the site lets it go, so it closes.
+    /// Menu (unless the content handles it, or keeps the pop-up up while it saves): the close plays, then the site's
+    /// request is set back (Codex R1 #4: before, it was set back at once).
     private func requestClose() {
-        guard !cover.dismissDisabled, cover.stage != .after, let shown else { return }
-        PigPopUpCancel.item($item, id: shown.id)()
+        guard !cover.dismissDisabled else { return }
+        run(cover.flow.menu())
     }
 
     /// The system took the cover down itself: the site lets it go too.
     private func systemClosed() {
+        guard let shown else { return }
         cover.closing = nil
-        let gone = shown
-        shown = nil
-        if let gone { PigPopUpCancel.item($item, id: gone.id)() }
+        run(cover.flow.systemClosed(AnyHashable(shown.id)))
     }
 
-    /// The cover has gone: the site's dismissal (as the cover's was), then a request made meanwhile opens.
+    /// SwiftUI reports the cover gone (Codex R1 #4: only now is it gone): the site's dismissal, then a request made
+    /// meanwhile opens. The flow first hears the site's latest request, in case its change has not reached `sync` yet.
     private func dismissed() {
+        guard cover.flow.phase == .dismissing, let gone = cover.flow.shown else { return }
+        _ = cover.flow.request(requested)  // while it leaves, this only records the request
+        run(cover.flow.coverGone(gone))
+    }
+
+    /// The cover has gone: the site's dismissal, as the cover's was.
+    private func finish() {
         cover.closing = nil
         cover.stage = .before
         pigPopUpCoverDismissal(onDismiss, afterClose)?()
-        sync()
     }
 }
 
