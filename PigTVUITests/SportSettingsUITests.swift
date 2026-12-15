@@ -60,7 +60,9 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.sport.addLeague.League Cup"].exists, "Add a league")
         XCTAssertEqual(app.buttons["settings.sport.name.Arsenal.record"].value as? String, "On", "Record every game")
         XCTAssertEqual(app.buttons["settings.sport.name.Liverpool.record"].value as? String, "Off")
-        XCTAssertTrue(app.buttons["settings.sport.name.Liverpool.unfollow"].exists)
+        // 1.12.0 (item 12, Q5b C): the row is the switch; no Unfollow button (hold Select), no star.
+        XCTAssertFalse(app.buttons["settings.sport.name.Liverpool.unfollow"].exists, "Unfollow is hold Select, not a button")
+        XCTAssertFalse(app.buttons["settings.sport.name.Arsenal.record"].label.contains("★"), "no star in the team row")
         XCTAssertTrue(app.buttons["settings.sport.follow"].exists, "Follow a team…")
         attach(app, "settings-sport-football")
 

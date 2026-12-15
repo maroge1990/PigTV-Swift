@@ -124,7 +124,7 @@ struct SportSettingsSection: View {
     static func destination(_ route: SportSettingsRoute, model: SportFollowSettingsModel, delay: ScoreDelaySetting,
                             me: String?) -> some View {
         switch route {
-        case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me)
+        case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me, frontFollows: frontFollows)
         case .addSport: SportAddSportScreen(model: model) { _ in }
         case .scoreDelay: SportScoreDelayScreen(delay: delay)
         }
@@ -151,7 +151,7 @@ struct SportSettingsSection: View {
                 if let added = afterClose.take() { route = .sport(added) }
             }) { route in
                 switch route {
-                case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me)
+                case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me, frontFollows: frontFollows)
                 case .scoreDelay: SportScoreDelayScreen(delay: delay)
                 case .addSport: SportAddSportScreen(model: model) { added in
                     if let added, !model.isOneLeague(added) { afterClose.request(added) }
@@ -751,17 +751,23 @@ struct SportFollowScreen: View {
     let sport: String
     let me: String?
 
-    init(model: SportFollowSettingsModel, sport: String, me: String?) {
+    init(model: SportFollowSettingsModel, sport: String, me: String?, frontFollows: [SportFront.Follow] = []) {
         self.model = model
         self.ruleStore = model.ruleStore
         self.sport = sport
         self.me = me
+        self.frontFollows = frontFollows
     }
     @StateObject private var questions = SportQuestionPresenter()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     /// Follow a team…'s search (a cover on the TV, pushed on iOS from outside the Form, which is in edit mode).
     @State private var searching = false
+    /// 1.12.0 (item 12): the team whose Unfollow is being asked (hold Select), and the one whose hold just opened it.
+    @State private var unfollowing: String?
+    @State private var held: String?
+    /// The followed teams' cached logos (the sport list has them; none: the monogram disc).
+    var frontFollows: [SportFront.Follow] = []
     #if os(iOS)
     /// R9 (iPad): this page is a step beside the Settings menu; it opens the search as a step and finishes by going back.
     @Environment(\.settingsSteps) private var steps
@@ -922,40 +928,80 @@ struct SportFollowScreen: View {
             if entry.teams.isEmpty {
                 SportStatusLine(text: "None yet: they are highlighted in every league above they play in.")
             }
-            ForEach(entry.teams, id: \.self) { name in
+            ForEach(SettingsSportLogos.names(entry, follows: frontFollows), id: \.name) { team in
+                let name = team.name
                 let rule = model.rule(sport, name)
-                let on = rule?.isOn == true
-                let by = rule?.createdByName.flatMap { $0 != me ? " (set by \($0))" : nil } ?? ""
-                SportItemRow {
-                    Label { Text(name) } icon: { Image(systemName: "star.fill").foregroundStyle(Color.pigAccent) }
-                } actions: {
-                    #if os(tvOS)
-                    if records {
-                        Button { Task { await model.setRecording(sport, name, on: !on, ask: questions.ask) } } label: {
-                            Text("Record every game\(by): \(on ? "On" : "Off")")
-                        }
-                        .disabled(!model.canEdit || model.ruleIsBusy(sport, name))
-                        .accessibilityIdentifier("settings.sport.name.\(name).record")
-                        .accessibilityValue(on ? "On" : "Off")
-                    }
-                    #endif
-                    SportRowAction(title: "Unfollow", systemImage: "minus.circle", id: "settings.sport.name.\(name).unfollow") {
-                        Task { await model.unfollow(sport, name, ask: questions.ask) }
-                    }
-                    .disabled(!model.canEdit)
-                }
-                #if os(iOS)
-                if records {
-                    Toggle("Record every game\(by)", isOn: Binding(get: { on }, set: { value in
-                        Task { await model.setRecording(sport, name, on: value, ask: questions.ask) }
-                    }))
-                    .disabled(!model.canEdit || model.ruleIsBusy(sport, name))
-                    .accessibilityIdentifier("settings.sport.name.\(name).record")
-                }
-                #endif
+                let row = SportTeamRow(
+                    name: name, records: records, on: rule?.isOn == true, canEdit: model.canEdit,
+                    busy: model.ruleIsBusy(sport, name),
+                    by: rule?.createdByName.flatMap { $0 != me ? " (set by \($0))" : nil } ?? "")
+                teamRow(row, logo: team.logo)
             }
             followButton(entry, people: people)
         } header: { header(SportFollowLogic.namesHeading(sport, people: people)) }
+    }
+
+    /// 1.12.0 (item 12, Q5 A + Q5b C): the row is the switch. Disc, name, then the rose recording mark; Select (tap) flips
+    /// "record every game", hold Select (touch and hold, swipe, menu) asks to Unfollow. No buttons on the row, no star.
+    @ViewBuilder
+    private func teamRow(_ row: SportTeamRow, logo: String?) -> some View {
+        let name = row.name
+        let content = HStack(spacing: PigSpacing.m) {
+            SportBadge(name: name, logo: logo, league: "", client: model.client, size: SettingsSportMetrics.badge)
+                .accessibilityHidden(true)
+            Text(name).lineLimit(1)
+            if let mark = row.mark {
+                PigRecordingMark(state: mark == .filled ? .recorded : .willRecord)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 8)
+        }
+        .contentShape(Rectangle())
+        let flip = { if case .setRecording(let on) = row.select { Task { await model.setRecording(sport, name, on: on, ask: questions.ask) } } }
+        let unfollow = { Task { await model.unfollow(sport, name, ask: questions.ask) } }
+        let asking = Binding(get: { unfollowing == name }, set: { if !$0 { unfollowing = nil; held = nil } })
+        #if os(tvOS)
+        Button {
+            // The release of the hold that opened Unfollow is not a press of the switch.
+            if held == name { held = nil; return }
+            flip()
+        } label: {
+            content.font(DetailType.rowTitle)
+                .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PigSurfaceButtonStyle())
+        .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in
+            if row.canUnfollow { held = name; unfollowing = name }
+        })
+        .confirmationDialog("Unfollow \(name)?", isPresented: asking, titleVisibility: .visible) {
+            Button(SportTeamRow.unfollowActionName) { _ = unfollow() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityAddTraits(row.records ? .isToggle : [])
+        .accessibilityIdentifier("settings.sport.name.\(name).record")
+        .modifier(TeamRowValue(value: row.accessibilityValue))
+        .accessibilityAction(named: SportTeamRow.unfollowActionName) { if row.canUnfollow { unfollowing = name } }
+        #else
+        // iPad: tap flips the mark; touch and hold (menu) or a swipe is Unfollow. The Form is in edit mode, so the
+        // row is a plain button.
+        Button(action: flip) { content }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
+            }
+            .swipeActions(edge: .trailing) {
+                if row.canUnfollow { Button(SportTeamRow.unfollowActionName) { _ = unfollow() } }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.accessibilityLabel)
+            .accessibilityAddTraits(row.records ? .isToggle : [])
+            .accessibilityIdentifier("settings.sport.name.\(name).record")
+            .modifier(TeamRowValue(value: row.accessibilityValue))
+            .accessibilityAction(named: SportTeamRow.unfollowActionName) { if row.canUnfollow { _ = unfollow() } }
+        #endif
     }
 
     @ViewBuilder
@@ -1212,6 +1258,14 @@ private struct SportRowAction: View {
         #endif
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The row's On / Off value, only where the row is a switch.
+private struct TeamRowValue: ViewModifier {
+    let value: String?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let value { content.accessibilityValue(value) } else { content }
     }
 }
 
