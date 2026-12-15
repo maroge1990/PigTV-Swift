@@ -419,11 +419,20 @@ extension BrowseModel {
     /// record page's own check (`cancellingEarlier`): its Undo open, sent with no answer yet, or listed "cancelling" by
     /// the server (Mark, 19 Nov 2026, D-72; Codex check of 320: the details page still offered Record or Change
     /// recording then).
+    /// 1.12.0 (Codex R1 #2; item 1, fix 3): not this device's own cancel held by its open Undo (`exceptHeld`): Record,
+    /// as the record pop-up it opens offers (its press commits that cancel first, `BrowseModel.record`).
     func programmeRecordAction(channel: GuideChannel, programme: GuideProgramme, now: Date) -> ProgrammeRecordAction {
-        let scheduled = activeSchedule(channel: channel, programme: programme) != nil
+        let scheduled = changeableSchedule(channel: channel, programme: programme) != nil
         guard scheduled || programme.end > now else { return .nothing }
-        if cancellingEarlier(gameId: nil, channel: channel, start: programme.startTime, end: programme.endTime) { return .cancelling }
+        if cancellingEarlier(gameId: nil, channel: channel, start: programme.startTime, end: programme.endTime,
+                             exceptHeld: true) { return .cancelling }
         return scheduled ? .change : .record
+    }
+
+    /// 1.12.0 (Codex R1 #2; item 1, fix 3): the active schedule a programme offers Change recording of (`activeSchedule`),
+    /// never one whose cancel this device holds by its open Undo (`heldHere`): that programme offers Record instead.
+    func changeableSchedule(channel: GuideChannel, programme: GuideProgramme) -> ScheduledRecording? {
+        activeSchedule(channel: channel, programme: programme).flatMap { heldHere($0) ? nil : $0 }
     }
 
     /// C-L: the recording this programme's schedule is making, when it can be watched from its start.

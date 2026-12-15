@@ -29,6 +29,8 @@ struct GuideTVProgrammeCard: View {
         .onAppear { model.actionError = nil; model.actionMessage = nil }
     }
 
+    /// 1.12.0 (Codex R1 #2): Record while the only wait is this device's own cancel held by its open Undo
+    /// (`programmeRecordAction`); the Record pop-up it opens commits that cancel first (`BrowseModel.record`).
     private func record(now: Date) -> ProgrammeActions.Record {
         switch model.programmeRecordAction(channel: channel, programme: programme, now: now) {
         case .change: .options
@@ -40,7 +42,8 @@ struct GuideTVProgrammeCard: View {
 
     private func card(now: Date) -> some View {
         let live = programme.isLive(at: now)
-        let mark: PigRecordingState? = model.activeSchedule(channel: channel, programme: programme)?.markState
+        // 1.12.0 (Codex R1 #2): no mark for a schedule whose cancel this device holds by its open Undo (Record is offered).
+        let mark: PigRecordingState? = model.changeableSchedule(channel: channel, programme: programme)?.markState
         let actions = GuideTVProgrammeCardText.actions(live: live, record: record(now: now))
         return VStack(alignment: .leading, spacing: PigSpacing.xl) {
             HStack(alignment: .top, spacing: PigSpacing.xl) {

@@ -79,7 +79,9 @@ final class SportRecordFlow: ObservableObject {
         let request = browse.recordRequest(event: event, game: game, team: team, now: now, card: card)
         // Mark, 19 Nov 2026: while an earlier recording of it is being cancelled, the hold menu has no Record.
         // The quick Record acts on the first airing (C-R #353: other airings, another day, stay recordable on the page).
-        if let request, let first = request.airings.first, browse.cancellingEarlier(request, airing: first) { return [] }
+        // 1.12.0 (Codex R1 #2): not for this device's own cancel held by its open Undo (`quickRecordWaits`): the quick
+        // Record (`run`, through `BrowseModel.record`) commits it first, as the record pop-up's does.
+        if let request, browse.quickRecordWaits(request) { return [] }
         return Self.menuItems(request, now: now)
     }
 

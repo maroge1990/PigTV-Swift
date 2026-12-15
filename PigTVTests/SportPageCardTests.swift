@@ -191,9 +191,12 @@ final class SportPageCardTests: XCTestCase {
                    day2: GuideProgramme(title: "Australia v India", description: nil, startTime: Double(start + day), endTime: Double(end + day)))
     }
 
-    /// The Undo is open: Record waits ("Cancelling…") for that game and for a gameless request of the same channel and
-    /// time (the Search and Guide path); the Guide's menu offers only the disabled Cancelling…; the hold menu has no
-    /// Record; a path that still asks to schedule is refused with nothing sent. Another day of the Test stays recordable.
+    /// The Undo is open: the cancel is in progress for that game and for a gameless request of the same channel and time
+    /// (the Search and Guide path), and a path that asks to schedule directly is refused with nothing sent. 1.12.0 (Codex
+    /// R1 #2; item 1, fix 3): this device's own cancel held by its open Undo no longer blocks the entry points: the hold
+    /// menus offer Record (their quick Record goes through `BrowseModel.record`, which commits the cancel first). Once
+    /// it is sent (in flight) the hold menu has no Record and the Guide's menu offers only the disabled Cancelling….
+    /// Another day of the Test stays recordable.
     func testWhileTheUndoIsOpenRecordWaits() async throws {
         let rig = try rig()
         defer { rig.http.stop() }
@@ -201,17 +204,27 @@ final class SportPageCardTests: XCTestCase {
         rig.browse.cancelWithUndo(rig.day1, presenter: rig.presenter)
         XCTAssertTrue(rig.browse.cancellingEarlier(try XCTUnwrap(rig.request())), "the same game")
         XCTAssertTrue(rig.browse.cancellingEarlier(rig.guideRequest()), "the same channel and time, with no game (Search)")
-        let subject = ProgrammeMenuSubject(channelName: "Fox Cricket", programme: rig.day1Programme, cancelling: true)
-        XCTAssertEqual(ProgrammeMenu.items(subject, now: Date()).filter(\.isRecordSection), [.cancelling])
+        XCTAssertFalse(rig.browse.quickRecordWaits(try XCTUnwrap(rig.request())),
+                       "the hold menu's Record: the only wait is this device's own held cancel")
+        XCTAssertFalse(rig.browse.cancellingEarlier(gameId: nil, channel: rig.channel, start: rig.day1Programme.startTime,
+                                                    end: rig.day1Programme.endTime, exceptHeld: true),
+                       "the Guide's hold menu: Record this programme, not Cancelling…")
         XCTAssertFalse(rig.browse.cancellingEarlier(gameId: "espn:cricket/123:1", channel: rig.channel,
                                                     start: rig.day2.startTime, end: rig.day2.endTime),
                        "another day of the Test does not overlap: recordable")
         let made = await rig.browse.schedule(channel: rig.channel, programme: rig.day1Programme, before: nil, after: nil,
                                              gameId: "espn:cricket/123:1")
-        XCTAssertFalse(made)
+        XCTAssertFalse(made, "the direct write never races the cancel")
         XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
         XCTAssertFalse(rig.log.value.contains("POST /api/recordings/schedule"), "nothing raced: \(rig.log.value)")
         XCTAssertNotNil(rig.presenter.pendingUndo, "Undo stays available")
+        rig.presenter.commitPendingUndo() // sent, not yet answered: in flight, no longer held
+        XCTAssertTrue(rig.browse.quickRecordWaits(try XCTUnwrap(rig.request())), "a cancel in flight still blocks")
+        XCTAssertTrue(rig.browse.cancellingEarlier(gameId: nil, channel: rig.channel, start: rig.day1Programme.startTime,
+                                                   end: rig.day1Programme.endTime, exceptHeld: true))
+        let subject = ProgrammeMenuSubject(channelName: "Fox Cricket", programme: rig.day1Programme, cancelling: true)
+        XCTAssertEqual(ProgrammeMenu.items(subject, now: Date()).filter(\.isRecordSection), [.cancelling])
+        await rig.settled()
     }
 
     /// The cancellation is confirmed: Record is back, as a new recording.
@@ -489,8 +502,10 @@ final class SportPageCardTests: XCTestCase {
         let now = Date()
         XCTAssertEqual(rig.browse.programmeRecordAction(channel: rig.channel, programme: rig.day1Programme, now: now), .change)
         rig.browse.cancelWithUndo(rig.day1, presenter: rig.presenter)
-        XCTAssertEqual(rig.browse.programmeRecordAction(channel: rig.channel, programme: rig.day1Programme, now: now), .cancelling,
-                       "the Undo is open")
+        // 1.12.0 (Codex R1 #2; item 1, fix 3): this device's own cancel held by its open Undo: Record (the record pop-up
+        // it opens commits the cancel first), never Change recording of the schedule being cancelled.
+        XCTAssertEqual(rig.browse.programmeRecordAction(channel: rig.channel, programme: rig.day1Programme, now: now), .record,
+                       "the Undo is open: the only wait is this device's own held cancel")
         XCTAssertEqual(rig.browse.programmeRecordAction(channel: rig.channel, programme: rig.day2, now: now), .record,
                        "another day does not overlap")
         rig.presenter.undoPending() // Undo: nothing sent

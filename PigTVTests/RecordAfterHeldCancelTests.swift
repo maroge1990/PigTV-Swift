@@ -159,6 +159,35 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(body["postBufferMin"] as? Int, 10)
     }
 
+    /// Codex R1 #2: the entry points offer Record while the only wait is this device's own held cancel (the Sport hold
+    /// menu, the programme card, the Guide's hold menu), never Cancelling… nor Change recording of the schedule being
+    /// cancelled; and the Guide's quick Record (a gameless request, through `BrowseModel.record`) commits the cancel
+    /// first, then records. Before, each entry point was blocked and only the record pop-up reached the fix.
+    func testTheEntryPointsOfferRecordAndTheGuidesQuickRecordCommitsTheCancelFirst() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        XCTAssertFalse(rig.browse.quickRecordWaits(request), "the Sport hold menu offers Record this game")
+        let fox = try rig.airing(request, "fox")
+        XCTAssertNil(rig.browse.changeableSchedule(channel: fox.channel, programme: fox.programme), "never Change recording of it")
+        XCTAssertEqual(rig.browse.programmeRecordAction(channel: fox.channel, programme: fox.programme, now: Date()), .record,
+                       "the programme card offers Record")
+        XCTAssertFalse(rig.browse.cancellingEarlier(gameId: nil, channel: fox.channel, start: fox.programme.startTime,
+                                                    end: fox.programme.endTime, exceptHeld: true),
+                       "the Guide's hold menu offers Record this programme")
+
+        let guide = rig.browse.recordRequest(channel: fox.channel, programme: fox.programme)
+        let made = await rig.browse.record(guide, airing: try XCTUnwrap(guide.airings.first), before: nil, after: nil)
+        XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
+        XCTAssertNil(rig.presenter.pendingUndo)
+        await rig.settle()
+        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7", "POST /api/recordings/schedule"],
+                       "the cancel first, confirmed, then the Record")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the programme scheduled")
+    }
+
     /// The held cancel is refused when committed: no Record is sent, and the page says why (the cancel's own words).
     func testARefusedHeldCancelSendsNoRecord() async throws {
         let rig = try await rig()

@@ -1200,12 +1200,15 @@ struct GuideView: View {
 
     private func menuSubject(_ channel: GuideChannel, _ programme: GuideProgramme?) -> ProgrammeMenuSubject {
         ProgrammeMenuSubject(channelName: channel.name, programme: programme,
-                             recordingStatus: programme.flatMap { model.activeSchedule(channel: channel, programme: $0)?.statusWord },
+                             // 1.12.0 (Codex R1 #2): a schedule whose cancel this device holds by its open Undo offers
+                             // Record this programme (`runMenu`, through `BrowseModel.record`), never Cancelling….
+                             recordingStatus: programme.flatMap { model.changeableSchedule(channel: channel, programme: $0)?.statusWord },
                              canWatchFromStart: programme.flatMap { model.recordingInProgress(channel: channel, programme: $0) } != nil,
                              isFavourite: model.isFavourite(asChannel(channel)),
                              watchOnChannels: liveEvent(channel, programme).map { WatchOn.onAir($0, now: Date()).channels.count } ?? 0,
                              cancelling: programme.map { model.cancellingEarlier(gameId: nil, channel: channel,
-                                                                                 start: $0.startTime, end: $0.endTime) } ?? false)
+                                                                                 start: $0.startTime, end: $0.endTime,
+                                                                                 exceptHeld: true) } ?? false)
     }
 
     /// #257: the live sport event this programme is, when the server has sport events (several channels may carry it).
@@ -1252,7 +1255,11 @@ struct GuideView: View {
         switch item {
         case .recordThis:
             guard let programme = target.programme else { return nil }
-            guard await model.schedule(channel: channel, programme: programme, before: nil, after: nil) else {
+            // 1.12.0 (Codex R1 #2): through the record pop-up's own press (`BrowseModel.record`): the scheduled list read
+            // at the press, and this device's own cancel held by its open Undo committed (confirmed) before the write.
+            let request = model.recordRequest(channel: channel, programme: programme)
+            guard let airing = request.airings.first,
+                  await model.record(request, airing: airing, before: nil, after: nil) else {
                 return model.actionError ?? "The recording could not be scheduled."
             }
             closeMenu()

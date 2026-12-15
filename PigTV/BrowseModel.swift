@@ -1458,6 +1458,14 @@ final class BrowseModel: ObservableObject {
         request.airings.contains { cancellingEarlier(request, airing: $0) }
     }
 
+    /// 1.12.0 (Codex R1 #2; item 1, fix 3): a hold menu's quick Record (its first airing, C-R #353) waits: by the record
+    /// pop-up's own rule, so this device's own cancel still held by its open Undo does not (`exceptHeld`; the quick
+    /// Record goes through `record`, which commits that cancel first). One already sent, or another device's, does.
+    func quickRecordWaits(_ request: RecordRequest) -> Bool {
+        guard let first = request.airings.first else { return false }
+        return cancellingEarlier(request, airing: first, exceptHeld: true)
+    }
+
     /// After a cancellation with no answer: its own read of the scheduled list, begun after the failure and apart from
     /// the recordings files (Codex check of 320), again every `reconcileRetry` for `reconcileTries` reads, then less
     /// often (each wait doubled, at most `reconcileMaxRetry`) for as long as it is unresolved (#357, Codex review of
