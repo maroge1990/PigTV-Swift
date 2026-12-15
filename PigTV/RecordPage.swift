@@ -1353,7 +1353,9 @@ struct RecordPage: View {
     /// Mark, 19 Nov 2026: an earlier recording of this (the game, or this channel's overlapping airing) is being
     /// cancelled: Record waits until its outcome is known.
     /// The chosen airing waits (C-R #353: other airings, another day of a Test, stay recordable).
-    private var cancelling: Bool { airing.map { model.cancellingEarlier(request, airing: $0) } ?? false }
+    /// 1.12.0 (item 1, fix 3): not for this device's own cancel still held by its open Undo: Record stays on, and the
+    /// press commits that cancel first (`BrowseModel.record`).
+    private var cancelling: Bool { airing.map { model.cancellingEarlier(request, airing: $0, exceptHeld: true) } ?? false }
 
     @ViewBuilder
     private func primaryButton(stretched: Bool) -> some View {

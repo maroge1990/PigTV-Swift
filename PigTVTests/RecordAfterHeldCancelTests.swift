@@ -1,0 +1,213 @@
+import XCTest
+@testable import PigTV
+
+/// 1.12.0 (item 1, fix 3; TestFlight 171: Arsenal v Bournemouth did not record). Mark cancelled a game to record it again
+/// at another quality and pressed Record inside the 10 s Undo: the Record was refused on the device ("The earlier
+/// recording is still being cancelled"), the Undo ran out, and only the cancel reached the server. Now a Record whose only
+/// wait is this device's own cancel, held by its open Undo, ends scheduled: the same game on another feed takes the cancel
+/// back and moves the schedule (`POST recordings/scheduled/:id/move`); otherwise the cancel is sent at once and the Record
+/// only once the server has confirmed it. A cancel already sent, or one made on another device, still waits as before,
+/// and a refused cancel sends no Record.
+@MainActor
+final class RecordAfterHeldCancelTests: XCTestCase {
+    private let start = Int64((Date().timeIntervalSince1970 + 3600) * 1000)
+
+    /// The server's side: schedule 7 of game espn:afl:B on Fox Footy, and whatever the requests made of it.
+    nonisolated private final class DVR: @unchecked Sendable {
+        let start: Int64
+        let status = Locked("scheduled") // schedule 7
+        let feed = Locked("fox") // schedule 7's channel item
+        let made = Locked(false) // schedule 8, a new Record
+        let deleteStatus = Locked(200)
+        let deleteDelay = Locked<TimeInterval>(0)
+        init(start: Int64) { self.start = start }
+
+        func row7(_ status: String? = nil) -> String {
+            let stable = feed.value == "fox" ? "fx" : "k2", name = feed.value == "fox" ? "Fox Footy" : "Kayo 2"
+            return #"{"id":7,"title":"B v C","channel_name":"\#(name)","source_id":1,"channel_item_id":"\#(feed.value)","channel_stable_id":"\#(stable)","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"\#(status ?? self.status.value)","gameId":"espn:afl:B"}"#
+        }
+        var row8: String {
+            #"{"id":8,"title":"B v C","channel_name":"Fox Footy","source_id":1,"channel_item_id":"fox","channel_stable_id":"fx","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"scheduled","gameId":"espn:afl:B"}"#
+        }
+        /// The game has a schedule the server will record, on `feed`.
+        func endsScheduled(on feed: String) -> Bool {
+            (["scheduled", "recording"].contains(status.value) && self.feed.value == feed) || (made.value && feed == "fox")
+        }
+
+        func answer(_ request: LocalHTTPServer.Request) -> LocalHTTPServer.Response {
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"):
+                var rows: [String] = []
+                if status.value != "cancelled" { rows.append(row7()) }
+                if made.value { rows.append(row8) }
+                return .json("[\(rows.joined(separator: ","))]")
+            case ("GET", "/api/recordings"):
+                return .json("[]")
+            case ("DELETE", "/api/recordings/scheduled/7"):
+                guard deleteStatus.value == 200 else { return .json(#"{"error":"Internal error"}"#, status: deleteStatus.value) }
+                // A slow answer (in flight): the list keeps the row meanwhile, as it was when the cancel was sent.
+                if deleteDelay.value == 0 { status.value = "cancelled" }
+                var answer = LocalHTTPServer.Response.json(row7("cancelled"))
+                answer.delay = deleteDelay.value
+                return answer
+            case ("POST", "/api/recordings/scheduled/7/move"):
+                guard status.value == "scheduled" else { return .json(#"{"error":"Not found"}"#, status: 404) }
+                feed.value = "kayo2"
+                return .json(row7())
+            case ("POST", "/api/recordings/schedule"):
+                // The game still set to record: the server keeps that one (as since #329).
+                if status.value == "scheduled" {
+                    return .json(row7().replacingOccurrences(of: #""status":"scheduled""#, with: #""status":"scheduled","alreadyScheduled":true"#))
+                }
+                made.value = true
+                return .json(row8)
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    @MainActor private struct Rig {
+        let browse: BrowseModel
+        let presenter: AppPresenter
+        let dvr: DVR
+        let http: LocalHTTPServer
+        let event: SportEvent
+
+        /// The pop-up opened now (after the cancel: the schedule being cancelled is never bound as Change recording).
+        func request() throws -> RecordRequest { try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B")) }
+        func airing(_ request: RecordRequest, _ rawID: String) throws -> RecordRequest.Airing {
+            try XCTUnwrap(request.airings.first { $0.channel.rawID == rawID })
+        }
+        func sent(_ method: String, _ path: String) -> Int { http.requests(path: path, method: method).count }
+        func order() -> [String] { http.requests.filter { $0.method != "GET" }.map { "\($0.method) \($0.path)" } }
+        /// The Undo runs out (if one is still open) and every send has settled.
+        func settle() async {
+            presenter.commitPendingUndo()
+            for _ in 0..<100 where !browse.recordingStore.pendingRemovals.isEmpty || browse.mutationBusy {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// The game on Kayo 2 (listed first) and Fox Footy, set to record on Fox Footy.
+    private func rig(status: String = "scheduled") async throws -> Rig {
+        let dvr = DVR(start: start)
+        dvr.status.value = status
+        let http = try LocalHTTPServer { dvr.answer($0) }
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
+            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":true}}"#.utf8))
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1),
+                                 accountID: 1)
+        browse.removalLog = PendingRemovalLog(defaults: UserDefaults(suiteName: "pigtv.heldcancel.\(UUID().uuidString)")!)
+        let presenter = AppPresenter()
+        presenter.sleep = { _ in try await Task.sleep(for: .seconds(3600)) } // the test commits or undoes
+        browse.presenter = presenter
+        await browse.readSchedulesNow()
+        let channels = [
+            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: Double(start), endTime: Double(start + 7_200_000)),
+            SportEventChannel(sourceId: 1, rawID: "fox", stableId: "fx", name: "Fox Footy", startTime: Double(start), endTime: Double(start + 7_200_000)),
+        ]
+        let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: Double(start), endTime: Double(start + 7_200_000),
+                               channels: channels)
+        return Rig(browse: browse, presenter: presenter, dvr: dvr, http: http, event: event)
+    }
+
+    /// Cancel, then Record the game on another quality inside the Undo: the cancel is taken back and the schedule moves.
+    func testCancelThenRecordAnotherFeedInsideTheUndoEndsScheduled() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        XCTAssertNil(request.schedule, "the pop-up offers Record, not Change recording")
+        let kayo = try rig.airing(request, "kayo2")
+        XCTAssertFalse(rig.browse.cancellingEarlier(request, airing: kayo, exceptHeld: true),
+                       "Record is on: the only wait is this device's own held cancel")
+
+        let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil)
+        XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
+        XCTAssertNotEqual(rig.browse.actionError, PageWords.cancellingEarlierText, "never blocked")
+        XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
+        await rig.settle()
+        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel is taken back, never sent: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
+        XCTAssertEqual(rig.browse.actionMessage, "Now recording on Kayo 2 instead of Fox Footy.")
+    }
+
+    /// Cancel, then Record the same feed inside the Undo (to record it again): the cancel is sent at once and the Record
+    /// only once the server has confirmed it.
+    func testCancelThenRecordTheSameFeedInsideTheUndoCommitsTheCancelThenRecords() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox")
+
+        let made = await rig.browse.record(request, airing: fox, before: 2, after: 10)
+        XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
+        XCTAssertNil(rig.presenter.pendingUndo)
+        await rig.settle()
+        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7", "POST /api/recordings/schedule"],
+                       "the cancel first, confirmed, then the Record")
+        XCTAssertTrue(rig.dvr.made.value, "a new schedule was made")
+        XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the game scheduled")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(rig.http.requests(path: "/api/recordings/schedule").first).body) as? [String: Any])
+        XCTAssertEqual(body["preBufferMin"] as? Int, 2, "the pop-up's own padding")
+        XCTAssertEqual(body["postBufferMin"] as? Int, 10)
+    }
+
+    /// The held cancel is refused when committed: no Record is sent, and the page says why (the cancel's own words).
+    func testARefusedHeldCancelSendsNoRecord() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.dvr.deleteStatus.value = 500
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+
+        let made = await rig.browse.record(request, airing: try rig.airing(request, "fox"), before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertNotNil(rig.browse.actionError)
+        XCTAssertNotEqual(rig.browse.actionError, PageWords.cancellingEarlierText, "the cancel's failure, as when the Undo runs out")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "no Record: \(rig.order())")
+        XCTAssertEqual(rig.dvr.status.value, "scheduled", "the schedule stands")
+        XCTAssertFalse(rig.browse.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 7)), "and shows again")
+    }
+
+    /// A cancel already sent (in flight, its Undo gone) keeps today's wait: nothing races it.
+    func testACancelAlreadySentStillWaits() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.dvr.deleteDelay.value = 1.5
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        rig.presenter.commitPendingUndo()
+        for _ in 0..<100 where rig.sent("DELETE", "/api/recordings/scheduled/7") == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        let request = try rig.request()
+        let fox = try rig.airing(request, "fox")
+        XCTAssertTrue(rig.browse.cancellingEarlier(request, airing: fox, exceptHeld: true), "Cancelling… on the pop-up")
+
+        let made = await rig.browse.record(request, airing: fox, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
+        await rig.settle()
+    }
+
+    /// A cancel made on another device (the server lists it "cancelling") keeps today's wait.
+    func testAnotherDevicesCancelStillWaits() async throws {
+        let rig = try await rig(status: "cancelling")
+        defer { rig.http.stop() }
+        let request = try rig.request()
+        let kayo = try rig.airing(request, "kayo2")
+        XCTAssertTrue(rig.browse.cancellingEarlier(request, airing: kayo, exceptHeld: true), "Cancelling… on the pop-up")
+
+        let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertEqual(rig.order(), [], "nothing is sent")
+    }
+}

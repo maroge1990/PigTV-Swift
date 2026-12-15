@@ -1048,7 +1048,9 @@ final class BrowseModel: ObservableObject {
             actionError = PageWords.scheduleCheckFailed
             return false
         }
-        if cancellingEarlier(request, airing: airing) {
+        // 1.12.0 (item 1, fix 3): this device's own cancel, still held by its open Undo, is dealt with below; anything
+        // else being cancelled (another device's, or one of this device's already sent) waits, as before.
+        if cancellingEarlier(request, airing: airing, exceptHeld: true) {
             actionError = PageWords.cancellingEarlierText
             return false
         }
@@ -1063,7 +1065,36 @@ final class BrowseModel: ObservableObject {
         // send it to another feed: there the game is never moved (the pop-up says it is already set, as before).
         // Codex fix check: and only to a feed named by its stable id (a position alone can be recycled to another feed).
         let moves = client.info?.features.recordingMoveStableId == true && !(airing.channel.stableId ?? "").isEmpty
-        switch moves ? RecordPlan.move(request, to: airing, schedules: schedules) : nil {
+        // 1.12.0 (item 1, fix 3; TestFlight 171): Mark cancelled a game to record it again at another quality and pressed
+        // Record inside the 10 s Undo: the Record was refused ("still being cancelled"), the Undo ran out, and only the
+        // cancel reached the server. Now a Record whose only wait is this device's own held cancel:
+        // - the same game on another feed: the cancel is taken back (never sent) and the schedule moves there, as
+        //   "Record on B instead" (`moveSchedule`);
+        // - otherwise: the cancel is committed at once and the Record is sent only once the server has confirmed it; a
+        //   refused or unanswered cancel sends nothing and says why, as when the Undo runs out.
+        var cancelled: Int?
+        if let held = heldCancel(request, airing: airing) {
+            if moves, case .move(let live)? = RecordPlan.move(request, to: airing, schedules: schedules), live.id == held.id {
+                withdrawHeldCancel(held)
+                await waitForMutation()
+                guard !isRetired else { return false }
+                return await moveSchedule(live, to: airing)
+            }
+            guard await commitHeldCancel(held) else { return false }
+            guard !isRetired else { return false }
+            cancelled = held.id
+            if cancellingEarlier(request, airing: airing) {
+                actionError = PageWords.cancellingEarlierText
+                return false
+            }
+            guard airing.programme.end > Date() else {
+                actionError = "This programme has ended. Refresh the guide to choose another programme."
+                return false
+            }
+        }
+        // The cancelled schedule is never moved, whatever list is on show (its read may have failed).
+        let listed = cancelled.map { gone in schedules.filter { $0.id != gone } } ?? schedules
+        switch moves ? RecordPlan.move(request, to: airing, schedules: listed) : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false
@@ -1243,15 +1274,18 @@ final class BrowseModel: ObservableObject {
         recordingStore.pendingRemovals.insert(key)
         // Apple 126 (Codex 5b round 2, high): while its Undo is open, a logged removal of this item is never replayed.
         openUndoKeys.insert(key)
+        undoHosts[key] = presenter // 1.12.0 (item 1, fix 3): so a Record pressed meanwhile can commit it (`heldHere`)
         presenter.offerUndo(message, key: key, undone: { [weak self] in
             guard let self else { return }
             self.openUndoKeys.remove(key)
+            self.undoHosts[key] = nil
             self.recordingStore.pendingRemovals.remove(key)
             // Undo is a decision: nothing of this item runs later, whatever an earlier attempt left logged.
             if let scope = self.removalScope { self.removalLog.remove(scope: scope, key: key) }
         }) { [weak self] in
             guard let self else { return }
             self.openUndoKeys.remove(key)
+            self.undoHosts[key] = nil
             let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0) }
             if let op, !self.isFixture { self.removalLog.add(op) }
             self.sendRemoval(kind, id: id, logged: self.isFixture ? nil : op)
@@ -1260,22 +1294,79 @@ final class BrowseModel: ObservableObject {
 
     /// The items whose Undo is on screen now (never replayed meanwhile).
     private var openUndoKeys: Set<String> = []
+    /// 1.12.0 (item 1, fix 3): the presenter showing each open Undo (cleared when it commits or is undone).
+    private var undoHosts: [String: AppPresenter] = [:]
 
     // MARK: Cancellations in progress (Mark, 19 Nov 2026)
 
     /// A schedule's cancellation is in progress: made (its Undo open), sent and not yet answered, or sent with no answer
     /// (a transport error) until a scheduled-list refresh has answered. A refused one is not (the schedule stands); a
     /// confirmed one is not (the schedule is gone).
-    func cancellationInProgress(_ schedule: ScheduledRecording) -> Bool {
+    /// `exceptHeld` (1.12.0 item 1, fix 3): this device's own cancel still held by its open Undo does not count.
+    func cancellationInProgress(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
         schedule.isCancelling // the server's own state (#347 C-M "Cancelling"), whoever cancelled it
-            || cancellingHere(schedule)
+            || cancellingHere(schedule, exceptHeld: exceptHeld)
     }
 
     /// A cancellation this device has made and the server may not list yet: its Undo open, or sent with no answer.
-    func cancellingHere(_ schedule: ScheduledRecording) -> Bool {
+    /// `exceptHeld`: one whose Undo is still open (nothing sent) does not count (`heldHere`).
+    func cancellingHere(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
+        if exceptHeld, heldHere(schedule) { return false }
         let key = PendingRemoval.key(.cancelSchedule, schedule.id)
         return (recordingStore.pendingRemovals.contains(key) && recordingStore.tombstones[key] == nil)
             || recordingStore.uncertainRemovals[key] != nil
+    }
+
+    /// 1.12.0 (item 1, fix 3; TestFlight 171: Arsenal v Bournemouth did not record): this device's own cancel of the
+    /// schedule, held by its Undo (open on screen, nothing sent yet). A Record pressed then commits it first
+    /// (`record`); a cancel already sent, one with no answer, or one another device made (the server lists it
+    /// "cancelling") is never held.
+    func heldHere(_ schedule: ScheduledRecording) -> Bool {
+        let key = PendingRemoval.key(.cancelSchedule, schedule.id)
+        guard openUndoKeys.contains(key), let host = undoHosts[key], host.pendingUndo?.key == key else { return false }
+        return recordingStore.pendingRemovals.contains(key) && recordingStore.tombstones[key] == nil
+            && recordingStore.uncertainRemovals[key] == nil && !schedule.isCancelling
+    }
+
+    /// The held cancel (`heldHere`) an airing waits for, by the same overlap as `cancellingEarlier`.
+    func heldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> ScheduledRecording? {
+        let bounds = airing.guideBounds
+        return schedules.first { schedule in
+            schedule.program_start < bounds.end
+                && ((request.gameId != nil && schedule.game == request.gameId) || Self.sameChannel(schedule, airing.channel))
+                && heldHere(schedule)
+                && scheduleGuideEnd(schedule, channel: airing.channel, slots: request.airings) > bounds.start
+        }
+    }
+
+    /// 1.12.0 (item 1, fix 3): the held cancel committed now (its Undo closes), waiting for the server's answer. True
+    /// once the server has confirmed it; false when it was refused or not answered (`actionError` says why, as when
+    /// the Undo runs out), or was no longer held.
+    private func commitHeldCancel(_ schedule: ScheduledRecording) async -> Bool {
+        let key = PendingRemoval.key(.cancelSchedule, schedule.id)
+        guard let host = undoHosts[key], host.pendingUndo?.key == key else { return false }
+        let outcome: RemovalOutcome? = await withCheckedContinuation { done in
+            removalWaiters[key, default: []].append(done)
+            host.commitPendingUndo(key: key) // its commit sends it (`sendRemoval`), which answers the waiter
+        }
+        if outcome == nil { actionError = PageWords.cancellingEarlierText } // sent elsewhere meanwhile: not known yet
+        return outcome == .done
+    }
+
+    /// 1.12.0 (item 1, fix 3): the held cancel taken back, as its Undo does (nothing is sent).
+    private func withdrawHeldCancel(_ schedule: ScheduledRecording) {
+        let key = PendingRemoval.key(.cancelSchedule, schedule.id)
+        guard let host = undoHosts[key], host.pendingUndo?.key == key else { return }
+        host.undoPending()
+    }
+
+    /// Who waits on a committed removal's answer (`commitHeldCancel`), by key.
+    private var removalWaiters: [String: [CheckedContinuation<RemovalOutcome?, Never>]] = [:]
+
+    /// A removal's answer to whoever waits on it: nil when it was not sent (done meanwhile by another send).
+    private func answerRemovalWaiters(_ key: String, _ outcome: RemovalOutcome?) {
+        guard let waiting = removalWaiters.removeValue(forKey: key) else { return }
+        for done in waiting { done.resume(returning: outcome) }
     }
 
     /// Recording this waits for an earlier recording of it being cancelled: a schedule whose cancellation is in progress
@@ -1285,15 +1376,17 @@ final class BrowseModel: ObservableObject {
     /// end (`guideEnd`), never a rolled end, so the programme after an overrunning game is not the game's.
     /// `slots`: a sport request's airings, which resolve a schedule to its own slot first (`scheduleGuideEnd`).
     /// A Record the server refused 409 "cancelling" (#357) waits too, by the airing it tried, whatever the list on show.
+    /// `exceptHeld` (1.12.0 item 1, fix 3): this device's own cancel held by its open Undo does not count (`heldHere`).
     func cancellingEarlier(gameId: String?, channel: GuideChannel, start: Double, end: Double,
-                           onlyHere: Bool = false, slots: [RecordRequest.Airing] = []) -> Bool {
+                           onlyHere: Bool = false, slots: [RecordRequest.Airing] = [], exceptHeld: Bool = false) -> Bool {
         if recordingStore.refusedAirings.values.joined().contains(where: { $0.covers(gameId: gameId, channel: channel, start: start, end: end) }) {
             return true
         }
         return schedules.contains { schedule in
             schedule.program_start < end
                 && ((gameId != nil && schedule.game == gameId) || Self.sameChannel(schedule, channel))
-                && (onlyHere ? cancellingHere(schedule) : cancellationInProgress(schedule))
+                && (onlyHere ? cancellingHere(schedule, exceptHeld: exceptHeld)
+                             : cancellationInProgress(schedule, exceptHeld: exceptHeld))
                 && scheduleGuideEnd(schedule, channel: channel, slots: slots) > start
         }
     }
@@ -1335,11 +1428,13 @@ final class BrowseModel: ObservableObject {
     /// (C-R #353) the server's list decides what it is cancelling, by overlap with the airing; the client adds only what
     /// the server cannot know yet (a cancellation made here, its Undo open or its answer not in). Without it (an older
     /// server, or nothing being cancelled) the client's own inference decides.
-    func cancellingEarlier(_ request: RecordRequest, airing: RecordRequest.Airing) -> Bool {
+    /// `exceptHeld` (1.12.0 item 1, fix 3): the record pop-up's Record stays on while the only wait is this device's own
+    /// cancel held by its open Undo (`record` commits it first). The server's own entries never are such a cancel.
+    func cancellingEarlier(_ request: RecordRequest, airing: RecordRequest.Airing, exceptHeld: Bool = false) -> Bool {
         let bounds = airing.guideBounds
         guard var entries = request.serverCancelling else {
             return cancellingEarlier(gameId: request.gameId, channel: airing.channel, start: bounds.start, end: bounds.end,
-                                     slots: request.airings)
+                                     slots: request.airings, exceptHeld: exceptHeld)
         }
         // Codex review of #347: the card's list is as old as the card. A scheduled list asked for after the request was
         // built decides instead: an entry stands only while that list still has its schedule "cancelling", and a
@@ -1349,11 +1444,11 @@ final class BrowseModel: ObservableObject {
             entries = entries.filter { cancelling.contains($0.scheduleId) }
             if entries.contains(where: { $0.start < bounds.end && $0.end > bounds.start }) { return true }
             return cancellingEarlier(gameId: request.gameId, channel: airing.channel, start: bounds.start, end: bounds.end,
-                                     slots: request.airings)
+                                     slots: request.airings, exceptHeld: exceptHeld)
         }
         if entries.contains(where: { $0.start < bounds.end && $0.end > bounds.start }) { return true }
         return cancellingEarlier(gameId: request.gameId, channel: airing.channel, start: bounds.start, end: bounds.end,
-                                 onlyHere: true, slots: request.airings)
+                                 onlyHere: true, slots: request.airings, exceptHeld: exceptHeld)
     }
 
     /// Any of a request's airings waits.
@@ -1461,7 +1556,7 @@ final class BrowseModel: ObservableObject {
             defer { if let op { self.removalLog.inFlight.remove(op.flightKey) } }
             await self.waitForMutation()
             // Done meanwhile by another send of the same operation: nothing to do.
-            if let op, !self.removalLog.contains(op) { return }
+            if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); return }
             let outcome = await self.performRemoval(kind, id: id)
             switch outcome {
             case .done:
@@ -1470,6 +1565,8 @@ final class BrowseModel: ObservableObject {
                 // already running, or one that fails, never shows it again.
                 self.recordingStore.tombstones[key] = Date()
                 await self.loadRecordings()
+                // 1.12.0 (item 1, fix 3): a Record waiting on this cancel goes on, with the lists read after it.
+                self.answerRemovalWaiters(key, .done)
                 if kind == .rule { await self.reloadRules() }
             case .failed(let message), .unknown(let message):
                 // Apple 126: the item is back with the reason; nothing of it runs later without a new decision.
@@ -1478,6 +1575,7 @@ final class BrowseModel: ObservableObject {
                 // No answer: still in progress until the schedules, read again at once, say whether it is there.
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
                 self.recordingStore.pendingRemovals.remove(key)
+                self.answerRemovalWaiters(key, outcome) // before the reads that settle a lost one (they can run long)
                 if case .unknown = outcome { await self.startReconciling(key).value }
             }
         }

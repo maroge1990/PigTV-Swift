@@ -141,7 +141,10 @@ controls are not used for live play.
   for an overrun, which Record still sends as `programEnd`. While a recording's cancellation is in progress (its Undo
   open, its DELETE unanswered, no answer until a scheduled-list read after it has answered, or the server listing it
   `cancelling`), Record for an overlapping airing of the same game or channel is a disabled "Cancelling…" (record page,
-  hold menu, programme details) and `schedule()` refuses; other airings stay recordable. With the card's
+  hold menu, programme details) and `schedule()` refuses; other airings stay recordable. The record page is the
+  exception for this device's own cancel still held by its open Undo (1.12.0): its Record stays on, and `record()`
+  either takes the cancel back and moves the schedule (the same game on another feed, `moveSchedule`) or commits the
+  cancel at once and sends the Record only once the server has confirmed it (a refused cancel sends nothing). With the card's
   `recordingCancelling` the server's list decides, plus what only this device knows; without it the client infers.
   The scheduled list's reads take tickets and only an answer newer than the last one published is shown
   (`ScheduleTickets`); after a write the lists are read by a load that began after it (`loadRecordings(startedAfter:)`).
