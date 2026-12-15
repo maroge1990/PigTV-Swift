@@ -97,7 +97,7 @@ extension View {
 /// Settings › Sport (D-44 batch 6, R5-SetSport-*), only with the server's `sportFollows` flag. Round 53
 /// (`SettingsSportOrder`): "Scores" first (Hide scores, then Score delay: a row with its value that opens its own page),
 /// then your sport in the account's order (numbered on the TV; each with its leagues and its followed teams or people,
-/// their logos where the loaded Sport data has them, else monograms, a ★ after each), the league suggestions and Add a
+/// their logos where the loaded Sport data has them, else monograms, a ★ after each on the iPhone only), the league suggestions and Add a
 /// sport. On the TV a sport opens its page as a cover; on iOS it is pushed.
 /// A page one level down from Settings › Sport: a cover on the TV, pushed on iOS (by the page, outside its Form).
 enum SportSettingsRoute: Identifiable, Hashable {
@@ -339,7 +339,7 @@ struct SportSettingsSection: View {
         let leagues = entry.leagues.map(model.label).joined(separator: " · ")
         let names = SettingsSportLogos.names(entry, follows: frontFollows)
         #if os(tvOS)
-        // Round 53 (R53TvSettingsSport): the number, the sport over its leagues, then its followed names (★ after each).
+        // Round 53 (R53TvSettingsSport): the number, the sport over its leagues, then its followed names (no ★ since 1.12.0).
         // Build 2 D10/D14: hold Select to lift it, Up/Down to move it, Select to drop it (saved), Menu to put it back.
         let lifted = reorder?.moving == entry.sport
         return Button { press(entry.sport) } label: {
@@ -580,8 +580,8 @@ nonisolated enum SettingsSportOrder: Hashable, Sendable {
 }
 
 /// The followed teams or people beside a sport: up to two, each with its cached logo or a monogram, then "+n".
-/// S4 (round 53, TV-TABS-DECISIONS §4): a followed name is on the follow tint with a ★ after it; the name itself is
-/// in the text colour (no rose text) and there is no outline.
+/// S4 (round 53, TV-TABS-DECISIONS §4): a followed name is on the follow tint (a ★ after it on the iPhone only since
+/// 1.12.0, `SportTeamRow.overviewShowsStar`); the name itself is in the text colour (no rose text) and there is no outline.
 private struct FollowedNames: View {
     let names: [SettingsSportLogos.Name]
     let client: APIClient
@@ -597,7 +597,9 @@ private struct FollowedNames: View {
                 HStack(spacing: SettingsSportMetrics.badge * 0.25) {
                     SportBadge(name: name.name, logo: name.logo, league: "", client: client, size: SettingsSportMetrics.badge)
                         .accessibilityHidden(true)
-                    (Text(name.name).foregroundStyle(Color.pigText) + Text(" ★").foregroundStyle(Color.pigAccent))
+                    // 1.12.0 (Codex R2 #12, Q5b C): the ★ on the iPhone only; none on the Apple TV or the iPad.
+                    (Text(name.name).foregroundStyle(Color.pigText)
+                        + Text(SportTeamRow.overviewShowsStar(isPad: PadIdiom.isPad) ? " ★" : "").foregroundStyle(Color.pigAccent))
                         .font(SettingsSportType.follow).lineLimit(1)
                 }
                 .padding(.leading, SettingsSportMetrics.badge * 0.15).padding(.trailing, SettingsSportMetrics.badge * 0.35)

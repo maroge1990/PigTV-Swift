@@ -154,7 +154,7 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// Round 53 (R53TvSettingsSport): "Scores" first (Hide scores, then Score delay: a row with its value that opens its
-    /// page), then "Your sport" with its followed names, each with a ★ after it (S4).
+    /// page), then "Your sport" with its followed names (S4; no ★ on the Apple TV since 1.12.0, Codex R2 #12).
     @MainActor
     func testTheSportPageHasTheScoresFirstAndFollowedNamesStarred() throws {
         continueAfterFailure = false
@@ -165,7 +165,7 @@ final class SettingsUITests: XCTestCase {
         let yourSport = app.staticTexts["settings.sport.heading.yourSport"]
         XCTAssertTrue(scores.exists && yourSport.exists, app.debugDescription)
         let football = app.buttons["settings.sport.row.Football"]
-        XCTAssertEqual(football.value as? String, "Following Arsenal, Liverpool", "the followed names carry the star")
+        XCTAssertEqual(football.value as? String, "Following Arsenal, Liverpool", "the followed names")
         // Codex round 1 (M1): the row reads its displayed number, in the account's order.
         XCTAssertTrue(football.label.hasPrefix("1, Football"), football.label)
         XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].label.hasPrefix("2, Cricket"),

@@ -52,4 +52,8 @@ nonisolated struct SportTeamRow: Equatable, Sendable {
         isPad
         #endif
     }
+
+    /// 1.12.0 (Codex R2 #12, Q5b C): whether the Settings › Sport overview's followed names (`FollowedNames`) carry a ★:
+    /// the iPhone only, as its team row. The Apple TV and the iPad show no ★ anywhere in Settings › Sport.
+    static func overviewShowsStar(isPad: Bool) -> Bool { !isSwitch(isPad: isPad) }
 }
