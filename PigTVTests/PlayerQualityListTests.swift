@@ -102,8 +102,9 @@ final class PlayerQualityListTests: XCTestCase {
         XCTAssertTrue(PlayerQualityList.choose("2:88", playing: "1:702", forEvents: ["game-1", "event-1"], in: &kept))
         XCTAssertEqual(kept, ["game-1": "1:702"], "nothing saved before the switch is checked")
         let player = try SourceFiles.text("CustomPlayer.swift")
-        XCTAssertTrue(player.contains("if app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }"),
-                      "the Quality list keeps another feed only when its switch is accepted")
+        XCTAssertTrue(player.contains("app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }"),
+                      "the Quality list keeps another feed only when its switch's play is made")
+        XCTAssertFalse(player.contains("if app.switchFeed(to: target) {"), "Codex V2: never on the switch being queued")
     }
 
     /// Q7 B: a choice made in the player's Quality list is kept for that game, under every id the game is known by.

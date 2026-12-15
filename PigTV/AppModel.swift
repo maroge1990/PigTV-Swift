@@ -650,9 +650,10 @@ final class AppModel: ChangeSuppressing {
         let generation = handoffGeneration
         startOverHandoff = generation
         let session = browse
-        let release = Task { [weak self] in
-            await self?.endPlayback(playing)
+        let release = Task { [weak self] () -> Bool in
+            let released = await self?.endPlayback(playing) ?? false
             if self?.startOverRelease?.id == generation { self?.startOverRelease = nil } // before anyone waiting resumes
+            return released
         }
         startOverRelease = (generation, release, playing)
         pendingHandoff = Task { [weak self] in
@@ -676,21 +677,25 @@ final class AppModel: ChangeSuppressing {
     /// The Start over hand-off under way (its `handoffGeneration`), if any.
     @ObservationIgnored private var startOverHandoff: Int?
     /// The live play's release a Start over is waiting for (its hand-off's generation), while it is in flight.
-    @ObservationIgnored private var startOverRelease: (id: Int, task: Task<Void, Never>, playback: PlaybackModel)?
+    @ObservationIgnored private var startOverRelease: (id: Int, task: Task<Bool, Never>, playback: PlaybackModel)?
 
     /// Codex sign-off of 407 (high): while a Start over's release is in flight the live play being torn down is not an
     /// existing play. A newer play request (any channel, a link, a Sport watch, a switch) cancels the Start over, waits
     /// for that release, then plays as asked (unless something newer, the background or the session's end, came since).
     /// True when the request was taken over here.
-    private func afterStartOverRelease(_ play: @escaping @MainActor (AppModel) -> Void) -> Bool {
+    /// 1.12.0 Codex V2 (R2 #6): `needsRelease` (a switch): nothing plays when the server did not confirm that release
+    /// (its failure is shown, as `endPlayback` reports it), as a switch made at once stops before its resolve. Before, a
+    /// switch waiting for the release played whatever its answer.
+    private func afterStartOverRelease(needsRelease: Bool = false, _ play: @escaping @MainActor (AppModel) -> Void) -> Bool {
         guard let release = startOverRelease?.task else { return false }
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
         pendingHandoff = Task { [weak self] in
-            await release.value
+            let released = await release.value
             guard let self, self.handoffGeneration == generation, !Task.isCancelled, !self.sessionEnding else { return }
             self.pendingHandoff = nil
+            if needsRelease && !released { return }
             play(self)
         }
         return true
@@ -841,9 +846,13 @@ final class AppModel: ChangeSuppressing {
     // Change channel without leaving the player. The old session is released
     // first (the provider allows one stream), then the new one resolves.
     /// `airing`: as `beginPlayback`'s (1.12.0 Codex V1, R2 #5), also for a switch that waits for a Start over's release.
-    /// Returns whether the switch was made, or deferred until that release (Codex V1: a Quality choice is saved only then).
+    /// Returns whether the switch was made, or deferred until that release.
+    /// 1.12.0 Codex V2: `onSwitch` runs when the switch's play is made: at once, or for a deferred one only if it still
+    /// plays after the release (nothing newer came, the release was confirmed). A Quality choice is saved there, so a
+    /// deferred choice that is cancelled or dropped is never kept. Before, it was saved as soon as the switch was queued.
     @discardableResult
-    func switchPlayback(to channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) -> Bool {
+    func switchPlayback(to channel: Channel, origin: String? = nil, airing: FeedAiring? = nil,
+                        onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
         // #372 (Codex check of 412): a switch from an active player (a Top Shelf link, Last channel) refuses a heading too,
         // before anything changes: the current play goes on.
         if browse?.isGuideHeading(id: channel.id) == true { return false }
@@ -852,7 +861,8 @@ final class AppModel: ChangeSuppressing {
         // hand-off when it runs (endPlayback clears them).
         if let leaving = currentPlayback, startOverRelease != nil {
             let left = leaving.channel, list = zapList, sport = sportPlay, origin = origin ?? leaving.origin
-            if afterStartOverRelease({ app in
+            if afterStartOverRelease(needsRelease: true, { app in
+                onSwitch?()
                 guard left.id != channel.id else { app.beginPlayback(channel, origin: origin, airing: airing); return }
                 app.previousChannel = left
                 app.zapList = list
@@ -860,7 +870,10 @@ final class AppModel: ChangeSuppressing {
                 app.beginPlayback(channel, origin: origin, airing: airing)
             }) { return true }
         }
-        if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return true }
+        if afterStartOverRelease(needsRelease: true, { app in
+            onSwitch?()
+            app.beginPlayback(channel, origin: origin, airing: airing)
+        }) { return true }
         cancelHandoff() // #178
         guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
         previousChannel = old.channel
@@ -884,6 +897,7 @@ final class AppModel: ChangeSuppressing {
         playback = model
         updateWarming(for: model, justSwitched: true)
         if !playerShown { armPlayerWatchdog(model) } // #179: still no player: the replacement is watched too
+        onSwitch?()
         return true
     }
 
@@ -1107,14 +1121,15 @@ final class AppModel: ChangeSuppressing {
     /// long-running player never switches from the match to whatever now follows on the other feed. A feed with no airing
     /// known switches as before. Returns whether it switched (or will, after a Start over's release).
     /// Codex V1 (R2 #5): the airing goes with the switch itself, so one that waits for a Start over's release keeps it.
+    /// Codex V2: `onSwitch` as `switchPlayback`'s (the Quality list keeps the feed there).
     @discardableResult
-    func switchFeed(to channel: Channel, now: Date = Date()) -> Bool {
+    func switchFeed(to channel: Channel, now: Date = Date(), onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
         let airing = sportPlay?.airings[channel.id]
         if let airing, !SportFeeds.airs(start: airing.start, end: airing.end, at: now) {
             playerNotice = PlayerQualityList.notAiring(channel.name)
             return false
         }
-        return switchPlayback(to: channel, airing: airing)
+        return switchPlayback(to: channel, airing: airing, onSwitch: onSwitch)
     }
 
     /// "Watch <channel> when it starts": plays at once when the event starts
@@ -1155,7 +1170,9 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// `reportingFailure` false (#54, a refused session's teardown): a release the server did not confirm is not shown.
-    func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async {
+    /// 1.12.0 Codex V2 (R2 #6): returns whether the server confirmed the release (a switch waiting for it needs to know).
+    @discardableResult
+    func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
         let message = await model.stop()
         if currentPlayback === model {
             currentPlayback = nil
@@ -1173,6 +1190,7 @@ final class AppModel: ChangeSuppressing {
                 shownReleaseAlert = message
             }
         }
+        return message == nil
     }
 
     /// C-K: launch, foreground and the end of playback. Never during playback.

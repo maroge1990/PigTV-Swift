@@ -430,7 +430,9 @@ struct CustomPlayerView: View {
         setChrome(.hidden)
         // Codex R2 #5: only while it airs the game (refused with a notice otherwise), checked again before its resolve.
         // 1.12.0 Codex V1: kept for the game only once the switch is accepted (a refused feed is never saved).
-        if app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }
+        // Codex V2: and only when its play is made (a switch waiting for Start over's release may be dropped).
+        let app = self.app
+        app.switchFeed(to: target) { PlayerQualityList.keep(target.id, forEvents: games, in: &app.chosenFeeds) }
     }
 
     /// Every id the game playing is known by: the play's event id, the Sport front game's and its event's.

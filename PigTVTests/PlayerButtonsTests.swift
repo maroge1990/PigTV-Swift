@@ -739,6 +739,92 @@ final class StartOverHandoffTests: XCTestCase {
         XCTAssertEqual(switched.feedAiring?.end, airing.end)
     }
 
+    /// 1.12.0 Codex V2: a Quality choice waiting for Start over's release is kept for the game only when its play is
+    /// made. A newer play during the release cancels it, and the choice is never saved. Before, the switch reported
+    /// success as soon as it was queued and the Quality list saved the feed then.
+    func testADeferredQualityChoiceCancelledByANewerPlayIsNeverKept() async throws {
+        let (app, browse, playback, recording) = try await playing(releaseDelay: 0.6)
+        let rows = [browse.guide[2], browse.guide[3]]
+        let now = Date().timeIntervalSince1970 * 1000
+        let event = SportEvent(id: "e1", title: "Event", league: "AFL", startTime: now - 60_000, endTime: now + 3_600_000,
+                               channels: rows.map { SportEventChannel(sourceId: $0.sourceId, rawID: $0.rawID, name: $0.name) })
+        app.playSportEvent(event, channel: event.channels[0])
+        let other = browse.asChannel(rows[1])
+        app.startOver(playback, recording: recording)
+        try await Task.sleep(for: .milliseconds(100))
+        var kept = 0
+        XCTAssertTrue(app.switchFeed(to: other) { kept += 1 }, "queued behind the release")
+        XCTAssertEqual(kept, 0, "not kept while it waits")
+        app.zap(1) // a newer play during the release takes the hand-off
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertEqual(kept, 0, "the cancelled choice is never kept")
+        XCTAssertNotEqual(app.playback?.channel.id, other.id)
+    }
+
+    /// 1.12.0 Codex V2: a deferred Quality choice that does play is kept then, once.
+    func testADeferredQualityChoiceIsKeptWhenItPlays() async throws {
+        let (app, browse, playback, recording) = try await playing(releaseDelay: 0.6)
+        let rows = [browse.guide[2], browse.guide[3]]
+        let now = Date().timeIntervalSince1970 * 1000
+        let event = SportEvent(id: "e1", title: "Event", league: "AFL", startTime: now - 60_000, endTime: now + 3_600_000,
+                               channels: rows.map { SportEventChannel(sourceId: $0.sourceId, rawID: $0.rawID, name: $0.name) })
+        app.playSportEvent(event, channel: event.channels[0])
+        let other = browse.asChannel(rows[1])
+        app.startOver(playback, recording: recording)
+        try await Task.sleep(for: .milliseconds(100))
+        var kept = 0
+        XCTAssertTrue(app.switchFeed(to: other) { kept += 1 })
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertEqual(app.playback?.channel.id, other.id)
+        XCTAssertEqual(kept, 1, "kept once its play is made")
+    }
+
+    /// 1.12.0 Codex V2 (R2 #6): a switch waiting for Start over's release plays nothing when the server does not confirm
+    /// that release (its failure is shown), as a switch made at once resolves nothing then. Before, the waiting switch
+    /// resolved the next feed while the old provider session might still exist.
+    func testASwitchWaitingForAReleaseTheServerRefusesPlaysNothing() async throws {
+        guard HLSFixture.isComplete else { throw XCTSkip("no fixture") }
+        let refuse = Locked(false)
+        let server = try FakePigTVServer(routes: .init { request in
+            guard request.method == "DELETE", request.path.hasPrefix("/api/playback/") else { return nil }
+            var answer = refuse.value ? LocalHTTPServer.Response.json(#"{"error":"The stream could not be released."}"#, status: 500)
+                : LocalHTTPServer.Response.json(#"{"success":true}"#)
+            answer.delay = 0.6
+            return answer
+        })
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        app.configureClientForTesting(try server.client(), browse: browse)
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .milliseconds(50)
+        cleanups.append {
+            AppModel.coverCloseDelay = delay
+            refuse.value = false
+            if let playback = app.playback { await app.endPlayback(playback) }
+            server.http.stop()
+        }
+        app.beginPlayback(browse.asChannel(browse.guide[2]))
+        let playback = try XCTUnwrap(app.playback)
+        app.playerAppeared(playback)
+        playback.start()
+        let end = Date().addingTimeInterval(10)
+        while !playback.ready && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(playback.ready, "the play is resolved")
+        let recording = try XCTUnwrap(PlayerButtonsFixture.recordNow(playback.channel, in: browse))
+        let resolvesBefore = server.resolves.count
+        refuse.value = true
+        app.startOver(playback, recording: recording)
+        try await Task.sleep(for: .milliseconds(100))
+        var kept = 0
+        XCTAssertTrue(app.switchPlayback(to: browse.asChannel(browse.guide[3])) { kept += 1 })
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertNil(app.playback, "nothing plays after a release the server refused")
+        XCTAssertEqual(server.resolves.count, resolvesBefore, "no resolve")
+        XCTAssertEqual(kept, 0)
+        XCTAssertNotNil(app.error, "the release's failure is shown")
+    }
+
     func testGoingToTheBackgroundDuringTheReleaseDropsIt() async throws {
         let (app, _, playback, recording) = try await playing(releaseDelay: 0.6)
         app.startOver(playback, recording: recording)
