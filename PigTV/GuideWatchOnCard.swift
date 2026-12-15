@@ -23,10 +23,13 @@ struct GuideWatchOnCard: View {
             }
             // 1.12.0 (Codex V1): the feeds as they are while they fit; a longer list scrolls inside the card (focus scrolls
             // it on the TV), so no choice and no Cancel is ever off-screen. Before, the list could not scroll.
+            // Codex V2: the scrolling list keeps its viewport's clipping (no row draws over the title or Cancel); the rows
+            // are inset by the focus lift's room inside it, and the viewport reaches that far into the card's padding, so
+            // a lifted row is never cut and the rows still line up with the title.
             ViewThatFits(in: .vertical) {
                 feeds
-                ScrollView { feeds }
-                    .scrollClipDisabled()
+                ScrollView { feeds.padding(Metrics.liftRoom) }
+                    .padding(-Metrics.liftRoom)
             }
             #if os(tvOS)
             .focusSection()
@@ -92,6 +95,8 @@ struct GuideWatchOnCard: View {
         static let gap: CGFloat = 32
         static let rowSpacing: CGFloat = 12
         static let rowInsets = EdgeInsets(top: 24, leading: 32, bottom: 24, trailing: 32)
+        /// The focus lift's room around a scrolling row (the row grows and its shadow spreads), inside the card's padding.
+        static let liftRoom: CGFloat = 24
         static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
         static let kickerColour = Color.pigAccentText
         static let title: Font = .system(size: PigType.sectionTitle, weight: .heavy)
@@ -105,6 +110,8 @@ struct GuideWatchOnCard: View {
         static let gap: CGFloat = 16
         static let rowSpacing: CGFloat = 8
         static let rowInsets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+        /// Room for a pressed row's highlight inside the scrolling list (touch has no focus lift).
+        static let liftRoom: CGFloat = 4
         static let kicker: Font = .caption.weight(.bold)
         static let kickerColour = Color.pigSecondary
         static let title: Font = .title3.weight(.heavy)

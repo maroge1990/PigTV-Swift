@@ -126,4 +126,15 @@ final class WatchOnTests: XCTestCase {
         }
         XCTAssertEqual(joined, [], "a confirmation dialog given a newline-joined label")
     }
+
+    /// 1.12.0 Codex V2: a Watch on list long enough to scroll keeps its viewport's clipping, so a row scrolled out of
+    /// view never draws over the card's title or the touch Cancel; the rows get the focus lift's room inside the viewport
+    /// instead. Before, `.scrollClipDisabled()` let the whole list paint outside its viewport.
+    func testALongWatchOnListScrollsInsideItsViewport() throws {
+        let card = try SourceFiles.text("GuideWatchOnCard.swift")
+        XCTAssertFalse(card.contains(".scrollClipDisabled("), "the scrolling list is clipped to its viewport")
+        XCTAssertTrue(card.contains("ScrollView { feeds.padding(Metrics.liftRoom) }"),
+                      "the rows keep the focus lift's room inside the viewport")
+        XCTAssertTrue(card.contains(".padding(-Metrics.liftRoom)"), "and the viewport reaches into the card's padding by as much")
+    }
 }
