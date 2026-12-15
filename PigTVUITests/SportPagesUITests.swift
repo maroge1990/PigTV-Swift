@@ -288,10 +288,12 @@ final class SportPagesUITests: XCTestCase {
         attach(app, "r50-tv-nfl-spoiler-free")
     }
 
-    /// Round 50 (rule 51, R52bTvNFLAll): "All 16 games" opens one full list (6 + 6 + 4) under the same title and pills;
-    /// Menu goes back to the page.
+    /// 1.12.0 (item 9, Q3 A with Mark's change; was round 50 rule 51's pushed page): "All 16 games" stays the full-size
+    /// row slot, and Select opens the week as a centred card: the league kicker above "All 16 games", three columns at
+    /// 1680 (16 games: it scrolls inside past 3 x 5), focus on a game in the card (the next to start: no game is live);
+    /// Menu closes it and focus goes back to "All 16 games".
     @MainActor
-    func testAllSixteenGamesOpensTheFullListAndMenuGoesBack() throws {
+    func testAllSixteenGamesOpensTheListCardAndMenuGoesBack() throws {
         let app = try launch(sport: "American football", nfl: true, nflSixteen: true)
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.fixture.all"].waitForExistence(timeout: 8))
@@ -299,16 +301,23 @@ final class SportPagesUITests: XCTestCase {
         reach(app, "sport.fixture.all")
         XCTAssertEqual(focused(app).identifier, "sport.fixture.all")
         XCUIRemote.shared.press(.select)
-        let heading = any["sport.list.heading"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the full list")
-        XCTAssertFalse(heading.label.contains("all 16 games"), "1.4.2 (item 11): no full-list note: \(heading.label)")
-        XCTAssertTrue(heading.label.contains("Week 8"), heading.label)
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 16)
-        XCTAssertTrue(any["sport.page.title"].exists, "the same title")
-        attach(app, "r50-tv-nfl-all")
+        let card = any["sport.list.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the full list opens as a card, not a page")
+        let heading = card.descendants(matching: .any)["sport.list.heading"]
+        XCTAssertTrue(heading.label.contains("All 16 games"), heading.label)
+        XCTAssertFalse(heading.label.hasPrefix("All"), "the league kicker above the title: \(heading.label)")
+        let games = card.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'"))
+        XCTAssertEqual(games.count, 16)
+        XCTAssertTrue(waitUntil(3) { abs(card.frame.width - 1680) < 2 }, "three columns at 1680: \(card.frame.width)")
+        XCTAssertLessThan(card.frame.width, app.frame.width, "a card over the page")
+        XCTAssertTrue(card.descendants(matching: .any)["sport.list.scroll"].exists, "past 3 x 5 it scrolls inside")
+        XCTAssertTrue(waitUntil(5) {
+            card.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0
+        }, "arrival focus in the card: \(focused(app).identifier)")
+        attach(app, "1120-item9-tv-list-card-3-columns")
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(any["sport.fixture.all"].waitForExistence(timeout: 5), "back on the page")
-        XCTAssertFalse(any["sport.list.heading"].exists)
+        XCTAssertTrue(waitUntil(5) { !card.exists }, "Menu closes the card")
+        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.all" }, "focus back on All: \(focused(app).identifier)")
     }
 
     @MainActor

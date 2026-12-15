@@ -337,22 +337,17 @@ struct SportPadListCard<Item, Row: View>: View {
 }
 
 extension View {
-    /// C8: the full-list card as a pop-up (A2, the Record card's presentation) on an iPad; nothing on the Apple TV.
+    /// C8: the full-list card as a pop-up (A2, the Record card's presentation) on an iPad, and since 1.12.0 (item 9, Q3 A)
+    /// on the Apple TV (`SportTVListCard`, the same presentation and the same rules for a row's press and hold menu).
     /// `onDismiss` runs once the card has gone (a row's press, so a second card never stacks on the first).
     /// A hold menu inside the card opens its cover once the card has gone, and the app's close-covers signal (playback
     /// started elsewhere) closes it (Codex round 1).
-    @ViewBuilder
     func sportPadListCover<Card: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                        @ViewBuilder card: @escaping () -> Card) -> some View {
-        #if os(iOS)
         modifier(SportPadListCover(isPresented: isPresented, onDismiss: onDismiss, card: card))
-        #else
-        self
-        #endif
     }
 }
 
-#if os(iOS)
 private struct SportPadListCover<Card: View>: ViewModifier {
     @Binding var isPresented: Bool
     let onDismiss: (() -> Void)?
@@ -383,4 +378,3 @@ private struct SportPadListCover<Card: View>: ViewModifier {
             }
     }
 }
-#endif

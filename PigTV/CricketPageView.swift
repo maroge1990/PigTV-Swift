@@ -274,6 +274,8 @@ struct CricketPageView: View {
                     .padding(.top, CGFloat(SportPadPageLayout.gap))
                 } else if let total = picked.more {
                     Button {
+                        // 1.12.0 (item 9, Q3 A): on the TV the row opens Also today as a card; over ~45 a page.
+                        if SportListCardRules.opensOnTV(page.mine.count) { padList = true; return }
                         browse.sportNavigation.path.append(SportRoute(sport: "Cricket", list: SportListRoute(league: scope.league, kind: .matches)))
                     } label: {
                         SportMoreRowLabel(text: SportSkeletonText.moreLabel(total, noun: "matches"), height: SportSkeletonMetrics.listRow)
@@ -312,12 +314,23 @@ struct CricketPageView: View {
             padPending = nil
             select(other)
         }) {
+            #if os(tvOS)
+            // 1.12.0 (item 9, Q3 A): the TV's Also today as a card in columns (live first, across).
+            SportTVListCard(kicker: SportLabels.label(scope.league, in: scope.labels),
+                            title: SportSkeletonText.moreLabel(page.mine.count, noun: "matches"), items: page.mine,
+                            live: { $0.status == .live }, upcoming: { $0.status != .live && $0.status != .done },
+                            start: { $0.nextStart ?? $0.start ?? 0 }) { other in
+                skeletonOtherRow(other, now: now, onPress: { padPending = other; padList = false })
+            }
+            .environment(\.sportShape, shape)
+            #else
             SportPadListCard(title: SportLabels.label(scope.league, in: scope.labels), items: page.mine,
                              rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = false }) { other in
                 skeletonOtherRow(other, now: now, onPress: { padPending = other; padList = false })
             }
             .environment(\.sportPadPage, padPage)
             .environment(\.sportShape, shape)
+            #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             // Codex round 2: playback started elsewhere (Watch when it starts) drops a row press still waiting on the card.
@@ -393,7 +406,8 @@ struct CricketPageView: View {
         }
         .sportRowButton()
         .contextMenu { if other.status != .done { SportCardMenu(flow: flow, game: nil, event: event, card: other.card) } }
-        .focused($skeletonFocus, equals: .row(other.id))
+        // 1.12.0 (item 9): a row in the list's card has its own key, so the page's row under the card never claims it.
+        .focused($skeletonFocus, equals: .row(onPress == nil ? other.id : SportListCardRules.cardKey(other.id)))
         .accessibilityIdentifier("cricket.other.\(other.id)")
     }
 

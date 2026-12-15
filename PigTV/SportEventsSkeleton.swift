@@ -310,6 +310,8 @@ struct SportTennisSkeleton: View {
         /// The event and round the card was opened on (Codex fix check: a column can hold another round after a refresh).
         let eventID: String
         let round: String?
+        /// 1.12.0 (item 9): the TV card's title under the event's kicker ("All 32 Round 1 matches").
+        var all: String = ""
         var id: String { title }
     }
 
@@ -351,6 +353,16 @@ struct SportTennisSkeleton: View {
                 draw(event).padding(.top, SportSkeletonMetrics.stripGap)
             }
             .sportPadListCover(isPresented: Binding(get: { padList != nil }, set: { if !$0 { padList = nil } })) {
+                #if os(tvOS)
+                // 1.12.0 (item 9, Q3 A): the TV's round as a card in columns (live first, across).
+                SportTVListCard(kicker: event.name, title: padList?.all ?? "",
+                                items: padMatches(padList, event: event, rounds: rounds).sorted { $0.start < $1.start },
+                                live: { SportEventsSkeletonRules.phase($0.status) == .live },
+                                upcoming: { SportEventsSkeletonRules.phase($0.status) == .upcoming }, start: { $0.start }) { match in
+                    SportTennisRow(match: match, event: event, hidden: hidden, now: now)
+                }
+                .environment(\.sportShape, shape)
+                #else
                 SportPadListCard(title: padList?.title ?? "",
                                  items: padMatches(padList, event: event, rounds: rounds).sorted { $0.start < $1.start },
                                  rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = nil }) { match in
@@ -358,6 +370,7 @@ struct SportTennisSkeleton: View {
                 }
                 .environment(\.sportPadPage, padPage)
                 .environment(\.sportShape, shape)
+                #endif
             }
             .onChange(of: padList != nil && padMatches(padList, event: event, rounds: rounds).isEmpty) { _, gone in
                 if gone { padList = nil }
@@ -402,6 +415,12 @@ struct SportTennisSkeleton: View {
                     if trimmed.trimmed && padPage == nil {
                         SportRowLine()
                         Button {
+                            // 1.12.0 (item 9, Q3 A): on the TV the row slot opens the round as a card; over ~45 a page.
+                            if SportListCardRules.opensOnTV(trimmed.total) {
+                                padList = PadList(title: [event.name, title].joined(separator: " · "), eventID: event.id,
+                                                  round: round, all: "All \(trimmed.total) \(title) matches")
+                                return
+                            }
                             navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .matches,
                                                                                                  group: round, event: event.id)))
                         } label: {

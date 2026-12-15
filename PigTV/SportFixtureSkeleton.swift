@@ -368,12 +368,23 @@ struct SportFixtureSkeleton: View {
             padPending = nil
             press(game, fixture: fixture)
         }) {
+            #if os(tvOS)
+            // 1.12.0 (item 9, Q3 A): the TV's "All N games" opens the round as a card in columns (live first, across).
+            SportTVListCard(kicker: label, title: SportSkeletonText.moreLabel(round?.games.count ?? 0, noun: "games"),
+                            items: (round?.games ?? []).sorted { $0.start < $1.start },
+                            live: { SportFixtureSkeletonRules.phase($0) == .live },
+                            upcoming: { SportFixtureSkeletonRules.phase($0) == .upcoming }, start: { $0.start }) { game in
+                gameRow(game, fixture: fixture, onPress: { padPending = game; padList = false })
+            }
+            .environment(\.sportShape, shape)
+            #else
             SportPadListCard(title: round?.label ?? label, items: (round?.games ?? []).sorted { $0.start < $1.start },
                              rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = false }) { game in
                 gameRow(game, fixture: fixture, onPress: { padPending = game; padList = false })
             }
             .environment(\.sportPadPage, padPage)
             .environment(\.sportShape, shape)
+            #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             // Codex round 2: playback started elsewhere (Watch when it starts) drops a row press still waiting on the card.
@@ -437,6 +448,8 @@ struct SportFixtureSkeleton: View {
 
     private func moreRow(_ total: Int) -> some View {
         Button {
+            // 1.12.0 (item 9, Q3 A): on the TV the row slot stays and opens the full list as a card; over ~45 a page.
+            if SportListCardRules.opensOnTV(total) { padList = true; return }
             navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .games)))
         } label: {
             SportMoreRowLabel(text: SportSkeletonText.moreLabel(total, noun: "games"))
@@ -485,7 +498,8 @@ struct SportFixtureSkeleton: View {
             else if let card { SportCardMenu(flow: flow, game: card, event: event) }
             else { SportCardMenu(flow: flow, game: nil, event: event, card: game.card) }
         }
-        .focused($focus, equals: .row(game.id))
+        // 1.12.0 (item 9): a row in the list's card has its own key, so the page's row under the card never claims it.
+        .focused($focus, equals: onPress == nil ? .row(game.id) : .row(SportListCardRules.cardKey(game.id)))
         .accessibilityIdentifier("sport.fixture.game.\(game.id)")
     }
 
