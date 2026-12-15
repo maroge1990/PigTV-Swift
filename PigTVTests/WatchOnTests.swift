@@ -53,7 +53,8 @@ final class WatchOnTests: XCTestCase {
         XCTAssertEqual(choices.map(\.channel.rawID), ["pos_1", "pos_2", "pos_3"], "best first, only those on air")
         XCTAssertEqual(choices.map(\.title), ["4K · 50 fps", "HD 1080", "Quality unknown"])
         XCTAssertEqual(choices.map(\.detail), ["Sky Sports F1", "Fox Sports 506", "Kayo 1"], "the name alone: no number")
-        XCTAssertEqual(choices[1].label, "HD 1080\nFox Sports 506", "the quality over the channel's name")
+        XCTAssertEqual([choices[1].title, choices[1].detail], ["HD 1080", "Fox Sports 506"],
+                       "the row's two lines, in order: the quality over the channel's name")
         XCTAssertEqual(choices[1].title, FeedQualityLabel.lines(measured: nil, server: .fhd, channelName: "Fox Sports 506").title,
                        "the shared label's words")
     }
@@ -87,5 +88,38 @@ final class WatchOnTests: XCTestCase {
         let event = race(channels: [channel("pos_1", "Sky Sports F1", stable: "skyf1"), channel("pos_2", "Fox Sports 506", stable: "fox506")])
         XCTAssertNil(WatchOn.event(in: [event], sourceId: 1, rawID: "pos_2", stableId: "hbo", programme: programme, now: now))
         XCTAssertNotNil(WatchOn.event(in: [event], sourceId: 1, rawID: "pos_9", stableId: "fox506", programme: programme, now: now))
+    }
+
+    /// 1.12.0 (Codex R1 #11 follow-up, S17): the Guide's Watch on is a pop-up card of the ✓-list rows, each two text views
+    /// (the quality, then the channel's name in the secondary colour), checked again at the press (`WatchOn.play`). Before,
+    /// a system confirmation dialog drew each choice as one "quality\nchannel" string.
+    func testWatchOnIsACardOfTwoLineRowsNotADialogOfJoinedLabels() throws {
+        let guide = try SourceFiles.text("GuideView.swift")
+        XCTAssertFalse(guide.contains(".confirmationDialog(\"Watch on\""), "no system dialog for Watch on")
+        XCTAssertTrue(guide.contains(".pigPopUp(item: $watchOn"), "the Guide's Watch on opens the pop-up card")
+        XCTAssertTrue(guide.contains("GuideWatchOnCard(event: event, choices: WatchOn.choices(event, now: Date())"))
+        XCTAssertTrue(guide.contains("if let current = WatchOn.play(event, on: choice.channel, now: Date())"),
+                      "the choice is checked again at the press")
+        let card = try SourceFiles.text("GuideWatchOnCard.swift")
+        XCTAssertTrue(card.contains("Text(choice.title)"), "the quality is its own text")
+        XCTAssertTrue(card.contains("Text(choice.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary)"),
+                      "the channel's name under it, in the secondary colour")
+        let models = try SourceFiles.text("SportModels.swift")
+        let choice = try XCTUnwrap(models.range(of: "struct Choice: Equatable, Sendable, Identifiable {"))
+        XCTAssertFalse(String(models[choice.upperBound...].prefix(400)).contains("\\n"), "no newline-joined label on a choice")
+        // No confirmation dialog anywhere draws a newline-joined label (the system draws one line per button).
+        var joined: [String] = []
+        for name in try SourceFiles.swiftFiles() {
+            let text = try SourceFiles.text(name)
+            var rest = text[...]
+            while let hit = rest.range(of: ".confirmationDialog(") {
+                let dialog = String(rest[hit.lowerBound...].prefix(800))
+                if dialog.contains("\\n") || dialog.range(of: #"Button\(\w+\.label\)"#, options: .regularExpression) != nil {
+                    joined.append(name)
+                }
+                rest = text[hit.upperBound...]
+            }
+        }
+        XCTAssertEqual(joined, [], "a confirmation dialog given a newline-joined label")
     }
 }

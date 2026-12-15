@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// 1.12.0 (Codex R1 #11 follow-up, S17 "Quality, not channel"): the Guide's "Watch on" chooser for a live event carried
+/// by several channels, as a pop-up card of the shared ✓-list rows (the Record pop-up's Quality page, the player's Quality
+/// list): each row is the quality first, the channel's name under it in the secondary colour, no channel numbers. Before,
+/// a system confirmation dialog drew each choice as one newline-joined string, so it could not show the two lines styled.
+/// The choice is checked again at the press (`WatchOn.play`) and played once the card has gone (`GuideView`).
+struct GuideWatchOnCard: View {
+    let event: SportEvent
+    let choices: [WatchOn.Choice]
+    let choose: (WatchOn.Choice) -> Void
+    let close: () -> Void
+    @FocusState private var focused: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.gap) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text("Watch on").font(Metrics.kicker).foregroundStyle(Metrics.kickerColour).lineLimit(1)
+                Text(event.title).font(Metrics.title).foregroundStyle(Color.pigText).lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+                ForEach(choices) { choice in row(choice) }
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+            #if os(iOS)
+            // Touch has no Menu button: the card's own way out.
+            Button("Cancel", action: close)
+                .pigSecondaryButton()
+                .frame(maxWidth: .infinity)
+                // Not "watchOn.…": the UI tests count the feed rows by that prefix.
+                .accessibilityIdentifier("watchOnCard.cancel")
+            #endif
+        }
+        .padding(Metrics.padding)
+        .frame(width: Metrics.width)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .onExitCommand(perform: close)
+        #endif
+        .defaultFocus($focused, choices.first?.id)
+        .onAppear { focused = choices.first?.id }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("watchOn")
+    }
+
+    /// One feed: the quality over the channel's name (two text views, the name in the secondary colour).
+    private func row(_ choice: WatchOn.Choice) -> some View {
+        Button { choose(choice) } label: {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text(choice.title).font(Metrics.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                    .accessibilityIdentifier("watchOn.\(choice.channel.id).quality")
+                Text(choice.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    .accessibilityIdentifier("watchOn.\(choice.channel.id).channel")
+            }
+            .padding(Metrics.rowInsets)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row, restingFill: Color.pigRaised))
+        .focused($focused, equals: choice.id)
+        .accessibilityLabel("\(choice.title), \(choice.detail)")
+        .accessibilityIdentifier("watchOn.\(choice.channel.id)")
+    }
+
+    private enum Metrics {
+        #if os(tvOS)
+        static let width: CGFloat = 720
+        static let padding = EdgeInsets(top: 48, leading: 48, bottom: 48, trailing: 48)
+        static let gap: CGFloat = 32
+        static let rowSpacing: CGFloat = 12
+        static let rowInsets = EdgeInsets(top: 24, leading: 32, bottom: 24, trailing: 32)
+        static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
+        static let kickerColour = Color.pigAccentText
+        static let title: Font = .system(size: PigType.sectionTitle, weight: .heavy)
+        static let rowTitle: Font = .system(size: PigType.sectionTitle, weight: .semibold)
+        static let note: Font = .system(size: PigType.caption)
+        #else
+        static let width: CGFloat = 420
+        static let padding = EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24)
+        static let gap: CGFloat = 16
+        static let rowSpacing: CGFloat = 8
+        static let rowInsets = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+        static let kicker: Font = .caption.weight(.bold)
+        static let kickerColour = Color.pigSecondary
+        static let title: Font = .title3.weight(.heavy)
+        static let rowTitle: Font = .body.weight(.semibold)
+        static let note: Font = .footnote
+        #endif
+    }
+}

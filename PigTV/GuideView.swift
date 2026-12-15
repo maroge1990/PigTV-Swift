@@ -173,6 +173,8 @@ struct GuideView: View {
     @State private var menu: GuideMenuTarget?
     /// #257: the live event whose channels "Watch on…" lists.
     @State private var watchOn: SportEvent?
+    /// 1.12.0 (Codex R1 #11 follow-up): the Watch on choice, checked at the press, played once its card has gone.
+    @State private var watchOnChosen: (event: SportEvent, channel: SportEventChannel)?
     /// #219: what failed in the iPhone's On now menu (the system menu has closed, so it cannot show it).
     @State private var onNowError: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -239,18 +241,25 @@ struct GuideView: View {
             #endif
             // #257: the channels carrying the live event, best first; choosing one plays it there (checked again at the
             // press). 1.12.0 Codex R1 #11 (S17): each reads as the shared Quality rows, quality over the channel's name.
-            .confirmationDialog("Watch on", isPresented: Binding(get: { watchOn != nil }, set: { if !$0 { watchOn = nil } }),
-                                titleVisibility: .visible, presenting: watchOn) { event in
-                ForEach(WatchOn.choices(event, now: Date())) { choice in
-                    Button(choice.label) {
-                        if let current = WatchOn.play(event, on: choice.channel, now: Date()) {
-                            app.playSportEvent(current, channel: choice.channel, origin: "TV Guide", fromSport: false)
-                        }
+            // Follow-up: a pop-up card of the ✓-list rows (two text views each), not a system dialog of joined strings;
+            // the checked choice plays once the card has gone (a player cannot present over the closing card).
+            .pigPopUp(item: $watchOn, afterClose: {
+                guard let chosen = watchOnChosen else { return }
+                watchOnChosen = nil
+                app.playSportEvent(chosen.event, channel: chosen.channel, origin: "TV Guide", fromSport: false)
+            }) { event in
+                GuideWatchOnCard(event: event, choices: WatchOn.choices(event, now: Date()), choose: { choice in
+                    if let current = WatchOn.play(event, on: choice.channel, now: Date()) {
+                        watchOnChosen = (current, choice.channel)
                     }
-                    .accessibilityIdentifier("watchOn.\(choice.channel.id)")
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { event in Text(event.title) }
+                    watchOn = nil
+                }, close: { watchOn = nil })
+                .pigPopUpPresentation(width: .narrow)
+            }
+            .closesForOutsidePlay {
+                watchOnChosen = nil
+                watchOn = nil
+            }
             #if os(iOS)
             // Landscape iPhone: the grid gets the height (every control is in
             // the slim bar); rotate to portrait to reach the other tabs.
