@@ -488,9 +488,13 @@ struct GuideView: View {
                                                        subject: menuSubject(channel, programme), anchor: .zero)
                           // #219 (Apple 123): the system menu has closed by now, so a failure is said in an alert.
                           Task {
-                              guard let error = await runMenu(item, target) else { return }
-                              try? await Task.sleep(for: .milliseconds(350)) // the menu's closing animation
-                              onNowError = error
+                              switch await runMenu(item, target) {
+                              case .closes(let then): then() // the system menu has gone: the next step at once
+                              case .stays(let failure):
+                                  guard let failure else { return }
+                                  try? await Task.sleep(for: .milliseconds(350)) // the menu's closing animation
+                                  onNowError = failure
+                              }
                           }
                       })
             }
