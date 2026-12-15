@@ -281,6 +281,8 @@ struct GuideCategoryListCard: View {
     let edit: (() -> Void)?
     let close: () -> Void
     @FocusState private var focused: String?
+    /// The pop-up's cover it is in (`pigPopUp`), if any (its Menu closes it).
+    @Environment(\.pigPopUpCover) private var cover
     private static let editID = "\u{0}edit"
 
     var body: some View {
@@ -343,7 +345,9 @@ struct GuideCategoryListCard: View {
                 Task { @MainActor in await Task.yield(); focused = start }
             }
         }
-        .onExitCommand(perform: close)
+        // 1.12.0 (Codex R1 #4 follow-up): in its cover Menu is the cover's: the close plays, then the request is set back.
+        // Before, this handler set it back at once.
+        .onExitCommand(perform: cover == nil ? close : nil)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guide.categories")
     }

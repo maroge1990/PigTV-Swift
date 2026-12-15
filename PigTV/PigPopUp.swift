@@ -236,6 +236,8 @@ struct WatchAskCard: View {
     let startAgain: () -> Void
     let close: () -> Void
     @FocusState private var resumeFocused: Bool
+    /// The TV pop-up's cover it is in, if any (its Menu closes it).
+    @Environment(\.pigPopUpCover) private var cover
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
@@ -267,7 +269,9 @@ struct WatchAskCard: View {
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         #if os(tvOS)
         .focusSection()
-        .onExitCommand(perform: close)
+        // 1.12.0 (Codex R1 #4 follow-up): in a pop-up's cover (`pigPopUp`) Menu is the cover's: its close plays, then the
+        // request is set back. Before, the card's own handler set it back at once.
+        .onExitCommand(perform: cover == nil ? close : nil)
         #endif
         .defaultFocus($resumeFocused, true)
         .onAppear { resumeFocused = true }
