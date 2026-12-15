@@ -347,6 +347,15 @@ struct GuideView: View {
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
+            #if os(tvOS)
+            // 1.12.0 (item 8): the programme and channel cards (and the Record pop-up) are the presenter's covers, no longer
+            // pages. One opened from the long-press menu presents as the menu goes, before focus is back in the grid, so on
+            // its close UIKit had nothing to return to and focus fell to the tab bar: the grid takes it back, as after the
+            // player.
+            .onChange(of: app.presenter.presented == nil) { _, closed in
+                if closed, usesGridView, !app.hasPlayback { gridFocusRestore += 1; claimGridFocus() }
+            }
+            #endif
             #if os(iOS)
             // Jump to's Show guide (touch): once the page has popped and the Guide is back on screen, the grid moves there.
             .onAppear {
