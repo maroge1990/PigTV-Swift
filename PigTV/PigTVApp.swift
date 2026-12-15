@@ -353,6 +353,11 @@ private struct PlayerTestScreen: View {
                 }
                 model.injectPlayerGamesFixture(PlayerGamesFixture.front(), playing: PlayerGamesFixture.playing)
             }
+            // 1.12.0 (T17): PIGTV_UI_TEST_TUNING_SPORT=1 with player-tuning: the play came from Sport (PlayerGamesFixture's
+            // game), so the tuning card shows the game.
+            if screen == "player-tuning", ProcessInfo.processInfo.environment["PIGTV_UI_TEST_TUNING_SPORT"] == "1" {
+                model.injectPlayerGamesFixture(PlayerGamesFixture.front(), playing: PlayerGamesFixture.playing)
+            }
             // #348: PIGTV_UI_TEST_FALLBACK=1: the resolve answered with a `fallback` (the channel was the placeholder).
             if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FALLBACK"] == "1", let playback = model.playback,
                let browse = model.browse, browse.guide.count > 5 {

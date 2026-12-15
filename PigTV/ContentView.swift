@@ -412,6 +412,18 @@ extension View {
         self
         #endif
     }
+
+    /// 1.12.0 (T17, TC4): tvOS: the tuning card itself holds the focus while it shows (there is no Close player under it),
+    /// so the remote stays with the card (Menu closes the player through the screen's `onExitCommand`) and nothing
+    /// reaches the page or the hidden player underneath. The card draws no focus look: it is not a control. Touch: as is.
+    @ViewBuilder
+    func tuningCardFocus(_ binding: FocusState<Bool>.Binding) -> some View {
+        #if os(tvOS)
+        focusable().focused(binding)
+        #else
+        self
+        #endif
+    }
 }
 
 // Stays presented while channels change underneath it, so switching never
@@ -496,8 +508,12 @@ struct PlayerScreen: View {
             } else if playback.reconnecting {
                 // Build 29: the tuning card on iOS too.
                 VStack(spacing: PigSpacing.l) {
-                    TuningCard(playback: playback, browse: app.browse, message: "Reconnecting…")
-                    Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                    TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
+                               message: "Reconnecting…")
+                        .tuningCardFocus($stateFocus)
+                    if TuningCardContent.showsClose {
+                        Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                    }
                 }
                 .environment(\.colorScheme, .dark)
                 #if os(tvOS)
@@ -508,7 +524,7 @@ struct PlayerScreen: View {
                 // `ready` (#6: it loads there while the HDMI mode switches and the first segments arrive), and the one
                 // tuning card stays above it with the same identity, so it is not rebuilt (a second "Tuning…" screen,
                 // its slow hint's clock restarted) when `ready` flips. The card owns the remote (Close, Menu) until the
-                // picture shows.
+                // picture shows (1.12.0, T17: on Apple TV the card itself holds the focus and Menu closes; no Close).
                 ZStack {
                     if playback.ready {
                         Group {
@@ -532,8 +548,14 @@ struct PlayerScreen: View {
                         ZStack {
                             Color.pigMediaCanvas.ignoresSafeArea()
                             VStack(spacing: PigSpacing.l) {
-                                TuningCard(playback: playback, browse: app.browse, message: "Tuning…")
-                                Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                                TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
+                                           message: "Tuning…")
+                                    .tuningCardFocus($stateFocus)
+                                // 1.12.0 (T17, TC4): Apple TV has no Close player here (Menu/Back closes the player);
+                                // touch keeps it.
+                                if TuningCardContent.showsClose {
+                                    Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                                }
                             }
                         }
                         .environment(\.colorScheme, .dark)
@@ -630,7 +652,8 @@ struct PlayerScreen: View {
         if playback.recordingConflict != nil { return "recording" }
         if playback.error != nil { return playback.canRetry ? "error-retry" : "error" }
         if playback.reconnecting { return "reconnecting" }
-        // #132: an installed player with no picture yet shows the tuning card, whose Close claims focus. #349: the same
+        // #132: an installed player with no picture yet shows the tuning card, which claims focus (its Close
+        // on touch; 1.12.0, T17: the card itself on Apple TV). #349: the same
         // card as while resolving, so the claim is made once.
         return PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed) ? "tuning" : "ready"
     }

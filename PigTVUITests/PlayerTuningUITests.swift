@@ -1,8 +1,9 @@
 import XCTest
 
 #if os(tvOS)
-/// #132: while the tuning card covers an installed player (no picture yet), the card owns the remote: its Cancel
-/// holds focus, Menu leaves, and nothing reaches the player's hidden actions (favourite, record, chrome).
+/// #132: while the tuning card covers an installed player (no picture yet), the card owns the remote: it holds focus
+/// (1.12.0, T17: the card itself; there is no Close player under it on Apple TV), Menu leaves, and nothing reaches the
+/// player's hidden actions (favourite, record, chrome).
 final class PlayerTuningUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -13,13 +14,15 @@ final class PlayerTuningUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Tuning…"].waitForExistence(timeout: 10))
         let player = app.descendants(matching: .any)["review.livePlayer"]
         XCTAssertTrue(player.waitForExistence(timeout: 5), "the player is installed under the card")
+        XCTAssertFalse(app.buttons["Close player"].exists, "T17 (TC4): no Close player under the card on Apple TV")
         let focused = { app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")) }
-        XCTAssertTrue(waitUntil(5) { focused().label == "Close player" }, "Close player holds focus, not \(focused().label)")
+        XCTAssertTrue(waitUntil(5) { focused().identifier == "tuning.card" },
+                      "the tuning card holds focus, not \(focused().identifier) \(focused().label)")
         for press in [XCUIRemote.Button.right, .right, .down, .left, .up] {
             XCUIRemote.shared.press(press)
             Thread.sleep(forTimeInterval: 0.3)
         }
-        XCTAssertEqual(focused().label, "Close player")
+        XCTAssertEqual(focused().identifier, "tuning.card")
         // The chrome hides on its own idle timer; input would move the action cursor, open the channel list or scrub.
         let untouched = { (state: String) in
             !state.hasPrefix("channels") && !state.hasPrefix("scrub") && state.contains("action=0;") && state.contains("channel=2;")

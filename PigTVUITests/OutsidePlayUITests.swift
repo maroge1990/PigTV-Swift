@@ -36,8 +36,10 @@ final class OutsidePlayUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 7)
         XCTAssertTrue(tuning.exists, "the play is still on")
         // Leaving the player lands on the guide: the details page was closed, not left under the player (Apple 82 left it).
-        XCTAssertTrue(waitUntil(5) { focused().label == "Close player" }, "the tuning card's Close player, not \(focused().label)")
-        XCUIRemote.shared.press(.select)
+        // 1.12.0 (T17, TC4): the card itself holds the focus (no Close player on Apple TV) and Menu closes the player.
+        XCTAssertTrue(waitUntil(5) { focused().identifier == "tuning.card" }, "the tuning card, not \(focused().label)")
+        XCTAssertFalse(app.buttons["Close player"].exists, "no Close player under the card")
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(8) { !tuning.exists }, "the player closes")
         XCTAssertTrue(waitUntil(8) { grid.isHittable }, "back on the guide, not on the details page")
     }

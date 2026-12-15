@@ -77,8 +77,8 @@ struct LogoTile: View {
 
 // A1.2 (tvOS), build 29 (iOS too): shown centred over black while resolving
 // media or reconnecting, so a channel change reads as "tuning to something"
-// rather than a blank wait. Built entirely from cached guide data
-// (`playback.programme()`/`nextProgramme()`), so there is no network wait.
+// rather than a blank wait. Built entirely from cached data (the guide's `playback.programme()`; 1.12.0, T17: the
+// cached Sport answer for a play from Sport), so there is no network wait.
 /// What the tuning card says while a start takes longer than usual (16 Oct: the iPhone sat on "Tuning…" with no
 /// explanation while the provider was busy with a recording). The server answers a known conflict with a 409 and the
 /// player asks; this covers the cases where it can't tell yet.
@@ -148,38 +148,70 @@ struct FallbackNotice: View {
     }
 }
 
+/// 1.12.0 (item 4, T17): the tuning card's sizes (SPEC-1.12.0 tuning-screen TC2, TC3). On the television no text is under
+/// 23 pt except the letters inside the badge (`PlayerTuningCardTests` reads the tvOS branch).
+enum TuningMetrics {
+    #if os(tvOS)
+    static let badge: CGFloat = 34
+    static let badgeText: CGFloat = 19
+    static let identity: CGFloat = 24
+    static let logo: CGFloat = 96
+    static let teamName: CGFloat = 26
+    static let score: CGFloat = 56
+    static let title: CGFloat = 36
+    static let detail: CGFloat = 24
+    static let art = CGSize(width: 240, height: 135)
+    static let bar: CGFloat = 300
+    static let liveDot: CGFloat = 12
+    #else
+    static let badge: CGFloat = 24
+    static let badgeText: CGFloat = 13
+    static let identity: CGFloat = 15
+    static let logo: CGFloat = 64
+    static let teamName: CGFloat = 17
+    static let score: CGFloat = 36
+    static let title: CGFloat = 22
+    static let detail: CGFloat = 14
+    static let art = CGSize(width: 160, height: 90)
+    static let bar: CGFloat = 200
+    static let liveDot: CGFloat = 8
+    #endif
+    /// The channel badge's width: a 16:9 logo tile at the badge's height.
+    static var channelBadge: CGSize { CGSize(width: badge * 16 / 9, height: badge) }
+}
+
+/// 1.12.0 (item 4, T17; TC1): one card, two contents (`TuningCardContent`), its rows always in this order: identity row,
+/// middle, timing row, grey line, spinner + "Tuning…" (or "Reconnecting…"), then the slow-start line. No "Next" row. On
+/// Apple TV nothing is drawn under it (TC4: Menu/Back closes the player; the call site makes the card hold the focus).
 struct TuningCard: View {
     @ObservedObject var playback: PlaybackModel
     let browse: BrowseModel?
+    /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
+    var sportEventID: String? = nil
     let message: String
     @State private var shownAt = Date()
 
+    /// TC2/TC3 from cached data only (no network wait): the Sport answer as the player's Live games rows read it.
+    private func content(at date: Date) -> TuningCardContent {
+        let programme = playback.programme(at: date)
+        guard sportEventID != nil, let browse else {
+            return .programme(TuningCardContent.programme(channel: playback.channel.name, programme: programme))
+        }
+        let front = browse.sportFront.front
+        let hidden = SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers, answer: front?.spoilerFree, page: false)
+        return TuningCardContent.make(sportEventID: sportEventID, front: front, hidesScores: hidden,
+                                      labels: browse.sportFront.labels, channel: playback.channel.name, programme: programme)
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let programme = playback.programme(at: context.date)
-            let next = playback.nextProgramme(after: context.date)
             VStack(spacing: PlayerMetrics.tuningPadding * 0.375) {
-                LogoTile(logo: browse?.logo(for: playback.channel) ?? playback.channel.logo,
-                         client: browse?.client, name: playback.channel.name)
-                    .frame(width: PlayerMetrics.tuningLogo.width, height: PlayerMetrics.tuningLogo.height)
-                Text(playback.channel.name).font(.system(size: PlayerMetrics.tuningName, weight: .semibold))
-                    .foregroundStyle(Color.pigMediaText)
-                Text(programme?.title ?? "No programme information")
-                    .font(.system(size: PlayerMetrics.tuningTitle, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
-                if let programme {
-                    Text(PlayerInfoText.timeRange(programme))
-                        .font(.system(size: PlayerMetrics.tuningDetail, weight: .medium)).foregroundStyle(Color.pigMediaText)
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(Color.white)
-                                .frame(width: geometry.size.width * PlayerInfoText.progress(programme, at: context.date))
-                        }
-                    }.frame(width: PlayerMetrics.tuningBar, height: 6)
-                }
-                if let next = PlayerInfoText.next(next) {
-                    Text(next).font(.system(size: PlayerMetrics.tuningNext)).foregroundStyle(Color.pigMediaText)
-                        .multilineTextAlignment(.center)
+                switch content(at: context.date) {
+                case .sport(let sport):
+                    TuningSportRows(sport: sport, client: browse?.client)
+                case .programme(let programme):
+                    TuningProgrammeRows(programme: programme, now: context.date, client: browse?.client,
+                                        logo: browse?.logo(for: playback.channel) ?? playback.channel.logo)
                 }
                 HStack(spacing: PigSpacing.s) {
                     ProgressView().tint(.white)
@@ -218,6 +250,145 @@ private struct TuningCardProbe: ViewModifier {
     }
 }
 #endif
+
+/// 1.12.0 (T17, TC2): the sport content's rows: the competition badge and "Competition · Round", the two teams (logo,
+/// name under it) with the score or "v" between them (or an event's name and session), the live state in red, and the
+/// channel as the grey line.
+private struct TuningSportRows: View {
+    let sport: TuningSport
+    let client: APIClient?
+
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            TuningBadge(text: sport.badge, colorName: sport.badgeColor)
+            Text(sport.competition).font(.system(size: TuningMetrics.identity, weight: .medium)).lineLimit(1)
+                .foregroundStyle(Color.pigMediaText)
+        }
+        if let sides = sport.sides, sides.count == 2 {
+            HStack(alignment: .top, spacing: PigSpacing.m) {
+                side(sides[0])
+                Group {
+                    if let score = sport.score {
+                        Text(score).font(.system(size: TuningMetrics.score, weight: .bold)).pigFigures().lineLimit(1).fixedSize()
+                    } else {
+                        Text(TuningCardContent.versus).font(.system(size: TuningMetrics.title, weight: .semibold))
+                            .foregroundStyle(Color.pigMediaText)
+                    }
+                }
+                .frame(height: TuningMetrics.logo)
+                side(sides[1])
+            }
+        } else {
+            Text(sport.event).font(.system(size: TuningMetrics.title, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
+            if let session = sport.session {
+                Text(session).font(.system(size: TuningMetrics.detail, weight: .medium)).foregroundStyle(Color.pigMediaText)
+            }
+        }
+        HStack(spacing: PigSpacing.xs) {
+            if sport.live {
+                Circle().fill(Color.pigDanger).frame(width: TuningMetrics.liveDot, height: TuningMetrics.liveDot)
+                    .accessibilityHidden(true)
+            }
+            Text(sport.timing).font(.system(size: TuningMetrics.detail, weight: .semibold)).pigFigures().lineLimit(1)
+                .foregroundStyle(sport.live ? Color.pigLiveText : Color.pigMediaText)
+        }
+        Text(sport.channel).font(.system(size: TuningMetrics.detail)).foregroundStyle(Color.pigMediaText).lineLimit(1)
+    }
+
+    private func side(_ side: TuningSport.Side) -> some View {
+        VStack(spacing: PigSpacing.xs) {
+            SportBadge(name: side.name, logo: side.logo, league: sport.league, client: client, size: TuningMetrics.logo)
+            Text(side.name).font(.system(size: TuningMetrics.teamName, weight: .semibold))
+                .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// 1.12.0 (T17, TC3): the programme content's rows: the channel's logo as a small badge and its name, the programme's
+/// art (the Guide panel's rule, C10) and title, start, bar and end, and the episode as the grey line. With no programme
+/// information, its title alone: no timing row.
+private struct TuningProgrammeRows: View {
+    let programme: TuningProgramme
+    let now: Date
+    let client: APIClient?
+    let logo: String?
+
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            LogoTile(logo: logo, client: client, name: programme.channel)
+                .frame(width: TuningMetrics.channelBadge.width, height: TuningMetrics.channelBadge.height)
+            Text(programme.channel).font(.system(size: TuningMetrics.identity, weight: .medium)).lineLimit(1)
+                .foregroundStyle(Color.pigMediaText)
+        }
+        TuningArtwork(image: programme.image, logo: logo, name: programme.channel, client: client)
+        Text(programme.title).font(.system(size: TuningMetrics.title, weight: .bold)).multilineTextAlignment(.center).lineLimit(2)
+        if let start = programme.start, let end = programme.end {
+            HStack(spacing: PigSpacing.s) {
+                Text(TuningCardContent.time(start)).pigFigures()
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(Color.white)
+                            .frame(width: geometry.size.width * PlayerTimeMath.fraction(of: now, from: start, to: end))
+                    }
+                }
+                .frame(width: TuningMetrics.bar, height: 6)
+                Text(TuningCardContent.time(end)).pigFigures()
+            }
+            .font(.system(size: TuningMetrics.detail, weight: .medium))
+            .foregroundStyle(Color.pigMediaText)
+        }
+        if let episode = programme.episode {
+            Text(episode).font(.system(size: TuningMetrics.detail)).foregroundStyle(Color.pigMediaText).lineLimit(1)
+        }
+    }
+}
+
+/// 1.12.0 (T17): the competition badge at the tuning card's height (34 TV / 24 touch), in the Sport home badge's look
+/// (`SportCompetitionBadge`: heavy letters on the colour of that sport's button).
+private struct TuningBadge: View {
+    let text: String
+    let colorName: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: TuningMetrics.badgeText, weight: .heavy)).lineLimit(1).fixedSize()
+            .foregroundStyle(Color.pigOnStatus)
+            .padding(.horizontal, SportRowTile.badgePadding)
+            .frame(height: TuningMetrics.badge)
+            .background(Color(colorName), in: RoundedRectangle(cornerRadius: SportRowTile.badgeRadius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 1.12.0 (T17, TC3): the programme's art at the tuning card's size, by the Guide panel's rule (C10,
+/// `GuidePanelArtwork`): the poster whole over a blurred copy of itself; no art, or art that cannot be loaded, the
+/// channel's logo tile.
+private struct TuningArtwork: View {
+    let image: String?
+    let logo: String?
+    let name: String
+    let client: APIClient?
+    /// The art that could not be loaded.
+    @State private var failed: String?
+
+    var body: some View {
+        ZStack {
+            if let image, !image.isEmpty, failed != image {
+                ChannelArtwork(logo: image, client: client, fill: true)
+                    .blur(radius: 16, opaque: true)
+                ChannelArtwork(logo: image, client: client, whole: true, failed: { failed = $0 })
+            } else {
+                LogoTile(logo: logo, client: client, name: name)
+            }
+        }
+        .frame(width: TuningMetrics.art.width, height: TuningMetrics.art.height)
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+        .accessibilityHidden(true)
+        .onChange(of: image) { failed = nil }
+    }
+}
 
 /// One row of the player's channel list: logo tile, name (and a muted
 /// number), what is on now and its progress. The TV's side list and the

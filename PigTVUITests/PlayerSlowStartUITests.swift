@@ -24,7 +24,13 @@ final class PlayerSlowStartUITests: XCTestCase {
         XCTAssertNotNil(first)
         attach(app, "slow-start-1-resolving")
         let closes = app.buttons.matching(identifier: "Close player")
-        XCTAssertEqual(closes.count, 1, "one Close button")
+        // 1.12.0 (T17, TC4): Apple TV has no Close player under the card (Menu closes); touch keeps one.
+        #if os(tvOS)
+        let closeCount = 0
+        #else
+        let closeCount = 1
+        #endif
+        XCTAssertEqual(closes.count, closeCount, "one Close button on touch, none on Apple TV")
         // The resolve answers at 3 s: the player is installed under the card.
         Thread.sleep(forTimeInterval: 4.5)
         #if os(tvOS)
@@ -33,10 +39,10 @@ final class PlayerSlowStartUITests: XCTestCase {
         XCTAssertTrue(card.exists, "still the tuning card (no picture)")
         XCTAssertEqual(card.value as? String, first, "the same card, not a second one built when the player was installed")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tuning.card").count, 1, "one card")
-        XCTAssertEqual(closes.count, 1, "one Close button")
+        XCTAssertEqual(closes.count, closeCount, "one Close button on touch, none on Apple TV")
         #if os(tvOS)
         let focused = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-        XCTAssertEqual(focused.label, "Close player", "the card's Close keeps focus")
+        XCTAssertEqual(focused.identifier, "tuning.card", "the card keeps focus")
         #endif
         attach(app, "slow-start-2-installed")
     }

@@ -460,6 +460,30 @@ final class BrandRulesTests: XCTestCase {
         }
     }
 
+    // 1.12.0 (item 4, T17; tuning-screen TC1, TC4): the tuning card draws no "Next" row, Apple TV has no Close player
+    // under either of the player screen's tuning cards (the card holds the focus; Menu closes), and its text on the
+    // television is at least 23 pt (the badge's letters excepted). Behaviour: PlayerTuningCardTests.
+    func testTheTuningCardShowsTheGameAndNoNextOrCloseOnTheTelevision() throws {
+        let shared = try SourceFiles.text("PlayerShared.swift")
+        let card = try XCTUnwrap(Self.block(after: #"struct\s+TuningCard\b"#, in: shared), "TuningCard was not found")
+        XCTAssertFalse(card.body.contains("PlayerInfoText.next"), "the tuning card names the next programme")
+        XCTAssertFalse(card.body.contains("nextProgramme"), "the tuning card reads the next programme")
+        XCTAssertTrue(card.body.contains("TuningCardContent.make("), "the card's content comes from TuningCardContent")
+        let screen = try SourceFiles.text("ContentView.swift")
+        let cards = screen.components(separatedBy: "TuningCard(playback:").count - 1
+        XCTAssertEqual(cards, 2, "the tuning and reconnecting cards")
+        XCTAssertEqual(screen.components(separatedBy: "if TuningCardContent.showsClose {").count - 1, cards,
+                       "a Close player under a tuning card on Apple TV")
+        XCTAssertEqual(screen.components(separatedBy: ".tuningCardFocus($stateFocus)").count - 1, cards,
+                       "a tuning card that does not hold the television's focus")
+        let tv = Self.tvOSCode(shared)
+        let metrics = try XCTUnwrap(Self.block(after: #"enum\s+TuningMetrics\b"#, in: tv), "TuningMetrics was not found")
+        let text: Set = ["identity", "teamName", "score", "title", "detail"]
+        let sizes = Self.sizeConstants(in: metrics.body).filter { text.contains($0.name) }
+        XCTAssertEqual(Set(sizes.map(\.name)), text, "the tuning card's text sizes were not all read")
+        for size in sizes { XCTAssertGreaterThanOrEqual(size.value, Self.tvMinimumText, size.name) }
+    }
+
     // Brand 1.8 §16 (maroge1990/PigTV#280): on iPhone and iPad no text is under 11 pt and a control is at least 44 pt to
     // touch. Before Apple 206 a league badge's letters were 9 pt on the iPhone front page, the iPhone Sport pages' "‹ Back"
     // was about 20 pt high, the iPhone landscape guide's icon buttons were `.controlSize(.small)` (about 28 pt), and the
