@@ -69,8 +69,12 @@ final class RecordPageUITests: XCTestCase {
         let app = launch("record-sport")
         let any = app.descendants(matching: .any)
         XCTAssertTrue(app.buttons["record.row.channel"].waitForExistence(timeout: 5), "three channels: Channel opens a page")
-        XCTAssertTrue(app.buttons.matching(identifier: "record.what.team").count >= 1, "every game of a side")
-        XCTAssertTrue(app.buttons["record.what.league"].exists, "every game of the league")
+        // 1.12.0 (item 12, Mark 06:04Z): no plan pills on a game (every game of a team is in Settings › Sport); focus
+        // opens on the one Record button.
+        XCTAssertFalse(app.buttons["record.what.this"].exists, "a game has no plan pills")
+        XCTAssertEqual(app.buttons.matching(identifier: "record.what.team").count, 0, "no Every <team> game")
+        XCTAssertFalse(app.buttons["record.what.league"].exists, "no Every <league> game")
+        XCTAssertTrue(waitUntil { self.focused(app).identifier == "record.schedule" }, "focus: \(focused(app).identifier)")
         XCTAssertEqual(app.buttons["record.schedule"].label, "Record game")
         XCTAssertTrue(app.buttons["record.row.extra"].label.hasSuffix("Usual"))
         attach(app, "record-game")

@@ -44,6 +44,22 @@ final class RecordPageTests: XCTestCase {
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: guide), "Record programme")
     }
 
+    /// 1.12.0 (item 12, Mark 06:04Z): a game's pop-up on the Apple TV shows no plan pills and records this game alone (no
+    /// rule: the single-game schedule with its id); a show keeps its three; the iPad keeps a game's pills until 1.12.1.
+    func testAGamesPopUpOffersNoPlanChoicesOnTheTelevision() {
+        let guide = RecordRequest(title: "Four Corners", airings: [.init(channel: channel(), programme: programme())])
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: false), [], "a game: no pills")
+        XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil), gamePills: false), [])
+        XCTAssertEqual(RecordPlan.shownWhats(guide, gamePills: false), [.this, .everyNewEpisode, .everyEpisode],
+                       "a show keeps This programme / Every new episode / Every episode")
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: true), RecordPlan.whats(game()), "the iPad until 1.12.1")
+        XCTAssertNil(RecordPlan.rule(.this, request: game(), before: nil, after: nil), "this game: no rule")
+        XCTAssertEqual(RecordPlan.primaryTitle(.this, request: game()), "Record game", "one Record button")
+        #if os(tvOS)
+        XCTAssertEqual(RecordPlan.shownWhats(game()), [])
+        #endif
+    }
+
     /// 1.5.0 (R5): the Record button's words follow the chosen pill, and a North American club's pill names it by its
     /// nickname ("Every Bulls game"). Before: "Record every game" for every rule, and the full name in the pill.
     func testTheRecordButtonFollowsTheChosenPill() {

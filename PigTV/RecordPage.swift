@@ -9,6 +9,8 @@ import SwiftUI
 // change (C-M since 0444, `PUT recordings/scheduled/:id`; Finish late only once it records) with Done, and Cancel
 // recording acts at once with the 10 s Undo. The choices are pure (`RecordPlan`, tested in RecordPageTests and
 // RecordSheetTests).
+// 1.12.0 (items 2 and 12, Mark 15 Dec): on the Apple TV a game's pop-up has no What pills (header, Quality, Extra time,
+// one Record button); a show keeps its three, in one row of one width, never cut (`RecordPopUpRules`).
 
 /// A team on the page's header (a Sport card's competitor) and the name "Every <team> game" follows.
 nonisolated struct RecordTeam: Equatable, Sendable {
@@ -120,6 +122,15 @@ nonisolated enum RecordPlan {
             out += [.everyNewEpisode, .everyEpisode]
         }
         return out
+    }
+
+    /// 1.12.0 (items 2 and 12, Mark 06:04Z): the choices the pop-up shows. A game's pop-up on the Apple TV shows none (it
+    /// records this game alone: `.this`, the single-game schedule); a show keeps its three; Change recording has none.
+    /// `gamePills`: the iPad and iPhone keep a game's pills until 1.12.1 (`RecordPopUpRules.gamePlanPills`).
+    static func shownWhats(_ request: RecordRequest, gamePills: Bool = RecordPopUpRules.gamePlanPills) -> [What] {
+        let choices = Self.whats(request)
+        let isGame = request.isGame || request.league != nil
+        return RecordPopUpRules.offersPlans(isGame: isGame, choices: choices.count, gamePills: gamePills) ? choices : []
     }
 
     /// A What choice's words on the switch (#358: the date and time are the header's alone). `short`: the iPhone's
@@ -805,7 +816,8 @@ struct RecordPage: View {
         if changing {
             stateLine
         } else {
-            let whats = RecordPlan.whats(request)
+            // 1.12.0 (item 12): a game's pop-up on the TV has no pills (header, Quality, Extra time, Record).
+            let whats = RecordPlan.shownWhats(request)
             if whats.count > 1 { whatSwitch(whats) }
         }
         rows
@@ -920,7 +932,8 @@ struct RecordPage: View {
     @ViewBuilder
     private func whatSwitch(_ whats: [RecordPlan.What]) -> some View {
         #if os(tvOS)
-        PigOneWidthRow(spacing: PigSpacing.m) {
+        // 1.12.0 (item 2): one width, never cut: one row when the widest fits its share, else two per row.
+        RecordPillRows(spacing: PigSpacing.m) {
             ForEach(whats, id: \.self) { option in
                 let words = RecordPlan.title(option, request: request, leagueLabel: leagueLabel)
                 Button { what = option } label: { PigOneWidthLabel(words) }
@@ -1615,3 +1628,52 @@ struct RecordPage: View {
         #endif
     }
 }
+
+#if os(tvOS)
+/// 1.12.0 (item 2; record-popup-compare item 5): the plan pills, each as wide as the widest, never cut. They sit in one
+/// row when the widest label fits its share of the card (`RecordPopUpRules.pillsPerRow`), else two per row, each row
+/// centred; only a row too narrow even for two shortens them (as `PigOneWidthRow` does).
+private struct RecordPillRows: Layout {
+    var spacing: CGFloat
+
+    /// Each pill's size and how many sit in a row, for a width offered (nil: unbounded).
+    private func measure(_ subviews: Subviews, width: CGFloat?) -> (cell: CGSize, perRow: Int) {
+        var widest = CGSize.zero
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            widest.width = max(widest.width, size.width)
+            widest.height = max(widest.height, size.height)
+        }
+        let offered = width.flatMap { $0.isFinite ? Double($0) : nil }
+        let perRow = RecordPopUpRules.pillsPerRow(widest: Double(widest.width), width: offered,
+                                                  count: subviews.count, spacing: Double(spacing))
+        if let offered {
+            let share = (CGFloat(offered) - spacing * CGFloat(perRow - 1)) / CGFloat(perRow)
+            widest.width = max(0, min(widest.width, share))
+        }
+        return (widest, perRow)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let (cell, perRow) = measure(subviews, width: proposal.width)
+        let columns = min(perRow, subviews.count)
+        let rows = (subviews.count + perRow - 1) / perRow
+        return CGSize(width: cell.width * CGFloat(columns) + spacing * CGFloat(columns - 1),
+                      height: cell.height * CGFloat(rows) + spacing * CGFloat(rows - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let (cell, perRow) = measure(subviews, width: bounds.width)
+        for (index, view) in subviews.enumerated() {
+            let row = index / perRow, column = index % perRow
+            let inRow = min(perRow, subviews.count - row * perRow)
+            let rowWidth = cell.width * CGFloat(inRow) + spacing * CGFloat(inRow - 1)
+            let x = bounds.midX - rowWidth / 2 + CGFloat(column) * (cell.width + spacing)
+            let y = bounds.minY + CGFloat(row) * (cell.height + spacing)
+            view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(cell))
+        }
+    }
+}
+#endif
