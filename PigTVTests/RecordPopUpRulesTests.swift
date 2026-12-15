@@ -17,18 +17,29 @@ final class RecordPopUpRulesTests: XCTestCase {
         #endif
     }
 
-    /// The TV card's content is 976 pt wide (1120 less 72 a side), pills 18 apart: a show's three fit one row; a label too
-    /// wide for its share puts the pills two per row instead of cutting it.
+    /// The TV card's content is 976 pt wide (1120 less 72 a side), pills 18 apart. Codex R1 #14 (spec item 2): a show's
+    /// three choices are always one row of equal widths that never runs past the card, however wide the widest label
+    /// (its words shrink to fit, `pillMinimumScale`): never 2 + 1. Only four choices go 2 × 2.
     func testAShowsThreePillsStayOneRowAndNeverCut() {
-        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 300, width: 976, count: 3, spacing: 18), 3, "one row")
         let share = (976.0 - 2 * 18) / 3
-        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: share, width: 976, count: 3, spacing: 18), 3, "exactly its share")
-        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: share + 0.1, width: (share + 0.1) * 3 + 36, count: 3, spacing: 18), 3,
-                       "a row measured at its own width still fits")
-        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: share + 20, width: 976, count: 3, spacing: 18), 2, "too wide: 2 + 1")
+        for widest in [300, share, share + 0.1, share + 20, 600] {
+            let perRow = RecordPopUpRules.pillsPerRow(widest: widest, width: 976, count: 3, spacing: 18)
+            XCTAssertEqual(perRow, 3, "one row at widest \(widest)")
+            let rows = (3 + perRow - 1) / perRow
+            XCTAssertEqual(rows, 1, "the three share one vertical position")
+            let pill = RecordPopUpRules.pillWidth(widest: widest, width: 976, perRow: perRow, spacing: 18)
+            XCTAssertEqual(pill, min(widest, share), accuracy: 0.001, "one width: the widest, at most its share")
+            XCTAssertLessThanOrEqual(pill * 3 + 2 * 18, 976 + 0.001, "the row stays inside the card")
+        }
+        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: nil, count: 3, spacing: 18), 3, "no width offered")
+        XCTAssertGreaterThan(RecordPopUpRules.pillMinimumScale, 0)
+        XCTAssertLessThan(RecordPopUpRules.pillMinimumScale, 1, "the words may shrink rather than be cut")
+    }
+
+    func testOnlyFourChoicesGoTwoByTwo() {
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 300, width: 976, count: 4, spacing: 18), 2, "four that do not fit: 2 × 2")
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 200, width: 976, count: 4, spacing: 18), 4)
+        XCTAssertEqual(RecordPopUpRules.pillWidth(widest: 300, width: 976, perRow: 2, spacing: 18), 300)
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: 976, count: 2, spacing: 18), 2, "two stay a row")
-        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: nil, count: 3, spacing: 18), 3, "no width offered")
     }
 }

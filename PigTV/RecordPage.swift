@@ -962,11 +962,16 @@ struct RecordPage: View {
     @ViewBuilder
     private func whatSwitch(_ whats: [RecordPlan.What]) -> some View {
         #if os(tvOS)
-        // 1.12.0 (item 2): one width, never cut: one row when the widest fits its share, else two per row.
+        // 1.12.0 (item 2): one width, never cut. Codex R1 #14: a show's three always one row, the words shrinking to fit
+        // their share (never 2 + 1); only four choices go 2 × 2 when they do not fit.
         RecordPillRows(spacing: PigSpacing.m) {
             ForEach(whats, id: \.self) { option in
                 let words = RecordPlan.title(option, request: request, leagueLabel: leagueLabel)
-                Button { what = option } label: { PigOneWidthLabel(words) }
+                Button { what = option } label: {
+                    Text(words).lineLimit(1).multilineTextAlignment(.center)
+                        .pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale), size: PigRootHeaderMetrics.pillSize)
+                        .frame(maxWidth: .infinity)
+                }
                     .buttonStyle(PigRootPillStyle(selected: what == option))
                     .accessibilityLabel(words)
                     .accessibilityIdentifier("record.what.\(whatID(option))")
@@ -1742,9 +1747,9 @@ struct RecordPage: View {
 }
 
 #if os(tvOS)
-/// 1.12.0 (item 2; record-popup-compare item 5): the plan pills, each as wide as the widest, never cut. They sit in one
-/// row when the widest label fits its share of the card (`RecordPopUpRules.pillsPerRow`), else two per row, each row
-/// centred; only a row too narrow even for two shortens them (as `PigOneWidthRow` does).
+/// 1.12.0 (item 2; record-popup-compare item 5): the plan pills, each as wide as the widest, never cut. Up to three sit
+/// in one row, each at most its share of the card, their words shrinking to fit (Codex R1 #14); four sit in one row when
+/// the widest fits its share, else 2 × 2 (`RecordPopUpRules.pillsPerRow`, `pillWidth`), each row centred.
 private struct RecordPillRows: Layout {
     var spacing: CGFloat
 
@@ -1759,10 +1764,9 @@ private struct RecordPillRows: Layout {
         let offered = width.flatMap { $0.isFinite ? Double($0) : nil }
         let perRow = RecordPopUpRules.pillsPerRow(widest: Double(widest.width), width: offered,
                                                   count: subviews.count, spacing: Double(spacing))
-        if let offered {
-            let share = (CGFloat(offered) - spacing * CGFloat(perRow - 1)) / CGFloat(perRow)
-            widest.width = max(0, min(widest.width, share))
-        }
+        // Codex R1 #14: one width, at most its share (a show's three stay one row; their words shrink to fit).
+        widest.width = CGFloat(RecordPopUpRules.pillWidth(widest: Double(widest.width), width: offered, perRow: perRow,
+                                                          spacing: Double(spacing)))
         return (widest, perRow)
     }
 

@@ -3,7 +3,7 @@ import Foundation
 // 1.12.0 (items 2 and 12, Mark 15 Dec 06:04Z): the Record pop-up's plan pills. A game's pop-up on the Apple TV has none
 // (header, Quality, Extra time, one Record button): it records this game, and "every game of a followed team" lives in
 // Settings › Sport (Q5 A). A show keeps This programme / Every new episode / Every episode, in one row of one width, its
-// words never cut (record-popup-compare item 5: two per row when the widest does not fit its share). The iPad and iPhone
+// words never cut (Codex R1 #14: they shrink to fit, never 2 + 1; only four choices go 2 × 2). The iPad and iPhone
 // keep their pills until 1.12.1. Pure, so tested without the view (`RecordPopUpRulesTests`).
 
 nonisolated enum RecordPopUpRules {
@@ -23,12 +23,24 @@ nonisolated enum RecordPopUpRules {
         choices > 1 && (!isGame || gamePills)
     }
 
-    /// How many pills sit in a row: all of them when the widest label fits its share of `width` (with `spacing` between
-    /// them), else two per row (2 × 2 for four, 2 + 1 for three), never a cut label. One or two pills, or no width
-    /// offered: one row. Half a point of slack so a row measured at its own width still fits.
+    /// How many pills sit in a row. Up to three (a show's This programme / Every new episode / Every episode): always one
+    /// row (spec item 2; Codex R1 #14: never 2 + 1), the words shrinking to fit their share (`pillWidth`,
+    /// `pillMinimumScale`). Four: all in a row when the widest label fits its share of `width` (with `spacing` between
+    /// them), else 2 × 2. No width offered: one row. Half a point of slack so a row measured at its own width still fits.
     static func pillsPerRow(widest: Double, width: Double?, count: Int, spacing: Double) -> Int {
-        guard count > 2, let width, width.isFinite else { return max(1, count) }
+        guard count > 3, let width, width.isFinite else { return max(1, count) }
         let share = (width - spacing * Double(count - 1)) / Double(count)
         return widest <= share + 0.5 ? count : 2
     }
+
+    /// Every pill's one width in a row of `perRow`: the widest label's own, never more than its share of `width`, so the
+    /// row never runs past the card (a label wider than its share shrinks its words, `pillMinimumScale`).
+    static func pillWidth(widest: Double, width: Double?, perRow: Int, spacing: Double) -> Double {
+        guard let width, width.isFinite, perRow > 0 else { return widest }
+        let share = (width - spacing * Double(perRow - 1)) / Double(perRow)
+        return max(0, min(widest, share))
+    }
+
+    /// How far a pill's words may shrink to fit its share (the brand's 23 pt TV floor still holds, `pigMinimumScale`).
+    static let pillMinimumScale: Double = 0.7
 }

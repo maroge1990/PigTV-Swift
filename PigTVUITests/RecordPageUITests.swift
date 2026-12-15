@@ -51,6 +51,10 @@ final class RecordPageUITests: XCTestCase {
         XCTAssertTrue(app.buttons["record.what.this"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["record.what.this"].isSelected)
         XCTAssertTrue(app.buttons["record.what.newEpisodes"].exists && app.buttons["record.what.episodes"].exists)
+        // Codex R1 #14 (spec item 2): the three are one row of one width, never 2 + 1.
+        let pills = ["this", "newEpisodes", "episodes"].map { app.buttons["record.what.\($0)"].frame }
+        XCTAssertLessThanOrEqual((pills.map(\.midY).max() ?? 0) - (pills.map(\.midY).min() ?? 0), 2, "one row: \(pills)")
+        XCTAssertLessThanOrEqual((pills.map(\.width).max() ?? 0) - (pills.map(\.width).min() ?? 0), 2, "one width: \(pills)")
         XCTAssertTrue(any["record.when"].exists, "the date and time, in the header")
         XCTAssertFalse(any["record.stop"].exists, "no When it stops")
         XCTAssertTrue(any["record.row.quality"].exists)
