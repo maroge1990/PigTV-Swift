@@ -1428,6 +1428,51 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex V1 (R2 #6): A plays, B replaces it, and C replaces B while B still waits for A's release, which the
+    /// server refuses. B takes over A's session even though it was superseded, its stop releases it again and answers with
+    /// that failure, so C resolves nothing and offers Try again, which releases A's stream before its resolve. Before, B
+    /// left without A's session, its stop reported success, and C resolved while A's provider session still existed.
+    func testAChainOfSwitchesResolvesNothingWhileTheFirstStreamIsUnreleased() async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            guard request.method == "DELETE", request.path == "/api/playback/s1", refuse.value else { return nil }
+            var answer = LocalHTTPServer.Response.json(#"{"error":"The stream could not be released."}"#, status: 500)
+            answer.delay = 0.5 // B is superseded while it waits
+            return answer
+        }))
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        first.start()
+        try await waitFor("first channel playing") { isPlaying(first) }
+        app.switchPlayback(to: channel())
+        let second = try XCTUnwrap(app.playback)
+        second.start()
+        app.switchPlayback(to: channel())
+        let third = try XCTUnwrap(app.playback)
+        XCTAssertFalse(third === second)
+        third.start()
+        try await waitFor("the release failure", timeout: 15) { third.error != nil }
+        XCTAssertEqual(server.resolves.count, 1, "neither B nor C resolved while A's stream was not released")
+        XCTAssertNil(second.error, "B was superseded: the failure is C's to show")
+        XCTAssertTrue(third.canRetry)
+        XCTAssertFalse(third.ready)
+
+        refuse.value = false
+        third.retry()
+        try await waitFor("C playing", timeout: 15) { isPlaying(third) }
+        let order = server.http.requests.map { "\($0.method) \($0.path)" }
+        XCTAssertEqual(order.filter { $0 == "DELETE /api/playback/s1" }.count, 3, "A's stop, B's stop, then C's Try again")
+        let released = try XCTUnwrap(order.lastIndex(of: "DELETE /api/playback/s1"))
+        let resolved = try XCTUnwrap(order.lastIndex(of: "POST /api/playback/resolve"))
+        XCTAssertLessThan(released, resolved, "released before C's resolve")
+        XCTAssertEqual(server.resolves.count, 2)
+        await app.endPlayback(third)
+        server.http.stop()
+    }
+
     /// #6: a start that never shows a picture keeps the tuning card (hasPlayed stays false), then after the start
     /// timeout reports `start-timeout` (not a media error) and offers Retry instead of a black screen for ever.
     func testNothingPlayingWithinTheStartTimeoutFailsTheStart() async throws {

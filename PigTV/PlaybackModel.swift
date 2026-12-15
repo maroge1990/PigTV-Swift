@@ -56,6 +56,15 @@ final class PlaybackModel: ObservableObject, Identifiable {
         replaced = old
         prerequisite = Task { _ = await old.stop() }
     }
+
+    /// 1.12.0 Codex V1 (R2 #6): takes over the session `old`'s stop could not release. This play then owns it: its Try
+    /// again releases it before resolving, and its own stop releases it again and answers for it, so a play replacing
+    /// this one (and the one after that) never resolves while it may still exist.
+    private func adoptUnreleased(from old: PlaybackModel) {
+        guard sessionID == nil, let left = old.sessionID else { return }
+        sessionID = left
+        old.sessionID = nil
+    }
     /// R11: told while this play is resolving, so no warm request runs then.
     weak var warmer: ChannelWarmer?
     /// R11: the resolve adopted a stream the app warmed earlier.
@@ -476,24 +485,21 @@ final class PlaybackModel: ObservableObject, Identifiable {
         resolveTask = Task { [self] in
             defer { resolveTask = nil; warmer?.endStart(id) }
             await prerequisite?.value
-            guard !ended else { return }
             if let old = replaced {
                 replaced = nil
                 // Codex R2 #6: the stop's own answer (awaited above, so given at once); a release it could not confirm is
-                // never followed by a resolve.
+                // never followed by a resolve. Codex V1: its session is taken over first, even by a play closed or
+                // replaced meanwhile, so that play's own stop releases it again and answers for it.
                 if let failure = await old.stop() {
+                    adoptUnreleased(from: old)
                     guard !ended else { return }
-                    if sessionID == nil, let left = old.sessionID {
-                        sessionID = left
-                        old.sessionID = nil
-                    }
                     reconnecting = false
                     error = failure
                     canRetry = true
                     return
                 }
-                guard !ended else { return }
             }
+            guard !ended else { return }
             // 1.12.0 Codex R1 #6: only this feed's own failure (its resolve refused or failed, or an answer with no usable
             // address) steps down; a release that fails, or the audio session, stays on its own path and uses up no feed.
             // Codex R2 #7: and of a resolve's failures only the feed's own (`isFeedFailure`): `resolving` while its resolve
@@ -1352,6 +1358,13 @@ final class PlaybackModel: ObservableObject, Identifiable {
         #endif
         let task = Task<String?, Never> {
             await resolveTask?.value
+            // 1.12.0 Codex V1 (R2 #6): a play closed or replaced before its start took over the play it replaced waits for
+            // that play's stop here; a session it could not release becomes this play's, released again below, and a
+            // failure is this stop's answer (the next play's prerequisite), never a success.
+            if let old = replaced {
+                replaced = nil
+                if await old.stop() != nil { adoptUnreleased(from: old) }
+            }
             await Task.detached(priority: .utility) {
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             }.value
