@@ -895,7 +895,8 @@ final class BrowseModel: ObservableObject {
         let row = guideRow(id: channel.id, identityKey: channel.identityKey)
         return Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name, logo: logo(for: channel),
                        category: row?.category, now: nil, next: nil, stableId: channel.stableId ?? row?.stableId,
-                       number: channel.number ?? row?.number, measured: channel.measured ?? row?.measured?.known)
+                       number: channel.number ?? row?.number, measured: channel.measured ?? row?.measured?.known,
+                       serverQuality: channel.quality) // Codex R1 #8: the player's Quality list reads as Record's
     }
 
     /// The logo to draw for an event's channel (the event's, else the guide's).

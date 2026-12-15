@@ -471,10 +471,19 @@ nonisolated enum PlayerQualityList {
         PadPlayerCard.qualityCircle(measured: measured, channelName: channelName, decodedHeight: decodedHeight)
     }
 
-    /// A feed's row: its quality, else "Quality unknown"; its channel's name under it.
-    static func row(measured: MeasuredQuality?, channelName: String, playing: Bool) -> Row {
-        let words = FeedQualityLabel.lines(measured: measured, channelName: channelName)
+    /// A feed's row: its quality, else "Quality unknown"; its channel's name under it. Codex R1 #8: `server`, the
+    /// server's label for the feed, as the Record pop-up's list reads it (measured first, then it, then the name).
+    static func row(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String, playing: Bool) -> Row {
+        let words = FeedQualityLabel.lines(measured: measured, server: server, channelName: channelName)
         return Row(title: words.title, detail: words.detail, checked: playing)
+    }
+
+    /// Select on a row (Codex R1 #8): the feed is kept for its game first, the feed already playing included (one the
+    /// automatic step-down reached, chosen now by the viewer); true when another feed must play.
+    static func choose(_ channelID: String, playing: String, forEvents eventIDs: [String],
+                       in kept: inout [String: String]) -> Bool {
+        keep(channelID, forEvents: eventIDs, in: &kept)
+        return channelID != playing
     }
 
     /// Q7 B (Mark 15 Dec 2026): a feed chosen here is kept for its game in `AppModel.chosenFeeds` (event id → channel id;

@@ -418,13 +418,14 @@ struct CustomPlayerView: View {
 
     /// 1.12.0 (item 5; Q7 B, Q9 C): Select in the Quality list. Another feed plays (#348's switch, as This game's was)
     /// and is kept for the game (`AppModel.chosenFeeds`, read by `SportFeeds.pick`), so Select on the game plays it next
-    /// time; the feed playing just closes the list.
+    /// time; the feed playing just closes the list. Codex R1 #8: the choice is saved before that decision, so choosing the
+    /// feed playing (one the step-down reached) keeps it too.
     private func chooseFeed() {
         let feeds = qualityFeeds
         guard feeds.indices.contains(qualityCursor) else { return }
         let target = feeds[qualityCursor]
-        guard target.id != playback.channel.id else { setChrome(.info); return }
-        PlayerQualityList.keep(target.id, forEvents: playingGameIDs(), in: &app.chosenFeeds)
+        guard PlayerQualityList.choose(target.id, playing: playback.channel.id, forEvents: playingGameIDs(),
+                                       in: &app.chosenFeeds) else { setChrome(.info); return }
         setChrome(.hidden)
         app.switchPlayback(to: target)
     }
@@ -641,8 +642,8 @@ struct CustomPlayerView: View {
         if let button = shown.row.firstIndex(of: .quality) {
             let feeds = qualityFeeds
             PlayerQualityListView(rows: feeds.map { feed in
-                PlayerQualityList.row(measured: browse?.measured(for: feed) ?? feed.measured, channelName: feed.name,
-                                      playing: feed.id == playback.channel.id)
+                PlayerQualityList.row(measured: browse?.measured(for: feed) ?? feed.measured, server: feed.serverQuality,
+                                      channelName: feed.name, playing: feed.id == playback.channel.id)
             }, cursor: min(qualityCursor, max(0, feeds.count - 1)), button: button, buttons: shown.rowCells)
         }
     }

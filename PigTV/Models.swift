@@ -156,6 +156,9 @@ struct Channel: Decodable, Identifiable, Equatable {
     var unavailable: Bool? = nil
     // D-65/D-67 (#265): what the server measured the stream to be, or nil (`MeasuredQuality` never fails to decode).
     var measured: MeasuredQuality? = nil
+    /// 1.12.0 Codex R1 #8: a Sport feed's quality as the server labels it (`SportEventChannel.quality`), carried into the
+    /// player so its Quality list reads as the Record pop-up's; not decoded (a guide channel has none).
+    var serverQuality: SportQuality? = nil
     var id: String { "\(sourceId):\(rawID)" }
     /// The number as shown ("504"), never locale-grouped.
     var numberText: String? { number.map { String($0) } }

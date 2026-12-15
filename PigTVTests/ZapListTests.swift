@@ -29,6 +29,17 @@ final class ZapListTests: XCTestCase {
         XCTAssertEqual(app.playerChannels.count, browse.guide.count, "the next play that sets no list zaps through the guide")
     }
 
+    /// 1.12.0 Codex R1 #8: a game's feeds reach the player with the server's quality label, so the player's Quality list
+    /// reads as the Record pop-up's. Before, `playable` dropped it.
+    func testAGamesFeedCarriesTheServersQualityIntoThePlayer() throws {
+        let (_, browse, server) = try signedIn()
+        defer { server.http.stop() }
+        let row = browse.guide[0]
+        let feed = SportEventChannel(sourceId: row.sourceId, rawID: row.rawID, name: row.name, quality: .fhd)
+        XCTAssertEqual(browse.playable(feed).serverQuality, .fhd)
+        XCTAssertNil(browse.playable(SportEventChannel(sourceId: row.sourceId, rawID: row.rawID, name: row.name)).serverQuality)
+    }
+
     /// #372 (Codex check of 415): a Top Shelf link to a channel the guide now draws as a heading, opened during a play,
     /// leaves the play, its zap list and its hand-off as they were.
     func testATopShelfLinkToAHeadingDuringAPlayChangesNothing() async throws {

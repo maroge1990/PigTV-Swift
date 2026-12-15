@@ -73,6 +73,27 @@ final class PlayerQualityListTests: XCTestCase {
         XCTAssertGreaterThan(layout.rowDimming, 0.35, "a darker row fill than a switcher peek's")
     }
 
+    /// Codex R1 #8: a feed's row carries the server's label for it, so the player reads as the Record pop-up does (a
+    /// plain channel name with a server quality was "Quality unknown" in the player and "HD 1080" in Record).
+    func testARowReadsTheServersQualityAsRecordDoes() {
+        let row = PlayerQualityList.row(measured: nil, server: .fhd, channelName: "Fox League", playing: false)
+        XCTAssertEqual(row.title, "HD 1080")
+        XCTAssertEqual(row.title, FeedQualityLabel.lines(measured: nil, server: .fhd, channelName: "Fox League").title,
+                       "the Record pop-up's words")
+        XCTAssertEqual(PlayerQualityList.row(measured: MeasuredQuality(label: .hd), server: .uhd, channelName: "Kayo UHD",
+                                             playing: false).title, "HD 720", "the measure first")
+    }
+
+    /// Codex R1 #8: Select on the row already ticked (the feed playing, perhaps one the step-down reached) keeps it for
+    /// the game, with no switch. Before, the list closed before saving it.
+    func testChoosingTheFeedPlayingStillKeepsIt() {
+        var kept: [String: String] = [:]
+        XCTAssertFalse(PlayerQualityList.choose("1:702", playing: "1:702", forEvents: ["game-1"], in: &kept), "no switch")
+        XCTAssertEqual(kept["game-1"], "1:702", "but the choice is kept")
+        XCTAssertTrue(PlayerQualityList.choose("1:701", playing: "1:702", forEvents: ["game-1"], in: &kept), "another feed plays")
+        XCTAssertEqual(kept["game-1"], "1:701")
+    }
+
     /// Q7 B: a choice made in the player's Quality list is kept for that game, under every id the game is known by.
     func testAChosenFeedIsKeptForItsGame() {
         var kept: [String: String] = ["game-2": "1:pos_9"]
