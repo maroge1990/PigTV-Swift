@@ -143,7 +143,13 @@ final class RolloutShotsUITests: XCTestCase {
         XCUIRemote.shared.press(.right); usleep(400_000)
         XCUIRemote.shared.press(.right); usleep(400_000)
         XCUIRemote.shared.press(.select)
-        _ = app.buttons["details.record"].waitForExistence(timeout: 5)
+        // Codex R1 #15: 1.12.0 (item 8) opens the programme card (a pop-up), not the details page whose `details.record`
+        // is gone; the shot is taken only once the card is up, never of whatever screen is showing.
+        let card = app.descendants(matching: .any)["guide.card.programme"]
+        guard card.waitForExistence(timeout: 5) || app.buttons["card.record"].waitForExistence(timeout: 1) else {
+            XCTFail("the programme card did not open; no programme shot")
+            return
+        }
         sleep(1)
         shoot("programme")
         // The game recording opened straight (pressing through the Recordings page landed on Delete).
