@@ -503,11 +503,10 @@ nonisolated enum PlayerGames {
     }
 
     /// Where the game is up to. L2: at a break, its served words ("Half", "End Q1", "HT"), else "Break": never the clock
-    /// it stopped on ("Q2 0:00", photo 13 Dec 2026; `SportFrontText.cardClock` reads the period and clock whatever the
-    /// status).
+    /// it stopped on ("Q2 0:00", photo 13 Dec 2026). 1.12.0 (fix 5): `SportFrontText.cardClock` (the Sport home tiles) does
+    /// that itself now, so this is the same line.
     static func clock(_ game: SportsGame, in front: SportFront, hidden: Bool, calendar: Calendar = .current) -> String {
-        if game.status == "break" { return game.statusLabel }
-        return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
+        SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
     }
 
     /// L1: the competitor id with the ball: NFL, while play is on, from the served `situation.possession`.

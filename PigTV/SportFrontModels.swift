@@ -357,6 +357,8 @@ nonisolated enum SportFrontText {
     /// session card's time line), so the words are never cut short beside its action on the Apple TV.
     static func cardClock(_ game: SportsGame, in front: SportFront, hidden: Bool, startShown: Bool = false,
                           calendar: Calendar = .current) -> String {
+        // 1.12.0 (fix 5): at a break the served words ("Half", "End Q1"), never the clock it stopped on ("Q2 0:00").
+        if game.status == "break" { return game.statusLabel }
         if game.isOnAir { return startShown ? "On air" : onAirLine(game, calendar: calendar) }
         guard !front.scoresUnavailable, game.freshness == "fresh", game.family != .motorsport else { return cardWord(game) }
         var parts: [String] = []
