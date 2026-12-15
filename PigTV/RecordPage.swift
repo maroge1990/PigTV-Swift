@@ -967,16 +967,15 @@ struct RecordPage: View {
     private func whatSwitch(_ whats: [RecordPlan.What]) -> some View {
         #if os(tvOS)
         // 1.12.0 (item 2): one width, never cut. Codex R1 #14: a show's three always one row, the words shrinking to fit
-        // their share (never 2 + 1); only four choices go 2 × 2 when they do not fit.
+        // their share (never 2 + 1); only four choices go 2 × 2 when they do not fit. Follow-up: past the smallest size
+        // they wrap (`RecordPillLabel`), never "…".
         RecordPillRows(spacing: PigSpacing.m) {
             ForEach(whats, id: \.self) { option in
-                let words = RecordPlan.title(option, request: request, leagueLabel: leagueLabel)
+                let words = Self.pillWords(RecordPlan.title(option, request: request, leagueLabel: leagueLabel))
                 Button { what = option } label: {
-                    Text(words).lineLimit(1).multilineTextAlignment(.center)
-                        .pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale), size: PigRootHeaderMetrics.pillSize)
-                        .frame(maxWidth: .infinity)
+                    RecordPillLabel(words: words)
                 }
-                    .buttonStyle(PigRootPillStyle(selected: what == option))
+                    .buttonStyle(PigRootPillStyle(selected: what == option, wraps: true))
                     .accessibilityLabel(words)
                     .accessibilityIdentifier("record.what.\(whatID(option))")
             }
@@ -989,6 +988,19 @@ struct RecordPage: View {
         segmentSwitch(whats)
         #endif
     }
+
+    #if os(tvOS)
+    /// A show pill's words. A show's three are fixed and short, so the UI tests drive the never-cut rule with longer
+    /// ones (`PIGTV_UI_TEST_RECORD_LONG_PILLS=1`, DEBUG only; RecordPageUITests).
+    static func pillWords(_ words: String) -> String {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORD_LONG_PILLS"] == "1" {
+            return RecordPopUpRules.longFixturePillWords(words)
+        }
+        #endif
+        return words
+    }
+    #endif
 
     private func segmentSwitch(_ whats: [RecordPlan.What]) -> some View {
         HStack(spacing: PigSpacing.xs) {
@@ -1754,6 +1766,34 @@ struct RecordPage: View {
 /// 1.12.0 (item 2; record-popup-compare item 5): the plan pills, each as wide as the widest, never cut. Up to three sit
 /// in one row, each at most its share of the card, their words shrinking to fit (Codex R1 #14); four sit in one row when
 /// the widest fits its share, else 2 × 2 (`RecordPopUpRules.pillsPerRow`, `pillWidth`), each row centred.
+/// 1.12.0 (Codex R1 #14 follow-up, spec item 2 "never cut"): a show pill's words, in this order: one line at the pill's
+/// size; else one line shrunk to fit its share (no smaller than `RecordPopUpRules.pillMinimumSize`, the 23 pt floor
+/// kept); else wrapped onto two lines (or more), never cut short with "…". Before, a label past the smallest size was
+/// truncated. The pill (`PigRootPillStyle(wraps:)`) and the row (`RecordPillRows`) grow to the wrapped height.
+private struct RecordPillLabel: View {
+    let words: String
+
+    /// The smallest size the words shrink to before they wrap.
+    private static let minimumSize = CGFloat(RecordPopUpRules.pillMinimumSize(size: Double(PigRootHeaderMetrics.pillSize),
+                                                                             floor: Double(PigType.minimum)))
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(words).lineLimit(1).multilineTextAlignment(.center)
+            // Fits when the words at their smallest size do (the hidden copy, bold: the widest weight); drawn at the
+            // pill's size, shrunk to the width it is given (its own ideal width is nil, so only the copy decides).
+            ZStack {
+                Text(words).lineLimit(1).font(.system(size: Self.minimumSize, weight: .bold)).hidden()
+                Text(words).lineLimit(1).multilineTextAlignment(.center)
+                    .pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale), size: PigRootHeaderMetrics.pillSize)
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
+            }
+            Text(words).lineLimit(nil).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 private struct RecordPillRows: Layout {
     var spacing: CGFloat
 
@@ -1771,6 +1811,9 @@ private struct RecordPillRows: Layout {
         // Codex R1 #14: one width, at most its share (a show's three stay one row; their words shrink to fit).
         widest.width = CGFloat(RecordPopUpRules.pillWidth(widest: Double(widest.width), width: offered, perRow: perRow,
                                                           spacing: Double(spacing)))
+        // Codex R1 #14 follow-up: the height at that width, so words that wrap there (never cut) make every pill as tall.
+        let atWidth = ProposedViewSize(width: widest.width, height: nil)
+        widest.height = subviews.map { $0.sizeThatFits(atWidth).height }.max() ?? widest.height
         return (widest, perRow)
     }
 

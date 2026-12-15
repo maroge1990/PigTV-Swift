@@ -29,6 +29,9 @@ nonisolated enum PigRootHeaderMetrics {
 /// translucent fill (S5); focus draws the shared ring and lift.
 struct PigRootPillStyle: ButtonStyle {
     var selected = false
+    /// 1.12.0 (Codex R1 #14 follow-up, spec item 2 "never cut"): the Record pop-up's show pills. Their label sets its own
+    /// lines (`RecordPillLabel`: shrinks to fit, then wraps, never "…") and the pill grows to them, never under its height.
+    var wraps = false
     @Environment(\.isFocused) private var focused
 
     /// The pill's fill: focus first, then the chosen one's rose tint, else the resting translucent fill.
@@ -53,7 +56,7 @@ struct PigRootPillStyle: ButtonStyle {
             // label is the whole name for VoiceOver.
             .lineLimit(1).truncationMode(.tail)
             .padding(.horizontal, PigRootHeaderMetrics.pillPadding)
-            .frame(height: PigRootHeaderMetrics.pillHeight)
+            .frame(minHeight: PigRootHeaderMetrics.pillHeight, maxHeight: wraps ? nil : PigRootHeaderMetrics.pillHeight)
             #if os(tvOS)
             .pigTarget()
             #endif

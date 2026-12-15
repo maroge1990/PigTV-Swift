@@ -43,6 +43,33 @@ final class RecordPopUpRulesTests: XCTestCase {
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: 976, count: 2, spacing: 18), 2, "two stay a row")
     }
 
+    /// Codex R1 #14 follow-up (spec item 2, "never cut"): a show pill's words shrink to fit, then wrap onto two lines;
+    /// never "…". The smallest size they shrink to keeps the television's 23 pt floor. Before, the label was one line
+    /// with a minimum scale and tail truncation, so a label past that scale was cut.
+    func testAShowPillShrinksThenWrapsAndIsNeverCut() throws {
+        XCTAssertEqual(RecordPopUpRules.pillMinimumSize(size: 26, floor: 23), 23, "the TV's floor: 26 pt shrinks to 23 at most")
+        XCTAssertEqual(RecordPopUpRules.pillMinimumSize(size: 40, floor: 23), 28, accuracy: 0.001, "else the minimum scale")
+        XCTAssertEqual(RecordPopUpRules.pillMinimumSize(size: 20, floor: 0), 14, accuracy: 0.001, "touch has no floor")
+        XCTAssertEqual(RecordPopUpRules.longFixturePillWords("Every new episode"), "Every new episode of this series")
+        let page = try SourceFiles.text("RecordPage.swift")
+        let label = try XCTUnwrap(page.range(of: "private struct RecordPillLabel: View {"))
+        let rows = try XCTUnwrap(page.range(of: "private struct RecordPillRows: Layout {"))
+        let body = String(page[label.upperBound..<rows.lowerBound])
+        let fits = try XCTUnwrap(body.range(of: "ViewThatFits(in: .horizontal) {"))
+        let options = String(body[fits.upperBound...])
+        let one = try XCTUnwrap(options.range(of: "Text(words).lineLimit(1).multilineTextAlignment(.center)\n")).lowerBound
+        let shrunk = try XCTUnwrap(options.range(of: ".pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale)")).lowerBound
+        let wrapped = try XCTUnwrap(options.range(of: "Text(words).lineLimit(nil)")).lowerBound
+        XCTAssertTrue(one < shrunk && shrunk < wrapped, "one line, then shrunk, then wrapped")
+        XCTAssertFalse(body.contains("truncationMode"), "the label is never cut short")
+        let switchStart = try XCTUnwrap(page.range(of: "private func whatSwitch(")).upperBound
+        let whatSwitch = String(page[switchStart...].prefix(1800))
+        XCTAssertTrue(whatSwitch.contains("RecordPillLabel(words: words)"), "the show pills draw the never-cut label")
+        XCTAssertTrue(whatSwitch.contains("PigRootPillStyle(selected: what == option, wraps: true)"), "the pill grows to it")
+        XCTAssertTrue(page.contains("widest.height = subviews.map { $0.sizeThatFits(atWidth).height }.max()"),
+                      "the row takes the wrapped height")
+    }
+
     /// Codex R2 #10 (Q6 A, "default = best feed airing"): a new game recording's Quality default is the first (best)
     /// airing on now, else the first still to come; never a better feed starting later while the game is on.
     func testTheQualityDefaultIsTheBestFeedAiringNowElseTheFirstToCome() {

@@ -19,11 +19,12 @@ final class RecordPageUITests: XCTestCase {
         add(shot)
     }
 
-    private func launch(_ screen: String, flip: String? = nil, page: String? = nil) -> XCUIApplication {
+    private func launch(_ screen: String, flip: String? = nil, page: String? = nil, longPills: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
         if let flip { app.launchEnvironment["PIGTV_UI_TEST_RECORD_FLIP"] = flip }
         if let page { app.launchEnvironment["PIGTV_UI_TEST_RECORD_PAGE"] = page }
+        if longPills { app.launchEnvironment["PIGTV_UI_TEST_RECORD_LONG_PILLS"] = "1" }
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 15), "no record page")
@@ -66,6 +67,31 @@ final class RecordPageUITests: XCTestCase {
         attach(app, "record-programme")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { !any["record.page"].exists }, "Back did not close the page")
+    }
+
+    /// Codex R1 #14 follow-up (spec item 2, "never cut"): a show's three pills with words too long for one line even at
+    /// their smallest size (PIGTV_UI_TEST_RECORD_LONG_PILLS=1: " of this series" after each) keep their whole words:
+    /// each pill's label is its full title, and the three stay one row of one width and one height inside the page.
+    /// Before, such a label shrank to its minimum scale and was then cut with "…".
+    @MainActor
+    func testAShowsLongPillWordsAreNeverCut() throws {
+        let app = launch("record", longPills: true)
+        let titles = [("this", "This programme"), ("newEpisodes", "Every new episode"), ("episodes", "Every episode")]
+        var frames: [CGRect] = []
+        for (id, title) in titles {
+            let pill = app.buttons["record.what.\(id)"]
+            XCTAssertTrue(pill.waitForExistence(timeout: 5), "no \(id) pill")
+            XCTAssertEqual(pill.label, title + " of this series", "the pill's label is its whole title")
+            frames.append(pill.frame)
+        }
+        XCTAssertLessThanOrEqual((frames.map(\.midY).max() ?? 0) - (frames.map(\.midY).min() ?? 0), 2, "one row: \(frames)")
+        XCTAssertLessThanOrEqual((frames.map(\.width).max() ?? 0) - (frames.map(\.width).min() ?? 0), 2, "one width: \(frames)")
+        XCTAssertLessThanOrEqual((frames.map(\.height).max() ?? 0) - (frames.map(\.height).min() ?? 0), 2, "one height: \(frames)")
+        let page = app.descendants(matching: .any)["record.page"].frame
+        for frame in frames {
+            XCTAssertTrue(frame.minX >= page.minX - 1 && frame.maxX <= page.maxX + 1, "a pill runs past the page: \(frame) in \(page)")
+        }
+        attach(app, "record-programme-long-pills")
     }
 
     /// A game on three channels: no plan pills (1.12.0 item 12), the Quality list (quality first, the channel under it,
