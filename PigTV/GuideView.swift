@@ -389,8 +389,8 @@ struct GuideView: View {
         #if os(tvOS)
         // C4: the category list card at the content's top-left (x 80, y 140), the page behind under its scrim. A
         // cover, so focus and Menu stay in it (Codex round 1 on 1.2.0: the tab bar and the page's own actions
-        // were reachable around an overlay).
-        .fullScreenCover(isPresented: $categoryListOpen, onDismiss: categoryListClosed) { categoryListCard }
+        // were reachable around an overlay). 1.12.0 (item 3): the pop-up's cover (`pigPopUp`), so it fades and grows.
+        .pigPopUp(isPresented: $categoryListOpen, onDismiss: categoryListClosed) { categoryListCard }
         #endif
         // D2: on the Apple TV the content starts at y 140 under the tab bar. Elsewhere no top inset under the
         // header: it sits at the same corner on every tab (PigPageHeader).
@@ -615,6 +615,8 @@ struct GuideView: View {
                                       setCategoryList(open: false)
                                   } : nil,
                                   close: { setCategoryList(open: false) })
+                // 1.12.0 (item 3): it grows about its own centre, where it sits.
+                .pigPopUpCard(width: .narrow)
                 .padding(.leading, GuideCategoryMetrics.cardOrigin.x).padding(.top, GuideCategoryMetrics.cardOrigin.y)
         }
         .ignoresSafeArea()

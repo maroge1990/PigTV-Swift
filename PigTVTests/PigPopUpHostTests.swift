@@ -210,5 +210,16 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).hostedPopUp)
         PadIdiom.isPad = false
         XCTAssertFalse(AppPresentation.watchAsk(recording, position: 30).hostedPopUp, "the iPhone and the TV keep theirs")
+        // 1.12.0 (item 3): the TV presents Record and the Watch card through pigPopUp (its cover with the fade and grow);
+        // the iPhone keeps its pages.
+        #if os(tvOS)
+        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp)
+        XCTAssertFalse(AppPresentation.recording(recording).presentsAsPopUp, "a page")
+        XCTAssertFalse(AppPresentation.playRecording(recording).presentsAsPopUp, "a player")
+        #else
+        XCTAssertFalse(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp, "the iPhone keeps its pages")
+        PadIdiom.isPad = true
+        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp)
+        #endif
     }
 }

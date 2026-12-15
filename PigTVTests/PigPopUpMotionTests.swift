@@ -40,6 +40,20 @@ final class PigPopUpMotionTests: XCTestCase {
         XCTAssertEqual(PigPopUpMotion.captureScale, 1, "one pixel a point under a 6 pt blur")
     }
 
+    /// 1.12.0 (item 3, fade and grow on the Apple TV): a TV pop-up's cover opens a request at once when nothing is up,
+    /// plays the close before it leaves, and a request made meanwhile waits for that close (never stacked).
+    func testTheTVCoverOpensClosesFirstAndNeverStacks() {
+        let first = AnyHashable("first"), second = AnyHashable("second")
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: nil, requested: nil, closing: false), .none)
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: nil, requested: first, closing: false), .open)
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: first, closing: false), .none, "the same one again")
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: nil, closing: false), .close, "the close plays first")
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: second, closing: false), .close,
+                       "a second closes the first; it opens once the first has gone")
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: second, closing: true), .none, "already closing")
+        XCTAssertEqual(PigPopUpMotion.coverStep(shown: first, requested: nil, closing: true), .none)
+    }
+
     // MARK: The card
 
     func testTheCardGrowsFrom94PercentAnd97ForTheWideCard() {

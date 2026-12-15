@@ -85,20 +85,28 @@ struct PigPopUpBackdrop: View {
     /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
     static let scrim = Color.pigMediaCanvas
 
+    /// 1.12.0 (item 3): the pop-up's cover motion (`pigPopUp`): the blur and the dim come and go with it; nil (a cover
+    /// presented some other way) draws it open.
+    var cover: PigPopUpCoverState? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// The page as it was when this pop-up opened.
     @State private var capture: UIImage?
 
     var body: some View {
-        let stage = PigPopUpMotion.Stage.open
+        let stage = cover?.stage ?? .open
         let look = PigPopUpMotion.backdropLook(hasCapture: capture != nil, reduceTransparency: reduceTransparency)
         ZStack {
             if look == .blurredCapture, let capture {
                 Image(uiImage: capture)
                     .resizable()
-                    .blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
+                    .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
+                        $0.blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
+                    }
             }
-            Self.scrim.opacity(PigPopUpMotion.dim(reduceTransparency: reduceTransparency) * PigPopUpMotion.backdrop(stage))
+            Self.scrim.opacity(PigPopUpMotion.dim(reduceTransparency: reduceTransparency))
+                .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
+                    $0.opacity(PigPopUpMotion.backdrop(stage))
+                }
         }
         .background { PigPopUpCaptureView { capture = $0 } }
         .ignoresSafeArea()
@@ -228,13 +236,23 @@ private struct PigPopUpPresentation: ViewModifier {
 
 private struct PigPopUpBackground: ViewModifier {
     @Environment(\.pigPopUpCard) private var hosted
+    /// 1.12.0 (item 3): a TV pop-up's cover motion, which its backdrop follows.
+    @Environment(\.pigPopUpCover) private var cover
 
     func body(content: Content) -> some View {
         if hosted != nil {
             content
         } else {
-            content.presentationBackground { PigPopUpBackdrop() }
+            content.presentationBackground { backdrop }
         }
+    }
+
+    private var backdrop: PigPopUpBackdrop {
+        #if os(tvOS)
+        PigPopUpBackdrop(cover: cover)
+        #else
+        PigPopUpBackdrop()
+        #endif
     }
 }
 

@@ -60,6 +60,17 @@ enum AppPresentation: Identifiable {
     /// Shown by the iPad's pop-up host on this device: a pop-up, on an iPad.
     var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
 
+    /// Presented through `pigPopUp`: the iPad's host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
+    /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them). The iPhone keeps
+    /// its pages.
+    var presentsAsPopUp: Bool {
+        #if os(tvOS)
+        isPadPopUp
+        #else
+        hostedPopUp
+        #endif
+    }
+
     /// Shown full screen on every platform (a player), not as a page.
     var isPlayer: Bool {
         switch self {
@@ -222,7 +233,7 @@ final class AppPresenter {
 extension View {
     /// The presentation layer's host, at the tab container (LibraryView): the presenter's page as a detail cover.
     func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
-        detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen || $0.hostedPopUp ? nil : $0 } },
+        detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen || $0.presentsAsPopUp ? nil : $0 } },
                                   set: { presenter.hostSet($0) }),
                     onDismiss: { presenter.didDismiss() }) { item in
             if let browse {
@@ -252,7 +263,7 @@ extension View {
         // The player's own layer: full screen on iOS too (a page is a sheet there). Hosted on a background so it never
         // shares a view with the page cover.
         .background {
-            Color.clear.fullScreenCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen && !$0.hostedPopUp ? $0 : nil } },
+            Color.clear.fullScreenCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen && !$0.presentsAsPopUp ? $0 : nil } },
                                                       set: { presenter.hostSet($0) }),
                                         onDismiss: { presenter.didDismiss() }) { item in
                 if let browse, case .search(let from) = item {
@@ -272,8 +283,8 @@ extension View {
         }
         // 1.11.1 (item 13): the iPad's pop-ups (Record, the Watch card, the programme and channel cards) in the pop-up
         // host over the blurred page, never a sheet or a cover; the presenter's one-at-a-time rule holds (its
-        // `didDismiss` once the card has gone).
-        .pigPopUp(item: Binding(get: { presenter.presented.flatMap { $0.hostedPopUp ? $0 : nil } },
+        // `didDismiss` once the card has gone). 1.12.0 (item 3): the Apple TV's too, in their covers with the fade and grow.
+        .pigPopUp(item: Binding(get: { presenter.presented.flatMap { $0.presentsAsPopUp ? $0 : nil } },
                                 set: { presenter.hostSet($0) }),
                   onDismiss: { presenter.didDismiss() }) { item in
             if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
@@ -293,6 +304,10 @@ private struct AppPopUp: View {
         case .record(let request):
             // On the iPad a card over the blurred page (RecordPage draws it in the host), no longer a form sheet.
             RecordPage(model: browse, presenter: presenter, request: request) { presenter.dismiss() }
+                #if os(tvOS)
+                // 1.12.0 (item 3): the TV's centred 1120 card grows as the widest card (97 %), about the screen's centre.
+                .pigPopUpCard(width: .wide)
+                #endif
         case .watchAsk(let recording, let position):
             // R4: Resume or Start again replaces the card with the player (the presenter closes it first).
             WatchAskCard(title: recording.title, position: position,

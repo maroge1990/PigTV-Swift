@@ -105,6 +105,22 @@ nonisolated enum PigPopUpMotion {
     /// memory), and it is released when the cover closes.
     static let captureScale: Double = 1
 
+    /// 1.12.0 (item 3, fade and grow on the Apple TV): what a TV pop-up's cover does when its site's request changes.
+    enum CoverStep: Equatable, Sendable {
+        case none
+        /// Show the request now (nothing is up).
+        case open
+        /// Play the close; the cover leaves at its end, and a request made meanwhile opens then (never stacked).
+        case close
+    }
+
+    /// The cover's step for the request on screen (`shown`), the site's request now, and whether a close is playing.
+    static func coverStep(shown: AnyHashable?, requested: AnyHashable?, closing: Bool) -> CoverStep {
+        guard let shown else { return requested == nil ? .none : .open }
+        if requested == shown || closing { return .none }
+        return .close
+    }
+
     /// The card's opacity.
     static func cardOpacity(_ stage: Stage, reduceMotion: Bool) -> Double {
         switch stage {

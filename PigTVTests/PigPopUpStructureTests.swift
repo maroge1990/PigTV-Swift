@@ -139,6 +139,26 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(helper.contains("PigPopUpMotion.backdropLook("), "the TV's backdrop picks its look by the one rule")
     }
 
+    /// 1.12.0 (item 3, fade and grow on the Apple TV): the TV's pop-ups present through `pigPopUp` (its cover with the
+    /// motion), not a plain cover: Record and the Watch card (the app presenter), the Watch card on the Recordings pages,
+    /// the Guide's Category list. The cover comes without the system's fade, closes on Menu with the close motion, keeps
+    /// the pop-up up while its content says so, and the card grows. On 1.11.1 the TV presented each in a plain
+    /// fullScreenCover (the Guide's own, the presenter's detail cover), so this failed.
+    func testTheTelevisionsPopUpsPresentThroughTheCoverWithTheMotion() throws {
+        let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
+        XCTAssertTrue(guide.contains(".pigPopUp(isPresented: $categoryListOpen"), "the Category list's cover has the motion")
+        XCTAssertFalse(guide.contains("fullScreenCover("), "the Guide presents no plain cover on the TV")
+        XCTAssertTrue(guide.contains(".pigPopUpCard(width: .narrow)"), "the Category list's card grows")
+        let presenter = Self.televisionCode(try SourceFiles.text("AppPresenter.swift")).joined(separator: "\n")
+        XCTAssertTrue(presenter.contains("$0.presentsAsPopUp ? $0 : nil"), "Record and the Watch card present through pigPopUp")
+        XCTAssertTrue(presenter.contains(".pigPopUpCard(width: .wide)"), "the Record card grows as the widest card")
+        let host = Self.televisionCode(try SourceFiles.text("PigPopUpHost.swift")).joined(separator: "\n")
+        XCTAssertTrue(host.contains("PigPopUpTVCover("), "pigPopUp's TV branch is the cover with the motion")
+        XCTAssertTrue(host.contains("transaction.disablesAnimations = true"), "the cover comes and goes without the system fade")
+        XCTAssertTrue(host.contains(".onExitCommand(perform: close)"), "Menu plays the close")
+        XCTAssertTrue(host.contains("cover.dismissDisabled"), "Menu leaves it up while its content says so (Record saving)")
+    }
+
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {
         let sample = """
         .sheet(item: $x) { Text("") }

@@ -11,7 +11,8 @@ import UIKit
 // from wherever its open has got to; nothing under the backdrop takes a touch until it starts to close; a card with a
 // field keeps the keyboard's room. A second pop-up closes the first, then opens (never stacked). Sites present through
 // `pigPopUp(item:)` / `pigPopUp(isPresented:)`, which mirror `fullScreenCover`'s arguments; without the host (the Apple
-// TV, the iPhone: "iPhone later") they are exactly that cover, with `PigPopUpBackdrop`.
+// TV, the iPhone: "iPhone later") they are that cover, with `PigPopUpBackdrop`. 1.12.0 (items 1 and 3): on the Apple TV
+// the cover draws S16 from a capture of the page and plays the same fade and grow inside it (`PigPopUpTVCover`).
 
 /// One pop-up the host shows, or will once what is up has gone. Its content is the presenting site's, kept fresh by the
 /// site (`PigPopUpRelay`) and drawn in the site's environment, as a cover's would be.
@@ -259,6 +260,26 @@ private struct PigPopUpDismissKey: EnvironmentKey {
     static let defaultValue: (@MainActor () -> Void)? = nil
 }
 
+private struct PigPopUpCoverKey: EnvironmentKey {
+    static let defaultValue: PigPopUpCoverState? = nil
+}
+
+/// 1.12.0 (item 3, POPUP-MOTION-SPEC B on the Apple TV): one TV pop-up cover's motion (`pigPopUp` without the host on
+/// tvOS): where its fade and grow is, and whether its content keeps it up for now (Record while it saves).
+@Observable @MainActor
+final class PigPopUpCoverState {
+    var stage: PigPopUpMotion.Stage = .before
+    /// `pigPopUpDismissDisabled`: Menu leaves it up.
+    var dismissDisabled = false
+    /// The close playing now: its end dismisses the cover only if no other close or open came meanwhile.
+    @ObservationIgnored var closing: UUID?
+
+    /// The cover's first frame is drawn at the start values: now it opens.
+    func appeared() {
+        if stage == .before { stage = .open }
+    }
+}
+
 /// What a hosted pop-up's card grows by (`pigPopUpCard`): nil outside the host.
 nonisolated struct PigPopUpCardState: Equatable, Sendable {
     var stage: PigPopUpMotion.Stage
@@ -283,6 +304,12 @@ extension EnvironmentValues {
     var pigPopUpDismiss: (@MainActor () -> Void)? {
         get { self[PigPopUpDismissKey.self] }
         set { self[PigPopUpDismissKey.self] = newValue }
+    }
+
+    /// 1.12.0 (item 3): inside a TV pop-up's cover (`pigPopUp` on tvOS), its motion; nil elsewhere.
+    var pigPopUpCover: PigPopUpCoverState? {
+        get { self[PigPopUpCoverKey.self] }
+        set { self[PigPopUpCoverKey.self] = newValue }
     }
 }
 
@@ -471,13 +498,16 @@ extension View {
 private struct PigPopUpCardMotion: ViewModifier {
     let width: PadCardWidth
     @Environment(\.pigPopUpCard) private var card
+    /// 1.12.0 (item 3): in a TV pop-up's cover the card grows by the cover's stage.
+    @Environment(\.pigPopUpCover) private var cover
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     #if DEBUG
     @Environment(\.pigPopUpHost) private var host
     #endif
 
     func body(content: Content) -> some View {
-        let stage = card?.stage ?? .open
-        let reduceMotion = card?.reduceMotion ?? true
+        let stage = card?.stage ?? cover?.stage ?? .open
+        let reduceMotion = card?.reduceMotion ?? (cover == nil ? true : systemReduceMotion)
         content
             .animation(PigMotion.popUp(PigPopUpMotion.scaleCurve(into: stage, reduceMotion: reduceMotion))) {
                 $0.scaleEffect(CGFloat(PigPopUpMotion.cardScale(stage, width: width, reduceMotion: reduceMotion)))
@@ -492,10 +522,13 @@ private struct PigPopUpDismissDisabled: ViewModifier {
     let disabled: Bool
     @Environment(\.pigPopUpHost) private var host
     @Environment(\.pigPopUpCard) private var card
+    @Environment(\.pigPopUpCover) private var cover
 
     func body(content: Content) -> some View {
         content.onChange(of: disabled, initial: true) { _, now in
             if card != nil { host?.dismissDisabled = now }
+            // 1.12.0 (item 3): a TV pop-up's cover stays up on Menu meanwhile.
+            cover?.dismissDisabled = now
         }
     }
 }
@@ -550,7 +583,12 @@ private struct PigPopUpItem<Item: Identifiable, Card: View>: ViewModifier {
                 // The site went (its page closed): its pop-up goes with it, as a cover would.
                 .onDisappear { host.dismiss(owner: owner) }
         } else {
+            #if os(tvOS)
+            // 1.12.0 (item 3): the TV's cover, with the pop-up's fade and grow.
+            content.modifier(PigPopUpTVCover(item: $item, onDismiss: onDismiss, afterClose: afterClose, card: card))
+            #else
             content.fullScreenCover(item: $item, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose), content: card)
+            #endif
         }
     }
 
@@ -592,8 +630,17 @@ private struct PigPopUpFlag<Card: View>: ViewModifier {
                 .background { relay(host) }
                 .onDisappear { host.dismiss(owner: owner) }
         } else {
+            #if os(tvOS)
+            // 1.12.0 (item 3): the TV's cover, with the pop-up's fade and grow (the flag as its one request).
+            let flag = $isPresented
+            let card = self.card
+            content.modifier(PigPopUpTVCover(item: Binding<PigPopUpFlagRequest?>(get: { flag.wrappedValue ? PigPopUpFlagRequest() : nil },
+                                                                                 set: { flag.wrappedValue = $0 != nil }),
+                                             onDismiss: onDismiss, afterClose: afterClose, card: { _ in card() }))
+            #else
             content.fullScreenCover(isPresented: $isPresented, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose),
                                     content: card)
+            #endif
         }
     }
 
@@ -627,6 +674,133 @@ enum PigPopUpCancel {
         { if binding.wrappedValue { binding.wrappedValue = false } }
     }
 }
+
+#if os(tvOS)
+/// A flag's one request, as its TV cover's item.
+private struct PigPopUpFlagRequest: Identifiable {
+    var id: Int { 0 }
+}
+
+/// 1.12.0 (item 3, POPUP-MOTION-SPEC B "Fade and grow" on the Apple TV): a pop-up's cover, so the system keeps the focus
+/// inside it, Menu, focus back on what opened it and one cover at a time; inside it the backdrop (S16) and the card fade
+/// and grow by `PigPopUpMotion` (94 % to 100 %, 97 % for the wide card; Reduce Motion a fade only). The cover itself comes
+/// and goes without the system's fade: it shows the site's request (`shown`) at once, and when the site lets it go the
+/// close plays first and the cover leaves at its end. A second request waits for that, then opens (never stacked).
+/// Simulator check (the Mac gate): that presenting under `disablesAnimations` drops tvOS's cover fade. If it does not,
+/// the result is the system's fade with the grow inside it, acceptable for now.
+private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
+    @Binding var item: Item?
+    let onDismiss: (() -> Void)?
+    let afterClose: (() -> Void)?
+    let card: (Item) -> Card
+    /// The request on screen: the site's, kept until its close has played.
+    @State private var shown: Item?
+    @State private var cover = PigPopUpCoverState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: Binding(get: { shown }, set: { if $0 == nil { systemClosed() } }),
+                             onDismiss: dismissed) { presented in
+                PigPopUpCoverContent(cover: cover, close: { requestClose() }) {
+                    card(current(presented))
+                }
+            }
+            .onChange(of: item?.id, initial: true) { _, _ in sync() }
+            // A play started from outside (a Top Shelf channel, a timer) closes it, as a detail cover (#14).
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+                if let shown { PigPopUpCancel.item($item, id: shown.id)() }
+            }
+    }
+
+    /// The site's latest copy of the request on screen (it follows the site, as a cover's content did).
+    private func current(_ presented: Item) -> Item {
+        if let item, item.id == presented.id { return item }
+        return presented
+    }
+
+    private func sync() {
+        let step = PigPopUpMotion.coverStep(shown: shown.map { AnyHashable($0.id) },
+                                            requested: item.map { AnyHashable($0.id) },
+                                            closing: cover.stage == .after)
+        switch step {
+        case .open: if let item { open(item) }
+        case .close: close()
+        case .none: break
+        }
+    }
+
+    private func open(_ request: Item) {
+        cover.closing = nil
+        cover.dismissDisabled = false
+        cover.stage = .before
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { shown = request }
+    }
+
+    /// The close plays (the backdrop clears, the card fades and shrinks), then the cover leaves at once.
+    private func close() {
+        guard shown != nil, cover.stage != .after else { return }
+        cover.stage = .after
+        let token = UUID()
+        cover.closing = token
+        let cover = self.cover
+        let shownState = $shown
+        let seconds = PigPopUpMotion.closeSeconds(reduceMotion: reduceMotion)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard cover.closing == token else { return }
+            cover.closing = nil
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { shownState.wrappedValue = nil }
+        }
+    }
+
+    /// Menu (unless the content handles it, or keeps the pop-up up while it saves): the site lets it go, so it closes.
+    private func requestClose() {
+        guard !cover.dismissDisabled, cover.stage != .after, let shown else { return }
+        PigPopUpCancel.item($item, id: shown.id)()
+    }
+
+    /// The system took the cover down itself: the site lets it go too.
+    private func systemClosed() {
+        cover.closing = nil
+        let gone = shown
+        shown = nil
+        if let gone { PigPopUpCancel.item($item, id: gone.id)() }
+    }
+
+    /// The cover has gone: the site's dismissal (as the cover's was), then a request made meanwhile opens.
+    private func dismissed() {
+        cover.closing = nil
+        cover.stage = .before
+        pigPopUpCoverDismissal(onDismiss, afterClose)?()
+        sync()
+    }
+}
+
+/// A TV pop-up cover's content: the card fades by the cover's stage (its grow is `pigPopUpCard`, its backdrop
+/// `pigPopUpBackground`), opens once its first frame is drawn, and Menu closes it with the close motion.
+private struct PigPopUpCoverContent<Card: View>: View {
+    let cover: PigPopUpCoverState
+    let close: () -> Void
+    @ViewBuilder let card: () -> Card
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let stage = cover.stage
+        card()
+            .environment(\.pigPopUpCover, cover)
+            .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: stage, reduceMotion: reduceMotion))) {
+                $0.opacity(PigPopUpMotion.cardOpacity(stage, reduceMotion: reduceMotion))
+            }
+            .onExitCommand(perform: close)
+            .onAppear { cover.appeared() }
+    }
+}
+#endif
 
 /// Hands a site's pop-up to the host each time the site draws, so the pop-up follows the site's state (its clock, its
 /// lists) as a cover's content did. A representable because its update is where SwiftUI hands a view's new state to
