@@ -217,38 +217,23 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(channelCard.exists, "the channel card is still up under it (stacked)")
     }
 
-    /// 110 (#57's Apple half): the day strip's last chip, Search, opens the Guide's Search page (1.12.0: no Jump to, no
-    /// day and hour panel); a search finds programmes in the loaded guide, and a result opens that programme's page.
+    /// 1.12.0 (item 11, Mark 15 Dec 10:50Z): the day strip ends on its last day; Jump to is gone and no Search chip
+    /// takes its place (the TV Guide has no way into Search in 1.12.0). Walking right along the strip from the grid
+    /// never reaches a Search or Jump to chip.
     @MainActor
-    func testTheStripsSearchChipOpensSearchAndAResultOpensItsProgramme() throws {
+    func testTheStripHasNoJumpToAndNoSearchChip() throws {
         let app = launch(search: "Highlights")
         enterFirstRow(app)
-        var upPath: [String] = [focusedID(app)]
-        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.day.") && focusedID(app) != "guide.search" {
-            XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
+        var path: [String] = [focusedID(app)]
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.day.") {
+            XCUIRemote.shared.press(.up); path.append(focusedID(app))
         }
-        for _ in 0..<30 where focusedID(app) != "guide.search" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
-        XCTAssertEqual(focusedID(app), "guide.search", "could not reach Search: \(upPath)")
-        XCUIRemote.shared.press(.select)
-        let field = app.descendants(matching: .any)["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")
-        XCTAssertFalse(app.buttons["Show guide"].exists, "the day and hour panel is gone")
-        let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Programmes · next 24 hours · ")).firstMatch
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "no programme results")
-        XCTAssertNotEqual(heading.label, "Programmes · next 24 hours · 0")
-        var path: [String] = []
-        for _ in 0..<6 where !focusedLabel(app).hasPrefix("Highlights") { XCUIRemote.shared.press(.down); path.append(focusedLabel(app)) }
-        let result = focusedLabel(app)
-        XCTAssertTrue(result.hasPrefix("Highlights"), "could not reach a result: \(path)")
-        XCUIRemote.shared.press(.select)
-        // 1.12.0 (item 8): a result opens the programme card over the Search page (the page stays a page).
-        let card = app.descendants(matching: .any)["guide.card.programme"]
-        XCTAssertTrue(card.waitForExistence(timeout: 5), "the result did not open its card")
-        let title = String(result.prefix { $0 != "," })
-        XCTAssertTrue(card.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists,
-                      "the card is not the result's programme")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil { field.exists && self.focusedLabel(app) == result }, "Back did not return to the result: \(focusedLabel(app))")
+        XCTAssertTrue(focusedID(app).hasPrefix("guide.day."), "could not reach the day strip: \(path)")
+        for _ in 0..<30 { XCUIRemote.shared.press(.right); path.append(focusedID(app)) }
+        XCTAssertFalse(path.contains("guide.search"), "a Search chip in the strip: \(path)")
+        XCTAssertFalse(app.buttons["guide.search"].exists, "a Search chip in the strip")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Jump to")).firstMatch.exists,
+                       "Jump to is still in the strip")
     }
 
     /// Moves focus onto `target` by its frame (as BrandDepthUITests does).

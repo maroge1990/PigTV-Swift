@@ -49,13 +49,16 @@ final class GuideNoJumpTests: XCTestCase {
         XCTAssertTrue(pages.contains("case jump"))
     }
 
-    func testTheTVStripHasASearchChipAndNoJump() throws {
+    /// 1.12.0 (item 11, Mark 15 Dec 10:50Z, decision card): the Jump to chip goes entirely and is NOT replaced by a
+    /// Search chip; the TV Guide's band is the Category button and the day chips, as before, with no way into Search
+    /// in 1.12.0. Before this change the strip drew a `searchChip` ("guide.search") in Jump to's place.
+    func testTheTVStripHasNoJumpAndNoSearchChip() throws {
         let strip = try SourceFiles.text("GuideDayStrip.swift")
-        XCTAssertTrue(strip.contains("searchChip"), "the strip's last chip is Search")
-        XCTAssertTrue(strip.contains("Text(\"Search\")") && strip.contains("\"guide.search\""))
+        XCTAssertFalse(strip.contains("searchChip"), "no Search chip in Jump to's place")
+        XCTAssertFalse(strip.contains("\"guide.search\""))
         XCTAssertFalse(strip.contains("jump") || strip.contains("Jump"))
         let view = try SourceFiles.text("GuideView.swift")
-        XCTAssertTrue(view.contains("search: { path.append(.search) })"), "the chip opens the Guide's Search page")
+        XCTAssertFalse(view.contains("search: { path.append(.search) })"), "the strip opens no Search page")
     }
 
     func testTheJumpFixtureScreenIsGone() throws {
