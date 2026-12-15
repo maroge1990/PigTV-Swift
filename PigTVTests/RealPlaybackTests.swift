@@ -986,6 +986,13 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701", "702"])
         XCTAssertEqual(server.http.requests(path: "/api/playback/hang1", method: "DELETE").count, 1,
                        "the failed feed's session is released")
+        // 1.12.0 Codex R1 #15: before the next feed's resolve, by the fake server's own request log (a count alone would
+        // pass with the release after it).
+        let log = server.http.requests.map { "\($0.method) \($0.path)" }
+        let release = try XCTUnwrap(log.firstIndex(of: "DELETE /api/playback/hang1"))
+        let resolves = log.indices.filter { log[$0] == "POST /api/playback/resolve" }
+        XCTAssertEqual(resolves.count, 2)
+        XCTAssertLessThan(release, try XCTUnwrap(resolves.last), "the failed session is released before the second resolve")
         await app.endPlayback(playback)
         server.http.stop()
     }
