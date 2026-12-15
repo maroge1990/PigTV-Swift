@@ -1204,6 +1204,70 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R2 #7: a rate-limited resolve (429) is not the feed's failure: the play shows the error with every
+    /// other feed still ahead of it. Before, any resolve error moved on, so a server-wide refusal used up every feed.
+    func testARateLimitedResolveNeverStepsDown() async throws {
+        try requireStepDown()
+        let server = try FakePigTVServer(resolve: { _, _ in
+            .json(#"{"error":"Too many attempts","retryAfterSec":60}"#, status: 429)
+        })
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.start()
+        try await waitFor("the error") { playback.error != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701"], "no other feed resolved")
+        XCTAssertEqual(playback.channel.id, "1:701")
+        XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["1:702", "2:88"], "no feed used up")
+        XCTAssertTrue(playback.canRetry)
+        XCTAssertTrue(PlaybackModel.isFeedFailure(PigTVError.serverMessage("This channel is not available right now.", status: 503)))
+        XCTAssertTrue(PlaybackModel.isFeedFailure(PigTVError.serverMessage("The provider refused this channel (HTTP 403).", status: 502)))
+        let others: [Error] = [PigTVError.rateLimited(retryAfterSec: 60), PigTVError.unauthorised, PigTVError.forbidden,
+                               PigTVError.http(500), PigTVError.http(404), PigTVError.decoding,
+                               URLError(.notConnectedToInternet)]
+        for other in others {
+            XCTAssertFalse(PlaybackModel.isFeedFailure(other), "\(other)")
+        }
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 Codex R2 #7: the step-down is for the start alone. After the match has played, a failure and then Try
+    /// again whose resolve fails stays on the feed playing, with the error. Before, the queue outlived the first picture
+    /// and Try again (which starts the play afresh) stepped quietly to another feed.
+    func testAMidGameFailureThenTryAgainNeverStepsDown() async throws {
+        try requireFixture()
+        try requireStepDown()
+        let failing = Locked(false)
+        let server = try FakePigTVServer(resolve: { count, request in
+            let body = (try? JSONSerialization.jsonObject(with: request.body) as? [String: Any]) ?? [:]
+            return failing.value && body["channelId"] as? String == "701"
+                ? .json(#"{"error":"This channel is not available right now."}"#, status: 503)
+                : FakePigTVServer.decision(session: "s\(count)")
+        })
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.recoveryDelays = [] // no automatic reconnect: the failure is shown at once
+        playback.start()
+        try await waitFor("the best feed playing") { isPlaying(playback) }
+        XCTAssertTrue(playback.stepDown.isEmpty, "cleared at the first picture")
+
+        failing.value = true
+        playback.playbackFailed(detail: "The stream stopped.", codeName: "StallTimeout")
+        XCTAssertNotNil(playback.error)
+        XCTAssertTrue(playback.canRetry)
+        playback.retry()
+        try await waitFor("Try again's failure", timeout: 15) { server.resolves.count == 2 && playback.error != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701", "701"], "no step-down")
+        XCTAssertEqual(playback.channel.id, "1:701")
+        XCTAssertTrue(playback.canRetry)
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
     /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
     func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
         try requireStepDown()

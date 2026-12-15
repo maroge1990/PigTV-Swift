@@ -23,6 +23,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// no error, the tuning card stays; only the last one's failure is shown. Conflicts are never stepped past (a
     /// takeover needs the viewer's choice) and nothing is ever forced. Codex R1 #7: each feed carries its airing of the
     /// game and is tuned only inside it (checked when stepped to and again just before its resolve); the Apple TV's only.
+    /// Codex R2 #7: emptied at the first picture; only a feed's own failure moves on (`isFeedFailure`).
     var stepDown: [StepDownFeed] = []
     struct StepDownFeed {
         let channel: Channel
@@ -495,7 +496,10 @@ final class PlaybackModel: ObservableObject, Identifiable {
             }
             // 1.12.0 Codex R1 #6: only this feed's own failure (its resolve refused or failed, or an answer with no usable
             // address) steps down; a release that fails, or the audio session, stays on its own path and uses up no feed.
-            var feedFailed = false
+            // Codex R2 #7: and of a resolve's failures only the feed's own (`isFeedFailure`): `resolving` while its resolve
+            // is out, `addressing` while its answer's address is read.
+            var resolving = false
+            var addressing = false
             do {
                 // Recovery releases before resolving; stop() waits for this task.
                 if let oldSession = sessionID {
@@ -524,11 +528,12 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 // ('fmt?') asks for re-encoded audio straight away.
                 let audioEncode = AudioEncodeMemory.contains(channel.identityKey)
                 audioEncodeRequested = audioEncode
-                feedFailed = true
+                resolving = true
                 let decision: PlaybackDecision = try await client.request("playback/resolve", method: "POST",
                     body: ResolveBody(sourceId: channel.sourceId, channelId: channel.rawID,
                         capabilities: PlaybackCapabilities.current(), force: forcing,
                         audioEncode: audioEncode ? true : nil, eventId: eventID))
+                resolving = false
                 PigTVSignpost.event("LiveResolveResponse")
                 warmAdopted = decision.warm == true
                 if warmAdopted { PigTVSignpost.event("LiveWarmAdopted") }
@@ -538,8 +543,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 if let fallback = decision.fallback { adopt(fallback) }
                 // 1.12.0 Codex R1 #6: the feed the server is playing (a fallback's included) is never stepped to again.
                 stepDown.removeAll { $0.channel.id == channel.id }
+                addressing = true
                 let url = try client.playbackURL(decision.url)
-                feedFailed = false
+                addressing = false
                 var context = PlaybackEvent(event: "play-start")
                 context.strategy = ["direct", "transcode"].contains(decision.strategy) ? decision.strategy : "unknown"
                 context.container = ["hls", "mp4", "fmp4", "mpegts"].contains(decision.container ?? "") ? decision.container : nil
@@ -578,8 +584,10 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     // try again within the same window; a permanent error is shown at once (#139).
                     reconnecting = true
                     retryAfter = max(delay, wait)
-                } else if feedFailed, stepToNextFeed() {
-                    // 1.12.0 (item 12, Q7 B): this feed would not start: the next one, at once and quietly.
+                } else if addressing || (resolving && Self.isFeedFailure(error)), stepToNextFeed() {
+                    // 1.12.0 (item 12, Q7 B): this feed would not start: the next one, at once and quietly. Codex R2 #7: a
+                    // rate limit, a sign-in or permission refusal, a network or server failure that names no feed keeps
+                    // the error below, and uses up no feed.
                     retryAfter = 0
                 } else {
                     // Review of 206 (M1): an optional in the sentence drew "Optional(…)" on screen; it is unwrapped there.
@@ -613,6 +621,16 @@ final class PlaybackModel: ObservableObject, Identifiable {
         programmes = next.programmes
         feedAiring = (start: next.start, end: next.end)
         return true
+    }
+
+    /// 1.12.0 Codex R2 #7: whether a failed resolve is the feed's own, the only kind the step-down moves on from: C-B's
+    /// sentences about the channel (the provider refused it or did not respond for it, it is not available) and the
+    /// server's start deadline for its stream. Not a rate limit (429), a sign-in or permission refusal, a network failure,
+    /// a bare server status or a bad answer: those are not about the feed, and would fail every feed in turn.
+    static func isFeedFailure(_ error: Error) -> Bool {
+        guard case PigTVError.serverMessage(let text, _) = error else { return false }
+        return APIClient.displayableResolveErrorPrefixes.contains { text.hasPrefix($0) }
+            || text.hasPrefix("The server could not prepare the stream before its startup deadline")
     }
 
     /// #348: the server played `fallback.to` instead of the channel asked for (its placeholder): the player takes that
@@ -949,6 +967,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
         itemPlayed = true
         hasPlayed = true
         feedAiring = nil // Codex R1 #7: the feed now plays; a recovery or Try again never judges it by its listing
+        // Codex R2 #7: the step-down is for the start alone: a later failure, and Try again after it (which starts the
+        // play afresh), stay on this feed.
+        stepDown = []
         reconnecting = false
         if !firstPlayReported, var event = eventContext {
             firstPlayReported = true
