@@ -486,6 +486,9 @@ nonisolated enum PlayerQualityList {
         return channelID != playing
     }
 
+    /// 1.12.0 Codex R2 #5: the player's notice for a feed chosen after its airing of the game has ended (nothing plays).
+    static func notAiring(_ channelName: String) -> String { "The game isn’t on \(channelName) now" }
+
     /// Q7 B (Mark 15 Dec 2026): a feed chosen here is kept for its game in `AppModel.chosenFeeds` (event id → channel id;
     /// `SportFeeds.pick` plays it next time), under every id the game is known by (the play's event id, the Sport front
     /// game's and its event's).

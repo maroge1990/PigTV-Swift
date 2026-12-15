@@ -179,6 +179,22 @@ final class CricketPageTests: XCTestCase {
                        "its guide slot ended, the rolled-on end has not")
         XCTAssertEqual(CricketPageText.actions(overrun, now: Date(timeIntervalSince1970: 1_793_413_800 + 1), pendingEventID: nil), [])
 
+        // 1.12.0 Codex R2 #5: three minutes before the airing Watch would tune nothing (`SportFeeds.pick` has no five
+        // minutes early), so it is not offered; Record is. Before, the five-minute window offered Watch live.
+        var soon = live
+        soon.channels = live.channels.map { channel in
+            var early = channel
+            early.startTime = (Self.now.timeIntervalSince1970 + 180) * 1000
+            return early
+        }
+        XCTAssertNil(SportFeeds.pick(CricketPageText.event(soon), kept: nil, now: Self.now), "the picker tunes nothing yet")
+        let early = CricketPageText.actions(soon, now: Self.now, pendingEventID: nil)
+        XCTAssertFalse(early.contains(.watchLive), "\(early)")
+        XCTAssertFalse(early.contains(.otherChannels))
+        XCTAssertTrue(early.contains { if case .record = $0 { true } else { false } }, "\(early)")
+        XCTAssertEqual(CricketPageText.actions(soon, now: Self.now.addingTimeInterval(181), pendingEventID: nil).first,
+                       .watchLive, "on air: Watch live")
+
         var noChannel = live
         noChannel.channels = []
         XCTAssertEqual(CricketPageText.actions(noChannel, now: Self.now, pendingEventID: nil), [], "nothing to play")

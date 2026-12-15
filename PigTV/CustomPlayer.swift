@@ -427,7 +427,8 @@ struct CustomPlayerView: View {
         guard PlayerQualityList.choose(target.id, playing: playback.channel.id, forEvents: playingGameIDs(),
                                        in: &app.chosenFeeds) else { setChrome(.info); return }
         setChrome(.hidden)
-        app.switchPlayback(to: target)
+        // Codex R2 #5: only while it airs the game (refused with a notice otherwise), checked again before its resolve.
+        app.switchFeed(to: target)
     }
 
     /// Every id the game playing is known by: the play's event id, the Sport front game's and its event's.

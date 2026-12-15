@@ -30,9 +30,11 @@ final class PlaybackModel: ObservableObject, Identifiable {
         let start: Date
         let end: Date
     }
-    /// Codex R1 #7: the airing of the feed stepped to, until the play shows a picture (nil for the play's own feed,
-    /// checked at the press, and once a picture has shown: a game running long is never cut off).
-    private var feedAiring: (start: Date, end: Date)?
+    /// Codex R1 #7: the airing of the feed stepped to, until the play shows a picture (nil once a picture has shown: a
+    /// game running long is never cut off). Codex R2 #5: also the automatic choice's own airing and a Quality choice's
+    /// (set by AppModel), checked just before the resolve, after the previous stream's release; nil for a channel the
+    /// viewer named elsewhere (checked at the press).
+    var feedAiring: (start: Date, end: Date)?
     /// 1.12.0 Codex R2 #2: the feed (`channel.id`) whose resolve answered a conflict. A takeover the viewer confirms
     /// forces that feed alone: a play that has since moved on (its airing ended, the step-down went to the next feed)
     /// resolves the next feed unforced, and the consent is gone.

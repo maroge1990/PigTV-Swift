@@ -1139,6 +1139,71 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R2 #5: the automatic choice carries its airing: a switch to the game whose airing ends while the
+    /// previous play's stream is released (here every feed's) tunes nothing. Before, only a stepped-to feed was checked,
+    /// so the first feed resolved after its airing had ended.
+    func testTheAutomaticFeedIsNotTunedWhenItsAiringEndsDuringTheRelease() async throws {
+        try requireFixture()
+        let released = Locked(false)
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            if request.method == "DELETE", request.path == "/api/playback/s1" { released.value = true }
+            return nil
+        }))
+        let (app, _, event) = try await sportApp(server)
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        first.start()
+        try await waitFor("the channel playing") { isPlaying(first) }
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertFalse(playback === first)
+        XCTAssertEqual(playback.channel.id, "1:701", "the automatic choice")
+        let over = event.end.addingTimeInterval(60)
+        playback.clock = { released.value ? over : Date() }
+        playback.start()
+        try await waitFor("the error", timeout: 15) { playback.error != nil }
+        XCTAssertTrue(released.value, "checked after the release")
+        XCTAssertEqual(server.resolves.count, 1, "only the first channel's resolve: the game's feed was never tuned")
+        XCTAssertFalse(playback.canRetry, "Try again would tune it")
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 Codex R2 #5: a Quality choice is another feed of the game only while that feed airs it: after its airing
+    /// it is refused at the press (the match plays on, the player says so), and a switch whose airing ends during the
+    /// release tunes nothing. Before, the Quality list switched straight to the channel, whatever it now showed.
+    func testAQualityChoicePlaysAnotherFeedOnlyWhileItAirsTheGame() async throws {
+        try requireFixture()
+        let released = Locked(false)
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            if request.method == "DELETE", request.path == "/api/playback/s1" { released.value = true }
+            return nil
+        }))
+        let (app, browse, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playing = try XCTUnwrap(app.playback)
+        playing.start()
+        try await waitFor("the best feed playing") { isPlaying(playing) }
+        let other = browse.playable(event.channels[1])
+        let over = event.end.addingTimeInterval(60)
+
+        XCTAssertFalse(app.switchFeed(to: other, now: over), "its airing of the game has ended")
+        XCTAssertTrue(app.playback === playing, "the match plays on")
+        XCTAssertEqual(app.playerNotice, PlayerQualityList.notAiring(other.name))
+        XCTAssertEqual(server.resolves.count, 1)
+
+        XCTAssertTrue(app.switchFeed(to: other))
+        let switched = try XCTUnwrap(app.playback)
+        XCTAssertEqual(switched.channel.id, "1:702")
+        switched.clock = { released.value ? over : Date() }
+        switched.start()
+        try await waitFor("the error", timeout: 15) { switched.error != nil }
+        XCTAssertTrue(released.value, "checked after the release")
+        XCTAssertEqual(server.resolves.count, 1, "nothing tuned outside the feed's airing")
+        await app.endPlayback(switched)
+        server.http.stop()
+    }
+
     /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
     func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
         try requireStepDown()

@@ -480,16 +480,21 @@ nonisolated enum CricketPageText {
     /// channel's own airing is on (its own end: an airing that has ended offers none, one the server rolled on for an
     /// overrun does), "Other channels" beside it with more than one; before the airing "Remind me" (or its cancel when
     /// already asked); Record until the airing has ended.
+    /// 1.12.0 Codex R2 #5: "Watch live" follows the rule of the feed Watch plays (`SportFeeds.pick`: a channel airing the
+    /// day now, no five minutes early), so it is never offered when Watch would tune nothing; within the five minutes
+    /// before the airing the lead offers what it offers before it.
     static func actions(_ lead: CricketLead, now: Date, pendingEventID: String?) -> [Action] {
         let event = event(lead)
         guard let best = event.best, lead.status != .done else { return [] }
         var out: [Action] = []
-        switch SportRows.channelAction(event, on: best, now: now) {
-        case .play:
+        if SportFeeds.pick(event, kept: nil, now: now) != nil {
             out.append(.watchLive)
             if event.channels.count > 1 { out.append(.otherChannels) }
             out.append(.record(day: nil))
-        case .wait:
+            return out
+        }
+        switch SportRows.channelAction(event, on: best, now: now) {
+        case .play, .wait:
             let day = lead.days.count > 1 ? (nextDay(lead) ?? dayNumber(lead)) : nil
             // #345: Remind me is in the cards' hold menus only; a reminder already set can still be cancelled here.
             if pendingEventID == event.id { out.append(.cancelRemind) }

@@ -398,7 +398,7 @@ struct PadLivePlayerChrome: View {
                         quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured, channelName: feed.name),
                         channelName: feed.name)
                     channelRow(feed, title: row.title, detail: row.detail,
-                               identifier: "player.pad.feed.\(index)")
+                               identifier: "player.pad.feed.\(index)", feed: true)
                 }
             }
         case .channels:
@@ -457,12 +457,16 @@ struct PadLivePlayerChrome: View {
     }
 
     /// 1.11.1 (item 15): list rows carry no channel number (the card's own title keeps it).
-    private func channelRow(_ channel: Channel, title: String, detail: String?, identifier: String) -> some View {
+    /// `feed` (1.12.0 Codex R2 #5): a row of the Quality list, switched to only while it airs the game (`switchFeed`).
+    private func channelRow(_ channel: Channel, title: String, detail: String?, identifier: String,
+                            feed: Bool = false) -> some View {
         let playing = channel.id == playback.channel.id
         return PadListRow(title: title, detail: detail,
                           playing: playing, identifier: identifier) {
             touch(); state.choseRow()
-            if !playing { app.switchPlayback(to: channel) }
+            if !playing {
+                if feed { app.switchFeed(to: channel) } else { app.switchPlayback(to: channel) }
+            }
         } lead: {
             LogoTile(logo: browse.logo(for: channel) ?? channel.logo, client: browse.client, name: channel.name)
                 .frame(width: PadPlayerList.rowLogo.width, height: PadPlayerList.rowLogo.height)

@@ -1018,34 +1018,41 @@ final class AppModel: ChangeSuppressing {
         // regardless). Tuning early is the explicit "Watch when it starts" path's, which names its channel.
         let pick = channel == nil ? SportFeeds.pick(event, kept: chosenFeeds[event.id], now: Date()) : nil
         guard let chosen = (channel ?? pick?.feed).map(browse.playable) else { return }
-        #if os(tvOS)
         let before = currentPlayback
-        #endif
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let currentPlayback, currentPlayback.channel.id != chosen.id {
             leavingContext = PlayContext(channelID: currentPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
         }
         zapList = channels
-        sportPlay = fromSport ? SportPlay(eventID: event.id, serverEventID: event.serverEventID) : nil
+        // Codex R2 #5: with each feed's airing of the game, for the player's Quality choices.
+        var airings: [String: FeedAiring] = [:]
+        for (feed, playable) in zip(event.channels, channels) where airings[playable.id] == nil {
+            airings[playable.id] = FeedAiring(start: event.start(on: feed), end: event.end(on: feed))
+        }
+        sportPlay = fromSport ? SportPlay(eventID: event.id, serverEventID: event.serverEventID, airings: airings) : nil
         if let currentPlayback {
             if currentPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin) }
         } else {
             beginPlayback(chosen, origin: origin)
         }
         leavingContext = nil
-        #if os(tvOS)
-        // Only on the play just made for this choice (a refused or deferred play made none). Codex R1 #7: the Apple TV's
-        // alone (Q7 B); the touch apps keep their plays as they were, with no automatic step-down.
+        // Only on the play just made for this choice (a refused or deferred play made none).
         if let pick, let model = currentPlayback, model !== before, model.channel.id == chosen.id {
+            // Codex R2 #5: the automatic choice is tuned only inside its airing of the game, checked again just before
+            // its resolve (after the previous play's release, which can outlast the airing).
+            model.feedAiring = (start: event.start(on: pick.feed), end: event.end(on: pick.feed))
+            #if os(tvOS)
+            // Codex R1 #7: the step-down is the Apple TV's alone (Q7 B); the touch apps keep their plays as they were,
+            // with no automatic step-down.
             model.stepDown = pick.stepDown.compactMap { feed -> PlaybackModel.StepDownFeed? in
                 let channel = browse.playable(feed)
                 guard !browse.isGuideHeading(id: channel.id) else { return nil } // #372: never a section heading
                 return PlaybackModel.StepDownFeed(channel: channel, programmes: browse.programmes(for: channel),
                                                   start: event.start(on: feed), end: event.end(on: feed))
             }
+            #endif
         }
-        #endif
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
@@ -1062,6 +1069,25 @@ final class AppModel: ChangeSuppressing {
             return false
         }
         playSportEvent(event)
+        return true
+    }
+
+    /// 1.12.0 Codex R2 #5: a feed chosen in the player's Quality list (Apple TV, iPad). Another feed plays only while it
+    /// airs the game (`SportPlay.airings`): one whose airing has ended is refused at the press (the play goes on, the
+    /// player says so), and the switch's own resolve checks it again after the release (`PlaybackModel.feedAiring`), so a
+    /// long-running player never switches from the match to whatever now follows on the other feed. A feed with no airing
+    /// known switches as before. Returns whether it switched.
+    @discardableResult
+    func switchFeed(to channel: Channel, now: Date = Date()) -> Bool {
+        let airing = sportPlay?.airings[channel.id]
+        if let airing, !SportFeeds.airs(start: airing.start, end: airing.end, at: now) {
+            playerNotice = PlayerQualityList.notAiring(channel.name)
+            return false
+        }
+        let before = currentPlayback
+        switchPlayback(to: channel)
+        guard let model = currentPlayback, model !== before, model.channel.id == channel.id else { return false }
+        if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         return true
     }
 
@@ -1364,6 +1390,15 @@ nonisolated struct SportPlay: Equatable, Sendable {
     let eventID: String
     /// #348: the server's C-I event id of the game (the resolve's `eventId`), nil for a page-built event.
     var serverEventID: String? = nil
+    /// 1.12.0 Codex R2 #5: the game's own airing on each of its feeds (channel id), for a Quality choice
+    /// (`AppModel.switchFeed`); empty for a play known only by its event id.
+    var airings: [String: FeedAiring] = [:]
+}
+
+/// 1.12.0 Codex R2 #5: when a feed airs its game (C-I's per-channel airing, else the game's).
+nonisolated struct FeedAiring: Equatable, Sendable {
+    let start: Date
+    let end: Date
 }
 
 /// An upcoming event the user asked to watch when it starts.
