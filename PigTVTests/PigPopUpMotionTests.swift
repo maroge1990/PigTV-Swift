@@ -40,6 +40,16 @@ final class PigPopUpMotionTests: XCTestCase {
         XCTAssertEqual(PigPopUpMotion.captureScale, 1, "one pixel a point under a 6 pt blur")
     }
 
+    /// Codex R1 #5 (medium): a capture with any layer drawn incompletely (`drawHierarchy` returned false) is dropped, so
+    /// the plain 15 % dim shows rather than an opaque, half-drawn page. On 744c0dc the image was kept whatever the draw.
+    func testAnIncompleteCaptureIsDroppedAndTheBackdropDims() {
+        XCTAssertEqual(PigPopUpMotion.keptCapture("page", drawn: [true, true]), "page")
+        XCTAssertNil(PigPopUpMotion.keptCapture("page", drawn: [true, false]), "one layer incomplete")
+        XCTAssertNil(PigPopUpMotion.keptCapture("page", drawn: []), "nothing drawn")
+        let kept = PigPopUpMotion.keptCapture("page", drawn: [false])
+        XCTAssertEqual(PigPopUpMotion.backdropLook(hasCapture: kept != nil, reduceTransparency: false), .dim)
+    }
+
     /// 1.12.0 (item 3, fade and grow on the Apple TV): a TV pop-up's cover opens a request at once when nothing is up,
     /// plays the close before it leaves, and a request made meanwhile waits for that close (never stacked).
     func testTheTVCoverOpensClosesFirstAndNeverStacks() {

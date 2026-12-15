@@ -105,6 +105,13 @@ nonisolated enum PigPopUpMotion {
     /// memory), and it is released when the cover closes.
     static let captureScale: Double = 1
 
+    /// 1.12.0 (Codex R1 #5): a TV pop-up's page capture is kept only if every layer drew completely (`drawHierarchy`
+    /// returned true for each); otherwise nil, and the backdrop is the plain dim (`backdropLook`). Before, an incomplete
+    /// draw still gave an opaque image, which hid the fallback.
+    static func keptCapture<Image>(_ image: Image, drawn: [Bool]) -> Image? {
+        drawn.isEmpty || drawn.contains(false) ? nil : image
+    }
+
     /// 1.12.0 (item 3, fade and grow on the Apple TV; Codex R1 #4): a TV pop-up's cover and its site's requests, pure.
     /// A request opens at once when nothing is up. The site letting it go, another request, or Menu plays the close; at
     /// its end the cover is let go, and only once SwiftUI reports it gone (the cover's native `onDismiss`) does it count

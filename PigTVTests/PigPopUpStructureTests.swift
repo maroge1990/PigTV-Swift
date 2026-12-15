@@ -161,6 +161,17 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(host.contains("onDismiss: dismissed"), "the cover's native onDismiss reports it gone")
         XCTAssertTrue(host.contains("cover.flow.coverGone("), "a waiting request opens only once the old cover has gone")
         XCTAssertTrue(host.contains("run(cover.flow.menu())"), "Menu plays the close before the request is set back")
+        // Codex R1 #5: the page is captured before the cover is requested, never as the cover joins the window, and an
+        // incomplete draw gives no capture.
+        let capture = host.range(of: "cover.capture = PigPopUpCapture.screen()")
+        let request = host.range(of: "withTransaction(transaction) { shown = request }")
+        XCTAssertNotNil(capture, "the cover's open captures the page")
+        if let capture, let request {
+            XCTAssertLessThan(capture.lowerBound, request.lowerBound, "captured before the cover is requested")
+        }
+        let helper = Self.televisionCode(try SourceFiles.text("PigPopUp.swift")).joined(separator: "\n")
+        XCTAssertFalse(helper.contains("didMoveToWindow"), "no capture as the cover's view joins the window")
+        XCTAssertTrue(helper.contains("PigPopUpMotion.keptCapture(image, drawn: drawn)"), "an incomplete draw is dropped")
     }
 
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {

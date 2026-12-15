@@ -77,23 +77,23 @@ struct PigOneWidthLabel: View {
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
 /// under it). 1.12.0 (item 1, S16 on the Apple TV, the iPad's standard): the page blurred 6 pt under a 15 %
 /// media-canvas scrim, no frost. The cover keeps the system's focus containment, Menu, focus return and one-at-a-time,
-/// but it cannot blur the live page without a material, so it draws a capture of the page taken once as the cover
-/// arrives (`PigPopUpCaptureView`), kept in this view's state and released with the cover. The capture is still: a
+/// but it cannot blur the live page without a material, so it draws a capture of the page. Codex R1 #5: the capture is
+/// taken just before the cover is requested (`PigPopUpTVCover`, `PigPopUpCapture.screen`), kept in the cover's state
+/// and released with the cover; before, it was taken as the cover's view joined the window. The capture is still: a
 /// video playing under the card shows frozen (or blank where the system will not draw it). Reduce Transparency: no
-/// blur, the solid dim; no capture: the 15 % dim alone (`PigPopUpMotion.backdropLook`).
+/// blur, the solid dim; no capture (or an incomplete one): the 15 % dim alone (`PigPopUpMotion.backdropLook`).
 struct PigPopUpBackdrop: View {
     /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
     static let scrim = Color.pigMediaCanvas
 
-    /// 1.12.0 (item 3): the pop-up's cover motion (`pigPopUp`): the blur and the dim come and go with it; nil (a cover
-    /// presented some other way) draws it open.
+    /// 1.12.0 (item 3): the pop-up's cover motion (`pigPopUp`): the blur and the dim come and go with it, over its
+    /// capture; nil (a cover presented some other way) draws it open, dimmed.
     var cover: PigPopUpCoverState? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    /// The page as it was when this pop-up opened.
-    @State private var capture: UIImage?
 
     var body: some View {
         let stage = cover?.stage ?? .open
+        let capture = cover?.capture
         let look = PigPopUpMotion.backdropLook(hasCapture: capture != nil, reduceTransparency: reduceTransparency)
         ZStack {
             if look == .blurredCapture, let capture {
@@ -108,70 +108,40 @@ struct PigPopUpBackdrop: View {
                     $0.opacity(PigPopUpMotion.backdrop(stage))
                 }
         }
-        .background { PigPopUpCaptureView { capture = $0 } }
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }
 
-/// 1.12.0 (item 1): takes the page under a TV pop-up's cover, once, as the cover's view arrives in the window (before
-/// its first frame; nothing on a scroll or a redraw), and hands it to the backdrop after the current update.
-private struct PigPopUpCaptureView: UIViewRepresentable {
-    let captured: @MainActor (UIImage?) -> Void
-
-    final class Probe: UIView {
-        var captured: (@MainActor (UIImage?) -> Void)?
-        private var taken = false
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard !taken, window != nil else { return }
-            taken = true
-            let image = PigPopUpCapture.page(under: self)
-            let captured = self.captured
-            // Not during SwiftUI's update (the view is arriving): the state is set just after.
-            Task { @MainActor in captured?(image) }
-        }
-    }
-
-    func makeUIView(context: Context) -> Probe {
-        let view = Probe(frame: .zero)
-        view.isHidden = true
-        view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = false
-        view.captured = captured
-        return view
-    }
-
-    func updateUIView(_ view: Probe, context: Context) { view.captured = captured }
-}
-
-/// 1.12.0 (item 1): the screen under a presentation, drawn into one image: the root's view, then each presentation above
-/// it up to (not including) the one holding `view`. Nil when that presentation is not found (the backdrop then dims only).
+/// 1.12.0 (item 1; Codex R1 #5): the screen as it is just before a pop-up's cover is requested, drawn into one image:
+/// the key window's root view, then each presentation above it still in the window (none of the cover is there yet).
+/// Nil with no window, or when any layer draws incompletely (`drawHierarchy` returns false: `keptCapture`), so the
+/// backdrop dims only rather than showing an opaque half-drawn page.
 @MainActor
 enum PigPopUpCapture {
-    static func page(under view: UIView) -> UIImage? {
-        guard let window = view.window, let root = window.rootViewController else { return nil }
+    static func screen() -> UIImage? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let window, let root = window.rootViewController else { return nil }
         var layers: [UIView] = []
         var next: UIViewController? = root
-        var found = false
-        while let controller = next, let shown = controller.viewIfLoaded {
-            if view.isDescendant(of: shown) {
-                found = true
-                break
-            }
-            if shown.window === window { layers.append(shown) }
+        while let controller = next {
+            if let shown = controller.viewIfLoaded, shown.window === window { layers.append(shown) }
             next = controller.presentedViewController
         }
-        guard found, !layers.isEmpty else { return nil }
+        guard !layers.isEmpty else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = CGFloat(PigPopUpMotion.captureScale)
         format.opaque = true
-        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+        var drawn: [Bool] = []
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             for layer in layers {
-                layer.drawHierarchy(in: layer.convert(layer.bounds, to: window), afterScreenUpdates: false)
+                drawn.append(layer.drawHierarchy(in: layer.convert(layer.bounds, to: window), afterScreenUpdates: false))
             }
         }
+        return PigPopUpMotion.keptCapture(image, drawn: drawn)
     }
 }
 #else

@@ -276,6 +276,9 @@ final class PigPopUpCoverState {
     /// Codex R1 #4: the cover and its site's requests (`PigPopUpMotion.CoverFlow`): what is shown, closing or leaving,
     /// and what waits for it to have gone.
     @ObservationIgnored var flow = PigPopUpMotion.CoverFlow()
+    /// Codex R1 #5: the page under the cover, taken just before the cover is requested (the backdrop's S16 blur);
+    /// nil when none was taken or the draw was incomplete (the plain dim). Released when the cover has gone.
+    var capture: UIImage?
 
     /// The cover's first frame is drawn at the start values: now it opens.
     func appeared() {
@@ -756,6 +759,8 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         cover.closing = nil
         cover.dismissDisabled = false
         cover.stage = .before
+        // Codex R1 #5: the page is captured before the cover is requested (before, as the cover joined the window).
+        cover.capture = PigPopUpCapture.screen()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { shown = request }
@@ -802,6 +807,7 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
     private func finish() {
         cover.closing = nil
         cover.stage = .before
+        cover.capture = nil
         pigPopUpCoverDismissal(onDismiss, afterClose)?()
     }
 }
