@@ -1,15 +1,15 @@
 import SwiftUI
 import Combine
 
-// An event's pages: the screen-level presenter that owns
-// them, the details page and the channel picker.
+// An event's channel picker and the screen-level presenter that owns it.
+// 1.12.0 (item 10, Mark): the event details page is gone (nothing in the app opened it).
 
 nonisolated enum SportPage: String, Sendable {
-    case details, channels
+    case channels
 
     /// 1.6.0 item 18 (board CC1Chooser B): Choose a channel is a pop-up card over the page it came from on Apple TV;
-    /// the event page, and both on iPhone and iPad, are a page as before.
-    func style(tv: Bool) -> SportPageStyle { self == .channels && tv ? .popUp : .page }
+    /// on iPhone and iPad a page as before.
+    func style(tv: Bool) -> SportPageStyle { tv ? .popUp : .page }
 
     /// This build's style for the page.
     var style: SportPageStyle { style(tv: Self.onTV) }
@@ -29,7 +29,7 @@ nonisolated enum SportPageStyle: Equatable, Sendable {
     case page, popUp
 }
 
-/// An open event page or channel picker.
+/// An open channel picker.
 struct SportPresentation: Identifiable {
     let event: SportEvent
     let page: SportPage
@@ -39,7 +39,7 @@ struct SportPresentation: Identifiable {
     var id: String { "\(event.id)|\(page.rawValue)" }
 }
 
-/// Owns the event page and channel picker for a whole screen (the Sport tab,
+/// Owns the channel picker for a whole screen (the Sport tab,
 /// Home), so a card scrolled away, or a lazy cell recycled, cannot take an
 /// open page with it. Cards call `open`/`play`; the screen's `sportPages`
 /// presents. `close(then:)` keeps the old behaviour: the action runs once the
@@ -162,7 +162,7 @@ private struct SportPages: ViewModifier {
                 page(presentation)
             }
             #if os(iOS)
-            // 1.8.0 (A2, C9): on the iPad the sport event and Choose a channel open as centred cards over the dimmed
+            // 1.8.0 (A2, C9): on the iPad Choose a channel opens as a centred card over the dimmed
             // page, never a sheet or a page. 1.11.1 (item 13): in the pop-up host, over the blurred page.
             // Codex fix check 1: `dismissed` runs the play kept for after the card, so only once a shown card has gone.
             .pigPopUp(item: cardsBinding, afterClose: presenter.dismissed) { presentation in
@@ -188,13 +188,6 @@ private struct SportPages: ViewModifier {
     @ViewBuilder
     private func padCard(_ presentation: SportPresentation) -> some View {
         switch presentation.page {
-        case .details:
-            // The event's page in a card the screen's height less its margins (its own scroll, a deviation logged in
-            // docs/PARITY.md until the event page is split into columns).
-            PadCard(width: .medium, hug: false, close: { presenter.presented = nil }) {
-                SportEventDetails(event: presentation.event, app: app, browse: browse, play: presenter.close(then:),
-                                  gameID: presentation.gameID)
-            }
         case .channels:
             // The Apple TV's channel card (item 18) draws its own card.
             PadCard(width: .medium, chrome: false, close: { presenter.presented = nil }) {
@@ -209,9 +202,6 @@ private struct SportPages: ViewModifier {
     @ViewBuilder
     private func page(_ presentation: SportPresentation) -> some View {
                 switch presentation.page {
-                case .details:
-                    SportEventDetails(event: presentation.event, app: app, browse: browse, play: presenter.close(then:),
-                                      gameID: presentation.gameID)
                 case .channels:
                     if presentation.page.style == .popUp {
                         // Item 18: a card over the dimmed page; Back closes it and focus goes back to the game that
@@ -229,7 +219,7 @@ private struct SportPages: ViewModifier {
 }
 
 extension View {
-    /// Presents the Sport event page and channel picker for the cards below.
+    /// Presents the Sport channel picker for the cards below.
     /// `origin`: the tab, recorded with the plays started from these pages (D-39).
     func sportPages(app: AppModel, browse: BrowseModel, clock: Date, origin: String? = nil) -> some View {
         modifier(SportPages(app: app, browse: browse, clock: clock, origin: origin))
@@ -288,8 +278,8 @@ struct SportChannelRow: View {
     }
 }
 
-/// The channel picker (long press → Choose a channel). Behaves like the
-/// event page's channel list (`SportChannelList`): the same rule decides
+/// The channel picker (long press → Choose a channel): the channel list
+/// (`SportChannelList`), where the same rule decides
 /// whether a row plays or offers a choice.
 struct SportChannelPicker: View {
     let event: SportEvent
@@ -324,9 +314,8 @@ struct SportChannelPicker: View {
 /// select opens a choice — Record on that channel (unless already
 /// scheduled), or Watch it when it starts — via `confirmationDialog`, not
 /// another full-screen cover (tvOS focus: stacked covers can strand focus;
-/// Record still needs one, same as the event page's own Record button).
-/// Shared by the event page (`SportEventDetails`) and the long-press
-/// channel picker (`SportChannelPicker`).
+/// Record still needs one).
+/// The long-press channel picker's list (`SportChannelPicker`).
 struct SportChannelList: View {
     let event: SportEvent
     let app: AppModel
@@ -420,7 +409,7 @@ struct SportChannelList: View {
 
 extension View {
     /// Build 33: what choosing a channel that is not on yet offers (Record on it, unless scheduled; Watch it when it
-    /// starts), as a `confirmationDialog`: the event page's channel list and the Choose a channel card (item 18).
+    /// starts), as a `confirmationDialog`: the channel picker.s list and the Choose a channel card (item 18).
     /// `play` closes the covering page or card, then runs the action.
     func sportChannelWaitChoice(_ choosing: Binding<SportEventChannel?>, event: SportEvent, app: AppModel, browse: BrowseModel,
                                 clock: Date, play: @escaping (@escaping () -> Void) -> Void, gameID: String?) -> some View {
@@ -678,171 +667,6 @@ struct SportChannelPhoneRow: View {
 }
 
 #endif
-
-/// An upcoming event's page: Watch <channel> when it starts (plays at once
-/// within five minutes), Record on the best channel, and every channel.
-struct SportEventDetails: View {
-    let event: SportEvent
-    let app: AppModel
-    /// Not observed (audit R05): the page draws the schedule marks, the
-    /// action state and the EPG logo fallback.
-    let browse: BrowseModel
-    private let marks: ScheduleMarks
-    private let actions: ActionState
-    /// Closes the page, then runs the action (playback).
-    let play: (@escaping () -> Void) -> Void
-
-    /// #347: the recording's game (`SportPresentation.gameID`).
-    var gameID: String? = nil
-
-    init(event: SportEvent, app: AppModel, browse: BrowseModel, play: @escaping (@escaping () -> Void) -> Void,
-         gameID: String? = nil) {
-        self.gameID = gameID
-        self.event = event
-        self.app = app
-        self.browse = browse
-        self.marks = browse.marks
-        self.actions = browse.actions
-        self.play = play
-    }
-    private enum Control: Hashable { case watch }
-    @FocusState private var focus: Control?
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-
-    var body: some View {
-        DetailPage {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                let now = context.date
-                content(now: now)
-            }
-        }
-        .onAppear { browse.actionError = nil; browse.actionMessage = nil }
-    }
-
-    /// #243 (Apple 169): the page opens with the Sport pages' own banner (D-43) on Apple TV and iPad, its actions inside;
-    /// on iPhone with a card in the touch league page's style, the actions below. Neither takes the logo's colour (the
-    /// old hero was tinted by it, so an event on beIN Sports was purple).
-    private var usesBanner: Bool {
-        #if os(tvOS)
-        true
-        #else
-        sizeClass == .regular
-        #endif
-    }
-
-    /// The banner's words: "LIVE · NRL" or "NRL · TODAY"; "1:15 pm – 3:15 pm · starts in 22 min".
-    private func hero(now: Date) -> SportBannerHero {
-        let live = event.isLive(at: now)
-        let scheduled = event.best.map { browse.isScheduled(event, on: $0) } ?? false
-        let league = event.league
-        return SportBannerHero(
-            kicker: live ? "Live · \(league)" : "\(league) · \(DetailText.day(event.start, now: now))",
-            live: live, title: event.title,
-            line: "\(event.programme.timeRange) · \(live ? SportRows.endsIn(event, now: now) : SportRows.startsIn(event, now: now))"
-                + (scheduled && !live ? " · Recording scheduled" : ""))
-    }
-
-    @ViewBuilder
-    private func content(now: Date) -> some View {
-        let pending = app.pendingWatch?.eventID == event.id
-        let best = event.best
-        let words = hero(now: now)
-        VStack(alignment: .leading, spacing: DetailMetrics.spacing) {
-            if usesBanner {
-                SportBanner(hero: words, items: [], listTitle: "", selected: nil, backdrop: nil, client: browse.client,
-                            onSelect: { _ in }) {
-                    if best != nil { actions(now: now) }
-                }
-                .defaultFocus($focus, .watch)
-            } else {
-                VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                    HStack(spacing: PigSpacing.s) {
-                        if words.live { Circle().fill(Color.pigDanger).frame(width: 8, height: 8).accessibilityHidden(true) }
-                        Text(words.kicker).font(SportBannerMetrics.kicker).tracking(1).lineLimit(1)
-                            .foregroundStyle(words.live ? Color.pigDanger : Color.pigAccentText)
-                    }
-                    Text(words.title).font(.title2.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(words.line).font(.subheadline).foregroundStyle(.secondary).pigFigures()
-                    if words.live {
-                        PigProgressBar(fraction: SportRows.progress(event, now: now), height: 6).padding(.top, PigSpacing.xs)
-                    }
-                }
-                .padding(PigSpacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("sport.event.card")
-                if best != nil {
-                    DetailActions { actions(now: now) }
-                        .defaultFocus($focus, .watch)
-                }
-            }
-            if let best {
-                if let error = browse.actionError {
-                    Text(error).font(DetailType.meta).foregroundStyle(.secondary)
-                }
-            }
-            PigSectionHeader(title: event.channels.count == 1 ? "Channel" : "Channels")
-            SportChannelList(event: event, app: app, browse: browse, clock: now, play: play, gameID: gameID)
-        }
-    }
-
-    /// Watch (or Watch when it starts, or Don't watch) and Record: in the banner, or under the iPhone's card.
-    @ViewBuilder
-    private func actions(now: Date) -> some View {
-        if let best = event.best {
-            let action = SportRows.channelAction(event, now: now)
-            if app.pendingWatch?.eventID == event.id {
-                Button("Don't watch at \((app.pendingWatch?.at ?? event.start).formatted(date: .omitted, time: .shortened))",
-                       systemImage: "xmark") { app.cancelPendingWatch() }
-                    .pigSecondaryButton()
-                    .focused($focus, equals: .watch)
-            } else if action == .ended {
-                // Apple 89 (Codex round 2): the airing is over; the channel shows something else now.
-                Button("Not on now", systemImage: "xmark.circle") {}
-                    .pigSecondaryButton()
-                    .disabled(true)
-                    .focused($focus, equals: .watch)
-                    .accessibilityIdentifier("sport.notOnNow")
-            } else if action == .play {
-                Button("Watch \(best.name)", systemImage: "play.fill") {
-                    // Decided again at the press (the page may have been open since before the airing ended).
-                    let at = Date()
-                    switch SportRows.channelAction(event, now: at) {
-                    case .play: play { app.playSportEvent(event) }
-                    case .wait: play { app.watchWhenStarts(event, now: at) }
-                    case .ended: break
-                    }
-                }
-                .pigPrimaryButton()
-                .focused($focus, equals: .watch)
-                .accessibilityIdentifier("sport.watch")
-            } else {
-                // Closes the page (the wait shows as a banner on the Sport tab), so nothing is covering the player when
-                // the event starts.
-                Button("Watch \(best.name) when it starts", systemImage: "alarm") {
-                    play { app.watchWhenStarts(event, now: now) }
-                }
-                .pigPrimaryButton()
-                .focused($focus, equals: .watch)
-                .accessibilityIdentifier("sport.watch")
-            }
-            if event.end(on: best) > now {
-                // Apple 114: one Record (the record page: this game, every game of a side or the league, the channel);
-                // Change recording when it is scheduled. This page closes first (one page at a time).
-                Button(browse.isScheduled(event, on: best) ? "Change recording" : "Record", systemImage: "record.circle") {
-                    play { app.record(event, card: gameID) }
-                }
-                .pigSecondaryButton()
-                .disabled(browse.mutationBusy)
-                .accessibilityIdentifier("sport.record")
-            }
-        }
-    }
-}
 
 /// 1.8.0 (Codex round 1): a hold menu inside an iPad list card (All N games, a sport page's full list) must not open a
 /// second cover over the list (A2: cards never stack). The list's owner sets this gate: it keeps the menu's action,

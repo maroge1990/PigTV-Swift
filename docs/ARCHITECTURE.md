@@ -126,7 +126,7 @@ controls are not used for live play.
   `SportRecordFlow` (attached to the app); a Sport game card's long press (Apple 115, `SportRecordMenu`) puts the menu's
   RECORD items in its system context menu (the TV Guide's card overlay needs the grid's focus restore, which the
   sport rails do not have). A game the guide does not list yet (#234) opens it with no airings (`RecordRequest.listing`):
-  "This game" is Record when it's listed (a C-M `game` rule) or Don't record it, the team and league rules as usual. The event page's and its channel rows' Record close that page first, then open the record
+  "This game" is Record when it's listed (a C-M `game` rule) or Don't record it, the team and league rules as usual. The channel picker's Record closes the picker first, then open the record
   page. Fixtures `record`, `record-sport`, `record-change` (`DesignTestScreen`, with the Undo toast;
   `PIGTV_UI_TEST_RECORD_PAGE=channel|extra` opens a page of the sheet); tests `RecordPageUITests`, `GuidePagesUITests`,
   `SportFrontUITests`, `TouchLayoutUITests`.
@@ -471,12 +471,11 @@ controls are not used for live play.
   **milliseconds**). `SportModel` (`BrowseModel.sport`, one per session) loads it (a 404 means no events); the Guide's
   "Watch on…" reads `events`, and `live`/`soon` are plain filters over them (replays left out). Pure helpers `SportRows`:
   `progress`, `startsIn`/`endsIn`, `timing` ("Live · ends in 40 min" / "8:30 pm · in 25 min" / "Sat 1:30 pm").
-- **Sport channel choice.** `SportRows.channelAction`/`playsChannelNow` is the one rule the event page's primary action,
-  its channel list and the channel picker share: live, or starting within `watchNowWindow` (5 min), plays on select;
+- **Sport channel choice.** `SportRows.channelAction`/`playsChannelNow` is the one rule the channel picker's rows share: live, or starting within `watchNowWindow` (5 min), plays on select;
   otherwise select offers **Record on `<channel>`** and **Watch `<channel>` when it starts** (`AppModel.watchWhenStarts`
   holds a `PendingWatch` that plays at the start while the app stays foregrounded; cancelled on background and sign-out).
-  `SportChannelList` (shared by `SportEventDetails` and `SportChannelPicker`, owned by the screen's `SportPresenter`)
-  draws it. Fixtures `sport-event` · `sport-channels`; tests `SportTests.swift`, the harness test
+  `SportChannelList` (in `SportChannelPicker`, owned by the screen's `SportPresenter`)
+  draws it (1.12.0 item 10: the event details page is removed). Fixture `sport-channels`; tests `SportTests.swift`, the harness test
   `testSelectingASportEventPlaysItsBestChannel`. On Apple TV (1.6.0 item 18) the picker is `SportChannelCard`, a pop-up
   card over the dimmed page (`SportPage.style`, `pigPopUpPresentation`): rows of one height, quality buttons in columns
   of one width, focus rules in `SportChannelCardRules` (tests `SportChannelCardTests`,
@@ -567,7 +566,7 @@ controls are not used for live play.
   cards across); tennis, golf and UFC as before. A followed team's row: a light tint and a small star. No rose primary on
   these pages (Mark, 8 Dec). A league with nothing in the answer (off-season, a fixture league with no rounds) shows
   `SportOffSeason` ("No AFL games on right now", the next start when known, See all sports back to the front page).
-  `SportBanner` is no longer drawn on the sport pages (the event page still uses it). Fixture: `PIGTV_UI_TEST_SCREEN=front`
+  `SportBanner` is no longer drawn on the sport pages. Fixture: `PIGTV_UI_TEST_SCREEN=front`
   with `PigTVTests/Fixtures/sport-front-0427.json` (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests
   `SportPageTests`, `SportFixtureTests`, `SportBannerUITests` (the sport page's pills and off-season), `SportPagesUITests`.
 

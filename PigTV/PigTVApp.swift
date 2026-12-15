@@ -379,11 +379,11 @@ private struct PlayerTestScreen: View {
 // One secondary screen on the Home fixture's data, for design checks
 // (build 28 consistency pass): PIGTV_UI_TEST_SCREEN=programme | programme-later
 // | record | schedule | channel | recording | search | jump | unreachable |
-// onboarding | sport-event (an upcoming event's page) | sport-channels (the
-// channel picker), with PIGTV_UI_TEST_APPEARANCE=light|dark.
+// onboarding | sport-channels (the channel picker), with
+// PIGTV_UI_TEST_APPEARANCE=light|dark.
 private struct DesignTestScreen: View {
     static let screens: Set<String> = ["programme", "programme-later", "record", "record-change", "record-sport", "schedule", "channel", "recording",
-                                       "search", "jump", "unreachable", "onboarding", "sport-event", "sport-channels", "recording-player", "recording-player-golive", "recordings", "recording-game", "pairing", "recording-loading", "recording-preparing", "recording-error", "recording-resume", "signin-server",
+                                       "search", "jump", "unreachable", "onboarding", "sport-channels", "recording-player", "recording-player-golive", "recordings", "recording-game", "pairing", "recording-loading", "recording-preparing", "recording-error", "recording-resume", "signin-server",
                                        "sport-picker-qualities", "sport-picker-qualities-later", "record-qualities"]
     let screen: String
     @State private var app = AppModel()
@@ -508,10 +508,6 @@ private struct DesignTestScreen: View {
                       var request = browse.recordRequest(event: event) else { return }
                 request.gameId = "fixture:\(event.id)"
                 app.presenter.present(.record(request))
-            }
-        case "sport-event":
-            if let event = browse.sport.soon.first {
-                SportEventDetails(event: event, app: app, browse: browse, play: { _ in })
             }
         case "sport-picker-qualities", "sport-picker-qualities-later":
             // D-65 (#266): one row per channel name with its quality chips; live, or starting in 90 minutes (iPhone: a

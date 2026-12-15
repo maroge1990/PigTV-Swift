@@ -69,7 +69,7 @@ final class SportPageCardTests: XCTestCase {
         let event = SportEvent(id: "cricket:1", title: "Australia v India", league: "Cricket", startTime: 1, endTime: 2, channels: [])
         presenter.open(event, .channels, gameID: "espn:cricket/123:1")
         XCTAssertEqual(presenter.presented?.gameID, "espn:cricket/123:1")
-        presenter.open(event, .details)
+        presenter.open(event, .channels)
         XCTAssertNil(presenter.presented?.gameID, "none given: none, as before")
     }
 

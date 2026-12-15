@@ -237,7 +237,7 @@ final class SportPresenterTests: XCTestCase {
         sport.setFixture(GuideFixtures.largeSportEvents(from: GuideFixtures.channels(), count: 10))
         let presenter = SportPresenter(app: AppModel())
         let event = try XCTUnwrap(sport.events.first)
-        presenter.open(event, .details)
+        presenter.open(event, .channels)
         XCTAssertEqual(presenter.presented?.event.id, event.id)
         var ran = false
         presenter.close(then: { ran = true })

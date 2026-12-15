@@ -15,11 +15,21 @@ final class SportChannelCardTests: XCTestCase {
     }
 
     /// Bug (item 18): Choose a channel was a full-screen page pushed over the Sport screen. On the TV it is the pop-up
-    /// card; the event page, and the touch apps' picker, stay pages.
+    /// card; the touch apps' picker stays a page.
     func testChooseAChannelIsAPopUpCardOnTheTVOnly() {
         XCTAssertEqual(SportPage.channels.style(tv: true), .popUp)
         XCTAssertEqual(SportPage.channels.style(tv: false), .page, "iPhone and iPad keep the page")
-        XCTAssertEqual(SportPage.details.style(tv: true), .page)
+    }
+
+    /// 1.12.0 (item 10, Mark): the sport event page is removed: nothing in the app opened it, only the UI-test screen
+    /// "sport-event". Before this change `SportPage.details` existed and both files drew `SportEventDetails`.
+    func testTheSportEventPageIsGone() throws {
+        XCTAssertNil(SportPage(rawValue: "details"), "Choose a channel is the only Sport page left")
+        for name in ["SportPages.swift", "PigTVApp.swift"] {
+            let text = try SourceFiles.text(name)
+            XCTAssertFalse(text.contains("SportEventDetails"), "\(name): the event page is still drawn")
+            XCTAssertFalse(text.contains("\"sport-event\""), "\(name): its UI-test screen is still there")
+        }
     }
 
     /// Focus opens on the recommended (first) row's best quality, so Select plays at once.
