@@ -257,6 +257,27 @@ struct SportStrip: View {
                     if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
                 }
                 phoneChips
+            } else if titleInRow, eventID == nil, !title.isEmpty {
+                // 1.12.0 (item 6, T1): the weekend's name leads the session row in a fixed-width column (no heading line
+                // above), so the cells line up across weekends.
+                HStack(spacing: SportSkeletonMetrics.chipGap) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(SportSkeletonType.heading).lineLimit(2).accessibilityAddTraits(.isHeader)
+                        if let detail, !detail.isEmpty {
+                            Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
+                    }
+                    .frame(width: SportSkeletonMetrics.stripTitleWidth, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("sport.strip.heading")
+                    ForEach(periods) { period in
+                        SportStripChip(period: period, selected: period.key == selected, now: now,
+                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
+                            .focused(focus, equals: .chip(period.key))
+                    }
+                }
+                .frame(height: SportSkeletonMetrics.chipHeight)
+                .tvFocusSection()
             } else {
                 HStack(alignment: .center, spacing: PigSpacing.s) {
                     SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")

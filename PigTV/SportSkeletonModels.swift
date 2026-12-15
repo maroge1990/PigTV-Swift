@@ -205,6 +205,9 @@ nonisolated enum SportSkeletonMetrics {
     /// Strip heading to the chips.
     static let stripGap: CGFloat = 8
     static let statusWidth: CGFloat = 196
+    /// 1.12.0 (item 6, T1): the F1 strip's title column: the weekend's name leads the session row in this fixed width, so the
+    /// cells start at the same x on every weekend.
+    static let stripTitleWidth: CGFloat = 300
     static let recDisc: CGFloat = 22
     static let recMark: CGFloat = 12
     static let recInset: CGFloat = 10
@@ -234,6 +237,7 @@ nonisolated enum SportSkeletonMetrics {
     static let gapAbove: CGFloat = 18
     static let stripGap: CGFloat = 6
     static let statusWidth: CGFloat = 124
+    static let stripTitleWidth: CGFloat = 180 // the iPad strip's title width (SportPadPageLayout.stripTitleWidth)
     static let recDisc: CGFloat = 16
     static let recMark: CGFloat = 9
     static let recInset: CGFloat = 6
