@@ -55,8 +55,10 @@ struct LibraryView: View {
     }
 
     /// #214: a selection of the Sport tab (again while on it, or coming back from another tab) shows its front page.
-    @MainActor static func tabSelected(_ tab: String, navigation: SportNavigation?) {
+    /// 1.12.0 (fix 4): the same for Recordings: its page goes back to the home (no pushed page, filter All).
+    @MainActor static func tabSelected(_ tab: String, navigation: SportNavigation?, recordings: RecordingsNavigation? = nil) {
         if tab == "sport" { navigation?.showFront() }
+        if tab == "recordings" { recordings?.showHome() }
     }
 
     #if os(tvOS)
@@ -95,7 +97,7 @@ struct LibraryView: View {
                                    set: { new in
                                        if new != selection { chosen = true }
                                        PigTVSignpost.tabSelected(new)
-                                       Self.tabSelected(new, navigation: model.browse?.sportNavigation)
+                                       Self.tabSelected(new, navigation: model.browse?.sportNavigation, recordings: model.browse?.recordingsNavigation)
                                        tab = new
                                    })) {
             if let browse = model.browse {
@@ -191,7 +193,7 @@ struct LibraryView: View {
             guard let browse = model.browse else { return }
             chosen = true
             tab = Self.tab(for: requested, sportEnabled: browse.sportEnabled)
-            Self.tabSelected(tab ?? "", navigation: browse.sportNavigation)
+            Self.tabSelected(tab ?? "", navigation: browse.sportNavigation, recordings: browse.recordingsNavigation)
         }
     }
 }

@@ -860,6 +860,8 @@ final class BrowseModel: ObservableObject {
     var topShelfPreferencesAsked = false
     /// #214: the Sport tab's pushed sport pages (the tab bar returns it to the front page).
     private(set) lazy var sportNavigation = SportNavigation()
+    /// 1.12.0 (fix 4): the Recordings tab's request to show its home page (the tab bar asks, RecordingsView obeys).
+    private(set) lazy var recordingsNavigation = RecordingsNavigation()
     /// C-U (#200): Settings › Sport, only with the server's `sportFollows` flag. A spoiler-free change saved there makes
     /// the sport pages (whose preferences the F1 page model holds) ask for the choice again.
     private(set) lazy var sportFollows: SportFollowSettingsModel = {

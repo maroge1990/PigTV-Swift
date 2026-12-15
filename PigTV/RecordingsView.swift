@@ -108,6 +108,15 @@ extension View {
     }
 }
 
+/// 1.12.0 (fix 4): the Recordings tab's way back to its home page, as `SportNavigation.showFront()` is Sport's. The page's path and
+/// filter are its own @State (they survived a tab switch), so the tab bar (`LibraryView.tabSelected`) bumps a counter and
+/// the page, which observes it, resets itself. A counter, not a flag: a second request while on the home page still fires.
+@MainActor
+final class RecordingsNavigation: ObservableObject {
+    @Published private(set) var homeRequests = 0
+    func showHome() { homeRequests += 1 }
+}
+
 struct RecordingsView: View {
     /// Not observed (audit R05): it draws the recordings store and the action state, and nothing else BrowseModel holds.
     let model: BrowseModel
@@ -117,6 +126,8 @@ struct RecordingsView: View {
     var openGuide: () -> Void = {}
     private let store: RecordingsStore
     private let actions: ActionState
+    /// 1.12.0 (fix 4): the tab bar's request to show the home page.
+    @ObservedObject private var navigation: RecordingsNavigation
     @State private var path: [RecordingsRoute] = RecordingsView.initialPath
     @State private var playing: RecordingPlay?
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
@@ -144,6 +155,7 @@ struct RecordingsView: View {
         self.openGuide = openGuide
         self.store = model.recordingStore
         self.actions = model.actions
+        _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
     }
 
     /// The offline fixture can open on Scheduled (PIGTV_UI_TEST_RECORDINGS_SECTION=scheduled, DEBUG only).
@@ -239,6 +251,14 @@ struct RecordingsView: View {
             .recordingPlayerCover($playing, model: model)
             .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
             .onDisappear { watchPress = nil }
+            // 1.12.0 (fix 4): selecting the tab (coming back, or again while on it) shows the home page: no pushed page, the
+            // All filter, the iPhone's first card, no Watch card open.
+            .onChange(of: navigation.homeRequests) {
+                path = []
+                filter = .all
+                page = nil
+                asking = nil
+            }
         }
     }
 
