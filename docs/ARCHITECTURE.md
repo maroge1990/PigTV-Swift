@@ -476,10 +476,13 @@ controls are not used for live play.
   holds a `PendingWatch` that plays at the start while the app stays foregrounded; cancelled on background and sign-out).
   `SportChannelList` (in `SportChannelPicker`, owned by the screen's `SportPresenter`)
   draws it (1.12.0 item 10: the event details page is removed). Fixture `sport-channels`; tests `SportTests.swift`, the harness test
-  `testSelectingASportEventPlaysItsBestChannel`. On Apple TV (1.6.0 item 18) the picker is `SportChannelCard`, a pop-up
-  card over the dimmed page (`SportPage.style`, `pigPopUpPresentation`): rows of one height, quality buttons in columns
-  of one width, focus rules in `SportChannelCardRules` (tests `SportChannelCardTests`,
-  `SportPagesUITests.testChooseAChannelIsACardWithQualityColumns`); iPhone and iPad keep `SportChannelPicker`.
+  `testSelectingASportEventPlaysItsBestChannel`. 1.12.0 (item 12, Q7 B): Apple TV offers no channel choice outside the player
+  (`SportPage.offersChoice`: no "Watch another channel" or cricket "Other channels"); Select plays the game's feed
+  (`SportFeeds.pick`: the one kept for the game in `AppModel.chosenFeeds`, else the best) and, until the first picture,
+  a feed that fails to start steps down quietly to the next on air (`PlaybackModel.stepDown`; tests `SportFeedsTests`,
+  the harness tests `testASportPlayStepsDown…`). The iPad's picker is `SportChannelCard` in its card host (rows of one
+  height, quality buttons in columns of one width, focus rules in `SportChannelCardRules`, tests
+  `SportChannelCardTests`); iPhone keeps `SportChannelPicker`.
 
 ### Sport pages: Formula 1 (C-P, builds 74–75)
 
@@ -545,7 +548,7 @@ controls are not used for live play.
   which is the coverage after the game; else a partial one, the longest; always from the beginning, no Resume
   question), else nothing; a finished F1 session likewise (never a channel still airing after it). A session card's word says the same ("Watch", "Record" or nothing). The
   hold menu (`SportCardMenu`): live → Watch another channel (the channel picker, when more than one channel name is on
-  air) and RECORD; before → RECORD and Remind me; finished → only the page's Make this the hero. Remind me is in the
+  air; iPhone and iPad only since 1.12.0) and RECORD; before → RECORD and Remind me; finished → only the page's Make this the hero. Remind me is in the
   hold menu only (not the heroes, the iPhone carousel card or the cricket lead); cards no longer open the event page.
 - **Shared words (Apple 137–138)**: a next-round card (C-R `nextRound`, #218) reads "Next round · Sat 15 Nov" with no
   channel or action word (`SportFrontText.isNextRound`/`startLine`/`channelLine`); a live card's clock is short

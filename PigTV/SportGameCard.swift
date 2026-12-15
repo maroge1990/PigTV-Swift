@@ -271,7 +271,8 @@ struct SportCardMenu: View {
         let shown = SportCardRules.menuEvent(game: game, event: event)
         let hold = SportCardRules.hold(game: game, event: event, now: now)
         if let shown {
-            if hold.watchAnother, let presenter {
+            // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
+            if hold.watchAnother, SportPage.offersChoice, let presenter {
                 Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") {
                     let open: @MainActor () -> Void = { presenter.open(shown, .channels, gameID: game?.id ?? card) }
                     if let gate { gate(open) } else { open() }

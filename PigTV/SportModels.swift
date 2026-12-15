@@ -273,6 +273,24 @@ nonisolated enum SportRows {
     }
 }
 
+/// 1.12.0 (item 12, Q7 B, Mark): the feed a Watch on a game plays, with no channel picker: the feed chosen for that game
+/// in the player's Quality list (`kept`, a `SportEventChannel.id`) while it still airs it, else the best (the first,
+/// the server's order) as before. `stepDown`: the game's other feeds that play now, best first, tried quietly in turn
+/// when the one before fails to start (`PlaybackModel.stepDown`). Pure; tested (SportFeedsTests).
+nonisolated enum SportFeeds {
+    struct Pick: Equatable, Sendable {
+        let feed: SportEventChannel
+        let stepDown: [SportEventChannel]
+    }
+
+    static func pick(_ event: SportEvent, kept: String?, now: Date) -> Pick? {
+        let playing = event.channels.filter { SportRows.channelAction(event, on: $0, now: now) == .play }
+        let keptFeed = kept.flatMap { id in playing.first { $0.id == id } }
+        guard let feed = keptFeed ?? event.best else { return nil }
+        return Pick(feed: feed, stepDown: playing.filter { $0.id != feed.id })
+    }
+}
+
 /// #257 (Mark, 8 Nov): the live sport event a guide programme is, when several channels carry it (its long-press menu's
 /// "Watch on…"). Pure; tested (WatchOnTests).
 nonisolated enum WatchOn {

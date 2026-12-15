@@ -6,7 +6,8 @@ import SwiftUI
 // quality buttons at the right in aligned columns, words only, all one width. The recommended channel is the first row,
 // rose-tinted. Focus opens on its best quality; Down or Up into another row lands on that row's first button. Row order,
 // which qualities show and what each does are the picker's as before (`ChannelGrouping`, `SportRows.channelAction`).
-// iPhone and iPad keep the page (`SportChannelPicker`).
+// iPhone keeps the page (`SportChannelPicker`). 1.12.0 (item 12, Q7 B, Mark): the TV no longer opens it (Select plays the
+// best feed, the player's Quality list is the only watch-side choice); the iPad draws it in its card host (`PadCard`).
 
 /// The card's pure rules: each row's buttons, their one width, the list's height and where focus goes. Tested in
 /// `SportChannelCardTests`.

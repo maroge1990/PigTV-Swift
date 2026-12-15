@@ -18,6 +18,11 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// #348: the short notice for a fallback ("Sportsnet Event has nothing on · Playing Sportsnet One"), shown by the
     /// player for a few seconds; the player clears it.
     @Published var fallbackNotice: String?
+    /// 1.12.0 (item 12, Q7 B): a Sport game's other feeds on air, best first (`SportFeeds.pick`, set by AppModel). Until
+    /// the play has shown a picture, a feed that fails to start (its resolve, or its item) gives way quietly to the next:
+    /// no error, the tuning card stays; only the last one's failure is shown. Conflicts are never stepped past (a
+    /// takeover needs the viewer's choice) and nothing is ever forced.
+    var stepDown: [(channel: Channel, programmes: [GuideProgramme])] = []
     let player = AVPlayer()
     // Awaited before resolving: used when switching channels so the previous
     // provider stream is released first.
@@ -507,6 +512,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     // try again within the same window; a permanent error is shown at once (#139).
                     reconnecting = true
                     retryAfter = max(delay, wait)
+                } else if stepToNextFeed() {
+                    // 1.12.0 (item 12, Q7 B): this feed would not start: the next one, at once and quietly.
+                    retryAfter = 0
                 } else {
                     // Review of 206 (M1): an optional in the sentence drew "Optional(…)" on screen; it is unwrapped there.
                     let plain = "This channel couldn’t start. Try again in a moment."
@@ -524,6 +532,16 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 if let retryAfter { scheduleRecovery(after: retryAfter, session: sessionID) }
             }
         }
+    }
+
+    /// 1.12.0 (item 12, Q7 B): before the first picture, moves the play onto the next feed of `stepDown` (its channel and
+    /// guide); false when there is none left, or the play has shown a picture or ended.
+    private func stepToNextFeed() -> Bool {
+        guard !hasPlayed, !ended, !stepDown.isEmpty else { return false }
+        let next = stepDown.removeFirst()
+        channel = next.channel
+        programmes = next.programmes
+        return true
     }
 
     /// #348: the server played `fallback.to` instead of the channel asked for (its placeholder): the player takes that
@@ -970,6 +988,11 @@ final class PlaybackModel: ObservableObject, Identifiable {
         if hasPlayed, let delay = takeRecoverySlot() {
             reconnecting = true
             scheduleRecovery(after: delay, session: failedSession)
+        } else if stepToNextFeed() {
+            // 1.12.0 (item 12, Q7 B): this feed never showed a picture: the next one, quietly (its session is released
+            // before the next resolve, as a recovery's is).
+            reconnecting = false
+            scheduleRecovery(after: 0, session: failedSession)
         } else {
             reconnecting = false
             error = hasPlayed ? "The stream ended. Try again to reconnect." : "This channel couldn’t start playing. Try again, or choose another channel."

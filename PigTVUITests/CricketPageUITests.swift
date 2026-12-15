@@ -74,7 +74,8 @@ final class CricketPageUITests: XCTestCase {
         XCTAssertTrue(any["cricket.series.1525661"].exists, "the series, the current match")
         let watch = app.buttons["cricket.action.watch"]
         XCTAssertTrue(watch.waitForExistence(timeout: 5), "Watch live")
-        XCTAssertTrue(app.buttons["cricket.action.channels"].exists, "Other channels")
+        // 1.12.0 (item 12, Q7 B): no Other channels on Apple TV (Watch plays the best feed; the player's Quality list).
+        XCTAssertFalse(app.buttons["cricket.action.channels"].exists, "Other channels")
         attach(app, "cricket-live")
 
         for _ in 0..<6 where focused(app).identifier != "cricket.action.watch" {

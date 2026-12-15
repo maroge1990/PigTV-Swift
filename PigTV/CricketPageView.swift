@@ -709,7 +709,8 @@ struct CricketPageView: View {
     private func actions(_ lead: CricketLead, now: Date) -> some View {
         let event = CricketPageText.event(lead)
         let offered = CricketPageText.actions(lead, now: now, pendingEventID: appState.pendingWatch?.eventID)
-            .filter { $0 != .otherChannels || presenter != nil }
+            // 1.12.0 (item 12, Q7 B): no Other channels on Apple TV (the player's Quality list is the choice there).
+            .filter { $0 != .otherChannels || (presenter != nil && SportPage.offersChoice) }
         // iPhone: one under the other (the labels would not fit side by side).
         let layout = !compact ? AnyLayout(HStackLayout(spacing: PigSpacing.m)) : AnyLayout(VStackLayout(alignment: .leading, spacing: PigSpacing.s))
         layout {

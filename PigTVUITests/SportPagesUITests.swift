@@ -487,32 +487,5 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(any["sport.golf.all"].waitForExistence(timeout: 5), "back on the page")
     }
 
-    /// 1.6.0 item 18 (CC1Chooser B): Choose a channel is the pop-up card, not the "Choose a channel" page. Focus opens on
-    /// the first row's first quality; Down from the third column lands on the next row's first; the quality buttons share
-    /// one width. On the D-65 fixture (a live F1 race: Sky Sports F1 in six qualities, Sky Sports Main Event in two).
-    @MainActor
-    func testChooseAChannelIsACardWithQualityColumns() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "sport-picker-qualities"
-        app.launch()
-        let card = app.descendants(matching: .any)["sport.channelCard"]
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "no Choose a channel card")
-        XCTAssertFalse(app.staticTexts["Choose a channel"].exists, "the old page's title")
-        let rows = card.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.channelGroup.'"))
-        XCTAssertEqual(rows.count, 2)
-        let first = rows.element(boundBy: 0).buttons
-        let second = rows.element(boundBy: 1).buttons
-        XCTAssertGreaterThanOrEqual(first.count, 3)
-        XCTAssertTrue(waitUntil(5) { first.element(boundBy: 0).hasFocus }, "focus is not on the first row's best quality")
-        attach(app, "item18-choose-a-channel")
-        let resting = card.buttons.allElementsBoundByIndex.filter { !$0.hasFocus }.map { $0.frame.width }
-        XCTAssertLessThanOrEqual((resting.max() ?? 0) - (resting.min() ?? 0), 1, "quality buttons of several widths: \(resting)")
-        XCUIRemote.shared.press(.right)
-        XCUIRemote.shared.press(.right)
-        XCTAssertTrue(waitUntil(3) { first.element(boundBy: 2).hasFocus }, "Right did not reach the third column")
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(3) { second.element(boundBy: 0).hasFocus }, "Down from column 3 is not on the next row's first")
-    }
-
 }
 #endif

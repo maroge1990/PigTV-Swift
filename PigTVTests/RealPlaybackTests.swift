@@ -916,6 +916,105 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 (item 12, Q7 B): a fake whose resolve fails for the channels in `failing` (by `channelId`), or whose
+    /// stream for them never delivers (`hangs`: the session's media waits 120 s); every other resolve succeeds.
+    private func sportServer(failing: Set<String>, hangs: Bool = false) throws -> FakePigTVServer {
+        try FakePigTVServer(resolve: { count, request in
+            let body = (try? JSONSerialization.jsonObject(with: request.body) as? [String: Any]) ?? [:]
+            guard failing.contains(body["channelId"] as? String ?? "") else { return FakePigTVServer.decision(session: "s\(count)") }
+            return hangs ? FakePigTVServer.decision(session: "hang\(count)")
+                : .json(#"{"error":"This channel is not available right now."}"#, status: 503)
+        })
+    }
+
+    private func sportApp(_ server: FakePigTVServer) async throws -> (AppModel, BrowseModel, SportEvent) {
+        let client = try server.client()
+        let browse = BrowseModel(client: client)
+        let app = AppModel()
+        app.configureClientForTesting(client, browse: browse)
+        await browse.sport.load()
+        let event = try XCTUnwrap(browse.sport.live.first)
+        channelKeys += event.channels.map { browse.playable($0).identityKey }
+        return (app, browse, event)
+    }
+
+    /// 1.12.0 (item 12, Q7 B, Mark): Select on a game plays the best feed at once (the tuning card); when it fails to
+    /// start (here its resolve), the next feed plays quietly: the same play, no error, never forced. Before this change
+    /// the play stopped on "This channel couldn't start" with the game's other feeds untried.
+    func testASportPlayStepsDownQuietlyWhenTheBestFeedsResolveFails() async throws {
+        try requireFixture()
+        let server = try sportServer(failing: ["701"])
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertEqual(playback.channel.id, "1:701", "the best feed, at once")
+        playback.start()
+        try await waitFor("the next feed playing") { isPlaying(playback) }
+        XCTAssertEqual(playback.channel.id, "1:702")
+        XCTAssertNil(playback.error, "quietly")
+        XCTAssertTrue(app.playback === playback, "the same play")
+        let bodies = server.resolveBodies()
+        XCTAssertEqual(bodies.map { $0["channelId"] as? String }, ["701", "702"])
+        XCTAssertEqual(bodies.map { $0["force"] as? Bool }, [false, false], "never forced")
+        XCTAssertEqual(itemPath(playback), "/api/transcode/s2/master.m3u8")
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 (item 12, Q7 B): a best feed whose resolve answers but whose stream never shows a picture (the start
+    /// deadline) also steps down, its session released before the next resolve.
+    func testASportPlayStepsDownWhenTheBestFeedNeverShowsAPicture() async throws {
+        try requireFixture()
+        let server = try sportServer(failing: ["701"], hangs: true)
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the next feed playing", timeout: 20) { isPlaying(playback) }
+        XCTAssertEqual(playback.channel.id, "1:702")
+        XCTAssertNil(playback.error)
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701", "702"])
+        XCTAssertEqual(server.http.requests(path: "/api/playback/hang1", method: "DELETE").count, 1,
+                       "the failed feed's session is released")
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
+    func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
+        let server = try sportServer(failing: ["701", "702", "88"])
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.start()
+        try await waitFor("the error") { playback.error != nil }
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701", "702", "88"])
+        XCTAssertEqual(playback.channel.id, "2:88", "the last feed tried")
+        XCTAssertTrue(playback.canRetry)
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
+    /// 1.12.0 (item 12, Q7 B): a feed chosen in the player's Quality list is kept for that game: its next Watch plays it
+    /// while it still airs; a channel named by a choice plays alone (no step-down).
+    func testASportPlayPrefersTheFeedKeptForTheGame() async throws {
+        let server = try sportServer(failing: [])
+        let (app, _, event) = try await sportApp(server)
+        app.chosenFeeds[event.id] = "1:702"
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        XCTAssertEqual(playback.channel.id, "1:702", "the kept feed")
+        XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["1:701", "2:88"], "then the best, and the rest")
+        await app.endPlayback(playback)
+        app.playSportEvent(event, channel: event.channels[2])
+        let named = try XCTUnwrap(app.playback)
+        XCTAssertEqual(named.channel.id, "2:88")
+        XCTAssertTrue(named.stepDown.isEmpty, "a named channel is the viewer's choice")
+        await app.endPlayback(named)
+        server.http.stop()
+    }
+
     /// R11: with warming on, the player warms the channel its remote is most
     /// likely to go to (the next one up) with exactly the body resolve sends,
     /// once its own start is over; zapping there then adopts the warm stream,

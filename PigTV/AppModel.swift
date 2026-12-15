@@ -102,6 +102,9 @@ final class AppModel: ChangeSuppressing {
     /// #334 (D-67): the live play began from Sport (a front card or a sport page), so the player's list shows the live
     /// games instead of the channels (`playerShowsGames`). Cleared with the play.
     private(set) var sportPlay: SportPlay?
+    /// 1.12.0 (item 12, Q7 B): a feed chosen in the player's Quality list, kept for that game (`SportEvent.id` ->
+    /// `SportEventChannel.id`): its next Watch plays it while it still airs, else the best (`SportFeeds.pick`).
+    var chosenFeeds: [String: String] = [:]
     /// #334: a notice for the player's capsule from something the model refused (a game no longer on air); the player
     /// shows it and clears it.
     var playerNotice: String?
@@ -1000,7 +1003,7 @@ final class AppModel: ChangeSuppressing {
 
     // MARK: Sport (C-I)
 
-    /// Plays one of an event's channels (the best, first, by default) with
+    /// Plays one of an event's channels (by default the feed kept for the game, else the best, first) with
     /// the event's channels as the zap list. Switches when already playing.
     /// `fromSport` (#334): the play starts from the Sport section, so the player lists the live games (the TV Guide's
     /// "Watch on" passes false: that play lists channels).
@@ -1009,7 +1012,11 @@ final class AppModel: ChangeSuppressing {
         guard let browse else { return }
         if afterStartOverRelease({ $0.playSportEvent(event, channel: channel, origin: origin, fromSport: fromSport) }) { return }
         let channels = event.channels.map(browse.playable)
-        guard let chosen = channel.map(browse.playable) ?? channels.first else { return }
+        // 1.12.0 (item 12, Q7 B): with no channel named, the feed kept for this game, else the best; the others on air
+        // are the play's quiet step-down when it fails to start. A named channel (a choice) plays alone, as before.
+        let pick = channel == nil ? SportFeeds.pick(event, kept: chosenFeeds[event.id], now: Date()) : nil
+        guard let chosen = (channel ?? pick?.feed).map(browse.playable) ?? channels.first else { return }
+        let before = currentPlayback
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let currentPlayback, currentPlayback.channel.id != chosen.id {
@@ -1023,6 +1030,12 @@ final class AppModel: ChangeSuppressing {
             beginPlayback(chosen, origin: origin)
         }
         leavingContext = nil
+        // Only on the play just made for this choice (a refused or deferred play made none).
+        if let pick, let model = currentPlayback, model !== before, model.channel.id == chosen.id {
+            model.stepDown = pick.stepDown.map(browse.playable)
+                .filter { !browse.isGuideHeading(id: $0.id) } // #372: never a section heading
+                .map { (channel: $0, programmes: browse.programmes(for: $0)) }
+        }
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).

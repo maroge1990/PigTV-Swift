@@ -453,14 +453,11 @@ private struct DesignTestScreen: View {
         }
     }
 
-    /// Choose a channel for `event`: on Apple TV the pop-up card (item 18), else the page.
+    /// Choose a channel for `event`: the page. 1.12.0 (item 12, Q7 B): the Apple TV's pop-up card is gone from the watch
+    /// path (Select plays the best feed); the iPad draws `SportChannelCard` in its own card host.
     @ViewBuilder
     private func sportChannels(_ event: SportEvent, _ browse: BrowseModel) -> some View {
-        if SportPage.channels.style == .popUp {
-            SportChannelCard(event: event, app: app, browse: browse, clock: Date(), play: { $0() }, close: {})
-        } else {
-            SportChannelPicker(event: event, app: app, browse: browse, clock: Date(), play: { $0() })
-        }
+        SportChannelPicker(event: event, app: app, browse: browse, clock: Date(), play: { $0() })
     }
 
     @ViewBuilder

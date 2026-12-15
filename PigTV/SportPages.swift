@@ -7,12 +7,13 @@ import Combine
 nonisolated enum SportPage: String, Sendable {
     case channels
 
-    /// 1.6.0 item 18 (board CC1Chooser B): Choose a channel is a pop-up card over the page it came from on Apple TV;
-    /// on iPhone and iPad a page as before.
-    func style(tv: Bool) -> SportPageStyle { tv ? .popUp : .page }
+    /// 1.12.0 (item 12, Q7 B, Mark): whether a game offers Choose a channel (a card's "Watch another channel", a cricket
+    /// lead's "Other channels"). Not on Apple TV: Select plays the best feed at once and the player's Quality list is the
+    /// only watch-side choice (the 1.6.0 item 18 pop-up card is gone from the TV). iPhone and iPad keep theirs.
+    static func offersChoice(tv: Bool) -> Bool { !tv }
 
-    /// This build's style for the page.
-    var style: SportPageStyle { style(tv: Self.onTV) }
+    /// This build's answer.
+    static var offersChoice: Bool { offersChoice(tv: onTV) }
 
     static var onTV: Bool {
         #if os(tvOS)
@@ -21,12 +22,6 @@ nonisolated enum SportPage: String, Sendable {
         false
         #endif
     }
-}
-
-/// How a Sport page is shown: a full-screen page (iPad: a sheet), or a centred card over the dimmed, blurred page
-/// (`pigPopUpPresentation`, as the Record pop-up).
-nonisolated enum SportPageStyle: Equatable, Sendable {
-    case page, popUp
 }
 
 /// An open channel picker.
@@ -189,7 +184,7 @@ private struct SportPages: ViewModifier {
     private func padCard(_ presentation: SportPresentation) -> some View {
         switch presentation.page {
         case .channels:
-            // The Apple TV's channel card (item 18) draws its own card.
+            // The channel card (item 18; 1.12.0: the iPad's only, the TV has none) draws its own card.
             PadCard(width: .medium, chrome: false, close: { presenter.presented = nil }) {
                 SportChannelCard(event: presentation.event, app: app, browse: browse, clock: clock,
                                  play: presenter.close(then:), close: { presenter.presented = nil },
@@ -203,17 +198,9 @@ private struct SportPages: ViewModifier {
     private func page(_ presentation: SportPresentation) -> some View {
                 switch presentation.page {
                 case .channels:
-                    if presentation.page.style == .popUp {
-                        // Item 18: a card over the dimmed page; Back closes it and focus goes back to the game that
-                        // opened it (the presentation restores it).
-                        SportChannelCard(event: presentation.event, app: app, browse: browse, clock: clock,
-                                         play: presenter.close(then:), close: { presenter.presented = nil },
-                                         gameID: presentation.gameID)
-                            .pigPopUpPresentation()
-                    } else {
-                        SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: clock,
-                                           play: presenter.close(then:), gameID: presentation.gameID)
-                    }
+                    // iPhone's page (the iPad's is a card, above). 1.12.0 (item 12, Q7 B): nothing opens it on Apple TV.
+                    SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: clock,
+                                       play: presenter.close(then:), gameID: presentation.gameID)
                 }
     }
 }
