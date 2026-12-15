@@ -358,17 +358,7 @@ nonisolated enum PadPlayerCard {
     /// P2: what a Quality row says about its feed: its quality, in more detail than the circle ("4K · 50 fps", "HD 1080",
     /// "HD 720", "SD"), else what the name says, else nothing. (Commentary is not known to the app yet: nothing is said.)
     static func feedDetail(measured: MeasuredQuality?, channelName: String) -> String? {
-        if let known = measured?.known, let label = known.label {
-            let words: String
-            switch label {
-            case .uhd: words = "4K"
-            case .fhd: words = "HD 1080"
-            case .hd: words = "HD 720"
-            case .sd: words = "SD"
-            }
-            return known.fps.map { "\(words) · \($0) fps" } ?? words
-        }
-        return nameQuality(channelName)
+        FeedQualityLabel.detail(measured: measured, channelName: channelName)
     }
 
     /// 1.11.1 (items 15, 16): a row of the player's Channel list: the channel's name alone (no number), the programme on now
@@ -380,7 +370,7 @@ nonisolated enum PadPlayerCard {
     /// 1.11.1 (items 15, 16): a row of the Quality list: the quality is the main line ("4K · 50 fps", "HD 1080"; "Quality
     /// unknown" when nothing says), the channel's name (no number) the sub text.
     static func qualityListRow(quality: String?, channelName: String) -> (title: String, detail: String?) {
-        (quality ?? "Quality unknown", channelName)
+        (quality ?? FeedQualityLabel.unknown, channelName)
     }
 
     static func word(_ label: MeasuredQuality.Label) -> String {
@@ -392,13 +382,7 @@ nonisolated enum PadPlayerCard {
     }
 
     /// The quality a channel's name gives ("Fox Sports 4K", "Kayo UHD", "Seven HD"), as a word: nil when it says none.
-    static func nameQuality(_ name: String) -> String? {
-        let words = name.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-        if words.contains("4K") || words.contains("UHD") { return "4K" }
-        if words.contains("HD") || words.contains("FHD") { return "HD" }
-        if words.contains("SD") { return "SD" }
-        return nil
-    }
+    static func nameQuality(_ name: String) -> String? { FeedQualityLabel.nameQuality(name) }
 
     /// P2: the Live games list: every live game but the one playing (`PlayerGames.switcherGames`, the TV's L4).
     static func liveGames(_ games: [PlayerGame], playing: Int?) -> [PlayerGame] {

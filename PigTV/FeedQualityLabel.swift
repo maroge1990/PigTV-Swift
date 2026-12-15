@@ -13,9 +13,34 @@ nonisolated enum FeedQualityLabel {
     /// A feed's quality in words: measured ("4K · 50 fps", "HD 1080", "HD 720", "SD"), else the server's label for the
     /// channel ("4K", "HD 1080", "HD", "SD"), else what the channel's name says ("4K", "HD", "SD"); nil when none says.
     static func quality(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> String? {
-        if measured?.known != nil { return PadPlayerCard.feedDetail(measured: measured, channelName: channelName) }
+        if measured?.known != nil { return detail(measured: measured, channelName: channelName) }
         if let server { return words(server) }
-        return PadPlayerCard.nameQuality(channelName)
+        return nameQuality(channelName)
+    }
+
+    /// The player's Quality row words (`PadPlayerCard.feedDetail`): measured ("4K · 50 fps", "HD 1080", "HD 720", "SD"),
+    /// else what the name says. Here, not in PadPlayerModel, so the contract checks build it without the player's views.
+    static func detail(measured: MeasuredQuality?, channelName: String) -> String? {
+        if let known = measured?.known, let label = known.label {
+            let words: String
+            switch label {
+            case .uhd: words = "4K"
+            case .fhd: words = "HD 1080"
+            case .hd: words = "HD 720"
+            case .sd: words = "SD"
+            }
+            return known.fps.map { "\(words) · \($0) fps" } ?? words
+        }
+        return nameQuality(channelName)
+    }
+
+    /// The quality a channel's name gives ("Fox Sports 4K", "Kayo UHD", "Seven HD"), as a word: nil when it says none.
+    static func nameQuality(_ name: String) -> String? {
+        let words = name.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        if words.contains("4K") || words.contains("UHD") { return "4K" }
+        if words.contains("HD") || words.contains("FHD") { return "HD" }
+        if words.contains("SD") { return "SD" }
+        return nil
     }
 
     /// The server's label (not measured) as the Quality list's words; plain "HD" is not claimed as 720.
@@ -30,9 +55,7 @@ nonisolated enum FeedQualityLabel {
 
     /// A feed's two lines: the quality (or "Quality unknown") over the channel's name.
     static func lines(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> (title: String, detail: String) {
-        let row = PadPlayerCard.qualityListRow(quality: quality(measured: measured, server: server, channelName: channelName),
-                                               channelName: channelName)
-        return (row.title, row.detail ?? channelName)
+        (quality(measured: measured, server: server, channelName: channelName) ?? unknown, channelName)
     }
 
     // MARK: The ✓ list (the Record pop-up's Quality page)
