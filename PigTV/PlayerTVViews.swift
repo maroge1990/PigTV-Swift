@@ -69,8 +69,13 @@ struct PlayerCardButton: View {
     let label: String
     let selected: Bool
     var tone: Tone = .plain
+    /// 1.12.0 (item 5, Q9 C): words in the disc instead of the icon (the Quality button: the feed playing, "HD", "4K").
+    var disc: String? = nil
+    /// 1.12.0 (item 5): its list is open above it (the remote is in the list): the rose tint, not focus's solid rose (S11).
+    var open = false
 
-    static func fill(selected: Bool, tone: Tone) -> Color {
+    static func fill(selected: Bool, tone: Tone, open: Bool = false) -> Color {
+        if open && !selected { return Color.pigMediaAccent.opacity(0.35) }
         switch tone {
         case .danger: return selected ? Color.pigDanger : Color.pigDanger.opacity(0.45)
         case .plain, .warning: return PlayerBarPill.fill(selected: selected, destructive: false)
@@ -87,17 +92,23 @@ struct PlayerCardButton: View {
 
     var body: some View {
         VStack(spacing: PlayerInfoGrid.buttonLabelGap) {
-            Image(systemName: icon)
-                .font(.system(size: PigType.cardTitle, weight: .semibold))
-                .frame(width: PlayerInfoGrid.buttonCircle, height: PlayerInfoGrid.buttonCircle)
-                .background(Self.fill(selected: selected, tone: tone), in: Circle())
-                .foregroundStyle(Self.glyph(selected: selected, tone: tone))
-                .overlay {
-                    let lit = selected
-                    Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
-                        .padding(-PlayerInfoGrid.buttonRingOutset)
+            Group {
+                if let disc {
+                    Text(disc).font(.system(size: PigType.caption, weight: .heavy)).pigFigures().lineLimit(1)
+                        .accessibilityIdentifier("player.card.qualityDisc")
+                } else {
+                    Image(systemName: icon).font(.system(size: PigType.cardTitle, weight: .semibold))
                 }
-                .scaleEffect(selected ? PlayerInfoGrid.buttonLift : 1)
+            }
+            .frame(width: PlayerInfoGrid.buttonCircle, height: PlayerInfoGrid.buttonCircle)
+            .background(Self.fill(selected: selected, tone: tone, open: open), in: Circle())
+            .foregroundStyle(Self.glyph(selected: selected, tone: tone))
+            .overlay {
+                let lit = selected
+                Circle().strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth)
+                    .padding(-PlayerInfoGrid.buttonRingOutset)
+            }
+            .scaleEffect(selected ? PlayerInfoGrid.buttonLift : 1)
             // 1.12.0 (item 5; Fable B0 panel 7): a long name breaks at its one fixed place (`cardLines`), never where the
             // cell happens to end.
             Text(PlayerButtonText.cardLines(label).joined(separator: "\n")).font(.system(size: PigType.caption, weight: .semibold))
@@ -106,6 +117,7 @@ struct PlayerCardButton: View {
                 .foregroundStyle(Color.pigMediaText)
                 .accessibilityLabel(label)
         }
+        .accessibilityAddTraits(open ? .isSelected : [])
         .frame(width: PlayerInfoGrid.buttonCell, alignment: .top)
         .pigAnimation(value: selected, moves: true)
     }
@@ -122,6 +134,10 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
     var tones: [PlayerCardButton.Tone] = []
     /// Empty cells held after the last button (item 30: a recording's Go to live place), so the others never move.
     var trailingGap = 0
+    /// 1.12.0 (item 5): words drawn in a button's disc instead of its icon, by position (the Quality button's feed).
+    var discs: [Int: String] = [:]
+    /// 1.12.0 (item 5): the button whose list is open above the card (tinted).
+    var open: Int? = nil
     @ViewBuilder let lead: () -> Lead
     @ViewBuilder let progress: () -> Progress
 
@@ -131,7 +147,8 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
             lead()
             ForEach(Array(buttons.enumerated()), id: \.offset) { index, item in
                 PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected,
-                                 tone: tones.indices.contains(index) ? tones[index] : .plain)
+                                 tone: tones.indices.contains(index) ? tones[index] : .plain,
+                                 disc: discs[index], open: index == open)
                     .cardPlaced(x: grid.buttonLeft(index, of: buttons.count + trailingGap),
                                 y: grid.centreLine - grid.buttonCircle / 2, width: grid.buttonCell,
                                 height: grid.card.maxY - (grid.centreLine - grid.buttonCircle / 2) - PigSpacing.xl,
@@ -437,6 +454,59 @@ struct PlayerSportProgress<Trailing: View>: View {
                     height: PigButtonType.tvMinHeight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.card.sportProgress")
+    }
+}
+
+/// 1.12.0 (item 5; Q7 B, Q9 C, S17): the Quality list, rising above the card's Quality button: one row a feed, quality
+/// first (26 semibold) and the channel's name under it (23, no number), on darker glass than the card's; ✓ on the feed
+/// playing (S11), the remote's row ringed and lifted (S10). At most `PlayerQualityLayout.maxRows` rows show, the
+/// remote's always among them.
+struct PlayerQualityListView: View {
+    let rows: [PlayerQualityList.Row]
+    let cursor: Int
+    /// The Quality button's place in the card's row.
+    let button: Int
+    let buttons: Int
+
+    var body: some View {
+        let layout = PlayerQualityLayout.self
+        let window = PlayerQualityList.window(cursor: cursor, count: rows.count)
+        let height = layout.height(rows: window.count)
+        VStack(spacing: layout.gap) {
+            ForEach(Array(window), id: \.self) { index in
+                row(rows[index], lit: index == cursor)
+                    .accessibilityIdentifier("player.quality.row.\(index)")
+            }
+        }
+        .frame(width: layout.width, height: height, alignment: .top)
+        .foregroundStyle(Color.pigMediaText)
+        .environment(\.colorScheme, .dark)
+        .offset(x: layout.left(button: button, of: buttons), y: layout.bottom - height)
+        .transition(.opacity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.quality")
+    }
+
+    private func row(_ row: PlayerQualityList.Row, lit: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius, style: .continuous)
+        return HStack(spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                Text(row.title).font(.system(size: PigType.cardTitle, weight: .semibold)).pigFigures().lineLimit(1)
+                Text(row.detail).font(.system(size: PigType.caption, weight: .medium)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if row.checked {
+                Image(systemName: "checkmark").font(.system(size: PigType.cardTitle, weight: .bold))
+                    .accessibilityLabel("Playing")
+            }
+        }
+        .padding(.horizontal, PigSpacing.l)
+        .frame(width: PlayerQualityLayout.width, height: PlayerQualityLayout.rowHeight, alignment: .leading)
+        .playerGlass(dimming: PlayerQualityLayout.rowDimming, in: shape)
+        .overlay { shape.strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth) }
+        .scaleEffect(lit ? PlayerRowPanel.lift : 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(row.checked ? .isSelected : [])
     }
 }
 

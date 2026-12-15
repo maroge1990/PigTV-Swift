@@ -19,7 +19,7 @@ final class PlayerButtonsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_MEDIA"] = Self.media
         for (key, value) in env { app.launchEnvironment[key] = value }
         app.launch()
-        let surface = app.buttons[screen == "player" ? "review.livePlayer" : "review.recordingPlayer"]
+        let surface = app.buttons[screen.hasPrefix("player") ? "review.livePlayer" : "review.recordingPlayer"]
         XCTAssertTrue(surface.waitForExistence(timeout: 20))
         return (app, surface)
     }
@@ -73,6 +73,33 @@ final class PlayerButtonsUITests: XCTestCase {
         XCUIRemote.shared.press(.playPause)
         expect(surface, "scrub", "Play/Pause pauses and shows the strip")
         XCUIRemote.shared.press(.playPause)
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "hidden")
+        app.terminate()
+    }
+
+    /// 1.12.0 (item 5, Q9 C): a play from Sport's card is Pause · Record · Quality · … with no Favourite; Select on Quality
+    /// opens the game's feeds above it on the feed playing, Back returns to the card on Quality. Before, the card had
+    /// Favourite and no Quality.
+    @MainActor
+    func testTheLiveSportCardHasQualityAndNoFavourite() throws {
+        let (app, surface) = try launch("player-games", ["PIGTV_UI_TEST_MEASURED": "1"])
+        expect(surface, "info; action=0; line=row; button=playPause", "the card opens on Pause", timeout: 8)
+        expect(surface, "row=playPause,record,quality")
+        XCTAssertFalse(state(surface).contains("favourite"), "no Favourite on the live sport card: \(state(surface))")
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.right)
+        expect(surface, "button=quality")
+        XCUIRemote.shared.press(.select)
+        expect(surface, "quality; ", "Select on Quality opens its list")
+        XCTAssertTrue(app.descendants(matching: .any)["player.quality"].waitForExistence(timeout: 3), "the list is drawn")
+        expect(surface, "quality=2", "the list opens on the feed playing (the fixture plays the third channel)")
+        Self.save("player-sport-quality-list")
+        XCUIRemote.shared.press(.up)
+        expect(surface, "quality=1", "Up moves in the list")
+        XCUIRemote.shared.press(.menu)
+        expect(surface, "info; ", "Back returns to the card")
+        expect(surface, "button=quality", "on Quality")
         XCUIRemote.shared.press(.menu)
         expect(surface, "hidden")
         app.terminate()

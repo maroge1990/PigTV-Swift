@@ -21,15 +21,19 @@ import AVKit
 //                      (Start over in the Live slot when a recording of the programme on now exists, #308; Go to live
 //                      in the Next slot when behind or paused). It opens on the row's first button. Left/Right → choose
 //                      in the line · Select → run it · Down → the progress row when it has a button · Up → back to
-//                      the row · Up from the row, Down from the progress row, Back → hide
+//                      the row · Up from the row, Down from the progress row, Back → hide. 1.12.0 (item 5, Q9 C): a
+//                      play from Sport's card has Pause, Record, Quality, Audio & subtitles, Last channel (no Favourite)
+//                      and no Next; Select on Quality opens the game's feeds above it (Up/Down, Select plays one and
+//                      keeps it for the game, Back returns to the card)
 //   Switcher:          Up/Down → move the rows past the cursor · Select → switch · Back → close. A play from Sport: two
 //                      sections, Live games and This game (the game's other channels), Left/Right push between them.
 //                      L4: Live games leaves out the game playing and opens on the game next to it in list order
 // Overlays hide themselves after a few idle seconds (not while paused).
 
 enum PlayerChrome: Equatable {
-    /// `channels`: the switcher (its name kept for the UI tests' accessibility value).
-    case hidden, info, channels, tracks, scrub
+    /// `channels`: the switcher (its name kept for the UI tests' accessibility value). `quality` (1.12.0, item 5): the
+    /// live sport card with its Quality list open above it.
+    case hidden, info, channels, tracks, scrub, quality
 }
 
 struct CustomPlayerView: View {
@@ -62,6 +66,8 @@ struct CustomPlayerView: View {
     @State private var previewedAt = Date.distantPast
     /// The last section change went right (the switcher's push).
     @State private var pushForward = true
+    /// 1.12.0 (item 5): the remote's row in the Quality list.
+    @State private var qualityCursor = 0
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // A4.2: Labs → Stream info overlay.
@@ -94,6 +100,11 @@ struct CustomPlayerView: View {
     private var listCount: Int {
         guard gamesMode else { return channels.count }
         return listSection == .otherChannels ? gameChannels.count : gameRows.count
+    }
+    /// 1.12.0 (item 5, Q9 C): the game's feeds, the Quality list's rows (#348's channels of the game, best first; the one
+    /// playing listed first when a fallback put it outside them).
+    private var qualityFeeds: [Channel] {
+        PlayerQualityList.feeds(app.playerGameChannels, playing: playback.channel) { $0.id }
     }
     /// The switcher's rows by id, as it draws them.
     private struct OpenList: Equatable {
@@ -143,7 +154,9 @@ struct CustomPlayerView: View {
                     .frame(width: 0, height: 0)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     PlayerChromeLayer {
-                        if chrome == .info { infoCard(now: context.date) }
+                        // 1.12.0 (item 5): the card stays under its open Quality list.
+                        if chrome == .info || chrome == .quality { infoCard(now: context.date) }
+                        if chrome == .quality { qualityList() }
                         if chrome == .channels { switcher(now: context.date) }
                         if chrome == .tracks {
                             PlayerTracksCard(audio: playback.audioTracks, subtitles: playback.subtitleTracks,
@@ -164,7 +177,7 @@ struct CustomPlayerView: View {
         .buttonStyle(BlankButtonStyle())
         #if DEBUG
         .accessibilityIdentifier("review.livePlayer")
-        .accessibilityValue("\(chrome); \(PlayerCursor.describe(buttonCursor, buttons())); track=\(trackCursor); channel=\(cursor); section=\(listSection == .liveGames ? "liveGames" : "otherChannels"); selected=\(allTracks.filter { $0.selected }.map(\.id).joined(separator: ","))")
+        .accessibilityValue("\(chrome); \(PlayerCursor.describe(buttonCursor, buttons())); row=\(buttons().row.map(\.rawValue).joined(separator: ",")); track=\(trackCursor); channel=\(cursor); section=\(listSection == .liveGames ? "liveGames" : "otherChannels"); quality=\(qualityCursor); playing=\(playback.channel.id); selected=\(allTracks.filter { $0.selected }.map(\.id).joined(separator: ","))")
         #endif
         .focusEffectDisabled()
         .environment(\.colorScheme, .dark)
@@ -244,6 +257,15 @@ struct CustomPlayerView: View {
         case (.channels, .right):
             switchListSection(step: 1)
         case (.channels, _):
+            break
+        case (.quality, .up):
+            qualityCursor = PlayerQualityList.step(qualityCursor, by: -1, count: qualityFeeds.count)
+        case (.quality, .down):
+            // The list sits above the card: Down from its last row goes back down to the card (on Quality).
+            let count = qualityFeeds.count
+            if qualityCursor >= count - 1 { setChrome(.info) }
+            else { qualityCursor = PlayerQualityList.step(qualityCursor, by: 1, count: count) }
+        case (.quality, _):
             break
         case (.tracks, .up):
             if !allTracks.isEmpty { trackCursor = (trackCursor - 1 + allTracks.count) % allTracks.count }
@@ -413,13 +435,43 @@ struct CustomPlayerView: View {
             // Apply the track but keep the card open so audio and subtitles can both be set; Back closes it.
             guard allTracks.indices.contains(trackCursor) else { return }
             playback.selectTrack(allTracks[trackCursor].id)
+        case .quality:
+            chooseFeed()
         }
+    }
+
+    /// 1.12.0 (item 5; Q7 B, Q9 C): Select in the Quality list. Another feed plays (#348's switch, as This game's was)
+    /// and is kept for the game (`AppModel.chosenFeeds`, read by `SportFeeds.pick`), so Select on the game plays it next
+    /// time; the feed playing just closes the list.
+    private func chooseFeed() {
+        let feeds = qualityFeeds
+        guard feeds.indices.contains(qualityCursor) else { return }
+        let target = feeds[qualityCursor]
+        guard target.id != playback.channel.id else { setChrome(.info); return }
+        PlayerQualityList.keep(target.id, forEvents: playingGameIDs(), in: &app.chosenFeeds)
+        setChrome(.hidden)
+        app.switchPlayback(to: target)
+    }
+
+    /// Every id the game playing is known by: the play's event id, the Sport front game's and its event's.
+    private func playingGameIDs() -> [String] {
+        var ids = [app.sportPlay?.eventID].compactMap { $0 }
+        let games = allGames
+        if let at = playingGame(in: games) {
+            ids.append(games[at].id)
+            if let event = SportFrontText.event(games[at].game)?.id { ids.append(event) }
+        }
+        return ids
     }
 
     private func back() {
         touch()
         if let effect = transport.back() { apply(effect); return }
-        if chrome == .hidden { exit() } else { setChrome(.hidden) }
+        switch chrome {
+        case .hidden: exit()
+        case .quality: setChrome(.info) // back to the card, on Quality
+        default: setChrome(.hidden)
+        }
     }
 
     /// Opens the switcher one row above the one playing (K4). #334: for a play from Sport, the Live games section on the
@@ -498,7 +550,7 @@ struct CustomPlayerView: View {
     }
 
     private func autoHide(_ now: Date) {
-        let limit: TimeInterval = chrome == .channels || chrome == .tracks ? 8 : chrome == .scrub ? 4 : 6
+        let limit: TimeInterval = chrome == .channels || chrome == .tracks || chrome == .quality ? 8 : chrome == .scrub ? 4 : 6
         if chrome != .hidden, !paused, !transport.scanning, now.timeIntervalSince(lastInput) > limit { setChrome(.hidden) }
         if notice != nil, now.timeIntervalSince(lastInput) > 3 { notice = nil }
     }
@@ -514,11 +566,13 @@ struct CustomPlayerView: View {
             app.startOver(playback, recording: recording)
         case .skipBreak, .autoSkip:
             break // a recording's
-        case .quality:
-            settle() // 1.12.0 (item 5): its list of the game's feeds follows
         case .tracks:
             trackCursor = max(0, allTracks.firstIndex { $0.selected } ?? 0)
             setChrome(.tracks)
+        case .quality:
+            // 1.12.0 (item 5, Q9 C): the list rises above the button, the remote on the feed playing (its ✓).
+            qualityCursor = PlayerQualityList.openingRow(qualityFeeds.map { $0.id }, playing: playback.channel.id)
+            setChrome(.quality)
         case .goLive:
             playback.goToLive(); paused = false
             notice = "Back to live"
@@ -555,8 +609,13 @@ struct CustomPlayerView: View {
     private func infoCard(now: Date) -> some View {
         let shown = buttons(at: now)
         let at = buttonCursor.settled(in: shown)
+        let quality = shown.row.firstIndex(of: .quality)
+        // 1.12.0 (item 5): while the Quality list is open the remote is in it: no button is focused, Quality is tinted.
+        let listOpen = chrome == .quality
         return ZStack(alignment: .topLeading) {
-            PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil) {
+            PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) },
+                           selected: at.line == .row && !listOpen ? at.index : nil,
+                           discs: quality.map { [$0: qualityDisc] } ?? [:], open: listOpen ? quality : nil) {
                 lead(now: now)
             } progress: {
                 if gamesMode { sportProgress(now: now, shown: shown) } else { progress(now: now, shown: shown) }
@@ -620,6 +679,27 @@ struct CustomPlayerView: View {
         PlayerQualityBadge(measured: browse?.measured(for: playback.channel) ?? playback.channel.measured,
                            decodedHeight: playback.player.currentItem?.presentationSize.height ?? 0,
                            font: .system(size: PigType.caption, weight: .semibold))
+    }
+
+    /// 1.12.0 (item 5, Q9 C): the Quality disc: the feed playing ("4K", "HD"), from the decoded picture, else the measure,
+    /// else the channel's name (the iPad's circle).
+    private var qualityDisc: String {
+        PlayerQualityList.disc(measured: browse?.measured(for: playback.channel) ?? playback.channel.measured,
+                               channelName: playback.channel.name,
+                               decodedHeight: playback.player.currentItem?.presentationSize.height ?? 0)
+    }
+
+    /// 1.12.0 (item 5; Q7 B, Q9 C, S17): the Quality list above the card's Quality button: the game's feeds, quality first,
+    /// the channel's name under it, ✓ on the feed playing.
+    @ViewBuilder private func qualityList() -> some View {
+        let shown = buttons()
+        if let button = shown.row.firstIndex(of: .quality) {
+            let feeds = qualityFeeds
+            PlayerQualityListView(rows: feeds.map { feed in
+                PlayerQualityList.row(measured: browse?.measured(for: feed) ?? feed.measured, channelName: feed.name,
+                                      playing: feed.id == playback.channel.id)
+            }, cursor: min(qualityCursor, max(0, feeds.count - 1)), button: button, buttons: shown.rowCells)
+        }
     }
 
     /// 1.12.0 (item 5, T6; Q9 C): the live sport card's progress row: start time, the bar, and at the right "● Live" and the

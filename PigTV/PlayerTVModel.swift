@@ -458,6 +458,79 @@ nonisolated enum PlayerSwitcherText {
     }
 }
 
+// MARK: Quality list (1.12.0 item 5; Q7 B, Q9 C, S17)
+
+/// The live sport card's Quality button and the list that rises above it: the game's feeds, quality first ("4K · 50 fps",
+/// "HD 1080", "Quality unknown") with the channel's name (no number) under it, ✓ on the feed playing. The words are the
+/// app's one feed label (`FeedQualityLabel`, as the Record pop-up's list) and the iPad's circle (`qualityCircle`). Pure.
+nonisolated enum PlayerQualityList {
+    struct Row: Equatable, Sendable {
+        let title: String
+        let detail: String
+        /// The feed playing (✓, S11); never the word "Playing" (Fable review 1, B0 panel 8).
+        let checked: Bool
+    }
+
+    /// The disc's words: the feed playing now ("4K", "HD", "SD"; "–" before anything is known).
+    static func disc(measured: MeasuredQuality?, channelName: String, decodedHeight: CGFloat) -> String {
+        PadPlayerCard.qualityCircle(measured: measured, channelName: channelName, decodedHeight: decodedHeight)
+    }
+
+    /// A feed's row: its quality, else "Quality unknown"; its channel's name under it.
+    static func row(measured: MeasuredQuality?, channelName: String, playing: Bool) -> Row {
+        let words = FeedQualityLabel.lines(measured: measured, channelName: channelName)
+        return Row(title: words.title, detail: words.detail, checked: playing)
+    }
+
+    /// Q7 B (Mark 15 Dec 2026): a feed chosen here is kept for its game in `AppModel.chosenFeeds` (event id → channel id;
+    /// `SportFeeds.pick` plays it next time), under every id the game is known by (the play's event id, the Sport front
+    /// game's and its event's).
+    static func keep(_ channelID: String, forEvents eventIDs: [String], in kept: inout [String: String]) {
+        for id in eventIDs where !id.isEmpty { kept[id] = channelID }
+    }
+
+    /// The feeds offered: the game's channels in their order (best first); a play outside them (a server fallback, #348)
+    /// is listed first, so the feed playing always has its ✓ (as the iPad's `qualityFeeds`).
+    static func feeds<Feed>(_ gameChannels: [Feed], playing: Feed, id: (Feed) -> String) -> [Feed] {
+        let playingID = id(playing)
+        return gameChannels.contains { id($0) == playingID } ? gameChannels : [playing] + gameChannels
+    }
+
+    /// The row the list opens on: the feed playing, else the first.
+    static func openingRow(_ ids: [String], playing: String) -> Int { ids.firstIndex(of: playing) ?? 0 }
+
+    /// Up (-1) or Down (+1) in the list, stopping at its ends.
+    static func step(_ cursor: Int, by delta: Int, count: Int) -> Int { min(max(0, cursor + delta), max(0, count - 1)) }
+
+    /// The rows drawn: at most `PlayerQualityLayout.maxRows`, the cursor's always among them.
+    static func window(cursor: Int, count: Int, visible: Int = PlayerQualityLayout.maxRows) -> Range<Int> {
+        guard count > visible else { return 0..<max(0, count) }
+        let first = min(max(0, cursor - visible / 2), count - visible)
+        return first..<(first + visible)
+    }
+}
+
+/// Where the Quality list sits (1920 × 1080): above the card, about the Quality button's centre, kept inside the card's
+/// width; rows two lines high (26 over 23), on darker glass than the card's so the 23 pt channel line reads over a pitch.
+nonisolated enum PlayerQualityLayout {
+    static let width: CGFloat = 480
+    static let rowHeight: CGFloat = 92
+    static let gap: CGFloat = 8
+    static let maxRows = 5
+    /// The rows' local dimming under their glass (a peek's is 0.35): the darker row fill.
+    static let rowDimming: Double = 0.55
+    /// The list's bottom edge: a gap above the card.
+    static let bottom: CGFloat = PlayerInfoGrid.card.minY - 16
+    /// The list's left edge for the button at `index` of `count` in the card's row.
+    static func left(button index: Int, of count: Int) -> CGFloat {
+        let centre = PlayerInfoGrid.buttonLeft(index, of: count) + PlayerInfoGrid.buttonCell / 2
+        return min(max(centre - width / 2, PlayerInfoGrid.left), PlayerInfoGrid.buttonsRight - width)
+    }
+    static func height(rows: Int) -> CGFloat {
+        rows <= 0 ? 0 : CGFloat(rows) * rowHeight + CGFloat(rows - 1) * gap
+    }
+}
+
 // MARK: Info card grid (SPEC §2, P-D5)
 
 /// The info card's one grid, in screen points (1920 × 1080), shared by the live sport, live general, recorded sport and

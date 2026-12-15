@@ -1,0 +1,87 @@
+import XCTest
+@testable import PigTV
+
+/// 1.12.0 (item 5; Q7 B, Q9 C, S17; Mark 15 Dec 2026): the Apple TV live sport card's Quality button and the list that
+/// rises above it. The disc shows the feed playing; each row reads quality first ("4K · 50 fps", "HD 1080", "Quality
+/// unknown") with the channel's name under it and no number; ✓ marks the feed playing (Fable review 1, B0 panel 8: not the
+/// word "Playing"); a feed chosen there is kept for the game. Fails before: `PlayerQualityList` and `PlayerQualityLayout`
+/// did not exist (the TV reached the game's channels only through the switcher's This game pill).
+final class PlayerQualityListTests: XCTestCase {
+    func testTheDiscShowsTheFeedPlaying() {
+        XCTAssertEqual(PlayerQualityList.disc(measured: nil, channelName: "Optus Sport 1", decodedHeight: 2160), "4K")
+        XCTAssertEqual(PlayerQualityList.disc(measured: MeasuredQuality(label: .fhd, fps: 50), channelName: "Optus Sport 4K",
+                                              decodedHeight: 0), "HD", "the measure beats the name")
+        XCTAssertEqual(PlayerQualityList.disc(measured: nil, channelName: "Kayo UHD", decodedHeight: 0), "4K")
+    }
+
+    func testARowReadsQualityFirstWithTheChannelUnder() {
+        let best = PlayerQualityList.row(measured: MeasuredQuality(label: .uhd, fps: 50), channelName: "Optus Sport 4K", playing: false)
+        XCTAssertEqual(best, PlayerQualityList.Row(title: "4K · 50 fps", detail: "Optus Sport 4K", checked: false))
+        XCTAssertEqual(PlayerQualityList.row(measured: MeasuredQuality(label: .fhd), channelName: "Optus Sport 1", playing: true),
+                       PlayerQualityList.Row(title: "HD 1080", detail: "Optus Sport 1", checked: true))
+        XCTAssertEqual(PlayerQualityList.row(measured: MeasuredQuality(label: .hd), channelName: "Backup", playing: false).title,
+                       "HD 720")
+        let unknown = PlayerQualityList.row(measured: nil, channelName: "Kayo 1", playing: false)
+        XCTAssertEqual(unknown.title, "Quality unknown", "nothing says the quality")
+        XCTAssertEqual(unknown.detail, "Kayo 1", "the channel's name alone: no number")
+    }
+
+    func testOnlyTheFeedPlayingIsTicked() {
+        let names = ["Optus Sport 4K", "Optus Sport 1", "Optus Sport 1 Backup"]
+        let rows = names.map { PlayerQualityList.row(measured: nil, channelName: $0, playing: $0 == "Optus Sport 1") }
+        XCTAssertEqual(rows.map(\.checked), [false, true, false])
+        XCTAssertFalse(rows.contains { $0.title == "Playing" || $0.detail.contains("Playing") }, "✓, never the word")
+    }
+
+    func testTheFeedsAreTheGamesChannelsAndAFallbackPlayingIsListedFirst() {
+        XCTAssertEqual(PlayerQualityList.feeds(["a", "b", "c"], playing: "b") { $0 }, ["a", "b", "c"])
+        XCTAssertEqual(PlayerQualityList.feeds(["a", "b"], playing: "z") { $0 }, ["z", "a", "b"], "#348: a fallback is ticked first")
+        XCTAssertEqual(PlayerQualityList.feeds([], playing: "z") { $0 }, ["z"], "one feed: the list shows the one playing")
+    }
+
+    func testTheListOpensOnTheFeedPlayingAndStopsAtItsEnds() {
+        XCTAssertEqual(PlayerQualityList.openingRow(["a", "b", "c"], playing: "b"), 1)
+        XCTAssertEqual(PlayerQualityList.openingRow(["a", "b"], playing: "z"), 0)
+        XCTAssertEqual(PlayerQualityList.step(0, by: -1, count: 3), 0)
+        XCTAssertEqual(PlayerQualityList.step(2, by: 1, count: 3), 2)
+        XCTAssertEqual(PlayerQualityList.step(1, by: 1, count: 3), 2)
+    }
+
+    func testALongListShowsFiveRowsWithTheRemotesAmongThem() {
+        XCTAssertEqual(PlayerQualityList.window(cursor: 1, count: 3), 0..<3)
+        for cursor in 0..<12 {
+            let window = PlayerQualityList.window(cursor: cursor, count: 12)
+            XCTAssertEqual(window.count, PlayerQualityLayout.maxRows)
+            XCTAssertTrue(window.contains(cursor), "\(cursor): \(window)")
+            XCTAssertGreaterThanOrEqual(window.lowerBound, 0)
+            XCTAssertLessThanOrEqual(window.upperBound, 12)
+        }
+    }
+
+    /// The list rises above the Quality button: over the card, about the button's centre, inside the card's width.
+    func testTheListRisesAboveTheQualityButton() {
+        let layout = PlayerQualityLayout.self
+        for count in 3...6 {
+            let left = layout.left(button: 2, of: count)
+            let centre = PlayerInfoGrid.buttonLeft(2, of: count) + PlayerInfoGrid.buttonCell / 2
+            XCTAssertLessThanOrEqual(left, centre)
+            XCTAssertGreaterThanOrEqual(left + layout.width, centre, "over the button")
+            XCTAssertLessThanOrEqual(left + layout.width, PlayerInfoGrid.buttonsRight, "inside the card's right inset")
+        }
+        XCTAssertLessThan(layout.bottom, PlayerInfoGrid.card.minY, "above the card")
+        XCTAssertGreaterThan(layout.bottom - layout.height(rows: layout.maxRows), 60, "five rows stay on the screen")
+        XCTAssertGreaterThan(layout.rowDimming, 0.35, "a darker row fill than a switcher peek's")
+    }
+
+    /// Q7 B: a choice made in the player's Quality list is kept for that game, under every id the game is known by.
+    func testAChosenFeedIsKeptForItsGame() {
+        var kept: [String: String] = ["game-2": "1:pos_9"]
+        PlayerQualityList.keep("1:pos_4", forEvents: ["game-1", "event-1", ""], in: &kept)
+        XCTAssertEqual(kept["game-1"], "1:pos_4")
+        XCTAssertEqual(kept["event-1"], "1:pos_4")
+        XCTAssertNil(kept[""], "an empty id is never a key")
+        XCTAssertEqual(kept["game-2"], "1:pos_9", "another game keeps its own")
+        PlayerQualityList.keep("1:pos_3", forEvents: ["game-1"], in: &kept)
+        XCTAssertEqual(kept["game-1"], "1:pos_3", "the latest choice wins")
+    }
+}
