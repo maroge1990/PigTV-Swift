@@ -82,15 +82,30 @@ final class SportRecordFlow: ObservableObject {
         // 1.12.0 (Codex R1 #2): not for this device's own cancel held by its open Undo (`quickRecordWaits`): the quick
         // Record (`run`, through `BrowseModel.record`) commits it first, as the record pop-up's does.
         if let request, browse.quickRecordWaits(request) { return [] }
-        return Self.menuItems(request, now: now)
+        return Self.menuItems(request, now: now, teamRule: Self.holdMenuOffersTeamRule)
     }
 
-    /// Pure; tested (SportRecordMenuTests).
-    nonisolated static func menuItems(_ request: RecordRequest?, now: Date) -> [ProgrammeMenuItem] {
+    /// 1.12.0 (Codex R1 #10; SPEC-1.12.0 item 12, Q5 = A): "Record every <team> game" lives only in Settings › Sport on
+    /// the Apple TV and the iPad, so their hold menu has no team rule; the iPhone keeps its own until its parity build.
+    /// The programme's own actions (Record this game, Change recording, More options…) stay.
+    nonisolated static func offersTeamRule(tv: Bool, phone: Bool) -> Bool { !tv && phone }
+
+    /// This device's answer (`offersTeamRule`).
+    static var holdMenuOffersTeamRule: Bool {
+        #if os(tvOS)
+        offersTeamRule(tv: true, phone: false)
+        #else
+        offersTeamRule(tv: false, phone: UIDevice.current.userInterfaceIdiom == .phone)
+        #endif
+    }
+
+    /// Pure; tested (RecordPageTests, SportCardRulesTests). `teamRule`: the hold menu offers "Record every <team> game"
+    /// (`holdMenuOffersTeamRule`: the iPhone only, Codex R1 #10).
+    nonisolated static func menuItems(_ request: RecordRequest?, now: Date, teamRule: Bool) -> [ProgrammeMenuItem] {
         guard let request, let first = request.airings.first else { return [] }
         let subject = ProgrammeMenuSubject(channelName: first.channel.name, programme: first.programme,
                                            recordingStatus: request.schedule?.statusWord,
-                                           everyGameTeam: request.everyGameTeam, isGame: true)
+                                           everyGameTeam: teamRule ? request.everyGameTeam : nil, isGame: true)
         return ProgrammeMenu.items(subject, now: now).filter(\.isRecordSection)
     }
 
