@@ -1029,9 +1029,10 @@ struct GuideView: View {
     }
     // MARK: Pages (D-44, #49)
 
-    /// Pushes a programme's page. 1.9.0 (iPad, G1): opens its card instead (a pop-up, not a page).
+    /// Pushes a programme's page. 1.9.0 (iPad, G1): opens its card instead (a pop-up, not a page). 1.12.0 (item 8): the
+    /// Apple TV's too (Q1 B; Menu closes it and focus is back on the programme).
     private func open(_ channel: GuideChannel, _ programme: GuideProgramme) {
-        if PadIdiom.isPad {
+        if AppPresentation.programmesOpenCards {
             // A Watch from the card plays in the grid's order (channel up and down), as a Watch from the grid does.
             app.zapList = model.playableChannels(rows)
             app.presenter.present(.programmeCard(channel, programme, origin: "guide"))

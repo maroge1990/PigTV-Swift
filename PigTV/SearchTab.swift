@@ -592,9 +592,9 @@ struct SearchTabPage: View {
         path.append(.channel(channel.id))
     }
 
+    /// 1.12.0 (item 8, Q1 B): a programme opens its card over the tab (Menu returns to the result), not a page.
     private func open(_ channel: GuideChannel, _ programme: GuideProgramme) {
-        found.keep(channel, programme)
-        path.append(.programme(channel: channel.id, start: programme.startTime))
+        app.presenter.present(.programmeCard(channel, programme, origin: "Search"))
     }
 
     /// A page's Watch: the pages close, then the player opens (it cannot present over a page).

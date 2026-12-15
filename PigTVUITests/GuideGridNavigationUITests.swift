@@ -247,7 +247,7 @@ final class GuideGridNavigationUITests: XCTestCase {
     }
 
     /// A long press on a programme offers the old grid's menu; after the
-    /// details cover closes, focus is back on that programme.
+    /// programme card (1.12.0: was the details cover) closes, focus is back on that programme.
     @MainActor
     func testLongPressMenuAndFocusAfterDetails() throws {
         let app = launch()
@@ -265,17 +265,19 @@ final class GuideGridNavigationUITests: XCTestCase {
         XCTAssertTrue(details.hasFocus, "could not reach Programme details: \(focusedLabel(app))")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(waitUntil { !details.exists }, "the menu did not close")
-        // The menu closes a moment before the details cover takes focus, and the cover takes focus
-        // while it is still sliding in (a Menu press then is ignored): wait until it has settled on
-        // its first button.
-        XCTAssertTrue(waitUntil { focusedLabel(app) != programme }, "no details cover opened")
-        _ = waitUntil { app.buttons["Record"].exists && app.buttons["Record"].hasFocus }
-        Thread.sleep(forTimeInterval: 0.5) // the end of the slide-in, which focus does not report
-        attach(app, "Programme details cover")
+        // 1.12.0 (item 8, Q1 B): Programme details opens the programme card, a pop-up over the grid (no longer a page),
+        // with focus on its first button. The menu closes a moment before the card takes focus, and the card takes
+        // focus while it is still appearing (a Menu press then is ignored): wait until it has settled.
+        let card = app.descendants(matching: .any)["guide.card.programme"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "no programme card opened")
+        XCTAssertTrue(waitUntil { self.focusedID(app).hasPrefix("card.") }, "focus is not on the card's first button: \(focusedID(app))")
+        Thread.sleep(forTimeInterval: 0.5) // the end of the appearance, which focus does not report
+        attach(app, "Programme card")
         XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { !card.exists }, "Menu did not close the card")
         let deadline = Date().addingTimeInterval(4)
         while focusedLabel(app) != programme && Date() < deadline { usleep(200_000) }
-        XCTAssertEqual(focusedLabel(app), programme, "focus did not return to the programme after details")
+        XCTAssertEqual(focusedLabel(app), programme, "focus did not return to the programme after its card")
     }
 
     /// R6.14, round 53: Jump to… has left the TV Guide (F3 B: the day strip moves through the week). Tomorrow's chip

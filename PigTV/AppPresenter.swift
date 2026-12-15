@@ -71,6 +71,16 @@ enum AppPresentation: Identifiable {
         #endif
     }
 
+    /// 1.12.0 (item 8): a programme opens its card (a pop-up) rather than its page: on the Apple TV and the iPad. The
+    /// iPhone keeps the pages.
+    static var programmesOpenCards: Bool {
+        #if os(tvOS)
+        true
+        #else
+        PadIdiom.isPad
+        #endif
+    }
+
     /// Shown full screen on every platform (a player), not as a page.
     var isPlayer: Bool {
         switch self {
@@ -320,7 +330,10 @@ private struct AppPopUp: View {
             // 1.9.0 (iPad, A2): the programme and channel cards, centred over the page.
             GuidePadCardHost(presentation: item, app: app, browse: browse)
             #else
-            EmptyView()
+            // 1.12.0 (item 8, Q1 B): the Apple TV's cards, 1120 wide over the page's backdrop; they grow as the Record
+            // pop-up's 1120 card does (the widest card's 97 %).
+            GuideTVCardHost(presentation: item, app: app, browse: browse)
+                .pigPopUpPresentation(width: .wide)
             #endif
         default:
             EmptyView()

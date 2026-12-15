@@ -133,32 +133,31 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(waitUntil { !page.exists }, "Back did not close the page")
     }
 
-    /// 108 (#49): Select on a later programme pushes its page (hero, Record as the primary, Also on <channel>); Back
-    /// pops it and focus is on the programme again, with no timed retries.
+    /// 108 (#49), 1.12.0 (item 8, Q1 B): Select on a later programme opens its card over the grid, not a page: the 1120
+    /// Record pop-up family, Record · Channel in one row of one width, centred, focus on the first; Menu closes it and
+    /// focus is on the programme again.
     @MainActor
-    func testProgrammeDetailsIsAPageAndBackReturnsFocusToTheProgramme() throws {
+    func testSelectOnALaterProgrammeOpensItsCardAndMenuReturnsFocus() throws {
         let app = launch()
         enterFirstRow(app)
         XCUIRemote.shared.press(.right)
         let programme = focusedLabel(app)
         XCTAssertTrue(programme.hasPrefix("\(tile), "), "no programme focused: \(programme)")
         XCUIRemote.shared.press(.select)
-        let record = app.buttons["details.record"]
-        XCTAssertTrue(record.waitForExistence(timeout: 5), "no programme page")
-        XCTAssertTrue(waitUntil { record.hasFocus }, "Record is not focused: \(focusedLabel(app))")
-        // Round 53 (R53TvProgramme): "Later on <channel>" is the column right of the hero, ending on Full schedule (no
-        // Channel schedule button).
-        let laterOn = app.staticTexts["Later on \(tile)"]
-        XCTAssertTrue(laterOn.exists, "no Later on \(tile) column")
-        XCTAssertFalse(app.buttons["Channel schedule"].exists, "README 4: Full schedule replaces it")
-        // #243 (Apple 170): one ProgrammeHero on both pages, its actions inside the card
-        let hero = app.descendants(matching: .any)["programme.hero"]
-        XCTAssertTrue(hero.exists, "the programme page's hero")
-        XCTAssertTrue(hero.frame.contains(record.frame), "Record sits inside the hero card")
-        XCTAssertGreaterThan(laterOn.frame.minX, hero.frame.maxX, "the column is right of the hero")
-        attach(app, "Programme page")
+        let card = app.descendants(matching: .any)["guide.card.programme"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "no programme card")
+        let record = app.buttons["card.record"], channel = app.buttons["card.channel"]
+        XCTAssertTrue(waitUntil { record.hasFocus }, "Record, the first button, is not focused: \(focusedID(app))")
+        Thread.sleep(forTimeInterval: 0.5) // the card's appearance
+        XCTAssertFalse(app.buttons["card.watch"].exists, "a programme to come has no Watch")
+        XCTAssertFalse(app.buttons["details.record"].exists, "the programme page is gone")
+        XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
+        XCTAssertEqual(record.frame.width, channel.frame.width, accuracy: 1, "one width")
+        XCTAssertEqual(record.frame.midY, channel.frame.midY, accuracy: 1, "one row")
+        XCTAssertEqual((record.frame.minX + channel.frame.maxX) / 2, card.frame.midX, accuracy: 4, "centred under the story")
+        attach(app, "Programme card")
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil { !record.exists }, "Back did not leave the page")
+        XCTAssertTrue(waitUntil { !card.exists }, "Menu did not close the card")
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
     }
 
@@ -214,7 +213,12 @@ final class GuidePagesUITests: XCTestCase {
         let result = focusedLabel(app)
         XCTAssertTrue(result.hasPrefix("Highlights"), "could not reach a result: \(path)")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil { app.buttons["details.record"].exists || app.buttons["Watch live"].exists }, "the result did not open its page")
+        // 1.12.0 (item 8): a result opens the programme card over the Search page (the page stays a page).
+        let card = app.descendants(matching: .any)["guide.card.programme"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the result did not open its card")
+        let title = String(result.prefix { $0 != "," })
+        XCTAssertTrue(card.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists,
+                      "the card is not the result's programme")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { field.exists && self.focusedLabel(app) == result }, "Back did not return to the result: \(focusedLabel(app))")
     }
@@ -231,56 +235,6 @@ final class GuidePagesUITests: XCTestCase {
             for _ in 0..<15 where !target.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
         }
         XCTAssertTrue(target.hasFocus, "could not focus \(name) (focus on \(focusedID(app)) \(focusedLabel(app)))")
-    }
-
-    /// Codex review of 478 and validation of 479 (finding A): Later on is a sibling column whose focus section spans the
-    /// hero's height, so Right alone (no Up) moves from the hero's last action into it, with six later rows under a short
-    /// hero and with none (only its heading and Full schedule); the remote then reaches Full schedule and the page
-    /// scrolls it on screen.
-    @MainActor
-    func testRightFromTheLastHeroActionReachesLaterOnWithSixRows() throws {
-        rightReachesLaterOn(["PIGTV_UI_TEST_SHORT_DESCRIPTION": "1"], rows: true, shot: "Programme page, short hero")
-    }
-
-    @MainActor
-    func testRightFromTheLastHeroActionReachesLaterOnWithNoRows() throws {
-        rightReachesLaterOn(["PIGTV_UI_TEST_LATER": "none"], rows: false, shot: "Programme page, nothing later")
-    }
-
-    private func rightReachesLaterOn(_ environment: [String: String], rows: Bool, shot: String) {
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "programme"
-        for (key, value) in environment { app.launchEnvironment[key] = value }
-        app.launch()
-        let full = app.buttons["details.fullSchedule"]
-        XCTAssertTrue(full.waitForExistence(timeout: 15), "no Full schedule on the programme page")
-        let row = app.buttons["details.later.row"].firstMatch
-        XCTAssertEqual(row.exists, rows, rows ? "no Later on rows" : "the fixture still lists later rows")
-        let hero = app.descendants(matching: .any)["programme.hero"]
-        XCTAssertTrue(waitUntil { self.focused(app).exists && hero.frame.contains(self.focused(app).frame) },
-                      "focus does not start on a hero action: \(focusedID(app))")
-        let layout = "hero \(hero.frame), first row \(row.exists ? row.frame : .zero), Full schedule \(full.frame)"
-        let column: Set<String> = ["details.later.row", "details.fullSchedule"]
-        // Right only: across the hero's actions, then from the last one into the column.
-        var path: [String] = [focusedID(app)]
-        var last = ""
-        for _ in 0..<8 where !column.contains(focusedID(app)) {
-            last = focusedID(app)
-            XCUIRemote.shared.press(.right)
-            _ = waitUntil(1) { self.focusedID(app) != last }
-            path.append(focusedID(app))
-        }
-        XCTAssertTrue(column.contains(focusedID(app)), "Right never left the hero for Later on: \(path); \(layout)")
-        // 1.5.0 (R6): Watch live · Record; Favourite is the channel page's, Record series the record pop-up's.
-        XCTAssertTrue(["details.record", "details.changeRecording", "details.cancelling"].contains(last),
-                      "Record, the hero's last action, had the focus before the Right press: \(path)")
-        XCTAssertFalse(app.buttons["details.favourite"].exists, "Favourite is the channel's")
-        XCTAssertFalse(app.buttons["details.recordSeries"].exists, "Record series is in the record pop-up")
-        for _ in 0..<10 where !full.hasFocus { XCUIRemote.shared.press(.down); path.append(focusedID(app)) }
-        XCTAssertTrue(waitUntil { full.hasFocus }, "the remote did not reach Full schedule: \(path); \(layout)")
-        let screen = app.windows.firstMatch.frame
-        XCTAssertTrue(waitUntil { screen.contains(full.frame) }, "Full schedule is focused but off screen: \(full.frame) in \(screen)")
-        attach(app, shot)
     }
 }
 #endif

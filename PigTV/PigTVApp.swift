@@ -483,12 +483,26 @@ private struct DesignTestScreen: View {
             : onNow
         let later = GuideFixtures.scheduledProgramme(in: browse.guide)
         switch screen {
+        #if os(tvOS)
+        case "programme":
+            // 1.12.0 (item 8, Q1 B): the programme card, opened as the Guide opens it (the presentation layer's pop-up).
+            Color.clear.task { app.presenter.present(.programmeCard(channel, live, origin: "fixture")) }
+        case "programme-later":
+            Color.clear.task { app.presenter.present(.programmeCard(later.channel, later.programme, origin: "fixture")) }
+        case "record":
+            ProgrammeDetails(model: browse, presenter: app.presenter, channel: channel, programme: live, watch: {}, openSchedule: {},
+                             openProgramme: { _ in })
+        case "record-change":
+            ProgrammeDetails(model: browse, presenter: app.presenter, channel: later.channel, programme: later.programme, watch: {},
+                             openSchedule: {}, openProgramme: { _ in })
+        #else
         case "programme", "record":
             ProgrammeDetails(model: browse, presenter: app.presenter, channel: channel, programme: live, watch: {}, openSchedule: {},
                              openProgramme: { _ in })
         case "programme-later", "record-change":
             ProgrammeDetails(model: browse, presenter: app.presenter, channel: later.channel, programme: later.programme, watch: {},
                              openSchedule: {}, openProgramme: { _ in })
+        #endif
         case "schedule":
             ChannelPageView(model: browse, presenter: app.presenter, channel: channel, watch: {}, openProgramme: { _ in })
         case "channel":
