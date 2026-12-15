@@ -10,7 +10,9 @@ import SwiftUI
 // recording acts at once with the 10 s Undo. The choices are pure (`RecordPlan`, tested in RecordPageTests and
 // RecordSheetTests).
 // 1.12.0 (items 2 and 12, Mark 15 Dec): on the Apple TV a game's pop-up has no What pills (header, Quality, Extra time,
-// one Record button); a show keeps its three, in one row of one width, never cut (`RecordPopUpRules`).
+// one Record button); a show keeps its three, in one row of one width, never cut (`RecordPopUpRules`). The Channel row
+// is Quality there (S17, Q6 A): the feed's quality over its channel's name, ›, opening the ✓ list of feeds inside the card
+// (`FeedQualityLabel`).
 
 /// A team on the page's header (a Sport card's competitor) and the name "Every <team> game" follows.
 nonisolated struct RecordTeam: Equatable, Sendable {
@@ -326,6 +328,21 @@ nonisolated enum RecordPlan {
     /// A Channel page row's second line: its day and times when the airings differ in time, else nothing.
     static func channelDetail(_ airing: RecordRequest.Airing, timed: Bool, now: Date) -> String? {
         timed ? "\(DetailText.day(airing.programme.start, now: now)) \(airing.programme.timeRange)" : nil
+    }
+
+    /// 1.12.0 (item 12, S17, Q6 A): the Apple TV's Quality list, one row per feed (quality first, the channel's name
+    /// under it, no numbers), best first (the airings' order); the ✓ starts on the best (`openingAiring`).
+    static func qualityRows(_ request: RecordRequest) -> [FeedQualityLabel.Row] {
+        FeedQualityLabel.rows(request.airings.map {
+            FeedQualityLabel.Feed(measured: $0.measured, server: $0.quality, channelName: $0.channel.name,
+                                  start: $0.programme.startTime)
+        })
+    }
+
+    /// 1.12.0 (item 12, Q6 A): whether the Quality row opens the list: a choice to make (`channelChoosable`) of more than
+    /// one row. A single feed shows its quality and takes no focus.
+    static func qualityChoosable(_ opened: RecordRequest, changing: Bool) -> Bool {
+        channelChoosable(opened, changing: changing) && FeedQualityLabel.isChoice(qualityRows(opened))
     }
 
     /// The copy a Channel page row shows and selects: the chosen one when it is in the row, else the row's best. Codex
@@ -653,7 +670,7 @@ struct RecordPage: View {
         #if DEBUG
         // T3 screenshots: PIGTV_UI_TEST_RECORD_PAGE=channel | extra opens the page on the Channel or Extra time page.
         switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORD_PAGE"] {
-        case "channel": _screen = State(initialValue: .channel)
+        case "channel", "quality": _screen = State(initialValue: .channel)
         case "extra": _screen = State(initialValue: .extra)
         default: break
         }
@@ -739,7 +756,14 @@ struct RecordPage: View {
         let target: Focus?
         switch next {
         case .main: target = from == .channel ? .channelRow : from == .extra ? .extraRow : .primary
-        case .channel: target = .channel(airingIndex)
+        case .channel:
+            #if os(tvOS)
+            // 1.12.0 (item 12): the ticked feed's row (a folded twin focuses the row it is in).
+            let rows = RecordPlan.qualityRows(request)
+            target = .channel(FeedQualityLabel.tickedRow(rows, chosen: airingIndex).map { rows[$0].copy } ?? airingIndex)
+            #else
+            target = .channel(airingIndex)
+            #endif
         case .extra: target = startLocked ? .after : .before
         }
         Task { @MainActor in focus = target }
@@ -796,7 +820,12 @@ struct RecordPage: View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             switch screen {
             case .main: mainPage(now: now)
-            case .channel: channelPage(now: now)
+            case .channel:
+                #if os(tvOS)
+                qualityPage(now: now) // 1.12.0 (item 12): the Quality ✓ list
+                #else
+                channelPage(now: now)
+                #endif
             case .extra: extraPage
             }
         }
@@ -1005,6 +1034,20 @@ struct RecordPage: View {
         let showsChannel = what == .this && airing != nil
         if showsChannel || !stopsWaiting {
             VStack(spacing: 0) {
+                #if os(tvOS)
+                if showsChannel, let shown = airing {
+                    // 1.12.0 (item 12, S17, Q6 A): Quality, not Channel: the feed's quality over its channel's name, ›
+                    // opening the ✓ list inside the card; a single feed shows its quality and takes no focus.
+                    let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
+                    row("Quality", id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing), focus: .channelRow,
+                        label: "Quality, \(text.title), \(text.detail)") {
+                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                            Text(text.title).font(Metrics.rowValue).lineLimit(1)
+                            Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        }
+                    } action: { show(.channel) }
+                }
+                #else
                 if showsChannel, let shown = airing {
                     row("Channel", id: "channel", opens: RecordPlan.channelChoosable(opened, changing: changing), focus: .channelRow,
                         label: "Channel, \(shown.channel.name)\(shown.chip.map { ", \($0.spoken)" } ?? "")") {
@@ -1012,6 +1055,7 @@ struct RecordPage: View {
                         if let chip = shown.chip { QualityBadge(chip: chip, font: Metrics.badgeFont) }
                     } action: { show(.channel) }
                 }
+                #endif
                 if showsChannel && !stopsWaiting { divider }
                 if !stopsWaiting {
                     let words = RecordPlan.extraWords(before: shownBefore, after: shownAfter, usual: usual)
@@ -1205,6 +1249,72 @@ struct RecordPage: View {
         .focusSection()
         #endif
     }
+
+    #if os(tvOS)
+    // MARK: Quality page (1.12.0, item 12, S17 and Q6 A)
+
+    /// The ✓ list inside the card, the same list as the player's Quality list: a rose "Record" kicker (Menu is Back),
+    /// "Quality", then one row per feed, best first: the quality over the channel's name (no numbers), its start only
+    /// when it differs from the best feed's, ✓ on the chosen (the best to start with). Choosing returns to the main page.
+    @ViewBuilder
+    private func qualityPage(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            Text("Record").font(Metrics.kicker).foregroundStyle(Metrics.kickerColour).lineLimit(1)
+                .accessibilityHidden(true)
+            Text("Quality").font(Metrics.pageTitle).accessibilityAddTraits(.isHeader)
+        }
+        let rows = RecordPlan.qualityRows(request)
+        let ticked = FeedQualityLabel.tickedRow(rows, chosen: airingIndex)
+        VStack(alignment: .leading, spacing: Metrics.channelGap) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                feedRow(row, index: index, on: index == ticked, now: now)
+            }
+        }
+        .focusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Quality")
+    }
+
+    private func feedRow(_ row: FeedQualityLabel.Row, index: Int, on: Bool, now: Date) -> some View {
+        let starts = row.startsDifferently && request.airings.indices.contains(row.copy)
+            ? FeedQualityLabel.startsText(feedStart(request.airings[row.copy], now: now)) : nil
+        return Button { choose(row.copy) } label: {
+            HStack(spacing: Metrics.rowGap) {
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                    Text(row.title).font(Metrics.channelName).lineLimit(1).foregroundStyle(Self.optionNameColor(chosen: on))
+                    Text(row.channel).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let starts {
+                    Text(starts).font(Metrics.note).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+                }
+                Image(systemName: "checkmark").font(Metrics.tick).foregroundStyle(Color.pigAccentText)
+                    .opacity(on ? 1 : 0)
+                    .frame(width: Metrics.tickWidth)
+                    .accessibilityHidden(true)
+            }
+            .padding(Metrics.rowInsets)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row,
+                                           restingFill: on ? Color.pigSelection : Color.pigRaised))
+        .focused($focus, equals: .channel(row.copy))
+        .accessibilityLabel([row.title, row.channel, starts].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("record.feed.\(index)")
+    }
+
+    /// A feed's start as the list says it: the time, with its day when it airs on another day than the best feed.
+    private func feedStart(_ airing: RecordRequest.Airing, now: Date) -> String {
+        let start = airing.programme.start
+        let time = start.formatted(date: .omitted, time: .shortened)
+        guard let best = request.airings.first, !Calendar.current.isDate(start, inSameDayAs: best.programme.start) else {
+            return time
+        }
+        return "\(DetailText.day(start, now: now)) \(time)"
+    }
+    #endif
 
     private func choose(_ copy: Int) {
         airingIndex = copy
@@ -1561,8 +1671,9 @@ struct RecordPage: View {
         static let rowNameWidth: CGFloat = 200
         static let rowValue: Font = .system(size: PigType.cardTitle, weight: .semibold)
         static let chevron: Font = .system(size: PigType.cardTitle, weight: .semibold)
-        /// 1.5.0 (R5): the rows open their pages with no chevron.
-        static let chevrons = false
+        /// 1.5.0 (R5): the rows opened their pages with no chevron. 1.12.0 (item 12, Q6 A): a row that opens its list
+        /// inside the card shows › (Quality, Extra time).
+        static let chevrons = true
         static let kickerColour = Color.pigAccentText
         static let back: Font = .system(size: PigType.secondary, weight: .semibold)
         static let pageTitle: Font = .system(size: PigType.pageTitle, weight: .heavy)

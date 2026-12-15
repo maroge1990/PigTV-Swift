@@ -60,6 +60,21 @@ final class RecordPageTests: XCTestCase {
         #endif
     }
 
+    /// 1.12.0 (item 12, S17, Q6 A): the TV's Quality list is one row per feed, quality first, the channel's name under
+    /// it, best first, ✓ on the best to start with; one feed is no choice (the row takes no focus). Before: a Channel row
+    /// and a page of channel names with BEST.
+    func testTheQualityListReadsQualityFirstBestFirst() {
+        let rows = RecordPlan.qualityRows(game())
+        XCTAssertEqual(rows.map(\.title), ["4K", "HD"], "the server's labels, best first")
+        XCTAssertEqual(rows.map(\.channel), ["Optus Sport 1 UHD", "Optus Sport 1"])
+        XCTAssertEqual(rows.map(\.startsDifferently), [false, false], "same start: no time")
+        XCTAssertEqual(FeedQualityLabel.tickedRow(rows, chosen: RecordPlan.openingAiring(game())), 0, "✓ on the best")
+        XCTAssertTrue(RecordPlan.qualityChoosable(game(), changing: false))
+        let one = RecordRequest(title: "Four Corners", airings: [.init(channel: channel(), programme: programme())])
+        XCTAssertEqual(RecordPlan.qualityRows(one).map(\.title), ["Quality unknown"])
+        XCTAssertFalse(RecordPlan.qualityChoosable(one, changing: false), "a single feed: no focus")
+    }
+
     /// 1.5.0 (R5): the Record button's words follow the chosen pill, and a North American club's pill names it by its
     /// nickname ("Every Bulls game"). Before: "Record every game" for every rule, and the full name in the pill.
     func testTheRecordButtonFollowsTheChosenPill() {

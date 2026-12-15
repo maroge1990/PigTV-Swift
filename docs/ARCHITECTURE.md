@@ -100,8 +100,13 @@ controls are not used for live play.
   a half-height sheet on iPhone (the Channel page full height). 1.5.0 (R5): on Apple TV the card sits over the page it
   came from, dimmed and blurred (`PigPopUpBackdrop` as the cover's presentation background), with the kicker "Record",
   What as three pills in the filter pills' look (a club's short name: "Every Bulls game", `RecordPlan.shortTeam`), the
-  rows without chevrons, and one centred Record whose words follow the chosen pill (`RecordPlan.primaryTitle`); set to
-  record: Done and Cancel recording of one width. A `RecordRequest`
+  rows without chevrons (› since 1.12.0), and one centred Record whose words follow the chosen pill (`RecordPlan.primaryTitle`); set to
+  record: Done and Cancel recording of one width. 1.12.0 (items 2, 12; S17, Q6 A) on Apple TV: a game's card has no What
+  pills (`RecordPlan.shownWhats`, `RecordPopUpRules`: header, Quality, Extra time, one Record; every game of a team is in
+  Settings › Sport); a show's three pills sit in one row, two per row only if a label would be cut; the Channel row is
+  **Quality** (the feed's quality over its channel's name, ›) and opens the ✓ list of feeds inside the card (one row per
+  feed, quality first, no numbers, a start only when it differs; `FeedQualityLabel`, `RecordPlan.qualityRows`); a single
+  feed shows its quality with no focus. The iPad and iPhone keep the pills and the Channel page until 1.12.1. A `RecordRequest`
   is a guide programme on its channel (`BrowseModel.recordRequest(channel:programme:)`) or a Sport event with its card
   (`recordRequest(event:game:)`: every channel not yet ended, best first, each on its own airing; the card's `id` as
   `gameId`, its two teams and cached logos, the followed side, the league's sport). The main page: the header (the date
@@ -128,7 +133,7 @@ controls are not used for live play.
   sport rails do not have). A game the guide does not list yet (#234) opens it with no airings (`RecordRequest.listing`):
   "This game" is Record when it's listed (a C-M `game` rule) or Don't record it, the team and league rules as usual. The channel picker's Record closes the picker first, then open the record
   page. Fixtures `record`, `record-sport`, `record-change` (`DesignTestScreen`, with the Undo toast;
-  `PIGTV_UI_TEST_RECORD_PAGE=channel|extra` opens a page of the sheet); tests `RecordPageUITests`, `GuidePagesUITests`,
+  `PIGTV_UI_TEST_RECORD_PAGE=channel|quality|extra` opens a page of the sheet); tests `RecordPageUITests`, `GuidePagesUITests`,
   `SportFrontUITests`, `TouchLayoutUITests`.
   **Airings, guide bounds and Cancelling… (#347, D-72; C-R `slots`, `recordingCancelling`, `guideEnd` since server
   0862, all optional).** A card's Record offers its `slots` when sent (a Test's day two on day one's channel), else its

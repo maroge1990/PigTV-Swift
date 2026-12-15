@@ -208,7 +208,9 @@ final class SportFrontUITests: XCTestCase {
         XCUIRemote.shared.press(.down)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "More options… did not open the record page")
-        XCTAssertTrue(app.buttons["record.row.channel"].exists, "both channels: Channel opens their page")
+        // 1.12.0 (item 12, S17): Quality, not Channel; a game has no plan pills.
+        XCTAssertTrue(app.buttons["record.row.quality"].exists, "both feeds: Quality opens their list")
+        XCTAssertFalse(app.buttons["record.what.team"].exists, "no Every <team> game")
         attach(app, "sport-card-record-page")
     }
 
