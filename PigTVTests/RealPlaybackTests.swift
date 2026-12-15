@@ -981,6 +981,50 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// 1.12.0 Codex R1 #6: a failed feed's session that the server will not release stays on the release path: the play
+    /// stops on the error with the feeds it never resolved still ahead of it. Before, each failed release used up the next
+    /// feed (here 2:88) without resolving it.
+    func testAStepDownWhoseReleaseFailsUsesUpNoFeed() async throws {
+        try requireFixture()
+        let server = try FakePigTVServer(resolve: { count, _ in FakePigTVServer.decision(session: count == 1 ? "hang1" : "s\(count)") },
+                                         routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/hang1"
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the error", timeout: 20) { playback.error != nil }
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701"], "no feed resolved past the release")
+        XCTAssertEqual(playback.stepDown.map { $0.channel.id }, ["2:88"], "a feed not tried is not used up")
+        XCTAssertTrue(playback.canRetry)
+        await app.endPlayback(playback, reportingFailure: false)
+        server.http.stop()
+    }
+
+    /// 1.12.0 Codex R1 #6: a server fallback (#348) that plays one of the game's other feeds takes it off the step-down:
+    /// when it fails to start, the next feed is the one after it. Before, the adopted feed (1:702) was tried again.
+    func testAStepDownNeverRetriesTheFeedAServerFallbackPlayed() async throws {
+        try requireFixture()
+        let fallback = #"{"strategy":"transcode","url":"/api/transcode/hang1/master.m3u8","sessionId":"hang1","container":"hls","videoMode":"copy","info":{"fps":"25/1","video":"h264","width":320,"height":180},"fallback":{"reason":"placeholder","from":{"sourceId":1,"id":"701","name":"ESPN UHD"},"to":{"sourceId":1,"id":"702","name":"ESPN HD"}}}"#
+        let server = try FakePigTVServer(resolve: { count, _ in
+            count == 1 ? .json(fallback) : FakePigTVServer.decision(session: "s\(count)")
+        })
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let playback = try XCTUnwrap(app.playback)
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the next feed playing", timeout: 20) { isPlaying(playback) }
+        XCTAssertEqual(server.resolveBodies().map { $0["channelId"] as? String }, ["701", "88"], "1:702 was the fallback's")
+        XCTAssertEqual(playback.channel.id, "2:88")
+        XCTAssertNil(playback.error)
+        await app.endPlayback(playback)
+        server.http.stop()
+    }
+
     /// 1.12.0 (item 12, Q7 B): only when every feed fails is the error shown, after the last one.
     func testASportPlayShowsTheErrorOnlyWhenEveryFeedFails() async throws {
         let server = try sportServer(failing: ["701", "702", "88"])

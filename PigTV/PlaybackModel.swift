@@ -448,6 +448,9 @@ final class PlaybackModel: ObservableObject, Identifiable {
             defer { resolveTask = nil; warmer?.endStart(id) }
             await prerequisite?.value
             guard !ended else { return }
+            // 1.12.0 Codex R1 #6: only this feed's own failure (its resolve refused or failed, or an answer with no usable
+            // address) steps down; a release that fails, or the audio session, stays on its own path and uses up no feed.
+            var feedFailed = false
             do {
                 // Recovery releases before resolving; stop() waits for this task.
                 if let oldSession = sessionID {
@@ -464,6 +467,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 // ('fmt?') asks for re-encoded audio straight away.
                 let audioEncode = AudioEncodeMemory.contains(channel.identityKey)
                 audioEncodeRequested = audioEncode
+                feedFailed = true
                 let decision: PlaybackDecision = try await client.request("playback/resolve", method: "POST",
                     body: ResolveBody(sourceId: channel.sourceId, channelId: channel.rawID,
                         capabilities: PlaybackCapabilities.current(), force: force,
@@ -475,7 +479,10 @@ final class PlaybackModel: ObservableObject, Identifiable {
                 provider = decision.provider
                 guard !ended else { return }
                 if let fallback = decision.fallback { adopt(fallback) }
+                // 1.12.0 Codex R1 #6: the feed the server is playing (a fallback's included) is never stepped to again.
+                stepDown.removeAll { $0.channel.id == channel.id }
                 let url = try client.playbackURL(decision.url)
+                feedFailed = false
                 var context = PlaybackEvent(event: "play-start")
                 context.strategy = ["direct", "transcode"].contains(decision.strategy) ? decision.strategy : "unknown"
                 context.container = ["hls", "mp4", "fmp4", "mpegts"].contains(decision.container ?? "") ? decision.container : nil
@@ -512,7 +519,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
                     // try again within the same window; a permanent error is shown at once (#139).
                     reconnecting = true
                     retryAfter = max(delay, wait)
-                } else if stepToNextFeed() {
+                } else if feedFailed, stepToNextFeed() {
                     // 1.12.0 (item 12, Q7 B): this feed would not start: the next one, at once and quietly.
                     retryAfter = 0
                 } else {
