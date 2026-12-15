@@ -222,10 +222,6 @@ nonisolated enum GuideCategoryMetrics {
     /// The card's top-left on the screen (x 80, y 140: the Guide content's corner under the tab bar).
     static let cardOrigin = CGPoint(x: 80, y: 140)
     static let listRow: CGFloat = 64
-    /// The page behind the card under about 55 % canvas.
-    static let scrim: Double = 0.55
-    /// How far the scrim reaches past the card's corner (the card sits at the Guide content's top-left, y 140).
-    static let scrimReach: CGFloat = 2400
     /// Settings › TV Guide › Categories: rows 64 high, 10 apart.
     static let settingsRow: CGFloat = 64
     static let settingsGap: CGFloat = 10
@@ -287,9 +283,8 @@ struct GuideCategoryListCard: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // The page behind under the canvas scrim, drawn past the card's frame to the screen's edges.
-            Color.pigCanvas.opacity(GuideCategoryMetrics.scrim).padding(-GuideCategoryMetrics.scrimReach)
-                .allowsHitTesting(false).accessibilityHidden(true)
+            // 1.12.0 (Codex R2 #11): no scrim of its own. The page behind is under the one pop-up backdrop (S16, its
+            // cover's `pigPopUpBackground`); the 55 % canvas scrim drawn here doubled it.
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                     ScrollView {

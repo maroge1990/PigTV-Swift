@@ -144,6 +144,15 @@ enum PigPopUpCapture {
         return PigPopUpMotion.keptCapture(image, drawn: drawn)
     }
 }
+
+extension View {
+    /// 1.12.0 (Codex R2 #11): the one pop-up backdrop (S16) under a pop-up drawn over its page, not in a cover (the
+    /// Guide's long-press menu, anchored beside its programme). It draws `cover`'s capture of the page blurred 6 pt
+    /// under the 15 % media-canvas scrim, solid under Reduce Transparency, and comes and goes with the cover's stage.
+    func pigPopUpOverlayBackground(_ cover: PigPopUpCoverState) -> some View {
+        background { PigPopUpBackdrop(cover: cover) }
+    }
+}
 #else
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
 /// under it). 1.11.1 (item 14): the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it (the real page

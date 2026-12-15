@@ -293,6 +293,12 @@ nonisolated enum ProgrammeMenuPlacement {
 
 /// The menu over a screen: the screen dimmed, the card beside `anchor` (window coordinates). Tapping outside closes it
 /// on touch; Menu closes it on the TV.
+/// 1.12.0 (Codex R2 #11): on the Apple TV the menu is a pop-up like the rest: the S16 backdrop (the page's capture
+/// blurred 6 pt under the 15 % media-canvas scrim, solid under Reduce Transparency: `pigPopUpOverlayBackground`) and
+/// the fade and grow (`PigPopUpMotion`, the card about its own centre from 94 %), still anchored beside its programme
+/// with its focus as before. Menu plays the close, then the Guide lets it go; when the Guide lets it go first (an item
+/// that worked, an outside play) it fades over the close's time. Before, it drew a 70 % canvas scrim of its own and
+/// faded in and out with the standard motion. The iPad keeps its scrim (it has no page capture).
 struct ProgrammeMenuOverlay: View {
     let subject: ProgrammeMenuSubject
     let anchor: CGRect
@@ -302,6 +308,11 @@ struct ProgrammeMenuOverlay: View {
     @State private var size = CGSize(width: ProgrammeMenuCard.width, height: 400)
     @State private var busy: ProgrammeMenuItem?
     @State private var error: String?
+    #if os(tvOS)
+    /// The menu's motion and its capture of the page, as a pop-up cover's.
+    @State private var cover = PigPopUpCoverState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
 
     var body: some View {
         GeometryReader { geometry in
@@ -309,12 +320,27 @@ struct ProgrammeMenuOverlay: View {
             let local = anchor.offsetBy(dx: -frame.minX, dy: -frame.minY)
             let origin = ProgrammeMenuPlacement.origin(card: size, beside: local, in: geometry.size)
             ZStack(alignment: .topLeading) {
+                #if os(tvOS)
+                Color.clear
+                if cover.capture != nil {
+                    // The capture is drawn at the start values (no blur yet): now it opens, so the blur grows from none.
+                    Color.clear.onAppear { cover.appeared() }
+                }
+                #else
                 Color.pigCanvas.opacity(0.7)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
+                #endif
                 ProgrammeMenuCard(subject: subject, items: ProgrammeMenu.items(subject, now: now), choose: choose,
-                                  close: close, busy: busy, error: error)
+                                  close: { dismiss() }, busy: busy, error: error)
+                    #if os(tvOS)
+                    .pigPopUpCard(width: .narrow)
+                    .environment(\.pigPopUpCover, cover)
+                    .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: cover.stage, reduceMotion: reduceMotion))) {
+                        $0.opacity(PigPopUpMotion.cardOpacity(cover.stage, reduceMotion: reduceMotion))
+                    }
+                    #endif
                     // #255: never taller than the screen less the placement's margins (its rows scroll instead).
                     .frame(maxHeight: max(200, geometry.size.height - 2 * ProgrammeMenuPlacement.margin))
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
@@ -322,7 +348,40 @@ struct ProgrammeMenuOverlay: View {
             }
         }
         .ignoresSafeArea()
+        #if os(tvOS)
+        .pigPopUpOverlayBackground(cover)
+        .onAppear { begin() }
+        // It comes in by its own motion; the Guide letting it go before its close has played fades it over that time.
+        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(
+            PigMotion.popUp(PigPopUpMotion.fadeCurve(into: .after, reduceMotion: reduceMotion)))))
+        #else
         .transition(.opacity)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Its first frame is drawn at the start values (nothing shows): the page is captured. It opens once the capture is
+    /// drawn (above), or at once with none (the backdrop is the plain dim).
+    private func begin() {
+        cover.capture = PigPopUpCapture.screen()
+        if cover.capture == nil { cover.appeared() }
+    }
+    #endif
+
+    /// Menu: on the TV the close plays, then the Guide lets the menu go.
+    private func dismiss() {
+        #if os(tvOS)
+        guard cover.stage != .after else { return }
+        cover.stage = .after
+        let seconds = PigPopUpMotion.closeSeconds(reduceMotion: reduceMotion)
+        let close = self.close
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            close()
+        }
+        #else
+        close()
+        #endif
     }
 
     private func choose(_ item: ProgrammeMenuItem) {

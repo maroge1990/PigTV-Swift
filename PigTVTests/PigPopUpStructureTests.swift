@@ -209,6 +209,72 @@ final class PigPopUpStructureTests: XCTestCase {
         }
     }
 
+    /// 1.12.0 (Codex R2 #11): a canvas-coloured layer at some opacity that reaches the screen's edges (`ignoresSafeArea`,
+    /// a negative padding past its frame) or closes on a tap: a scrim of its own over the page. On the TV a pop-up's only
+    /// scrim is the shared backdrop's (`PigPopUpBackdrop`, PigPopUp.swift; the iPad host's in PigPopUpHost.swift). The
+    /// player's dims are marked `brand: scrim` (BrandRulesTests) and are not pop-ups.
+    static let backdropFiles: Set<String> = ["PigPopUp.swift", "PigPopUpHost.swift"]
+
+    /// The lines of the tvOS code of `text` (comments kept) that draw a scrim of their own, by number.
+    static func ownScrims(_ text: String) -> [Int] {
+        let lines = BrandRulesTests.tvOSCode(text).components(separatedBy: "\n")
+        let colour = try! NSRegularExpression(pattern: #"Color\.pig(Media)?Canvas\.opacity\("#)
+        let reach = [".ignoresSafeArea(", ".padding(-", ".onTapGesture("]
+        var found: [Int] = []
+        for (index, raw) in lines.enumerated() {
+            let code = raw.range(of: "//").map { String(raw[..<$0.lowerBound]) } ?? raw
+            guard colour.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil,
+                  !raw.contains("brand: scrim") else { continue }
+            // The layer's own modifiers: the lines after it on its chain (each starts with a dot), up to three.
+            var window = code
+            for next in lines.dropFirst(index + 1).prefix(3) {
+                guard next.trimmingCharacters(in: .whitespaces).hasPrefix(".") else { break }
+                window += "\n" + (next.range(of: "//").map { String(next[..<$0.lowerBound]) } ?? next)
+            }
+            if reach.contains(where: { window.contains($0) }) { found.append(index + 1) }
+        }
+        return found
+    }
+
+    /// 1.12.0 (Codex R2 #11): no TV pop-up draws a scrim of its own over the page; the Guide's long-press menu (an overlay
+    /// on the page, not a cover) takes the shared S16 backdrop and the fade and grow, still anchored beside its programme.
+    /// Before, the menu drew a 70 % canvas scrim with an opacity transition and the Category list card a 55 % one under
+    /// its cover's backdrop, and the backdrop test (presentationBackground only) missed both.
+    func testNoTelevisionPopUpDrawsAScrimOfItsOwn() throws {
+        var problems: [String] = []
+        for name in try SourceFiles.swiftFiles() where !Self.backdropFiles.contains(name) {
+            for line in Self.ownScrims(try SourceFiles.text(name)) {
+                problems.append("\(name):\(line) draws a scrim of its own (use the shared pop-up backdrop)")
+            }
+        }
+        XCTAssertTrue(problems.isEmpty, "TV scrims outside the shared backdrop:\n" + problems.joined(separator: "\n"))
+        let menu = Self.televisionCode(try SourceFiles.text("ProgrammeMenu.swift")).joined(separator: "\n")
+        XCTAssertTrue(menu.contains(".pigPopUpOverlayBackground(cover)"), "the menu sits on the shared S16 backdrop")
+        XCTAssertTrue(menu.contains("cover.capture = PigPopUpCapture.screen()"), "the backdrop blurs a capture of the page")
+        XCTAssertTrue(menu.contains(".pigPopUpCard(width: .narrow)"), "the menu's card grows from 94 % about its centre")
+        XCTAssertTrue(menu.contains("PigPopUpMotion.cardOpacity(cover.stage"), "the menu's card fades by the pop-up motion")
+        XCTAssertTrue(menu.contains("PigPopUpMotion.closeSeconds("), "Menu plays the close before the Guide lets it go")
+        XCTAssertTrue(menu.contains(".offset(x: origin.x, y: origin.y)"), "the menu stays anchored beside its programme")
+        XCTAssertFalse(menu.contains(".transition(.opacity)"), "no fade of its own")
+        let helper = Self.televisionCode(try SourceFiles.text("PigPopUp.swift")).joined(separator: "\n")
+        XCTAssertTrue(helper.contains("background { PigPopUpBackdrop(cover: cover) }"), "the overlay's backdrop is the one backdrop")
+    }
+
+    func testTheScrimScanSeesAScreenWideCanvasLayer() {
+        let sample = """
+        Color.pigCanvas.opacity(0.7)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: close)
+        Color.pigCanvas.opacity(GuideCategoryMetrics.scrim).padding(-2400)
+        .background(Color.pigCanvas.opacity(0.35), in: shape)
+        Color.pigMediaCanvas.opacity(0.2).ignoresSafeArea() // brand: scrim (the player)
+        #if os(iOS)
+        Color.pigCanvas.opacity(0.7).ignoresSafeArea()
+        #endif
+        """
+        XCTAssertEqual(Self.ownScrims(sample), [1, 4])
+    }
+
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {
         let sample = """
         .sheet(item: $x) { Text("") }
