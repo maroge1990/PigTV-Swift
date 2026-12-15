@@ -155,6 +155,8 @@ struct GuideDayStripView: View {
     let chosen: GuideDayChip?
     let choose: (GuideDayChip) -> Void
     var nowFocus: FocusState<Bool>.Binding
+    /// 1.12.0 (item 11): the strip's last chip, Search: opens the Guide's Search page (where the old last chip was).
+    var search: (() -> Void)? = nil
 
     var body: some View {
         // C8: under the Category row, four chips wide; later days scroll in.
@@ -169,6 +171,7 @@ struct GuideDayStripView: View {
                             .accessibilityIdentifier("guide.day.\(chip.title)")
                         if chip.kind == .now { button.focused(nowFocus) } else { button }
                     }
+                    if let search { searchChip(search) }
                 }
                 .padding(.horizontal, GuideDayStripMetrics.endRoom)
                 .padding(.vertical, GuideDayStripMetrics.verticalRoom)
@@ -182,6 +185,17 @@ struct GuideDayStripView: View {
         }
     }
 
+
+    @ViewBuilder
+    private func searchChip(_ search: @escaping () -> Void) -> some View {
+        Button(action: search) {
+            Text("Search").font(.system(size: PigType.cardTitle, weight: .bold)).lineLimit(1)
+                .padding(.horizontal, PigSpacing.l)
+                .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
+        }
+        .buttonStyle(GuideDayChipStyle(selected: false))
+        .accessibilityIdentifier("guide.search")
+    }
 }
 
 /// C8: one line: the day's name (1.4.2: no recording mark, so "Tomorrow" and "Wednesday" have the whole chip).

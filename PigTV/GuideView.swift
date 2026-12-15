@@ -581,7 +581,8 @@ struct GuideView: View {
                     GuideDayStripView(chips: chips, chosen: chosen,
                                       choose: { chip in
                                           goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
-                                      }, nowFocus: $headerNowFocused)
+                                      }, nowFocus: $headerNowFocused,
+                                      search: { path.append(.search) })
                 }
                 .frame(width: GuideCategoryMetrics.halfWidth, height: GuideCategoryMetrics.bandHeight, alignment: .topLeading)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)

@@ -29,6 +29,15 @@ final class GuideNoJumpTests: XCTestCase {
         }
     }
 
+    func testTheTVStripHasASearchChipAndNoJump() throws {
+        let strip = try SourceFiles.text("GuideDayStrip.swift")
+        XCTAssertTrue(strip.contains("searchChip"), "the strip's last chip is Search")
+        XCTAssertTrue(strip.contains("Text(\"Search\")") && strip.contains("\"guide.search\""))
+        XCTAssertFalse(strip.contains("jump") || strip.contains("Jump"))
+        let view = try SourceFiles.text("GuideView.swift")
+        XCTAssertTrue(view.contains("search: { path.append(.search) })"), "the chip opens the Guide's Search page")
+    }
+
     func testTheJumpFixtureScreenIsGone() throws {
         let app = try SourceFiles.text("PigTVApp.swift")
         XCTAssertFalse(app.contains("\"jump\""), "PIGTV_UI_TEST_SCREEN=jump is gone")

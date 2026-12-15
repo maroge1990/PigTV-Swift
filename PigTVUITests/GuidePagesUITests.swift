@@ -190,6 +190,35 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
     }
 
+    /// 110 (#57's Apple half): the day strip's last chip, Search, opens the Guide's Search page (1.12.0: no Jump to, no
+    /// day and hour panel); a search finds programmes in the loaded guide, and a result opens that programme's page.
+    @MainActor
+    func testTheStripsSearchChipOpensSearchAndAResultOpensItsProgramme() throws {
+        let app = launch(search: "Highlights")
+        enterFirstRow(app)
+        var upPath: [String] = [focusedID(app)]
+        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.day.") && focusedID(app) != "guide.search" {
+            XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
+        }
+        for _ in 0..<30 where focusedID(app) != "guide.search" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
+        XCTAssertEqual(focusedID(app), "guide.search", "could not reach Search: \(upPath)")
+        XCUIRemote.shared.press(.select)
+        let field = app.descendants(matching: .any)["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")
+        XCTAssertFalse(app.buttons["Show guide"].exists, "the day and hour panel is gone")
+        let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Programmes · next 24 hours · ")).firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "no programme results")
+        XCTAssertNotEqual(heading.label, "Programmes · next 24 hours · 0")
+        var path: [String] = []
+        for _ in 0..<6 where !focusedLabel(app).hasPrefix("Highlights") { XCUIRemote.shared.press(.down); path.append(focusedLabel(app)) }
+        let result = focusedLabel(app)
+        XCTAssertTrue(result.hasPrefix("Highlights"), "could not reach a result: \(path)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil { app.buttons["details.record"].exists || app.buttons["Watch live"].exists }, "the result did not open its page")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { field.exists && self.focusedLabel(app) == result }, "Back did not return to the result: \(focusedLabel(app))")
+    }
+
     /// Moves focus onto `target` by its frame (as BrandDepthUITests does).
     private func moveFocus(_ app: XCUIApplication, to target: XCUIElement, _ name: String) {
         XCTAssertTrue(target.waitForExistence(timeout: 5), "no \(name)")
