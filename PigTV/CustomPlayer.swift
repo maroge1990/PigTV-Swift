@@ -113,11 +113,16 @@ struct CustomPlayerView: View {
         drawnGames = gamesMode && listSection == .liveGames ? gameRows.map(\.id) : []
     }
     // #58 option B: Start over (#308) and Go to live (only when behind or paused) on the progress row, the rest in the row.
+    // 1.12.0 (item 5, T5; Q9 C): a play from Sport has the live sport card's row (Quality, no Favourite).
     private func buttons(at now: Date = Date()) -> PlayerButtons {
-        PlayerButtons.live(startOver: startOverRecording(at: now) != nil, goLive: playback.behindLive || paused,
-                           tracks: playback.hasTrackChoice,
-                           lastChannel: app.previousChannel.map { $0.id != playback.channel.id } ?? false,
-                           syncMarker: syncMarker)
+        let startOver = startOverRecording(at: now) != nil, goLive = playback.behindLive || paused
+        let lastChannel = app.previousChannel.map { $0.id != playback.channel.id } ?? false
+        if gamesMode {
+            return PlayerButtons.liveSport(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
+                                           lastChannel: lastChannel, syncMarker: syncMarker)
+        }
+        return PlayerButtons.live(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
+                                  lastChannel: lastChannel, syncMarker: syncMarker)
     }
     /// #308: the recording being made of the programme on this channel now, when it can be watched from its start.
     private func startOverRecording(at now: Date) -> Recording? {
@@ -509,6 +514,8 @@ struct CustomPlayerView: View {
             app.startOver(playback, recording: recording)
         case .skipBreak, .autoSkip:
             break // a recording's
+        case .quality:
+            settle() // 1.12.0 (item 5): its list of the game's feeds follows
         case .tracks:
             trackCursor = max(0, allTracks.firstIndex { $0.selected } ?? 0)
             setChrome(.tracks)
@@ -552,7 +559,7 @@ struct CustomPlayerView: View {
             PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) }, selected: at.line == .row ? at.index : nil) {
                 lead(now: now)
             } progress: {
-                progress(now: now, shown: shown)
+                if gamesMode { sportProgress(now: now, shown: shown) } else { progress(now: now, shown: shown) }
             }
             if showsStreamInfo {
                 StreamInfoLine(playback: playback)
@@ -613,6 +620,32 @@ struct CustomPlayerView: View {
         PlayerQualityBadge(measured: browse?.measured(for: playback.channel) ?? playback.channel.measured,
                            decodedHeight: playback.player.currentItem?.presentationSize.height ?? 0,
                            font: .system(size: PigType.caption, weight: .semibold))
+    }
+
+    /// 1.12.0 (item 5, T6; Q9 C): the live sport card's progress row: start time, the bar, and at the right "● Live" and the
+    /// clock (how far behind once rewound; Start over and Go to live while they apply). No "Next".
+    private func sportProgress(now: Date, shown: PlayerButtons) -> some View {
+        let programme = playback.programme(at: now)
+        let programmeProgress = programme.map { PlayerTimeMath.fraction(of: now, from: $0.start, to: $0.end) } ?? 0
+        let scrubbing = playback.behindLive
+        let fraction = !scrubbing ? programmeProgress : (playback.bufferPosition() ?? programmeProgress)
+        return PlayerSportProgress(start: programme?.start.formatted(date: .omitted, time: .shortened) ?? "",
+                                   fraction: fraction, scrubbing: scrubbing) {
+            if shown.bar.contains(.startOver) { barPill(.startOver, shown) }
+            if shown.bar.contains(.goLive) {
+                barPill(.goLive, shown)
+            } else if !paused && !playback.behindLive {
+                HStack(spacing: PigSpacing.s) {
+                    PigLiveLabel(text: "Live", font: .system(size: PigType.caption, weight: .semibold), identifier: "player.live")
+                    Text(now.formatted(date: .omitted, time: .shortened)).pigFigures()
+                        .font(.system(size: PigType.caption, weight: .semibold))
+                }
+            } else {
+                Text("\(PlayerTimeMath.behindText(playback.secondsBehindLive() ?? 0)) behind live").pigFigures()
+                    .font(.system(size: PigType.caption, weight: .semibold)).lineLimit(1)
+                    .accessibilityIdentifier("player.behindLive")
+            }
+        }
     }
 
     /// The progress row: start time, the programme bar (the buffer once rewound), the Live slot (Start over when there

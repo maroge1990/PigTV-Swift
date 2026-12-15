@@ -98,10 +98,13 @@ struct PlayerCardButton: View {
                         .padding(-PlayerInfoGrid.buttonRingOutset)
                 }
                 .scaleEffect(selected ? PlayerInfoGrid.buttonLift : 1)
-            Text(label).font(.system(size: PigType.caption, weight: .semibold))
+            // 1.12.0 (item 5; Fable B0 panel 7): a long name breaks at its one fixed place (`cardLines`), never where the
+            // cell happens to end.
+            Text(PlayerButtonText.cardLines(label).joined(separator: "\n")).font(.system(size: PigType.caption, weight: .semibold))
                 .multilineTextAlignment(.center).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color.pigMediaText)
+                .accessibilityLabel(label)
         }
         .frame(width: PlayerInfoGrid.buttonCell, alignment: .top)
         .pigAnimation(value: selected, moves: true)
@@ -407,6 +410,33 @@ struct PlayerLiveProgress<Live: View, Next: View>: View {
                 .cardPlaced(x: grid.nextSlot.lowerBound, y: lineTop, width: grid.nextSlot.upperBound - grid.nextSlot.lowerBound,
                             height: PigButtonType.tvMinHeight)
         }
+    }
+}
+
+/// 1.12.0 (item 5, T6; Q9 C): the live sport card's progress row: the start time, the bar, and at the right inset "● Live
+/// <clock>" (or how far behind, or Start over and Go to live while they apply). No divider and no "Next": a game's next
+/// programme is not what the viewer is watching for. The bar runs up to what sits at its right.
+struct PlayerSportProgress<Trailing: View>: View {
+    let start: String
+    let fraction: Double
+    let scrubbing: Bool
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        let grid = PlayerInfoGrid.self
+        let lineTop = grid.progressLine - PigButtonType.tvMinHeight / 2
+        HStack(spacing: PigSpacing.m) {
+            Text(start).font(.system(size: PigType.caption, weight: .semibold)).pigFigures().lineLimit(1)
+                .frame(width: grid.bar.lowerBound - grid.startTime - PigSpacing.m, alignment: .leading)
+            PlayerCardTrack(fraction: fraction, knob: scrubbing, breaks: [])
+                .frame(maxWidth: .infinity)
+            HStack(spacing: PigSpacing.m) { trailing() }
+                .fixedSize()
+        }
+        .cardPlaced(x: grid.startTime, y: lineTop, width: grid.buttonsRight - grid.startTime,
+                    height: PigButtonType.tvMinHeight)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.card.sportProgress")
     }
 }
 

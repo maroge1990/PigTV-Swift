@@ -24,6 +24,40 @@ final class PlayerButtonsTests: XCTestCase {
                                           pause: false).row, [.favourite, .record, .lastChannel])
     }
 
+    /// 1.12.0 (item 5, T5; Q9 C, Mark 15 Dec 2026): a play from Sport's card is Pause · Record · Quality · Audio & subtitles
+    /// · Last channel, never Favourite; the bar keeps Start over and Go to live. Live TV keeps Favourite and has no Quality.
+    /// Fails before: `liveSport` and `.quality` did not exist (the card was `live`'s: Favourite, no Quality).
+    func testTheLiveSportCardIsPauseRecordQualityAudioLastChannelAndNoFavourite() {
+        let every = PlayerButtons.liveSport(startOver: true, goLive: true, tracks: true, lastChannel: true, syncMarker: false)
+        XCTAssertEqual(every.row, [.playPause, .record, .quality, .tracks, .lastChannel])
+        XCTAssertEqual(every.row.map(PlayerButtonText.label), ["Pause", "Record", "Quality", "Audio & subtitles", "Last channel"])
+        XCTAssertEqual(every.bar, [.startOver, .goLive])
+        let fewest = PlayerButtons.liveSport(startOver: false, goLive: false, tracks: false, lastChannel: false, syncMarker: false)
+        XCTAssertEqual(fewest.row, [.playPause, .record, .quality], "Quality always: the game's feeds have no other way in")
+        XCTAssertEqual(fewest.bar, [])
+        for shown in [every, fewest] { XCTAssertFalse(shown.row.contains(.favourite), "no Favourite on the live sport card") }
+        XCTAssertEqual(PlayerButtons.liveSport(startOver: false, goLive: false, tracks: false, lastChannel: false,
+                                               syncMarker: true).row.last, .syncMarker, "Labs' marker last")
+        let tv = PlayerButtons.live(startOver: false, goLive: false, tracks: true, lastChannel: true, syncMarker: false)
+        XCTAssertTrue(tv.row.contains(.favourite))
+        XCTAssertFalse(tv.row.contains(.quality))
+    }
+
+    /// 1.12.0 (Fable review 1, B0 panel 7): "Audio & subtitles" and "Last channel" wrapped wherever the 124 pt cell ended.
+    /// Every name on the live sport card now takes its lines from one table: no line longer than fits the cell (about 10
+    /// characters at 23 pt semibold), broken at one fixed place. Fails before: `cardLines` did not exist.
+    func testTheCardsNamesBreakAtOneFixedPlace() {
+        XCTAssertEqual(PlayerButtonText.cardLines("Audio & subtitles"), ["Audio &", "subtitles"])
+        XCTAssertEqual(PlayerButtonText.cardLines("Last channel"), ["Last", "channel"])
+        for one in ["Pause", "Play", "Record", "Quality"] { XCTAssertEqual(PlayerButtonText.cardLines(one), [one]) }
+        let every = PlayerButtons.liveSport(startOver: false, goLive: false, tracks: true, lastChannel: true, syncMarker: true)
+        for button in every.row {
+            let lines = PlayerButtonText.cardLines(PlayerButtonText.label(button))
+            XCTAssertLessThanOrEqual(lines.count, 2, "\(button)")
+            for line in lines { XCTAssertLessThanOrEqual(line.count, 10, "\(button): \(line)") }
+        }
+    }
+
     /// #378 (K18): a recording whose file has a choice of sound or subtitles shows Audio & subtitles after Auto-skip.
     func testARecordingWithATrackChoiceShowsAudioAndSubtitles() {
         XCTAssertEqual(PlayerButtons.recording(inBreak: false, hasBreaks: true, canGoLive: false, tracks: true).row,

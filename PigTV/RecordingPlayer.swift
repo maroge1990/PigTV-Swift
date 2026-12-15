@@ -201,7 +201,7 @@ struct RecordingPlayerView: View {
         case .goLive:
             model.goLive()
             chrome = .hidden
-        case .startOver, .favourite, .record, .lastChannel, .syncMarker:
+        case .startOver, .favourite, .record, .quality, .lastChannel, .syncMarker:
             break // not a recording's
         }
     }

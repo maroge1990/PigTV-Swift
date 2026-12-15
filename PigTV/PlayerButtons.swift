@@ -8,11 +8,14 @@ nonisolated enum PlayerButton: String, Equatable, Hashable, Sendable {
     // On the bar.
     case startOver, skipBreak, goLive
     // In the row, in this order.
-    case playPause, autoSkip, tracks, favourite, record, lastChannel, syncMarker
+    case playPause, autoSkip, tracks, favourite, record, quality, lastChannel, syncMarker
 
     /// The row's order (the bar's is Start over, then Skip break, then Go to live).
-    static let rowOrder: [PlayerButton] = [.playPause, .autoSkip, .tracks, .favourite, .record, .lastChannel, .syncMarker]
+    static let rowOrder: [PlayerButton] = [.playPause, .autoSkip, .tracks, .favourite, .record, .quality, .lastChannel, .syncMarker]
     static let barOrder: [PlayerButton] = [.startOver, .skipBreak, .goLive]
+    /// 1.12.0 (item 5, T5; Q9 C, Mark 15 Dec 2026): the Apple TV live sport card's row: Pause · Record · Quality · Audio &
+    /// subtitles · Last channel (Labs' sync marker after them). No Favourite: a game is not a channel to keep.
+    static let liveSportOrder: [PlayerButton] = [.playPause, .record, .quality, .tracks, .lastChannel, .syncMarker]
 
     var onBar: Bool { Self.barOrder.contains(self) }
 }
@@ -63,6 +66,20 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
         if lastChannel { shown.insert(.lastChannel) }
         if syncMarker { shown.insert(.syncMarker) }
         return PlayerButtons(shown)
+    }
+
+    /// 1.12.0 (item 5, T5; Q9 C): a live play from Sport on the Apple TV. Pause, Record and Quality always (Quality opens
+    /// the game's feeds, the only way to them: Up is Live games only); Audio & subtitles, Last channel and the sync marker
+    /// as for `live`; never Favourite. The bar is `live`'s (Start over, Go to live).
+    static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool) -> PlayerButtons {
+        var shown: Set<PlayerButton> = [.playPause, .record, .quality]
+        if startOver { shown.insert(.startOver) }
+        if goLive { shown.insert(.goLive) }
+        if tracks { shown.insert(.tracks) }
+        if lastChannel { shown.insert(.lastChannel) }
+        if syncMarker { shown.insert(.syncMarker) }
+        return PlayerButtons(row: PlayerButton.liveSportOrder.filter(shown.contains),
+                             bar: PlayerButton.barOrder.filter(shown.contains))
     }
 
     /// A recording (still being made, or finished). `inBreak`: the playhead is in a break found in it; `hasBreaks`: any
@@ -257,6 +274,7 @@ nonisolated enum PlayerButtonText {
         case .tracks: return "captions.bubble"
         case .favourite: return "heart"
         case .record: return "record.circle"
+        case .quality: return "sparkles.tv" // the TV card draws the feed's quality in its disc instead
         case .lastChannel: return "arrow.uturn.backward"
         case .syncMarker: return "waveform.badge.exclamationmark"
         }
@@ -272,10 +290,22 @@ nonisolated enum PlayerButtonText {
         case .tracks: return "Audio & subtitles"
         case .favourite: return "Favourite"
         case .record: return "Record"
+        case .quality: return "Quality"
         case .lastChannel: return "Last channel"
         case .syncMarker: return SyncMarker.label
         }
     }
+
+    /// 1.12.0 (item 5; Fable review 1, B0 panel 7): the lines a round button's name takes under its 124 pt disc. A name
+    /// too wide for one line breaks at one fixed place ("Audio &" / "subtitles", "Last" / "channel"), never wherever the
+    /// cell happens to end, so every card draws it the same; the rest take one line.
+    static let cardBreaks: [String: [String]] = [
+        "Audio & subtitles": ["Audio &", "subtitles"],
+        "Last channel": ["Last", "channel"],
+        "Sound out of step": ["Sound out", "of step"],
+    ]
+
+    static func cardLines(_ label: String) -> [String] { cardBreaks[label] ?? [label] }
 }
 
 extension BrowseModel {
