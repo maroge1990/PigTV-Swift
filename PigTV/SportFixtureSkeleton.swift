@@ -1,5 +1,3 @@
-            // 1.12.0 (item 7, T9): the same on the TV (a split table's head row is enough).
-            let heading = shape.showsTableHeading(groups: tables.count, hasNote: note(choice) != nil, plain: choice == .shown(note: nil))
 import SwiftUI
 
 // Round 50 (9 Dec 2026, boards R50TvFootball, R52bTvNFL, R52bTvNFLAll): a fixture league (any C-T league, the NFL) in the

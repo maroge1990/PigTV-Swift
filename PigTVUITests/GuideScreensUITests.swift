@@ -1,7 +1,7 @@
 import XCTest
 
 // D-44 batch 4 (Apple 106–110): screenshots of the TV Guide and its pages on the offline library fixture (no server),
-// for the before/after evidence: the guide, the long-press menu, programme details, the channel page and Search. 
+// for the before/after evidence: the guide, the long-press menu, programme details, the channel page and Search.
 // 1.12.0: no Jump to. tvOS, iPad and iPhone (upright and sideways for the guide). A screenshot suite (Tools/test.sh VISUAL): it
 // asserts only that each screen opened. With TEST_RUNNER_PIGTV_SCREENSHOT_DIR the shots are also saved to that folder,
 // named <platform>-<screen>.png.
