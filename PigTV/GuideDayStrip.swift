@@ -2,7 +2,7 @@ import SwiftUI
 
 // Round 53 (TV-TABS-DECISIONS.md, Mark 10 Dec), Apple TV Guide:
 // F3 B: a day strip of 212 × 96 chips (Now, Tonight, Tomorrow, then the weekdays, to 7 days), in place of Now / Earlier /
-// Later / Jump to…. Play/Pause returns to Now. 1.4.2 (item 15 of TestFlight 1.4.1's list, Mark): no chip shows anything about
+// Later. Play/Pause returns to Now. 1.4.2 (item 15 of TestFlight 1.4.1's list, Mark): no chip shows anything about
 // recordings (F3's rose recording dots reversed, Now included); the marks stay on the programme cells.
 // F2 A: the focused programme in a display-only 140 pt panel right of the strip (x 1270–1840): no button, no focus stop.
 
@@ -155,13 +155,9 @@ struct GuideDayStripView: View {
     let chosen: GuideDayChip?
     let choose: (GuideDayChip) -> Void
     var nowFocus: FocusState<Bool>.Binding
-    /// Build 2 (Codex): the Guide's Search and Jump to page (an exact day and hour), the strip's last chip, and the focus
-    /// the Guide's return from it (Show guide) waits for.
-    var jump: (() -> Void)? = nil
-    var jumpFocus: FocusState<Bool>.Binding? = nil
 
     var body: some View {
-        // C8: under the Category row, four chips wide; later days and Jump to scroll in.
+        // C8: under the Category row, four chips wide; later days scroll in.
         VStack(alignment: .leading, spacing: 0) {
             ScrollView(.horizontal) {
                 HStack(spacing: GuideDayStripMetrics.chipSpacing) {
@@ -173,7 +169,6 @@ struct GuideDayStripView: View {
                             .accessibilityIdentifier("guide.day.\(chip.title)")
                         if chip.kind == .now { button.focused(nowFocus) } else { button }
                     }
-                    if let jump { jumpChip(jump) }
                 }
                 .padding(.horizontal, GuideDayStripMetrics.endRoom)
                 .padding(.vertical, GuideDayStripMetrics.verticalRoom)
@@ -187,20 +182,6 @@ struct GuideDayStripView: View {
         }
     }
 
-    @ViewBuilder
-    private func jumpChip(_ jump: @escaping () -> Void) -> some View {
-        let button = Button(action: jump) {
-            Label("Jump to", systemImage: "calendar").font(.system(size: PigType.cardTitle, weight: .bold))
-            .lineLimit(1)
-            .padding(.horizontal, PigSpacing.l)
-            .frame(width: GuideDayStripMetrics.chipWidth, height: GuideDayStripMetrics.chipHeight, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
-        .buttonStyle(GuideDayChipStyle(selected: false))
-        .accessibilityLabel("Jump to")
-        .accessibilityIdentifier("guide.jump")
-        if let jumpFocus { button.focused(jumpFocus) } else { button }
-    }
 }
 
 /// C8: one line: the day's name (1.4.2: no recording mark, so "Tomorrow" and "Wednesday" have the whole chip).

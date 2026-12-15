@@ -2,7 +2,7 @@ import XCTest
 @testable import PigTV
 
 /// 1.9.0 (iPad parity, part 2: the TV Guide; SPEC-1.9.0 G1–G4). Before 1.9.0 the iPad Guide had a header row, a details
-/// strip, a line of category pills and Now / Earlier / Later / Search / Jump to… tools; a tap on a later programme or a
+/// strip, a line of category pills and Now / Earlier / Later / Search tools; a tap on a later programme or a
 /// channel pushed a page, and none of these rules existed (the types did not), so every test here fails on the old code.
 final class GuidePadTests: XCTestCase {
     private var calendar: Calendar = {

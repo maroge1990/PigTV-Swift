@@ -1,9 +1,8 @@
 import SwiftUI
 
-// D-66 (#57): Search from any tab. Every page header (PigPageHeader) carries a magnifier that opens the same side-by-side
-// Search / Jump to page (GuideSearchPage) through the app's presentation layer, above every tab. The page has its own
-// stack, so a result's programme or channel page is pushed on it and Back returns to the results. Jump to's Show guide
-// closes the page and moves the TV Guide there (`AppPresenter.guideJump`). The TV Guide keeps its own Search (its tools
+// D-66 (#57): Search from any tab. Every page header (PigPageHeader) carries a magnifier that opens the same Search page
+// (GuideSearchPage) through the app's presentation layer, above every tab. The page has its own
+// stack, so a result's programme or channel page is pushed on it and Back returns to the results. The TV Guide keeps its own Search (its tools
 // and header), pushed on its own stack.
 
 private struct PigOpenSearchKey: EnvironmentKey {
@@ -42,28 +41,11 @@ struct AppSearchHost: View {
     let from: String
     @State private var path: [GuideRoute] = []
     @State private var found = SearchFound()
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    /// Jump to moves the grid; the upright iPhone's Guide is the On now list, with no time to move (as the Guide's own).
-    private var canJump: Bool {
-        #if os(iOS)
-        sizeClass != .compact
-        #else
-        true
-        #endif
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
-            GuideSearchPage(model: browse, date: GuideNavigation.rounded(Date()), canJump: canJump, startWithJump: false,
+            GuideSearchPage(model: browse,
                             openChannel: open, openProgramme: open,
-                            showGuide: { date in
-                                let presenter = app.presenter
-                                presenter.dismiss {
-                                    presenter.guideJump = date
-                                    app.requestedTab = "guide"
-                                }
-                            },
                             pushedFrom: from, actions: .app(app, browse: browse))
                 .navigationDestination(for: GuideRoute.self) { destination($0) }
                 #if os(iOS)

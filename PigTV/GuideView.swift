@@ -115,10 +115,8 @@ struct GuideView: View {
     @State private var shownDay = Calendar.current.startOfDay(for: Date())
     /// #360 (G5): the 30 s clock, not observed here (`GuideClock`).
     @State private var clock = GuideClock()
-    /// Jump to's Show guide: the time to show once the Guide is back on screen (the page has popped).
-    @State private var pendingJump: Date?
-    /// The tool that opened the Search page, where a pop puts focus back (Show guide then moves the grid).
-    private enum PageTool: Hashable { case search, jump }
+    /// The tool that opened the Search page, where a pop puts focus back.
+    private enum PageTool: Hashable { case search }
     @FocusState private var pageToolFocus: PageTool?
     /// D-44 (#49, Apple 108): the pages pushed on the Guide's NavigationStack (programme details, …).
     @State private var path: [GuideRoute] = []
@@ -158,11 +156,6 @@ struct GuideView: View {
     #if os(tvOS)
     /// C4: the Category button, where focus returns when its list card closes.
     @FocusState private var categoryButtonFocused: Bool
-    /// The header's Search pill, where the pop from the Search page puts focus back.
-    @FocusState private var headerSearchFocused: Bool
-    /// Show guide: until when the grid claims focus once the pop has put it back on Search (the pop's own restoration
-    /// wins over an earlier claim, fe766dc). A deadline, so a later visit to Search is never pulled into the grid.
-    @State private var gridClaimAfterPop: Date?
     #endif
     /// Round 53, F3 B (Codex round 1, M3): the day strip's slot of the committed viewport (its day, or its evening from
     /// 6 pm), so the strip's chosen chip and heading follow the viewport. The viewport itself is not observed (#360 G1);
@@ -285,11 +278,6 @@ struct GuideView: View {
                 // The guide always opens at the current half-hour; restoring a
                 // later browsing position stranded the grid hours ahead.
                 moveViewport(to: GuideNavigation.rounded(Date()))
-                // D-66: unless Jump to on the app-level Search page sent the viewer here for another time.
-                if let jump = app.presenter.guideJump {
-                    app.presenter.guideJump = nil
-                    goTo(jump)
-                }
                 // Shared with Home (build 28): whichever appears first loads.
                 await model.loadInitialGuide()
                 // Build 31: not on every appearance, only when stale.
@@ -332,27 +320,6 @@ struct GuideView: View {
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
-            // Jump to's Show guide: once the page has popped and the Guide is back on screen, the grid moves there.
-            // Codex round 1, M1: on the TV this waited for focus to come back to the tool that opened the page, and the
-            // round 53 header's Search pill is not one of those tools, so the chosen time was dropped. It no longer
-            // depends on which control has focus.
-            .onAppear {
-                guard let date = pendingJump else { return }
-                pendingJump = nil
-                #if os(tvOS)
-                // The date once (its viewport and any reload); focus once the pop has restored it to Search (below).
-                for step in GuideJumpReturn.steps(jump: date, searchFocused: headerSearchFocused) { perform(step) }
-                #else
-                goTo(date)
-                #endif
-            }
-            #if os(tvOS)
-            .onChange(of: headerSearchFocused) { _, focused in
-                guard focused, let deadline = gridClaimAfterPop else { return }
-                gridClaimAfterPop = nil
-                if Date() < deadline { for step in GuideJumpReturn.stepsOnSearchFocus() { perform(step) } }
-            }
-            #endif
             .navigationDestination(for: GuideRoute.self) { route in destination(route) }
             #if os(tvOS)
             .onPlayPauseCommand { backToNow() }
@@ -614,11 +581,7 @@ struct GuideView: View {
                     GuideDayStripView(chips: chips, chosen: chosen,
                                       choose: { chip in
                                           goTo(chip.kind == .now ? Date() : chip.target, focusGrid: chip.kind == .now) // Now: to what is on now; a day keeps the chip
-                                      }, nowFocus: $headerNowFocused,
-                                      // Build 2 (Codex round 2): the Guide's Search and Jump to page is opened from the
-                                      // strip's last chip; Show guide waits for this focus to come back, then focuses the
-                                      // grid at the chosen hour (GuideJumpReturn).
-                                      jump: { path.append(.search(jump: true)) }, jumpFocus: $headerSearchFocused)
+                                      }, nowFocus: $headerNowFocused)
                 }
                 .frame(width: GuideCategoryMetrics.halfWidth, height: GuideCategoryMetrics.bandHeight, alignment: .topLeading)
                 GuideFocusedPanel(moment: moment, guideStore: guideStore, marks: marks, model: model, clock: clock)
@@ -685,7 +648,7 @@ struct GuideView: View {
 
     /// A3 and G1–G4: no header row and no details panel. The pig on the tab line; the one-line band at y 80 (the Category
     /// button, then four day chips); the grid's time header at y 140 and its rows from y 168, panning freely through time
-    /// and channels. No Earlier, Later, Search or Jump to: the chips and the pan move the grid, Search is a tab.
+    /// and channels. No Earlier, Later or Search: the chips and the pan move the grid, Search is a tab.
     private func padPage(_ state: PageState) -> some View {
         GeometryReader { proxy in
             let layout = GuidePadLayout.make(width: proxy.size.width, height: proxy.size.height)
@@ -785,7 +748,7 @@ struct GuideView: View {
     }
     #endif
 
-    /// Now, Earlier, Later, Search and Jump to… at the end of the chip row (R5-Guide-TV). Up from the grid's top row
+    /// Now, Earlier, Later and Search at the end of the chip row (R5-Guide-TV). Up from the grid's top row
     /// lands on Now (`leaveUp`).
     @ViewBuilder
     private var tools: some View {
@@ -793,10 +756,8 @@ struct GuideView: View {
             .focused($headerNowFocused)
         Button { shift(-GuideNavigation.step) } label: { GuideToolLabel(title: "Earlier", systemImage: "chevron.left") }
         Button { shift(GuideNavigation.step) } label: { GuideToolLabel(title: "Later", systemImage: "chevron.right", trailingIcon: true) }
-        Button { path.append(.search(jump: false)) } label: { GuideToolLabel(title: "Search", systemImage: "magnifyingglass") }
+        Button { path.append(.search) } label: { GuideToolLabel(title: "Search", systemImage: "magnifyingglass") }
             .focused($pageToolFocus, equals: .search)
-        Button { path.append(.search(jump: true)) } label: { GuideToolLabel(title: "Jump to…", systemImage: "calendar") }
-            .focused($pageToolFocus, equals: .jump)
     }
 
     /// Landscape phone: title, date, the category menu and icon-only controls
@@ -816,10 +777,7 @@ struct GuideView: View {
                     Button("Earlier", systemImage: "chevron.left") { shift(-GuideNavigation.step) }
                     Button("Later", systemImage: "chevron.right") { shift(GuideNavigation.step) }
                 }
-                Button("Search", systemImage: "magnifyingglass") { path.append(.search(jump: false)) }
-                if !usesOnNowList {
-                    Button("Jump to…", systemImage: "calendar") { path.append(.search(jump: true)) }
-                }
+                Button("Search", systemImage: "magnifyingglass") { path.append(.search) }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
@@ -842,10 +800,7 @@ struct GuideView: View {
                     Button("Earlier", systemImage: "chevron.left") { shift(-GuideNavigation.step) }
                     Button("Later", systemImage: "chevron.right") { shift(GuideNavigation.step) }
                 }
-                Button("Search", systemImage: "magnifyingglass") { path.append(.search(jump: false)) }
-                if !usesOnNowList {
-                    Button("Jump to…", systemImage: "calendar") { path.append(.search(jump: true)) }
-                }
+                Button("Search", systemImage: "magnifyingglass") { path.append(.search) }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
@@ -1005,7 +960,7 @@ struct GuideView: View {
             rowsVersion += 1
         }
     }
-    /// `focusGrid`: Now and Jump to… move focus into the new guide's grid;
+    /// `focusGrid`: Now moves focus into the new guide's grid;
     /// Earlier/Later leave it on the header button so repeated presses work
     /// (Down then enters the grid where the focus engine chooses).
     private func goTo(_ date: Date, focusGrid: Bool = true) {
@@ -1016,7 +971,7 @@ struct GuideView: View {
     }
     // Move the visible window; as it approaches the end of the loaded data,
     // extend it forward in the background (no reload, nothing blanks); only
-    // a genuine jump outside the loaded range (Jump to…) still reloads, and
+    // a genuine jump outside the loaded range (a day chip) still reloads, and
     // keeps the grid visible while it does.
     private func setViewport(_ date: Date) {
         moveViewport(to: date)
@@ -1056,19 +1011,6 @@ struct GuideView: View {
             GuidePerf.dayChanged() // #362: the one body evaluation a move may cause (the header's date)
         }
     }
-    #if os(tvOS)
-    /// Show guide's return (GuideJumpReturn).
-    private func perform(_ step: GuideJumpReturn.Step) {
-        switch step {
-        case .moveTo(let date): goTo(date, focusGrid: false)
-        case .awaitSearchFocus: gridClaimAfterPop = Date().addingTimeInterval(2)
-        case .focusGrid:
-            // Focus only: the committed viewport, no setViewport, so no second reload.
-            gridRequest = GuideGridRequest(viewport: viewport, focus: true)
-            claimGridFocus()
-        }
-    }
-    #endif
     private func shift(_ seconds: Double) { goTo(viewport.addingTimeInterval(seconds), focusGrid: false) }
     /// Moves SwiftUI focus into the UIKit grid; the grid then focuses the
     /// cell it chose (its pending focus). UIKit's own focus requests are
@@ -1129,11 +1071,11 @@ struct GuideView: View {
             } else {
                 missingPage
             }
-        case .search(let jump):
-            GuideSearchPage(model: model, date: viewport, canJump: usesGridView, startWithJump: jump,
+        case .search:
+            GuideSearchPage(model: model,
                             openChannel: { channel in searchFound.keep(channel); openChannel(channel) },
                             openProgramme: { channel, programme in searchFound.keep(channel, programme); open(channel, programme) },
-                            showGuide: { date in pendingJump = date; path = [] }, pushedFrom: "TV Guide",
+                            pushedFrom: "TV Guide",
                             actions: searchActions)
         }
     }
@@ -1410,25 +1352,3 @@ private struct CategoryContentFade: ViewModifier {
     }
 }
 
-/// Show guide's return to the TV Guide (review of 481): the chosen time is applied once (its viewport and, beyond the
-/// loaded window, its one reload); grid focus is a separate, focus-only request once the pop has put focus back on the
-/// header's Search pill (its restoration wins over an earlier claim, fe766dc). Applying the time twice queued a second
-/// reload that superseded the first and threw away its usable response.
-nonisolated enum GuideJumpReturn {
-    enum Step: Equatable {
-        /// The viewport (and its reload when it is outside the loaded window), without focus.
-        case moveTo(Date)
-        /// Claim grid focus when Search is focused (within a short deadline).
-        case awaitSearchFocus
-        /// A focus-only grid request at the committed viewport.
-        case focusGrid
-    }
-
-    /// On the Guide's return with a pending jump; `searchFocused`: the pop has already restored focus to Search.
-    static func steps(jump: Date, searchFocused: Bool) -> [Step] {
-        [.moveTo(jump), searchFocused ? .focusGrid : .awaitSearchFocus]
-    }
-
-    /// When the pop's restoration then focuses Search.
-    static func stepsOnSearchFocus() -> [Step] { [.focusGrid] }
-}

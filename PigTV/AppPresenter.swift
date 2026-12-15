@@ -18,7 +18,7 @@ enum AppPresentation: Identifiable {
     case playRecording(Recording, fromBeginning: Bool = false, resumeAt: Double? = nil)
     /// 1.5.0 (R4): what Watch asks on a recording partly watched (the Sport banner's), a card over the page.
     case watchAsk(Recording, position: Double)
-    /// D-66 (#57): Search and Jump to, from a page header's magnifier on any tab (`from`: that tab's name).
+    /// D-66 (#57): Search, from a page header's magnifier on any tab (`from`: that tab's name).
     case search(from: String)
     /// 1.9.0 (iPad, SPEC-1.9.0 G1): a programme's card, the one programme details pop-up on the iPad (the Guide, Search and
     /// the channel card open it). `origin`: what a Watch from it says it played from.
@@ -68,8 +68,8 @@ enum AppPresentation: Identifiable {
         }
     }
 
-    /// Covers the whole screen on touch rather than being a page sheet: a player, and Search (D-66: the same side-by-side
-    /// page with Jump to as the Guide's, which a narrow iPad sheet cannot hold). On the TV every page covers the screen.
+    /// Covers the whole screen on touch rather than being a page sheet: a player, and Search (D-66: its page is too wide
+    /// for a narrow iPad sheet). On the TV every page covers the screen.
     var coversScreen: Bool {
         if isPlayer { return true }
         #if os(iOS)
@@ -95,9 +95,6 @@ final class AppPresenter {
     /// The open one was asked to close and its dismissal has not finished.
     private(set) var closing = false
     @ObservationIgnored private var afterClose: [() -> Void] = []
-    /// D-66: Jump to's Show guide on the app-level Search page: the time the TV Guide shows when it next appears (it
-    /// takes it then, and clears it).
-    var guideJump: Date?
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored var refusing = false
@@ -147,7 +144,7 @@ final class AppPresenter {
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
-    /// page, the one queued after it and Search's guide jump are dropped, and so are the actions waiting for the page to
+    /// page, the one queued after it is dropped, and so are the actions waiting for the page to
     /// close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
     /// never run. The host resolves a page against whatever session exists when it draws, so one left here would reopen
     /// in the next session (another server or account). The host's late onDismiss for the page that was open then finds
@@ -157,7 +154,6 @@ final class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
-        guideJump = nil
     }
 
     // MARK: Undo toast

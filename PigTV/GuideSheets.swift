@@ -1,11 +1,9 @@
 import SwiftUI
 
-// D-44 (Apple 110, #57's Apple half, R5-Search-*), D-66: Search and Jump to on one page, side by side, pushed on the TV
-// Guide's NavigationStack, or opened by any tab's magnifier (the app-level page, `AppSearchHost`). Search asks the
+// D-44 (Apple 110, #57's Apple half, R5-Search-*), D-66: Search, pushed on the TV Guide's NavigationStack, or opened by any tab's magnifier (the app-level page, `AppSearchHost`). Search asks the
 // server's index (`LibrarySearchRunner`: teams, games, programmes, channels, recordings), grouped in that order, four rows
 // a group then "Show all"; an older server (404) is searched through the loaded guide as before (channels by name,
-// programmes in the next 24 hours by title), off the main actor. Before typing: this device's recent searches. Jump to:
-// a day, an hour, then Show guide moves the grid there.
+// programmes in the next 24 hours by title), off the main actor. Before typing: this device's recent searches.
 
 /// The search over the loaded guide. Pure; tested (GuidePagesTests).
 nonisolated enum GuideSearch {
@@ -40,32 +38,6 @@ nonisolated enum GuideSearch {
         }
         hits.sort { ($0.programme.startTime, $0.channel.name) < ($1.programme.startTime, $1.channel.name) }
         return Results(channels: Array(channels.prefix(channelLimit)), programmes: Array(hits.prefix(programmeLimit)))
-    }
-}
-
-/// Jump to's days and hours. Pure; tested.
-nonisolated enum GuideJump {
-    /// The time chips a row in Jump to (#57: four, so every label fits whole, "12 pm" included, on the TV as on touch).
-    static let hourColumns = 4
-
-    /// "Today", "Tomorrow", then "Wed 5"…, seven days from today.
-    static func days(now: Date, calendar: Calendar = .current) -> [(date: Date, title: String)] {
-        let today = calendar.startOfDay(for: now)
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
-            let title = offset == 0 ? "Today" : offset == 1 ? "Tomorrow" : day.formatted(.dateTime.weekday(.abbreviated).day())
-            return (day, title)
-        }
-    }
-
-    /// `date` on `day`, keeping its hour (on the hour).
-    static func moving(_ date: Date, toDay day: Date, calendar: Calendar = .current) -> Date {
-        calendar.date(bySettingHour: calendar.component(.hour, from: date), minute: 0, second: 0, of: day) ?? day
-    }
-
-    /// `date` at `hour`:00, keeping its day.
-    static func moving(_ date: Date, toHour hour: Int, calendar: Calendar = .current) -> Date {
-        calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date) ?? date
     }
 }
 
@@ -108,13 +80,8 @@ struct GuideSearchPage: View {
     /// still loading, failed, or loaded), and searches again when a load finishes.
     let model: BrowseModel
     private let guideStore: GuideStore
-    /// The grid can be moved (not the iPhone's upright On now list).
-    let canJump: Bool
-    /// Jump to… opened the page: focus starts on the selected day, not the search field.
-    let startWithJump: Bool
     let openChannel: (GuideChannel) -> Void
     let openProgramme: (GuideChannel, GuideProgramme) -> Void
-    let showGuide: (Date) -> Void
     var pushedFrom: String? = nil
     let actions: SearchActions
 
@@ -132,22 +99,16 @@ struct GuideSearchPage: View {
     /// What the account follows (Settings › Sport's model), read when the page opens: Follow is offered in a followed
     /// league only. nil without the server's `sportFollows`.
     @State private var follows: SportFollows?
-    @State private var date: Date
-    private enum Focus: Hashable { case field, day(Int) }
+    private enum Focus: Hashable { case field }
     @FocusState private var focus: Focus?
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(model: BrowseModel, date: Date, canJump: Bool, startWithJump: Bool,
+    init(model: BrowseModel,
          openChannel: @escaping (GuideChannel) -> Void, openProgramme: @escaping (GuideChannel, GuideProgramme) -> Void,
-         showGuide: @escaping (Date) -> Void, pushedFrom: String? = nil, actions: SearchActions = .none) {
+         pushedFrom: String? = nil, actions: SearchActions = .none) {
         self.model = model
         self.guideStore = model.guideStore
-        _date = State(initialValue: date)
-        self.canJump = canJump
-        self.startWithJump = startWithJump
         self.openChannel = openChannel
         self.openProgramme = openProgramme
-        self.showGuide = showGuide
         self.pushedFrom = pushedFrom
         self.actions = actions
         _runner = StateObject(wrappedValue: Self.runner(for: model))
@@ -182,24 +143,10 @@ struct GuideSearchPage: View {
 
     var body: some View {
         DetailPage(pushedFrom: pushedFrom) {
-            #if os(tvOS)
-            HStack(alignment: .top, spacing: PigSpacing.section) {
-                searchColumn.frame(maxWidth: .infinity, alignment: .leading)
-                if canJump { jumpPanel.frame(width: 640) }
-            }
-            #else
-            if sizeClass == .regular {
-                HStack(alignment: .top, spacing: PigSpacing.section) {
-                    searchColumn.frame(maxWidth: .infinity, alignment: .leading)
-                    if canJump { jumpPanel.frame(width: 340) }
-                }
-            } else {
-                searchColumn
-                if canJump { jumpPanel }
-            }
-            #endif
+            // 1.12.0 (item 11): the Search page alone (no day and hour panel beside it).
+            searchColumn.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .defaultFocus($focus, startWithJump && canJump ? .day(selectedDay) : .field)
+        .defaultFocus($focus, .field)
         .onAppear {
             recent = RecentSearches().all
             // Back from a result's page: a search that leaving interrupted runs again.
@@ -469,50 +416,6 @@ struct GuideSearchPage: View {
         .accessibilityIdentifier("search.recording.\(recording.id)")
     }
 
-    // MARK: Jump to
-
-    private var selectedDay: Int {
-        GuideJump.days(now: Date()).firstIndex { Calendar.current.isDate($0.date, inSameDayAs: date) } ?? 0
-    }
-
-    private var jumpPanel: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            Text("Jump to").font(DetailType.pageTitle).accessibilityAddTraits(.isHeader)
-            sectionTitle("Day")
-            FlowChips(spacing: PigSpacing.s) {
-                ForEach(Array(GuideJump.days(now: Date()).enumerated()), id: \.offset) { index, day in
-                    Button(day.title) { date = GuideJump.moving(date, toDay: day.date) }
-                        .buttonStyle(GuideFilterStyle(selected: Calendar.current.isDate(day.date, inSameDayAs: date)))
-                        .focused($focus, equals: .day(index))
-                }
-            }
-            #if os(tvOS)
-            .focusSection()
-            #endif
-            sectionTitle("Time")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s), count: hourColumns), spacing: PigSpacing.s) {
-                ForEach(0..<24, id: \.self) { hour in
-                    Button { date = GuideJump.moving(date, toHour: hour) } label: {
-                        Text(GuideJump.moving(Date(), toHour: hour).formatted(.dateTime.hour()))
-                            .pigFigures().lineLimit(1).pigMinimumScale(0.7, size: PigType.body).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(GuideFilterStyle(selected: Calendar.current.component(.hour, from: date) == hour))
-                }
-            }
-            #if os(tvOS)
-            .focusSection()
-            #endif
-            Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
-                .font(DetailType.meta).foregroundStyle(Color.pigSecondary).pigFigures()
-            Button("Show guide", systemImage: "calendar") { showGuide(date) }
-                .pigPrimaryButton()
-        }
-        .padding(DetailMetrics.heroPadding / 1.6)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-    }
-
-    /// Four hours a row on every device: six on the TV cut "12 pm" to "12…" in the 640 pt panel.
-    private var hourColumns: Int { GuideJump.hourColumns }
 }
 
 /// Chips that wrap onto more lines when the row is full.
@@ -610,7 +513,7 @@ private struct SearchRowCard<Leading: View, Watch: View, Other: View>: View {
                 }) { other }
             }
             #if os(iOS)
-            // Touch: Search's column is narrow (iPad beside Jump to, the iPhone): the actions are their icons (each
+            // Touch: Search's column is narrow (the iPhone, an iPad sheet): the actions are their icons (each
             // keeps its spoken label), so the row's title keeps the room.
             .labelStyle(.iconOnly)
             #endif

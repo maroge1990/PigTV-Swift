@@ -2,7 +2,7 @@ import XCTest
 
 #if os(tvOS)
 // D-44 batch 4 (Apple 106–110): the TV Guide's strip, chips and tools, its long-press menu, and its pages (programme
-// details, the channel page, Search with Jump to), on the offline guide fixture (PIGTV_UI_TEST_SCREEN=guide; no server).
+// details, the channel page; 1.12.0: no Jump to), on the offline guide fixture (PIGTV_UI_TEST_SCREEN=guide; no server).
 final class GuidePagesUITests: XCTestCase {
     private let tile = "Sky Sports Main Event"
     /// The channel tile's own label: its number, then its name, as a current server's guide reads (the fixture numbers it 501).
@@ -188,78 +188,6 @@ final class GuidePagesUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { !watch.exists }, "Back did not leave the page")
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
-    }
-
-    /// 110 (#57's Apple half): Search and Jump to are one page, side by side; a search finds programmes in the loaded
-    /// guide, and a result opens that programme's page (Back returns to the search).
-    @MainActor
-    func testSearchAndJumpToShareOnePageAndAResultOpensItsProgramme() throws {
-        let app = launch(search: "Highlights")
-        enterFirstRow(app)
-        // Build 2: the header is gone; Jump to, the day strip's last chip, opens the same page: up to the strip, then right.
-        var upPath: [String] = [focusedID(app)]
-        for _ in 0..<4 where !focusedID(app).hasPrefix("guide.day.") && focusedID(app) != "guide.jump" {
-            XCUIRemote.shared.press(.up); upPath.append(focusedID(app))
-        }
-        for _ in 0..<30 where focusedID(app) != "guide.jump" { XCUIRemote.shared.press(.right); upPath.append(focusedID(app)) }
-        XCTAssertEqual(focusedID(app), "guide.jump", "could not reach Jump to: \(upPath)")
-        XCUIRemote.shared.press(.select)
-        let field = app.descendants(matching: .any)["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "no search page")
-        let show = app.buttons["Show guide"]
-        XCTAssertTrue(show.exists, "Jump to is not on the search page")
-        // The pill opens on Jump to (its day chips); the search field is beside it.
-        moveFocus(app, to: field, "the search field")
-        XCTAssertLessThan(field.frame.maxX, show.frame.minX, "Search and Jump to are not side by side")
-        let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Programmes · next 24 hours · ")).firstMatch
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "no programme results")
-        XCTAssertNotEqual(heading.label, "Programmes · next 24 hours · 0")
-        attach(app, "Search page")
-        var path: [String] = []
-        for _ in 0..<6 where !focusedLabel(app).hasPrefix("Highlights") { XCUIRemote.shared.press(.down); path.append(focusedLabel(app)) }
-        let result = focusedLabel(app)
-        XCTAssertTrue(result.hasPrefix("Highlights"), "could not reach a result: \(path)")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil { app.buttons["details.record"].exists || app.buttons["Watch live"].exists }, "the result did not open its page")
-        XCTAssertTrue(app.staticTexts[String(result.prefix { $0 != "," })].exists, "the page is not the result's programme")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil { field.exists && self.focusedLabel(app) == result }, "Back did not return to the result: \(focusedLabel(app))")
-    }
-
-    /// Codex round 1, M1: Jump to's Show guide on the Search page (opened from the header's Search pill) moves the Guide
-    /// to the chosen day and hour. It waited for focus to return to a tool the round 53 header no longer has, and the
-    /// chosen time was dropped.
-    @MainActor
-    func testShowGuideFromTheHeadersSearchMovesTheGuide() throws {
-        let app = launch()
-        enterFirstRow(app)
-        // C-AB (1.2.0): the day strip has no heading; the chosen chip says where the grid is.
-        XCTAssertTrue(app.buttons["guide.day.Now"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["guide.day.Now"].isSelected, "the strip does not start on Now")
-        moveFocus(app, to: app.buttons["guide.jump"], "Jump to")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.descendants(matching: .any)["search.field"].waitForExistence(timeout: 5), "no search page")
-        // Two days on (Jump to's third day chip), at 9 pm.
-        let calendar = Calendar.current
-        let day = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: Date()))!
-        let chip = app.buttons[day.formatted(.dateTime.weekday(.abbreviated).day())]
-        moveFocus(app, to: chip, "the day chip")
-        XCUIRemote.shared.press(.select)
-        let nine = calendar.date(bySettingHour: 21, minute: 0, second: 0, of: day)!.formatted(.dateTime.hour())
-        moveFocus(app, to: app.buttons[nine], "the 9 pm button")
-        XCUIRemote.shared.press(.select)
-        moveFocus(app, to: app.buttons["Show guide"], "Show guide")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.collectionViews["guide.grid"].waitForExistence(timeout: 5), "Show guide did not return to the Guide")
-        let weekday = calendar.weekdaySymbols[calendar.component(.weekday, from: day) - 1]
-        XCTAssertTrue(waitUntil { app.buttons["guide.day.\(weekday)"].isSelected }, "the strip does not choose \(weekday)")
-        // The exact hour: the grid publishes its committed viewport (ISO time) as its value.
-        let grid = app.collectionViews["guide.grid"]
-        let nineISO = ISO8601DateFormatter().string(from: calendar.date(bySettingHour: 21, minute: 0, second: 0, of: day)!)
-        XCTAssertTrue(waitUntil { (grid.value as? String) == nineISO }, "the grid is not at 9 pm: \((grid.value as? String) ?? "<none>")")
-        // Review of 480: focus goes into the grid once the pop has restored it (not left on Search).
-        XCTAssertTrue(waitUntil { grid.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")).exists },
-                      "a grid cell does not have focus: \(focusedID(app)) \(focusedLabel(app))")
     }
 
     /// Moves focus onto `target` by its frame (as BrandDepthUITests does).

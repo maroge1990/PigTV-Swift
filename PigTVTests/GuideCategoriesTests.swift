@@ -107,7 +107,7 @@ final class GuideCategoriesTests: XCTestCase {
         XCTAssertLessThanOrEqual(GuideDayStripMetrics.stripWidth, GuideCategoryMetrics.halfWidth)
     }
 
-    /// 1.4.1 (item 2): the strip kept 6 pt round its chips and cut the focus ring of Now and Jump to.
+    /// 1.4.1 (item 2): the strip kept 6 pt round its chips and cut the focus ring of Now and the Jump to button.
     func testTheStripHoldsAFocusedChipsLiftAndRing() {
         let reach = PigFocusLift.control.maxGrowth + PigFocus.ringOutset
         XCTAssertGreaterThanOrEqual(GuideDayStripMetrics.endRoom, reach)

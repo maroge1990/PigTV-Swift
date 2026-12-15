@@ -78,7 +78,7 @@ controls are not used for live play.
   dot and a word when it records, its times, channel and number, status and description on one line; "Long press for
   options" and Details on the TV; on the iPad it reads the programme last touched, `didHighlightItemAt`), then one row of
   **chips** (`GuideChips`: All, Favourites, Sport — every category an admin marked sport, a lone one not listed twice —
-  then the data's categories) and the **tools** Now · Earlier · Later · Search · Jump to… at its end, where Up from the
+  then the data's categories) and the **tools** Now · Earlier · Later · Search at its end, where Up from the
   grid's top row lands (Now). The iPhone keeps the On now list upright and the slim bar sideways. Tests:
   `GuideChromeTests`, `GuidePagesUITests`; screenshots `GuideScreensUITests` (visual tier).
   **One long-press menu (Apple 107, `ProgrammeMenu.swift`):** the system context menu is gone from the grid. A
@@ -201,16 +201,12 @@ controls are not used for live play.
   with UP NEXT beside it (below it on iOS), then the days (`ScheduleDays.upcoming`: everything after the programme on
   now), each row opening its programme's page. The menu's Channel schedule, a programme page's and the iPhone row's ⓘ
   push it.
-  **Search and Jump to** (`GuideSearchPage`, Apple 110, #57's Apple half, R5-Search-*) are one pushed page, side by side
-  (stacked on the iPhone, which has no Jump to upright): Search looks through the loaded guide (`GuideSearch`, pure:
+  **Search** (`GuideSearchPage`, Apple 110, #57's Apple half, R5-Search-*; 1.12.0: the Jump to panel and mode are gone) is one pushed page: it looks through the loaded guide (`GuideSearch`, pure:
   channels by name, each listing once; programmes not ended that start in the next 24 hours, soonest first; two letters
   at least), debounced 300 ms and run off the main actor, results keyed by the channel's id and the programme's start;
-  a channel opens its page, a programme its page. Jump to: seven day chips and 24 hour chips (`GuideJump`), then Show
-  guide pops to the grid and moves it there. The rows are no longer filtered by channel name, and the server's search is
+  a channel opens its page, a programme its page.  The rows are no longer filtered by channel name, and the server's search is
   not used. With every Guide page pushed, GuideView has no covers, and `claimGridFocus` moves SwiftUI focus into the
-  grid once, with no timed retries; after Show guide that happens when the pop has put focus back on the tool that opened
-  the page (claimed earlier, the pop's own focus restoration wins). Tests: `GuidePagesTests`, `GuidePagesUITests`,
-  `GuideGridNavigationUITests.testJumpToOpensFullyAndReturnsFocusToTheGrid`.
+  grid once, with no timed retries. Tests: `GuidePagesTests`, `GuidePagesUITests`.
 
 ## Guide grid and focus model
 

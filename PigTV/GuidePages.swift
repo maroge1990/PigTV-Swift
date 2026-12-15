@@ -1,14 +1,14 @@
 import SwiftUI
 
 // D-44 (#49, Apple 108–110): the TV Guide's pages are pushed on its NavigationStack (Back pops, and the grid keeps its
-// focus underneath): programme details, the channel page and Search with Jump to. Routes carry stable ids (the channel's
+// focus underneath): programme details, the channel page and Search. Routes carry stable ids (the channel's
 // id and the programme's start), never offsets, and are resolved against the loaded guide when drawn.
 
 enum GuideRoute: Hashable {
     case programme(channel: String, start: Double)
     case channel(String)
-    /// Search and Jump to (one page); `jump`: opened from Jump to…, so focus starts on the day.
-    case search(jump: Bool)
+    /// Search (1.12.0, item 11: the page has no jump mode).
+    case search
 }
 
 /// #57: the channels and programmes Search opened, kept so a route resolves when the loaded guide does not have them

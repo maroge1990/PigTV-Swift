@@ -1,7 +1,7 @@
 import SwiftUI
 
 // D-44 (Apple 106): the TV Guide's chrome above the grid (R5-Guide-TV, -iPad): a slim focus strip that reads the focused
-// programme, then one row of filter chips and the tools (Now, Earlier, Later, Search, Jump to…). The grid itself and its
+// programme, then one row of filter chips and the tools (Now, Earlier, Later, Search). The grid itself and its
 // focus model are unchanged (GuideGridView).
 
 /// One filter chip: its filter id (the stored `pigtv.guide.filter`) and title.
@@ -160,7 +160,7 @@ struct GuideFocusStrip<Trailing: View>: View {
     #endif
 }
 
-/// A tool beside the chips (Now, Earlier, Later, Search, Jump to…): the chip look without a selection.
+/// A tool beside the chips (Now, Earlier, Later, Search): the chip look without a selection.
 struct GuideToolLabel: View {
     let title: String
     let systemImage: String

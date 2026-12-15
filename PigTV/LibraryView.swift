@@ -113,7 +113,7 @@ struct LibraryView: View {
                 }
                 // #216 (D-44): no Home ("TV") tab; Favourites on now is the TV Guide's Favourites filter.
                 GuideView(app: model, model: browse)
-                    // D-66: the Guide's Search is in its own tools and header (with Jump to on its grid).
+                    // D-66: the Guide's Search is in its own tools and header (on its own tools row).
                     .environment(\.pigOpenSearch, nil)
                     .pigPopUpCoveredPage()
                     .tabItem { Label("TV Guide", systemImage: "calendar") }

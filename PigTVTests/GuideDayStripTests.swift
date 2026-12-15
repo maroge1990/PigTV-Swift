@@ -3,8 +3,8 @@ import SwiftUI
 @testable import PigTV
 
 /// Round 53 (TV-TABS-DECISIONS.md), the Apple TV Guide: F3 B the day strip (Now, Tonight, Tomorrow, the weekdays to seven
-/// days (no recording dots since 1.4.2); Play/Pause returns to Now; Earlier / Later / Jump to… gone), F2 A the focused programme's
-/// display-only panel, the 84 pitch grid. Before build 467 the Guide had a Now / Earlier / Later / Jump to… tool row and
+/// days (no recording dots since 1.4.2); Play/Pause returns to Now; Earlier / Later gone; Jump to… gone for good in 1.12.0), F2 A the focused programme's
+/// display-only panel, the 84 pitch grid. Before build 467 the Guide had a Now / Earlier / Later tool row and
 /// a strip with a Details button.
 final class GuideDayStripTests: XCTestCase {
     private var calendar: Calendar = {
@@ -70,32 +70,6 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertTrue(body.contains("if isLast, direction == .right"), "only the last pill sends Right to Search")
         XCTAssertFalse(body.contains("if isLast {"), "a branch on isLast replaces the pill when it flips")
         XCTAssertFalse(body.contains("@ViewBuilder"), "no conditional content")
-    }
-
-    /// Review of 481: an out-of-window Show guide with Search focus already restored starts exactly one reload; the
-    /// focus hand-off never moves the viewport again.
-    func testShowGuidesReturnReloadsOnce() {
-        let loadedFrom = date(9, 10), loadedUntil = date(10, 10)
-        let jump = date(12, 21)
-        XCTAssertTrue(GuideNavigation.needsReload(viewport: jump, loadedFrom: loadedFrom, until: loadedUntil), "out of window")
-        for restored in [true, false] {
-            var window = loadedFrom
-            var reloads = 0
-            let steps = GuideJumpReturn.steps(jump: jump, searchFocused: restored)
-                + (restored ? [] : GuideJumpReturn.stepsOnSearchFocus())
-            for step in steps {
-                // As setViewport: a reload moves the window's start; the loaded end stays until the load lands.
-                if case .moveTo(let viewport) = step,
-                   GuideNavigation.needsReload(viewport: viewport, loadedFrom: window, until: loadedUntil) {
-                    reloads += 1
-                    window = viewport.addingTimeInterval(-GuideNavigation.leadIn)
-                }
-            }
-            XCTAssertEqual(reloads, 1, "Search restored: \(restored)")
-            XCTAssertEqual(steps.filter { if case .moveTo = $0 { true } else { false } }.count, 1)
-            XCTAssertEqual(steps.last, .focusGrid, "focus goes to the grid, focus only")
-        }
-        XCTAssertEqual(GuideJumpReturn.stepsOnSearchFocus(), [.focusGrid])
     }
 
     func testAfterSixThereIsNoTonightChip() {

@@ -114,7 +114,7 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertEqual(log, ["undone A", "commit B"])
     }
 
-    // #57: Search from a header's magnifier covers the screen on touch (the side-by-side page with Jump to, not a sheet).
+    // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
     func testSearchCoversTheScreenOnTouch() throws {
         #if os(iOS)
         XCTAssertTrue(AppPresentation.search(from: "Sport").coversScreen)
