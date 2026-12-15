@@ -133,6 +133,24 @@ final class PlayerTuningCardTests: XCTestCase {
         XCTAssertTrue(sport.live)
     }
 
+    /// Codex R1 #12: the red dot follows the game's state. On air before play (#203) has it; a cached game that is only
+    /// scheduled, or has finished, has none. (`live: !isOnAir` had it the other way round for both.)
+    func testTheDotIsForPlayBreaksAndPreGameCoverageOnly() throws {
+        func live(_ status: String, onAir: Bool? = nil) throws -> Bool {
+            let game = Self.game(status: status, progress: [:], extra: onAir.map { ["onAir": $0] } ?? [:])
+            return try sport(TuningCardContent.make(sportEventID: Self.gameID, front: try Self.front([game]),
+                                                    hidesScores: false, channel: "Optus Sport 1", programme: nil)).live
+        }
+        XCTAssertTrue(try live("live"), "in play")
+        XCTAssertTrue(try live("break"), "at a break")
+        XCTAssertTrue(try live("scheduled", onAir: true), "on air before play: the dot")
+        XCTAssertFalse(try live("scheduled"), "scheduled, not on air yet: no dot")
+        XCTAssertFalse(try live("scheduled", onAir: false), "scheduled, not on air yet: no dot")
+        XCTAssertFalse(try live("finished"), "finished: no dot")
+        XCTAssertFalse(try live("finished", onAir: true), "finished (still on the channel): no dot")
+        XCTAssertFalse(try live("postponed"))
+    }
+
     func testTheScoreShowsOnlyWhenTheLiveGamesRowsWouldShowIt() throws {
         let shown = try sport(TuningCardContent.make(sportEventID: Self.gameID, front: try Self.front([Self.game()]),
                                                      hidesScores: false, channel: "Optus Sport 1", programme: nil))

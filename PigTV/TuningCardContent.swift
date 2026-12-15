@@ -107,7 +107,15 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
                            badgeColor: SportRowTile.badgeColorName(game, in: front), league: game.league,
                            sides: twoSides ? game.competitors.map { TuningSport.Side(name: $0.name, logo: $0.cachedLogo) } : nil,
                            score: score, event: game.title, session: session?.isEmpty == false ? session : nil,
-                           timing: timing, live: !game.isOnAir, channel: channel)
+                           timing: timing, live: isLive(status: game.status, onAirBeforePlay: game.isOnAir),
+                           channel: channel)
+    }
+
+    /// Codex R1 #12: the timing row's red dot, from the game's explicit state: in play ("live"), at a break, or on air
+    /// before play (#203, `isOnAir`). A scheduled game not yet on air, and a finished, cancelled or postponed one, have
+    /// none. (`!isOnAir` drew it on cached scheduled and finished games, and not on a pre-game broadcast.)
+    static func isLive(status: String, onAirBeforePlay: Bool) -> Bool {
+        status == "live" || status == "break" || onAirBeforePlay
     }
 
     /// TC3: the channel, the programme's art, title, times and episode; with no programme, its title alone.
