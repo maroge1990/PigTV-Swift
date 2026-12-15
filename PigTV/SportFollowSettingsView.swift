@@ -119,10 +119,10 @@ struct SportSettingsSection: View {
     @Binding var route: SportSettingsRoute?
 
     #if os(iOS)
-    /// The page a route opens (iPhone, iPad).
+    /// The page a route opens (iPhone, iPad). 1.12.0 (Codex R2 #1): static, so the caller passes the cached follows.
     @ViewBuilder
     static func destination(_ route: SportSettingsRoute, model: SportFollowSettingsModel, delay: ScoreDelaySetting,
-                            me: String?) -> some View {
+                            me: String?, frontFollows: [SportFront.Follow]) -> some View {
         switch route {
         case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me, frontFollows: frontFollows)
         case .addSport: SportAddSportScreen(model: model) { _ in }

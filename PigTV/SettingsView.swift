@@ -455,7 +455,9 @@ struct LibrarySettings: View {
     private func stepView(_ step: SettingsPadStep) -> some View {
         if let follows = model.browse?.sportFollows {
             switch step {
-            case .sport(let sport): SportFollowScreen(model: follows, sport: sport, me: model.user?.username)
+            // 1.12.0 (Codex R2 #1): the iPad split view's sport page gets the cached logos too.
+            case .sport(let sport): SportFollowScreen(model: follows, sport: sport, me: model.user?.username,
+                                                      frontFollows: model.browse?.sportFront.front?.follows ?? [])
             case .addSport: SportAddSportScreen(model: follows) { _ in }
             case .follow(let sport): SportNameSearchScreen(model: follows, sport: sport)
             }
@@ -882,7 +884,8 @@ private struct SportSettingsPage: View {
         // NavigationLink does not open, so the rows set `route` and the page pushes it here, outside the Form.
         .environment(\.editMode, .constant(.active))
         .navigationDestination(item: Binding(get: { steps == nil ? route : nil }, set: { route = $0 })) { route in
-            SportSettingsSection.destination(route, model: model, delay: delay, me: me).settingsPushedPage()
+            SportSettingsSection.destination(route, model: model, delay: delay, me: me, frontFollows: frontFollows)
+                .settingsPushedPage()
         }
         // R9 (iPad): the row's page replaces the right side (with its back link) instead of being pushed.
         .onChange(of: route) { _, now in
