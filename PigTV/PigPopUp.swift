@@ -326,6 +326,11 @@ private struct WatchAskPopUp: ViewModifier {
                          close: { ask = nil })
                 .pigPopUpPresentation(width: .narrow)
         }
-        .closesForOutsidePlay { ask = nil }
+        // 1.12.0 (Codex R2 #8): an outside play drops the choice too, so the card's close (already under way when the
+        // choice was made) never plays the recording over it.
+        .closesForOutsidePlay {
+            chosen = nil
+            ask = nil
+        }
     }
 }

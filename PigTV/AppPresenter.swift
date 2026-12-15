@@ -124,6 +124,34 @@ final class AppPresenter {
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored var refusing = false
+    /// 1.12.0 (Codex R2 #8): the close-covers notification's observer (`outsidePlay`).
+    @ObservationIgnored private nonisolated(unsafe) var outsidePlayObserver: (any NSObjectProtocol)?
+
+    init() {
+        // 1.12.0 (Codex R2 #8): a play started from outside (a Top Shelf channel, a "watch when it starts" reminder) posts
+        // `pigCloseCovers`. The hosts only set their binding back, which never reached `queued` or `afterClose`.
+        outsidePlayObserver = NotificationCenter.default.addObserver(forName: .pigCloseCovers, object: nil, queue: nil) { [weak self] _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { self?.outsidePlay() }
+            } else {
+                Task { @MainActor in self?.outsidePlay() }
+            }
+        }
+    }
+
+    deinit {
+        if let outsidePlayObserver { NotificationCenter.default.removeObserver(outsidePlayObserver) }
+    }
+
+    /// 1.12.0 (Codex R2 #8): a play started from outside has taken over. What is open closes, and the presentation
+    /// waiting for it (the channel card of a programme → channel swap) and the actions waiting for it (a Watch kept for
+    /// after a page: `dismiss(then:)`) are dropped. Nothing opens or plays when the native dismissal finishes
+    /// (`didDismiss`). Before, the presenter's binding was set back but a swap's `queued` card opened over the outside play.
+    func outsidePlay() {
+        queued = nil
+        afterClose = []
+        close()
+    }
 
     func present(_ item: AppPresentation) {
         guard !refusing else { return }

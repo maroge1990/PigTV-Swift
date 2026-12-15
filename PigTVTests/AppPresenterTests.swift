@@ -114,6 +114,42 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertEqual(log, ["undone A", "commit B"])
     }
 
+    /// 1.12.0 (Codex R2 #8): an outside play (the close-covers notification: a Top Shelf channel, a reminder) during a
+    /// programme → channel card swap. The programme card is closing and the channel card waits in `queued`. The outside
+    /// play drops the waiting card, so nothing opens over the play at the native dismissal. Before, only the hosts'
+    /// bindings went back, and `didDismiss` then opened the queued channel card.
+    func testAnOutsidePlayDuringACardSwapOpensNothingAtTheDismissal() {
+        let channel = GuideChannel(rawID: "abc", sourceId: 1, name: "ABC TV", logo: nil, category: nil, programmes: [])
+        let programme = GuideProgramme(title: "Hard Quiz", description: nil, startTime: 1_000_000, endTime: 2_800_000)
+        let presenter = AppPresenter()
+        presenter.present(.programmeCard(channel, programme, origin: "guide"))
+        presenter.present(.channelCard(channel, origin: "guide"))
+        XCTAssertEqual(presenter.queued?.id, "channelCard:\(channel.id)", "the swap: the channel card waits")
+        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
+        XCTAssertNil(presenter.queued, "the outside play drops the card waiting for the swap")
+        presenter.didDismiss()
+        XCTAssertNil(presenter.presented, "nothing opens over the outside play")
+        XCTAssertFalse(presenter.closing)
+    }
+
+    /// 1.12.0 (Codex R2 #8): a play waiting for a page to close (`dismiss(then:)`) never runs after an outside play has
+    /// taken over, and what was open closes.
+    func testAnOutsidePlayDropsAPlayWaitingForThePageToClose() throws {
+        let presenter = AppPresenter()
+        presenter.present(.recording(try recording(1)))
+        var played = 0
+        presenter.dismiss { played += 1 }
+        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
+        presenter.didDismiss()
+        XCTAssertEqual(played, 0, "the deferred play is dropped")
+        presenter.present(.recording(try recording(2)))
+        XCTAssertNil(presenter.queued)
+        XCTAssertEqual(presenter.presented?.id, "recording:2", "the presenter works as before afterwards")
+        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
+        XCTAssertNil(presenter.presented, "an outside play closes what is open")
+        XCTAssertTrue(presenter.closing)
+    }
+
     // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
     func testSearchCoversTheScreenOnTouch() throws {
         #if os(iOS)

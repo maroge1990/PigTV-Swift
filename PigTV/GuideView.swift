@@ -357,7 +357,8 @@ struct GuideView: View {
             #if os(tvOS)
             .onPlayPauseCommand { backToNow() }
             #endif
-            .closesForOutsidePlay { path = []; menu = nil } // #179
+            // #179; 1.12.0 (Codex R2 #8): Edit categories… waiting for the list card to close is dropped too.
+            .closesForOutsidePlay { path = []; menu = nil; editCategoriesPending = false }
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
         // error state), not on channels the saved chip filters to none while more pages load.

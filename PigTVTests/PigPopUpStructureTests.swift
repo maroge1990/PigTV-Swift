@@ -174,6 +174,28 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(helper.contains("PigPopUpMotion.keptCapture(image, drawn: drawn)"), "an incomplete draw is dropped")
     }
 
+    /// The body of the first `closesForOutsidePlay` closure in `code` (to its first closing brace).
+    static func outsidePlayClosure(_ code: String) -> String? {
+        guard let start = code.range(of: ".closesForOutsidePlay {") else { return nil }
+        return String(code[start.upperBound...].prefix { $0 != "}" })
+    }
+
+    /// 1.12.0 (Codex R2 #8): an outside play (the close-covers notification) drops the viewer's choice kept for after a
+    /// pop-up's close: the Watch card's `chosen` (played by `afterClose`) and the Guide's Edit categories… (opened at the
+    /// Category list's dismissal). The app presenter drops its `queued` card and deferred plays (AppPresenterTests).
+    /// Before, only the request was set back, so the close still under way played the recording or opened Settings.
+    func testAnOutsidePlayDropsTheChoiceKeptForAfterTheClose() throws {
+        let watch = Self.televisionCode(try SourceFiles.text("PigPopUp.swift")).joined(separator: "\n")
+        let watchClose = Self.outsidePlayClosure(watch)
+        XCTAssertNotNil(watchClose, "the Watch card closes for an outside play")
+        XCTAssertTrue(watchClose?.contains("chosen = nil") == true, "the Watch card's choice is dropped")
+        let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
+        XCTAssertTrue(Self.outsidePlayClosure(guide)?.contains("editCategoriesPending = false") == true,
+                      "Edit categories… is dropped")
+        let presenter = Self.televisionCode(try SourceFiles.text("AppPresenter.swift")).joined(separator: "\n")
+        XCTAssertTrue(presenter.contains("forName: .pigCloseCovers"), "the presenter hears the outside play")
+    }
+
     func testTheScanSeesEachKindAndSkipsTheTelevisionsBranches() {
         let sample = """
         .sheet(item: $x) { Text("") }
