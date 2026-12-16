@@ -180,7 +180,9 @@ final class BrandDepthUITests: XCTestCase {
             shot(app, "search-keyboard-\(mode)")
             XCUIRemote.shared.press(.menu)
             shot(app, "search-keyboard-dismissed-\(mode)")
-            XCTAssertTrue(app.buttons["Show guide"].isHittable)
+            // 1.12.0 (item 11): the TV's Search page has no Jump to (its Show guide went with it); the page stays.
+            XCTAssertTrue(app.textFields.firstMatch.exists, "Menu dismissed the keyboard, not the page")
+            XCTAssertFalse(app.buttons["Show guide"].exists, "no Jump to on the TV")
             app.terminate()
         }
     }
