@@ -449,11 +449,11 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let model = try model(http)
         await model.load()
         account.catalogDelay.value = 1.0
-        async let reopened: Void = model.load()
+        async let reopened: Bool = model.load()
         try await Task.sleep(for: .milliseconds(300)) // its follows are read; its catalogue is not
         account.commitThenFail.value = true
         await model.addLeague("Football", "League Cup")
-        await reopened
+        _ = await reopened
         XCTAssertFalse(model.canEdit, "the overlapping load kept the save's read-only state")
         await model.addLeague("Football", "Europa League")
         XCTAssertEqual(account.puts.value.count, 1, "no change was sent from the old list")
