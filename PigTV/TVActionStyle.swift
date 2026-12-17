@@ -71,6 +71,10 @@ struct PigSecondaryButtonStyle: ButtonStyle {
 
     /// Rule 33: the fill at rest, on every platform.
     static let restFill = Color.pigFillSecondary
+    /// 1.12.1 (FIXES.md item A, Mark 16 Dec): the touch words are the text colour, not the grey `pigSecondary`, which on
+    /// the translucent fill over a banner's artwork or a pop-up was hard to read ("From start"). The TV's are white
+    /// already (the shared focus surface's primary).
+    static let touchWords = Color.pigText
 
     func makeBody(configuration: Configuration) -> some View {
         #if os(tvOS)
@@ -82,7 +86,7 @@ struct PigSecondaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
-            .foregroundStyle(Color.pigSecondary)
+            .foregroundStyle(Self.touchWords)
             .background(Self.restFill, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.45)
             .contentShape(Capsule())
