@@ -523,11 +523,16 @@ struct SportPadPig: View {
         GeometryReader { proxy in
             let metrics = PadMetrics(width: proxy.size.width, height: proxy.size.height)
             let frame = metrics.pigFrame(bar: tabBar.bar)
+            // 1.12.1 (FIXES.md item C): placed by layout (padding), not `.offset`: an offset only moves the drawing, so
+            // the landing spot below measured the unmoved frame at the window's very corner (0, 0) and the splash's pig
+            // flew there instead of onto this pig.
             PigBrandMark(width: PadMetrics.pigSize, height: PadMetrics.pigSize)
                 .frame(width: PadMetrics.pigSize, height: PadMetrics.pigSize)
-                .offset(x: frame.minX, y: frame.minY)
                 .splashLandingSpot(SplashTimeline.padCornerKey) // R1, item 1: the splash's pig lands here
                 .accessibilityIdentifier("sport.pad.pig")
+                .padding(.leading, frame.minX)
+                .padding(.top, frame.minY)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
