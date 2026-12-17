@@ -133,7 +133,8 @@ struct RecordingDownloadButton: View {
                     .disabled(downloads.manifestUnreadable) // its list could not be read: nothing new is saved
                 case .preparing, .downloading:
                     Button { if let item { downloads.remove(item) } } label: {
-                        Label(RecordingDownloadsText.progress(item), systemImage: "stop.circle").pigFigures()
+                        // 1.12.1 (item D): the words say what the press does ("Stop download · 42%"), not the progress alone.
+                        Label(RecordingDownloadsText.stopTitle(item), systemImage: "stop.circle").pigFigures()
                             .frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityLabel("Stop downloading")
@@ -211,6 +212,13 @@ nonisolated enum RecordingDownloadsText {
     static func progress(_ item: RecordingDownload?) -> String {
         guard let item, item.state == .downloading, let fraction = item.fraction else { return "Preparing…" }
         return "Downloading \(Int((fraction * 100).rounded(.down)))%"
+    }
+
+    /// 1.12.1 (FIXES.md item D, Mark 16 Dec): the button that stops a download in progress says so, its progress beside
+    /// ("Stop download · 42%"; "Stop download" while it prepares). It said only the progress ("Downloading 42%").
+    static func stopTitle(_ item: RecordingDownload?) -> String {
+        guard let item, item.state == .downloading, let fraction = item.fraction else { return "Stop download" }
+        return "Stop download · \(Int((fraction * 100).rounded(.down)))%"
     }
 
     static func symbol(_ item: RecordingDownload) -> String {

@@ -1100,5 +1100,19 @@ final class RecordingDownloadsTests: XCTestCase {
         item.received = 1_500_000_000
         XCTAssertTrue(RecordingDownloadsText.footer([item]).contains("Wi-Fi"))
     }
+
+    /// 1.12.1 (FIXES.md item D): the button that stops a download says "Stop download", its progress beside; it said
+    /// only "Downloading 42%", so nothing told the viewer a press would stop it.
+    func testTheStopButtonSaysStopDownload() throws {
+        var item = RecordingDownload(recording: try recording(1), scope: "s", state: .preparing)
+        XCTAssertEqual(RecordingDownloadsText.stopTitle(item), "Stop download")
+        item.state = .downloading
+        item.expected = 1000
+        item.received = 420
+        XCTAssertEqual(RecordingDownloadsText.stopTitle(item), "Stop download · 42%")
+        let view = try SourceFiles.text("RecordingDownloadsView.swift")
+        XCTAssertTrue(view.contains("Label(RecordingDownloadsText.stopTitle(item), systemImage: \"stop.circle\")"),
+                      "the listing's stop button draws those words")
+    }
     #endif
 }
