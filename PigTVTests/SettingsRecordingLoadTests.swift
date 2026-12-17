@@ -53,13 +53,18 @@ final class SettingsRecordingLoadTests: XCTestCase {
         let model = SportFollowSettingsModel(client: client, defaults: defaults)
         model.ruleOwner = owner
 
-        let page = Task { await model.loadRecording() }
+        continueAfterFailure = false
+        let done = Locked(false)
+        let page = Task { await model.loadRecording(); done.value = true }
         await waitUntil { reads.value >= 1 }
         XCTAssertEqual(reads.value, 1, "the page read the follows")
         // The menu row's read starts while the page's waits, and answers first.
         await model.loadFollowsIfNeeded()
         // Codex fix check: the menu read went out while the page read was held, so the page read was superseded.
         XCTAssertEqual(reads.value, 2, "the menu did not read the follows while the page waited")
+        // Codex fix check: the page read is still waiting (not timed out) and the menu read is what was applied.
+        XCTAssertFalse(done.value, "the page finished before the menu overtook it")
+        XCTAssertNotNil(model.follows, "the menu read was applied")
         hold.value = false
         await page.value
 
@@ -95,12 +100,17 @@ final class SettingsRecordingLoadTests: XCTestCase {
         let model = SportFollowSettingsModel(client: client, defaults: defaults)
         model.ruleOwner = owner
 
-        let page = Task { await model.loadRecording() }
+        continueAfterFailure = false
+        let done = Locked(false)
+        let page = Task { await model.loadRecording(); done.value = true }
         await waitUntil { reads.value >= 1 }
         XCTAssertEqual(reads.value, 1, "the page read the follows")
         await model.loadFollowsIfNeeded()
         // Codex fix check: the menu read went out while the page read was held, so the page read was superseded.
         XCTAssertEqual(reads.value, 2, "the menu did not read the follows while the page waited")
+        // Codex fix check: the page read is still waiting (not timed out) and the menu read is what was applied.
+        XCTAssertFalse(done.value, "the page finished before the menu overtook it")
+        XCTAssertNotNil(model.follows, "the menu read was applied")
         hold.value = false
         await page.value
 
