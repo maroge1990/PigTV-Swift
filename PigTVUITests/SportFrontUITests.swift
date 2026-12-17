@@ -207,7 +207,8 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'More options'")).firstMatch.exists)
         XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "label == 'Choose quality'")).firstMatch.exists,
                        "no feed on air: no choice")
-        if remind.exists { XCTAssertLessThan(record.frame.minY, remind.frame.minY, "Record first") }
+        XCTAssertTrue(remind.exists, "no Remind me under Record (feeds start in an hour)")
+        XCTAssertLessThan(record.frame.minY, remind.frame.minY, "Record first")
         attach(app, "sport-card-record-menu")
         // The system menu starts on its first item (Record) and does not report focus.
         XCUIRemote.shared.press(.select)

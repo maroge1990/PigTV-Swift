@@ -142,10 +142,9 @@ struct SportQualityCard: View {
             }
             // Codex 1.12.1 R1: many feeds or large text scroll inside the card rather than running off it
             let list = VStack(alignment: .leading, spacing: Metrics.rowGap) {
-                ForEach(Array(rows.enumerated()), id: \.element.copy) { index, row in
-                    let feed = feeds[row.copy]
-                    feedRow(row, index: index, feedID: feed.id, on: index == ticked) { choose(feed) }
-                    .id(feed.id)
+                // Codex 1.12.1 fix check: each row is keyed by its feed, so a refresh that drops a row above keeps the rest
+                ForEach(rows.indices.map { (index: $0, row: rows[$0], feed: feeds[rows[$0].copy]) }, id: \.feed.id) { item in
+                    feedRow(item.row, index: item.index, feedID: item.feed.id, on: item.index == ticked) { choose(item.feed) }
                 }
             }
             ViewThatFits(in: .vertical) {
@@ -210,13 +209,14 @@ struct SportQualityCard: View {
     /// Keeps the feed for the game, then plays the game as Select does (`SportFeeds.pick` reads the kept feed).
     private func choose(_ feed: SportEventChannel) {
         // Codex 1.12.1 R1: a row pressed just as its feed went off air keeps nothing and plays nothing (the list redraws).
-        // R2: checked again as the play starts, after the card has closed; only then is the pick kept, and the play (with
-        // its quiet step-down) starts from it. A feed gone off air meanwhile plays nothing, never another feed.
+        // R2: checked again as the play starts, after the card has closed; only then is the pick kept. Fix check: the play
+        // names that feed (a choice plays alone, as Watch another channel did), so it never starts on another one; a feed
+        // gone off air meanwhile plays nothing.
         guard SportHoldMenu.feedsOnAir(event, now: max(Date(), clock)).contains(where: { $0.id == feed.id }) else { return }
         let app = self.app, event = self.event, gameID = self.gameID, clock = self.clock
         play {
             guard SportHoldMenu.keep(feed, event: event, gameID: gameID, now: max(Date(), clock), in: &app.chosenFeeds) else { return }
-            app.playSportEvent(event, origin: SportFrontView.origin)
+            app.playSportEvent(event, channel: feed, origin: SportFrontView.origin, withinAiring: true)
         }
     }
 

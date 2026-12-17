@@ -67,6 +67,9 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertTrue(source.contains("guard SportHoldMenu.keep(feed, event: event, gameID: gameID, now: max(Date(), clock), in: &app.chosenFeeds) else { return }"),
                       "checked again inside the play kept for after the card")
         XCTAssertTrue(source.contains(".focused($focus, equals: feedID)"), "focus follows the feed, not the row position")
+        XCTAssertTrue(source.contains("id: \\.feed.id) { item in"), "rows keyed by their feed")
+        XCTAssertTrue(source.contains("app.playSportEvent(event, channel: feed, origin: SportFrontView.origin, withinAiring: true)"),
+                      "the play names the chosen feed, never another")
     }
 
     func testOnlyFeedsAiringNowAreListed() {
