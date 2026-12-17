@@ -135,26 +135,28 @@ final class SportFollowSettingsModel: ObservableObject {
 
     /// The follows and the catalogue, then the rules, suggestions and names. Each time the section appears, so a change
     /// made on another device shows.
-    func load() async {
-        guard !isFixture else { return }
+    /// Answers whether it read the rules (1.13.0, Codex R1 sign-off: Settings › Recording reads them itself when not).
+    @discardableResult
+    func load() async -> Bool {
+        guard !isFixture else { return false }
         switch await readFollows() {
         case .applied, .overtaken: break
-        case .superseded, .failed: return
+        case .superseded, .failed: return false
         }
         async let rulesRead: Void = loadRules()
         async let suggestionsRead: Void = loadSuggestions()
         async let namesRead: Void = loadNames()
         _ = await (rulesRead, suggestionsRead, namesRead)
+        return true
     }
 
     /// 1.13.0 (Codex R1): Settings › Recording's load. `load` reads the rules only when its own read of the follows is
     /// the latest, and Settings' menu row can start a later one (`loadFollowsIfNeeded`) while the page's waits: the page
     /// then had the teams but rules never read (no marks, every switch inert, no line saying why). So the page reads the
-    /// rules itself when they have never answered and have not failed (a failure keeps its own line and retry).
+    /// rules itself whenever this load did not (sign-off: also over an earlier failure, which a read that answers clears;
+    /// a failure of this read stands, with its line).
     func loadRecording() async {
-        await load()
-        guard !isFixture, let ruleOwner, !ruleOwner.recordingStore.rulesLoaded, ruleOwner.recordingStore.rulesError == nil
-        else { return }
+        guard !(await load()), !isFixture, let ruleOwner else { return }
         await ruleOwner.reloadRules()
     }
 

@@ -13,6 +13,7 @@ final class SettingsRecordingLoadTests: XCTestCase {
         func reloadRules() async {
             reloads += 1
             recordingStore.rulesLoaded = true
+            recordingStore.rulesError = nil
         }
         func changeRule(_ choose: () -> RuleChange?) async throws -> Bool { false }
         func settlePendingRemoval(_ key: String) {}
@@ -76,7 +77,9 @@ final class SettingsRecordingLoadTests: XCTestCase {
         XCTAssertEqual(owner.reloads, 1, "load read them; the page does not read them again")
     }
 
-    func testARulesFailureIsNotRetriedHere() async throws {
+    /// Codex R1 sign-off: an earlier failure (Scheduled's read, before Settings had any follows) does not stop the page's
+    /// own read when the menu overtook its follows: a read that answers clears it and the switches work.
+    func testAnEarlierRulesFailureIsReadAgainWhenTheMenuOvertookThePage() async throws {
         let reads = Locked(0)
         let http = try server(firstDelay: 0.8, reads: reads)
         defer { http.stop() }
@@ -91,6 +94,8 @@ final class SettingsRecordingLoadTests: XCTestCase {
         await model.loadFollowsIfNeeded()
         await page.value
 
-        XCTAssertEqual(owner.reloads, 0, "the rules' own line and retry stand")
+        XCTAssertEqual(owner.reloads, 1, "the page read the rules itself")
+        XCTAssertNil(owner.recordingStore.rulesError, "the answer cleared the earlier failure")
+        XCTAssertTrue(model.rulesKnown, "the rows carry their marks and the switches work")
     }
 }
