@@ -1,0 +1,96 @@
+import XCTest
+@testable import PigTV
+
+/// 1.13.0 (Codex R1): Settings › Recording reads the rules even when Settings' menu row overtook the page's own read of
+/// the follows (on a cold session the menu's `loadFollowsIfNeeded` can start while the page's `load` waits; the page's
+/// read is then superseded and `load` returns before the rules, leaving the rows without marks and every switch inert).
+@MainActor
+final class SettingsRecordingLoadTests: XCTestCase {
+    /// Counts the rules' reads; a read answers at once.
+    private final class Owner: RecordingRuleOwner {
+        let recordingStore = RecordingsStore()
+        var reloads = 0
+        func reloadRules() async {
+            reloads += 1
+            recordingStore.rulesLoaded = true
+        }
+        func changeRule(_ choose: () -> RuleChange?) async throws -> Bool { false }
+        func settlePendingRemoval(_ key: String) {}
+    }
+
+    private nonisolated static let follows = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"]}]}"#
+
+    /// The follows answer after `firstDelay` the first time, at once after that.
+    private func server(firstDelay: TimeInterval, reads: Locked<Int>) throws -> LocalHTTPServer {
+        let follows = Self.follows
+        return try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/sports/follows"):
+                reads.value += 1
+                var answer = LocalHTTPServer.Response.json(follows)
+                if reads.value == 1 { answer.delay = firstDelay }
+                return answer
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    private lazy var defaults = UserDefaults(suiteName: "pigtv.settingsRecordingLoad.\(UUID().uuidString)")!
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    func testTheRulesAreReadWhenTheMenusReadOvertookThePages() async throws {
+        let reads = Locked(0)
+        let http = try server(firstDelay: 0.8, reads: reads)
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let owner = Owner()
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = owner
+
+        let page = Task { await model.loadRecording() }
+        await waitUntil { reads.value >= 1 }
+        // The menu row's read starts while the page's waits, and answers first.
+        await model.loadFollowsIfNeeded()
+        await page.value
+
+        XCTAssertEqual(model.follows?.sports.first?.teams, ["Arsenal"])
+        XCTAssertEqual(owner.reloads, 1, "the page read the rules itself")
+        XCTAssertTrue(model.rulesKnown, "the rows carry their marks and the switches work")
+    }
+
+    func testAnUnhinderedLoadReadsTheRulesOnce() async throws {
+        let reads = Locked(0)
+        let http = try server(firstDelay: 0, reads: reads)
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let owner = Owner()
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = owner
+
+        await model.loadRecording()
+
+        XCTAssertEqual(owner.reloads, 1, "load read them; the page does not read them again")
+    }
+
+    func testARulesFailureIsNotRetriedHere() async throws {
+        let reads = Locked(0)
+        let http = try server(firstDelay: 0.8, reads: reads)
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let owner = Owner()
+        owner.recordingStore.rulesError = PageWords.rulesFailed
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = owner
+
+        let page = Task { await model.loadRecording() }
+        await waitUntil { reads.value >= 1 }
+        await model.loadFollowsIfNeeded()
+        await page.value
+
+        XCTAssertEqual(owner.reloads, 0, "the rules' own line and retry stand")
+    }
+}

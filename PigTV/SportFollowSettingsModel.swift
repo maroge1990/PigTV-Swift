@@ -147,6 +147,17 @@ final class SportFollowSettingsModel: ObservableObject {
         _ = await (rulesRead, suggestionsRead, namesRead)
     }
 
+    /// 1.13.0 (Codex R1): Settings › Recording's load. `load` reads the rules only when its own read of the follows is
+    /// the latest, and Settings' menu row can start a later one (`loadFollowsIfNeeded`) while the page's waits: the page
+    /// then had the teams but rules never read (no marks, every switch inert, no line saying why). So the page reads the
+    /// rules itself when they have never answered and have not failed (a failure keeps its own line and retry).
+    func loadRecording() async {
+        await load()
+        guard !isFixture, let ruleOwner, !ruleOwner.recordingStore.rulesLoaded, ruleOwner.recordingStore.rulesError == nil
+        else { return }
+        await ruleOwner.reloadRules()
+    }
+
     /// #368: the follows alone, for Settings' menu row (its sub text) before the Sport page has ever opened. Nothing is
     /// asked when they are already held (an answer, or this device's last copy), and the page's own `load` still runs
     /// when it appears. A failed read leaves this device's last copy, as `load` does.

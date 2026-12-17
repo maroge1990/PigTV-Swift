@@ -71,7 +71,7 @@ struct SettingsRecordingPage: View {
     var body: some View {
         SettingsPageBody(title: SettingsRecording.title, showsTitle: false) { content }
             .sportQuestions(questions)
-            .task { await model.load() }
+            .task { await model.loadRecording() }
     }
 
     @ViewBuilder

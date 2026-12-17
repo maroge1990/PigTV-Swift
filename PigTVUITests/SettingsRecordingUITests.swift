@@ -34,6 +34,36 @@ final class SettingsRecordingUITests: XCTestCase {
                        "Recording second, after Sport")
     }
 
+    private func focused(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+    }
+
+    /// Codex R1: Select on the menu's Recording row moves focus to the first team; Menu returns it to the row.
+    @MainActor
+    func testAPressOnRecordingFocusesTheFirstTeamAndMenuReturns() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
+        app.launch()
+        let recording = app.buttons["settings.menu.recording"]
+        XCTAssertTrue(recording.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<12 where !recording.hasFocus {
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id.hasPrefix("settings.menu.") ? (id == "settings.menu.sport" ? .down : .up)
+                                    : id.hasPrefix("settings.") ? .left : .down)
+            _ = waitUntil(1) { recording.hasFocus }
+        }
+        XCTAssertTrue(recording.hasFocus, "focus never reached Recording: \(focused(app).identifier)")
+        XCTAssertTrue(app.descendants(matching: .any)["settings.summary.recording"].waitForExistence(timeout: 3),
+                      "focus shows the summary")
+        XCUIRemote.shared.press(.select)
+        let arsenal = app.buttons["settings.recording.Football.Arsenal"]
+        XCTAssertTrue(waitUntil(5) { arsenal.hasFocus }, "focus did not move to the first team: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(5) { recording.hasFocus }, "Menu did not return to Recording: \(focused(app).identifier)")
+    }
+
     @MainActor
     func testPersonSportsAreLeftOut() throws {
         continueAfterFailure = false
