@@ -36,24 +36,24 @@ final class IPadSportCardsUITests: XCTestCase {
             let any = app.descendants(matching: .any)
             let tiles = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.front.game."))
             XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 15), "\(orientation.rawValue): a game")
-            // A tap plays a game with one channel; the hold menu's "Watch another channel" opens the channel card.
+            // A tap plays a game with one channel; 1.12.1 (item E): the hold menu's "Choose quality" opens the quality card.
             var opened = false
             for tile in tiles.allElementsBoundByIndex.prefix(8) {
                 tile.press(forDuration: 1.0)
-                let watch = app.buttons["menu.watchAnother"]
+                let watch = app.buttons["menu.chooseQuality"]
                 if watch.waitForExistence(timeout: 2) { watch.tap(); opened = true; break }
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).tap()
             }
-            guard opened else { throw XCTSkip("no game in the fixture offers another channel") }
+            guard opened else { throw XCTSkip("no game in the fixture is on two feeds now") }
             let card = any["pad.card"]
             XCTAssertTrue(card.waitForExistence(timeout: 8), "\(orientation.rawValue): A2, the channels open in a centred card")
             let window = app.windows.firstMatch.frame
             XCTAssertLessThanOrEqual(card.frame.width, 641, "C9: at most 640 wide (\(card.frame.width))")
             XCTAssertEqual(card.frame.midX, window.midX, accuracy: 2, "A2: centred across")
             // Codex round 2: each channel button is an A6 touch target.
-            let channels = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.channel.")).allElementsBoundByIndex
+            let channels = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.quality.")).allElementsBoundByIndex
                 .filter { $0.elementType == .button }
-            XCTAssertFalse(channels.isEmpty, "the channel buttons")
+            XCTAssertFalse(channels.isEmpty, "the quality rows")
             for button in channels {
                 XCTAssertGreaterThanOrEqual(button.frame.height, 44 - 0.5, "\(button.identifier): A6, 44 pt high")
             }

@@ -271,6 +271,8 @@ enum SportGamePress {
 
 /// #345: a game card's hold menu, the same on every card: Watch another channel (live, several channels), the RECORD
 /// section, Remind me (before); a page's own items (Make this the hero) follow it. Decided when it opens.
+/// 1.12.1 (items E and F): on the Apple TV and iPad, Record (or Change recording: the Record pop-up) and Choose quality
+/// (`SportHoldMenu`), then Remind me; the iPhone keeps the menu above.
 struct SportCardMenu: View {
     let flow: SportRecordFlow
     /// The C-R card, or nil for a fixture known only by its event.
@@ -287,7 +289,29 @@ struct SportCardMenu: View {
         let now = Date()
         let shown = SportCardRules.menuEvent(game: game, event: event)
         let hold = SportCardRules.hold(game: game, event: event, now: now)
-        if let shown {
+        if let shown, SportHoldMenu.twoRowsHere {
+            // 1.12.1 (items E and F): the Apple TV and iPad: Record (or Change recording) and Choose quality, no header.
+            let items = hold.record ? flow.menuItems(shown, game: game, team: team, card: card, now: now) : []
+            let feeds = SportHoldMenu.feedsOnAir(shown, now: now)
+            let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: shown)
+            ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
+                Button(row.title, systemImage: row.systemImage) {
+                    let open: @MainActor () -> Void
+                    switch row {
+                    case .record, .changeRecording:
+                        open = { flow.record(shown, game: game, team: team, card: card) }
+                    case .chooseQuality:
+                        open = { presenter?.open(shown, .quality, gameID: game?.id ?? card) }
+                    }
+                    if let gate { gate(open) } else { open() }
+                }
+                .accessibilityIdentifier("menu.\(row.id)")
+            }
+            if hold.remind {
+                Button("Remind me", systemImage: "bell") { flow.remind(shown) }
+                    .accessibilityIdentifier("menu.remind")
+            }
+        } else if let shown {
             // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
             if hold.watchAnother, SportPage.offersChoice, let presenter {
                 Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") {

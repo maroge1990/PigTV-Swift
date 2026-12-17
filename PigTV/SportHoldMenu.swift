@@ -1,0 +1,217 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+// 1.12.1 (FIXES.md items E and F, Mark 17 Dec 2026): a game card's hold menu on the Apple TV and iPad is exactly two rows,
+// no section header: "Record" (opens the Record pop-up, where Mark sets extras and quality; "Change recording" once it
+// is set to record) and "Choose quality" (when the game is on more than one feed now: the quality-first list of feeds,
+// the player's Quality list's words, ✓ on the current one; the pick is kept for the game in `AppModel.chosenFeeds` and
+// it plays as Select plays it, through `SportFeeds.pick`). Remind me and a page's own items (Make this the hero) stay
+// below. Before, the TV drew a "Record" header row that could not be chosen, then "Record this game" and "More options…"
+// (both Record), and 1.12.0 had taken away its only way to pick a feed before playing (Watch another channel). No channel
+// pop-up returns. The iPhone keeps its menu until its parity build.
+
+/// The hold menu's rows. Pure; tested (`SportHoldMenuTests`).
+nonisolated enum SportHoldMenu {
+    enum Row: Equatable, Sendable {
+        case record
+        case changeRecording
+        case chooseQuality
+
+        var title: String {
+            switch self {
+            case .record: "Record"
+            case .changeRecording: "Change recording"
+            case .chooseQuality: "Choose quality"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .record: "record.circle"
+            case .changeRecording: "checkmark.circle"
+            case .chooseQuality: "dial.medium"
+            }
+        }
+
+        var id: String {
+            switch self {
+            case .record: "record"
+            case .changeRecording: "changeRecording"
+            case .chooseQuality: "chooseQuality"
+            }
+        }
+    }
+
+    /// Whether a device draws the two-row menu: the Apple TV and the iPad; the iPhone keeps its own.
+    static func twoRows(phone: Bool) -> Bool { !phone }
+
+    /// The rows for a card whose RECORD items (`SportRecordFlow.menuItems`: none once it has ended, or while an earlier
+    /// recording of it is being cancelled) are `recordItems` and whose feeds on air now read as `qualityRows`.
+    static func rows(recordItems: [ProgrammeMenuItem], qualityRows: [FeedQualityLabel.Row]) -> [Row] {
+        var rows: [Row] = []
+        if recordItems.contains(where: { if case .changeRecording = $0 { true } else { false } }) {
+            rows.append(.changeRecording)
+        } else if recordItems.contains(where: { if case .recordThis = $0 { true } else { false } }) {
+            rows.append(.record)
+        }
+        if FeedQualityLabel.isChoice(qualityRows) { rows.append(.chooseQuality) }
+        return rows
+    }
+
+    /// The feeds airing the game now (the ones Select could play, `SportFeeds.pick`), best first.
+    static func feedsOnAir(_ event: SportEvent, now: Date) -> [SportEventChannel] {
+        event.channels.filter { event.isLive(on: $0, at: now) }
+    }
+
+    /// The Choose quality list's rows: quality first, the channel's name under it (no numbers), one per feed on air.
+    static func qualityRows(_ feeds: [SportEventChannel], event: SportEvent) -> [FeedQualityLabel.Row] {
+        FeedQualityLabel.rows(feeds.map {
+            FeedQualityLabel.Feed(measured: $0.measured, server: $0.quality, channelName: $0.name,
+                                  start: event.start(on: $0).timeIntervalSince1970 * 1000)
+        })
+    }
+
+    /// The feed the ✓ starts on: the one Select would play now (the feed kept for the game, else the best on air).
+    static func current(_ feeds: [SportEventChannel], event: SportEvent, kept: String?, now: Date) -> Int? {
+        guard let pick = SportFeeds.pick(event, kept: kept, now: now) else { return nil }
+        return feeds.firstIndex { $0.id == pick.feed.id }
+    }
+
+    /// The ids a pick is kept under, so the next Select on the game (by its event or its card) plays it.
+    static func keptIDs(event: SportEvent, gameID: String?) -> [String] {
+        [event.id, gameID ?? ""].filter { !$0.isEmpty }
+    }
+}
+
+extension SportHoldMenu {
+    /// This device's answer (`twoRows(phone:)`).
+    @MainActor static var twoRowsHere: Bool {
+        #if os(tvOS)
+        twoRows(phone: false)
+        #else
+        twoRows(phone: UIDevice.current.userInterfaceIdiom == .phone)
+        #endif
+    }
+}
+
+/// 1.12.1 (item E): the Choose quality card, a pop-up over the page it came from (the TV's cover, the iPad's card host):
+/// the kicker Watch (rose), the game, one meta line, then one row per feed on air, quality first, ✓ on the one Select
+/// plays now. Choosing keeps that feed for the game and plays it; Back (Menu), a tap outside or Escape closes it.
+struct SportQualityCard: View {
+    let event: SportEvent
+    let app: AppModel
+    let browse: BrowseModel
+    let clock: Date
+    /// Closes the card, then runs the action (the play).
+    let play: (@escaping () -> Void) -> Void
+    let close: () -> Void
+    var gameID: String? = nil
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        let now = max(Date(), clock)
+        let feeds = SportHoldMenu.feedsOnAir(event, now: now)
+        let rows = SportHoldMenu.qualityRows(feeds, event: event)
+        let current = SportHoldMenu.current(feeds, event: event, kept: app.chosenFeeds[event.id], now: now)
+        let ticked = current.flatMap { FeedQualityLabel.tickedRow(rows, chosen: $0) }
+        VStack(alignment: .leading, spacing: Metrics.gap) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text("Watch").font(Metrics.kicker).foregroundStyle(Color.pigAccentText).lineLimit(1)
+                Text("Choose quality").font(Metrics.title).accessibilityAddTraits(.isHeader)
+                Text(metaLine(now: now)).font(Metrics.meta).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(2)
+                    .accessibilityIdentifier("sport.qualityCard.meta")
+            }
+            VStack(alignment: .leading, spacing: Metrics.rowGap) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    feedRow(row, index: index, on: index == ticked) { choose(feeds[row.copy]) }
+                }
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+        }
+        .padding(Metrics.padding)
+        .frame(width: Metrics.cardWidth, alignment: .leading)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .onExitCommand(perform: close)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pigPopUpBackground()
+        #endif
+        .defaultFocus($focus, ticked ?? 0)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Choose quality for \(event.title)")
+        .accessibilityIdentifier("sport.qualityCard")
+    }
+
+    /// "Cricket · Live · ends in 25 min" under the game's title.
+    private func metaLine(now: Date) -> String {
+        let label = browse.sportFront.labels[event.league].flatMap { $0.isEmpty ? nil : $0 } ?? event.league
+        return [event.title, label, SportRows.timing(event, now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func feedRow(_ row: FeedQualityLabel.Row, index: Int, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Metrics.rowGap) {
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                    Text(row.title).font(Metrics.rowTitle).lineLimit(1)
+                        .foregroundStyle(on ? Color.pigAccentText : Color.primary)
+                    Text(row.channel).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "checkmark").font(Metrics.tick).foregroundStyle(Color.pigAccentText)
+                    .opacity(on ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .padding(Metrics.rowInsets)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row,
+                                           restingFill: on ? Color.pigSelection : Color.pigRaised))
+        #if os(iOS)
+        .pigTouchTarget()
+        #endif
+        .focused($focus, equals: index)
+        .accessibilityLabel("\(row.title), \(row.channel)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("sport.quality.\(index)")
+    }
+
+    /// Keeps the feed for the game, then plays the game as Select does (`SportFeeds.pick` reads the kept feed).
+    private func choose(_ feed: SportEventChannel) {
+        PlayerQualityList.keep(feed.id, forEvents: SportHoldMenu.keptIDs(event: event, gameID: gameID), in: &app.chosenFeeds)
+        let app = self.app, event = self.event
+        play { app.playSportEvent(event, origin: SportFrontView.origin) }
+    }
+
+    private enum Metrics {
+        #if os(tvOS)
+        static let cardWidth: CGFloat = 900
+        static let padding = EdgeInsets(top: 56, leading: 64, bottom: 52, trailing: 64)
+        static let gap: CGFloat = 32
+        static let rowGap: CGFloat = 12
+        static let rowInsets = EdgeInsets(top: 20, leading: 32, bottom: 20, trailing: 32)
+        static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
+        static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
+        static let meta: Font = .system(size: PigType.cardTitle)
+        static let rowTitle: Font = .system(size: PigType.sectionTitle, weight: .semibold)
+        static let note: Font = .system(size: PigType.caption)
+        static let tick: Font = .system(size: PigType.cardTitle, weight: .bold)
+        #else
+        static let cardWidth: CGFloat = 480
+        static let padding = EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20)
+        static let gap: CGFloat = 16
+        static let rowGap: CGFloat = PigSpacing.s
+        static let rowInsets = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        static let kicker: Font = .caption.weight(.bold)
+        static let title: Font = .title3.weight(.heavy)
+        static let meta: Font = .subheadline
+        static let rowTitle: Font = .body.weight(.semibold)
+        static let note: Font = .footnote
+        static let tick: Font = .body.weight(.bold)
+        #endif
+    }
+}

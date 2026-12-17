@@ -6,6 +6,8 @@ import Combine
 
 nonisolated enum SportPage: String, Sendable {
     case channels
+    /// 1.12.1 (item E): a game card hold menu Choose quality (Apple TV and iPad): the feeds on air, quality first.
+    case quality
 
     /// 1.12.0 (item 12, Q7 B, Mark): whether a game offers Choose a channel (a card's "Watch another channel", a cricket
     /// lead's "Other channels"). Not on Apple TV: Select plays the best feed at once and the player's Quality list is the
@@ -190,6 +192,12 @@ private struct SportPages: ViewModifier {
                                  play: presenter.close(then:), close: { presenter.presented = nil },
                                  gameID: presentation.gameID)
             }
+        case .quality:
+            PadCard(width: .medium, chrome: false, close: { presenter.presented = nil }) {
+                SportQualityCard(event: presentation.event, app: app, browse: browse, clock: clock,
+                                 play: presenter.close(then:), close: { presenter.presented = nil },
+                                 gameID: presentation.gameID)
+            }
         }
     }
     #endif
@@ -201,6 +209,11 @@ private struct SportPages: ViewModifier {
                     // iPhone's page (the iPad's is a card, above). 1.12.0 (item 12, Q7 B): nothing opens it on Apple TV.
                     SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: clock,
                                        play: presenter.close(then:), gameID: presentation.gameID)
+                case .quality:
+                    // 1.12.1 (item E): the Apple TV card (nothing opens it on the iPhone).
+                    SportQualityCard(event: presentation.event, app: app, browse: browse, clock: clock,
+                                     play: presenter.close(then:), close: { presenter.presented = nil },
+                                     gameID: presentation.gameID)
                 }
     }
 }

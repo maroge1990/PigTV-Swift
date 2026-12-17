@@ -145,15 +145,15 @@ final class IPadParityUITests: XCTestCase {
             XCTAssertLessThanOrEqual(tile.frame.maxY, window.maxY - 100 + 1, "\(tile.identifier): inside the card, on screen")
             XCTAssertGreaterThanOrEqual(tile.frame.height, 72 - 1, "\(tile.identifier): at least 72 pt")
         }
-        // The game on two channels: its hold menu offers another.
+        // The game on two channels: its hold menu offers Choose quality (1.12.1, item E).
         let tile = container.descendants(matching: .any)["sport.front.game.\(PopUpSportFixture.twoChannelGame)"]
         XCTAssertTrue(tile.exists, "the two-channel game is in the list")
         tile.press(forDuration: 1.0)
-        let watch = app.buttons["menu.watchAnother"]
-        XCTAssertTrue(watch.waitForExistence(timeout: 3), "Watch another channel")
+        let watch = app.buttons["menu.chooseQuality"]
+        XCTAssertTrue(watch.waitForExistence(timeout: 3), "Choose quality")
         watch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "the list closes first")
-        XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 5), "then the channel card opens, alone")
+        XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 5), "then the quality card opens, alone")
         attach(app, "180-all-games-menu-\(device)")
         #else
         throw XCTSkip("iPad layout only")

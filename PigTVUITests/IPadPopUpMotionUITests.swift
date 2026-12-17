@@ -349,15 +349,15 @@ final class IPadPopUpMotionUITests: XCTestCase {
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).tap()
             XCTAssertTrue(any["sport.front.allGames.card"].waitForNonExistence(timeout: 5), "\(name): closes")
             XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): nothing left in the host")
-            // Choose a channel: the AFL game's hold menu, "Watch another channel".
+            // 1.12.1 (item E): the AFL game's hold menu, "Choose quality" (it replaced Watch another channel).
             let onScreen = any.matching(identifier: "sport.front.game.\(PopUpSportFixture.twoChannelGame)")
                 .allElementsBoundByIndex.first { $0.isHittable } ?? tile
             onScreen.press(forDuration: 1.0)
-            let watch = app.buttons["menu.watchAnother"]
-            XCTAssertTrue(watch.waitForExistence(timeout: 3), "\(name): two channels, so another to watch")
+            let watch = app.buttons["menu.chooseQuality"]
+            XCTAssertTrue(watch.waitForExistence(timeout: 3), "\(name): two feeds on air, so Choose quality")
             watch.tap()
-            XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 8), "\(name): Choose a channel")
-            assertOpen(app, start: 0.94, "\(name) Choose a channel")
+            XCTAssertTrue(any["pad.card"].waitForExistence(timeout: 8), "\(name): Choose quality")
+            assertOpen(app, start: 0.94, "\(name) Choose quality")
             attach(app, "1111-popup-channels-\(device)-\(name)-open")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(waitUntil(5) { !any["pad.card"].exists }, "\(name): a tap outside closes it")
