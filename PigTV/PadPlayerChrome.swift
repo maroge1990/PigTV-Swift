@@ -396,7 +396,7 @@ struct PadLivePlayerChrome: View {
                     // 1.11.1 (item 16): the quality is the main line, the channel's name (no number, item 15) the sub text.
                     let row = PadPlayerCard.qualityListRow(
                         quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured,
-                                                          server: browse.quality(of: feed), channelName: feed.name),
+                                                          server: feed.serverQuality, channelName: feed.name),
                         channelName: feed.name)
                     channelRow(feed, title: row.title, detail: row.detail,
                                identifier: "player.pad.feed.\(index)", feed: true)

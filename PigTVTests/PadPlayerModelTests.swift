@@ -177,7 +177,7 @@ final class PadPlayerModelTests: XCTestCase {
         XCTAssertEqual(PadPlayerCard.feedDetail(measured: MeasuredQuality(label: .uhd), server: .fhd, channelName: "Kayo 1"), "4K",
                        "measured first")
         let chrome = try SourceFiles.text("PadPlayerChrome.swift")
-        XCTAssertTrue(chrome.contains("server: browse.quality(of: feed), channelName: feed.name)"), "the list passes the label")
+        XCTAssertTrue(chrome.contains("server: feed.serverQuality, channelName: feed.name)"), "the list passes the label")
     }
 
     /// 1.11.1 (items 15, 16). Fail before: `channelListRow` / `qualityListRow` did not exist; the rows were built in the view
