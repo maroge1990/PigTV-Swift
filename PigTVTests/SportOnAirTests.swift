@@ -127,6 +127,29 @@ final class SportOnAirTests: XCTestCase {
                        plain.hero.gameId, "a game merely upcoming is not kept")
     }
 
+    /// Server 1085 (Codex 1.12.1 R1): a Test at stumps the hero showed gave way to the server's pick only on a fresh load;
+    /// an open Sport home kept it (a break counted as under way). Stumps no longer holds the hero; Tea still does.
+    func testATestAtStumpsDoesNotHoldTheHero() throws {
+        let breakAt: (String) throws -> SportFront = { label in
+            try self.front(onAir: nil) { json in
+                var games = json["games"] as? [[String: Any]] ?? []
+                for index in games.indices where (games[index]["id"] as? String) == Self.chiefs {
+                    games[index]["status"] = "break"; games[index]["breakLabel"] = label; games[index]["format"] = "test"
+                }
+                json["games"] = games
+            }
+        }
+        let stumps = try breakAt("Stumps")
+        XCTAssertNotEqual(stumps.hero.gameId, Self.chiefs)
+        XCTAssertEqual(SportFrontHero.resolve(current: Self.chiefs, front: stumps, wentLive: [], selectedFollow: nil, pinned: nil),
+                       stumps.hero.gameId, "the server's pick at stumps")
+        XCTAssertEqual(SportFrontHero.resolve(current: Self.chiefs, front: stumps, wentLive: [], selectedFollow: nil, pinned: Self.chiefs),
+                       Self.chiefs, "a pin still wins")
+        let tea = try breakAt("Tea")
+        XCTAssertEqual(SportFrontHero.resolve(current: Self.chiefs, front: tea, wentLive: [], selectedFollow: nil, pinned: nil),
+                       Self.chiefs, "a break inside the day still holds")
+    }
+
     /// A page whose only game is on air polls as a live one does.
     func testAnOnAirGameCountsAsALiveGame() throws {
         let only = try front(games: [Self.chiefs]) { json in

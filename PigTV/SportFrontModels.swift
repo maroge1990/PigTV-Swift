@@ -212,7 +212,15 @@ nonisolated enum SportFrontHero {
     static let ongoing: Set<String> = SportStatus.underWayStatuses
 
     /// #313 item 2: a hero stays put while its game is under way, or on air before play (#203: worded and drawn as live).
-    static func holds(_ game: SportsGame) -> Bool { ongoing.contains(game.status) || game.isOnAir }
+    /// Server 1085 (Codex 1.12.1 R1): a Test or first-class match at stumps is not playing now (the server ranks it as next,
+    /// at the next day's first ball), so it no longer holds the hero against the server's pick; its LIVE badge is unchanged.
+    static func holds(_ game: SportsGame) -> Bool {
+        !atStumps(game) && (ongoing.contains(game.status) || game.isOnAir)
+    }
+
+    static func atStumps(_ game: SportsGame) -> Bool {
+        game.status == "break" && game.breakLabel == "Stumps" && ["test", "first-class"].contains(game.format ?? "")
+    }
 
     /// Follows (by index in `front`) that are live now and were not in `previous`. None on a first answer: the server's
     /// own hero already puts a live follow first.
