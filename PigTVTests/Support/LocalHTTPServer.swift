@@ -25,6 +25,8 @@ final class LocalHTTPServer: @unchecked Sendable {
         var delay: TimeInterval = 0
         /// The connection is closed with no answer (the client sees a transport error).
         var drop = false
+        /// While its value is true the answer waits (checked every 20 ms): a test releases it when it is ready.
+        var held: Locked<Bool>? = nil
 
         static func json(_ text: String, status: Int = 200) -> Response {
             Response(status: status, contentType: "application/json", body: Data(text.utf8))
@@ -123,7 +125,13 @@ final class LocalHTTPServer: @unchecked Sendable {
         let send = {
             connection.send(content: payload, completion: .contentProcessed { _ in connection.cancel() })
         }
-        if response.delay > 0 { queue.asyncAfter(deadline: .now() + response.delay, execute: send) } else { send() }
+        let held = response.held
+        let queue = self.queue
+        func sendWhenReleased() {
+            if let held, held.value { queue.asyncAfter(deadline: .now() + 0.02) { sendWhenReleased() }; return }
+            send()
+        }
+        if response.delay > 0 { queue.asyncAfter(deadline: .now() + response.delay) { sendWhenReleased() } } else { sendWhenReleased() }
     }
 
     /// A complete request (head plus Content-Length body), or nil to read more.
