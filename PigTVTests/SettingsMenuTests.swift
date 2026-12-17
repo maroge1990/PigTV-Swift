@@ -4,22 +4,22 @@ import XCTest
 /// D-44 batch 6 (Apple 128): what the Settings menu lists beside its page, and the summary under each item.
 final class SettingsMenuTests: XCTestCase {
     func testTheMenuOrderSportOnlyWithFollowsAndDiagnosticsOnlyOnTheTV() {
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: true), [.sport, .account, .appearance, .labs, .diagnostics, .about])
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: false), [.sport, .account, .appearance, .labs, .about],
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: true, isPad: false), [.sport, .recording, .account, .appearance, .labs, .diagnostics, .about])
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: false, isPad: false), [.sport, .account, .appearance, .labs, .about],
                        "no Diagnostics on the iPad or iPhone")
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: false, isTV: true), [.account, .appearance, .labs, .diagnostics, .about],
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: false, isTV: true, isPad: false), [.account, .appearance, .labs, .diagnostics, .about],
                        "an older server keeps no sports for the account")
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: true),
-                       [.sport, .tvGuide, .account, .appearance, .labs, .diagnostics, .about], "1.2.0: TV Guide after Sport")
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: true, isPad: false),
+                       [.sport, .recording, .tvGuide, .account, .appearance, .labs, .diagnostics, .about], "1.2.0: TV Guide after Sport")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: false),
                        [.sport, .account, .appearance, .labs, .about], "not on the iPhone")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: true),
-                       [.sport, .tvGuide, .account, .appearance, .labs, .about],
+                       [.sport, .recording, .tvGuide, .account, .appearance, .labs, .about],
                        "1.9.0: the iPad's Edit categories… opens it (SPEC-1.9.0 G3)")
     }
 
     func testTheSplitViewOpensOnTheFirstPageAndThePhoneOnTheMenu() {
-        let pages = SettingsMenu.pages(sportFollows: true, isTV: false)
+        let pages = SettingsMenu.pages(sportFollows: true, isTV: false, isPad: false)
         XCTAssertEqual(SettingsMenu.opening(pages, compact: false), .sport)
         XCTAssertNil(SettingsMenu.opening(pages, compact: true))
     }

@@ -948,17 +948,7 @@ struct SportFollowScreen: View {
     @ViewBuilder
     private func teamRow(_ row: SportTeamRow, logo: String?) -> some View {
         let name = row.name
-        let content = HStack(spacing: PigSpacing.m) {
-            SportBadge(name: name, logo: logo, league: "", client: model.client, size: SettingsSportMetrics.badge)
-                .accessibilityHidden(true)
-            Text(name).lineLimit(1)
-            if let mark = row.mark {
-                PigRecordingMark(state: mark == .filled ? .recorded : .willRecord)
-                    .accessibilityHidden(true)
-            }
-            Spacer(minLength: 8)
-        }
-        .contentShape(Rectangle())
+        let content = SportTeamRowLabel(row: row, logo: logo, client: model.client)
         let flip = { if case .setRecording(let on) = row.select { Task { await model.setRecording(sport, name, on: on, ask: questions.ask) } } }
         let unfollow = { Task { await model.unfollow(sport, name, ask: questions.ask) } }
         let asking = Binding(get: { unfollowing == name }, set: { if !$0 { unfollowing = nil; held = nil } })
@@ -1291,8 +1281,30 @@ private struct SportRowAction: View {
     }
 }
 
+/// 1.12.0 (item 12): a team row's content: disc, name, then the rose recording mark (filled = on, ring = off; none where
+/// rules do not apply). 1.13.0: shared by Settings › Sport's sport pages and Settings › Recording.
+struct SportTeamRowLabel: View {
+    let row: SportTeamRow
+    let logo: String?
+    let client: APIClient
+
+    var body: some View {
+        HStack(spacing: PigSpacing.m) {
+            SportBadge(name: row.name, logo: logo, league: "", client: client, size: SettingsSportMetrics.badge)
+                .accessibilityHidden(true)
+            Text(row.name).lineLimit(1)
+            if let mark = row.mark {
+                PigRecordingMark(state: mark == .filled ? .recorded : .willRecord)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 8)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 /// The row's On / Off value, only where the row is a switch.
-private struct TeamRowValue: ViewModifier {
+struct TeamRowValue: ViewModifier {
     let value: String?
     @ViewBuilder func body(content: Content) -> some View {
         if let value { content.accessibilityValue(value) } else { content }
@@ -1300,7 +1312,7 @@ private struct TeamRowValue: ViewModifier {
 }
 
 /// A line of status text (what the last change did, the empty and offline states).
-private struct SportStatusLine: View {
+struct SportStatusLine: View {
     let text: String
     var body: some View {
         Text(text)
