@@ -7,19 +7,23 @@ import XCTest
 /// there is no Cancel (Menu closes the page; BrandDepthUITests).
 @MainActor
 final class RecordPageR53Tests: XCTestCase {
+    /// 1.12.1 (I1): the iPad's kicker is the TV's ("Record", untracked); it was "RECORD · A-LEAGUE MEN", tracked 2.
     func testTheKicker() {
-        #if os(tvOS)
         XCTAssertEqual(RecordPage.kicker(league: "A-League Men"), "Record")
+        XCTAssertEqual(RecordPage.kicker(league: nil), "Record")
         XCTAssertEqual(RecordPage.kickerTracking, 0)
-        #else
-        XCTAssertEqual(RecordPage.kicker(league: "A-League Men"), "RECORD · A-LEAGUE MEN")
-        #endif
     }
 
+    /// F6 A, and the iPad since 1.12.1 (I1): the league leads the date line.
+    func testTheLeagueLeadsTheDateLine() {
+        XCTAssertEqual(RecordPage.metaLine("Today · 7:50 am – 9:50 am", league: "NRL"), "NRL · Today · 7:50 am – 9:50 am")
+        XCTAssertEqual(RecordPage.metaLine("Today · 7:50 am", league: nil), "Today · 7:50 am")
+        XCTAssertEqual(RecordPage.metaLine("Today · 7:50 am", league: ""), "Today · 7:50 am")
+    }
+
+    /// The TV, and the iPad's Quality list since 1.12.1 (I1).
     func testTheChosenOptionIsRose() {
-        #if os(tvOS)
         XCTAssertEqual(RecordPage.optionNameColor(chosen: true), Color.pigAccentText)
         XCTAssertEqual(RecordPage.optionNameColor(chosen: false), Color.primary)
-        #endif
     }
 }

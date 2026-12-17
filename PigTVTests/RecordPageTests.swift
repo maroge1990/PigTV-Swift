@@ -52,12 +52,11 @@ final class RecordPageTests: XCTestCase {
         XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil), gamePills: false), [])
         XCTAssertEqual(RecordPlan.shownWhats(guide, gamePills: false), [.this, .everyNewEpisode, .everyEpisode],
                        "a show keeps This programme / Every new episode / Every episode")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: true), RecordPlan.whats(game()), "the iPad until 1.12.1")
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: true), RecordPlan.whats(game()), "the iPhone's design")
         XCTAssertNil(RecordPlan.rule(.this, request: game(), before: nil, after: nil), "this game: no rule")
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: game()), "Record game", "one Record button")
-        #if os(tvOS)
-        XCTAssertEqual(RecordPlan.shownWhats(game()), [])
-        #endif
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.tv.gamePlanPills), [])
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.pad.gamePlanPills), [], "1.12.1: the iPad too")
     }
 
     /// 1.12.0 (item 12, S17, Q6 A): the TV's Quality list is one row per feed, quality first, the channel's name under

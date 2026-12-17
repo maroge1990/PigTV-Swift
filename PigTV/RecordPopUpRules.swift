@@ -4,22 +4,43 @@ import Foundation
 // (header, Quality, Extra time, one Record button): it records this game, and "every game of a followed team" lives in
 // Settings › Sport (Q5 A). A show keeps This programme / Every new episode / Every episode, in one row of one width, its
 // words never cut (Codex R1 #14: they shrink to fit, then wrap, never "…"; never 2 + 1; only four choices go 2 × 2).
-// The iPad and iPhone keep their pills until 1.12.1. Pure, so tested without the view (`RecordPopUpRulesTests`).
+// 1.12.1 (I1): the iPad takes the Apple TV design (`RecordPopUpLook.pad`); the iPhone keeps its own until the iPhone
+// parity build. Pure, so tested without the view (`RecordPopUpRulesTests`).
+
+/// 1.12.1 (I1, RECORD-POPUP-SPEC.md, Mark 15 Dec: "the Apple TV design should carry across to iPad"): which design the
+/// Record pop-up draws. The Apple TV's (`tv`); the iPad's, its touch translation (`pad`: a card that hugs its content, a
+/// rose "Record" kicker, the league leading the date line, pills, Quality not Channel, filled rows, one Record button of
+/// words only and no Cancel: a tap outside or Escape closes it); the iPhone's own (`phone`, Mark's iPhone design, until the
+/// iPhone parity build decides it). Pure, so tested without the view.
+nonisolated enum RecordPopUpLook: Equatable, Sendable {
+    case tv, pad, phone
+
+    /// The Apple TV's design (the TV itself, or the iPad's translation of it).
+    var tvDesign: Bool { self != .phone }
+    /// The rose "Record" kicker over the title (the iPhone's design has none).
+    var kicker: Bool { tvDesign }
+    /// A game's plan pills (This game / Every <team> game / Every <league> game): only the iPhone still has them (S17: a
+    /// followed team's every game lives in Settings › Sport).
+    var gamePlanPills: Bool { self == .phone }
+    /// A show's choices as pills of one width (2 × 2 when four do not fit); the iPhone keeps its segmented switch.
+    var pills: Bool { tvDesign }
+    /// S17 (Q6 A): the Quality row (the feed's quality over its channel's name) opening the ✓ list of feeds, not the
+    /// Channel row and page.
+    var qualityRow: Bool { tvDesign }
+    /// The rows' group and the steppers outlined (the iPhone), else filled with no border.
+    var groupBorder: Bool { self == .phone }
+    /// Dividers between the Channel page's rows (the iPhone); the Quality list's rows are filled, none between them.
+    var listDividers: Bool { self == .phone }
+    /// A Cancel button beside Record: the iPhone alone (Back on the TV; a tap outside or Escape on the iPad).
+    var cancelButton: Bool { self == .phone }
+    /// The record / checkmark symbol in the primary button: the iPhone alone (words only on the TV and iPad).
+    var buttonSymbols: Bool { self == .phone }
+}
 
 nonisolated enum RecordPopUpRules {
-    /// Whether a game's pop-up offers its plan pills (This game / Every <team> game / Every <league> game): not on the
-    /// Apple TV since 1.12.0; the iPad and iPhone until their record pop-up follows it (1.12.1).
-    static var gamePlanPills: Bool {
-        #if os(tvOS)
-        false
-        #else
-        true
-        #endif
-    }
-
     /// Whether the pop-up shows its plan choices at all: a show always (when it has more than one), a game only where
-    /// `gamePills` (the platform's `gamePlanPills`).
-    static func offersPlans(isGame: Bool, choices: Int, gamePills: Bool = gamePlanPills) -> Bool {
+    /// `gamePills` (its look's `gamePlanPills`: the iPhone alone since 1.12.1).
+    static func offersPlans(isGame: Bool, choices: Int, gamePills: Bool) -> Bool {
         choices > 1 && (!isGame || gamePills)
     }
 

@@ -128,8 +128,8 @@ nonisolated enum RecordPlan {
 
     /// 1.12.0 (items 2 and 12, Mark 06:04Z): the choices the pop-up shows. A game's pop-up on the Apple TV shows none (it
     /// records this game alone: `.this`, the single-game schedule); a show keeps its three; Change recording has none.
-    /// `gamePills`: the iPad and iPhone keep a game's pills until 1.12.1 (`RecordPopUpRules.gamePlanPills`).
-    static func shownWhats(_ request: RecordRequest, gamePills: Bool = RecordPopUpRules.gamePlanPills) -> [What] {
+    /// `gamePills`: the look's (`RecordPopUpLook.gamePlanPills`: the iPhone alone keeps a game's pills since 1.12.1).
+    static func shownWhats(_ request: RecordRequest, gamePills: Bool) -> [What] {
         let choices = Self.whats(request)
         let isGame = request.isGame || request.league != nil
         return RecordPopUpRules.offersPlans(isGame: isGame, choices: choices.count, gamePills: gamePills) ? choices : []
@@ -700,8 +700,8 @@ struct RecordPage: View {
     /// Start early cannot change once it records, nor anything once the schedule has gone.
     private var startLocked: Bool { changing && (live.map { !RecordPlan.canChangeStartEarly($0) } ?? true) }
     private var started: Bool { changing && live?.status == "recording" }
-    /// The iPhone's layout (Mark's iPhone design). By the device, not the size class: inside the iPad's form sheet the
-    /// width is compact too, and the iPad keeps its own design (full words, the kicker, the actions side by side).
+    /// The iPhone's layout (Mark's iPhone design). By the device, not the size class: inside the iPad's card the width
+    /// can be compact too, and the iPad takes the Apple TV's design (1.12.1, I1).
     private var compact: Bool {
         #if os(tvOS)
         false
@@ -709,6 +709,16 @@ struct RecordPage: View {
         UIDevice.current.userInterfaceIdiom == .phone
         #endif
     }
+    /// 1.12.1 (I1): the design drawn: the Apple TV's, its iPad translation, or the iPhone's own.
+    private var look: RecordPopUpLook {
+        #if os(tvOS)
+        .tv
+        #else
+        compact ? .phone : .pad
+        #endif
+    }
+    /// The rows' group: filled with no border in the Apple TV design (the TV and iPad), outlined on the iPhone.
+    private var groupFill: Color { look.groupBorder ? Metrics.groupFill : Color.pigRaised }
 
     var body: some View {
         let now = Date()
@@ -762,13 +772,13 @@ struct RecordPage: View {
         switch next {
         case .main: target = from == .channel ? .channelRow : from == .extra ? .extraRow : .primary
         case .channel:
-            #if os(tvOS)
-            // 1.12.0 (item 12): the ticked feed's row (a folded twin focuses the row it is in).
-            let rows = RecordPlan.qualityRows(request)
-            target = .channel(FeedQualityLabel.tickedRow(rows, chosen: airingIndex).map { rows[$0].copy } ?? airingIndex)
-            #else
-            target = .channel(airingIndex)
-            #endif
+            if look.qualityRow {
+                // 1.12.0 (item 12): the ticked feed's row (a folded twin focuses the row it is in).
+                let rows = RecordPlan.qualityRows(request)
+                target = .channel(FeedQualityLabel.tickedRow(rows, chosen: airingIndex).map { rows[$0].copy } ?? airingIndex)
+            } else {
+                target = .channel(airingIndex)
+            }
         case .extra: target = startLocked ? .after : .before
         }
         Task { @MainActor in focus = target }
@@ -826,11 +836,8 @@ struct RecordPage: View {
             switch screen {
             case .main: mainPage(now: now)
             case .channel:
-                #if os(tvOS)
-                qualityPage(now: now) // 1.12.0 (item 12): the Quality ✓ list
-                #else
-                channelPage(now: now)
-                #endif
+                // 1.12.0 (item 12): the Quality ✓ list; 1.12.1 (I1, S17): the iPad's too. The iPhone keeps its Channel page.
+                if look.qualityRow { qualityPage(now: now) } else { channelPage(now: now) }
             case .extra: extraPage
             }
         }
@@ -850,8 +857,9 @@ struct RecordPage: View {
         if changing {
             stateLine
         } else {
-            // 1.12.0 (item 12): a game's pop-up on the TV has no pills (header, Quality, Extra time, Record).
-            let whats = RecordPlan.shownWhats(request)
+            // 1.12.0 (item 12): a game's pop-up on the TV has no pills (header, Quality, Extra time, Record); 1.12.1 (I1):
+            // the iPad's neither.
+            let whats = RecordPlan.shownWhats(request, gamePills: look.gamePlanPills)
             if whats.count > 1 { whatSwitch(whats) }
         }
         rows
@@ -896,7 +904,7 @@ struct RecordPage: View {
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 // Mark's iPhone design: no kicker line; the league leads the date line.
-                if !compact {
+                if look.kicker {
                     Text(kicker).font(Metrics.kicker).tracking(Self.kickerTracking).foregroundStyle(Metrics.kickerColour).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -912,39 +920,25 @@ struct RecordPage: View {
 
     private var kicker: String { Self.kicker(league: leagueLabel ?? request.league) }
 
-    /// Round 53, F6 A: the TV kicker is the word "Record" in sentence case (the league is on the date line); the iPad
-    /// keeps "RECORD · LEAGUE".
-    static func kicker(league: String?) -> String {
-        #if os(tvOS)
-        "Record"
-        #else
-        ["RECORD", league?.uppercased()].compactMap { $0 }.joined(separator: " · ")
-        #endif
-    }
-    #if os(tvOS)
+    /// Round 53, F6 A: the TV kicker is the word "Record" in sentence case, rose, untracked (the league is on the date
+    /// line). 1.12.1 (I1): the iPad's too (it was "RECORD · LEAGUE", tracked, grey). The iPhone draws no kicker.
+    static func kicker(league: String?) -> String { "Record" }
     static let kickerTracking: CGFloat = 0
-    #else
-    static let kickerTracking: CGFloat = 2
-    #endif
 
-    /// F6 A: the chosen option's name is rose on its 14% rose tint (TV).
+    /// F6 A: the chosen option's name is rose on its 14% rose tint (TV; 1.12.1 I1: the iPad's Quality list too).
     static func optionNameColor(chosen: Bool) -> Color {
-        #if os(tvOS)
         chosen ? Color.pigAccentText : Color.primary
-        #else
-        Color.primary
-        #endif
+    }
+
+    /// F6 A: the league leads the date line ("NRL · Today · 7:50 am – 9:50 am") on every device: the kicker is "Record"
+    /// (TV, and the iPad since 1.12.1) or absent (Mark's iPhone design).
+    static func metaLine(_ when: String, league: String?) -> String {
+        guard let league, !league.isEmpty else { return when }
+        return "\(league) · \(when)"
     }
 
     private func metaLine(now: Date) -> String? {
-        guard let when = RecordPlan.when(request, airing: airing, now: now) else { return nil }
-        #if os(tvOS)
-        let leads = true // F6 A: the league leads the date line on the TV too (the kicker is "Record")
-        #else
-        let leads = compact
-        #endif
-        guard leads, let league = leagueLabel ?? request.league else { return when }
-        return "\(league) · \(when)"
+        RecordPlan.when(request, airing: airing, now: now).map { Self.metaLine($0, league: leagueLabel ?? request.league) }
     }
 
     /// Set to record: its state where What is (Recording now, Waiting to record, Ended).
@@ -965,31 +959,36 @@ struct RecordPage: View {
     /// pills' look (chosen: the rose tint; focus: the rose fill), the team's short name in its pill.
     @ViewBuilder
     private func whatSwitch(_ whats: [RecordPlan.What]) -> some View {
-        #if os(tvOS)
-        // 1.12.0 (item 2): one width, never cut. Codex R1 #14: a show's three always one row, the words shrinking to fit
-        // their share (never 2 + 1); only four choices go 2 × 2 when they do not fit. Follow-up: past the smallest size
-        // they wrap (`RecordPillLabel`), never "…".
-        RecordPillRows(spacing: PigSpacing.m) {
-            ForEach(whats, id: \.self) { option in
-                let words = Self.pillWords(RecordPlan.title(option, request: request, leagueLabel: leagueLabel))
-                Button { what = option } label: {
-                    RecordPillLabel(words: words)
-                }
+        if look.pills {
+            // 1.12.0 (item 2): one width, never cut. Codex R1 #14: a show's three always one row, the words shrinking to
+            // fit their share (never 2 + 1); only four choices go 2 × 2 when they do not fit. Follow-up: past the smallest
+            // size they wrap (`RecordPillLabel`), never "…". 1.12.1 (I1): the iPad's pills, at touch sizes.
+            RecordPillRows(spacing: Metrics.pillSpacing) {
+                ForEach(whats, id: \.self) { option in
+                    let words = Self.pillWords(RecordPlan.title(option, request: request, leagueLabel: leagueLabel))
+                    Button { what = option } label: {
+                        RecordPillLabel(words: words, size: Metrics.pillSize, floor: Metrics.pillFloor)
+                    }
+                    #if os(tvOS)
                     .buttonStyle(PigRootPillStyle(selected: what == option, wraps: true))
+                    #else
+                    .buttonStyle(RecordPadPillStyle(selected: what == option))
+                    #endif
                     .accessibilityLabel(words)
                     .accessibilityIdentifier("record.what.\(whatID(option))")
+                }
             }
+            .frame(maxWidth: .infinity)
+            #if os(tvOS)
+            .focusSection()
+            #endif
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("What to record")
+        } else {
+            segmentSwitch(whats)
         }
-        .frame(maxWidth: .infinity)
-        .focusSection()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("What to record")
-        #else
-        segmentSwitch(whats)
-        #endif
     }
 
-    #if os(tvOS)
     /// A show pill's words. A show's three are fixed and short, so the UI tests drive the never-cut rule with longer
     /// ones (`PIGTV_UI_TEST_RECORD_LONG_PILLS=1`, DEBUG only; RecordPageUITests).
     static func pillWords(_ words: String) -> String {
@@ -1000,7 +999,6 @@ struct RecordPage: View {
         #endif
         return words
     }
-    #endif
 
     private func segmentSwitch(_ whats: [RecordPlan.What]) -> some View {
         HStack(spacing: PigSpacing.xs) {
@@ -1056,10 +1054,10 @@ struct RecordPage: View {
         let showsChannel = what == .this && airing != nil
         if showsChannel || !stopsWaiting {
             VStack(spacing: 0) {
-                #if os(tvOS)
-                if showsChannel, let shown = airing {
+                if showsChannel, let shown = airing, look.qualityRow {
                     // 1.12.0 (item 12, S17, Q6 A): Quality, not Channel: the feed's quality over its channel's name, ›
-                    // opening the ✓ list inside the card; a single feed shows its quality and takes no focus.
+                    // opening the ✓ list inside the card; a single feed shows its quality and takes no focus. 1.12.1
+                    // (I1): the iPad's too.
                     let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
                     row("Quality", id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing), focus: .channelRow,
                         label: "Quality, \(text.title), \(text.detail)") {
@@ -1068,16 +1066,13 @@ struct RecordPage: View {
                             Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
                         }
                     } action: { show(.channel) }
-                }
-                #else
-                if showsChannel, let shown = airing {
+                } else if showsChannel, let shown = airing {
                     row("Channel", id: "channel", opens: RecordPlan.channelChoosable(opened, changing: changing), focus: .channelRow,
                         label: "Channel, \(shown.channel.name)\(shown.chip.map { ", \($0.spoken)" } ?? "")") {
                         Text(shown.channel.name).font(Metrics.rowValue).lineLimit(1)
                         if let chip = shown.chip { QualityBadge(chip: chip, font: Metrics.badgeFont) }
                     } action: { show(.channel) }
                 }
-                #endif
                 if showsChannel && !stopsWaiting { divider }
                 if !stopsWaiting {
                     let words = RecordPlan.extraWords(before: shownBefore, after: shownAfter, usual: usual)
@@ -1086,9 +1081,9 @@ struct RecordPage: View {
                     } action: { show(.extra) }
                 }
             }
-            .background(Metrics.groupFill, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+            .background(groupFill, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
             .overlay {
-                if Metrics.groupBorder {
+                if look.groupBorder {
                     RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigBorder, lineWidth: 1)
                 }
             }
@@ -1171,7 +1166,7 @@ struct RecordPage: View {
         }
         .background(Metrics.listFill, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .overlay {
-            if Metrics.groupBorder {
+            if look.groupBorder {
                 RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigBorder, lineWidth: 1)
             }
         }
@@ -1228,7 +1223,7 @@ struct RecordPage: View {
             .accessibilityIdentifier("record.on.\(index)")
             if group.choosesQuality { qualityChips(group, index: index, name: name) }
         }
-        if !last && Metrics.listDividers { divider }
+        if !last && look.listDividers { divider }
     }
 
     /// D-65 (#266): a channel name carried in several qualities: a chip per quality (best first) that chooses that copy.
@@ -1272,27 +1267,33 @@ struct RecordPage: View {
         #endif
     }
 
-    #if os(tvOS)
-    // MARK: Quality page (1.12.0, item 12, S17 and Q6 A)
+    // MARK: Quality page (1.12.0, item 12, S17 and Q6 A; 1.12.1 I1: the iPad's too)
 
-    /// The ✓ list inside the card, the same list as the player's Quality list: a rose "Record" kicker (Menu is Back),
-    /// "Quality", then one row per feed, best first: the quality over the channel's name (no numbers), its start only
-    /// when it differs from the best feed's, ✓ on the chosen (the best to start with). Choosing returns to the main page.
+    /// The ✓ list inside the card, the same list as the player's Quality list: a rose "Record" kicker (Menu is Back; the
+    /// iPad's touch Back button instead), "Quality", then one row per feed, best first: the quality over the channel's
+    /// name (no numbers), its start only when it differs from the best feed's, ✓ on the chosen (the best to start with).
+    /// Choosing returns to the main page.
     @ViewBuilder
     private func qualityPage(now: Date) -> some View {
+        #if os(tvOS)
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             Text("Record").font(Metrics.kicker).foregroundStyle(Metrics.kickerColour).lineLimit(1)
                 .accessibilityHidden(true)
             Text("Quality").font(Metrics.pageTitle).accessibilityAddTraits(.isHeader)
         }
+        #else
+        subHeader("Quality")
+        #endif
         let rows = RecordPlan.qualityRows(request)
         let ticked = FeedQualityLabel.tickedRow(rows, chosen: airingIndex)
-        VStack(alignment: .leading, spacing: Metrics.channelGap) {
+        VStack(alignment: .leading, spacing: Metrics.feedGap) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 feedRow(row, index: index, on: index == ticked, now: now)
             }
         }
+        #if os(tvOS)
         .focusSection()
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quality")
     }
@@ -1321,6 +1322,9 @@ struct RecordPage: View {
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row,
                                            restingFill: on ? Color.pigSelection : Color.pigRaised))
+        #if os(iOS)
+        .pigTouchTarget()
+        #endif
         .focused($focus, equals: .channel(row.copy))
         .accessibilityLabel([row.title, row.channel, starts].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -1336,7 +1340,6 @@ struct RecordPage: View {
         }
         return "\(DetailText.day(start, now: now)) \(time)"
     }
-    #endif
 
     private func choose(_ copy: Int) {
         airingIndex = copy
@@ -1427,8 +1430,14 @@ struct RecordPage: View {
             }
         }
         .padding(Metrics.rowInsets)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigBorder, lineWidth: 1) }
+        // 1.12.1 (I1): filled with no border on the iPad (the TV's look); outlined on the iPhone.
+        .background(look.groupBorder ? Color.pigSurface : Color.pigRaised,
+                    in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .overlay {
+            if look.groupBorder {
+                RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).strokeBorder(Color.pigBorder, lineWidth: 1)
+            }
+        }
         .opacity(locked ? 0.45 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("record.\(id)")
@@ -1486,11 +1495,16 @@ struct RecordPage: View {
                 if busy { ProgressView() }
             }
         } else {
+            // 1.12.1 (I1): the TV's buttons on the iPad: one centred Record (no Cancel: a tap outside or Escape closes the
+            // card); set to record, Done and Cancel recording of one width side by side; busy, the spinner beside them.
             HStack(spacing: PigSpacing.m) {
-                secondaryButton(stretched: true)
-                primaryButton(stretched: true)
+                PigOneWidthRow(spacing: PigSpacing.m) {
+                    primaryButton(stretched: true)
+                    secondaryButton(stretched: true)
+                }
+                if busy { ProgressView() }
             }
-            .overlay { if busy { ProgressView() } }
+            .frame(maxWidth: .infinity)
         }
         #endif
     }
@@ -1506,11 +1520,11 @@ struct RecordPage: View {
     private func primaryButton(stretched: Bool) -> some View {
         if cancelling {
             Button {} label: {
-                #if os(tvOS)
-                PigOneWidthLabel(PageWords.cancelling)
-                #else
-                Label(PageWords.cancelling, systemImage: "hourglass").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
-                #endif
+                if look.buttonSymbols {
+                    Label(PageWords.cancelling, systemImage: "hourglass").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
+                } else {
+                    PigOneWidthLabel(PageWords.cancelling)
+                }
             }
             .pigSecondaryButton()
             .disabled(true)
@@ -1521,14 +1535,15 @@ struct RecordPage: View {
             .accessibilityIdentifier("record.cancelling")
         } else {
             Button { Task { await primary() } } label: {
-                #if os(tvOS)
-                PigOneWidthLabel(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel))
-                #else
-                Label(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel),
-                      systemImage: changing ? "checkmark.circle" : "record.circle")
-                    .lineLimit(1)
-                    .frame(maxWidth: stretched ? .infinity : nil)
-                #endif
+                // 1.12.1 (I1): words only on the iPad, as on the TV; the iPhone keeps its symbol.
+                if look.buttonSymbols {
+                    Label(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel),
+                          systemImage: changing ? "checkmark.circle" : "record.circle")
+                        .lineLimit(1)
+                        .frame(maxWidth: stretched ? .infinity : nil)
+                } else {
+                    PigOneWidthLabel(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel))
+                }
             }
             .pigPrimaryButton()
             .disabled(primaryOff)
@@ -1557,18 +1572,21 @@ struct RecordPage: View {
             .opacity(gone ? 0.45 : 1)
             .focused($focus, equals: .cancel)
             .accessibilityIdentifier("record.cancelRecording")
-            if compact { button.buttonStyle(PigPressStyle()).pigTouchTarget() } else { button }
-        } else {
-            // N5 (D-85): no Cancel button on the television; Menu closes the page.
-            #if os(iOS)
-            let button = Button { close() } label: {
+            switch look {
+            case .phone: button.buttonStyle(PigPressStyle()).pigTouchTarget()
+            case .pad: button.pigSecondaryButton() // 1.12.1 (I1): Done's one-width partner, as on the TV
+            case .tv: button
+            }
+        } else if look.cancelButton {
+            // N5 (D-85): no Cancel button on the television; Menu closes the page. 1.12.1 (I1): none on the iPad either
+            // (a tap outside the card or Escape closes it); the iPhone keeps its line under Record.
+            Button { close() } label: {
                 Text("Cancel").lineLimit(1).frame(maxWidth: stretched ? .infinity : nil)
             }
             .disabled(busy)
             .focused($focus, equals: .cancel)
             .accessibilityIdentifier("record.close")
-            if compact { button.buttonStyle(PigPressStyle()).foregroundStyle(Color.pigAccentText).pigTouchTarget() } else { button }
-            #endif
+            .buttonStyle(PigPressStyle()).foregroundStyle(Color.pigAccentText).pigTouchTarget()
         }
     }
 
@@ -1626,8 +1644,8 @@ struct RecordPage: View {
 
     /// iPhone (#358, Mark's iPhone design): a half-height sheet for the main and Extra time pages, the full height for the
     /// Channel page, on the page background. The television's cover is the whole screen. 1.11.1 (items 13-14): the
-    /// iPad's is a card in the pop-up host (`hosted`): no sheet, so nothing to size and no background of its own (the form
-    /// sheet remains only for an iPad without the host).
+    /// iPad's is a card in the pop-up host (`hosted`): no sheet, so nothing to size and no background of its own.
+    /// 1.12.1 (I1): no form-sheet size on the iPad at all (the card hugs its content).
     private struct SheetSize: ViewModifier {
         let screen: Screen
         let compact: Bool
@@ -1651,8 +1669,6 @@ struct RecordPage: View {
                 content
                     .presentationDetents(Set<PresentationDetent>([screen == .channel ? .large : .medium]))
                     .presentationDragIndicator(.visible)
-            } else if #available(iOS 18.0, *) {
-                content.presentationSizing(.form)
             } else {
                 content
             }
@@ -1700,6 +1716,10 @@ struct RecordPage: View {
         static let back: Font = .system(size: PigType.secondary, weight: .semibold)
         static let pageTitle: Font = .system(size: PigType.pageTitle, weight: .heavy)
         static let channelGap: CGFloat = 12
+        static let feedGap: CGFloat = 12
+        static let pillSpacing: CGFloat = PigSpacing.m
+        static let pillSize: CGFloat = PigRootHeaderMetrics.pillSize
+        static let pillFloor: CGFloat = PigType.minimum
         static let channelName: Font = .system(size: PigType.sectionTitle, weight: .semibold)
         static let tick: Font = .system(size: PigType.cardTitle, weight: .bold)
         static let tickWidth: CGFloat = 32
@@ -1743,10 +1763,17 @@ struct RecordPage: View {
         static let rowValue: Font = .body.weight(.semibold)
         static let chevron: Font = .footnote.weight(.semibold)
         static let chevrons = true
-        static let kickerColour = Color.pigSecondary
+        /// 1.12.1 (I1): the iPad's kicker is the TV's rose "Record" (the iPhone draws none).
+        static let kickerColour = Color.pigAccentText
         static let back: Font = .body.weight(.semibold)
         static let pageTitle: Font = .title2.weight(.heavy)
         static let channelGap: CGFloat = 0
+        /// 1.12.1 (I1): the iPad's Quality list: filled rows a little apart, no dividers (the TV's look at touch sizes).
+        static let feedGap: CGFloat = PigSpacing.s
+        /// The iPad's pills: body-size words, a 44 pt touch target (`RecordPadPillStyle`).
+        static let pillSpacing: CGFloat = PigSpacing.s
+        static let pillSize: CGFloat = PigType.body
+        static let pillFloor: CGFloat = PigType.touchMinimum
         static let channelName: Font = .body.weight(.semibold)
         static let tick: Font = .body.weight(.bold)
         static let tickWidth: CGFloat = 20
@@ -1762,7 +1789,6 @@ struct RecordPage: View {
     }
 }
 
-#if os(tvOS)
 /// 1.12.0 (item 2; record-popup-compare item 5): the plan pills, each as wide as the widest, never cut. Up to three sit
 /// in one row, each at most its share of the card, their words shrinking to fit (Codex R1 #14); four sit in one row when
 /// the widest fits its share, else 2 × 2 (`RecordPopUpRules.pillsPerRow`, `pillWidth`), each row centred.
@@ -1770,12 +1796,17 @@ struct RecordPage: View {
 /// size; else one line shrunk to fit its share (no smaller than `RecordPopUpRules.pillMinimumSize`, the 23 pt floor
 /// kept); else wrapped onto two lines (or more), never cut short with "…". Before, a label past the smallest size was
 /// truncated. The pill (`PigRootPillStyle(wraps:)`) and the row (`RecordPillRows`) grow to the wrapped height.
+/// 1.12.1 (I1): the iPad's pills too, at its touch size (`size`, never under `floor`).
 private struct RecordPillLabel: View {
     let words: String
+    /// The pill's words' size (the TV's 26 pt, the iPad's body size) and the smallest the brand allows there.
+    let size: CGFloat
+    let floor: CGFloat
 
     /// The smallest size the words shrink to before they wrap.
-    private static let minimumSize = CGFloat(RecordPopUpRules.pillMinimumSize(size: Double(PigRootHeaderMetrics.pillSize),
-                                                                             floor: Double(PigType.minimum)))
+    private var minimumSize: CGFloat {
+        CGFloat(RecordPopUpRules.pillMinimumSize(size: Double(size), floor: Double(floor)))
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -1783,9 +1814,9 @@ private struct RecordPillLabel: View {
             // Fits when the words at their smallest size do (the hidden copy, bold: the widest weight); drawn at the
             // pill's size, shrunk to the width it is given (its own ideal width is nil, so only the copy decides).
             ZStack {
-                Text(words).lineLimit(1).font(.system(size: Self.minimumSize, weight: .bold)).hidden()
+                Text(words).lineLimit(1).font(.system(size: minimumSize, weight: .bold)).hidden()
                 Text(words).lineLimit(1).multilineTextAlignment(.center)
-                    .pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale), size: PigRootHeaderMetrics.pillSize)
+                    .pigMinimumScale(CGFloat(RecordPopUpRules.pillMinimumScale), size: size)
                     .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity)
             }
             Text(words).lineLimit(nil).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -1837,6 +1868,35 @@ private struct RecordPillRows: Layout {
             let y = bounds.minY + CGFloat(row) * (cell.height + spacing)
             view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(cell))
         }
+    }
+}
+
+#if os(iOS)
+/// 1.12.1 (I1, spec item 4): the iPad's plan pill, the TV's filter pill at touch size: the chosen one on the rose
+/// selection tint with rose bold words, the others on the resting translucent fill; press feedback only (no focus fill);
+/// at least 44 pt high. The words are drawn once in bold, hidden, so the chosen pill never grows and pushes the others.
+struct RecordPadPillStyle: ButtonStyle {
+    var selected = false
+    @Environment(\.isEnabled) private var enabled
+
+    static let minHeight: CGFloat = 44
+
+    func makeBody(configuration: Configuration) -> some View {
+        ZStack {
+            configuration.label
+                .font(.system(size: PigType.body, weight: .bold))
+                .opacity(0)
+                .accessibilityHidden(true)
+            configuration.label
+                .font(.system(size: PigType.body, weight: selected ? .bold : .medium))
+                .foregroundStyle(selected ? Color.pigAccentText : Color.pigText)
+        }
+        .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
+        .frame(minHeight: Self.minHeight)
+        .background(PigRootPillStyle.fill(selected: selected, focused: false), in: Capsule())
+        .contentShape(Capsule())
+        .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.45)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif

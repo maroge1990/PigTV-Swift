@@ -8,13 +8,39 @@ final class RecordPopUpRulesTests: XCTestCase {
     func testAGameOffersNoPlanChoicesOnTheTelevision() {
         XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: true, choices: 4, gamePills: false), "a game: no pills")
         XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: false, choices: 3, gamePills: false), "a show keeps its three")
-        XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: true, choices: 4, gamePills: true), "the iPad until 1.12.1")
+        XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: true, choices: 4, gamePills: true), "the iPhone's design")
         XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: false, choices: 1, gamePills: false), "one choice: no switch")
-        #if os(tvOS)
-        XCTAssertFalse(RecordPopUpRules.gamePlanPills)
-        #else
-        XCTAssertTrue(RecordPopUpRules.gamePlanPills)
-        #endif
+    }
+
+    /// 1.12.1 (I1, RECORD-POPUP-SPEC.md): the iPad's Record pop-up takes the Apple TV design: no game plan pills (S17), a
+    /// show's choices as pills (not the segmented switch), Quality not Channel, filled rows with no border, words only on
+    /// the buttons and no Cancel (a tap outside or Escape closes it). The iPhone keeps its own design until its parity
+    /// build. Before 1.12.1 the iPad drew the iPhone's: game pills, the segmented switch, Channel, outlined rows, symbols
+    /// and Cancel.
+    func testTheIPadTakesTheAppleTVDesign() {
+        for look in [RecordPopUpLook.tv, .pad] {
+            XCTAssertTrue(look.tvDesign && look.kicker && look.pills && look.qualityRow, "\(look): the TV's design")
+            XCTAssertFalse(look.gamePlanPills, "\(look): a game has no plan pills")
+            XCTAssertFalse(look.groupBorder || look.listDividers, "\(look): filled rows, no border, no dividers")
+            XCTAssertFalse(look.cancelButton, "\(look): no Cancel button")
+            XCTAssertFalse(look.buttonSymbols, "\(look): words only")
+        }
+        let phone = RecordPopUpLook.phone
+        XCTAssertFalse(phone.tvDesign || phone.kicker || phone.pills || phone.qualityRow, "the iPhone keeps its own design")
+        XCTAssertTrue(phone.gamePlanPills && phone.groupBorder && phone.listDividers && phone.cancelButton && phone.buttonSymbols)
+    }
+
+    /// 1.12.1 (I1): the page chooses its look by the device (the TV; the iPad; the iPhone), draws no form-sheet size on
+    /// the iPad, and gives the iPad its pill style and the Quality ✓ list (no longer tvOS only).
+    func testTheRecordPageDrawsTheIPadInTheTVDesign() throws {
+        let page = try SourceFiles.text("RecordPage.swift")
+        XCTAssertTrue(page.contains("compact ? .phone : .pad"), "the iPad's look")
+        XCTAssertFalse(page.contains("presentationSizing(.form)"), "no form sheet on the iPad: the card hugs its content")
+        XCTAssertTrue(page.contains(".buttonStyle(RecordPadPillStyle(selected: what == option))"), "the iPad's pills")
+        XCTAssertTrue(page.contains("if look.qualityRow { qualityPage(now: now) } else { channelPage(now: now) }"),
+                      "Quality, not Channel, on the iPad")
+        XCTAssertTrue(page.contains("} else if look.cancelButton {"), "Cancel only where the look has it")
+        XCTAssertFalse(page.contains("#if os(tvOS)\n    // MARK: Quality page"), "the Quality list is not tvOS only")
     }
 
     /// The TV card's content is 976 pt wide (1120 less 72 a side), pills 18 apart. Codex R1 #14 (spec item 2): a show's
@@ -63,8 +89,8 @@ final class RecordPopUpRulesTests: XCTestCase {
         XCTAssertTrue(one < shrunk && shrunk < wrapped, "one line, then shrunk, then wrapped")
         XCTAssertFalse(body.contains("truncationMode"), "the label is never cut short")
         let switchStart = try XCTUnwrap(page.range(of: "private func whatSwitch(")).upperBound
-        let whatSwitch = String(page[switchStart...].prefix(1800))
-        XCTAssertTrue(whatSwitch.contains("RecordPillLabel(words: words)"), "the show pills draw the never-cut label")
+        let whatSwitch = String(page[switchStart...].prefix(2600))
+        XCTAssertTrue(whatSwitch.contains("RecordPillLabel(words: words, size: Metrics.pillSize, floor: Metrics.pillFloor)"), "the show pills draw the never-cut label")
         XCTAssertTrue(whatSwitch.contains("PigRootPillStyle(selected: what == option, wraps: true)"), "the pill grows to it")
         XCTAssertTrue(page.contains("widest.height = subviews.map { $0.sizeThatFits(atWidth).height }.max()"),
                       "the row takes the wrapped height")

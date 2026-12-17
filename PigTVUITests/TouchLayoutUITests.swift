@@ -111,9 +111,19 @@ final class TouchLayoutUITests: XCTestCase {
             XCTAssertTrue(any["record.page"].waitForExistence(timeout: 15), "\(item.name): no record page")
             switch item.name {
             case "channel":
-                XCTAssertTrue(app.buttons["record.on.2"].waitForExistence(timeout: 5), "three channels")
-                XCTAssertTrue(app.buttons["record.on.0"].isSelected)
+                // 1.12.1 (I1, S17): the iPad's is the TV's Quality ✓ list (one row per feed); the iPhone keeps Channel.
+                let row = device == "ipad" ? "record.feed" : "record.on"
+                XCTAssertTrue(app.buttons["\(row).2"].waitForExistence(timeout: 5), "three feeds")
+                XCTAssertTrue(app.buttons["\(row).0"].isSelected)
                 XCTAssertTrue(app.buttons["record.back"].exists)
+                if device == "ipad" { XCTAssertFalse(app.buttons["record.on.0"].exists, "Quality, not Channel") }
+            case "sheet" where device == "ipad":
+                // 1.12.1 (I1): a game's card on the iPad: no plan pills, Quality, one Record button and no Cancel.
+                XCTAssertTrue(app.buttons["record.row.extra"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["record.row.quality"].exists, "Quality, not Channel")
+                XCTAssertFalse(app.buttons["record.what.this"].exists, "a game has no plan pills")
+                XCTAssertFalse(app.buttons["record.close"].exists, "no Cancel: a tap outside closes it")
+                XCTAssertEqual(app.buttons["record.schedule"].label, "Record game")
             case "extra":
                 let value = any["record.after.value"]
                 XCTAssertTrue(value.waitForExistence(timeout: 5))
