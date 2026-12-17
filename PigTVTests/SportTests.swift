@@ -247,6 +247,23 @@ final class SportPresenterTests: XCTestCase {
         XCTAssertTrue(ran)
         presenter.dismissed()
     }
+
+    /// Codex 1.12.1 R1: a Choose quality pick kept for after the card closed played over a Top Shelf play that arrived
+    /// during the dismissal. An outside play drops it.
+    func testAnOutsidePlayDropsThePlayKeptForAfterTheCard() throws {
+        let server = try FakePigTVServer()
+        let sport = SportModel(client: try server.client())
+        sport.setFixture(GuideFixtures.largeSportEvents(from: GuideFixtures.channels(), count: 10))
+        let presenter = SportPresenter(app: AppModel())
+        let event = try XCTUnwrap(sport.events.first)
+        presenter.open(event, .quality)
+        var ran = false
+        presenter.close(then: { ran = true })
+        presenter.outsidePlay()
+        presenter.dismissed()
+        XCTAssertFalse(ran, "the outside play wins")
+        XCTAssertNil(presenter.presented)
+    }
 }
 
 /// The SportsGame labels the front page draws (C-O's game shape), and the recording badge's channel identity.

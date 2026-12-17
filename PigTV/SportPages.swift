@@ -104,6 +104,15 @@ final class SportPresenter: ObservableObject {
         presented = nil
     }
 
+    /// Codex 1.12.1 R1: a play started from outside (Top Shelf, a "watch when it starts" reminder: `pigCloseCovers`) has
+    /// taken over. What is open closes and the play kept for after it (a Choose quality pick) is dropped, never run over
+    /// the newer one when the dismissal finishes.
+    func outsidePlay() {
+        afterDismiss = nil
+        afterDismissPressed = nil
+        presented = nil
+    }
+
     /// The cover's `onDismiss`.
     func dismissed() {
         let action = afterDismiss
@@ -165,10 +174,8 @@ private struct SportPages: ViewModifier {
             .pigPopUp(item: cardsBinding, afterClose: presenter.dismissed) { presentation in
                 padCard(presentation)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
-                if PadIdiom.isPad { presenter.presented = nil }
-            }
             #endif
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in presenter.outsidePlay() }
     }
 
     /// The pages' presentation: everything but the iPad's cards.

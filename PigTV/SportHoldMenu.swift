@@ -111,7 +111,14 @@ struct SportQualityCard: View {
     @FocusState private var focus: Int?
 
     var body: some View {
-        let now = max(Date(), clock)
+        // Codex 1.12.1 R1: the rows follow the clock while the card is open, so a feed that has gone off air leaves the list
+        TimelineView(.periodic(from: .now, by: Metrics.refresh)) { context in
+            card(now: max(context.date, clock))
+        }
+    }
+
+    @ViewBuilder
+    private func card(now: Date) -> some View {
         let feeds = SportHoldMenu.feedsOnAir(event, now: now)
         let rows = SportHoldMenu.qualityRows(feeds, event: event)
         let current = SportHoldMenu.current(feeds, event: event, kept: app.chosenFeeds[event.id], now: now)
@@ -123,17 +130,25 @@ struct SportQualityCard: View {
                 Text(metaLine(now: now)).font(Metrics.meta).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(2)
                     .accessibilityIdentifier("sport.qualityCard.meta")
             }
-            VStack(alignment: .leading, spacing: Metrics.rowGap) {
+            // Codex 1.12.1 R1: many feeds or large text scroll inside the card rather than running off it
+            let list = VStack(alignment: .leading, spacing: Metrics.rowGap) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     feedRow(row, index: index, on: index == ticked) { choose(feeds[row.copy]) }
                 }
+            }
+            ViewThatFits(in: .vertical) {
+                list
+                ScrollView(.vertical) { list.padding(.vertical, Metrics.scrollRoom) }.scrollClipDisabled()
             }
             #if os(tvOS)
             .focusSection()
             #endif
         }
         .padding(Metrics.padding)
+        .frame(maxWidth: Metrics.cardWidth, alignment: .leading)
+        #if os(tvOS)
         .frame(width: Metrics.cardWidth, alignment: .leading)
+        #endif
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         #if os(tvOS)
         .onExitCommand(perform: close)
@@ -182,13 +197,17 @@ struct SportQualityCard: View {
 
     /// Keeps the feed for the game, then plays the game as Select does (`SportFeeds.pick` reads the kept feed).
     private func choose(_ feed: SportEventChannel) {
+        // Codex 1.12.1 R1: a row pressed just as its feed went off air keeps nothing and plays nothing (the list redraws)
+        guard SportHoldMenu.feedsOnAir(event, now: max(Date(), clock)).contains(where: { $0.id == feed.id }) else { return }
         PlayerQualityList.keep(feed.id, forEvents: SportHoldMenu.keptIDs(event: event, gameID: gameID), in: &app.chosenFeeds)
         let app = self.app, event = self.event
         play { app.playSportEvent(event, origin: SportFrontView.origin) }
     }
 
     private enum Metrics {
+        static let refresh: TimeInterval = 15
         #if os(tvOS)
+        static let scrollRoom: CGFloat = 12
         static let cardWidth: CGFloat = 900
         static let padding = EdgeInsets(top: 56, leading: 64, bottom: 52, trailing: 64)
         static let gap: CGFloat = 32
@@ -202,6 +221,7 @@ struct SportQualityCard: View {
         static let tick: Font = .system(size: PigType.cardTitle, weight: .bold)
         #else
         static let cardWidth: CGFloat = 480
+        static let scrollRoom: CGFloat = 0
         static let padding = EdgeInsets(top: 24, leading: 20, bottom: 24, trailing: 20)
         static let gap: CGFloat = 16
         static let rowGap: CGFloat = PigSpacing.s
