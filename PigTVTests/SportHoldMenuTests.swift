@@ -52,6 +52,23 @@ final class SportHoldMenuTests: XCTestCase {
                        [.chooseQuality], "ended or being cancelled: no Record row")
     }
 
+    /// Codex 1.12.1 R2: a pick whose feed has gone off air by the time the play starts keeps nothing (the play then does
+    /// not start, never on another feed); one still airing is kept for the game and its card id.
+    func testAPickIsKeptOnlyWhileItsFeedStillAirs() {
+        let ending = feed("a", "Kayo 4K", .uhd, start: -3600, end: 10)
+        let feeds = [ending, feed("b", "ESPN HD", .fhd)]
+        var chosen: [String: String] = [:]
+        XCTAssertFalse(SportHoldMenu.keep(ending, event: event(feeds), gameID: "card1", now: now.addingTimeInterval(20), in: &chosen))
+        XCTAssertTrue(chosen.isEmpty, "nothing kept for a feed off air")
+        XCTAssertTrue(SportHoldMenu.keep(ending, event: event(feeds), gameID: "card1", now: now, in: &chosen))
+        XCTAssertEqual(chosen["e1"], ending.id)
+        XCTAssertEqual(chosen["card1"], ending.id)
+        let source = (try? SourceFiles.text("SportHoldMenu.swift")) ?? ""
+        XCTAssertTrue(source.contains("guard SportHoldMenu.keep(feed, event: event, gameID: gameID, now: max(Date(), clock), in: &app.chosenFeeds) else { return }"),
+                      "checked again inside the play kept for after the card")
+        XCTAssertTrue(source.contains(".focused($focus, equals: feedID)"), "focus follows the feed, not the row position")
+    }
+
     func testOnlyFeedsAiringNowAreListed() {
         let later = feed("c", "Fox 4K", .uhd, start: 1800, end: 7200)
         let feeds = [feed("a", "Kayo HD", .fhd), later]

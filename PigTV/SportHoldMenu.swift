@@ -83,6 +83,15 @@ nonisolated enum SportHoldMenu {
     static func keptIDs(event: SportEvent, gameID: String?) -> [String] {
         [event.id, gameID ?? ""].filter { !$0.isEmpty }
     }
+
+    /// Codex 1.12.1 R1/R2: a pick is kept only while its feed still airs the game at `now` (checked as the row is pressed
+    /// and again as the play starts, after the card has closed); false: nothing kept, nothing to play (never another feed).
+    static func keep(_ feed: SportEventChannel, event: SportEvent, gameID: String?, now: Date,
+                     in chosen: inout [String: String]) -> Bool {
+        guard feedsOnAir(event, now: now).contains(where: { $0.id == feed.id }) else { return false }
+        PlayerQualityList.keep(feed.id, forEvents: keptIDs(event: event, gameID: gameID), in: &chosen)
+        return true
+    }
 }
 
 extension SportHoldMenu {
@@ -108,7 +117,8 @@ struct SportQualityCard: View {
     let play: (@escaping () -> Void) -> Void
     let close: () -> Void
     var gameID: String? = nil
-    @FocusState private var focus: Int?
+    /// Codex 1.12.1 R2: focus follows the feed (its id), not the row position, so a refresh that drops a row above keeps it.
+    @FocusState private var focus: String?
 
     var body: some View {
         // Codex 1.12.1 R1: the rows follow the clock while the card is open, so a feed that has gone off air leaves the list
@@ -132,8 +142,10 @@ struct SportQualityCard: View {
             }
             // Codex 1.12.1 R1: many feeds or large text scroll inside the card rather than running off it
             let list = VStack(alignment: .leading, spacing: Metrics.rowGap) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    feedRow(row, index: index, on: index == ticked) { choose(feeds[row.copy]) }
+                ForEach(Array(rows.enumerated()), id: \.element.copy) { index, row in
+                    let feed = feeds[row.copy]
+                    feedRow(row, index: index, feedID: feed.id, on: index == ticked) { choose(feed) }
+                    .id(feed.id)
                 }
             }
             ViewThatFits(in: .vertical) {
@@ -155,7 +167,7 @@ struct SportQualityCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .pigPopUpBackground()
         #endif
-        .defaultFocus($focus, ticked ?? 0)
+        .defaultFocus($focus, (ticked.map { rows[$0] } ?? rows.first).map { feeds[$0.copy].id })
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Choose quality for \(event.title)")
         .accessibilityIdentifier("sport.qualityCard")
@@ -167,7 +179,7 @@ struct SportQualityCard: View {
         return [event.title, label, SportRows.timing(event, now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func feedRow(_ row: FeedQualityLabel.Row, index: Int, on: Bool, action: @escaping () -> Void) -> some View {
+    private func feedRow(_ row: FeedQualityLabel.Row, index: Int, feedID: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Metrics.rowGap) {
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -189,7 +201,7 @@ struct SportQualityCard: View {
         #if os(iOS)
         .pigTouchTarget()
         #endif
-        .focused($focus, equals: index)
+        .focused($focus, equals: feedID)
         .accessibilityLabel("\(row.title), \(row.channel)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("sport.quality.\(index)")
@@ -197,11 +209,15 @@ struct SportQualityCard: View {
 
     /// Keeps the feed for the game, then plays the game as Select does (`SportFeeds.pick` reads the kept feed).
     private func choose(_ feed: SportEventChannel) {
-        // Codex 1.12.1 R1: a row pressed just as its feed went off air keeps nothing and plays nothing (the list redraws)
+        // Codex 1.12.1 R1: a row pressed just as its feed went off air keeps nothing and plays nothing (the list redraws).
+        // R2: checked again as the play starts, after the card has closed; only then is the pick kept, and the play (with
+        // its quiet step-down) starts from it. A feed gone off air meanwhile plays nothing, never another feed.
         guard SportHoldMenu.feedsOnAir(event, now: max(Date(), clock)).contains(where: { $0.id == feed.id }) else { return }
-        PlayerQualityList.keep(feed.id, forEvents: SportHoldMenu.keptIDs(event: event, gameID: gameID), in: &app.chosenFeeds)
-        let app = self.app, event = self.event
-        play { app.playSportEvent(event, origin: SportFrontView.origin) }
+        let app = self.app, event = self.event, gameID = self.gameID, clock = self.clock
+        play {
+            guard SportHoldMenu.keep(feed, event: event, gameID: gameID, now: max(Date(), clock), in: &app.chosenFeeds) else { return }
+            app.playSportEvent(event, origin: SportFrontView.origin)
+        }
     }
 
     private enum Metrics {

@@ -166,8 +166,8 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { focused(app).identifier == "sport.front.banner.focus" }, "back to the first")
     }
 
-    /// Apple 115 (D-44 point 4): a long press on a Sport card offers the one menu's RECORD section first (Record this
-    /// game, More options…); More options… opens the record page on that game.
+    /// Apple 115 (D-44 point 4; 1.12.1 E/F, Codex R2): a long press on a Sport card offers Record first (no header, no
+    /// More options…); Record opens the Record pop-up on that game.
     @MainActor
     func testALongPressOnACardOffersTheRecordMenu() throws {
         let now = Date().timeIntervalSince1970 * 1000
@@ -198,16 +198,20 @@ final class SportFrontUITests: XCTestCase {
         XCTAssertTrue(card.hasFocus, "focus: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select, forDuration: 1.5)
         // The system menu's items are "Other" elements on tvOS.
-        let recordThis = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Record this game'")).firstMatch
-        let more = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'More options'")).firstMatch
-        XCTAssertTrue(recordThis.waitForExistence(timeout: 5), "no Record this game in the card's menu")
-        XCTAssertTrue(more.exists, "no More options…")
-        XCTAssertLessThan(recordThis.frame.minY, more.frame.minY, "Record first")
+        // 1.12.1 (FIXES E/F): two rows, no header: Record (it opens the Record pop-up) and Choose quality, which this game
+        // has not (its feeds start in an hour, none on air); Remind me below. No Record this game or More options… now.
+        let record = app.otherElements.matching(NSPredicate(format: "label == 'Record'")).firstMatch
+        let remind = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Remind me'")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5), "no Record in the card's menu")
+        XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Record this game'")).firstMatch.exists)
+        XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'More options'")).firstMatch.exists)
+        XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "label == 'Choose quality'")).firstMatch.exists,
+                       "no feed on air: no choice")
+        if remind.exists { XCTAssertLessThan(record.frame.minY, remind.frame.minY, "Record first") }
         attach(app, "sport-card-record-menu")
-        // The system menu starts on its first item (Record this game) and does not report focus: one down is More options….
-        XCUIRemote.shared.press(.down)
+        // The system menu starts on its first item (Record) and does not report focus.
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "More options… did not open the record page")
+        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "Record did not open the Record pop-up")
         // 1.12.0 (item 12, S17): Quality, not Channel; a game has no plan pills.
         XCTAssertTrue(app.buttons["record.row.quality"].exists, "both feeds: Quality opens their list")
         XCTAssertFalse(app.buttons["record.what.team"].exists, "no Every <team> game")
