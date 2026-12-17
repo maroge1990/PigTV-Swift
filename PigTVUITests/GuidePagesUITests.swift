@@ -207,6 +207,37 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
     }
 
+    /// #398 item 1 (Codex 1.12.1 R1: on the real Guide, not the card fixture): Channel on a programme card opened from the
+    /// grid swaps it for the channel card, and the grid never takes focus back during the swap (the presenter is not idle
+    /// until the channel card is up); Menu then closes it and focus is on the programme again.
+    @MainActor
+    func testTheGridKeepsOffFocusWhileTheProgrammeCardSwapsForTheChannelCard() throws {
+        let app = launch()
+        enterFirstRow(app)
+        XCUIRemote.shared.press(.right)
+        let programme = focusedLabel(app)
+        XCTAssertTrue(programme.hasPrefix("\(tile), "), "no programme focused: \(programme)")
+        XCUIRemote.shared.press(.select)
+        let programmeCard = app.descendants(matching: .any)["guide.card.programme"]
+        let channelCard = app.descendants(matching: .any)["guide.card.channel"]
+        XCTAssertTrue(programmeCard.waitForExistence(timeout: 5), "no programme card")
+        let channel = app.buttons["card.channel"]
+        for _ in 0..<4 where !channel.hasFocus { XCUIRemote.shared.press(.right); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(channel.hasFocus, "could not focus Channel: \(focusedID(app))")
+        XCUIRemote.shared.press(.select)
+        // Sampled from the press: focus is on the cards (or nowhere, mid-swap), never on a grid cell
+        var seen: [String] = []
+        let until = Date().addingTimeInterval(3)
+        while Date() < until { seen.append(focusedID(app)); Thread.sleep(forTimeInterval: 0.1) }
+        let offCards = seen.filter { !($0.hasPrefix("card.") || $0.hasPrefix("details.") || $0 == "<none>") }
+        XCTAssertTrue(offCards.isEmpty, "focus went off the cards during the swap: \(seen)")
+        XCTAssertTrue(channelCard.exists, "Channel did not open the channel card")
+        XCTAssertTrue(app.buttons["card.watch"].hasFocus, "Watch live is not focused: \(focusedID(app))")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { !channelCard.exists }, "Menu did not close the card")
+        XCTAssertTrue(waitUntil { self.focusedLabel(app) == programme }, "focus did not return to the programme: \(focusedLabel(app))")
+    }
+
     /// 1.12.0 (item 8): Channel on the programme card swaps it for the channel card (never both up); a row there swaps
     /// back to that programme's card.
     @MainActor
@@ -223,12 +254,6 @@ final class GuidePagesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(channelCard.waitForExistence(timeout: 5), "Channel did not open the channel card")
         XCTAssertFalse(programmeCard.exists, "the programme card is still up under it (stacked)")
-        // #398 item 1: the grid never takes focus back during the swap (the presenter is not idle until the channel card
-        // is up), so focus stays on the channel card.
-        XCTAssertTrue(waitUntil { app.buttons["card.watch"].hasFocus }, "Watch live is not focused: \(focusedID(app))")
-        var seen: [String] = []
-        for _ in 0..<6 { seen.append(focusedID(app)); Thread.sleep(forTimeInterval: 0.25) }
-        XCTAssertTrue(seen.allSatisfy { $0.hasPrefix("card.") || $0.hasPrefix("details.") }, "focus left the channel card: \(seen)")
         let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
         moveFocus(app, to: row, "the first row to come")
         XCUIRemote.shared.press(.select)
