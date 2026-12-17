@@ -193,6 +193,27 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertTrue(presenter.closing)
     }
 
+    /// #398 item 1: the Guide took focus back as soon as the open card went, while it was still closing and before a
+    /// swap's queued card opened. It now waits for the presenter to be idle.
+    func testThePresenterIsIdleOnlyOnceTheCloseHasFinishedAndNothingIsQueued() throws {
+        let presenter = AppPresenter()
+        XCTAssertTrue(presenter.idle)
+        presenter.present(.recording(try recording(1)))
+        XCTAssertFalse(presenter.idle)
+        presenter.present(.recording(try recording(2)))
+        XCTAssertNil(presenter.presented)
+        XCTAssertFalse(presenter.idle, "closing, with a card queued")
+        presenter.didDismiss()
+        XCTAssertFalse(presenter.idle, "the queued card is open")
+        presenter.hostSet(nil)
+        XCTAssertFalse(presenter.idle, "still closing")
+        presenter.didDismiss()
+        XCTAssertTrue(presenter.idle)
+        let guide = try SourceFiles.text("GuideView.swift")
+        XCTAssertTrue(guide.contains(".onChange(of: app.presenter.idle)"))
+        XCTAssertFalse(guide.contains(".onChange(of: app.presenter.presented == nil)"))
+    }
+
     // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
     func testSearchCoversTheScreenOnTouch() throws {
         #if os(iOS)

@@ -115,6 +115,8 @@ final class AppPresenter {
     private(set) var queued: AppPresentation?
     /// The open one was asked to close and its dismissal has not finished.
     private(set) var closing = false
+    /// #398 item 1: nothing open, closing or waiting to open (a swap's queued card opens after didDismiss).
+    var idle: Bool { presented == nil && queued == nil && !closing }
     @ObservationIgnored private var afterClose: [() -> Void] = []
     #if os(iOS)
     /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it

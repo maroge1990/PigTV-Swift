@@ -4,9 +4,6 @@ import XCTest
 // D-44 batch 4 (Apple 106–110): the TV Guide's strip, chips and tools, its long-press menu, and its pages (programme
 // details, the channel page; 1.12.0: no Jump to), on the offline guide fixture (PIGTV_UI_TEST_SCREEN=guide; no server).
 final class GuidePagesUITests: XCTestCase {
-    /// A focused control is drawn 6 % larger (`PigFocus`, `.control`), and its frame with it.
-    static let focusLift: CGFloat = 1.06
-
     private let tile = "Sky Sports Main Event"
     /// The channel tile's own label: its number, then its name, as a current server's guide reads (the fixture numbers it 501).
     private let tileLabel = "501 Sky Sports Main Event"
@@ -137,6 +134,19 @@ final class GuidePagesUITests: XCTestCase {
     }
 
     /// 108 (#49), 1.12.0 (item 8, Q1 B): Select on a later programme opens its card over the grid, not a page: the 1120
+    /// #398 item 2: one width, measured with each button unfocused (the focus lift is 6 %, none under Reduce Motion, and
+    /// capped per edge), so the check never divides by the lift. `first` is focused; focus ends on it again.
+    private func assertOneWidth(_ first: XCUIElement, _ second: XCUIElement, _ row: String) {
+        let secondWidth = second.frame.width
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil { second.hasFocus }, "\(row): Right did not move focus to the second button")
+        Thread.sleep(forTimeInterval: 0.5) // the lift settling
+        XCTAssertEqual(first.frame.width, secondWidth, accuracy: 1, "\(row): one width")
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil { first.hasFocus }, "\(row): Left did not move focus back")
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
     /// Record pop-up family, Record · Channel in one row of one width, centred, focus on the first; Menu closes it and
     /// focus is on the programme again.
     @MainActor
@@ -155,9 +165,9 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["card.watch"].exists, "a programme to come has no Watch")
         XCTAssertFalse(app.buttons["details.record"].exists, "the programme page is gone")
         XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
-        XCTAssertEqual(record.frame.width / Self.focusLift, channel.frame.width, accuracy: 1, "one width (Record is focused)")
         XCTAssertEqual(record.frame.midY, channel.frame.midY, accuracy: 1, "one row")
         XCTAssertEqual((record.frame.minX + channel.frame.maxX) / 2, card.frame.midX, accuracy: 4, "centred under the story")
+        assertOneWidth(record, channel, "Record · Channel")
         attach(app, "Programme card")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil { !card.exists }, "Menu did not close the card")
@@ -185,8 +195,8 @@ final class GuidePagesUITests: XCTestCase {
         XCTAssertFalse(app.buttons["channel.watch"].exists, "the channel page is gone")
         XCTAssertEqual(card.frame.width, 1120, accuracy: 2, "the Record pop-up family's width")
         XCTAssertEqual(card.frame.height, 900, accuracy: 2, "a fixed height")
-        XCTAssertEqual(watch.frame.width / Self.focusLift, favourite.frame.width, accuracy: 1, "one width (Watch live is focused)")
         XCTAssertEqual(watch.frame.midY, favourite.frame.midY, accuracy: 1, "one row")
+        assertOneWidth(watch, favourite, "Watch live · Favourite")
         let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
         XCTAssertTrue(row.exists, "no rows to come")
         XCTAssertEqual(row.frame.height, 64, accuracy: 1, "rows are 64 high")
@@ -213,6 +223,12 @@ final class GuidePagesUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(channelCard.waitForExistence(timeout: 5), "Channel did not open the channel card")
         XCTAssertFalse(programmeCard.exists, "the programme card is still up under it (stacked)")
+        // #398 item 1: the grid never takes focus back during the swap (the presenter is not idle until the channel card
+        // is up), so focus stays on the channel card.
+        XCTAssertTrue(waitUntil { app.buttons["card.watch"].hasFocus }, "Watch live is not focused: \(focusedID(app))")
+        var seen: [String] = []
+        for _ in 0..<6 { seen.append(focusedID(app)); Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertTrue(seen.allSatisfy { $0.hasPrefix("card.") || $0.hasPrefix("details.") }, "focus left the channel card: \(seen)")
         let row = app.buttons.matching(identifier: "card.channel.row").firstMatch
         moveFocus(app, to: row, "the first row to come")
         XCUIRemote.shared.press(.select)
