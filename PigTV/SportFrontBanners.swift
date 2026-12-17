@@ -153,6 +153,11 @@ struct SportFrontBannerMetrics {
     /// secondary style's own. On the iPad the touch secondary style's grey (`pigSecondary`) sat on the team colour,
     /// against S6 (every label on the team colour solid white); the Apple TV's style draws them white already.
     var secondaryWords: Color? = nil
+    /// 1.12.1 (FIXES.md item G, Mark 17 Dec): an F1 session box's name and date stacked and centred in the box (the
+    /// iPad's 48 pt box), not pinned to its top and bottom edges by a spacer (the Apple TV's 128 pt box keeps that).
+    var sessionCentred = false
+    /// The session box's inner padding (G: the iPad's is slimmer top and bottom, so both lines sit inside 48 pt).
+    var sessionPadding = EdgeInsets(top: PigSpacing.m, leading: PigSpacing.m, bottom: PigSpacing.m, trailing: PigSpacing.m)
 
     /// The platform's own (Apple TV, iPhone).
     static let standard = SportFrontBannerMetrics(
@@ -188,7 +193,8 @@ struct SportFrontBannerMetrics {
             ladderBleed: SportBannerPad.ladderBleed, ladderRowPadding: SportBannerPad.ladderBleed, ladderFullNames: true,
             chipPadding: SportBannerPad.chipPadding, recDisc: PigRecordingMarkMetrics.padBannerDisc,
             recMark: PigRecordingMarkMetrics.padBannerMark, buttonHeight: SportBannerPad.buttonHeight, dropsPast: narrow,
-            secondaryWords: Color.pigMediaText)
+            secondaryWords: Color.pigMediaText, sessionCentred: true,
+            sessionPadding: EdgeInsets(top: PigSpacing.xs, leading: PigSpacing.m, bottom: PigSpacing.xs, trailing: PigSpacing.m))
     }
 
     /// R2.6: the height of a head button's words for `buttonHeight` (the system prominent style's inset for the primary,
@@ -944,11 +950,12 @@ struct SportBannerCarousel: View {
                         perform(action.action, id: session.id, recordingId: session.watch.recordingId, team: banner.follow.name)
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                    VStack(alignment: .leading, spacing: m.sessionCentred ? PigSpacing.xxs : PigSpacing.xs) {
                         Text(session.name).font(m.session.weight(marked ? .heavy : .bold)).lineLimit(1)
                             .pigMinimumScale(0.85, size: PigType.cardTitle)
                             .foregroundStyle(dim ? Color.pigSecondary : Color.pigText)
-                        Spacer(minLength: 0)
+                        // G (1.12.1): the iPad's box centres name over date; the TV's keeps the date on its bottom line.
+                        if !m.sessionCentred { Spacer(minLength: 0) }
                         // Round 47: a live session's LIVE on the bottom line (beside the name it crowded the dot)
                         if session.status == .live {
                             SportBannerChip(text: "Live")
@@ -958,11 +965,11 @@ struct SportBannerCarousel: View {
                                 .pigMinimumScale(0.85, size: PigType.caption)
                         }
                     }
-                    .padding(PigSpacing.m)
+                    .padding(m.sessionPadding)
                     // A9: each tile its own width (narrower, never overlapping, when five do not fit)
                     .frame(minWidth: m.sessionMinWidth, idealWidth: m.sessionWidth,
                            maxWidth: m.sessionWidth, minHeight: m.sessionHeight,
-                           maxHeight: m.sessionHeight, alignment: .topLeading)
+                           maxHeight: m.sessionHeight, alignment: m.sessionCentred ? .leading : .topLeading)
                     .background(marked ? Color.pigSelection : Color.pigSurface,
                                 in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                     .overlay(alignment: .topTrailing) {
