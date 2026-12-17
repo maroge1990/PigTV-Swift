@@ -45,7 +45,7 @@ final class SettingsRecordingLoadTests: XCTestCase {
 
     func testTheRulesAreReadWhenTheMenusReadOvertookThePages() async throws {
         let reads = Locked(0)
-        let http = try server(firstDelay: 0.8, reads: reads)
+        let http = try server(firstDelay: 2, reads: reads)
         defer { http.stop() }
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
         let owner = Owner()
@@ -56,6 +56,8 @@ final class SettingsRecordingLoadTests: XCTestCase {
         await waitUntil { reads.value >= 1 }
         // The menu row's read starts while the page's waits, and answers first.
         await model.loadFollowsIfNeeded()
+        // Codex fix check: the menu read went out while the page read was held, so the page read was superseded.
+        XCTAssertEqual(reads.value, 2, "the menu did not read the follows while the page waited")
         await page.value
 
         XCTAssertEqual(model.follows?.sports.first?.teams, ["Arsenal"])
@@ -81,7 +83,7 @@ final class SettingsRecordingLoadTests: XCTestCase {
     /// own read when the menu overtook its follows: a read that answers clears it and the switches work.
     func testAnEarlierRulesFailureIsReadAgainWhenTheMenuOvertookThePage() async throws {
         let reads = Locked(0)
-        let http = try server(firstDelay: 0.8, reads: reads)
+        let http = try server(firstDelay: 2, reads: reads)
         defer { http.stop() }
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
         let owner = Owner()
@@ -92,6 +94,8 @@ final class SettingsRecordingLoadTests: XCTestCase {
         let page = Task { await model.loadRecording() }
         await waitUntil { reads.value >= 1 }
         await model.loadFollowsIfNeeded()
+        // Codex fix check: the menu read went out while the page read was held, so the page read was superseded.
+        XCTAssertEqual(reads.value, 2, "the menu did not read the follows while the page waited")
         await page.value
 
         XCTAssertEqual(owner.reloads, 1, "the page read the rules itself")
