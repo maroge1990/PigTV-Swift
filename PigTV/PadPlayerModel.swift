@@ -357,8 +357,9 @@ nonisolated enum PadPlayerCard {
 
     /// P2: what a Quality row says about its feed: its quality, in more detail than the circle ("4K · 50 fps", "HD 1080",
     /// "HD 720", "SD"), else what the name says, else nothing. (Commentary is not known to the app yet: nothing is said.)
-    static func feedDetail(measured: MeasuredQuality?, channelName: String) -> String? {
-        FeedQualityLabel.detail(measured: measured, channelName: channelName)
+    /// 1.12.1 (#399 item 9): the server label for the feed (`server`) before the name, as the Record pop-up list reads it.
+    static func feedDetail(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> String? {
+        FeedQualityLabel.quality(measured: measured, server: server, channelName: channelName)
     }
 
     /// 1.11.1 (items 15, 16): a row of the player's Channel list: the channel's name alone (no number), the programme on now

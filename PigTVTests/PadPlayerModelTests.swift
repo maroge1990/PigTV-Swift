@@ -170,6 +170,16 @@ final class PadPlayerModelTests: XCTestCase {
         XCTAssertNil(PadPlayerCard.feedDetail(measured: nil, channelName: "Kayo 1"))
     }
 
+    /// 1.12.1 (#399 item 9): the iPad's Quality list reads the server's label for a feed not yet measured, before the name
+    /// (as the Record pop-up's list does); it went from measured straight to the name ("Quality unknown" for "Kayo 1").
+    func testAQualityRowReadsTheServersLabelBeforeTheName() throws {
+        XCTAssertEqual(PadPlayerCard.feedDetail(measured: nil, server: .fhd, channelName: "Kayo 1"), "HD 1080")
+        XCTAssertEqual(PadPlayerCard.feedDetail(measured: MeasuredQuality(label: .uhd), server: .fhd, channelName: "Kayo 1"), "4K",
+                       "measured first")
+        let chrome = try SourceFiles.text("PadPlayerChrome.swift")
+        XCTAssertTrue(chrome.contains("server: browse.quality(of: feed), channelName: feed.name)"), "the list passes the label")
+    }
+
     /// 1.11.1 (items 15, 16). Fail before: `channelListRow` / `qualityListRow` did not exist; the rows were built in the view
     /// with the channel's number in the title and the quality as the sub text.
     func testAChannelListRowIsTheNameAloneWithTheProgrammeBelow() {
