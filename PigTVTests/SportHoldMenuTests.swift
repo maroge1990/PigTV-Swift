@@ -5,6 +5,7 @@ import XCTest
 /// rows, no header: Record (Change recording once set) opening the Record pop-up, and Choose quality when more than one
 /// feed airs the game now; its pick is kept for the game and Select plays it (`SportFeeds.pick`). Before, the TV showed an
 /// unselectable "Record" header, Record this game and More options… (both Record) and no way to pick a feed before playing.
+@MainActor
 final class SportHoldMenuTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
