@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import UIKit
 @testable import PigTV
 
 /// Round 53 (TV-TABS-DECISIONS.md), the Apple TV Guide: F3 B the day strip (Now, Tonight, Tomorrow, the weekdays to seven
@@ -116,6 +117,122 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: date(9, 12))?.title, "Now", "a viewport just before now")
         XCTAssertTrue(GuideDayStrip.heading(viewport: now, now: now, calendar: calendar) == ("Today", "Wed 9 Dec"))
         XCTAssertTrue(GuideDayStrip.heading(viewport: date(10, 18), now: now, calendar: calendar) == ("Tomorrow", "Thu 10 Dec"))
+    }
+
+    // MARK: maroge1990/PigTV#393 (Codex review of 1.9.0): the chosen chip is what the grid shows
+
+    /// A chip tapped for a time beyond the loaded data: the grid stops at its clamp until the data comes, so the chosen chip
+    /// stays on the day the grid shows, and the move waits apart (`pendingJump`). Before: the chip was chosen from the time
+    /// asked for (`GuideDayStrip.chosen(chips, viewport: max(viewport, now))`), so Tonight lit over a grid at 2:30 pm.
+    func testTheChosenChipFollowsWhatTheGridShowsNotTheTimeAskedFor() {
+        let now = date(9, 12, 40)
+        let chips = GuideDayStrip.chips(now: now, calendar: calendar)
+        // 2 h across 1800 pt: a quarter point a second, exact in binary.
+        let m = GuideGridMetrics(channelWidth: 176, rowHeight: 84, gap: 8, headerHeight: 56, timelineWidth: 1800, visibleDuration: 7200)
+        let origin = date(9, 10, 30)
+        let loaded: TimeInterval = 6 * 3600 // to 4:30 pm: the last screenful starts at 2:30 pm
+        let tonight = date(9, 18)
+
+        // Slow, or failed: the data still ends at 4:30 pm.
+        let waiting = GuideGridMath.shownStart(viewport: tonight, origin: origin, duration: loaded, metrics: m)
+        XCTAssertEqual(waiting, date(9, 14, 30), "the grid stops at the loaded data's last screenful")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: max(waiting, now))?.title, "Now", "the chip of what the grid shows")
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: max(tonight, now))?.title, "Tonight", "(the old rule's choice)")
+        XCTAssertEqual(GuideGridMath.pendingJump(viewport: tonight, shown: waiting), tonight, "the move waits, tracked apart")
+        XCTAssertEqual(GuideDayStrip.slot(of: waiting, calendar: calendar), GuideDayStrip.slot(of: now, calendar: calendar),
+                       "so the strip is not redrawn for it")
+
+        // Success: a reload from 4 pm reaches 6 pm, so the grid is there and only now is Tonight chosen.
+        let reloaded = GuideGridMath.shownStart(viewport: tonight, origin: date(9, 16), duration: 24 * 3600, metrics: m)
+        XCTAssertEqual(reloaded, tonight)
+        XCTAssertEqual(GuideDayStrip.chosen(chips, viewport: max(reloaded, now))?.title, "Tonight")
+        XCTAssertNil(GuideGridMath.pendingJump(viewport: tonight, shown: reloaded))
+        // A forward extension reaching it does the same.
+        XCTAssertEqual(GuideGridMath.shownStart(viewport: tonight, origin: origin, duration: 30 * 3600, metrics: m), tonight)
+
+        // Tomorrow, failed: the grid still shows today, so the iPad's lit chip is Now and Jump to opens on today.
+        let tomorrow = date(10, 18)
+        let stuck = GuideGridMath.shownStart(viewport: tomorrow, origin: origin, duration: loaded, metrics: m)
+        let padChips = GuidePadDays.chips(now: now, calendar: calendar)
+        XCTAssertEqual(GuidePadDays.lit(padChips, visibleStart: GuidePadDays.visibleStart(edge: nil, committed: stuck), now: now)?.title, "Now")
+        XCTAssertEqual(GuidePadDays.lit(padChips, visibleStart: tomorrow, now: now)?.title, "Tomorrow", "(the old rule's choice)")
+        XCTAssertTrue(calendar.isDate(stuck, inSameDayAs: now), "the day the grid shows")
+        XCTAssertEqual(GuideDayStrip.heading(viewport: stuck, now: now, calendar: calendar).title, "Today")
+        // Within the data the grid shows exactly what was asked; before it, the data's start.
+        XCTAssertEqual(GuideGridMath.shownStart(viewport: date(9, 13), origin: origin, duration: loaded, metrics: m), date(9, 13))
+        XCTAssertEqual(GuideGridMath.shownStart(viewport: date(9, 9), origin: origin, duration: loaded, metrics: m), origin)
+    }
+
+    /// The grid itself (the Apple TV's and the iPad's one mechanism): a request beyond the loaded data reports the clamp it
+    /// stops at, a failed load leaves it there, and data that reaches the time (a longer load, or a reload's new start)
+    /// moves the grid on and reports the time asked for. Before: there was no report (the chip read the request), and a
+    /// longer load never moved a grid that had stopped short ("wider content only").
+    @MainActor
+    func testTheGridReportsWhatItShowsAndMovesOnOnceTheDataArrives() throws {
+        let controller = GuideGridViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        controller.loadViewIfNeeded()
+        controller.view.layoutIfNeeded()
+        let model = BrowseModel(client: try APIClient(address: ServerAddress("http://tv.local:3000"), token: "t"))
+        let clock = Date()
+        let origin = GuideNavigation.rounded(clock).addingTimeInterval(-GuideNavigation.leadIn)
+        let hour: TimeInterval = 3600
+        var shown: [Date] = []
+        func grid(origin: Date, duration: TimeInterval, request: GuideGridRequest?) -> GuideGridView {
+            GuideGridView(rows: [], rowsVersion: 1, model: model, origin: origin, loadedDuration: duration, clock: clock,
+                          scheduled: [:], recording: [], request: request, resetToken: 0,
+                          actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in },
+                                                    viewportChanged: { _ in }, shownChanged: { shown.append($0) }))
+        }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+
+        controller.update(from: grid(origin: origin, duration: 6 * hour, request: nil))
+        settle()
+        XCTAssertFalse(shown.isEmpty, "the first appearance says what the grid shows")
+
+        // A day chip for a time ten hours on: six are loaded.
+        let target = origin.addingTimeInterval(10 * hour)
+        let request = GuideGridRequest(viewport: target, focus: false)
+        controller.update(from: grid(origin: origin, duration: 6 * hour, request: request))
+        settle()
+        let waiting = try XCTUnwrap(shown.last)
+        XCTAssertLessThan(waiting, target, "the grid stops short of the time asked for")
+        XCTAssertLessThanOrEqual(waiting, origin.addingTimeInterval(6 * hour), "at the loaded data's last screenful")
+
+        // Failed: the data never grows. The grid still shows (and says) the clamp.
+        controller.update(from: grid(origin: origin, duration: 6 * hour, request: request))
+        settle()
+        XCTAssertEqual(shown.last, waiting, "a failed load: the chip stays on what the grid shows")
+
+        // Success: the data now reaches it, and the grid moves on and reports the time asked for.
+        controller.update(from: grid(origin: origin, duration: 24 * hour, request: request))
+        settle()
+        XCTAssertEqual(shown.last, target, "the data reached it: the grid is there now")
+
+        // A reload: a time beyond the 24 hours, then the new day's data from two hours before it.
+        let later = origin.addingTimeInterval(30 * hour)
+        let second = GuideGridRequest(viewport: later, focus: false)
+        controller.update(from: grid(origin: origin, duration: 24 * hour, request: second))
+        settle()
+        XCTAssertLessThan(try XCTUnwrap(shown.last), later, "short of it while the reload is slow")
+        let day = later.addingTimeInterval(-GuideNavigation.leadIn)
+        controller.update(from: grid(origin: day, duration: 24 * hour, request: second))
+        settle()
+        XCTAssertEqual(shown.last, later, "the reload's data: the grid is there")
+    }
+
+    /// The wiring: the TV's chosen chip, the iPad's lit chip and Jump to's day read what the grid reports.
+    func testTheStripsReadWhatTheGridShows() throws {
+        let view = try SourceFiles.text("GuideView.swift")
+        XCTAssertTrue(view.contains("GuideDayStrip.chosen(chips, viewport: max(moment.shown, now))"), "the TV's chosen chip")
+        XCTAssertFalse(view.contains("GuideDayStrip.chosen(chips, viewport: max(viewport, now))"), "not the time asked for")
+        XCTAssertTrue(view.contains("visibleStart(edge: moment.stripEdge, committed: moment.shown)"), "the iPad's lit chip")
+        XCTAssertFalse(view.contains("committed: viewport)"))
+        XCTAssertTrue(view.contains("shownChanged: { gridShows($0) }"), "the grid's report reaches the strip")
+        XCTAssertTrue(view.contains("GuideSearchPage(model: model, date: moment.shown"), "Jump to opens on the day shown")
     }
 
     func testPlayPauseReturnsToNow() throws {

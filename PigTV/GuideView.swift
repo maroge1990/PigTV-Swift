@@ -27,6 +27,10 @@ private struct GuideFocus: Hashable {
     @Published var focus: GuideFocus?
     /// The committed half-hour the grid shows (not published: read when it is needed, the header's day apart).
     var viewport = GuideNavigation.rounded(Date())
+    /// maroge1990/PigTV#393: the time the grid shows at its left edge, as the grid reports it (`shownChanged`): the
+    /// committed viewport once the grid is there, short of it while a move waits for data that is slow or failed. The day
+    /// chips and the header's day read this, never `viewport`, which loads and Earlier/Later keep reading.
+    var shown = GuideNavigation.rounded(Date())
     /// 1.11.1 (item 11): the iPad strip's live left edge while the grid scrolls (not the committed viewport: that is written
     /// only by the commit path). Cleared by the commit.
     var stripEdge: Date?
@@ -568,7 +572,9 @@ struct GuideView: View {
                         },
                         openChannel: pad == nil ? nil : { openChannel($0) },
                         // 1.11.1 (item 11): the iPad's day chips follow the grid while it scrolls (the TV passes nil).
-                        edgeMoved: pad != nil ? { padEdgeMoved($0) } : nil))
+                        edgeMoved: pad != nil ? { padEdgeMoved($0) } : nil,
+                        // #393: the chips follow what the grid shows, not the time it was asked for.
+                        shownChanged: { gridShows($0) }))
                 }
                     .focused($gridHasFocus)
                     // #280: kept (it is built once) but not drawn while its shape stands in for it.
@@ -620,10 +626,11 @@ struct GuideView: View {
     /// chips (F3 B), and the focused programme's details panel (C10). One focus section, so Down from the tab bar lands on
     /// it and Up from the grid's top row comes back to Now.
     private var tvBand: some View {
-        _ = stripSlot // M3: read here so a new slot redraws the strip (the viewport is read in the clock reader below)
+        _ = stripSlot // M3: read here so a new slot redraws the strip (what the grid shows is read in the clock reader below)
         return GuideClockReader(clock: clock) { now in
             let chips = GuideDayStrip.chips(now: now)
-            let chosen = GuideDayStrip.chosen(chips, viewport: max(viewport, now))
+            // #393: the grid's visible start, not the time a chip asked for (its data may be slow or fail).
+            let chosen = GuideDayStrip.chosen(chips, viewport: max(moment.shown, now))
             HStack(alignment: .top, spacing: GuideCategoryMetrics.gap) {
                 VStack(alignment: .leading, spacing: GuideCategoryMetrics.gap) {
                     GuideCategoryButton(title: categoryTitle) { setCategoryList(open: true) }
@@ -745,14 +752,14 @@ struct GuideView: View {
         .accessibilityIdentifier("guide.pad")
     }
 
-    /// G4: the band's chips follow the grid's committed viewport (its slot, read here so a new one redraws the band) and
-    /// the clock.
+    /// G4: the band's chips follow what the grid shows (#393: its reported left edge, not the committed viewport; its slot,
+    /// read here so a new one redraws the band) and the clock.
     private func padBand(_ layout: GuidePadLayout) -> some View {
         _ = stripSlot
         return GuideClockReader(clock: clock) { now in
             let chips = GuidePadDays.chips(now: now)
             GuidePadBand(layout: layout, category: padCategoryTitle, chips: chips,
-                         lit: GuidePadDays.lit(chips, visibleStart: GuidePadDays.visibleStart(edge: moment.stripEdge, committed: viewport), now: now),
+                         lit: GuidePadDays.lit(chips, visibleStart: GuidePadDays.visibleStart(edge: moment.stripEdge, committed: moment.shown), now: now),
                          openCategories: { padSetCategoryList(open: true) },
                          choose: { chip in goTo(GuidePadDays.target(chip, now: Date()), focusGrid: false) })
         }
@@ -1063,18 +1070,31 @@ struct GuideView: View {
     /// #360 (G1): the viewport changes without re-evaluating the page; only a new day redraws the header's date.
     private func moveViewport(to date: Date) {
         moment.viewport = date
-        moment.stripEdge = nil // 1.11.1 (item 11): the committed viewport takes the strip back
+        moment.stripEdge = nil // 1.11.1 (item 11): what the grid shows takes the strip back
+        // #393: the strip and the header's day wait for the grid to say what it shows (`gridShows`); a time asked for is
+        // not yet one shown. Without the grid (the On now list) nothing reports, so the viewport stands in.
+        if !usesGridView { moment.shown = date }
+        followShown()
+    }
+    /// #393: the grid reports the time at its left edge once it has moved (or stopped short of a time whose data has not
+    /// arrived): the chosen chip follows this.
+    private func gridShows(_ date: Date) {
+        moment.shown = date
+        followShown()
+    }
+    /// #393: the chosen chip's slot and the header's day, from what the grid shows (the iPad's live edge mid-scroll).
+    private func followShown() {
         #if os(tvOS)
-        let slot = GuideDayStrip.slot(of: date)
-        if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the committed viewport
+        let slot = GuideDayStrip.slot(of: moment.shown)
+        if slot != stripSlot { stripSlot = slot } // M3: the strip's chosen chip and heading follow the grid
         #else
         // 1.9.0 (G4): the iPad's lit day chip follows the grid the same way.
         if PadIdiom.isPad {
-            let slot = GuideDayStrip.slot(of: date)
+            let slot = GuideDayStrip.slot(of: GuidePadDays.visibleStart(edge: moment.stripEdge, committed: moment.shown))
             if slot != stripSlot { stripSlot = slot }
         }
         #endif
-        let day = Calendar.current.startOfDay(for: date)
+        let day = Calendar.current.startOfDay(for: moment.shown)
         if day != shownDay {
             shownDay = day
             GuidePerf.dayChanged() // #362: the one body evaluation a move may cause (the header's date)
@@ -1160,7 +1180,8 @@ struct GuideView: View {
 
     #if os(iOS)
     private func searchPage(jump: Bool) -> some View {
-        GuideSearchPage(model: model, date: viewport, canJump: usesGridView, startWithJump: jump,
+        // #393: Jump to opens on the day the grid shows, not on a time it was asked for and has not reached.
+        GuideSearchPage(model: model, date: moment.shown, canJump: usesGridView, startWithJump: jump,
                         openChannel: { channel in searchFound.keep(channel); openChannel(channel) },
                         openProgramme: { channel, programme in searchFound.keep(channel, programme); open(channel, programme) },
                         showGuide: { date in pendingJump = date; path = [] }, pushedFrom: "TV Guide",

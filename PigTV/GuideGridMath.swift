@@ -101,6 +101,20 @@ nonisolated enum GuideGridMath {
         min(max(0, x), maximumOffsetX(duration: duration, metrics: m))
     }
 
+    /// maroge1990/PigTV#393: the time at the grid's left edge for a committed viewport: the viewport itself while the loaded
+    /// data reaches it, else where the offset clamps (the data's start, or its last screenful). The day strip's chosen chip,
+    /// the header's day and Jump to's day read this, never a viewport the grid was asked for but cannot show yet (its load
+    /// slow or failed).
+    static func shownStart(viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
+        let x = offsetX(forViewport: viewport, origin: origin, metrics: m)
+        let clamped = clampedOffsetX(x, duration: duration, metrics: m)
+        return clamped == x ? viewport : GuideGridMath.viewport(forOffsetX: clamped, origin: origin, metrics: m)
+    }
+
+    /// #393: a move the grid could not make yet (its viewport lies beyond the loaded data): the time it is waiting for, nil
+    /// once the grid shows it. The grid moves on to it when the data grows to reach it (a forward extension, a reload).
+    static func pendingJump(viewport: Date, shown: Date) -> Date? { shown == viewport ? nil : viewport }
+
     /// Build 29 (iPad free scrolling): where a pan's deceleration should end,
     /// the nearest whole half hour to the proposed offset, within the loaded
     /// content. Half hours are clock times, so this holds when `origin` (the

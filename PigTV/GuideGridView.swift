@@ -50,6 +50,10 @@ struct GuideGridActions {
     /// 1.11.1 (item 11, iPad): the half hour at the left edge changed while the grid is still scrolling, so the day chips
     /// can follow it. nil (the TV, the iPhone): the grid reports only when scrolling stops, and does no work per scroll.
     var edgeMoved: ((Date) -> Void)? = nil
+    /// maroge1990/PigTV#393: the time the grid shows at its left edge once a move is made (`GuideGridMath.shownStart`):
+    /// the committed viewport, or short of it while the loaded data does not reach it. The day chips follow this, not the
+    /// viewport. Reported on a move, a clamp or new data, never per scroll frame.
+    var shownChanged: ((Date) -> Void)? = nil
 }
 
 struct GuideGridView: UIViewControllerRepresentable {
@@ -109,6 +113,10 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     private var viewport = GuideGridMath.liveBaseline(now: Date())
     /// Up/Down keep this time column (GuideView's `anchor`).
     private var anchor = Date()
+    /// #393: the left-edge time last reported (`shownChanged`), and a request (a day chip, Now, Jump to) the loaded data
+    /// could not show yet: the grid waits at its clamp and moves on when the data reaches it. Any other move drops it.
+    private var lastShown: Date?
+    private var pendingJump: Date?
     #if !os(tvOS)
     /// 1.11.1 (item 11): the last half hour reported to the strip mid-scroll, and whether one was (so the commit re-reports
     /// a viewport that ends where it began).
@@ -290,6 +298,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             // scroll position and focus are left exactly where they were.
             collectionView.layoutIfNeeded()
             rebuildTimeHeader()
+            // #393: unless a request is waiting at the clamp for this data: the grid moves on to it now.
+            if pendingJump != nil { setOffset(for: viewport, animated: true) } else { reportShown() }
         }
         if view.resetToken != resetToken {
             let first = resetToken == Int.min
@@ -302,6 +312,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             collectionView.layoutIfNeeded()
             collectionView.setX(clampedX(for: viewport))
             collectionView.contentOffset.y = 0
+            reportShown()
             if !first { focusIdentity = nil }
         }
         if let request = view.request, request.id != requestID {
@@ -310,6 +321,9 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             anchor = max(request.viewport, Date())
             beginUserJump()
             setOffset(for: viewport, animated: true)
+            // #393: beyond the loaded data the grid stops at its clamp and waits there for the data (a reload or a forward
+            // extension); the chips keep to what it shows (`shownChanged`) until it gets there.
+            pendingJump = GuideGridMath.pendingJump(viewport: viewport, shown: shownStart)
             // Now / Earlier / Later / Jump to: the programme under the new
             // anchor in the focused row (else the first visible row) becomes
             // the grid's preferred focus. Now and Jump to… move focus into
@@ -670,11 +684,30 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
                                      duration: layout.loadedDuration, metrics: layout.metrics)
     }
 
+    /// #393: the time the grid shows at its left edge for the committed viewport (short of it beyond the loaded data).
+    private var shownStart: Date {
+        GuideGridMath.shownStart(viewport: viewport, origin: layout.origin, duration: layout.loadedDuration, metrics: layout.metrics)
+    }
+
+    /// #393: tells GuideView what the grid now shows, only when that changed (a move, a clamp, new data; never per scroll
+    /// frame). A waiting request ends once the grid shows it.
+    private func reportShown() {
+        let shown = shownStart
+        if pendingJump != nil { pendingJump = GuideGridMath.pendingJump(viewport: viewport, shown: shown) }
+        guard actions?.shownChanged != nil, shown != lastShown else { return }
+        lastShown = shown
+        DispatchQueue.main.async { [weak self] in self?.actions?.shownChanged?(shown) }
+    }
+
     private func commit(_ viewport: Date) {
+        pendingJump = nil // #393: any new commit (a scroll, a focus move, a request, a reset) replaces a waiting one
         guard viewport != self.viewport else { return }
         self.viewport = viewport
         // Read by the UI tests to check which moves scroll the grid.
         collectionView.accessibilityValue = ISO8601DateFormatter().string(from: viewport)
+        // #393: what the grid shows goes to GuideView ahead of the viewport, so the iPad's strip, handed back from its live
+        // edge by the viewport, already has the new left edge (never a frame on the old one).
+        reportShown()
         let reported = viewport
         DispatchQueue.main.async { [weak self] in self?.actions?.viewportChanged(reported) }
     }
@@ -702,6 +735,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             collectionView.setX(target)
             collectionView.layoutIfNeeded()
         }
+        reportShown()
     }
 
     /// Called on every animation frame (and once after a redirect): a pending

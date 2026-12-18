@@ -102,7 +102,8 @@ nonisolated enum GuidePadDays {
         return Date(timeIntervalSince1970: ((t + 0.5) / 60).rounded(.down) * 60)
     }
 
-    /// 1.11.1 (item 11): what the lit chip reads: the live left edge while the grid scrolls, else the committed viewport.
+    /// 1.11.1 (item 11): what the lit chip reads: the live left edge while the grid scrolls, else `committed`, which GuideView
+    /// passes as what the grid reports it shows (#393: `GuideMoment.shown`, not a viewport still waiting for its data).
     static func visibleStart(edge: Date?, committed: Date) -> Date { edge ?? committed }
 
     /// 1.11.1 (item 11): whether a scroll offset may drive the strip live: a finger's drag or its deceleration, and not while
