@@ -821,7 +821,8 @@ final class SportFollowSettingsModel: ObservableObject {
         case .add:
             return entry(sport)?.leagues.contains(league) == true ? change : nil
         case .remove:
-            return entry(sport)?.leagues.contains(league) == false ? change : nil
+            // (first Mac run) a later off that stopped the sport took this one's competition with it: still removed
+            return entry(sport)?.leagues.contains(league) != true ? change : nil
         case .stopSport:
             // Codex fix check (server: a team rule whose maker follows none of its sport's competitions books nothing,
             // Q2): the sport stopped is the plain follows PUT; its team rules are left alone and resume with its Undo.

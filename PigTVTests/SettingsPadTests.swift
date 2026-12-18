@@ -30,7 +30,7 @@ final class SettingsPadTests: XCTestCase {
         unread.sportFollows = nil
         unread.guideLoaded = false
         let rows = SettingsMenu.rows([.sport, .tvGuide, .account], unread)
-        XCTAssertEqual(rows.map(\.value), [nil, nil, nil, "tester · 127.0.0.1"])
+        XCTAssertEqual(rows.map(\.value), [nil, nil, "tester · 127.0.0.1"])
     }
 
     /// R9: two columns, the order kept: down the left (the larger half), then down the right.

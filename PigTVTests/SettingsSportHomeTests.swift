@@ -683,7 +683,9 @@ final class SettingsSportHomeModelTests: XCTestCase {
         let again = await model.unfavourite(villa)
         XCTAssertNil(again, "M4: no Undo for an off that changed nothing")
 
-        let unfollowed = await model.unfollowNow("Football", "Arsenal")
+        // the card of Arsenal's ESPN team (a card drawn without the id is stale once the name has one: Codex R2 M3)
+        let arsenal = try XCTUnwrap(model.entry("Football")?.ids(of: "Arsenal").first)
+        let unfollowed = await model.unfollowNow("Football", "Arsenal", team: arsenal)
         let removed = try XCTUnwrap(unfollowed)
         XCTAssertEqual(removed.ids.map(\.espnId), ["359"])
         XCTAssertFalse(model.entry("Football")?.teams.contains("Arsenal") ?? true, "Q4: at once, no question")
