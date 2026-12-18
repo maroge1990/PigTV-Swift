@@ -1735,6 +1735,51 @@ final class BrowseModel: ObservableObject {
         removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
     }
 
+    /// 1.17.0 (Mock 18, and a group's Delete in the hold menu): several recordings deleted at once, no question. Each is
+    /// hidden at once and one Undo toast ("3 recordings deleted") holds them all; when it ends (10 s, or the app goes to the
+    /// background) each goes through the same logged removal as one Delete (`sendRemoval`), and Undo puts every one back.
+    /// One already being removed (its own Undo open, or sent with no answer) is left to that removal. A single one is an
+    /// ordinary Delete.
+    func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter) {
+        var seen = Set<Int>()
+        let fresh = items.filter { item in
+            let key = PendingRemoval.key(.recording, item.id)
+            return seen.insert(item.id).inserted && !recordingStore.pendingRemovals.contains(key)
+                && recordingStore.uncertainRemovals[key] == nil
+        }
+        guard !fresh.isEmpty else { return }
+        if fresh.count == 1 {
+            deleteWithUndo(fresh[0], presenter: presenter)
+            return
+        }
+        PigHaptic.play(.delete)
+        let keys = fresh.map { PendingRemoval.key(.recording, $0.id) }
+        for item in fresh { deletesBegun[item.id, default: 0] += 1 }
+        for key in keys {
+            recordingStore.pendingRemovals.insert(key)
+            openUndoKeys.insert(key) // never replayed from the log while the toast is open
+        }
+        let ids = fresh.map(\.id)
+        presenter.offerUndo(RecordedRules.deletedWords(fresh.count), key: "recordings:" + ids.map(String.init).joined(separator: ","),
+                            undone: { [weak self] in
+            guard let self else { return }
+            for key in keys {
+                self.openUndoKeys.remove(key)
+                self.recordingStore.pendingRemovals.remove(key)
+                // Undo is a decision: nothing of these runs later, whatever an earlier attempt left logged.
+                if let scope = self.removalScope { self.removalLog.remove(scope: scope, key: key) }
+            }
+        }) { [weak self] in
+            guard let self else { return }
+            for id in ids {
+                self.openUndoKeys.remove(PendingRemoval.key(.recording, id))
+                let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0) }
+                if let op, !self.isFixture { self.removalLog.add(op) }
+                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op)
+            }
+        }
+    }
+
     func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         let message = item.status == "recording" ? "Recording of \(item.title) stopped" : "Recording of \(item.title) cancelled"
         removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)

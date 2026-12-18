@@ -418,6 +418,8 @@ final class RecordingDownloads {
     @ObservationIgnored private var outcomesKept = false
     /// The manifest is there but could not be read: nothing is saved over it, reconciled or swept until Sign out.
     private(set) var manifestUnreadable = false
+    /// 1.17.0 (Q4): the downloads whose Remove waits on its Undo, by key (`removeWithUndo`): hidden, not yet removed.
+    private(set) var removing: Set<String> = []
     @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
     static let ownerKey = "pigtv.downloads.owner"
     static let ownerCredentialKey = "pigtv.downloads.owner.credential"
@@ -625,7 +627,7 @@ final class RecordingDownloads {
     // MARK: Reading
 
     func list(scope: String) -> [RecordingDownload] {
-        RecordingDownloadRules.ordered(items.values.filter { $0.scope == scope })
+        RecordingDownloadRules.ordered(items.values.filter { $0.scope == scope && !removing.contains($0.id) })
     }
 
     /// The Offline screen: the downloads of the account signed in last, when it is on this server and the saved sign-in
@@ -637,7 +639,8 @@ final class RecordingDownloads {
 
     func item(_ recording: Recording, client: APIClient) -> RecordingDownload? {
         guard let scope = Self.scope(client) else { return nil }
-        return items[RecordingDownloadRules.key(scope: scope, id: recording.id)]
+        let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
+        return removing.contains(key) ? nil : items[key]
     }
 
     /// The media for a finished download whose file is still there.
@@ -704,6 +707,9 @@ final class RecordingDownloads {
         guard RecordingDownloadRules.canDownload(recording), let scope = Self.scope(client), let session else { return }
         if owner != scope || ownerCredential != client.credentialFingerprint { signedIn(client) }
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
+        // 1.17.0 (Q4): Download pressed while that download's Remove waits on its Undo: the removal is done now, then a
+        // new download starts (its toast's end finds nothing left to remove).
+        if removing.remove(key) != nil, let existing = items[key] { remove(existing) }
         if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
             // Room for the whole file (Codex round 6 of #374): a resume the server cannot honour starts again from zero.
@@ -813,8 +819,28 @@ final class RecordingDownloads {
         return true
     }
 
+    /// 1.17.0 (Q4, iPad): Remove download acts at once with Undo, no question. The download is hidden at once (from every
+    /// list, its card's button and Play, which streams meanwhile) and removed when the toast ends (10 s, or the app goes
+    /// to the background); Undo shows it again, file and all. Stopping a download in progress is not this (it is at once).
+    func removeWithUndo(_ item: RecordingDownload, presenter: AppPresenter) {
+        let key = item.id
+        guard items[key] != nil, removing.insert(key).inserted else { return }
+        PigHaptic.play(.delete)
+        presenter.offerUndo(Self.removedWords(item), key: "download:\(key)", undone: { [weak self] in
+            self?.removing.remove(key)
+        }) { [weak self] in
+            // Gone meanwhile (Sign out, Download pressed again, another removal): nothing left to do.
+            guard let self, self.removing.remove(key) != nil, let current = self.items[key] else { return }
+            self.remove(current)
+        }
+    }
+
+    /// The Undo toast's words: "Download removed: The Chase".
+    nonisolated static func removedWords(_ item: RecordingDownload) -> String { "Download removed: \(item.recording.title)" }
+
     /// Sign out: every download goes, and every file in the folder with them; the owner is forgotten.
     func removeAll() {
+        removing = []
         for task in preparing.values { task.cancel() }
         for task in tasks.values { task.cancel() }
         preparing = [:]

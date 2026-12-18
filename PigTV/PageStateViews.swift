@@ -114,9 +114,12 @@ struct PigEmptyState: View {
             }
             Text(title).font(PigStateMetrics.title).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(text).font(PigStateMetrics.text).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
-                .frame(maxWidth: PigStateMetrics.textWidth)
-                .fixedSize(horizontal: false, vertical: true)
+            // 1.17.0 (item 9): an empty state with no hint line draws the title alone.
+            if !text.isEmpty {
+                Text(text).font(PigStateMetrics.text).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
+                    .frame(maxWidth: PigStateMetrics.textWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let action {
                 Button(action: action.run) {
                     if let image = action.systemImage { Label(action.label, systemImage: image) } else { Text(action.label) }

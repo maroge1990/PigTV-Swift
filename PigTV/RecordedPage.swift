@@ -1,0 +1,1167 @@
+import SwiftUI
+
+// 1.17.0 (BRIEF-1.17.0, Mocks 12-18): Recordings › Recorded on the Apple TV and the iPad. The header ("Recordings" and
+// the section strip Recorded / Scheduled N / Recurring N, the filter pill at the right), then Continue watching (partly
+// watched, newest first, the fourth card peeking) and the library: a four-column grid of Sport-home cards, one per
+// recording, event (a game's or weekend's parts) or series (a programme's episodes on one channel). A press plays by its
+// context (`RecordedRules.press`); a hold opens the centred menu (Mock 17); a group opens its panel at the right (Mocks
+// 13, 15); the filter is a right panel too (Mock 16). Select several (Mock 18) deletes at once with one Undo. What each
+// part says and does is `RecordedRules`; the iPhone keeps its own page.
+
+/// The page's sizes from its width: four library columns, Continue watching three cards and a peek.
+nonisolated struct RecordedLayout: Equatable, Sendable {
+    let width: CGFloat
+
+    #if os(tvOS)
+    static let margin: CGFloat = 80
+    static let gap: CGFloat = 40
+    static let top: CGFloat = 0
+    #else
+    var margin: CGFloat { CGFloat(PadMetrics(width: Double(width), height: 0).margin) }
+    static let gap: CGFloat = 16
+    static let top = CGFloat(PadMetrics.contentTop)
+    #endif
+
+    #if os(tvOS)
+    var margin: CGFloat { Self.margin }
+    #endif
+    var content: CGFloat { max(0, width - 2 * margin) }
+    var columns: Int { 4 }
+    var cardWidth: CGFloat { max(0, (content - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)) }
+    var cardHeight: CGFloat { (cardWidth * 0.56).rounded() }
+    /// Continue watching: three whole cards and a third of the fourth.
+    var continueWidth: CGFloat { max(0, (content - Self.gap * 3) / 3.3) }
+    var continueHeight: CGFloat { (continueWidth * 0.5).rounded() }
+    var panelWidth: CGFloat {
+        #if os(tvOS)
+        760
+        #else
+        max(320, width * 0.45)
+        #endif
+    }
+}
+
+/// What a card or panel header shows, read from the recording and the Sport data loaded.
+struct RecordedLook {
+    var competition: String?
+    var day: String?
+    var sides: [RecordingSides.Side] = []
+    var followedSides: Set<Int> = []
+    var title: String
+    var subtitle: String?
+    var logo: String?
+    var league: String?
+    var followed = false
+    var isSport = false
+}
+
+/// A play choice asked (Mock 14).
+struct RecordedChoiceRequest: Identifiable {
+    let id = UUID()
+    let recording: Recording
+    let live: Bool
+    let position: Double
+    let look: RecordedLook
+    let meta: String
+}
+
+/// A hold menu asked (Mock 17).
+struct RecordedHoldRequest: Identifiable {
+    let id = UUID()
+    let tile: RecordedRules.Tile
+    let rows: [RecordedRules.Hold]
+    let look: RecordedLook
+    let meta: String
+    /// iPad: the download row for one finished recording ("Download", "Remove download"), nil elsewhere.
+    var download: String? = nil
+}
+
+/// The right panel up: a group's parts, or the filter (a row's options when `row` is set).
+enum RecordedPanel: Equatable {
+    case group(String)
+    case filter(RecordedRules.Row?)
+}
+
+struct RecordedPage<Other: View>: View {
+    let model: BrowseModel
+    let presenter: AppPresenter
+    /// The recordings shown (the shelf, without those being removed).
+    let shelf: [Recording]
+    /// Content (the library), or the state's own view (loading, failed, empty) under the header.
+    let hasContent: Bool
+    let scheduledCount: Int
+    let recurringCount: Int
+    let openSection: (RecordedRules.Section) -> Void
+    /// A recording with nothing to play yet: its page (the TV) or card (the iPad).
+    let openDetails: (Recording) -> Void
+    let play: (RecordingPlay) -> Void
+    var showsDownloads = false
+    var openDownloads: () -> Void = {}
+    @ViewBuilder let other: () -> Other
+
+    @ObservedObject private var navigation: RecordingsNavigation
+    @State private var panel: RecordedPanel?
+    @State private var choice: RecordedChoiceRequest?
+    @State private var hold: RecordedHoldRequest?
+    @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
+    @State private var selecting = false
+    @State private var selection = RecordedRules.Selection()
+    @State private var gate = RecordedRules.HoldGate()
+    @State private var watchPress: UUID?
+    #if os(tvOS)
+    @FocusState private var focus: String?
+    #endif
+
+    init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], hasContent: Bool, scheduledCount: Int,
+         recurringCount: Int, openSection: @escaping (RecordedRules.Section) -> Void,
+         openDetails: @escaping (Recording) -> Void, play: @escaping (RecordingPlay) -> Void,
+         showsDownloads: Bool = false, openDownloads: @escaping () -> Void = {},
+         @ViewBuilder other: @escaping () -> Other) {
+        self.model = model
+        self.presenter = presenter
+        self.shelf = shelf
+        self.hasContent = hasContent
+        self.scheduledCount = scheduledCount
+        self.recurringCount = recurringCount
+        self.openSection = openSection
+        self.openDetails = openDetails
+        self.play = play
+        self.showsDownloads = showsDownloads
+        self.openDownloads = openDownloads
+        self.other = other
+        _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
+    }
+
+    // MARK: What the page reads
+
+    private var front: SportFront? { model.sportFront.front }
+    private var games: [SportsGame] { front?.games ?? [] }
+    private var known: [RecordTeam] { RecordingTeams.known(games: games, follows: front?.follows ?? []) }
+
+    private func factsTable() -> [Int: RecordedRules.Facts] {
+        let follows = front?.follows.map(\.name) ?? []
+        let labels = model.sportFront.labels
+        let games = games, known = known
+        var table: [Int: RecordedRules.Facts] = [:]
+        for item in shelf {
+            let game = RecordingsTV.game(for: item, in: games)
+            let teams = RecordingTeams.match(item, games: games, known: known)?.map(\.name) ?? []
+            let league = game?.league
+            var facts = RecordedRules.Facts()
+            facts.isSport = RecordingsTV.isSport(item, games: games)
+            facts.league = league.map { SportLabels.label($0, in: labels) }
+            if let league, let front { facts.sport = SportFrontLayout.sport(of: league, in: front) }
+            facts.teams = teams
+            facts.followed = game?.followed == true
+                || teams.contains { team in follows.contains { RecordingTeams.same(team, $0) || RecordingTeams.same($0, team) } }
+            table[item.id] = facts
+        }
+        return table
+    }
+
+    private func progress(_ item: Recording) -> RecordingProgress { model.progress(for: item) }
+
+    private func look(_ item: Recording, facts: RecordedRules.Facts) -> RecordedLook {
+        let card = SportHomeRules.catchUpCard(item, front: front, labels: model.sportFront.labels)
+        let game = RecordingsTV.game(for: item, in: games)
+        let follows = front?.follows.map(\.name) ?? []
+        var look = RecordedLook(title: item.title)
+        look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) }
+        look.isSport = facts.isSport
+        look.followed = facts.followed
+        look.league = game?.league
+        if facts.isSport {
+            look.competition = card.competition ?? facts.league
+            look.sides = card.sides
+            look.title = card.title
+            look.subtitle = card.subtitle
+            look.logo = game?.cachedCompetitionLogo
+            look.followedSides = Set(card.sides.indices.filter { index in
+                follows.contains { RecordingTeams.same(card.sides[index].name, $0) || RecordingTeams.same($0, card.sides[index].name) }
+            })
+        } else {
+            look.competition = item.channel_name
+            look.subtitle = nil
+        }
+        return look
+    }
+
+    private func groupLook(_ tile: RecordedRules.Tile, facts: RecordedRules.Facts) -> RecordedLook {
+        var look = look(tile.lead, facts: facts)
+        if tile.kind == .event {
+            look.title = look.sides.count == 2 ? look.title : RecordedRules.title(tile)
+        }
+        look.subtitle = RecordedRules.partsWords(tile)
+        return look
+    }
+
+    // MARK: Body
+
+    var body: some View {
+        let table = factsTable()
+        let facts: (Recording) -> RecordedRules.Facts = { table[$0.id] ?? .none }
+        let tiles = RecordedRules.tiles(shelf, facts: facts)
+        let filter = RecordedRules.normalized(navigation.recordedFilter, tiles: tiles, facts: facts, progress: progress)
+        let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
+        let continuing = filter.isActive || selecting ? [] : RecordedRules.continueWatching(shelf, progress: progress)
+        return GeometryReader { proxy in
+            let layout = RecordedLayout(width: proxy.size.width)
+            ZStack(alignment: .trailing) {
+                page(layout: layout, tiles: tiles, library: library, continuing: continuing, filter: filter, facts: facts)
+                    .opacity(panel == nil ? 1 : 0.45)
+                    #if os(tvOS)
+                    .disabled(panel != nil)
+                    #else
+                    .allowsHitTesting(panel == nil)
+                    #endif
+                if let panel {
+                    #if os(iOS)
+                    Color.clear.contentShape(Rectangle()).onTapGesture { closePanel() }.accessibilityHidden(true)
+                    #endif
+                    panelView(panel, tiles: tiles, library: library, filter: filter, facts: facts)
+                        .frame(width: layout.panelWidth)
+                        .padding(.vertical, PigSpacing.l)
+                        .padding(.trailing, layout.margin)
+                        .padding(.top, RecordedLayout.top)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .pigAnimation(value: panel)
+        .onChange(of: library.map(\.id)) { old, new in
+            selection.keep(tiles)
+            if case .group(let id) = panel, !new.contains(id) { panel = nil }
+            #if os(tvOS)
+            // Default (brief): after a removal focus goes to the next card, else the previous one.
+            if let focused = focus, focused.hasPrefix("l:") {
+                let removed = Set(old).subtracting(new)
+                let order = old
+                if let target = RecordedRules.focusAfterRemoval(order: order, removed: removed, focused: String(focused.dropFirst(2))),
+                   target != String(focused.dropFirst(2)) {
+                    Task { focus = "l:" + target }
+                }
+            }
+            #endif
+        }
+        .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }
+        .pigPopUp(item: $choice, afterClose: runAfter) { asked in
+            RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })
+                .pigPopUpPresentation(width: .narrow)
+        }
+        .pigPopUp(item: $hold, afterClose: runAfter) { asked in
+            RecordedHoldCard(request: asked, client: model.client, pick: { holdPicked($0, asked) },
+                             download: { downloadPicked(asked) }, close: { hold = nil })
+                .pigPopUpPresentation(width: .narrow)
+        }
+        .closesForOutsidePlay {
+            choice = nil
+            hold = nil
+        }
+        .onDisappear { watchPress = nil }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded")
+    }
+
+    private func runAfter() {
+        guard let action = after.take() else { return }
+        action()
+    }
+
+    // MARK: The page
+
+    private func page(layout: RecordedLayout, tiles: [RecordedRules.Tile], library: [RecordedRules.Tile],
+                      continuing: [Recording], filter: RecordedRules.Filter,
+                      facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            header(library: library, filter: filter)
+            if model.actionError != nil || model.actionMessage != nil {
+                Text(model.actionError ?? model.actionMessage ?? "").font(.system(size: RecordedText.meta))
+                    .foregroundStyle(Color.pigSecondary).lineLimit(2)
+            }
+            if hasContent {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: PigSpacing.section) {
+                        if !continuing.isEmpty {
+                            continueRow(continuing, layout: layout, facts: facts)
+                        }
+                        libraryGrid(library, filter: filter, layout: layout, facts: facts)
+                    }
+                    .padding(.bottom, PigSpacing.l)
+                    .padding(.vertical, PigSpacing.s)
+                }
+                .scrollClipDisabled()
+                #if os(iOS)
+                .refreshable { await model.loadRecordings(); await model.reloadRules() }
+                #endif
+            } else {
+                ScrollView(.vertical) { other() }
+            }
+        }
+        .padding(.horizontal, layout.margin)
+        .padding(.top, RecordedLayout.top)
+        #if os(tvOS)
+        .onExitCommand(perform: selecting ? cancelSelecting : nil)
+        #endif
+    }
+
+    // MARK: Header (item 1)
+
+    @ViewBuilder
+    private func header(library: [RecordedRules.Tile], filter: RecordedRules.Filter) -> some View {
+        HStack(alignment: .center, spacing: PigSpacing.l) {
+            #if os(tvOS)
+            Text(selecting ? RecordedRules.selectedHeading(selection.count) : RecordedRules.pageTitle)
+                .font(.system(size: PigType.pageTitle, weight: .bold)).lineLimit(1).fixedSize()
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(selecting ? "recorded.selected" : "page.header.title")
+            #else
+            if selecting {
+                Text(RecordedRules.selectedHeading(selection.count))
+                    .font(.system(size: PigPadType.heading, weight: .bold)).lineLimit(1).fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("recorded.selected")
+            }
+            #endif
+            if !selecting {
+                HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
+                    ForEach(RecordedRules.Section.allCases) { section in
+                        RecordedPill(title: RecordedRules.sectionTitle(section, scheduled: scheduledCount, recurring: recurringCount),
+                                     selected: section == .recorded) {
+                            if section != .recorded { openSection(section) }
+                        }
+                        .accessibilityIdentifier("recordings.section.\(section.rawValue)")
+                    }
+                }
+                #if os(tvOS)
+                .focusSection()
+                #endif
+            }
+            Spacer(minLength: 0)
+            #if os(iOS)
+            if showsDownloads && !selecting {
+                Button(action: openDownloads) {
+                    Text("Downloads ›").font(.system(size: CGFloat(PadMetrics.linkSize), weight: .semibold))
+                        .foregroundStyle(Color.pigAccentText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("recordings.downloads")
+            }
+            #endif
+            if selecting {
+                RecordedPill(title: "Cancel", selected: false) { cancelSelecting() }
+                    .accessibilityIdentifier("recorded.select.cancel")
+                RecordedPill(title: RecordedRules.deleteTitle(selection.count), selected: false, danger: true) {
+                    deleteSelected()
+                }
+                .disabled(selection.isEmpty)
+                .accessibilityIdentifier("recorded.select.delete")
+            } else if hasContent {
+                RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
+                    .accessibilityIdentifier("recorded.filter")
+            }
+        }
+        #if os(tvOS)
+        .focusSection()
+        #endif
+    }
+
+    // MARK: Continue watching (item 2)
+
+    private func continueRow(_ items: [Recording], layout: RecordedLayout,
+                             facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            Text("Continue watching").font(.system(size: RecordedText.heading, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: RecordedLayout.gap) {
+                    ForEach(items) { item in
+                        let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
+                        cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)),
+                                   metrics: SportHomeCardMetrics(width: layout.continueWidth, height: layout.continueHeight),
+                                   continuing: true, facts: facts)
+                    }
+                }
+                .padding(.vertical, PigSpacing.s)
+            }
+            .scrollClipDisabled()
+            #if os(tvOS)
+            .focusSection()
+            #endif
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.continue")
+    }
+
+    // MARK: Library (item 2)
+
+    private func libraryGrid(_ library: [RecordedRules.Tile], filter: RecordedRules.Filter, layout: RecordedLayout,
+                             facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
+                Text("Library").font(.system(size: RecordedText.heading, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(RecordedRules.countsLine(library, filter: filter)).font(.system(size: RecordedText.meta))
+                    .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+                    .accessibilityIdentifier("recorded.counts")
+            }
+            if library.isEmpty {
+                Text("Nothing matches").font(.system(size: RecordedText.title)).foregroundStyle(Color.pigSecondary)
+                    .padding(.vertical, PigSpacing.l)
+                    .accessibilityIdentifier("recorded.library.empty")
+            } else {
+                let metrics = SportHomeCardMetrics(width: layout.cardWidth, height: layout.cardHeight)
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.cardWidth), spacing: RecordedLayout.gap, alignment: .top),
+                                         count: layout.columns),
+                          alignment: .leading, spacing: RecordedLayout.gap) {
+                    ForEach(library) { tile in
+                        let lead = facts(tile.lead)
+                        cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
+                                   metrics: metrics, continuing: false, facts: facts)
+                    }
+                }
+                #if os(tvOS)
+                .focusSection()
+                #endif
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.library")
+    }
+
+    private func cardButton(_ tile: RecordedRules.Tile, id: String, look: RecordedLook, metrics: SportHomeCardMetrics,
+                            continuing: Bool, facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        let state = RecordedRules.state(tile, progress: progress)
+        let selected: Bool? = selecting ? selection.contains(tile) : nil
+        return Button {
+            guard gate.pressed(at: Date()) else { return }
+            if selecting { selection.toggle(tile) } else { press(tile, look: look) }
+        } label: {
+            RecordedCard(tile: tile, look: look, state: state, client: model.client, metrics: metrics, continuing: continuing,
+                         selected: selected, progressWords: progressWords(tile), watchedWords: RecordedRules.watchedWords(tile, progress: progress))
+        }
+        .buttonStyle(SportGameTileStyle())
+        .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in
+            guard !selecting else { return }
+            gate.held(at: Date())
+            openHold(tile, look: look)
+        })
+        #if os(tvOS)
+        .focused($focus, equals: id)
+        #endif
+        .accessibilityLabel(RecordedCard.words(tile: tile, look: look, state: state, selected: selected))
+        .accessibilityAddTraits(selected == true ? .isSelected : [])
+        .accessibilityIdentifier("recorded.card.\(id)")
+    }
+
+    private func progressWords(_ tile: RecordedRules.Tile) -> (words: String, fraction: Double)? {
+        let item = tile.lead
+        guard !tile.isGroup, let fraction = progress(item).fraction, let total = item.duration_sec, total > 0 else { return nil }
+        return (RecordedRules.progressWords(position: item.position_sec ?? 0, duration: total), fraction)
+    }
+
+    // MARK: Press (item 3)
+
+    private func press(_ tile: RecordedRules.Tile, look: RecordedLook) {
+        switch RecordedRules.press(tile, progress: progress) {
+        case .panel: panel = .group(tile.id)
+        case .details: openDetails(tile.lead)
+        case .live:
+            choice = RecordedChoiceRequest(recording: tile.lead, live: true, position: 0, look: look, meta: meta(tile.lead, look: look, part: nil))
+        case .watch: watch(tile.lead, look: look, part: nil)
+        }
+    }
+
+    /// Asks the server where this login is (`watchStart`): not started or watched plays from the start; partly watched
+    /// opens the play choice. A newer press, a delete or leaving the page drops the answer.
+    private func watch(_ item: Recording, look: RecordedLook, part: (index: Int, count: Int)?) {
+        let press = UUID()
+        watchPress = press
+        let deletes = model.deletesBegun(for: item.id)
+        Task {
+            let start = await model.watchStart(item)
+            guard watchPress == press, model.deletesBegun(for: item.id) == deletes, !model.isBeingRemoved(item),
+                  model.recordings.contains(where: { $0.id == item.id }) else { return }
+            watchPress = nil
+            switch start {
+            case .fromStart: play(RecordingPlay(recording: item, fromBeginning: true))
+            case .ask(let position):
+                choice = RecordedChoiceRequest(recording: item, live: false, position: position, look: look,
+                                               meta: meta(item, look: look, part: part))
+            }
+        }
+    }
+
+    private func meta(_ item: Recording, look: RecordedLook, part: (index: Int, count: Int)?) -> String {
+        RecordedRules.choiceMeta(competition: look.isSport ? look.competition : nil, channel: item.channel_name, day: look.day, part: part)
+    }
+
+    private func pick(_ picked: RecordedRules.Choice, _ asked: RecordedChoiceRequest) {
+        let item = asked.recording
+        let playing: RecordingPlay
+        switch picked {
+        case .resume: playing = RecordingPlay(recording: item, resumeAt: asked.position)
+        case .startAgain: playing = RecordingPlay(recording: item, fromBeginning: true)
+        case .watchFromStart: playing = RecordingPlay(recording: item, fromStart: true)
+        case .watchFromLive: playing = RecordingPlay(recording: item, fromLive: true)
+        }
+        let play = play
+        after.choose { play(playing) }
+        choice = nil
+    }
+
+    // MARK: Hold menu (item 6)
+
+    private func openHold(_ tile: RecordedRules.Tile, look: RecordedLook) {
+        var request = RecordedHoldRequest(tile: tile, rows: RecordedRules.holdRows(tile, progress: progress), look: look,
+                                          meta: tile.isGroup ? RecordedRules.partsWords(tile) : meta(tile.lead, look: look, part: nil))
+        #if os(iOS)
+        if !tile.isGroup, RecordingDownloadRules.canDownload(tile.lead) {
+            let current = RecordingDownloads.shared.item(tile.lead, client: model.client)
+            request.download = current?.state == .done ? RecordedRules.removeDownload
+                : RecordingsPad.downloadTitle(current?.state, progress: RecordingDownloadsText.progress(current))
+        }
+        #endif
+        hold = request
+    }
+
+    private func holdPicked(_ row: RecordedRules.Hold, _ asked: RecordedHoldRequest) {
+        let tile = asked.tile
+        let model = model, presenter = presenter, play = play
+        switch row {
+        case .startAgain:
+            let item = tile.lead
+            let playing = item.canWatchFromStart ? RecordingPlay(recording: item, fromStart: true)
+                : RecordingPlay(recording: item, fromBeginning: true)
+            after.choose { play(playing) }
+        case .watched, .unwatched:
+            let target = row == .watched
+            let parts = tile.parts.filter { $0.status == "completed" }
+            after.choose { Task { for part in parts { await model.toggleWatched(part, to: target) } } }
+        case .delete:
+            // No confirmation: deleted at once, with Undo (UI.undoable, 10 s).
+            let parts = tile.parts
+            after.choose {
+                if parts.count == 1 { model.deleteWithUndo(parts[0], presenter: presenter) }
+                else { model.deleteSeveralWithUndo(parts, presenter: presenter) }
+            }
+        case .selectSeveral:
+            after.choose {
+                selection = .init()
+                selection.toggle(tile)
+                selecting = true
+                panel = nil
+            }
+        }
+        hold = nil
+    }
+
+    private func downloadPicked(_ asked: RecordedHoldRequest) {
+        #if os(iOS)
+        let item = asked.tile.lead
+        let client = model.client, presenter = presenter
+        let downloads = RecordingDownloads.shared
+        after.choose {
+            let current = downloads.item(item, client: client)
+            switch current?.state {
+            case nil, .failed: downloads.download(item, client: client)
+            case .preparing, .downloading: if let current { downloads.remove(current) }
+            // 1.17.0 (Q4): removed at once, with Undo.
+            case .done: if let current { downloads.removeWithUndo(current, presenter: presenter) }
+            }
+        }
+        #endif
+        hold = nil
+    }
+
+    // MARK: Select several (item 7)
+
+    private func cancelSelecting() {
+        selecting = false
+        selection = .init()
+    }
+
+    private func deleteSelected() {
+        let items = model.recordings.filter { selection.ids.contains($0.id) }
+        selecting = false
+        selection = .init()
+        guard !items.isEmpty else { return }
+        model.deleteSeveralWithUndo(items, presenter: presenter)
+    }
+
+    // MARK: Panels (items 4, 5)
+
+    private func closePanel() {
+        // A filter row's options go back to the rows; anything else closes.
+        if case .filter(.some)? = panel { panel = .filter(nil) } else { panel = nil }
+    }
+
+    @ViewBuilder
+    private func panelView(_ panel: RecordedPanel, tiles: [RecordedRules.Tile], library: [RecordedRules.Tile],
+                           filter: RecordedRules.Filter, facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        switch panel {
+        case .group(let id):
+            if let tile = tiles.first(where: { $0.id == id }) {
+                let look = groupLook(tile, facts: facts(tile.lead))
+                RecordedGroupPanel(tile: tile, look: look, meta: groupMeta(tile, look: look),
+                                   names: RecordedRules.partNames(tile), progress: progress, client: model.client,
+                                   press: { index in pressPart(tile, index: index, look: look) },
+                                   close: { self.panel = nil })
+            }
+        case .filter(let row):
+            RecordedFilterPanel(row: row, tiles: tiles, filter: filter, matches: library.count, facts: facts, progress: progress,
+                                set: { navigation.recordedFilter = $0 },
+                                open: { self.panel = .filter($0) },
+                                close: closePanel)
+        }
+    }
+
+    private func groupMeta(_ tile: RecordedRules.Tile, look: RecordedLook) -> String {
+        switch tile.kind {
+        case .series:
+            // Mock 15: channel · N episodes (the rows carry no season).
+            return [tile.lead.channel_name, RecordedRules.partsWords(tile)].compactMap { $0 }.joined(separator: " · ")
+        case .event, .single:
+            return [look.competition, look.day, RecordedRules.partsWords(tile)].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    /// A part pressed in the panel: as a card of its own (part-watched opens the play choice, "2 of 5" in its meta).
+    private func pressPart(_ tile: RecordedRules.Tile, index: Int, look: RecordedLook) {
+        let item = tile.parts[index]
+        let part = (index: index, count: tile.parts.count)
+        switch RecordedRules.press(item, progress: progress(item)) {
+        case .details: openDetails(item)
+        case .live:
+            choice = RecordedChoiceRequest(recording: item, live: true, position: 0, look: look, meta: meta(item, look: look, part: part))
+        case .watch: watch(item, look: look, part: part)
+        case .panel: break
+        }
+    }
+}
+
+// MARK: Pieces
+
+enum RecordedText {
+    #if os(tvOS)
+    static let heading = PigType.sectionTitle
+    static let title = PigType.cardTitle
+    static let meta = PigType.body
+    static let row = PigType.cardTitle
+    #else
+    static let heading = PigPadType.heading
+    static let title = PigPadType.cardTitle
+    static let meta = PigPadType.label
+    static let row = PigPadType.rowTitle
+    #endif
+}
+
+/// A header pill: the TV's root pill, the iPad's touch pill. `danger`: Delete N's red words.
+struct RecordedPill: View {
+    let title: String
+    let selected: Bool
+    var danger = false
+    let action: () -> Void
+
+    var body: some View {
+        let words = Text(title).foregroundStyle(danger ? Color.pigDangerText : selected ? Color.pigAccentText : Color.pigText)
+        #if os(tvOS)
+        Button(action: action) { words }.buttonStyle(PigRootPillStyle(selected: selected))
+        #else
+        Button(action: action) { words }.buttonStyle(RecordPadPillStyle(selected: selected))
+        #endif
+    }
+}
+
+/// A library or Continue watching card (Mock 12): Sport-home style. Top line: the competition (a show's channel) and the
+/// day, or the red dot and "Recording" while it records. Then the two sides (badges, names, the followed star), an
+/// event's logo and title, or a show's art and title. Bottom: the pink "Unwatched", the progress ("38 min of 1 h 30 min"
+/// and the bar), "Watched" (the card dimmed), or a group's parts and how many are watched.
+struct RecordedCard: View {
+    let tile: RecordedRules.Tile
+    let look: RecordedLook
+    let state: RecordedRules.WatchState
+    let client: APIClient
+    let metrics: SportHomeCardMetrics
+    let continuing: Bool
+    /// Select several: chosen (pink outline and tick) or not; nil when not selecting.
+    let selected: Bool?
+    let progressWords: (words: String, fraction: Double)?
+    let watchedWords: String
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            SportHomeTopLine(left: look.competition, right: tile.isRecording ? RecordedRules.recordingWord : look.day,
+                             live: tile.isRecording, metrics: metrics)
+            Spacer(minLength: PigSpacing.xs)
+            middle
+            Spacer(minLength: PigSpacing.xs)
+            bottom
+        }
+        .padding(metrics.padding)
+        .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
+        .background { SportHomeCardSurface(league: look.league, followed: look.followed) }
+        .clipShape(shape)
+        .opacity(state == .watched && selected == nil ? 0.6 : 1)
+        .overlay {
+            if selected == true {
+                shape.strokeBorder(Color.pigAccent, lineWidth: max(3, metrics.bar))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let selected {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: metrics.name))
+                    .foregroundStyle(selected ? Color.pigAccent : Color.pigSecondary)
+                    .padding(metrics.padding * 0.5)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var middle: some View {
+        if look.sides.count == 2 {
+            VStack(alignment: .leading, spacing: metrics.padding * 0.6) {
+                ForEach(0..<2, id: \.self) { index in
+                    SportHomeSideRow(name: look.sides[index].name, logo: look.sides[index].cachedLogo, league: look.league ?? "",
+                                     followed: look.followedSides.contains(index), client: client, metrics: metrics)
+                }
+            }
+        } else if look.isSport {
+            SportHomeEventLines(title: look.title, subtitle: tile.isGroup ? nil : look.subtitle, logo: look.logo,
+                                client: client, metrics: metrics)
+        } else {
+            HStack(spacing: metrics.padding) {
+                // Programme art or the channel's (never a frame grab, never sample art).
+                RecordingArt(item: tile.lead, teams: nil, client: client, badge: metrics.badge)
+                    .frame(width: metrics.base * 0.62, height: metrics.base * 0.36)
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+                Text(look.title).font(.system(size: metrics.title, weight: .bold)).lineLimit(2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bottom: some View {
+        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
+            if tile.isGroup {
+                Text(RecordedRules.partsWords(tile)).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary)
+            }
+            switch state {
+            case .unwatched:
+                Text(RecordedRules.unwatchedWord).font(.system(size: metrics.bottom, weight: .bold)).foregroundStyle(Color.pigAccentText)
+            case .watched:
+                Text(RecordingActions.watchedTitle(watched: false)).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary)
+            case .recording:
+                EmptyView()
+            case .inProgress:
+                if tile.isGroup {
+                    Text(watchedWords).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary).pigFigures()
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        if let progressWords, state == .inProgress {
+            VStack(alignment: .leading, spacing: metrics.padding * 0.4) {
+                Text(progressWords.words).font(.system(size: metrics.bottom, weight: .bold)).pigFigures().lineLimit(1)
+                RecordedBar(fraction: progressWords.fraction, height: metrics.bar)
+            }
+        }
+    }
+
+    /// VoiceOver: what the card shows, in reading order.
+    static func words(tile: RecordedRules.Tile, look: RecordedLook, state: RecordedRules.WatchState, selected: Bool?) -> String {
+        var parts = [look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title]
+        if let competition = look.competition { parts.append(competition) }
+        if tile.isGroup { parts.append(RecordedRules.partsWords(tile)) }
+        if tile.isRecording { parts.append(RecordedRules.recordingWord) } else if let day = look.day { parts.append(day) }
+        switch state {
+        case .unwatched: parts.append(RecordedRules.unwatchedWord)
+        case .watched: parts.append("Watched")
+        case .inProgress, .recording: break
+        }
+        if let selected { parts.append(selected ? "Selected" : "Not selected") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+struct RecordedBar: View {
+    let fraction: Double
+    let height: CGFloat
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.pigFillSecondary)
+                Capsule().fill(Color.pigAccent).frame(width: proxy.size.width * min(1, max(0, fraction)))
+            }
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A pop-up's or panel's header (Mocks 13-17): the event's tint, the title, the meta line, the two badges or the logo.
+struct RecordedHeader: View {
+    let look: RecordedLook
+    let meta: String
+    let client: APIClient
+    var art: Recording? = nil
+
+    var body: some View {
+        HStack(spacing: PigSpacing.m) {
+            if let art {
+                RecordingArt(item: art, teams: nil, client: client, badge: RecordedHeaderMetrics.badge)
+                    .frame(width: RecordedHeaderMetrics.badge * 2.4, height: RecordedHeaderMetrics.badge * 1.35)
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+            } else if look.sides.count == 2 {
+                HStack(spacing: PigSpacing.xs) {
+                    ForEach(0..<2, id: \.self) { index in
+                        SportBadge(name: look.sides[index].name, logo: look.sides[index].cachedLogo, league: look.league ?? "",
+                                   client: client, size: RecordedHeaderMetrics.badge)
+                    }
+                }
+            } else if let logo = look.logo {
+                SportCompetitionLogo(logo: logo, client: client, height: RecordedHeaderMetrics.badge,
+                                     maxWidth: RecordedHeaderMetrics.badge * 2.5)
+            }
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    Text(look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title)
+                        .font(.system(size: RecordedText.heading, weight: .heavy)).lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    SportFollowStar(followed: look.followed)
+                }
+                if !meta.isEmpty {
+                    Text(meta).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(RecordedHeaderMetrics.padding)
+        .background {
+            SportHomeCardSurface(league: look.league, followed: look.followed)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+    }
+}
+
+enum RecordedHeaderMetrics {
+    #if os(tvOS)
+    static let badge: CGFloat = 56
+    static let padding: CGFloat = 24
+    static let cardWidth: CGFloat = 720
+    static let cardPadding: CGFloat = 40
+    #else
+    static let badge: CGFloat = 32
+    static let padding: CGFloat = 14
+    static let cardWidth: CGFloat = 420
+    static let cardPadding: CGFloat = 20
+    #endif
+}
+
+/// A pop-up's row (Mocks 14, 17): words at the left, a value at the right, a full-width target.
+struct RecordedRowStyle: ButtonStyle {
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous)
+        #if os(tvOS)
+        configuration.label
+            .font(.system(size: RecordedText.row, weight: .semibold))
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .pigTarget()
+            .background(focused ? PigFocus.fill : Color.pigFillSecondary, in: shape)
+            .pigFocus(focused, in: shape, lift: .control)
+        #else
+        configuration.label
+            .font(.system(size: RecordedText.row, weight: .semibold))
+            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Color.pigFillSecondary, in: shape)
+            .contentShape(shape)
+            .opacity(PigPress.opacity(pressed: configuration.isPressed))
+        #endif
+    }
+}
+
+/// The play choice (Mock 14): the header, then Resume (its position at the right, focused) and Start again; while it
+/// records, Watch from start (focused) and Watch from live. No Cancel: Back or a tap outside closes it.
+struct RecordedChoiceCard: View {
+    let request: RecordedChoiceRequest
+    let client: APIClient
+    let pick: (RecordedRules.Choice) -> Void
+    let close: () -> Void
+    @FocusState private var focused: RecordedRules.Choice?
+    @Environment(\.pigPopUpCover) private var cover
+
+    var body: some View {
+        let rows = RecordedRules.choices(live: request.live)
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            RecordedHeader(look: request.look, meta: request.meta, client: client)
+            VStack(spacing: PigSpacing.s) {
+                ForEach(rows, id: \.self) { row in
+                    Button { pick(row) } label: {
+                        HStack {
+                            Text(row.title)
+                            Spacer(minLength: PigSpacing.l)
+                            if row == .resume { Text(RecordingActions.resumeClock(request.position)).pigFigures() }
+                        }
+                        .lineLimit(1)
+                    }
+                    .buttonStyle(RecordedRowStyle())
+                    .focused($focused, equals: row)
+                    .accessibilityLabel(row == .resume ? "Resume from \(RecordingActions.resumeClock(request.position))" : row.title)
+                    .accessibilityIdentifier("recorded.choice.\(row.rawValue)")
+                }
+            }
+        }
+        .padding(RecordedHeaderMetrics.cardPadding)
+        .frame(width: RecordedHeaderMetrics.cardWidth)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        #endif
+        .defaultFocus($focused, rows.first)
+        .onAppear { focused = rows.first }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.choice")
+    }
+}
+
+/// The hold menu (Mock 17): the header, then Start again, Watched (Unwatched once watched), Delete (red words) and
+/// Select several; the iPad adds the download row for one finished recording. Delete acts at once, with Undo.
+struct RecordedHoldCard: View {
+    let request: RecordedHoldRequest
+    let client: APIClient
+    let pick: (RecordedRules.Hold) -> Void
+    let download: () -> Void
+    let close: () -> Void
+    @FocusState private var focused: String?
+    @Environment(\.pigPopUpCover) private var cover
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            RecordedHeader(look: request.look, meta: request.meta, client: client)
+            VStack(spacing: PigSpacing.s) {
+                ForEach(request.rows) { row in
+                    if row == .selectSeveral, let title = request.download {
+                        downloadRow(title)
+                    }
+                    Button { pick(row) } label: {
+                        Text(row.title).foregroundStyle(row == .delete ? Color.pigDangerText : Color.pigText).lineLimit(1)
+                    }
+                    .buttonStyle(RecordedRowStyle())
+                    .focused($focused, equals: row.rawValue)
+                    .accessibilityIdentifier("recorded.hold.\(row.rawValue)")
+                }
+            }
+        }
+        .padding(RecordedHeaderMetrics.cardPadding)
+        .frame(width: RecordedHeaderMetrics.cardWidth)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        #endif
+        .defaultFocus($focused, request.rows.first?.rawValue)
+        .onAppear { focused = request.rows.first?.rawValue }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.hold")
+    }
+
+    private func downloadRow(_ title: String) -> some View {
+        Button(action: download) { Text(title).lineLimit(1) }
+            .buttonStyle(RecordedRowStyle())
+            .focused($focused, equals: "download")
+            .accessibilityIdentifier("recorded.hold.download")
+    }
+}
+
+/// An event's or series' panel at the right (Mocks 13, 15): the header (an event's tint and badges, a series' art),
+/// then one row per part: its name and length; watched dimmed, part-watched with its bar and "38 min of 1 h 30 min",
+/// not started the pink "Unwatched", recording the red dot. A press plays it (part-watched: the play choice).
+struct RecordedGroupPanel: View {
+    let tile: RecordedRules.Tile
+    let look: RecordedLook
+    let meta: String
+    let names: [String]
+    let progress: (Recording) -> RecordingProgress
+    let client: APIClient
+    let press: (Int) -> Void
+    let close: () -> Void
+    @FocusState private var focus: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            RecordedHeader(look: look, meta: meta, client: client, art: tile.kind == .series ? tile.lead : nil)
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: PigSpacing.s) {
+                    ForEach(Array(tile.parts.enumerated()), id: \.element.id) { index, part in
+                        row(index, part)
+                    }
+                }
+                .padding(.vertical, PigSpacing.xs)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(PigSpacing.l)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .defaultFocus($focus, 0)
+        .onExitCommand(perform: close)
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if focus == nil { focus = 0 }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.panel")
+    }
+
+    private func row(_ index: Int, _ part: Recording) -> some View {
+        let state = RecordedRules.state(part, progress: progress(part))
+        let name = names.indices.contains(index) ? names[index] : part.title
+        let length = part.duration_sec.map(RecordedRules.duration)
+        return Button { press(index) } label: {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
+                    Text(name).font(.system(size: RecordedText.row, weight: .bold)).lineLimit(1)
+                    Spacer(minLength: PigSpacing.s)
+                    switch state {
+                    case .recording:
+                        Circle().fill(Color.pigDanger).frame(width: 10, height: 10).accessibilityHidden(true)
+                        Text(RecordedRules.recordingWord).foregroundStyle(Color.pigLiveText).fontWeight(.semibold)
+                    case .unwatched:
+                        Text(RecordedRules.unwatchedWord).foregroundStyle(Color.pigAccentText).fontWeight(.bold)
+                    case .inProgress, .watched:
+                        if let length { Text(length).foregroundStyle(Color.pigSecondary).pigFigures() }
+                    }
+                }
+                .font(.system(size: RecordedText.meta))
+                if state == .inProgress, let fraction = progress(part).fraction, let total = part.duration_sec {
+                    Text(RecordedRules.progressWords(position: part.position_sec ?? 0, duration: total))
+                        .font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).pigFigures()
+                    RecordedBar(fraction: fraction, height: 4)
+                }
+            }
+            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .opacity(state == .watched ? 0.55 : 1)
+        }
+        .buttonStyle(SportGameTileStyle())
+        #if os(tvOS)
+        .focused($focus, equals: index)
+        #endif
+        .accessibilityLabel([name, length, state == .unwatched ? RecordedRules.unwatchedWord : state == .watched ? "Watched" : nil]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("recorded.panel.part.\(index)")
+    }
+}
+
+/// The filter (Mock 16): a right panel "Filter recordings", "Library · N matches", the rows (Content type, Watch status,
+/// Sport, League, Team when they have something to choose, Sort) with their value and ›, then Reset filters. A row opens
+/// its options in the panel; a choice applies at once (no Show button) and goes back to the rows. Back or a tap outside
+/// closes it, showing the results.
+struct RecordedFilterPanel: View {
+    let row: RecordedRules.Row?
+    let tiles: [RecordedRules.Tile]
+    let filter: RecordedRules.Filter
+    let matches: Int
+    let facts: (Recording) -> RecordedRules.Facts
+    let progress: (Recording) -> RecordingProgress
+    let set: (RecordedRules.Filter) -> Void
+    let open: (RecordedRules.Row?) -> Void
+    let close: () -> Void
+    @FocusState private var focus: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text(row?.title ?? RecordedRules.filterTitle).font(.system(size: RecordedText.heading, weight: .heavy))
+                    .accessibilityAddTraits(.isHeader)
+                Text(RecordedRules.matchesLine(matches)).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
+                    .pigFigures()
+                    .accessibilityIdentifier("recorded.filter.matches")
+            }
+            ScrollView(.vertical) {
+                VStack(spacing: PigSpacing.s) {
+                    if let row { options(row) } else { rows }
+                }
+                .padding(.vertical, PigSpacing.xs)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(PigSpacing.l)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: close)
+        .task(id: row) {
+            try? await Task.sleep(for: .milliseconds(150))
+            if focus == nil { focus = first }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.filter.panel")
+    }
+
+    private var first: String? {
+        if let row { return "o:" + (RecordedRules.options(row, tiles: tiles, filter, facts: facts, progress: progress)
+            .first { RecordedRules.isChosen(row, $0, filter) }.map { $0 ?? "" } ?? "") }
+        return "r:" + RecordedRules.Row.content.rawValue
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        ForEach(RecordedRules.rows(tiles: tiles, filter, facts: facts, progress: progress)) { item in
+            Button { open(item) } label: {
+                HStack(spacing: PigSpacing.s) {
+                    Text(item.title)
+                    Spacer(minLength: PigSpacing.m)
+                    Text(RecordedRules.value(item, filter)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    Text("›").foregroundStyle(Color.pigSecondary)
+                }
+                .lineLimit(1)
+            }
+            .buttonStyle(RecordedRowStyle())
+            .focused($focus, equals: "r:" + item.rawValue)
+            .accessibilityLabel("\(item.title), \(RecordedRules.value(item, filter))")
+            .accessibilityIdentifier("recorded.filter.row.\(item.rawValue)")
+        }
+        Button { set(RecordedRules.Filter()) } label: { Text(RecordedRules.resetFilters).foregroundStyle(Color.pigAccentText) }
+            .buttonStyle(RecordedRowStyle())
+            .disabled(filter == RecordedRules.Filter())
+            .focused($focus, equals: "reset")
+            .accessibilityIdentifier("recorded.filter.reset")
+    }
+
+    @ViewBuilder
+    private func options(_ row: RecordedRules.Row) -> some View {
+        ForEach(RecordedRules.options(row, tiles: tiles, filter, facts: facts, progress: progress), id: \.self) { value in
+            let chosen = RecordedRules.isChosen(row, value, filter)
+            Button {
+                set(RecordedRules.choosing(row, value, filter, tiles: tiles, facts: facts, progress: progress))
+                open(nil)
+            } label: {
+                HStack {
+                    Text(RecordedRules.optionTitle(row, value))
+                    Spacer(minLength: PigSpacing.m)
+                    if chosen { Image(systemName: "checkmark").foregroundStyle(Color.pigAccentText) }
+                }
+                .lineLimit(1)
+            }
+            .buttonStyle(RecordedRowStyle())
+            .focused($focus, equals: "o:" + (value ?? ""))
+            .accessibilityAddTraits(chosen ? .isSelected : [])
+            .accessibilityIdentifier("recorded.filter.option.\(value ?? "all")")
+        }
+    }
+}

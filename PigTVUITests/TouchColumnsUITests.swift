@@ -45,19 +45,19 @@ final class TouchColumnsUITests: XCTestCase {
         shot(app, "229-iphone-recordings")
     }
 
-    /// Mark, 9 Dec 2026: Download is on the Recordings screen, not only in a recording's details. 1.11.0 (R6): on the iPad
-    /// a row opens the recording card, whose buttons include Download.
+    /// Mark, 9 Dec 2026: Download is on the Recordings screen, not only in a recording's details. 1.17.0 (Mock 17): on
+    /// the iPad a tap on a finished recording plays it, so Download is in its hold menu (before: 1.11.0 R6's recording
+    /// card, opened from a row).
     @MainActor
     func testTheIPadRecordingsScreenOffersDownload() throws {
         let app = try launch("tab-recordings", idiom: .pad)
         let any = app.descendants(matching: .any)
-        let row = app.buttons.matching(identifier: "recordings.row")
-            .matching(NSPredicate(format: "label CONTAINS 'Collingwood'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "a finished recording's row")
-        row.tap()
-        XCTAssertTrue(any["recording.card"].waitForExistence(timeout: 5), "the recording card")
-        XCTAssertTrue(any["recording.card.download"].exists, "Download on the card")
-        shot(app, "download-ipad-recordings-card")
+        let card = app.buttons["recorded.card.l:r:24"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "a finished recording's card")
+        card.press(forDuration: 1.0)
+        XCTAssertTrue(any["recorded.hold"].waitForExistence(timeout: 5), "the hold menu")
+        XCTAssertTrue(app.buttons["recorded.hold.download"].exists, "Download in the menu")
+        shot(app, "download-ipad-recordings-hold")
     }
 
     /// Mark, 9 Dec 2026: the iPhone's recording card has Download beside its More button.

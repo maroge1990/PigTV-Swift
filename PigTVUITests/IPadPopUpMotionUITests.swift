@@ -88,8 +88,8 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings")
             let any = app.descendants(matching: .any)
-            let row = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): a Continue row")
+            let row = app.buttons["recorded.card.l:r:31"] // 1.17.0: the card of a recording with nothing to play yet
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): the card that opens the recording card")
             row.tap()
             XCTAssertTrue(any["recording.card"].waitForExistence(timeout: 5), "\(name): the recording card")
             assertOpen(app, start: 0.94, name)
@@ -97,7 +97,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
             attach(app, "1111-popup-recording-\(device)-\(name)-open")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
-            XCTAssertTrue(any["recordings.continue"].waitForExistence(timeout: 5), "\(name): back on the page")
+            XCTAssertTrue(any["recorded"].waitForExistence(timeout: 5), "\(name): back on the page")
             XCTAssertTrue(probe(app).isEmpty, "\(name): nothing left in the host")
             app.terminate()
         }
@@ -116,8 +116,8 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings", hold: 100)
             let any = app.descendants(matching: .any)
-            let row = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): a Continue row")
+            let row = app.buttons["recorded.card.l:r:31"] // 1.17.0: the card of a recording with nothing to play yet
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): the card that opens the recording card")
             row.tap()
             XCTAssertTrue(waitUntil(5) { self.probe(app)["stage"] == "held" }, "\(name): held 100 ms into its open")
             let scale = number(app, "scale"), opacity = number(app, "opacity"), dim = number(app, "dim")
@@ -132,7 +132,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
             // Interrupted: a tap outside while it opens closes it from where it is.
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "\(name): the interrupted open closes")
-            XCTAssertTrue(any["recordings.continue"].waitForExistence(timeout: 5), "\(name): back on the page")
+            XCTAssertTrue(any["recorded"].waitForExistence(timeout: 5), "\(name): back on the page")
             app.terminate()
         }
         #else
@@ -151,8 +151,9 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings")
             let any = app.descendants(matching: .any)
-            let link = any["recordings.comingUp.all"]
-            XCTAssertTrue(link.waitForExistence(timeout: 15), "\(name): All N scheduled ›")
+            // 1.17.0: the header's Scheduled pill (was Coming up's "All N scheduled ›").
+            let link = app.buttons["recordings.section.scheduled"]
+            XCTAssertTrue(link.waitForExistence(timeout: 15), "\(name): the Scheduled pill")
             link.tap()
             XCTAssertTrue(any["scheduled.card"].waitForExistence(timeout: 5), "\(name): the Scheduled card")
             assertOpen(app, start: 0.97, name)
@@ -166,10 +167,13 @@ final class IPadPopUpMotionUITests: XCTestCase {
         #endif
     }
 
-    // MARK: Watch / Resume (pigPopUpPresentation, narrow), replacing the card
+    // MARK: The play choice and the hold menu (pigPopUpPresentation, narrow)
 
+    /// 1.17.0 (Mock 14): a tap on a partly watched card opens the play choice (Resume / Start again) as a narrow pop-up
+    /// in the host; Command-. closes it. Before 1.17.0 the card's Watch opened the Watch card, replacing the recording
+    /// card; the page now asks straight from the card, so there is no card to replace.
     @MainActor
-    func testWatchOnAPartWatchedRecordingAsksInAPopUpThatReplacesTheCard() throws {
+    func testThePlayChoiceOnAPartWatchedCardIsANarrowPopUp() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -177,18 +181,41 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings")
             let any = app.descendants(matching: .any)
-            let row = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): a Continue row (part watched)")
-            row.tap()
-            XCTAssertTrue(any["recording.card.watch"].waitForExistence(timeout: 5), "\(name): Watch")
-            any["recording.card.watch"].tap()
-            XCTAssertTrue(any["watch.ask"].waitForExistence(timeout: 5), "\(name): Resume or Start again")
-            XCTAssertFalse(any["recording.card"].exists, "\(name): it replaced the card (never stacked)")
+            let card = app.buttons["recorded.card.c:r:30"]
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "\(name): a Continue watching card (part watched)")
+            card.tap()
+            XCTAssertTrue(any["recorded.choice"].waitForExistence(timeout: 5), "\(name): Resume or Start again")
             assertOpen(app, start: 0.94, name)
-            attach(app, "1111-popup-watch-ask-\(device)-\(name)-open")
-            // Codex fix check 4: the keys still work on a pop-up that replaced another (its own key view).
+            XCTAssertEqual(any.matching(identifier: "recorded.choice").count, 1, "\(name): one pop-up")
+            attach(app, "1170-popup-recorded-choice-\(device)-\(name)-open")
             app.typeKey(".", modifierFlags: .command)
-            XCTAssertTrue(any["watch.ask"].waitForNonExistence(timeout: 5), "\(name): Command-. closes the replacing pop-up")
+            XCTAssertTrue(any["recorded.choice"].waitForNonExistence(timeout: 5), "\(name): Command-. closes it")
+            XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): nothing left in the host")
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// 1.17.0 (Mock 17): a hold on a card opens its menu as a narrow pop-up in the host; a tap outside closes it.
+    @MainActor
+    func testTheHoldMenuIsANarrowPopUp() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (orientation, name) in orientations {
+            XCUIDevice.shared.orientation = orientation
+            let app = launch("tab-recordings")
+            let any = app.descendants(matching: .any)
+            let card = app.buttons["recorded.card.l:r:24"]
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "\(name): a library card")
+            card.press(forDuration: 1.0)
+            XCTAssertTrue(any["recorded.hold"].waitForExistence(timeout: 5), "\(name): the hold menu")
+            assertOpen(app, start: 0.94, name)
+            attach(app, "1170-popup-recorded-hold-\(device)-\(name)-open")
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+            XCTAssertTrue(any["recorded.hold"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
             app.terminate()
         }
         #else
@@ -207,8 +234,8 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings")
             let any = app.descendants(matching: .any)
-            let row = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): a Continue row")
+            let row = app.buttons["recorded.card.l:r:31"] // 1.17.0: the card of a recording with nothing to play yet
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): the card that opens the recording card")
             row.tap()
             XCTAssertTrue(any["recording.card"].waitForExistence(timeout: 5), "\(name): the recording card")
             XCTAssertTrue(waitUntil(5) { self.probe(app)["stage"] == "open" }, "\(name): open")
@@ -250,8 +277,8 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings", hold: 100, reduceMotion: true)
             let any = app.descendants(matching: .any)
-            let row = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): a Continue row")
+            let row = app.buttons["recorded.card.l:r:31"] // 1.17.0: the card of a recording with nothing to play yet
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): the card that opens the recording card")
             row.tap()
             XCTAssertTrue(waitUntil(5) { self.probe(app)["stage"] == "held" }, "\(name): held")
             XCTAssertEqual(probe(app)["reduceMotion"], "1")

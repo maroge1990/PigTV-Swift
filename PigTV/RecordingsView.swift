@@ -116,6 +116,9 @@ extension View {
 final class RecordingsNavigation: ObservableObject {
     @Published private(set) var homeRequests = 0
     func showHome() { homeRequests += 1 }
+    /// 1.17.0 (Mock 16, brief default): Recorded's filter lasts for the app's session (a relaunch resets it); the tab's
+    /// home request keeps it.
+    @Published var recordedFilter = RecordedRules.Filter()
 }
 
 struct RecordingsView: View {
@@ -193,9 +196,10 @@ struct RecordingsView: View {
             Group {
                 #if os(iOS)
                 // 1.11.0 (iPad parity R1-R4): the iPad's own page in both orientations; a compact window keeps the stack.
-                if compact { stack } else if PadIdiom.isPad { padPage } else { wide }
+                // 1.17.0: Recordings › Recorded on the iPad (the iPhone keeps its stack; a Mac-width window its page).
+                if compact { stack } else if PadIdiom.isPad { recordedPad } else { wide }
                 #else
-                if compact { stack } else { wide }
+                if compact { stack } else { recorded }
                 #endif
             }
             #if os(iOS)
@@ -321,7 +325,108 @@ struct RecordingsView: View {
         }
     }
 
-    // MARK: Apple TV and iPad
+    // MARK: Recorded (1.17.0, Apple TV and iPad)
+
+    private var hasContent: Bool {
+        switch state {
+        case .content, .stale: true
+        default: false
+        }
+    }
+
+    private var recurringCount: Int { ScheduledRows.rules(store.rules, hidden: store.pendingRemovals).count }
+
+    /// Under the header when there is no library: the placeholder, the error, or the empty page (item 9: no hint line).
+    @ViewBuilder
+    private var recordedOther: some View {
+        switch state {
+        case .loading:
+            RecordingsPlaceholder()
+        case .failed(let failure):
+            PigErrorState(failure: failure, retry: { await model.loadRecordings() }, identifier: "recordings.error",
+                          schedule: store.schedule)
+                .pigStateFillsPage()
+        case .empty, .emptyStale:
+            RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
+        case .content, .stale:
+            EmptyView()
+        }
+    }
+
+    /// The stale notice under the library, once there is one.
+    @ViewBuilder
+    private var recordedNotice: some View {
+        if state.isStale {
+            PigStaleNotice(since: state.staleSince, retry: { await model.loadRecordings() }, identifier: "recordings.stale")
+                .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.bottom, PigSpacing.s)
+        }
+    }
+
+    private func recordedPage(openSection: @escaping (RecordedRules.Section) -> Void,
+                              openDetails: @escaping (Recording) -> Void) -> some View {
+        RecordedPage(model: model, presenter: presenter, shelf: shelf, hasContent: hasContent,
+                     scheduledCount: comingUp.count, recurringCount: recurringCount,
+                     openSection: openSection, openDetails: openDetails, play: { playing = $0 },
+                     showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) }) {
+            recordedOther
+        }
+        .safeAreaInset(edge: .bottom) { recordedNotice }
+    }
+
+    private var recordedShowsDownloads: Bool {
+        #if os(iOS)
+        showsDownloads
+        #else
+        false
+        #endif
+    }
+
+    /// The Apple TV: Scheduled and Recurring open today's pages; a recording with nothing to play yet, its page.
+    private var recorded: some View {
+        recordedPage(openSection: { section in
+            switch section {
+            case .recorded: break
+            case .scheduled: path.append(.scheduled)
+            case .recurring: path.append(.rules)
+            }
+        }, openDetails: { open($0) })
+        .pigTabRootTop("recordings")
+    }
+
+    #if os(iOS)
+    /// The iPad: Scheduled is today's card, Recurring the rules page; a recording's details are its card.
+    private var recordedPad: some View {
+        recordedPage(openSection: { section in
+            switch section {
+            case .recorded: break
+            case .scheduled: padCard = .scheduled
+            case .recurring: path.append(.rules)
+            }
+        }, openDetails: { padCard = .recording($0.id) })
+        .pigPopUp(item: $padCard, afterClose: {
+            guard let after = padAfter else { return }
+            padAfter = nil
+            after()
+        }) { card in
+            padCardView(card)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+            padAfter = nil
+            padCard = nil
+        }
+        #if DEBUG
+        .onAppear {
+            switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_CARD"] {
+            case "scheduled": padCard = .scheduled
+            case "recording": if let first = shelf.first { padCard = .recording(first.id) }
+            default: break
+            }
+        }
+        #endif
+    }
+    #endif
+
+    // MARK: Apple TV and iPad (before 1.17.0)
 
     #if os(tvOS)
     /// Round 53, F4 B: the recordings of the pill chosen, and the hero and Latest drawn from them.
@@ -585,7 +690,8 @@ struct RecordingsView: View {
                                              watch: { afterCard { watch(item) } },
                                              watchFromStart: { afterCard { playing = RecordingPlay(recording: item, fromStart: true) } },
                                              watchFromLive: { afterCard { playing = RecordingPlay(recording: item, fromLive: true) } },
-                                             delete: { afterCard { model.deleteWithUndo(item, presenter: presenter) } })
+                                             delete: { afterCard { model.deleteWithUndo(item, presenter: presenter) } },
+                                             removeDownload: { download in afterCard { RecordingDownloads.shared.removeWithUndo(download, presenter: presenter) } })
                         }
                     }
                 } else {
@@ -644,7 +750,7 @@ struct RecordingsView: View {
                 .transition(.opacity)
             case .empty, .emptyStale:
                 ScrollView {
-                    RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
+                    RecordingsEmpty(openGuide: openGuide, phone: true).pigStateFillsPage()
                 }
                 .transition(.opacity)
             case .content, .stale:
@@ -694,8 +800,10 @@ struct RecordingsEmpty: View {
     /// 1.6.2 (item 31): in the Apple TV hero's place, whose height is the banner's: the empty state's own 80 pt above
     /// and below would not fit in it, so the hero's inset (the words are centred in it).
     var inHero = false
+    /// 1.17.0 (item 9): the iPhone keeps the hint line; the Apple TV and the iPad drop it.
+    var phone = false
     var body: some View {
-        PigEmptyState(title: PageWords.noRecordingsTitle, text: PageWords.noRecordingsText,
+        PigEmptyState(title: PageWords.noRecordingsTitle, text: RecordedRules.emptyText(phone: phone),
                       action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
                       showsMark: Self.showsMark,
                       verticalPadding: inHero ? RecordingsTVMetrics.bannerInset : PigSpacing.empty)

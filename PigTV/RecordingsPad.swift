@@ -574,7 +574,8 @@ struct RecordingPadCard: View {
     let watchFromStart: () -> Void
     let watchFromLive: () -> Void
     let delete: () -> Void
-    @State private var downloadMenu = false
+    /// 1.17.0 (Q4): Remove download acts at once with Undo (the page closes the card first, so the toast is on screen).
+    let removeDownload: (RecordingDownload) -> Void
 
     private var downloads: RecordingDownloads { .shared }
 
@@ -677,16 +678,15 @@ struct RecordingPadCard: View {
             switch download?.state {
             case nil, .failed: downloads.download(item, client: model.client)
             case .preparing, .downloading: if let download { downloads.remove(download) }
-            case .done: downloadMenu = true
+            // 1.17.0 (Q4): no "Remove the download?" question: removed at once, with Undo.
+            case .done: if let download { removeDownload(download) }
             }
-        } label: { PigOneWidthLabel(title) }
+        } label: { PigOneWidthLabel(download?.state == .done ? RecordedRules.removeDownload : title) }
         .pigSecondaryButton()
         .disabled(download == nil && downloads.manifestUnreadable)
-        .accessibilityLabel(download?.state == .downloading || download?.state == .preparing ? "Stop downloading" : title)
+        .accessibilityLabel(download?.state == .downloading || download?.state == .preparing ? "Stop downloading"
+                            : download?.state == .done ? RecordedRules.removeDownload : title)
         .accessibilityIdentifier("recording.card.download")
-        .confirmationDialog("Remove the download?", isPresented: $downloadMenu, titleVisibility: .hidden) {
-            Button("Remove download") { if let download { downloads.remove(download) } }
-        }
     }
 
     @ViewBuilder

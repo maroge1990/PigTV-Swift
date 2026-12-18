@@ -1,9 +1,15 @@
 import XCTest
 
-// 1.11.0 (iPad parity, SPEC-1.11.0 R1-R7, T2): the iPad Recordings page has no banner; a row opens the recording card
-// with its four one-width buttons; "All N scheduled ›" opens the Scheduled card. Run at 13-inch landscape and 11-inch
-// portrait (each test turns the device to both). Offline fixture (PIGTV_UI_TEST_SCREEN=tab-recordings), no provider.
-// T3: each step saves a screenshot (attachments, and PIGTV_SCREENSHOT_DIR when set).
+// 1.17.0 (BRIEF-1.17.0, Mocks 12-18): the iPad Recordings tab is Recordings › Recorded (`RecordedPage`), as on the Apple
+// TV: the header (Recorded / Scheduled N / Recurring N, "All · Filter"), Continue watching above a four-column library.
+// A tap plays by its context (the play choice for a partly watched one, a group's panel at the right, the recording card
+// for one with nothing to play yet); a hold (0.5 s) opens the menu, with the download row; Delete and Select several
+// delete at once with one Undo. Before 1.17.0 (1.11.0 R1-R7): no banner, Continue above Latest, a row opened the
+// recording card with four one-width buttons, "All N scheduled ›" the Scheduled card. Run at 13-inch landscape and 11-inch
+// portrait (the layout tests turn the device to both). Offline fixture (PIGTV_UI_TEST_SCREEN=tab-recordings), no provider:
+// GuideFixtures.recordings' shelf is 31 (recording, nothing to play yet), 26, 30 (partly watched), 24 (not started), 29
+// (partly watched), 28 (watched), 27; extra rows come in PIGTV_UI_TEST_RECORDINGS_JSON. T3: each step saves a screenshot
+// (attachments, and PIGTV_SCREENSHOT_DIR when set).
 final class IPadRecordingsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -21,38 +27,89 @@ final class IPadRecordingsUITests: XCTestCase {
     #if os(iOS)
     private var device: String { max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300 ? "ipad-13" : "ipad-11" }
 
-    private func launch(_ orientation: UIDeviceOrientation, card: String? = nil) -> XCUIApplication {
+    private func launch(_ orientation: UIDeviceOrientation, card: String? = nil, rows: [[String: Any]] = []) throws -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         if let card { app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_CARD"] = card }
+        if !rows.isEmpty {
+            app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_JSON"] = try JSONSerialization.data(withJSONObject: rows).base64EncodedString()
+        }
         app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["recorded"].waitForExistence(timeout: 15), "the Recorded page")
         return app
     }
 
     private func name(_ orientation: UIDeviceOrientation) -> String { orientation == .portrait ? "portrait" : "landscape" }
+
+    private func padOnly() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+    }
+
+    private func card(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.buttons["recorded.card.\(id)"] }
+
+    /// A tap outside a pop-up or the right panel, at the page's left edge.
+    private func tapOutside(_ app: XCUIApplication) {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6)).tap()
+    }
+
+    /// A hold (past the 0.5 s hold) opens the card's menu.
+    @discardableResult
+    private func hold(_ app: XCUIApplication, _ target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        XCTAssertTrue(target.waitForExistence(timeout: 10), "no \(target.identifier)", file: file, line: line)
+        target.press(forDuration: 1.0)
+        let menu = app.descendants(matching: .any)["recorded.hold"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "a hold on \(target.identifier) opened no menu", file: file, line: line)
+        return menu
+    }
+
+    /// Two parts of one game (one `gameId`): one library card, an event, whose panel lists Qualifying and Race.
+    private static let eventKey = "uitest:f1:1"
+    private static func eventRows() -> [[String: Any]] {
+        let now = Date().timeIntervalSince1970 * 1000, hour = 3_600_000.0
+        return [
+            ["id": 960, "title": "F1: Test Grand Prix · Qualifying", "channel_name": "Sky Sports F1", "status": "completed",
+             "started_at": now - 50 * hour, "duration_sec": 5400, "gameId": eventKey],
+            ["id": 961, "title": "F1: Test Grand Prix · Race", "channel_name": "Sky Sports F1", "status": "completed",
+             "started_at": now - 48 * hour, "duration_sec": 7200, "gameId": eventKey],
+        ]
+    }
     #endif
 
-    /// R1, R2: no banner; Continue holds the part-watched recordings above Latest; Coming up is on the same screen.
+    /// Mock 12 (replaces 1.11.0's R1, R2 "no banner, Continue above Latest"): the header's pills, Continue watching above
+    /// the library, the library four columns, the counts line; no banner, no Latest or Coming up.
     @MainActor
-    func testNoBannerAndContinueAboveLatest() throws {
+    func testRecordedPageHasContinueWatchingAboveAFourColumnLibrary() throws {
         #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        try padOnly()
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            let app = launch(orientation)
+            let app = try launch(orientation)
             let any = app.descendants(matching: .any)
-            XCTAssertTrue(any["recordings.pad"].waitForExistence(timeout: 15), "the iPad page")
-            XCTAssertTrue(any["recordings.continue"].waitForExistence(timeout: 10), "Continue")
-            XCTAssertFalse(any["recordings.featured"].exists, "R1: no banner")
-            let rows = app.buttons.matching(identifier: "recordings.row")
-            XCTAssertGreaterThan(rows.count, 2, "Continue and Latest rows")
-            XCTAssertLessThan(any["recordings.continue"].frame.maxY, any["recordings.latest"].frame.minY + 1, "Continue above Latest")
-            XCTAssertEqual(rows.element(boundBy: 0).frame.height, 116, accuracy: 1, "R2: the TV's 116 pt row")
-            XCTAssertTrue(any["recordings.comingUp"].exists, "Coming up")
-            XCTAssertLessThanOrEqual(any["recordings.comingUp"].frame.maxY, app.windows.firstMatch.frame.maxY, "one screen")
+            XCTAssertTrue(any["recorded.continue"].waitForExistence(timeout: 10), "Continue watching")
+            XCTAssertFalse(any["recordings.featured"].exists, "no banner")
+            XCTAssertFalse(any["recordings.pad"].exists || any["recordings.latest"].exists || any["recordings.comingUp"].exists,
+                           "the 1.11.0 page is gone")
+            for section in ["recorded", "scheduled", "recurring"] {
+                XCTAssertTrue(app.buttons["recordings.section.\(section)"].exists, "the \(section) pill")
+            }
+            XCTAssertEqual(app.buttons["recorded.filter"].label, "All · Filter")
+            XCTAssertLessThan(any["recorded.continue"].frame.maxY, any["recorded.library"].frame.minY + 1, "Continue above the library")
+            XCTAssertTrue(card(app, "c:r:30").exists && card(app, "c:r:29").exists, "the partly watched recordings")
+            let counts = any["recorded.counts"].label
+            XCTAssertTrue(counts.hasPrefix("Newest first · ") && counts.contains("titles"), counts)
+            let cards = any["recorded.library"].buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recorded.card.l:'"))
+            XCTAssertGreaterThan(cards.count, 4, "more than one row of cards")
+            let top = cards.element(boundBy: 0).frame
+            for index in 1..<4 {
+                let frame = cards.element(boundBy: index).frame
+                XCTAssertEqual(frame.minY, top.minY, accuracy: 1, "card \(index) is on the first row")
+                XCTAssertEqual(frame.width, top.width, accuracy: 1, "card \(index): one width")
+            }
+            XCTAssertGreaterThan(cards.element(boundBy: 4).frame.minY, top.maxY, "four columns: the fifth card starts the next row")
+            XCTAssertLessThanOrEqual(cards.element(boundBy: 3).frame.maxX, app.windows.firstMatch.frame.maxX, "on screen")
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "1110-recordings-\(device)-\(name(orientation))")
+            attach(app, "1170-recorded-\(device)-\(name(orientation))")
             app.terminate()
         }
         #else
@@ -60,30 +117,25 @@ final class IPadRecordingsUITests: XCTestCase {
         #endif
     }
 
-    /// R6 (and #387 at the 11-inch upright): tapping a row opens the recording card with four one-width buttons, each one
-    /// line.
+    /// R6, 1.17.0: the recording card now opens only for a recording with nothing to play yet (31, recording without a
+    /// start to play from): no Watch, Delete; a tap outside closes it. (1.11.0's four one-width buttons belonged to a
+    /// finished recording's card, which a tap now plays instead.)
     @MainActor
-    func testRowOpensRecordingCardWithFourOneWidthButtons() throws {
+    func testACardWithNothingToPlayOpensTheRecordingCard() throws {
         #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        try padOnly()
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            let app = launch(orientation)
+            let app = try launch(orientation)
             let any = app.descendants(matching: .any)
-            let continueRow = any["recordings.continue"].buttons["recordings.row"].firstMatch
-            XCTAssertTrue(continueRow.waitForExistence(timeout: 15), "a Continue row")
-            continueRow.tap()
+            let target = card(app, "l:r:31")
+            XCTAssertTrue(target.waitForExistence(timeout: 10), "the recording being made")
+            target.tap()
             XCTAssertTrue(any["recording.card"].waitForExistence(timeout: 5), "the recording card")
-            let ids = ["recording.card.watch", "recording.card.watched", "recording.card.download", "recording.card.delete"]
-            let buttons = ids.map { any[$0] }
-            for (id, button) in zip(ids, buttons) { XCTAssertTrue(button.exists, "\(id)") }
-            let width = buttons[0].frame.width
-            for (id, button) in zip(ids, buttons) {
-                XCTAssertEqual(button.frame.width, width, accuracy: 1, "\(id): one width")
-                XCTAssertLessThan(button.frame.height, 60, "\(id): one line")
-                XCTAssertLessThanOrEqual(button.frame.maxX, app.windows.firstMatch.frame.maxX, "\(id): on screen")
-            }
+            XCTAssertTrue(any["recording.card.delete"].exists, "Delete")
+            XCTAssertFalse(any["recording.card.watch"].exists, "nothing to watch yet")
+            XCTAssertLessThanOrEqual(any["recording.card.delete"].frame.maxX, app.windows.firstMatch.frame.maxX, "on screen")
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "1110-recording-card-\(device)-\(name(orientation))")
+            attach(app, "1170-recording-card-\(device)-\(name(orientation))")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "a tap outside closes it")
             app.terminate()
@@ -93,18 +145,19 @@ final class IPadRecordingsUITests: XCTestCase {
         #endif
     }
 
-    /// R4, R7: "All N scheduled ›" is a link, and opens the Scheduled card (Coming up, Rules, Needs attention).
+    /// R7, 1.17.0: the Scheduled pill (was "All N scheduled ›") opens the Scheduled card (Coming up, Rules, Needs
+    /// attention); a rule's removal closes the card so its Undo is on screen.
     @MainActor
-    func testAllScheduledOpensTheScheduledCard() throws {
+    func testTheScheduledPillOpensTheScheduledCard() throws {
         #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        try padOnly()
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            let app = launch(orientation)
+            let app = try launch(orientation)
             let any = app.descendants(matching: .any)
-            let link = any["recordings.comingUp.all"]
-            XCTAssertTrue(link.waitForExistence(timeout: 15), "All N scheduled ›")
-            XCTAssertLessThan(link.frame.height, 50, "a link, not a tile")
-            link.tap()
+            let pill = app.buttons["recordings.section.scheduled"]
+            XCTAssertTrue(pill.waitForExistence(timeout: 15), "the Scheduled pill")
+            XCTAssertTrue(pill.label.hasPrefix("Scheduled"), pill.label)
+            pill.tap()
             XCTAssertTrue(any["scheduled.card"].waitForExistence(timeout: 5), "the Scheduled card")
             let begins = { (text: String) in app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", text)).count > 0 }
             XCTAssertTrue(begins("Coming up"), "Coming up")
@@ -112,7 +165,7 @@ final class IPadRecordingsUITests: XCTestCase {
             XCTAssertTrue(begins("Needs attention"), "Needs attention")
             XCTAssertLessThanOrEqual(any["pad.card"].frame.maxY, app.windows.firstMatch.frame.maxY, "inside the screen")
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "1110-scheduled-card-\(device)-\(name(orientation))")
+            attach(app, "1170-scheduled-card-\(device)-\(name(orientation))")
             // Codex r1 (high): a removal closes the card so its Undo is on screen before it commits.
             let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'rules.remove.'")).firstMatch
             XCTAssertTrue(remove.exists, "a rule's Remove")
@@ -121,6 +174,213 @@ final class IPadRecordingsUITests: XCTestCase {
             XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 5), "Undo is on screen")
             app.terminate()
         }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Item 3, Mock 14: a tap on a partly watched card opens the play choice: Resume ("Resume from …") first, then Start
+    /// again; a tap outside closes it.
+    @MainActor
+    func testTappingAPartlyWatchedCardAsksResumeOrStartAgain() throws {
+        #if os(iOS)
+        try padOnly()
+        let app = try launch(.landscapeLeft)
+        let any = app.descendants(matching: .any)
+        let target = card(app, "c:r:30")
+        XCTAssertTrue(target.waitForExistence(timeout: 10))
+        target.tap()
+        XCTAssertTrue(any["recorded.choice"].waitForExistence(timeout: 5), "no play choice")
+        let resume = app.buttons["recorded.choice.resume"], again = app.buttons["recorded.choice.startAgain"]
+        XCTAssertTrue(resume.exists && again.exists, "Resume and Start again")
+        XCTAssertTrue(resume.label.hasPrefix("Resume from "), resume.label)
+        XCTAssertLessThan(resume.frame.minY, again.frame.minY, "Resume first")
+        XCTAssertFalse(app.buttons["recorded.choice.watchFromLive"].exists)
+        attach(app, "1170-recorded-choice-\(device)")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertTrue(any["recorded.choice"].waitForNonExistence(timeout: 5), "a tap outside closes it")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Item 6, Mock 17 (and Mark, 9 Dec 2026: Download on the Recordings screen): a hold opens the menu: Start again,
+    /// Watched, Delete, the download row ("Download") and Select several; a tap outside closes it.
+    @MainActor
+    func testHoldOpensTheMenuWithItsDownloadRow() throws {
+        #if os(iOS)
+        try padOnly()
+        let app = try launch(.landscapeLeft)
+        let any = app.descendants(matching: .any)
+        hold(app, card(app, "l:r:24"))
+        for id in ["startAgain", "watched", "delete", "download", "selectSeveral"] {
+            XCTAssertTrue(app.buttons["recorded.hold.\(id)"].exists, "the menu has \(id)")
+        }
+        XCTAssertFalse(app.buttons["recorded.hold.unwatched"].exists)
+        XCTAssertEqual(app.buttons["recorded.hold.download"].label, "Download")
+        XCTAssertLessThan(app.buttons["recorded.hold.download"].frame.minY, app.buttons["recorded.hold.selectSeveral"].frame.minY,
+                          "the download row is above Select several")
+        attach(app, "1170-recorded-hold-\(device)")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertTrue(any["recorded.hold"].waitForNonExistence(timeout: 5), "a tap outside closes it")
+        // A watched recording offers Unwatched.
+        hold(app, card(app, "l:r:28"))
+        XCTAssertTrue(app.buttons["recorded.hold.unwatched"].exists, "Unwatched")
+        XCTAssertFalse(app.buttons["recorded.hold.watched"].exists)
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Item 6: Delete deletes at once (no question) with the Undo toast; Undo brings the card back.
+    @MainActor
+    func testHoldDeleteActsAtOnceAndUndoBringsItBack() throws {
+        #if os(iOS)
+        try padOnly()
+        let app = try launch(.landscapeLeft)
+        let any = app.descendants(matching: .any)
+        let target = card(app, "l:r:24")
+        hold(app, target)
+        app.buttons["recorded.hold.delete"].tap()
+        let undo = app.buttons["undo.toast.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no Undo toast")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
+        XCTAssertTrue(target.waitForNonExistence(timeout: 3), "the card did not go at once")
+        XCTAssertTrue(undo.label.contains("AFL: Collingwood v Carlton"), undo.label)
+        attach(app, "1170-recorded-delete-undo-\(device)")
+        undo.tap()
+        XCTAssertTrue(target.waitForExistence(timeout: 3), "Undo did not bring the card back")
+        XCTAssertTrue(any["undo.toast"].waitForNonExistence(timeout: 3), "the toast stays after Undo")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Item 7, Mock 18: Select several chooses the held card ("1 selected"); a tap chooses another ("2 selected",
+    /// "Delete 2"); Delete 2 deletes both with one toast ("2 recordings deleted") whose Undo brings both back.
+    @MainActor
+    func testSelectSeveralDeletesTwoWithOneUndo() throws {
+        #if os(iOS)
+        try padOnly()
+        let app = try launch(.landscapeLeft)
+        let any = app.descendants(matching: .any)
+        let first = card(app, "l:r:24"), second = card(app, "l:r:29")
+        hold(app, first)
+        app.buttons["recorded.hold.selectSeveral"].tap()
+        let heading = any["recorded.selected"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "no select mode")
+        XCTAssertEqual(heading.label, "1 selected")
+        XCTAssertTrue(app.buttons["recorded.select.cancel"].exists, "Cancel")
+        XCTAssertFalse(app.buttons["recorded.filter"].exists, "no filter pill while selecting")
+        Thread.sleep(forTimeInterval: 1.6) // past the hold's release window (RecordedRules.HoldGate)
+        second.tap()
+        XCTAssertTrue(waitUntil { heading.label == "2 selected" }, "a tap did not choose the second card: \(heading.label)")
+        XCTAssertTrue(second.isSelected || second.label.hasSuffix("Selected"), second.label)
+        let delete = app.buttons["recorded.select.delete"]
+        XCTAssertEqual(delete.label, "Delete 2")
+        attach(app, "1170-recorded-select-several-\(device)")
+        delete.tap()
+        let undo = app.buttons["undo.toast.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no Undo toast")
+        XCTAssertTrue(undo.label.contains("2 recordings deleted"), undo.label)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
+        XCTAssertTrue(first.waitForNonExistence(timeout: 3) && second.waitForNonExistence(timeout: 3), "both cards go at once")
+        XCTAssertFalse(heading.exists, "select mode ends")
+        undo.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 3) && second.waitForExistence(timeout: 3), "Undo did not bring both back")
+        // Cancel leaves select mode with nothing deleted.
+        hold(app, first)
+        app.buttons["recorded.hold.selectSeveral"].tap()
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        app.buttons["recorded.select.cancel"].tap()
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 3), "Cancel did not leave select mode")
+        XCTAssertTrue(first.exists && app.buttons["recorded.filter"].exists)
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Items 4, 5, Mock 13: two parts of one game are one card; a tap opens its panel at the right with a row per part
+    /// (Qualifying, Race); a tap outside closes it.
+    @MainActor
+    func testAGroupCardOpensItsPanelWithItsParts() throws {
+        #if os(iOS)
+        try padOnly()
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            let app = try launch(orientation, rows: Self.eventRows())
+            let any = app.descendants(matching: .any)
+            let group = card(app, "l:e:g:\(Self.eventKey)")
+            XCTAssertTrue(group.waitForExistence(timeout: 10), "the two parts are not one card")
+            XCTAssertFalse(card(app, "l:r:960").exists || card(app, "l:r:961").exists, "a part has a card of its own")
+            XCTAssertTrue(group.label.contains("2 parts"), group.label)
+            group.tap()
+            let panel = any["recorded.panel"]
+            XCTAssertTrue(panel.waitForExistence(timeout: 5), "no panel")
+            let qualifying = app.buttons["recorded.panel.part.0"], race = app.buttons["recorded.panel.part.1"]
+            XCTAssertTrue(qualifying.exists && race.exists, "a row per part")
+            XCTAssertFalse(app.buttons["recorded.panel.part.2"].exists, "two parts only")
+            XCTAssertTrue(qualifying.label.hasPrefix("Qualifying"), qualifying.label)
+            XCTAssertTrue(race.label.hasPrefix("Race"), race.label)
+            XCTAssertGreaterThan(panel.frame.midX, app.windows.firstMatch.frame.midX, "the panel is at the right")
+            XCTAssertLessThanOrEqual(panel.frame.maxX, app.windows.firstMatch.frame.maxX, "on screen")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "1170-recorded-group-panel-\(device)-\(name(orientation))")
+            tapOutside(app)
+            XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "a tap outside closes the panel")
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Mock 16: the filter pill opens the filter panel; Watch status › Unwatched applies at once: the library keeps the
+    /// unwatched cards, the counts line says "matches" and the pill names the choice. Reset filters puts it back.
+    @MainActor
+    func testTheFilterAppliesLiveAndResetFiltersClearsIt() throws {
+        #if os(iOS)
+        try padOnly()
+        let app = try launch(.landscapeLeft)
+        let any = app.descendants(matching: .any)
+        let pill = app.buttons["recorded.filter"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10))
+        XCTAssertEqual(pill.label, "All · Filter")
+        pill.tap()
+        let panel = any["recorded.filter.panel"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "no filter panel")
+        XCTAssertTrue(any["recorded.filter.matches"].label.hasPrefix("Library · "), any["recorded.filter.matches"].label)
+        for row in ["content", "watch", "sort"] {
+            XCTAssertTrue(app.buttons["recorded.filter.row.\(row)"].exists, "the \(row) row")
+        }
+        XCTAssertFalse(app.buttons["recorded.filter.reset"].isEnabled, "nothing to reset yet")
+        app.buttons["recorded.filter.row.watch"].tap()
+        let unwatched = app.buttons["recorded.filter.option.Unwatched"]
+        XCTAssertTrue(unwatched.waitForExistence(timeout: 5), "Watch status's options")
+        XCTAssertTrue(app.buttons["recorded.filter.option.All"].isSelected, "All is chosen")
+        attach(app, "1170-recorded-filter-options-\(device)")
+        unwatched.tap()
+        // The choice applies at once and the panel goes back to its rows.
+        let watchRow = app.buttons["recorded.filter.row.watch"]
+        XCTAssertTrue(watchRow.waitForExistence(timeout: 5), "back to the rows")
+        XCTAssertTrue(watchRow.label.hasSuffix("Unwatched"), watchRow.label)
+        XCTAssertFalse(card(app, "l:r:28").exists, "it applies live, under the panel")
+        tapOutside(app)
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "a tap outside closes the panel")
+        XCTAssertEqual(pill.label, "Unwatched · Filter")
+        XCTAssertTrue(any["recorded.counts"].label.contains("match"), any["recorded.counts"].label)
+        XCTAssertTrue(card(app, "l:r:24").exists, "an unwatched card stays")
+        XCTAssertFalse(card(app, "l:r:30").exists, "a partly watched card goes")
+        XCTAssertFalse(any["recorded.continue"].exists, "no Continue watching while filtered")
+        attach(app, "1170-recorded-filtered-\(device)")
+        pill.tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        app.buttons["recorded.filter.reset"].tap()
+        XCTAssertTrue(waitUntil { app.buttons["recorded.filter.row.watch"].label.hasSuffix("All") }, "Reset filters left Unwatched")
+        tapOutside(app)
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(pill.label, "All · Filter")
+        XCTAssertTrue(any["recorded.counts"].label.contains("titles"), any["recorded.counts"].label)
+        XCTAssertTrue(card(app, "l:r:28").exists, "the watched card is back")
         #else
         throw XCTSkip("iPad layout only")
         #endif

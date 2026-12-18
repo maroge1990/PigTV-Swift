@@ -191,12 +191,9 @@ final class BrandDepthUITests: XCTestCase {
     func testScheduledRecordingCancellationAndSettingsFooter() throws {
         for mode in ["light", "dark"] {
             let app = launch("recordings", mode)
-            // D-44 (Apple 119): Scheduled opens from Coming up's All ›. Round 53 (F4 B): Coming up is the column right of
-            // Latest, so across into it first.
-            let focusedNow = { app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")).identifier }
-            for _ in 0..<3 where !focusedNow().hasPrefix("recordings.row") { XCUIRemote.shared.press(.down) }
-            for _ in 0..<4 where !focusedNow().hasPrefix("recordings.comingUp") { XCUIRemote.shared.press(.right) }
-            focus(app, label: "All scheduled recordings")
+            // 1.17.0 (Recordings › Recorded): Scheduled opens from the header's Scheduled pill (before: Coming up's All ›,
+            // the column right of Latest).
+            focus(app, id: "recordings.section.scheduled")
             XCUIRemote.shared.press(.select)
             shot(app, "recordings-scheduled-\(mode)")
             // Apple 120: each schedule's Cancel is on its row on Scheduled.
