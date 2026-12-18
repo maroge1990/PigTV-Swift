@@ -26,16 +26,20 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     let bar: [PlayerButton]
     /// Empty cells kept after the row's last button (item 30: Go to live's place, held while it is not offered).
     var trailingGap = 0
+    /// 1.18.1 (#399 item 4, Q6 A): buttons drawn in their place that take no focus (the remote passes over them, Select
+    /// never runs them): the live sport card's Quality with a single feed, which shows that feed's quality only.
+    var inert: Set<PlayerButton> = []
 
     init(_ shown: Set<PlayerButton>) {
         row = PlayerButton.rowOrder.filter(shown.contains)
         bar = PlayerButton.barOrder.filter(shown.contains)
     }
 
-    init(row: [PlayerButton], bar: [PlayerButton], trailingGap: Int = 0) {
+    init(row: [PlayerButton], bar: [PlayerButton], trailingGap: Int = 0, inert: Set<PlayerButton> = []) {
         self.row = row
         self.bar = bar
         self.trailingGap = trailingGap
+        self.inert = inert
     }
 
     /// The cells the right-aligned row is laid out in: its buttons and the held gap.
@@ -70,8 +74,11 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
 
     /// 1.12.0 (item 5, T5; Q9 C): a live play from Sport on the Apple TV. Pause, Record and Quality always (Quality opens
     /// the game's feeds, the only way to them: Up is Live games only); Audio & subtitles, Last channel and the sync marker
-    /// as for `live`; never Favourite. The bar is `live`'s (Start over, Go to live).
-    static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool) -> PlayerButtons {
+    /// as for `live`; never Favourite. The bar is `live`'s (Start over, Go to live). 1.18.1 (#399 item 4, Q6 A):
+    /// `qualityChoice` false (a single feed, `PlayerQualityList.isChoice`): Quality stays in its place showing the feed's
+    /// quality, but is inert: no focus, no list.
+    static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
+                          qualityChoice: Bool = true) -> PlayerButtons {
         var shown: Set<PlayerButton> = [.playPause, .record, .quality]
         if startOver { shown.insert(.startOver) }
         if goLive { shown.insert(.goLive) }
@@ -79,7 +86,8 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
         if lastChannel { shown.insert(.lastChannel) }
         if syncMarker { shown.insert(.syncMarker) }
         return PlayerButtons(row: PlayerButton.liveSportOrder.filter(shown.contains),
-                             bar: PlayerButton.barOrder.filter(shown.contains))
+                             bar: PlayerButton.barOrder.filter(shown.contains),
+                             inert: qualityChoice ? [] : [.quality])
     }
 
     /// A recording (still being made, or finished). `inBreak`: the playhead is in a break found in it; `hasBreaks`: any
@@ -160,12 +168,13 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
         case (.up, .bar) where hasTrack:
             toTrack()
         case (.left, _):
+            // #399 item 4: an inert button (a single feed's Quality) is passed over; at the end it stays.
             guard !items.isEmpty else { return true }
-            index = max(0, index - 1)
+            if let at = Self.next(from: index, by: -1, in: items, skipping: buttons.inert) { index = at }
             button = items[index]
         case (.right, _):
             guard !items.isEmpty else { return true }
-            index = min(items.count - 1, index + 1)
+            if let at = Self.next(from: index, by: 1, in: items, skipping: buttons.inert) { index = at }
             button = items[index]
         case (.up, .row), (.down, .bar):
             return false
@@ -199,11 +208,28 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     mutating func settle(in buttons: PlayerButtons) {
         if line == .track { return }
         let items = buttons.buttons(in: line)
-        if let button, let at = items.firstIndex(of: button) { index = at; return }
+        if let button, let at = items.firstIndex(of: button), !buttons.inert.contains(button) { index = at; return }
         if line == .bar { if hasTrack { toTrack() } else { backToRow(buttons) }; return }
         guard !items.isEmpty else { index = 0; button = nil; return }
+        if let button, let at = items.firstIndex(of: button) { index = at }
         index = min(max(0, index), items.count - 1)
+        // #399 item 4: never on an inert button (Quality became a single feed while the remote was on it): the nearest
+        // one that takes focus, to the left first.
+        if buttons.inert.contains(items[index]) {
+            index = Self.next(from: index, by: -1, in: items, skipping: buttons.inert)
+                ?? Self.next(from: index, by: 1, in: items, skipping: buttons.inert) ?? index
+        }
         button = items[index]
+    }
+
+    /// #399 item 4: the next position from `index` in the direction of `step` whose button is not inert; nil when none.
+    static func next(from index: Int, by step: Int, in items: [PlayerButton], skipping inert: Set<PlayerButton>) -> Int? {
+        var at = index + step
+        while items.indices.contains(at) {
+            if !inert.contains(items[at]) { return at }
+            at += step
+        }
+        return nil
     }
 
     /// Where it is on these buttons, without moving it (what the screen draws between presses).
@@ -217,7 +243,8 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     func current(in buttons: PlayerButtons) -> PlayerButton? {
         let at = settled(in: buttons)
         let items = buttons.buttons(in: at.line)
-        return items.indices.contains(at.index) ? items[at.index] : nil
+        // #399 item 4: Select never runs an inert button.
+        return items.indices.contains(at.index) && !buttons.inert.contains(items[at.index]) ? items[at.index] : nil
     }
 
     /// Down from the row lands on the bar's right end (Skip break before Go to live), else Start over.

@@ -508,6 +508,11 @@ nonisolated enum PlayerQualityList {
         return gameChannels.contains { id($0) == playingID } ? gameChannels : [playing] + gameChannels
     }
 
+    /// 1.18.1 (#399 item 4, Q6 A: a single feed is not a choice): whether the Quality button is a choice (it takes focus
+    /// and opens the list): more than one feed (`feeds`). A single feed shows its quality only, as the Record pop-up's
+    /// Quality row (`FeedQualityLabel.isChoice`). Apple TV and iPad.
+    static func isChoice<Feed>(_ feeds: [Feed]) -> Bool { feeds.count > 1 }
+
     /// The row the list opens on: the feed playing, else the first.
     static func openingRow(_ ids: [String], playing: String) -> Int { ids.firstIndex(of: playing) ?? 0 }
 

@@ -43,6 +43,43 @@ final class PlayerButtonsTests: XCTestCase {
         XCTAssertFalse(tv.row.contains(.quality))
     }
 
+    /// 1.18.1 (#399 item 4, Q6 A: a single feed is not a choice): with one feed the card's Quality keeps its place and
+    /// shows the feed's quality, but takes no focus: Left/Right pass over it, Select never runs it (so no list opens), and
+    /// a remote left on it when the game drops to one feed moves to the nearest button. Fails before: `qualityChoice` and
+    /// `inert` did not exist (the remote stopped on Quality and Select opened a one-row list).
+    func testASingleFeedsQualityShowsButTakesNoFocus() {
+        let one = PlayerButtons.liveSport(startOver: false, goLive: false, tracks: true, lastChannel: false, syncMarker: false,
+                                          qualityChoice: false)
+        XCTAssertEqual(one.row, [.playPause, .record, .quality, .tracks], "Quality keeps its place, showing the quality")
+        XCTAssertEqual(one.inert, [.quality])
+        var cursor = PlayerCursor()
+        cursor.open(in: one)
+        XCTAssertTrue(cursor.move(.right, in: one))
+        XCTAssertEqual(cursor.current(in: one), .record)
+        XCTAssertTrue(cursor.move(.right, in: one))
+        XCTAssertEqual(cursor.current(in: one), .tracks, "Right passes over Quality")
+        XCTAssertTrue(cursor.move(.left, in: one))
+        XCTAssertEqual(cursor.current(in: one), .record, "and so does Left")
+
+        let fewest = PlayerButtons.liveSport(startOver: false, goLive: false, tracks: false, lastChannel: false,
+                                             syncMarker: false, qualityChoice: false)
+        var end = PlayerCursor()
+        end.open(in: fewest)
+        XCTAssertTrue(end.move(.right, in: fewest))
+        XCTAssertTrue(end.move(.right, in: fewest))
+        XCTAssertEqual(end.current(in: fewest), .record, "nothing past Quality to land on: it stays")
+
+        let many = PlayerButtons.liveSport(startOver: false, goLive: false, tracks: true, lastChannel: false, syncMarker: false)
+        XCTAssertEqual(many.inert, [], "more than one feed: Quality is a choice")
+        var on = PlayerCursor()
+        on.open(in: many)
+        XCTAssertTrue(on.move(.right, in: many))
+        XCTAssertTrue(on.move(.right, in: many))
+        XCTAssertEqual(on.current(in: many), .quality)
+        XCTAssertEqual(on.current(in: one), .record, "the game drops to one feed: the remote leaves Quality, Select runs nothing there")
+        XCTAssertEqual(on.settled(in: one).current(in: one), .record)
+    }
+
     /// 1.12.0 (Fable review 1, B0 panel 7): "Audio & subtitles" and "Last channel" wrapped wherever the 124 pt cell ended.
     /// Every name on the live sport card now takes its lines from one table: no line longer than fits the cell (about 10
     /// characters at 23 pt semibold), broken at one fixed place. Fails before: `cardLines` did not exist.

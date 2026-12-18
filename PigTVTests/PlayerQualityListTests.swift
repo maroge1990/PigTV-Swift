@@ -39,6 +39,28 @@ final class PlayerQualityListTests: XCTestCase {
         XCTAssertEqual(PlayerQualityList.feeds([], playing: "z") { $0 }, ["z"], "one feed: the list shows the one playing")
     }
 
+    /// 1.18.1 (#399 item 4, Q6 A: a single feed is not a choice): the Quality button is a choice (focus, a list) only with
+    /// more than one feed, on the Apple TV and the iPad; a single feed shows its quality only. Fails before: `isChoice` did
+    /// not exist and both players opened a one-row list.
+    func testASingleFeedIsNotAChoice() {
+        XCTAssertFalse(PlayerQualityList.isChoice(PlayerQualityList.feeds([], playing: "z") { $0 }), "one feed: quality only")
+        XCTAssertFalse(PlayerQualityList.isChoice(PlayerQualityList.feeds(["z"], playing: "z") { $0 }))
+        XCTAssertTrue(PlayerQualityList.isChoice(PlayerQualityList.feeds(["a", "b"], playing: "a") { $0 }))
+        XCTAssertTrue(PlayerQualityList.isChoice(PlayerQualityList.feeds(["a"], playing: "z") { $0 }),
+                      "#348: a fallback playing beside the game's feed is two to choose from")
+    }
+
+    /// #399 item 4: both players ask the rule above: the TV's card makes Quality inert, the iPad's circle opens nothing.
+    /// A scan of its own so it skips where the sources are not (Xcode Cloud, #411).
+    func testBothPlayersAskWhetherQualityIsAChoice() throws {
+        let tv = try SourceFiles.text("CustomPlayer.swift")
+        XCTAssertTrue(tv.contains("qualityChoice: PlayerQualityList.isChoice(qualityFeeds)"), "the TV card's Quality")
+        XCTAssertTrue(tv.contains("guard PlayerQualityList.isChoice(qualityFeeds) else { return }"), "the TV opens no list")
+        let pad = try SourceFiles.text("PadPlayerChrome.swift")
+        XCTAssertTrue(pad.contains("let choice = PlayerQualityList.isChoice(qualityFeeds)"), "the iPad's Quality")
+        XCTAssertTrue(pad.contains(".disabled(!choice)"), "the iPad's circle takes no focus or tap")
+    }
+
     func testTheListOpensOnTheFeedPlayingAndStopsAtItsEnds() {
         XCTAssertEqual(PlayerQualityList.openingRow(["a", "b", "c"], playing: "b"), 1)
         XCTAssertEqual(PlayerQualityList.openingRow(["a", "b"], playing: "z"), 0)

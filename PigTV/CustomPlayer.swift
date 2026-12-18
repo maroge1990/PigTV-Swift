@@ -120,8 +120,10 @@ struct CustomPlayerView: View {
         let startOver = startOverRecording(at: now) != nil, goLive = playback.behindLive || paused
         let lastChannel = app.previousChannel.map { $0.id != playback.channel.id } ?? false
         if gamesMode {
+            // 1.18.1 (#399 item 4, Q6 A): a single feed's Quality shows its quality only: no focus, no list.
             return PlayerButtons.liveSport(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
-                                           lastChannel: lastChannel, syncMarker: syncMarker)
+                                           lastChannel: lastChannel, syncMarker: syncMarker,
+                                           qualityChoice: PlayerQualityList.isChoice(qualityFeeds))
         }
         return PlayerButtons.live(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
                                   lastChannel: lastChannel, syncMarker: syncMarker)
@@ -522,6 +524,8 @@ struct CustomPlayerView: View {
             setChrome(.tracks)
         case .quality:
             // 1.12.0 (item 5, Q9 C): the list rises above the button, the remote on the feed playing (its ✓).
+            // 1.18.1 (#399 item 4): a single feed opens nothing (the button is inert, this is a backstop).
+            guard PlayerQualityList.isChoice(qualityFeeds) else { return }
             qualityCursor = PlayerQualityList.openingRow(qualityFeeds.map { $0.id }, playing: playback.channel.id)
             setChrome(.quality)
         case .goLive:

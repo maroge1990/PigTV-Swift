@@ -274,9 +274,14 @@ struct PadLivePlayerChrome: View {
             let text = PadPlayerCard.qualityCircle(measured: browse.measured(for: playback.channel) ?? playback.channel.measured,
                                                    channelName: playback.channel.name,
                                                    decodedHeight: playback.player.currentItem?.presentationSize.height ?? 0)
+            // 1.18.1 (#399 item 4, Q6 A): a single feed is not a choice: the circle shows its quality only, takes no
+            // focus and opens no list.
+            let choice = PlayerQualityList.isChoice(qualityFeeds)
             PadCardButton(button: button, circleText: text, open: open, accessibility: "Quality", value: text) {
+                guard choice else { return }
                 touch(); state.tapListButton(button)
             }
+            .disabled(!choice)
         case .channels:
             PadCardButton(button: button, open: open, identifier: "player.channels") { touch(); state.tapListButton(button) }
         case .favourite:
