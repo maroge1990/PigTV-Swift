@@ -35,10 +35,15 @@ final class IPadSportUpcomingUITests: XCTestCase {
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let image = app.screenshot()
+        let shot = XCTAttachment(screenshot: image)
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+        // With TEST_RUNNER_PIGTV_SCREENSHOT_DIR, also to that folder (mac-gate --shots: the T3 comparison with the mocks).
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? image.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
     }
 
     @MainActor
@@ -50,9 +55,9 @@ final class IPadSportUpcomingUITests: XCTestCase {
             let heading = any["sport.home.heading.comingUp"].firstMatch
             XCTAssertTrue(heading.waitForExistence(timeout: 15), "the Coming up heading")
             heading.tap()
-            let card = any["sport.upcoming"].firstMatch
-            XCTAssertTrue(card.waitForExistence(timeout: 5), "Upcoming opened")
-            XCTAssertTrue(any["sport.upcoming.range"].exists, "the range and zone")
+            // In the PadCard the card is found by its header (the pad.card container stands for its contents).
+            let card = any["sport.upcoming.range"].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5), "Upcoming opened, with its range and zone")
             XCTAssertTrue(any["sport.upcoming.scope.following"].exists && any["sport.upcoming.filter.team"].exists,
                           "the scope and the filters")
             let rows = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.upcoming.row.'"))

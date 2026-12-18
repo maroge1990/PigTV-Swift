@@ -281,7 +281,10 @@ struct SportUpcomingCard: View {
                 columnHeadings
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        ForEach(rows) { row in rowButton(row) }
+                        ForEach(rows) { row in
+                            rowButton(row)
+                            if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
+                        }
                     }
                     .padding(.vertical, PigSpacing.xs)
                     #if os(tvOS)
@@ -320,6 +323,7 @@ struct SportUpcomingCard: View {
         }
         #if os(tvOS)
         .focusSection()
+        .opacity(panel == nil ? 1 : 0)
         #endif
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: PigSpacing.m) {
@@ -344,6 +348,7 @@ struct SportUpcomingCard: View {
                     scope = choice
                 } label: {
                     Text(choice.title).font(.system(size: SportUpcomingMetrics.pill, weight: .semibold)).lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, SportUpcomingMetrics.pillInset)
                         .frame(minHeight: SportUpcomingMetrics.pillHeight)
                         .background(scope == choice ? Color.pigFillSecondary : Color.clear, in: Capsule())
@@ -371,6 +376,13 @@ struct SportUpcomingCard: View {
                 Image(systemName: "chevron.down").imageScale(.small)
             }
             .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
+            #if !os(tvOS)
+            .fixedSize()
+            .foregroundStyle(Color.pigText)
+            .padding(.horizontal, SportUpcomingMetrics.pillInset)
+            .frame(minHeight: SportUpcomingMetrics.pillHeight)
+            .background(Color.pigRaised, in: Capsule())
+            #endif
         }
         .accessibilityIdentifier("sport.upcoming.filter.\(id)")
     }
@@ -567,7 +579,10 @@ struct SportSessionsPanel: View {
                 .padding(.top, PigSpacing.s)
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
-                    ForEach(row.sessions) { session in sessionButton(session) }
+                    ForEach(row.sessions) { session in
+                        sessionButton(session)
+                        if session.id != row.sessions.last?.id { Divider().overlay(Color.pigBorder) }
+                    }
                 }
                 .padding(.vertical, PigSpacing.xs)
             }

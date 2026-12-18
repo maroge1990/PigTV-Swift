@@ -22,10 +22,15 @@ final class SportUpcomingUITests: XCTestCase {
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let image = app.screenshot()
+        let shot = XCTAttachment(screenshot: image)
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+        // With TEST_RUNNER_PIGTV_SCREENSHOT_DIR, also to that folder (mac-gate --shots: the T3 comparison with the mocks).
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? image.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
     }
 
     /// The Chiefs an hour away on two feeds; the F1 race card becomes Practice 1 in two hours, and a second card of the
@@ -76,15 +81,15 @@ final class SportUpcomingUITests: XCTestCase {
         return app
     }
 
-    /// Steers focus onto `target` by the frames (along a row first, then up or down).
+    /// Steers focus onto `target` by the frames: onto its row first (up or down), then along it.
     private func walk(_ app: XCUIApplication, to target: XCUIElement, isOn: () -> Bool) {
         for _ in 0..<30 where !isOn() {
             let at = focused(app)
             guard at.exists else { XCUIRemote.shared.press(.down); continue }
-            if abs(at.frame.midX - target.frame.midX) > 40 {
-                XCUIRemote.shared.press(at.frame.midX < target.frame.midX ? .right : .left)
-            } else {
+            if at.frame.maxY <= target.frame.minY || at.frame.minY >= target.frame.maxY {
                 XCUIRemote.shared.press(at.frame.midY < target.frame.midY ? .down : .up)
+            } else {
+                XCUIRemote.shared.press(at.frame.midX < target.frame.midX ? .right : .left)
             }
             usleep(300_000)
         }
@@ -98,7 +103,15 @@ final class SportUpcomingUITests: XCTestCase {
         if !waitUntil(3, { packers.hasFocus }) { XCUIRemote.shared.press(.down) }
         let heading = any["sport.home.heading.comingUp"].firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "the Coming up heading")
-        walk(app, to: heading) { self.focused(app).identifier == "sport.home.heading.comingUp" || heading.hasFocus }
+        // The heading is reached as Live now's is: onto Coming up's first card, then Up (a walk by frames alone sought
+        // the heading's centre along the row and never got there).
+        let first = any["sport.home.comingUp"].buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).element(boundBy: 0)
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "Coming up's first card")
+        walk(app, to: first) { first.hasFocus }
+        let onHeading = { self.focused(app).identifier == "sport.home.heading.comingUp" || heading.hasFocus }
+        for _ in 0..<3 where !onHeading() { XCUIRemote.shared.press(.up); usleep(400_000) }
+        XCTAssertTrue(waitUntil(3, onHeading), "Up from Coming up's first card reaches its heading: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
         let card = any["sport.upcoming"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "Upcoming opened")
