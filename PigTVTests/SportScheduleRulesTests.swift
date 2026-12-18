@@ -158,6 +158,22 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertFalse(row(Self.game("g1", start: start)).multiSession, "one airing: the Record pop-up")
     }
 
+    // Codex 1.15.0 R1 (high): two feeds of one airing that start apart (19:00, 19:15) are one session, so its mark and its
+    // press see both (never a second booking, never moving the one on the other feed); the best feed is the one shown.
+    func testStaggeredFeedsOfOneAiringAreOneSession() {
+        let start = Self.nowMs + 10 * Self.hour
+        let game = Self.game("g1", start: start, channels: [Self.channel("Kayo", start: start + 0.25 * Self.hour),
+                                                            Self.channel("Fox", start: start)])
+        let sessions = row(game).sessions
+        XCTAssertEqual(sessions.count, 1, "one session, not two")
+        XCTAssertEqual(sessions.first?.channel?.name, "Kayo", "the best (first listed) feed")
+        XCTAssertEqual(sessions.first?.starts, [start, start + 0.25 * Self.hour], "both feeds' starts")
+        XCTAssertFalse(row(game).multiSession, "a single airing: the Record pop-up")
+        let event = Self.event("ci", title: "Fight", league: "UFC", start: start,
+                               channels: [Self.channel("Main", start: start), Self.channel("Alt", start: start + 0.25 * Self.hour, id: "alt")])
+        XCTAssertEqual(SportScheduleRules.slots(event, context: context).count, 1, "the guide event's feeds too")
+    }
+
     func testBroadcastsOnOneDayArePartsAndEndedAiringsAreLeftOut() {
         let start = Self.nowMs + Self.hour
         let ufc = Self.game("u1", league: "UFC", title: "UFC Fight Night", start: start, sides: [],

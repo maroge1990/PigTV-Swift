@@ -31,8 +31,10 @@ nonisolated enum SportScheduleRules {
         let id: String
         /// "Practice 1", "Day 2", "Part 1".
         let name: String
-        /// The airing's start (ms): the panel's time and date, and which of the request's airings it records.
+        /// The best feed's start (ms): the panel's time and date, and the airing a press records.
         let start: Double
+        /// Every start among the session's feeds (overlapping alternate feeds): its mark and a press look at all of them.
+        var starts: [Double] = []
         /// The session's own card (an F1 session), else the row's.
         let game: SportsGame?
         /// The airing's best channel; nil past the guide (no listing yet).
@@ -126,7 +128,9 @@ nonisolated enum SportScheduleRules {
         group.map { game in
             let name = game.session?.trimmingCharacters(in: .whitespaces)
             return Session(id: game.id, name: name?.isEmpty == false ? name! : game.title,
-                           start: game.channels.first?.startTime ?? game.start, game: game, channel: game.channels.first)
+                           start: game.channels.first?.startTime ?? game.start,
+                           starts: Array(Set(game.channels.map { $0.startTime ?? game.start })).sorted(), game: game,
+                           channel: game.channels.first)
         }
     }
 
@@ -141,24 +145,39 @@ nonisolated enum SportScheduleRules {
         sessions(of: event.channels, fallbackStart: event.startTime, id: event.id, game: nil, context: context)
     }
 
+    /// Codex 1.15.0 R1 (high): alternate feeds of one airing may start at different times (19:00 and 19:15): airings
+    /// whose guide slots overlap are one session, so its mark and its press see every feed (a press never moves or
+    /// duplicates a booking on another feed). Airings that do not overlap (a Test's days) stay apart.
     private static func sessions(of channels: [SportEventChannel], fallbackStart: Double, id: String, game: SportsGame?,
                                  context: Context) -> [Session] {
         let now = context.now.timeIntervalSince1970 * 1000
-        var firsts: [Int64: SportEventChannel] = [:]
-        var order: [Int64] = []
-        for channel in channels {
-            if let end = channel.endTime, end <= now { continue }
-            let key = Int64(channel.startTime ?? fallbackStart)
-            if firsts[key] == nil {
-                firsts[key] = channel
-                order.append(key)
+        struct Slot { let rank: Int; let start: Double; let end: Double; let channel: SportEventChannel }
+        let slots = channels.enumerated().compactMap { rank, channel -> Slot? in
+            if let end = channel.endTime, end <= now { return nil }
+            let start = channel.startTime ?? fallbackStart
+            let end = max(channel.guideEndTime ?? channel.endTime ?? start + 60_000, start + 60_000)
+            return Slot(rank: rank, start: start, end: end, channel: channel)
+        }
+        .sorted { ($0.start, $0.rank) < ($1.start, $1.rank) }
+        var clusters: [[Slot]] = []
+        var clusterEnd = -Double.infinity
+        for slot in slots {
+            if !clusters.isEmpty && slot.start < clusterEnd {
+                clusters[clusters.count - 1].append(slot)
+                clusterEnd = max(clusterEnd, slot.end)
+            } else {
+                clusters.append([slot])
+                clusterEnd = slot.end
             }
         }
-        let starts = order.sorted()
-        let days = Set(starts.map { context.calendar.startOfDay(for: Date(timeIntervalSince1970: Double($0) / 1000)) })
-        let word = days.count == starts.count ? "Day" : "Part"
-        return starts.enumerated().map { index, start in
-            Session(id: "\(id)@\(start)", name: "\(word) \(index + 1)", start: Double(start), game: game, channel: firsts[start])
+        let firsts = clusters.map { cluster in cluster.map(\.start).min() ?? 0 }
+        let days = Set(firsts.map { context.calendar.startOfDay(for: Date(timeIntervalSince1970: $0 / 1000)) })
+        let word = days.count == clusters.count ? "Day" : "Part"
+        return clusters.enumerated().compactMap { index, cluster in
+            // The best feed (the first listed) is the one shown and the one a press records.
+            guard let best = cluster.min(by: { $0.rank < $1.rank }) else { return nil }
+            return Session(id: "\(id)@\(Int64(firsts[index]))", name: "\(word) \(index + 1)", start: best.start,
+                           starts: Array(Set(cluster.map(\.start))).sorted(), game: game, channel: best.channel)
         }
     }
 

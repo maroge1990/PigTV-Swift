@@ -157,7 +157,8 @@ struct SportUpcomingCard: View {
     @State private var filter = SportScheduleRules.Filter()
     /// The row whose sessions panel is open.
     @State private var panel: String?
-    @State private var lastShown: [String] = []
+    /// Sessions whose Record has been sent and not yet answered (a repeat press waits).
+    @State private var busy: Set<String> = []
     @FocusState private var focus: String?
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, labels: [String: String], flow: SportRecordFlow,
@@ -225,7 +226,7 @@ struct SportUpcomingCard: View {
                 .opacity(open == nil ? 1 : 0.45)
                 .disabled(open != nil)
             if let open {
-                SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) },
+                SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) }, waits: { sessionWaits($0, $1) },
                                    press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
                     .frame(width: SportScheduleRowMetrics.cardWidth * 0.5)
                     .padding(PigSpacing.l)
@@ -254,7 +255,7 @@ struct SportUpcomingCard: View {
                     // A tap outside the panel (on the dimmed list) closes it.
                     Color.clear.contentShape(Rectangle()).onTapGesture { closePanel(open.id) }
                         .accessibilityHidden(true)
-                    SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) },
+                    SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) }, waits: { sessionWaits($0, $1) },
                                        press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
                         .frame(width: max(320, proxy.size.width * 0.55))
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -445,10 +446,19 @@ struct SportUpcomingCard: View {
         let game = session.game ?? row.game
         guard session.channel != nil, let event = game.flatMap(SportFrontText.event) ?? row.event,
               let request = browse.recordRequest(event: event, game: game) else { return nil }
-        let airings = request.airings.filter { Int64($0.programme.startTime) == Int64(session.start) }
+        // Codex 1.15.0 R1 (high): every feed of the session (overlapping alternate feeds that start apart), best first.
+        let starts = Set((session.starts.isEmpty ? [session.start] : session.starts).map { Int64($0) })
+        let airings = request.airings.filter { starts.contains(Int64($0.programme.startTime)) }
         let schedule = airings.lazy.compactMap { request.airingSchedules?[$0.id] }.first
             ?? (request.airings.count == 1 && !airings.isEmpty ? request.schedule : nil)
         return (event, game, request, airings, schedule)
+    }
+
+    /// Codex 1.15.0 R1 (medium): a session one of whose feeds is being cancelled (here, its Undo open or its answer not
+    /// in, or on another device) says "Cancelling…" and takes no press until that is settled.
+    private func sessionWaits(_ session: SportScheduleRules.Session, _ row: SportScheduleRules.Row) -> Bool {
+        guard let found = booking(session, in: row) else { return false }
+        return found.airings.contains { browse.cancellingEarlier(found.request, airing: $0) }
     }
 
     /// A session's mark: its bound schedule's; an F1 session with no listing yet, its own card's (a rule waiting).
@@ -464,6 +474,8 @@ struct SportUpcomingCard: View {
     /// listing yet goes the Record pop-up's way (Record when it's listed).
     private func pressSession(_ session: SportScheduleRules.Session, in row: SportScheduleRules.Row) {
         let app = app, presenter = presenter, browse = browse
+        // A Record already sent and not yet answered: a repeat press waits for it.
+        guard !busy.contains(session.id), !sessionWaits(session, row) else { return }
         guard let found = booking(session, in: row), let airing = found.airings.first else {
             if let game = session.game ?? row.game {
                 closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
@@ -472,17 +484,20 @@ struct SportUpcomingCard: View {
         }
         if let schedule = found.schedule {
             guard !schedule.isCancelling else { return }
-            browse.cancelWithUndo(schedule, presenter: app.presenter)
+            // Codex 1.15.0 R1 (high): the Undo toast lives on the page under the pop-up, so the pop-up closes first and
+            // the cancel (with its 10 s Undo) starts once it has gone: the Undo is always on screen while it can act.
+            closeThen { browse.cancelWithUndo(schedule, presenter: app.presenter) }
             return
         }
-        let request = found.request, event = found.event, game = found.game
+        let request = found.request, event = found.event, game = found.game, id = session.id
+        busy.insert(id)
         Task {
-            guard await browse.record(request, airing: airing, before: nil, after: nil) else {
-                guard !browse.isRetired, app.browse === browse else { return }
-                let error = browse.actionError ?? "The recording could not be scheduled."
-                closeThen { app.record(event, game: game, error: error) }
-                return
-            }
+            let made = await browse.record(request, airing: airing, before: nil, after: nil)
+            busy.remove(id)
+            guard !made else { return }
+            guard !browse.isRetired, app.browse === browse else { return }
+            let error = browse.actionError ?? "The recording could not be scheduled."
+            closeThen { app.record(event, game: game, error: error) }
         }
     }
 }
@@ -514,6 +529,8 @@ struct SportSessionsPanel: View {
     let timeZone: TimeZone
     let client: APIClient?
     let mark: (SportScheduleRules.Session, SportScheduleRules.Row) -> PigRecordingState?
+    /// Being cancelled (or a Record already sent): "Cancelling…", no mark, and a press does nothing.
+    let waits: (SportScheduleRules.Session, SportScheduleRules.Row) -> Bool
     let press: (SportScheduleRules.Session) -> Void
     let close: () -> Void
     @FocusState private var focus: String?
@@ -566,9 +583,10 @@ struct SportSessionsPanel: View {
     }
 
     private func sessionButton(_ session: SportScheduleRules.Session) -> some View {
-        let state = mark(session, row)
+        let waiting = waits(session, row)
+        let state = waiting ? nil : mark(session, row)
         let quality = session.channel.flatMap { QualityChip.make(measured: $0.measured, quality: $0.quality)?.text }
-        let line = SportScheduleRules.channelLine(session, quality: quality)
+        let line = waiting ? PageWords.cancelling : SportScheduleRules.channelLine(session, quality: quality)
         let when = SportHomeRules.when(session.start, calendar: calendar)
         return Button { press(session) } label: {
             HStack(spacing: PigSpacing.m) {
