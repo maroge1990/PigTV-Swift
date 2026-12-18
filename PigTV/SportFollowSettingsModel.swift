@@ -747,16 +747,29 @@ final class SportFollowSettingsModel: ObservableObject {
     /// turn comes, on the follows read then: the competition followed or unfollowed, or, when it is the sport's last (a
     /// sport keeps at least one, the server's rule), the sport stopped. Two quick offs on a two-league sport therefore end
     /// with the sport stopped, whatever the pop-up showed. Its team rules are left as they are: while none of the sport's
-    /// competitions is followed they book nothing (the server, Q2). `me` is kept for the page's callers. -> what was
-    /// kept; nil when nothing was (or nothing needed changing).
+    /// competitions is followed they book nothing (the server, Q2). An older server (no `sportTeamIds`) books every
+    /// competition for them, so there the stop waits while one of this account's (`me`) records. -> what was kept; nil
+    /// when nothing was (or nothing needed changing).
     func setCompetition(_ sport: String, _ league: String, on: Bool, me: String?) async -> SettingsSportHome.CompetitionChange? {
         guard canEdit else { message = Self.cannotChange; return nil }
         let decided = SaveDecision<SettingsSportHome.CompetitionChange>()
+        let blocked = SaveDecision<Bool>()
         let known = await save({ state in
             guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on) else { return nil }
+            // Codex fix check (#408): a server without `sportTeamIds` books every competition for a team rule whose maker
+            // follows none of its sport's, so there the sport is not stopped while one of this account's records.
+            if case .stopSport = next.change, !self.hasTeamIds, self.rulesAvailable,
+               !self.rulesKnown || SettingsSportHome.stopWouldWiden(sport, rules: self.rules, me: me) {
+                blocked.value = true
+                return nil
+            }
             decided.value = next.change
             return next.state
         })
+        if blocked.value == true {
+            message = SettingsSportHome.updateToStop(sport)
+            return nil
+        }
         guard known, !offline, let change = decided.value else { return nil }
         switch change {
         case .add:
@@ -829,13 +842,34 @@ final class SportFollowSettingsModel: ObservableObject {
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: id?.espnId, league: id?.league))
                 }
             }
-            if outcome == .sent { showDone("Recording every \(name) game.") }
+            if outcome == .sent, teamRule(sport, name, team: team)?.isOn == false {
+                // Codex fix check (#408): an id rule that took over a name rule switched off may answer off (servers
+                // before 1098): it is switched on before the page says it records.
+                let again = try await changeRule(ruleOwner) { [self] in
+                    guard let now = teamRule(sport, name, team: team), !now.isOn else { return nil }
+                    return .enable(id: now.id)
+                }
+                guard again == .sent || teamRule(sport, name, team: team)?.isOn == true else {
+                    message = again == .rulesUnknown ? "Not saved: \(PageWords.rulesFailed)" : Self.notRecording(name)
+                    await loadRules()
+                    return
+                }
+            }
+            if outcome == .sent {
+                guard teamRule(sport, name, team: team)?.isOn == true else {
+                    message = Self.notRecording(name)
+                    return
+                }
+                showDone("Recording every \(name) game.")
+            }
             if outcome == .rulesUnknown { message = "Not saved: \(PageWords.rulesFailed)" }
             if outcome != .sent { await loadRules() }
         } catch {
             message = "Not saved: \(UserMessage.text(for: error) ?? "the change was cancelled.")"
         }
     }
+
+    nonisolated static func notRecording(_ name: String) -> String { "Not saved: \(name) is not recording yet. Try again." }
 
     /// Codex R2 (H2): the other cards of this name that share the card's name-only rule (its other ESPN teams with no
     /// rule of their own); nil when the card's rule is its own. A shared name rule is one setting for all of them: Record
@@ -856,7 +890,8 @@ final class SportFollowSettingsModel: ObservableObject {
     /// ("Stopped recording Arsenal games"), sent once the Undo has run out, as Recordings removes a rule. -> whether it
     /// was offered.
     @discardableResult
-    func stopRecordingWithUndo(_ sport: String, _ name: String, team: SportTeamID? = nil, presenter: AppPresenter) -> Bool {
+    func stopRecordingWithUndo(_ sport: String, _ name: String, team: SportTeamID? = nil, aliases: [String] = [],
+                               presenter: AppPresenter) -> Bool {
         if let follows, SettingsSportHome.nameCardIsStale(follows, sport: sport, name: name, team: team) {
             message = Self.teamChanged
             return false
@@ -866,7 +901,8 @@ final class SportFollowSettingsModel: ObservableObject {
             return false
         }
         // Codex fix check: Undo only for a card that is then off (another rule would still record it: nothing done).
-        guard !SettingsSportHome.stillRecords(after: current, rules: rules, sport: sport, name: name, team: team) else {
+        guard !SettingsSportHome.stillRecords(after: current, rules: rules, sport: sport, name: name, team: team,
+                                              aliases: aliases) else {
             message = SettingsSportHome.stillRecording(name)
             return false
         }

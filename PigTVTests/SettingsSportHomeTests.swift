@@ -282,6 +282,31 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.recordOn(nil, team: sydneyA, sendsId: false), .add(nil))
     }
 
+    /// Codex fix check (#408): an enabled name rule under another name the app knows for the team ("Man United" beside
+    /// the chosen "Manchester United") still records it: no Undo.
+    func testANameRuleUnderAnAliasStillRecordsTheChosenTeam() throws {
+        let chosen = RecordingRule(id: 1, kind: "team", match: "Manchester United", enabled: true, sport: "Football", espnId: "360")
+        let alias = RecordingRule(id: 2, kind: "team", match: "Man United", enabled: true, sport: "Football")
+        let team = SportTeamID(name: "Manchester United", espnId: "360", league: "Premier League")
+        let game = try decode(SportsGame.self, #"""
+        {"id":"espn:soccer/eng.1:9","league":"Premier League","title":"Man United v Arsenal","start":0,"status":"scheduled",
+         "freshness":"fresh","progress":{},"availability":"available","broadcastStatus":"confirmed","channels":[],"events":[],"canWatch":false,
+         "competitors":[{"id":"360","name":"Man United","logo":null,"abbreviation":"MUN"},{"id":"359","name":"Arsenal","logo":null}]}
+        """#)
+        let entry = SportFollows.Entry(sport: "Football", leagues: ["Premier League"], teams: ["Manchester United"], teamIds: [team])
+        let aliases = SettingsSportHome.aliases(of: team, entry: entry, games: [game])
+        XCTAssertEqual(aliases, ["Manchester United", "Man United", "MUN"], "its names in the follows and the games' sides with its id")
+        XCTAssertTrue(SettingsSportHome.stillRecords(after: chosen, rules: [chosen, alias], sport: "Football", name: "Manchester United",
+                                                     team: team, aliases: aliases))
+        XCTAssertFalse(SettingsSportHome.stillRecords(after: chosen, rules: [chosen, alias], sport: "Football", name: "Manchester United",
+                                                      team: team), "without the alias the app cannot tell")
+        var off = alias
+        off.enabled = false
+        XCTAssertFalse(SettingsSportHome.stillRecords(after: chosen, rules: [chosen, off], sport: "Football", name: "Manchester United",
+                                                      team: team, aliases: aliases), "a switched-off alias rule records nothing")
+        XCTAssertEqual(SettingsSportHome.aliases(of: nil, entry: entry, games: [game]), [], "a card with no id: none")
+    }
+
     /// Codex fix check: Record off is offered only when the card is then off.
     func testRecordOffIsOnlyForACardThatIsThenOff() {
         let own = teamRule(3, "Sydney FC", espnId: "8200")
@@ -434,7 +459,7 @@ final class SettingsSportHomeModelTests: XCTestCase {
         try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"library":true,"sportFollows":true,"recordingRules":true\#(teamIds ? #","sportTeamIds":true"# : "")}}"#.utf8))
     }
 
-    private func model(_ http: LocalHTTPServer, teamIds: Bool) throws -> SportFollowSettingsModel {
+    private func makeModel(_ http: LocalHTTPServer, teamIds: Bool) throws -> SportFollowSettingsModel {
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: teamIds), accountID: 1)
         return SportFollowSettingsModel(client: client, defaults: UserDefaults(suiteName: "SettingsSportHomeModelTests.\(UUID().uuidString)")!)
     }
@@ -471,7 +496,7 @@ final class SettingsSportHomeModelTests: XCTestCase {
             let puts = Locked<[Data]>([])
             let http = try server(puts: puts)
             defer { http.stop() }
-            let model = try model(http, teamIds: flag)
+            let model = try makeModel(http, teamIds: flag)
             await model.load()
             XCTAssertEqual(model.hasTeamIds, flag)
             XCTAssertEqual(model.teamID("Football", "Arsenal")?.espnId, flag ? "359" : nil, "a rule carries the id only with the flag")
@@ -740,6 +765,8 @@ final class SettingsSportStopTests: XCTestCase {
         let follows = Locked(#"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"]},{"sport":"Cricket","leagues":["Cricket"],"teams":[]}]}"#)
         let puts = Locked<[[String: Any]]>([])
         let log = Locked<[String]>([])
+        /// Whether the Arsenal team rule is on.
+        let ruleOn = Locked(true)
     }
 
     private func http(_ server: Server) throws -> LocalHTTPServer {
@@ -761,7 +788,7 @@ final class SettingsSportStopTests: XCTestCase {
             case ("GET", "/api/sports/suggestions"):
                 return .json(#"{"suggestions":[]}"#)
             case ("GET", "/api/recordings/rules"):
-                return .json(#"[{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":true,"createdByName":"mark"}]"#)
+                return .json(#"[{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":\#(server.ruleOn.value),"createdByName":"mark"}]"#)
             case ("GET", let path) where path.hasPrefix("/api/recordings"):
                 return .json("[]")
             default:
@@ -776,8 +803,9 @@ final class SettingsSportStopTests: XCTestCase {
         try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"library":true,"sportFollows":true,"recordingRules":true\#(teamIds ? #","sportTeamIds":true"# : "")}}"#.utf8))
     }
 
-    private func stopAndUndo(teamIds: Bool) async throws -> Server {
+    private func stopAndUndo(teamIds: Bool, ruleOn: Bool = true) async throws -> Server {
         let server = Server()
+        server.ruleOn.value = ruleOn
         let http = try http(server)
         defer { http.stop() }
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: teamIds), accountID: 1)
@@ -787,7 +815,7 @@ final class SettingsSportStopTests: XCTestCase {
         model.ruleOwner = browse
         _ = await model.load()
         await browse.reloadRules()
-        XCTAssertTrue(model.recordsAll("Football", "Arsenal"))
+        XCTAssertEqual(model.recordsAll("Football", "Arsenal"), ruleOn)
         server.log.value = []
         let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
         guard case .some(.stopSport(let removed)) = change else {
@@ -802,8 +830,9 @@ final class SettingsSportStopTests: XCTestCase {
     }
 
     func testStoppingASportAndItsUndoAreThePlainFollowsPutWithNoRuleStep() async throws {
-        for flag in [true, false] {
-            let server = try await stopAndUndo(teamIds: flag)
+        // With the flag (the server books nothing for a dormant rule); without it, only while no team rule records.
+        for (flag, ruleOn) in [(true, true), (false, false)] {
+            let server = try await stopAndUndo(teamIds: flag, ruleOn: ruleOn)
             XCTAssertEqual(server.puts.value.count, 2, "the stop and its Undo: one PUT each")
             for body in server.puts.value {
                 XCTAssertNil(body["stopTeamRules"], "no rule keys (flag \(flag))")
@@ -815,5 +844,108 @@ final class SettingsSportStopTests: XCTestCase {
             XCTAssertFalse(server.log.value.contains { $0.hasPrefix("PUT /api/recordings") || $0.hasPrefix("POST /api/recordings")
                 || $0.hasPrefix("DELETE /api/recordings") }, "no rule is changed by the app: \(server.log.value)")
         }
+    }
+
+    /// Codex fix check (#408): an older server (no `sportTeamIds`) books every competition for a team rule whose maker
+    /// follows none of its sport's: there the sport is not stopped while one records, and the page says why.
+    func testAnOlderServerKeepsASportWhileItsTeamsRecord() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: false), accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = browse
+        _ = await model.load()
+        await browse.reloadRules()
+        server.log.value = []
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        XCTAssertNil(change)
+        XCTAssertNotNil(model.entry("Football"), "still followed")
+        XCTAssertEqual(model.message, "Update the PigTV server to stop following Football while its teams record.")
+        XCTAssertTrue(server.puts.value.isEmpty, "nothing sent")
+    }
+}
+
+/// Codex fix check (#408): Record on never says it records while the rule it made (or took over) is off: a server before
+/// 1098 answers an id rule that took over a switched-off name rule as off; the app switches it on first.
+@MainActor
+final class SettingsSportRecordOnTests: XCTestCase {
+    private final class Server: @unchecked Sendable {
+        let rule = Locked(#"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":false,"createdByName":"mark","espnId":null}"#)
+        let putStatus = Locked(200)
+        let log = Locked<[String]>([])
+    }
+
+    private func http(_ server: Server) throws -> LocalHTTPServer {
+        try LocalHTTPServer { request in
+            server.log.value.append("\(request.method) \(request.path)")
+            switch (request.method, request.path) {
+            case ("GET", "/api/sports/catalog"):
+                return .json(#"{"sports":[{"sport":"Football","leagues":["Premier League"]}]}"#)
+            case ("GET", "/api/sports/follows"):
+                return .json(#"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"],"teamIds":[{"name":"Arsenal","espnId":"359","league":"Premier League"}]}]}"#)
+            case ("GET", "/api/sports/suggestions"):
+                return .json(#"{"suggestions":[]}"#)
+            case ("GET", "/api/recordings/rules"):
+                return .json("[" + server.rule.value + "]")
+            case ("POST", "/api/recordings/rules"):
+                // An older server: the name rule is taken over for the id, and stays off.
+                server.rule.value = #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":false,"createdByName":"mark","espnId":"359"}"#
+                return .json(server.rule.value)
+            case ("PUT", "/api/recordings/rules/7"):
+                guard server.putStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.putStatus.value) }
+                server.rule.value = #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":true,"createdByName":"mark","espnId":"359"}"#
+                return .json(server.rule.value)
+            case ("GET", let path) where path.hasPrefix("/api/recordings"):
+                return .json("[]")
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    private lazy var defaults = UserDefaults(suiteName: "pigtv.settingsSportRecordOn.\(UUID().uuidString)")!
+
+    private func makeModel(_ http: LocalHTTPServer) async throws -> SportFollowSettingsModel {
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"sportFollows":true,"recordingRules":true,"sportTeamIds":true}}"#.utf8))
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = browse
+        owner = browse
+        _ = await model.load()
+        await browse.reloadRules()
+        return model
+    }
+
+    private var owner: BrowseModel?
+    private let arsenal = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+
+    func testATakenOverRuleThatAnswersOffIsSwitchedOnBeforeTheAppSaysItRecords() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await makeModel(http)
+        XCTAssertFalse(model.recordsAll("Football", "Arsenal", team: arsenal))
+        await model.startRecording("Football", "Arsenal", team: arsenal)
+        XCTAssertTrue(server.log.value.contains("POST /api/recordings/rules"))
+        XCTAssertTrue(server.log.value.contains("PUT /api/recordings/rules/7"), "the rule answered off is switched on: \(server.log.value)")
+        XCTAssertTrue(model.recordsAll("Football", "Arsenal", team: arsenal))
+        XCTAssertEqual(model.message, "Recording every Arsenal game.")
+    }
+
+    func testARuleThatStaysOffIsNotSavedRatherThanRecording() async throws {
+        let server = Server()
+        server.putStatus.value = 500
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await makeModel(http)
+        await model.startRecording("Football", "Arsenal", team: arsenal)
+        XCTAssertFalse(model.recordsAll("Football", "Arsenal", team: arsenal))
+        XCTAssertTrue(model.message.hasPrefix("Not saved"), model.message)
+        XCTAssertNotEqual(model.message, "Recording every Arsenal game.")
     }
 }

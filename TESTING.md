@@ -193,7 +193,8 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   stopped, a favourite's rule by ESPN identity, Undo restoring exactly what went; Codex R2 and fix check: a shared name
   rule is one setting for every card of the name, one club in two competitions shares one control, Record off only for a
   card then off, stale no-id cards, a search row under its stored name) and `SettingsSportStopTests` (local server: a
-  sport stopped and its Undo are the plain follows PUT, with no rule keys and no rule request).
+  sport stopped and its Undo are the plain follows PUT, with no rule keys and no rule request; an older server keeps the
+  sport while its teams record) and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens

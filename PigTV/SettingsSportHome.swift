@@ -102,9 +102,43 @@ nonisolated enum SettingsSportHome {
 
     /// Codex fix check: whether the card would still record with `rule` gone (another rule resolves for it and is on):
     /// its Record off then does nothing, and offers no Undo.
+    /// Codex fix check (#408): the server matches a name rule on a side's aliases too, so an enabled name rule of the
+    /// sport under another name the app knows for the team (`aliases`: its other spellings in the follows and the sides
+    /// of the Sport page's games with its id) still records it.
     static func stillRecords(after rule: RecordingRule, rules: [RecordingRule], sport: String, name: String,
-                             team: SportTeamID?) -> Bool {
-        teamRule(rules.filter { $0.id != rule.id }, sport: sport, name: name, team: team)?.isOn == true
+                             team: SportTeamID?, aliases: [String] = []) -> Bool {
+        let others = rules.filter { $0.id != rule.id }
+        if teamRule(others, sport: sport, name: name, team: team)?.isOn == true { return true }
+        let keys = Set(([name] + aliases).map(SportFollowLogic.personKey).filter { !$0.isEmpty })
+        return others.contains { other in
+            other.kind == "team" && other.sport == sport && other.espnId == nil && other.isOn
+                && keys.contains(SportFollowLogic.personKey(other.match))
+        }
+    }
+
+    /// The other names the app knows for a card's team: its id's names in the follows (another competition's spelling),
+    /// and the names and short codes of the games' sides with its id. None for a card with no id.
+    static func aliases(of team: SportTeamID?, entry: SportFollows.Entry?, games: [SportsGame]) -> [String] {
+        guard let team else { return [] }
+        var names = (entry?.teamIds ?? []).filter { $0.espnId == team.espnId }.map(\.name)
+        for game in games {
+            for side in game.competitors where side.id == team.espnId {
+                names.append(side.name)
+                if let short = side.abbreviation { names.append(short) }
+            }
+        }
+        var seen = Set<String>()
+        return names.filter { seen.insert(SportFollowLogic.personKey($0)).inserted }
+    }
+
+    /// Codex fix check (#408): on a server without `sportTeamIds`, whether stopping `sport` would leave one of this
+    /// account's (`me`; a rule that does not say counts) team rules of it on, booking every competition.
+    static func stopWouldWiden(_ sport: String, rules: [RecordingRule], me: String?) -> Bool {
+        rules.contains { $0.kind == "team" && $0.sport == sport && $0.isOn && ($0.createdByName == nil || $0.createdByName == me) }
+    }
+
+    static func updateToStop(_ sport: String) -> String {
+        "Update the PigTV server to stop following \(sport) while its teams record."
     }
 
     static func stillRecording(_ name: String) -> String { "Another rule still records \(name) games." }

@@ -862,7 +862,10 @@ struct SettingsTeamPopUp: View {
             Task { await model.startRecording(sport, name, team: team) }
         } else {
             let presenter = presenter
-            SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, team: team, presenter: presenter) }
+            let aliases = SettingsSportHome.aliases(of: team, entry: model.entry(sport), games: games)
+            SettingsSportUndo.act(closeThen) {
+                _ = model.stopRecordingWithUndo(sport, name, team: team, aliases: aliases, presenter: presenter)
+            }
         }
     }
 }
