@@ -1220,6 +1220,22 @@ final class BrowseModel: ObservableObject {
     /// 1.18.0 (Codex R1, high, server C-M `cancelOnly`): a cancel never deletes a failed or missed schedule's files.
     static let cancelOnly = [URLQueryItem(name: "cancelOnly", value: "1")]
 
+    /// A cancel (never a delete). Codex R2 (high): a server without `recordingCancelOnly` ignores the parameter and
+    /// deletes a failed or missed one with its files, so there it is sent only while a read made just before still lists
+    /// it as active; one no longer listed is done (404), one that has failed or been missed says so. (No server info at
+    /// all, as in a unit test's client, sends the parameter.)
+    private func sendCancel(_ id: Int) async throws -> ScheduledRecording {
+        if let info = client.info, info.features.recordingCancelOnly != true {
+            let rows: [ScheduledRecording] = try await client.request("recordings/scheduled")
+            guard let row = rows.first(where: { $0.id == id }) else { throw PigTVError.http(404) }
+            guard !["failed", "missed"].contains(row.status) else { throw PigTVError.message(Self.cancelEnded) }
+            return try await client.request("recordings/scheduled/\(id)", method: "DELETE")
+        }
+        return try await client.request("recordings/scheduled/\(id)", method: "DELETE", query: Self.cancelOnly)
+    }
+
+    static let cancelEnded = "That recording has already ended."
+
     func cancel(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
         mutationBusy = true
@@ -1227,8 +1243,7 @@ final class BrowseModel: ObservableObject {
         actionMessage = nil
         defer { mutationBusy = false }
         do {
-            let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(item.id)", method: "DELETE",
-                                                                       query: Self.cancelOnly)
+            let updated: ScheduledRecording = try await sendCancel(item.id)
             guard !updated.canCancel else {
                 throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
             }
@@ -1734,8 +1749,7 @@ final class BrowseModel: ObservableObject {
                 // 1.18.0 (Codex R1, high): sent after its Undo (or replayed later), a cancel only: one that has failed or
                 // been missed meanwhile answers 409 and is never deleted with its files (Needs attention's Delete is
                 // `.deleteSchedule`).
-                let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(id)", method: "DELETE",
-                                                                           query: Self.cancelOnly)
+                let updated: ScheduledRecording = try await sendCancel(id)
                 guard !updated.canCancel else {
                     throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
                 }
@@ -1889,15 +1903,23 @@ final class BrowseModel: ObservableObject {
 
     /// 1.18.0 (Codex R1, medium): a confirmed "Record this one instead" is never dropped while another change is sent:
     /// it waits for that change, then goes only if the booking still loses its clash (else it says why).
+    /// Codex R2 (medium): and only to the same winners the question named; a clash that changed meanwhile asks again.
     func chooseWhenFree(_ item: ScheduledRecording) async {
         await waitForMutation()
         guard let current = schedules.first(where: { $0.id == item.id }), current.canChoose,
               !recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, item.id)) else {
-            actionError = "That recording no longer clashes, or has started or gone."
+            actionError = Self.chooseGone
+            return
+        }
+        guard Set(current.beatenBy ?? []) == Set(item.beatenBy ?? []) else {
+            actionError = Self.chooseChanged
             return
         }
         await choose(current)
     }
+
+    static let chooseGone = "That recording no longer clashes, or has started or gone."
+    static let chooseChanged = "That clash has changed. Look at it again, then choose."
 
     /// Server 0410 (#12, D-42): "Record this one instead": the schedule wins its clashes from then on, and the ones
     /// it beat wait. 404 when it has already started or is gone. The schedules are reloaded either way.

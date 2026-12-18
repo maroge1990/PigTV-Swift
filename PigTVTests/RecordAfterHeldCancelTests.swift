@@ -112,7 +112,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         dvr.status.value = status
         let http = try LocalHTTPServer { dvr.answer($0) }
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
-            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":\#(moveFeature)}}"#.utf8))
+            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingCancelOnly":true,"recordingMoveStableId":\#(moveFeature)}}"#.utf8))
         let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1),
                                  accountID: 1)
         browse.removalLog = PendingRemovalLog(defaults: UserDefaults(suiteName: "pigtv.heldcancel.\(UUID().uuidString)")!)

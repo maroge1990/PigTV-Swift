@@ -61,6 +61,9 @@ struct ServerInfo: Decodable {
         // 1.16.0 (C-U `teamIds`, server 1160): follows and team rules carry ESPN team ids, and `GET sports/names/search`
         // answers (Settings › Sport's Add favourite). Without it nothing new is sent and Add favourite is not offered.
         var sportTeamIds: Bool? = nil
+        // 1.18.0 (C-M, Codex R2 high): `DELETE recordings/scheduled/:id?cancelOnly=1` never deletes a failed or missed
+        // one (409 `ended`). Without it a cancel after its Undo is sent only while a fresh read still lists it active.
+        var recordingCancelOnly: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
