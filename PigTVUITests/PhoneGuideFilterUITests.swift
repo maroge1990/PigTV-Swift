@@ -16,8 +16,14 @@ final class PhoneGuideFilterUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
         XCTAssertTrue(list.staticTexts["HBO"].waitForExistence(timeout: 5), "fixture rows not shown")
 
-        app.buttons["All channels"].firstMatch.tap()
-        app.buttons["News"].firstMatch.tap()
+        // 1.16.0 (the cloud tier, once): News tapped before the menu had opened. Wait for it, and open again if needed.
+        let news = app.buttons["News"].firstMatch
+        for _ in 0..<3 where !news.exists {
+            app.buttons["All channels"].firstMatch.tap()
+            _ = news.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(news.exists, "the category menu did not open")
+        news.tap()
 
         XCTAssertTrue(list.staticTexts["BBC News"].waitForExistence(timeout: 5), "News row missing")
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["HBO"])
