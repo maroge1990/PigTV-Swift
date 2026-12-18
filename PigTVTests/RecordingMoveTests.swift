@@ -207,4 +207,60 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy.")
         XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
     }
+
+    /// maroge1990/PigTV#407: the booking appears only in the press-time read (made on another device after the page was
+    /// read): still kept, never moved nor doubled.
+    func testASessionPressKeepsABookingFirstSeenAtThePress() async throws {
+        let scheduled = row(status: "scheduled")
+        nonisolated(unsafe) var listed = "[]"
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json(listed)
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        XCTAssertTrue((request.airingSchedules ?? [:]).isEmpty, "the page was read with nothing booked")
+        listed = "[\(scheduled)]"
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil, keepsBooking: true)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
+    }
+
+    /// #407: with the server's move feature off, a session press still keeps the booking (it never falls through to
+    /// making a second recording of the game).
+    func testASessionPressKeepsABookingWithoutTheMoveFeature() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page(moves: false) { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(scheduled)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil, keepsBooking: true)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
+    }
+
+    /// #407: the booking is already recording on the other feed: the press says so and sends nothing.
+    func testASessionPressOnAGameRecordingElsewhereSaysAlreadyRecording() async throws {
+        let recording = row(status: "recording")
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(recording)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil, keepsBooking: true)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, "Already recording on Fox Footy.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
+    }
 }
