@@ -1641,7 +1641,13 @@ final class BrowseModel: ObservableObject {
         let insideRecord = slotHeldFor == key
         if let op { removalLog.inFlight.insert(op.flightKey) }
         BackgroundWork.run("PigTV: \(key)") {
-            defer { if let op { self.removalLog.inFlight.remove(op.flightKey) } }
+            var kept = false
+            defer {
+                if let op { self.removalLog.inFlight.remove(op.flightKey) }
+                // Codex fix check 2 + Opus review: told only once this flight's marker is cleared, so the session signed in
+                // now does not skip it as still in flight.
+                if kept { BrowseModel.keptForReplay?() }
+            }
             if !insideRecord { await self.waitForMutation() }
             // Done meanwhile by another send of the same operation: nothing to do.
             // (A delete of several counts it as done: another send of it is under way.)
@@ -1664,8 +1670,7 @@ final class BrowseModel: ObservableObject {
                 // removal log, sent again at this account's next sign-in (nobody is left to see its reason).
                 let keep: Bool = { if case .unknown = outcome { return self.signingOut } else { return false } }()
                 if let op, !keep { self.removalLog.remove(op) }
-                // Once this flight has ended (its marker cleared), the session now signed in sends it (Codex fix check 2).
-                if keep { Task { @MainActor in BrowseModel.keptForReplay?() } }
+                kept = keep && op != nil
                 self.actionError = message
                 // No answer: still in progress until the schedules, read again at once, say whether it is there.
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
@@ -1812,6 +1817,7 @@ final class BrowseModel: ObservableObject {
 
     /// 1.17.0 (Codex fix checks): Sign out has begun: a removal left with no answer from here on stays in the removal
     /// log, and `keptForReplay` tells the next session to send it (it may have run its replay pass meanwhile).
+    private(set) var signingOut = false
     func markSigningOut() { signingOut = true }
 
     /// Called (by AppModel) when a removal of a session that has gone was kept with no answer.

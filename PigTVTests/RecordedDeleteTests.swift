@@ -73,7 +73,11 @@ final class RecordedDeleteTests: XCTestCase {
         model.recordings = try [40, 41].map(recording)
         let presenter = presenter()
         let told = Locked(0)
-        BrowseModel.keptForReplay = { told.value += 1 }
+        let markedWhenTold = Locked(false)
+        BrowseModel.keptForReplay = {
+            told.value += 1
+            if !model.removalLog.inFlight.isEmpty, told.value == 2 { markedWhenTold.value = true }
+        }
         defer { BrowseModel.keptForReplay = nil }
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
         http.stop() // no answer
@@ -83,6 +87,7 @@ final class RecordedDeleteTests: XCTestCase {
         let scope = try XCTUnwrap(model.removalScope)
         XCTAssertEqual(Set(model.removalLog.pending(scope: scope).map(\.id)), [40, 41], "both kept for the next sign-in")
         XCTAssertGreaterThanOrEqual(told.value, 2, "the next session is told once each flight ends")
+        XCTAssertFalse(markedWhenTold.value, "told after the flights' markers are cleared, so a replay does not skip them")
     }
 
     func testTheToastsEndSendsOneDeleteEach() async throws {
