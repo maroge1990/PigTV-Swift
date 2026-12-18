@@ -471,5 +471,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
         XCTAssertNotNil(rig.presenter.pendingUndo, "the Undo is still open")
         XCTAssertEqual(rig.order(), [], "nothing is sent")
+        await rig.settle()
+        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7"], "only the cancel, once its Undo runs out")
     }
 }

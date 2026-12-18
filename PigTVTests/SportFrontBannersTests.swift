@@ -1572,6 +1572,26 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(SportFrontModel.banners(previous: fresh, refreshed: nil), fresh.withoutResults)
     }
 
+    /// 1.15.0 (Codex fix check, medium): the front answer's arrival (`receivedAt`) is when C-R answered, not when it was
+    /// published after the banners: a scheduled list asked for between the two is newer than its recording marks.
+    func testTheFrontAnswerKeepsWhenItArrivedBeforeTheBanners() async throws {
+        BannerRoutes.reset()
+        defer { BannerRoutes.reset() }
+        BannerRoutes.routes["/api/sports/front"] = (200, try Fixture.data("sport-front-0381.json"))
+        BannerRoutes.routes["/api/sports/front/banners"] = (200, try Fixture.data("sport-front-banners.json"))
+        BannerRoutes.delays["/api/sports/front/banners"] = 0.6
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFrontBanners":true}}"#.utf8))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BannerRoutes.self]
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                               session: URLSession(configuration: configuration), info: info)
+        let model = SportFrontModel(client: client)
+        model.bannersWanted = true
+        await model.load()
+        let arrived = try XCTUnwrap(model.receivedAt), published = try XCTUnwrap(model.updatedAt)
+        XCTAssertGreaterThan(published.timeIntervalSince(arrived), 0.3, "arrival is before the banners came")
+    }
+
     /// Codex sign-off (high): C-Z's outcome is handled when C-R's read fails too. Both failing leaves the banners without
     /// results, scores or ladders; C-Z answering (here withholding the Arsenal win's result and score) is taken. Before
     /// the fix a failed C-R read skipped C-Z altogether: the "W", the "2–0" and the ladder stayed in both cases.
@@ -1850,12 +1870,21 @@ final class SportFrontBannersTests: XCTestCase {
 /// C-R and C-Z for the model test: each path's status and body, set by the test.
 private final class BannerRoutes: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var routes: [String: (status: Int, body: Data)] = [:]
+    /// How late a path answers (seconds), else at once.
+    nonisolated(unsafe) static var delays: [String: TimeInterval] = [:]
 
-    static func reset() { routes = [:] }
+    static func reset() { routes = [:]; delays = [:] }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        if let delay = Self.delays[request.url?.path ?? ""] {
+            DispatchQueue.global().asyncAfter(deadline: .now() + delay) { self.answer() }
+        } else {
+            answer()
+        }
+    }
+    private func answer() {
         let route = Self.routes[request.url?.path ?? ""] ?? (404, Data(#"{"error":"not found"}"#.utf8))
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: route.status, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)

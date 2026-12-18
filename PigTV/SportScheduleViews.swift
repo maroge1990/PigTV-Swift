@@ -144,7 +144,7 @@ struct SportUpcomingCard: View {
     let app: AppModel
     let browse: BrowseModel
     let front: SportFront
-    /// When `front` arrived here (`SportFrontModel.updatedAt`).
+    /// When `front` arrived here (`SportFrontModel.receivedAt`).
     let frontAt: Date?
     let labels: [String: String]
     let flow: SportRecordFlow

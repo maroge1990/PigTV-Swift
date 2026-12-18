@@ -409,7 +409,7 @@ struct SportHomePage: View {
             // Codex 1.15.0 R1 (medium): an action belongs to the opening that started it: a late one (a Record answered
             // after this pop-up closed and another list opened) never closes the newer list or acts over it.
             let owner = generation
-            let upcoming = SportUpcomingCard(app: app, browse: browse, front: front, frontAt: model.updatedAt, labels: model.labels, flow: flow,
+            let upcoming = SportUpcomingCard(app: app, browse: browse, front: front, frontAt: model.receivedAt, labels: model.labels, flow: flow,
                                              arriveAt: arrival) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action

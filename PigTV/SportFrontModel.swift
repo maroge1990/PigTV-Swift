@@ -25,6 +25,10 @@ final class SportFrontModel: ObservableObject {
     @Published private(set) var stale = false
     /// When the answer shown was received.
     @Published private(set) var updatedAt: Date?
+    /// 1.15.0 (Codex fix check, medium): when that answer arrived from the server, before the preferences and banners it
+    /// was published with: a scheduled list asked for after this is newer than its recording marks (Upcoming's
+    /// Cancelling…). Nil for a fixture.
+    private(set) var receivedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
     @Published private(set) var schedule: RefreshSchedule?
     /// The game the hero band shows (`SportFrontHero`).
@@ -186,7 +190,11 @@ final class SportFrontModel: ObservableObject {
         guard !isFixture else { await preferences?.revalidatePreferences(); loaded = true; return }
         let client = client
         let task = Task { [weak self] in
-            let asked = Task { () async throws -> SportFront in try await client.decodedOffMain("sports/front") }
+            // 1.15.0 (Codex fix check, medium): when the answer arrived (before the preferences and banners it waits for).
+            let asked = Task { () async throws -> (SportFront, Date) in
+                let answer: SportFront = try await client.decodedOffMain("sports/front")
+                return (answer, Date())
+            }
             // C-Z: the banners at the same time as the front answer, published with it.
             let wantsBanners = self?.bannersWanted == true && self?.bannersEnabled == true
             let askedBanners = wantsBanners
@@ -196,7 +204,7 @@ final class SportFrontModel: ObservableObject {
             // Codex sign-off (high): C-Z's outcome is handled whatever C-R's is. A new C-Z answer is taken (one that now
             // withholds a result too); a failed one leaves the banners without results, scores or ladders, also when
             // C-R failed and the page goes on showing the previous answer.
-            let outcome: Result<SportFront, any Error>
+            let outcome: Result<(SportFront, Date), any Error>
             do { outcome = .success(try await asked.value) } catch { outcome = .failure(error) }
             if let askedBanners {
                 let refreshed = try? await askedBanners.value
@@ -207,11 +215,12 @@ final class SportFrontModel: ObservableObject {
                 if case .failure(let error) = outcome, !UserMessage.isCancellation(error) { self.resolveReveal(final: false) }
             }
             do {
-                let answer = try outcome.get()
+                let (answer, arrived) = try outcome.get()
                 self.apply(answer)
                 self.error = nil
                 self.stale = false
                 self.updatedAt = Date()
+                self.receivedAt = arrived
             } catch {
                 // #280 (review of 204, M4): a cancelled request (the page went away; URLError's "cancelled" too) is not
                 // a failure: what was on screen is as it was, and a page with nothing yet is still loading.
