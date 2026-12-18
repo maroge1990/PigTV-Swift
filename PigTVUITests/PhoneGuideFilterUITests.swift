@@ -14,7 +14,8 @@ final class PhoneGuideFilterUITests: XCTestCase {
         app.launch()
         let list = app.collectionViews["guide.onNow"]
         XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
-        XCTAssertTrue(list.staticTexts["HBO"].waitForExistence(timeout: 5), "fixture rows not shown")
+        // 1.16.0: the first row, not HBO (the 7th): on a smaller iPhone (17e) HBO is below the fold and not in the tree
+        XCTAssertTrue(list.staticTexts["Sky Sports Main Event"].waitForExistence(timeout: 5), "fixture rows not shown")
 
         // 1.16.0 (the cloud tier, once): News tapped before the menu had opened. Wait for it, and open again if needed.
         let news = app.buttons["News"].firstMatch
@@ -26,7 +27,7 @@ final class PhoneGuideFilterUITests: XCTestCase {
         news.tap()
 
         XCTAssertTrue(list.staticTexts["BBC News"].waitForExistence(timeout: 5), "News row missing")
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["HBO"])
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["Sky Sports Main Event"])
         wait(for: [gone], timeout: 5)
     }
 
