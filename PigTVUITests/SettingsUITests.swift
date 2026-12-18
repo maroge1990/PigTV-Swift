@@ -161,7 +161,7 @@ final class SettingsUITests: XCTestCase {
     func testTheSportPageHasTheScoresFirstAndFollowedNamesStarred() throws {
         continueAfterFailure = false
         let app = launch(page: "sport")
-        let hide = app.buttons["settings.sport.spoilerFree"]
+        let hide = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         XCTAssertTrue(hide.waitForExistence(timeout: 10), app.debugDescription)
         let scores = app.staticTexts["settings.sport.heading.scores"]
         let yourSport = app.staticTexts["settings.sport.heading.competitions"]

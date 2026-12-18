@@ -37,7 +37,7 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].exists)
         XCTAssertEqual(football.value as? String, "Premier League, Champions League", "its competitions")
         XCTAssertFalse(app.buttons["settings.sport.suggestion.add.League Cup"].exists, "1.16.0: no suggestions on this page")
-        let spoilers = app.buttons["settings.sport.spoilerFree"]
+        let spoilers = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         XCTAssertTrue(spoilers.exists)
         XCTAssertEqual(spoilers.value as? String, "On")
         XCTAssertTrue(app.buttons["settings.sport.add"].exists, "+ Add sport")
@@ -85,7 +85,7 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
         app.launch()
-        let first = app.buttons["settings.sport.spoilerFree"]
+        let first = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         let last = app.buttons["settings.sport.row.Golf"]
         XCTAssertTrue(app.buttons["settings.sport.row.Football"].waitForExistence(timeout: 10), app.debugDescription)
         walk(app, to: first)

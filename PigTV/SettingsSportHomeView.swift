@@ -713,6 +713,7 @@ struct SettingsSwitchRow: View {
         .accessibilityLabel(title)
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityHint(hint ?? "")
+        .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier(id)
         #else
         Toggle(isOn: Binding(get: { on }, set: { _ in action() })) {
@@ -731,22 +732,30 @@ struct SettingsSearchField: View {
     let prompt: String
     @Binding var text: String
     let id: String
+    /// The pop-up's focus for the field (the TV puts it there as the pop-up opens).
+    var focus: FocusState<Bool>.Binding? = nil
 
     var body: some View {
         HStack(spacing: PigSpacing.s) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
-            TextField(prompt, text: $text)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-                .accessibilityIdentifier(id)
+            field
         }
         #if os(iOS)
         .padding(.horizontal, PigSpacing.m)
         .frame(minHeight: CGFloat(PadMetrics.minTarget))
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
         #endif
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        let plain = TextField(prompt, text: $text)
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier(id)
+        if let focus { plain.focused(focus) } else { plain }
     }
 }
 
@@ -979,6 +988,7 @@ struct SettingsAddFavouritePopUp: View {
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
     @StateObject private var search: SportNameSearchModel
     @State private var text = ""
+    @FocusState private var searchFocused: Bool
 
     init(model: SportFollowSettingsModel, presenter: AppPresenter,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
@@ -993,10 +1003,18 @@ struct SettingsAddFavouritePopUp: View {
             Text("Add favourite").font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("settings.addFavourite.title")
-            SettingsSearchField(prompt: "Search", text: $text, id: "settings.addFavourite.search")
+            SettingsSearchField(prompt: "Search", text: $text, id: "settings.addFavourite.search", focus: $searchFocused)
             results
         }
         .settingsPopUpCard()
+        #if os(tvOS)
+        // (first Mac run) the pop-up opens with the focus on its search, as the team pop-up on Favourite
+        .defaultFocus($searchFocused, true)
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !searchFocused { searchFocused = true }
+        }
+        #endif
         .onChange(of: text) { _, now in search.query(now) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.addFavourite")

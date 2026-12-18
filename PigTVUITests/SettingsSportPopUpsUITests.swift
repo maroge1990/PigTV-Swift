@@ -161,7 +161,11 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         let app = launch()
         let any = app.descendants(matching: .any)
         let add = app.buttons["settings.sport.favourite.add"]
-        reach(add, in: app)
+        // (first Mac run) from the middle card of a full row, one Down reaches + Add favourite alone on the next row
+        let liverpool = any["settings.sport.favourite.Football.Liverpool"].firstMatch
+        reach(liverpool, in: app)
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(3) { add.hasFocus }, "Down from Liverpool: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
         let search = any["settings.addFavourite.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "Add favourite did not open")

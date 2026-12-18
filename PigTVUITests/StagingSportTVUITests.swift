@@ -275,7 +275,7 @@ final class StagingSportTVUITests: XCTestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         log.append("settings: rows \(rows.allElementsBoundByIndex.map(\.identifier)), spoilerFree "
-                   + "\(app.buttons["settings.sport.spoilerFree"].value ?? "?"), failed \(any["settings.sport.failed"].exists)")
+                   + "\(app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch.value ?? "?"), failed \(any["settings.sport.failed"].exists)")
         attach(app, "settings-sport")
         press(.select)
         // 1.16.0 (Mock 10): a sport row opens Choose competitions.
