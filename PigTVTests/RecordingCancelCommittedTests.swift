@@ -59,9 +59,16 @@ final class RecordingCancelCommittedTests: XCTestCase {
         let live = try JSONDecoder().decode(ScheduledRecording.self,
             from: Data(#"{"id":95,"title":"Evening News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
         model.schedules = [live]
+        let presenter = AppPresenter()
+        model.presenter = presenter
         XCTAssertEqual(ScheduledRules.actions(live, rules: []), [.stop])
-        XCTAssertTrue(ScheduledRules.asksFirst(.stop), "the question comes first")
+        XCTAssertEqual(ScheduledRules.outcome(.stop, live, confirming: false), .ask, "the question comes first")
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(log.value.filter { !$0.hasPrefix("GET") }.isEmpty, "asking (and Back or Keep recording) sends nothing")
+        XCTAssertEqual(ScheduledRules.outcome(.stop, live, confirming: true), .stopNow)
         model.mutationBusy = true
+        // Playback elsewhere closes every cover meanwhile: the stop, already started, goes on.
+        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         let confirmed = Task { await model.cancelCommitted(live) }
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/95/cancel"), "waits for the change in flight")
@@ -71,6 +78,6 @@ final class RecordingCancelCommittedTests: XCTestCase {
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "never the DELETE: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.schedules.contains { $0.id == 95 }, "gone once read again")
-        XCTAssertNil(model.presenter?.pendingUndo, "no Undo")
+        XCTAssertNil(presenter.pendingUndo, "no Undo")
     }
 }

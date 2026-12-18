@@ -169,6 +169,18 @@ nonisolated enum ScheduledRules {
     /// Stopping a recording in progress cannot be put back, so it asks first (as Sign out does); once answered it stops
     /// at once, with no Undo. Skip and Cancel (nothing started yet) act at once with Undo.
     static func asksFirst(_ action: Action) -> Bool { action == .stop }
+
+    /// What a press on the booking pop-up's action does (the view does exactly this, `RecordingsScheduledSection.picked`):
+    /// Stop asks, then (answered) stops now, with no Undo and not waiting for the pop-up to close; Skip and Cancel go with
+    /// Undo; the clash choice asks its own question.
+    enum PickOutcome: Equatable, Sendable { case ask, stopNow, withUndo(String), chooseInstead }
+    static func outcome(_ action: Action, _ item: ScheduledRecording, confirming: Bool) -> PickOutcome {
+        switch action {
+        case .stop: return confirming ? .stopNow : .ask
+        case .skip, .cancel: return .withUndo(undoWords(action, item))
+        case .chooseInstead: return .chooseInstead
+        }
+    }
     static func stopQuestion(_ item: ScheduledRecording) -> String { "Stop recording \(item.title)?" }
     static let stopMessage = "What it has recorded so far is kept."
     static let stopConfirm = "Stop recording"

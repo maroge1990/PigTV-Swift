@@ -286,22 +286,21 @@ struct RecordingsScheduledSection: View {
             return
         }
         let model = model, presenter = presenter, rules = store.rules
-        switch action {
-        case .stop:
-            // Mark (SPEC Q4, 18 Dec): a recording in progress asks first (it cannot be put back), then stops at once,
-            // with no Undo. What it has recorded is kept.
-            guard asked.confirming else {
-                var confirm = asked
-                confirm.confirming = true
-                request = confirm
-                return
-            }
-            // Codex validation (medium): started now, not when the pop-up has closed (playback elsewhere closing every
-            // cover would drop it), and never dropped while another change is sent (`cancelCommitted` waits for it).
+        switch ScheduledRules.outcome(action, current, confirming: asked.confirming) {
+        case .ask:
+            // Mark (SPEC Q4, 18 Dec): a recording in progress asks first (it cannot be put back); the card turns into
+            // the question.
+            var confirm = asked
+            confirm.confirming = true
+            request = confirm
+            return
+        case .stopNow:
+            // Answered: stops at once, with no Undo. Codex validation (medium): started now, not when the pop-up has
+            // closed (playback elsewhere closing every cover would drop it), and never dropped while another change is
+            // sent (`cancelCommitted` waits for it).
             removing = "s:\(current.id)"
             Task { await model.cancelCommitted(current) }
-        case .skip, .cancel:
-            let words = ScheduledRules.undoWords(action, current)
+        case .withUndo(let words):
             removing = "s:\(current.id)"
             after.choose {
                 // A game waiting for its channel is its rule (as today): Cancel removes the rule, with Undo.

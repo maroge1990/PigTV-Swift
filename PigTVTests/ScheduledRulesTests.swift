@@ -266,4 +266,15 @@ final class ScheduledRulesTests: XCTestCase {
         XCTAssertEqual(ScheduledRules.stopMessage, "What it has recorded so far is kept.")
         XCTAssertEqual([ScheduledRules.stopConfirm, ScheduledRules.stopKeep], ["Stop recording", "Keep recording"])
     }
+
+    /// Codex validation (medium): what the pop-up's press does, as the view runs it.
+    func testWhatAPressOnTheBookingPopUpDoes() {
+        let live = booking(1, "Evening News", at: base - hour, status: "recording")
+        let later = booking(2, "The Movie", at: base + hour)
+        XCTAssertEqual(ScheduledRules.outcome(.stop, live, confirming: false), .ask, "Stop asks first")
+        XCTAssertEqual(ScheduledRules.outcome(.stop, live, confirming: true), .stopNow, "answered: stops now, no Undo")
+        XCTAssertEqual(ScheduledRules.outcome(.cancel, later, confirming: false), .withUndo("The Movie cancelled"))
+        XCTAssertEqual(ScheduledRules.outcome(.skip, later, confirming: false), .withUndo("The Movie skipped"))
+        XCTAssertEqual(ScheduledRules.outcome(.chooseInstead, later, confirming: false), .chooseInstead)
+    }
 }
