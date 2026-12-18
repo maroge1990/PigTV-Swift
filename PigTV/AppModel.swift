@@ -1263,7 +1263,7 @@ final class AppModel: ChangeSuppressing {
             + (sportFollows ? #","sportFollows":true"# : "")
             + (pageLeagues.isEmpty ? "" : #","sportPageLeagues":"# + leagues) + (events ? #","sportPageEvents":true"# : "")
         guard let address = try? ServerAddress("http://127.0.0.1:3000"),
-              let info = try? JSONDecoder().decode(ServerInfo.self, from: Data((#"{"name":"PigTV","version":"3.9.0","build":"0503","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportsEvents":true,"guideCategories":true"# + front + "}}").utf8)) else { return }
+              let info = try? JSONDecoder().decode(ServerInfo.self, from: Data((#"{"name":"PigTV","version":"3.9.0","build":"0503","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportsEvents":true,"guideCategories":true,"recordingCancelOnly":true"# + front + "}}").utf8)) else { return }
         let client = APIClient(address: address, token: "fixture", info: info, accountID: 1)
         let model = BrowseModel(client: client, accountID: 1)
         model.isFixture = true

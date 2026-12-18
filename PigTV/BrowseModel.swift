@@ -1220,21 +1220,16 @@ final class BrowseModel: ObservableObject {
     /// 1.18.0 (Codex R1, high, server C-M `cancelOnly`): a cancel never deletes a failed or missed schedule's files.
     static let cancelOnly = [URLQueryItem(name: "cancelOnly", value: "1")]
 
-    /// A cancel (never a delete). Codex R2 (high): a server without `recordingCancelOnly` ignores the parameter and
-    /// deletes a failed or missed one with its files, so there it is sent only while a read made just before still lists
-    /// it as active; one no longer listed is done (404), one that has failed or been missed says so. (No server info at
-    /// all, as in a unit test's client, sends the parameter.)
+    /// A cancel (never a delete). Codex R2 + fix check (high): a server without `recordingCancelOnly` ignores the
+    /// parameter and deletes a failed or missed one with its files (a read just before still leaves a moment), so it is
+    /// sent nothing and the app says the server needs updating. (No server info at all, as in a unit test's client,
+    /// sends the parameter.)
     private func sendCancel(_ id: Int) async throws -> ScheduledRecording {
-        if let info = client.info, info.features.recordingCancelOnly != true {
-            let rows: [ScheduledRecording] = try await client.request("recordings/scheduled")
-            guard let row = rows.first(where: { $0.id == id }) else { throw PigTVError.http(404) }
-            guard !["failed", "missed"].contains(row.status) else { throw PigTVError.message(Self.cancelEnded) }
-            return try await client.request("recordings/scheduled/\(id)", method: "DELETE")
-        }
+        if let info = client.info, info.features.recordingCancelOnly != true { throw PigTVError.message(Self.cancelNeedsUpdate) }
         return try await client.request("recordings/scheduled/\(id)", method: "DELETE", query: Self.cancelOnly)
     }
 
-    static let cancelEnded = "That recording has already ended."
+    static let cancelNeedsUpdate = "Update PigTV on the server to cancel recordings from here."
 
     func cancel(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
@@ -1930,7 +1925,10 @@ final class BrowseModel: ObservableObject {
         actionMessage = nil
         defer { mutationBusy = false }
         do {
-            _ = try await client.response("recordings/scheduled/\(item.id)/choose", method: "POST")
+            // 1.18.0 (Codex fix check, medium; C-M `recordingChooseChecked`): the winners the question named, checked by
+            // the server as it chooses (409 clashChanged: nothing chosen). An older server ignores the body.
+            struct Asked: Encodable { let beatenBy: [Int] }
+            _ = try await client.response("recordings/scheduled/\(item.id)/choose", method: "POST", body: Asked(beatenBy: item.beatenBy ?? []))
         } catch PigTVError.http(404) {
             actionError = "That recording has already started or no longer exists."
         } catch {

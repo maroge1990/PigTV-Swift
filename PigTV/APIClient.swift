@@ -265,6 +265,12 @@ final class APIClient {
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)
             }
+            // 1.18.0 (C-M `recordingChooseChecked`): a clash that changed since the question; nothing was chosen.
+            if method == "POST", path.hasPrefix("recordings/scheduled/"), path.hasSuffix("/choose"), response.statusCode == 409,
+               serverError?.code == "clashChanged",
+               let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)
+            }
             if response.statusCode == 429 {
                 let seconds = serverError?.retryAfterSec ?? response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 60
                 throw PigTVError.rateLimited(retryAfterSec: max(1, seconds))

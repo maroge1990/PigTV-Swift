@@ -62,7 +62,7 @@ struct ServerInfo: Decodable {
         // answers (Settings › Sport's Add favourite). Without it nothing new is sent and Add favourite is not offered.
         var sportTeamIds: Bool? = nil
         // 1.18.0 (C-M, Codex R2 high): `DELETE recordings/scheduled/:id?cancelOnly=1` never deletes a failed or missed
-        // one (409 `ended`). Without it a cancel after its Undo is sent only while a fresh read still lists it active.
+        // one (409 `ended`). Without it no cancel is sent (the app says the server needs updating).
         var recordingCancelOnly: Bool? = nil
     }
 

@@ -94,42 +94,25 @@ final class RecordingUndoTests: XCTestCase {
         XCTAssertFalse(model.recordingStore.pendingRemovals.contains("schedule:9"), "not hidden any more")
     }
 
-    /// Codex R2 (high): a server without `recordingCancelOnly` ignores the parameter (and deletes a failed one with its
-    /// files): the cancel goes only while a read just before lists it active, plain; one that has failed is never sent.
-    func testOnAnOlderServerACancelIsSentOnlyWhileItIsStillActive() async throws {
-        for status in ["scheduled", "failed"] {
-            let http = try LocalHTTPServer { request in
-                switch (request.method, request.path) {
-                case ("GET", "/api/recordings/scheduled") where request.query == nil:
-                    return .json(#"[{"id":9,"title":"News","program_start":1,"program_end":2,"status":"\#(status)"}]"#)
-                case ("DELETE", "/api/recordings/scheduled/9"):
-                    return .json(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#)
-                case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"):
-                    return .json("[]")
-                default:
-                    return .notFound
-                }
-            }
-            defer { http.stop() }
-            let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9.0","build":"1101","apiVersion":1,"features":{"recordingRules":true}}"#.utf8))
-            let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1), accountID: 1)
-            model.removalLog = PendingRemovalLog(defaults: defaults)
-            let schedule = try JSONDecoder().decode(ScheduledRecording.self,
-                from: Data(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"scheduled"}"#.utf8))
-            model.schedules = [schedule]
-            let presenter = presenter()
-            model.cancelWithUndo(schedule, message: "News cancelled", presenter: presenter)
-            presenter.commitPendingUndo()
-            await waitUntil { !model.recordingStore.pendingRemovals.contains("schedule:9") || model.actionError != nil }
-            try await Task.sleep(for: .milliseconds(200))
-            let deletes = http.requests(path: "/api/recordings/scheduled/9", method: "DELETE")
-            if status == "scheduled" {
-                XCTAssertEqual(deletes.map(\.query), [nil], "still active: sent, without the parameter")
-            } else {
-                XCTAssertTrue(deletes.isEmpty, "failed meanwhile: never sent")
-                XCTAssertEqual(model.actionError, BrowseModel.cancelEnded)
-            }
-        }
+    /// Codex R2 + fix check (high): a server without `recordingCancelOnly` ignores the parameter (and would delete a
+    /// failed one with its files): nothing is sent, the booking comes back, and the app says the server needs updating.
+    func testOnAnOlderServerNoCancelIsSent() async throws {
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9.0","build":"1101","apiVersion":1,"features":{"recordingRules":true}}"#.utf8))
+        let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1), accountID: 1)
+        model.removalLog = PendingRemovalLog(defaults: defaults)
+        let schedule = try JSONDecoder().decode(ScheduledRecording.self,
+            from: Data(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"scheduled"}"#.utf8))
+        model.schedules = [schedule]
+        let presenter = presenter()
+        model.cancelWithUndo(schedule, message: "News cancelled", presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.actionError != nil }
+        XCTAssertEqual(model.actionError, BrowseModel.cancelNeedsUpdate)
+        XCTAssertEqual(deletes(log, "/api/recordings/scheduled/9"), 0, "nothing sent")
+        XCTAssertFalse(model.recordingStore.pendingRemovals.contains("schedule:9"), "the booking is back")
     }
 
     /// Codex R1/R2 (medium): a confirmed "Record this one instead" waits out another change, and goes only while the
@@ -137,7 +120,9 @@ final class RecordingUndoTests: XCTestCase {
     func testAConfirmedChoiceWaitsAndGoesOnlyToTheWinnersItNamed() async throws {
         let http = try LocalHTTPServer { request in
             switch (request.method, request.path) {
-            case ("POST", "/api/recordings/scheduled/93/choose"): return .json("{}")
+            case ("POST", "/api/recordings/scheduled/93/choose"):
+                return String(decoding: request.body, as: UTF8.self).contains(#""beatenBy":[92]"#) ? .json("{}")
+                    : .json(#"{"error":"That clash has changed. Look at it again, then choose.","code":"clashChanged","beatenBy":[92]}"#, status: 409)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"): return .json("[]")
             default: return .notFound
             }
@@ -162,6 +147,12 @@ final class RecordingUndoTests: XCTestCase {
         model.mutationBusy = false
         await choice.value
         XCTAssertEqual(http.requests(path: "/api/recordings/scheduled/93/choose", method: "POST").count, 1, "then sent, not dropped")
+        XCTAssertNil(model.actionError)
+        // Changed on the server only (this device's list still matches): the server refuses, nothing is chosen.
+        let stale = try row([94])
+        model.schedules = [stale]
+        await model.chooseWhenFree(stale)
+        XCTAssertEqual(model.actionError, "That clash has changed. Look at it again, then choose.")
     }
 
     func testACommittedCancelWaitsForAChangeInFlightThenSendsIt() async throws {
