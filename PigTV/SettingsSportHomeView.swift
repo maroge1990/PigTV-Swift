@@ -10,9 +10,12 @@ import Combine
 
 /// The pop-up open over Settings › Sport.
 enum SettingsSportPopUp: Identifiable, Hashable {
-    case team(sport: String, name: String)
+    /// Codex R1 (H2): a favourite card's pop-up acts on its own team (`team`; nil: a name with no ESPN id).
+    case team(sport: String, name: String, team: SportTeamID?)
     case competitions(String)
     case addFavourite
+    /// Codex R1 (M6): an older server's "+ Add favourite" with two or more sports followed: which sport's names.
+    case chooseSport
     var id: Self { self }
 }
 
@@ -87,9 +90,11 @@ enum SettingsSportUndo {
                             undone: { Task { await model.restoreSport(removed) } }, commit: {})
     }
 
-    static func unfavourited(_ result: SportNameSearch.Result, model: SportFollowSettingsModel, presenter: AppPresenter) {
-        presenter.offerUndo(SettingsSportHome.unfollowed(result.name), key: "favourite:\(result.id)",
-                            undone: { Task { await model.setFavourite(result, on: true) } }, commit: {})
+    /// Codex R1 (M4): Undo of Add favourite's off puts back exactly the name and ids that went (never a competition).
+    static func unfavourited(_ removed: SettingsSportHome.Removed, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        let ids = removed.ids.map { "\($0.espnId)@\($0.league)" }.joined(separator: ",")
+        presenter.offerUndo(SettingsSportHome.unfollowed(removed.name), key: "favourite:\(removed.sport)|\(removed.name)|\(ids)",
+                            undone: { Task { await model.restore(removed) } }, commit: {})
     }
 }
 
@@ -151,7 +156,8 @@ struct SettingsSportHomePage: View {
                 switch route {
                 case .scoreDelay: SportScoreDelayScreen(delay: delay)
                 case .addSport: SportAddSportScreen(model: model) { _ in self.route = nil }
-                case .sport: EmptyView()
+                // Codex R1 (M6): on this page `.sport` is an older server's name picker for the sport (Add favourite).
+                case .sport(let sport): SportNameSearchScreen(model: model, sport: sport)
                 }
             }
             #endif
@@ -184,18 +190,28 @@ struct SettingsSportHomePage: View {
     @ViewBuilder
     private func popUpContent(_ shown: SettingsSportPopUp) -> some View {
         switch shown {
-        case .team(let sport, let name):
-            SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, logo: logo(sport, name), games: frontGames,
-                              presenter: app.presenter, closeThen: closeThen)
+        case .team(let sport, let name, let team):
+            SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, team: team, logo: logo(sport, name),
+                              games: frontGames, presenter: app.presenter, closeThen: closeThen)
         case .competitions(let sport):
-            SettingsCompetitionsPopUp(model: model, sport: sport, presenter: app.presenter, closeThen: closeThen)
+            SettingsCompetitionsPopUp(model: model, sport: sport, me: app.user?.username, presenter: app.presenter,
+                                      closeThen: closeThen)
         case .addFavourite:
             SettingsAddFavouritePopUp(model: model, presenter: app.presenter, closeThen: closeThen)
+        case .chooseSport:
+            SettingsChooseSportPopUp(sports: model.follows?.sports.map(\.sport) ?? []) { sport in
+                closeThen { openNames(sport) }
+            }
         }
     }
 
-    /// Closes the pop-up, then runs `action` once it has gone.
+    /// Closes the pop-up, then runs `action` once it has gone (at once when it has gone already: a sport stopped by a
+    /// press that only the save found was its last closes its pop-up as the sport goes).
     private func closeThen(_ action: @escaping @MainActor () -> Void) {
+        guard popUp != nil else {
+            action()
+            return
+        }
         afterClose = action
         popUp = nil
     }
@@ -210,11 +226,15 @@ struct SettingsSportHomePage: View {
     private func closeIfGone(_ follows: SportFollows?) {
         guard let follows, let shown = popUp else { return }
         switch shown {
-        case .team(let sport, let name):
-            if follows.entry(sport)?.teams.contains(where: { SportFollowLogic.same($0, name) }) != true { popUp = nil }
+        case .team(let sport, let name, let team):
+            guard let entry = follows.entry(sport), entry.teams.contains(where: { SportFollowLogic.same($0, name) }) else {
+                popUp = nil
+                return
+            }
+            if let team, !entry.ids(of: name).contains(team) { popUp = nil }
         case .competitions(let sport):
             if follows.entry(sport) == nil { popUp = nil }
-        case .addFavourite:
+        case .addFavourite, .chooseSport:
             break
         }
     }
@@ -495,8 +515,8 @@ struct SettingsSportHomePage: View {
 
     @ViewBuilder
     private func favourites(_ follows: SportFollows) -> some View {
-        let items = SettingsSportHome.favourites(follows, logos: frontFollows) { model.recordsAll($0, $1) }
-        let adds = SettingsSportHome.showsAddFavourite(teamIds: model.hasTeamIds)
+        let items = model.favourites(logos: frontFollows)
+        let adds = SettingsSportHome.addFavourite(teamIds: model.hasTeamIds, follows: follows) != .none
         if items.isEmpty && !adds {
             Text("No favourites").font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
                 .accessibilityIdentifier("settings.sport.favourites.none")
@@ -513,13 +533,17 @@ struct SettingsSportHomePage: View {
     }
 
     private func favouriteCard(_ favourite: SettingsSportHome.Favourite) -> some View {
-        Button { popUp = .team(sport: favourite.sport, name: favourite.name) } label: {
+        Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
             VStack(spacing: M.cardSpacing) {
                 if let logo = favourite.logo {
                     SportBadge(name: favourite.name, logo: logo, league: "", client: model.client, size: M.badge)
                 }
                 Text(favourite.name).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
                     .multilineTextAlignment(.center)
+                // Codex R1 (H2): the same name followed twice (both Sydney FCs): which one this card is.
+                if let competition = favourite.competition {
+                    Text(competition).font(M.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
             }
             .padding(M.cardPadding)
             .frame(maxWidth: .infinity, minHeight: M.cardHeight)
@@ -540,14 +564,14 @@ struct SettingsSportHomePage: View {
         .buttonStyle(.plain)
         #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(favourite.name), \(favourite.sport)")
+        .accessibilityLabel([favourite.name, favourite.competition, favourite.sport].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(favourite.records ? "Records every game" : "")
         .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("settings.sport.favourite.\(favourite.sport).\(favourite.name)")
+        .accessibilityIdentifier(favourite.identifier)
     }
 
     private var addFavouriteCard: some View {
-        Button { popUp = .addFavourite } label: {
+        Button(action: addFavourite) {
             Text("+ Add favourite").font(M.cardName).foregroundStyle(Color.pigText)
                 .frame(maxWidth: .infinity, minHeight: M.cardHeight)
                 #if os(iOS)
@@ -563,6 +587,79 @@ struct SettingsSportHomePage: View {
         .disabled(!model.canEdit)
         .accessibilityLabel("Add favourite")
         .accessibilityIdentifier("settings.sport.favourite.add")
+    }
+
+    /// Codex R1 (M6): the search across sports with the server's `sportTeamIds`; else the sport's own name picker (the
+    /// legacy name-only follow), after a choice of sport when two or more are followed.
+    private func addFavourite() {
+        switch SettingsSportHome.addFavourite(teamIds: model.hasTeamIds, follows: model.follows) {
+        case .search: popUp = .addFavourite
+        case .names(let sport): openNames(sport)
+        case .chooseSport: popUp = .chooseSport
+        case .none: break
+        }
+    }
+
+    /// An older server's name picker for `sport` (`SportNameSearchScreen`): a page on the TV, a step on the iPad.
+    private func openNames(_ sport: String) {
+        #if os(tvOS)
+        route = .sport(sport)
+        #else
+        steps?.open(.follow(sport))
+        #endif
+    }
+}
+
+// MARK: Choose a sport (Codex R1, M6: an older server's Add favourite)
+
+/// Which followed sport's names "+ Add favourite" opens, where the server cannot search across sports.
+struct SettingsChooseSportPopUp: View {
+    let sports: [String]
+    let choose: (String) -> Void
+    #if os(tvOS)
+    @FocusState private var focus: String?
+    #endif
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: M.popUpSpacing) {
+            Text("Add favourite").font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("settings.chooseSport.title")
+            VStack(alignment: .leading, spacing: M.rowSpacing) {
+                ForEach(sports, id: \.self) { sport in
+                    Button { choose(sport) } label: {
+                        HStack(spacing: PigSpacing.m) {
+                            Text(sport).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                            Spacer(minLength: PigSpacing.m)
+                            Image(systemName: "chevron.right").foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
+                        }
+                        #if os(tvOS)
+                        .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+                        #else
+                        .frame(minHeight: CGFloat(PadMetrics.minTarget))
+                        #endif
+                        .contentShape(Rectangle())
+                    }
+                    #if os(tvOS)
+                    .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+                    .focused($focus, equals: sport)
+                    #else
+                    .buttonStyle(.plain)
+                    #endif
+                    .accessibilityIdentifier("settings.chooseSport.\(sport)")
+                }
+            }
+        }
+        .settingsPopUpCard()
+        #if os(tvOS)
+        .defaultFocus($focus, sports.first)
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if focus == nil { focus = sports.first }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.chooseSport")
     }
 }
 
@@ -661,6 +758,8 @@ struct SettingsTeamPopUp: View {
     let browse: BrowseModel
     let sport: String
     let name: String
+    /// Codex R1 (H2): the card's team (nil: a name with no ESPN id). Its rule, unfollow and Record all games are its own.
+    let team: SportTeamID?
     let logo: String?
     let games: [SportsGame]
     let presenter: AppPresenter
@@ -671,15 +770,21 @@ struct SettingsTeamPopUp: View {
 
     enum Row: Hashable { case favourite, record }
 
+    /// The sport, and the competition when the name is followed with more than one team (which Sydney FC).
+    private var subtitle: String {
+        guard let team, (model.entry(sport)?.ids(of: name).count ?? 0) > 1 else { return sport }
+        return "\(sport) · \(model.label(team.league))"
+    }
+
     private var next: SettingsSportHome.NextRecording? {
         let browse = browse
-        return SettingsSportHome.nextRecording(rule: model.rule(sport, name), schedules: browse.schedules,
+        return SettingsSportHome.nextRecording(rule: model.teamRule(sport, name, team: team), schedules: browse.schedules,
                                                hidden: { browse.cancellationInProgress($0) }, games: games,
                                                label: { model.label($0) }, now: Date())
     }
 
     var body: some View {
-        let records = model.recordsAll(sport, name)
+        let records = model.recordsAll(sport, name, team: team)
         let canRecord = model.canEdit && !model.ruleIsBusy(sport, name)
         VStack(alignment: .leading, spacing: M.popUpSpacing) {
             header
@@ -718,7 +823,7 @@ struct SettingsTeamPopUp: View {
                 Text(name).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("settings.team.name")
-                Text(sport).font(M.popUpSubtitle).foregroundStyle(Color.pigAccentText).lineLimit(1)
+                Text(subtitle).font(M.popUpSubtitle).foregroundStyle(Color.pigAccentText).lineLimit(1)
             }
         }
     }
@@ -739,22 +844,22 @@ struct SettingsTeamPopUp: View {
 
     /// Favourite off: the pop-up closes (its team is no longer a favourite), the team is unfollowed, then the Undo toast.
     private func unfollow() {
-        let model = model, presenter = presenter, sport = sport, name = name
+        let model = model, presenter = presenter, sport = sport, name = name, team = team
         closeThen {
             Task {
-                guard let removed = await model.unfollowNow(sport, name) else { return }
+                guard let removed = await model.unfollowNow(sport, name, team: team) else { return }
                 SettingsSportUndo.unfollowed(removed, model: model, presenter: presenter)
             }
         }
     }
 
     private func setRecording(_ on: Bool) {
-        let model = model, sport = sport, name = name
+        let model = model, sport = sport, name = name, team = team
         if on {
-            Task { await model.setRecording(sport, name, on: true, ask: { _ in true }) }
+            Task { await model.startRecording(sport, name, team: team) }
         } else {
             let presenter = presenter
-            SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, presenter: presenter) }
+            SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, team: team, presenter: presenter) }
         }
     }
 }
@@ -766,6 +871,8 @@ struct SettingsTeamPopUp: View {
 struct SettingsCompetitionsPopUp: View {
     @ObservedObject var model: SportFollowSettingsModel
     let sport: String
+    /// This account (its team rules are switched off with the sport, Codex R1 H3).
+    let me: String?
     let presenter: AppPresenter
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
     @State private var search = ""
@@ -815,21 +922,24 @@ struct SettingsCompetitionsPopUp: View {
         .accessibilityIdentifier("settings.competitions")
     }
 
+    /// Codex R1 (H1): the press is queued as the competition and the state asked for; the save decides, on the follows it
+    /// reads, whether that is an ordinary change or the sport's last competition (the sport stopped, with its team rules
+    /// off, H3). A press that looks like the last closes the pop-up first (TV: the toast is under its cover); one that
+    /// turns out to be the last closes it when the sport goes. Either way the Undo comes once the pop-up has gone.
     private func press(_ row: SettingsSportHome.CompetitionRow) {
-        let model = model, sport = sport, league = row.league
-        switch SettingsSportHome.press(league, entry: model.entry(sport)) {
-        case .add:
-            Task { await model.addCompetition(sport, league) }
-        case .remove:
-            Task { await model.removeCompetition(sport, league) }
-        case .stopSport:
-            let presenter = presenter
-            closeThen {
-                Task {
-                    guard let removed = await model.stopFollowingNow(sport) else { return }
-                    SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter)
-                }
+        let model = model, sport = sport, league = row.league, on = !row.on, me = me, presenter = presenter
+        let closeThen = closeThen
+        let run: @MainActor () -> Void = {
+            Task {
+                let change = await model.setCompetition(sport, league, on: on, me: me)
+                guard case .some(.stopSport(let removed)) = change else { return }
+                closeThen { SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter) }
             }
+        }
+        if !on, model.entry(sport)?.leagues == [league] {
+            closeThen(run)
+        } else {
+            run()
         }
     }
 }
@@ -837,7 +947,7 @@ struct SettingsCompetitionsPopUp: View {
 // MARK: Add favourite (Mock 11)
 
 /// Search across sports (`GET sports/names/search`): rows of badge, name (S4 star when followed), competition and the
-/// Favourite switch, saved at once. Only with the server's `sportTeamIds`.
+/// Favourite switch, saved at once. Only with the server's `sportTeamIds` (an older server's is the sport's name picker).
 struct SettingsAddFavouritePopUp: View {
     @ObservedObject var model: SportFollowSettingsModel
     let presenter: AppPresenter
@@ -945,8 +1055,9 @@ struct SettingsAddFavouritePopUp: View {
             let presenter = presenter
             SettingsSportUndo.act(closeThen) {
                 Task {
-                    guard await model.setFavourite(result, on: false) else { return }
-                    SettingsSportUndo.unfavourited(result, model: model, presenter: presenter)
+                    // Codex R1 (M4): Undo only for an off the server kept, restoring exactly what it took.
+                    guard let removed = await model.unfavourite(result) else { return }
+                    SettingsSportUndo.unfavourited(removed, model: model, presenter: presenter)
                 }
             }
         }

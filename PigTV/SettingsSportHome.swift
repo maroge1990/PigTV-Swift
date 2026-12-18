@@ -23,28 +23,71 @@ nonisolated enum SettingsSportHome {
     // MARK: My favourites
 
     /// One card of My favourites: a followed team or person, its logo (nil: the name alone, e.g. a driver), and the
-    /// rose ring when its Record all games rule is on (Q1).
+    /// rose ring when its Record all games rule is on (Q1). Codex R1 (H2): a name followed with two ESPN teams (both
+    /// Sydney FCs) is two cards, one per team, each with its competition (`competition`) so they can be told apart; a
+    /// card's `teamID` is the team it acts on (nil: a name with no id, matched by name as before).
     struct Favourite: Equatable, Identifiable, Sendable {
         let sport: String
         let name: String
         let logo: String?
         let records: Bool
-        var id: String { "\(sport)|\(name)" }
+        var teamID: SportTeamID? = nil
+        var competition: String? = nil
+        var id: String { teamID.map { "\(sport)|\(name)|\($0.espnId)|\($0.league)" } ?? "\(sport)|\(name)" }
+        /// The UI tests' name for the card (its competition added only when the name has two cards).
+        var identifier: String {
+            "settings.sport.favourite.\(sport).\(name)" + (competition != nil ? ".\(teamID?.league ?? "")" : "")
+        }
     }
 
     /// Every followed name across sports, in the account's sport order and each sport's own order (teams and people
-    /// alike). `records`: whether the name's Record all games rule is on.
-    static func favourites(_ follows: SportFollows, logos: [SportFront.Follow],
-                           records: (_ sport: String, _ name: String) -> Bool) -> [Favourite] {
+    /// alike); a name with two or more ESPN teams once per team, in the order the ids were followed. `records`: whether
+    /// that card's Record all games rule is on (`teamRule`).
+    static func favourites(_ follows: SportFollows, logos: [SportFront.Follow], label: (String) -> String = { $0 },
+                           records: (_ sport: String, _ name: String, _ team: SportTeamID?) -> Bool) -> [Favourite] {
         follows.sports.flatMap { entry in
-            SettingsSportLogos.names(entry, follows: logos).map { named in
-                Favourite(sport: entry.sport, name: named.name, logo: named.logo, records: records(entry.sport, named.name))
+            SettingsSportLogos.names(entry, follows: logos).flatMap { named -> [Favourite] in
+                let ids = entry.ids(of: named.name)
+                guard ids.count > 1 else {
+                    return [Favourite(sport: entry.sport, name: named.name, logo: named.logo,
+                                      records: records(entry.sport, named.name, ids.first), teamID: ids.first)]
+                }
+                return ids.map { id in
+                    Favourite(sport: entry.sport, name: named.name, logo: named.logo,
+                              records: records(entry.sport, named.name, id), teamID: id, competition: label(id.league))
+                }
             }
         }
     }
 
-    /// "+ Add favourite" is the grid's last cell only where the server can search names across sports (`sportTeamIds`).
-    static func showsAddFavourite(teamIds: Bool) -> Bool { teamIds }
+    /// Codex R1 (H2): the team rule of a favourite card, by identity: a rule whose `espnId` is the card's team; else a
+    /// rule of that name with no `espnId` (a name rule, from before ids or an older server). Never a rule of that name
+    /// whose `espnId` is another team's (the other Sydney FC). The ring, Next recording, Record on and off all use it.
+    static func teamRule(_ rules: [RecordingRule], sport: String, name: String, team: SportTeamID?) -> RecordingRule? {
+        let named = rules.filter { $0.kind == "team" && $0.sport == sport && SportFollowLogic.same($0.match, name) }
+        if let team, let exact = named.first(where: { $0.espnId == team.espnId }) { return exact }
+        return named.first { $0.espnId == nil }
+    }
+
+    /// What "+ Add favourite" (always the grid's last cell) opens. Codex R1 (M6): with the server's `sportTeamIds` the
+    /// search across sports; without it (an older server has no names search) the sport's own name picker, after a choice
+    /// of sport when more than one is followed; nothing while no sport is followed ("+ Add sport" comes first).
+    enum AddFavourite: Equatable, Sendable {
+        case search
+        case names(sport: String)
+        case chooseSport([String])
+        case none
+    }
+
+    static func addFavourite(teamIds: Bool, follows: SportFollows?) -> AddFavourite {
+        if teamIds { return .search }
+        let sports = follows?.sports.map(\.sport) ?? []
+        switch sports.count {
+        case 0: return .none
+        case 1: return .names(sport: sports[0])
+        default: return .chooseSport(sports)
+        }
+    }
 
     // MARK: Choose competitions
 
@@ -66,28 +109,93 @@ nonisolated enum SettingsSportHome {
         }.map { CompetitionRow(league: $0.league, label: $0.label, on: followed.contains($0.league)) }
     }
 
-    /// What a press on a competition's switch does: follow it, unfollow it, or (the sport's last: a sport keeps at least
-    /// one, the server's rule) stop following the sport, which closes the pop-up.
-    enum CompetitionPress: Equatable, Sendable { case add, remove, stopSport }
+    /// What a competition's switch did once its save's turn came: the competition followed, unfollowed, or (it was the
+    /// sport's last: a sport keeps at least one, the server's rule) the sport stopped, with the entry and its place as they
+    /// were then, for Undo.
+    enum CompetitionChange: Equatable, Sendable {
+        case add
+        case remove
+        case stopSport(RemovedSport)
+    }
 
-    static func press(_ league: String, entry: SportFollows.Entry?) -> CompetitionPress {
-        guard let entry, entry.leagues.contains(league) else { return .add }
-        return entry.leagues.count <= 1 ? .stopSport : .remove
+    /// Codex R1 (H1): a competition switched to `on`, decided on the follows as the save reads them (never as the pop-up
+    /// drew them: another device, or this pop-up's previous press, may have changed them). nil: nothing to change (the
+    /// sport is not followed, or the competition already is as asked).
+    static func competitionChange(_ state: SportFollows, sport: String, league: String, on: Bool)
+        -> (state: SportFollows, change: CompetitionChange)? {
+        guard let index = state.sports.firstIndex(where: { $0.sport == sport }) else { return nil }
+        let entry = state.sports[index]
+        if on {
+            guard !entry.leagues.contains(league) else { return nil }
+            return (SportFollowLogic.addLeague(state, sport, league), .add)
+        }
+        guard entry.leagues.contains(league) else { return nil }
+        if entry.leagues.count == 1 {
+            return (SportFollowLogic.removeSport(state, sport), .stopSport(RemovedSport(entry: entry, index: index)))
+        }
+        let removed = SportFollowLogic.removeLeague(state, sport, league)
+        return removed.error == nil ? (removed.state, .remove) : nil
+    }
+
+    /// Codex R1 (H3): the team rules that follow the sport's competitions and are this account's (`me`; a rule that does
+    /// not say who set it counts as this account's; another account's never), switched on. With no competition of the
+    /// sport followed the server would book every competition of it, so they are switched off with the sport (and back
+    /// on by its Undo).
+    static func rulesWidened(by sport: String, rules: [RecordingRule], me: String?) -> [RecordingRule] {
+        rules.filter { rule in
+            rule.kind == "team" && rule.sport == sport && rule.isOn
+                && (rule.createdByName == nil || rule.createdByName == me)
+        }
     }
 
     // MARK: Undo (Q4: act, then Undo)
 
-    /// A name unfollowed from the team pop-up, as Undo puts it back.
+    /// A name (or one of its ESPN teams) unfollowed, as Undo puts it back: exactly the name and the ids the save took.
     struct Removed: Equatable, Sendable {
         let sport: String
         let name: String
         let ids: [SportTeamID]
     }
 
-    /// A sport stopped from Choose competitions, as Undo puts it back (its place in the order).
+    /// A sport stopped from Choose competitions, as Undo puts it back (its place in the order), and (Codex R1, H3) the
+    /// team rules switched off with it.
     struct RemovedSport: Equatable, Sendable {
         let entry: SportFollows.Entry
         let index: Int
+        var rules: [Int] = []
+    }
+
+    /// Codex R1 (H2, M4): a name's teams matching `matches` unfollowed. The name goes when no id is left, or it never had
+    /// one. -> the state and exactly what went; nil when none of it is followed.
+    static func removingTeams(_ state: SportFollows, sport: String, name: String,
+                              matches: (SportTeamID) -> Bool) -> (state: SportFollows, removed: Removed)? {
+        guard let i = state.sports.firstIndex(where: { $0.sport == sport }),
+              let stored = state.sports[i].teams.first(where: { SportFollowLogic.same($0, name) }) else { return nil }
+        let ids = state.sports[i].ids(of: stored)
+        let gone = ids.filter(matches)
+        if !ids.isEmpty, gone.isEmpty { return nil }
+        if gone.count == ids.count {
+            return (SportFollowLogic.removeNames(state, sport, [stored]), Removed(sport: sport, name: stored, ids: ids))
+        }
+        var next = state
+        next.sports[i].teamIds.removeAll { SportFollowLogic.same($0.name, stored) && matches($0) }
+        return (next, Removed(sport: sport, name: stored, ids: gone))
+    }
+
+    /// A team card's Favourite off: its team unfollowed (nil: the name, which has no id).
+    static func removingTeam(_ state: SportFollows, sport: String, name: String,
+                             team: SportTeamID?) -> (state: SportFollows, removed: Removed)? {
+        removingTeams(state, sport: sport, name: name) { id in
+            team.map { id.espnId == $0.espnId && id.league == $0.league } ?? true
+        }
+    }
+
+    /// Whether what `removed` took is no longer followed in `state` (its save was kept).
+    static func isGone(_ removed: Removed, in state: SportFollows?) -> Bool {
+        guard let entry = state?.entry(removed.sport),
+              let stored = entry.teams.first(where: { SportFollowLogic.same($0, removed.name) }) else { return true }
+        let ids = entry.ids(of: stored)
+        return !removed.ids.isEmpty && removed.ids.allSatisfy { !ids.contains($0) }
     }
 
     /// Undo of an unfollow: the name back at the end of its sport with its ids (once each). Nothing when the sport is no
@@ -161,17 +269,15 @@ nonisolated enum SettingsSportHome {
 
     /// A search row switched off: that row's id goes; the name goes too once it has no id left (or never had one).
     static func removing(_ state: SportFollows, _ result: SportNameSearch.Result) -> SportFollows {
-        guard let i = state.sports.firstIndex(where: { $0.sport == result.sport }),
-              let stored = state.sports[i].teams.first(where: { SportFollowLogic.same($0, result.name) }) else { return state }
-        let ids = state.sports[i].ids(of: stored)
-        let thisRow: (SportTeamID) -> Bool = { id in
+        removingResult(state, result)?.state ?? state
+    }
+
+    /// Codex R1 (M4): the same, with exactly what went (for its Undo); nil when the row is not followed.
+    static func removingResult(_ state: SportFollows,
+                               _ result: SportNameSearch.Result) -> (state: SportFollows, removed: Removed)? {
+        removingTeams(state, sport: result.sport, name: result.name) { id in
             id.league == result.league && (result.espnId.map { id.espnId == $0 } ?? true)
         }
-        let left = ids.filter { !thisRow($0) }
-        if left.isEmpty { return SportFollowLogic.removeNames(state, result.sport, [stored]) }
-        var next = state
-        next.sports[i].teamIds.removeAll { SportFollowLogic.same($0.name, stored) && thisRow($0) }
-        return next
     }
 
     // MARK: The team pop-up's Next recording

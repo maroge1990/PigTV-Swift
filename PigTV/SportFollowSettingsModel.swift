@@ -681,72 +681,115 @@ final class SportFollowSettingsModel: ObservableObject {
         return entry(sport)?.ids(of: name).first
     }
 
-    /// Q1: a favourite's rose ring: its Record all games rule is on (and not being removed).
-    func recordsAll(_ sport: String, _ name: String) -> Bool { self.rule(sport, name)?.isOn == true }
+    /// Codex R1 (H2): a favourite card's team rule, by identity (`SettingsSportHome.teamRule`).
+    func teamRule(_ sport: String, _ name: String, team: SportTeamID?) -> RecordingRule? {
+        SettingsSportHome.teamRule(rules, sport: sport, name: name, team: team)
+    }
 
-    /// Q4 (act, then Undo): Favourite off. The name and its ids leave the sport at once, with no question; its Record all
-    /// games rule is left as it is (Recordings › Recurring still lists it). -> what Undo puts back; nil when it was not
-    /// saved (`message` says why).
-    func unfollowNow(_ sport: String, _ name: String) async -> SettingsSportHome.Removed? {
-        guard canEdit, let found = self.entry(sport), let stored = found.teams.first(where: { SportFollowLogic.same($0, name) }) else {
-            if !canEdit { message = Self.cannotChange }
-            return nil
+    /// Q1: a favourite's rose ring: its Record all games rule is on (and not being removed).
+    func recordsAll(_ sport: String, _ name: String, team: SportTeamID? = nil) -> Bool {
+        teamRule(sport, name, team: team)?.isOn == true
+    }
+
+    /// The My favourites cards, with the follows' teams' logos (`logos`) and their rings.
+    func favourites(logos: [SportFront.Follow]) -> [SettingsSportHome.Favourite] {
+        guard let follows else { return [] }
+        return SettingsSportHome.favourites(follows, logos: logos, label: { self.label($0) }) { sport, name, team in
+            self.recordsAll(sport, name, team: team)
         }
-        let removed = SettingsSportHome.Removed(sport: sport, name: stored, ids: found.ids(of: stored))
+    }
+
+    /// Q4 (act, then Undo): Favourite off. The card's team (`team`; nil: the name, which has no id) leaves the sport at
+    /// once, with no question; the name goes with its last id. Its Record all games rule is left as it is (Recordings ›
+    /// Recurring still lists it). Decided on the follows the save reads (Codex R1, H2/M4). -> exactly what Undo puts
+    /// back; nil when nothing was saved (`message` says why) or it was already gone.
+    func unfollowNow(_ sport: String, _ name: String, team: SportTeamID? = nil) async -> SettingsSportHome.Removed? {
+        await unfollowQueued { SettingsSportHome.removingTeam($0, sport: sport, name: name, team: team) }
+    }
+
+    /// The queued unfollow `remove` decides; Undo is offered only for one the server kept.
+    private func unfollowQueued(_ remove: @escaping @MainActor (SportFollows) -> (state: SportFollows, removed: SettingsSportHome.Removed)?)
+        async -> SettingsSportHome.Removed? {
+        guard canEdit else { message = Self.cannotChange; return nil }
+        let decided = SaveDecision<SettingsSportHome.Removed>()
         let known = await save({ state in
-            guard state.entry(sport)?.teams.contains(where: { SportFollowLogic.same($0, stored) }) == true else { return nil }
-            return SportFollowLogic.removeNames(state, sport, [stored])
+            guard let next = remove(state) else { return nil }
+            decided.value = next.removed
+            return next.state
         })
-        let gone = self.entry(sport)?.teams.contains { SportFollowLogic.same($0, stored) } != true
-        guard known, gone, !offline else {
-            if message.isEmpty { message = Self.cannotChange }
+        guard known, !offline, let removed = decided.value, SettingsSportHome.isGone(removed, in: follows) else {
+            if !known, message.isEmpty { message = Self.cannotChange }
             return nil
         }
         return removed
     }
 
-    /// Undo of `unfollowNow`: the name back in its sport with its ids (nothing when the sport has gone meanwhile).
+    /// Undo of `unfollowNow` (and of Add favourite's off): exactly the name and ids it took, back in their sport (nothing
+    /// when the sport has gone meanwhile; never a competition).
     func restore(_ removed: SettingsSportHome.Removed) async {
         await save({ SettingsSportHome.restoring($0, removed) })
     }
 
-    /// Choose competitions: a competition switched on, saved at once. -> whether it is followed now.
-    @discardableResult
-    func addCompetition(_ sport: String, _ league: String) async -> Bool {
-        await save({ SportFollowLogic.addLeague($0, sport, league) })
-        return entry(sport)?.leagues.contains(league) == true
-    }
-
-    /// Choose competitions: a competition switched off (not the sport's last; see `stopFollowingNow`), saved at once. The
-    /// names it alone offered stay followed (no question in a pop-up). -> whether it is gone now.
-    @discardableResult
-    func removeCompetition(_ sport: String, _ league: String) async -> Bool {
-        await save({ state in
-            let removed = SportFollowLogic.removeLeague(state, sport, league)
-            return removed.error == nil ? removed.state : nil
+    /// Choose competitions: a competition's switch, saved at once. Codex R1 (H1): what it does is decided when the save's
+    /// turn comes, on the follows read then: the competition followed or unfollowed, or, when it is the sport's last (a
+    /// sport keeps at least one, the server's rule), the sport stopped. Two quick offs on a two-league sport therefore end
+    /// with the sport stopped, whatever the pop-up showed. Codex R1 (H3): with the sport stopped, this account's team
+    /// rules for it (`me`) are switched off too (the server would book every competition of the sport for them), and
+    /// the answer lists them for Undo. -> what was kept; nil when nothing was (or nothing needed changing).
+    func setCompetition(_ sport: String, _ league: String, on: Bool, me: String?) async -> SettingsSportHome.CompetitionChange? {
+        guard canEdit else { message = Self.cannotChange; return nil }
+        let decided = SaveDecision<SettingsSportHome.CompetitionChange>()
+        let known = await save({ state in
+            guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on) else { return nil }
+            decided.value = next.change
+            return next.state
         })
-        return entry(sport)?.leagues.contains(league) == false
+        guard known, !offline, let change = decided.value else { return nil }
+        switch change {
+        case .add:
+            return entry(sport)?.leagues.contains(league) == true ? change : nil
+        case .remove:
+            return entry(sport)?.leagues.contains(league) == false ? change : nil
+        case .stopSport(var removed):
+            guard entry(sport) == nil else { return nil }
+            let widened = SettingsSportHome.rulesWidened(by: sport, rules: rules, me: me).map(\.id)
+            removed.rules = await setRulesOn(widened, false)
+            return .stopSport(removed)
+        }
     }
 
-    /// Choose competitions: the sport's last competition switched off stops following the sport (the server keeps at
-    /// least one league per sport), at once and with no question. -> what Undo puts back; nil when it was not saved.
-    func stopFollowingNow(_ sport: String) async -> SettingsSportHome.RemovedSport? {
-        guard canEdit, let follows, let index = follows.sports.firstIndex(where: { $0.sport == sport }) else {
-            if !canEdit { message = Self.cannotChange }
-            return nil
-        }
-        let removed = SettingsSportHome.RemovedSport(entry: follows.sports[index], index: index)
-        let known = await save({ SportFollowLogic.removeSport($0, sport) })
-        guard known, entry(sport) == nil, !offline else {
-            if message.isEmpty { message = Self.cannotChange }
-            return nil
-        }
-        return removed
-    }
-
-    /// Undo of `stopFollowingNow`: the sport back in its place, as it was.
+    /// Undo of a sport stopped: the sport back in its place, as it was, and its rules switched back on.
     func restoreSport(_ removed: SettingsSportHome.RemovedSport) async {
         await save({ SettingsSportHome.restoringSport($0, removed) })
+        _ = await setRulesOn(removed.rules, true)
+    }
+
+    /// Switches the rules `ids` on or off (their settings kept), one at a time through the rules' owner, each decided
+    /// when its turn comes (a rule gone or already so is left). -> the ids changed.
+    private func setRulesOn(_ ids: [Int], _ on: Bool) async -> [Int] {
+        guard !ids.isEmpty else { return [] }
+        #if DEBUG
+        if isFixture {
+            guard let store = ruleOwner?.recordingStore else { return [] }
+            var changed: [Int] = []
+            for id in ids {
+                guard let index = store.rules.firstIndex(where: { $0.id == id }), store.rules[index].isOn != on else { continue }
+                store.rules[index].enabled = on
+                changed.append(id)
+            }
+            return changed
+        }
+        #endif
+        guard let ruleOwner else { return [] }
+        var changed: [Int] = []
+        for id in ids {
+            let outcome = try? await changeRule(ruleOwner) { [self] in
+                guard let rule = rules.first(where: { $0.id == id }), rule.isOn != on else { return nil }
+                return on ? .enable(id: id) : .disable(id: id)
+            }
+            if outcome == .sent { changed.append(id) }
+        }
+        return changed
     }
 
     /// Add favourite: whether a search row is followed (`SettingsSportHome.isFavourite`).
@@ -756,26 +799,59 @@ final class SportFollowSettingsModel: ObservableObject {
     /// not followed yet); off takes that row's id (and the name once it has none left). -> whether the row now says `on`.
     @discardableResult
     func setFavourite(_ result: SportNameSearch.Result, on: Bool) async -> Bool {
+        guard on else { return await unfavourite(result) != nil }
         guard canEdit, let follows else { message = Self.cannotChange; return false }
-        if on {
-            if let error = SettingsSportHome.adding(follows, result, catalog: catalog).error { message = error; return false }
-            await save({ [catalog = self.catalog] state in
-                let next = SettingsSportHome.adding(state, result, catalog: catalog)
-                return next.error == nil ? next.state : nil
-            })
-        } else {
-            await save({ SettingsSportHome.removing($0, result) })
-        }
+        if let error = SettingsSportHome.adding(follows, result, catalog: catalog).error { message = error; return false }
+        await save({ [catalog = self.catalog] state in
+            let next = SettingsSportHome.adding(state, result, catalog: catalog)
+            return next.error == nil ? next.state : nil
+        })
         let now = isFavourite(result)
-        if now == on, on { PigHaptic.play(.follow) }
-        return now == on
+        if now { PigHaptic.play(.follow) }
+        return now
     }
 
-    /// Record all games off (Q4): the rule goes at once with the Undo toast ("Stopped recording Arsenal games"), sent once
-    /// the Undo has run out, as Recordings removes a rule. -> whether it was offered.
+    /// Codex R1 (M4): Add favourite's off, decided on the follows the save reads. -> exactly the name and ids it took
+    /// (Undo restores those, and adds no competition); nil when nothing was kept.
+    func unfavourite(_ result: SportNameSearch.Result) async -> SettingsSportHome.Removed? {
+        await unfollowQueued { SettingsSportHome.removingResult($0, result) }
+    }
+
+    /// Record all games on, for a favourite card's team (Codex R1, H2): its own rule switched back on when it has one
+    /// (`teamRule`), else a new rule with that team's ESPN id and competition (the server's `sportTeamIds`).
+    func startRecording(_ sport: String, _ name: String, team: SportTeamID?) async {
+        let key = "\(sport)|\(name)"
+        #if DEBUG
+        if isFixture { fixtureRecordAll(sport, name, team: team); return }
+        #endif
+        guard !ruleBusy.contains(key), let ruleOwner else { return }
+        ruleBusy.insert(key)
+        defer { ruleBusy.remove(key) }
+        do {
+            let sendsId = hasTeamIds
+            let outcome = try await changeRule(ruleOwner) { [self] in
+                guard !ruleRemovalPending(sport, name) else { return nil }
+                if let current = teamRule(sport, name, team: team) {
+                    return current.isOn ? nil : .enable(id: current.id)
+                }
+                let id = sendsId ? team : nil
+                return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: id?.espnId, league: id?.league))
+            }
+            if outcome == .sent { showDone("Recording every \(name) game.") }
+            if outcome == .rulesUnknown { message = "Not saved: \(PageWords.rulesFailed)" }
+            if outcome != .sent { await loadRules() }
+        } catch {
+            message = "Not saved: \(UserMessage.text(for: error) ?? "the change was cancelled.")"
+        }
+    }
+
+    /// Record all games off (Q4): the card's rule (`teamRule`, never another team's) goes at once with the Undo toast
+    /// ("Stopped recording Arsenal games"), sent once the Undo has run out, as Recordings removes a rule. -> whether it
+    /// was offered.
     @discardableResult
-    func stopRecordingWithUndo(_ sport: String, _ name: String, presenter: AppPresenter) -> Bool {
-        guard rulesKnown, !ruleIsBusy(sport, name), let current = self.rule(sport, name), current.isOn, let owner = ruleOwner else {
+    func stopRecordingWithUndo(_ sport: String, _ name: String, team: SportTeamID? = nil, presenter: AppPresenter) -> Bool {
+        guard rulesKnown, !ruleIsBusy(sport, name), let current = teamRule(sport, name, team: team), current.isOn,
+              let owner = ruleOwner else {
             return false
         }
         return owner.removeRuleWithUndo(current, message: SettingsSportHome.stoppedRecording(name), presenter: presenter)
@@ -791,14 +867,17 @@ final class SportFollowSettingsModel: ObservableObject {
     }
 
     #if DEBUG
-    /// The fixture's Record all games on: a rule in the owner's store (nothing is requested).
-    private func fixtureRecordAll(_ sport: String, _ name: String) {
+    /// The fixture's Record all games on: the card's rule switched on in the owner's store, else a new one with its team's
+    /// id (nothing is requested).
+    private func fixtureRecordAll(_ sport: String, _ name: String, team: SportTeamID? = nil) {
         guard let store = ruleOwner?.recordingStore else { return }
-        if let index = store.rules.firstIndex(where: { $0.kind == "team" && $0.sport == sport && SportFollowLogic.same($0.match, name) }) {
+        if let current = SettingsSportHome.teamRule(store.rules, sport: sport, name: name, team: team),
+           let index = store.rules.firstIndex(where: { $0.id == current.id }) {
             store.rules[index].enabled = true
         } else {
             let id = (store.rules.map(\.id).max() ?? 0) + 1
-            store.rules.append(RecordingRule(id: id, kind: "team", match: name, enabled: true, sport: sport, createdByName: "tester"))
+            store.rules.append(RecordingRule(id: id, kind: "team", match: name, enabled: true, sport: sport, createdByName: "tester",
+                                             espnId: team?.espnId))
         }
     }
     #endif
@@ -968,4 +1047,11 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
             try c.encode(sent, forKey: .sports)
         }
     }
+}
+
+/// Codex R1: what a queued save's closure decided on the follows its turn read (set inside the closure, read once the save
+/// is over). Main-actor isolated (the module's default), as the save's closure is.
+final class SaveDecision<Value> {
+    var value: Value?
+    init() {}
 }

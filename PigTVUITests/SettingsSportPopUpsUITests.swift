@@ -171,17 +171,27 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { add.hasFocus }, "Menu did not return to + Add favourite: \(focused(app).identifier)")
     }
 
-    /// Without the server's team ids there is no names search: no "+ Add favourite".
+    /// Codex R1 (M6): without the server's team ids there is no names search, but "+ Add favourite" stays: it asks which
+    /// followed sport (focus on the first), then opens that sport's own name picker.
     @MainActor
-    func testAnOlderServerHasNoAddFavourite() throws {
+    func testAnOlderServersAddFavouriteChoosesASportThenItsNames() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launchEnvironment["PIGTV_UI_TEST_NO_TEAM_IDS"] = "1"
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.favourite.Football.Arsenal"].waitForExistence(timeout: 10),
-                      app.debugDescription)
-        XCTAssertFalse(app.buttons["settings.sport.favourite.add"].exists)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["settings.sport.favourite.Football.Arsenal"].waitForExistence(timeout: 10), app.debugDescription)
+        let add = app.buttons["settings.sport.favourite.add"]
+        XCTAssertTrue(add.exists, "an older server keeps + Add favourite")
+        reach(add, in: app)
+        XCUIRemote.shared.press(.select)
+        let football = any["settings.chooseSport.Football"]
+        XCTAssertTrue(football.waitForExistence(timeout: 5), "the sport choice did not open")
+        XCTAssertTrue(any["settings.chooseSport.Cricket"].exists)
+        XCTAssertTrue(waitUntil(5) { football.hasFocus }, "focus is not on the first sport: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["settings.sport.search.field"].waitForExistence(timeout: 5), "Football's name picker did not open")
     }
 }
 #endif

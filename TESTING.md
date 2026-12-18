@@ -186,9 +186,11 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `SettingsSportPopUpsUITests` / `IPadSettingsSportPopUpsUITests` (push tier, 1.16.0 Mocks 9-11, Q4): the team pop-up opens
   on Favourite and Menu returns to its card; Favourite off unfollows at once with the Undo toast (Undo focused on the TV);
   Record all games on, and off with Undo; a sport's last competition off removes the sport (Undo brings it back); Add
-  favourite opens on its search; no + Add favourite without the server's `sportTeamIds` (`PIGTV_UI_TEST_NO_TEAM_IDS=1`). On the
-  iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice (A-League, League Cup). Unit:
-  `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the names search's debounce).
+  favourite opens on its search; without the server's `sportTeamIds` (`PIGTV_UI_TEST_NO_TEAM_IDS=1`) + Add favourite asks which
+  sport, then opens its name picker. On the iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice
+  (A-League, League Cup). Unit: `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the
+  names search's debounce and its cleared rows; Codex R1: competition presses decided in the save, a sport stopped turns
+  its team rules off with one Undo, a favourite's rule by ESPN identity, Undo restoring exactly what went).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens

@@ -1976,6 +1976,8 @@ final class BrowseModel: ObservableObject {
             switch change {
             case .enable(let id):
                 let _: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: true))
+            case .disable(let id):
+                let _: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: false))
             case .add(let body):
                 let _: Answer = try await client.request("recordings/rules", method: "POST", body: body)
             case .delete(let id):
@@ -2146,6 +2148,8 @@ final class BrowseModel: ObservableObject {
 /// requests are C-M's: `PUT rules/:id {enabled: true}`, `POST rules` with the body, `DELETE rules/:id`.
 nonisolated enum RuleChange: Sendable {
     case enable(id: Int)
+    /// Codex R1 (H3, 1.16.0): switched off, its settings kept (a sport stopped turns its team rules off).
+    case disable(id: Int)
     case add(RuleBody)
     case delete(id: Int)
 }

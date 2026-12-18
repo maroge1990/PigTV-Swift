@@ -123,14 +123,77 @@ final class SettingsSportHomeTests: XCTestCase {
             .init(sport: "Football", leagues: ["Premier League"], teams: ["Liverpool", "Arsenal"]),
             .init(sport: "Tennis", leagues: ["ATP Tour"], teams: ["Alex de Minaur"])
         ])
-        let all = SettingsSportHome.favourites(follows, logos: [logo]) { sport, name in sport == "Football" && name == "Arsenal" }
+        let all = SettingsSportHome.favourites(follows, logos: [logo]) { sport, name, _ in sport == "Football" && name == "Arsenal" }
         XCTAssertEqual(all.map(\.name), ["Australia", "Liverpool", "Arsenal", "Alex de Minaur"])
         XCTAssertEqual(all.map(\.sport), ["Cricket", "Football", "Football", "Tennis"])
         XCTAssertEqual(all.map(\.records), [false, false, true, false], "Q1: the ring only where Record all games is on")
         XCTAssertEqual(all[2].logo, "/api/logo/espn-359")
         XCTAssertNil(all[3].logo, "no art: the name alone")
-        XCTAssertTrue(SettingsSportHome.showsAddFavourite(teamIds: true))
-        XCTAssertFalse(SettingsSportHome.showsAddFavourite(teamIds: false), "an older server has no names search")
+    }
+
+    /// Codex R1 (M6): an older server keeps a way to add favourites in Settings: the sport's own name picker.
+    func testAddFavouriteOpensTheSearchOrAnOlderServersNamePicker() {
+        let one = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"])])
+        let two = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"]), .init(sport: "Cricket", leagues: ["Cricket"])])
+        XCTAssertEqual(SettingsSportHome.addFavourite(teamIds: true, follows: two), .search)
+        XCTAssertEqual(SettingsSportHome.addFavourite(teamIds: false, follows: one), .names(sport: "Football"), "one sport: its names")
+        XCTAssertEqual(SettingsSportHome.addFavourite(teamIds: false, follows: two), .chooseSport(["Football", "Cricket"]),
+                       "two: choose the sport first, in the account's order")
+        XCTAssertEqual(SettingsSportHome.addFavourite(teamIds: false, follows: SportFollows()), .none)
+    }
+
+    // MARK: Codex R1 (H2): a favourite's rule by identity
+
+    private let sydneyA = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")
+    private let sydneyB = SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")
+
+    private func teamRule(_ id: Int, _ name: String, espnId: String?, on: Bool = true) -> RecordingRule {
+        RecordingRule(id: id, kind: "team", match: name, enabled: on, sport: "Football", espnId: espnId)
+    }
+
+    func testAFavouritesRuleIsItsOwnTeamsNeverTheOtherSydneyFCs() {
+        let cupRule = teamRule(1, "Sydney FC", espnId: "8201")
+        let nameRule = teamRule(2, "Sydney FC", espnId: nil)
+        // Only the other team's rule: never this card's (the old first-by-name pick took it).
+        XCTAssertNil(SettingsSportHome.teamRule([cupRule], sport: "Football", name: "Sydney FC", team: sydneyA))
+        XCTAssertEqual(SettingsSportHome.teamRule([cupRule], sport: "Football", name: "Sydney FC", team: sydneyB)?.id, 1)
+        // Its own id first, else the name rule from before ids.
+        XCTAssertEqual(SettingsSportHome.teamRule([nameRule, cupRule], sport: "Football", name: "Sydney FC", team: sydneyB)?.id, 1)
+        XCTAssertEqual(SettingsSportHome.teamRule([cupRule, nameRule], sport: "Football", name: "Sydney FC", team: sydneyA)?.id, 2)
+        XCTAssertEqual(SettingsSportHome.teamRule([nameRule], sport: "Football", name: "sydney fc", team: nil)?.id, 2)
+        XCTAssertNil(SettingsSportHome.teamRule([cupRule], sport: "Football", name: "Sydney FC", team: nil),
+                     "a name with no id never takes a team's rule")
+        XCTAssertNil(SettingsSportHome.teamRule([cupRule], sport: "Cricket", name: "Sydney FC", team: sydneyB), "another sport's")
+    }
+
+    func testANameWithTwoTeamsIsTwoCardsEachWithItsCompetitionAndRing() {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC", "Arsenal"],
+                                                  teamIds: [sydneyA, sydneyB])])
+        let rules = [teamRule(1, "Sydney FC", espnId: "8201")]
+        let cards = SettingsSportHome.favourites(follows, logos: [], label: { "\($0)!" }) { sport, name, team in
+            SettingsSportHome.teamRule(rules, sport: sport, name: name, team: team)?.isOn == true
+        }
+        XCTAssertEqual(cards.map(\.name), ["Sydney FC", "Sydney FC", "Arsenal"])
+        XCTAssertEqual(cards.map(\.teamID), [sydneyA, sydneyB, nil])
+        XCTAssertEqual(cards.map(\.competition), ["A-League!", "League Cup!", nil], "the competition tells them apart")
+        XCTAssertEqual(cards.map(\.records), [false, true, false], "the ring is the League Cup one's only")
+        XCTAssertEqual(Set(cards.map(\.id)).count, 3)
+        XCTAssertEqual(cards[1].identifier, "settings.sport.favourite.Football.Sydney FC.League Cup")
+        XCTAssertEqual(cards[2].identifier, "settings.sport.favourite.Football.Arsenal", "one card: its name as before")
+    }
+
+    func testUnfollowingOneSydneyFCKeepsTheOther() throws {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC"],
+                                                  teamIds: [sydneyA, sydneyB])])
+        let one = try XCTUnwrap(SettingsSportHome.removingTeam(follows, sport: "Football", name: "Sydney FC", team: sydneyB))
+        XCTAssertEqual(one.state.sports[0].teams, ["Sydney FC"])
+        XCTAssertEqual(one.state.sports[0].teamIds, [sydneyA], "only that card's team goes")
+        XCTAssertEqual(one.removed, .init(sport: "Football", name: "Sydney FC", ids: [sydneyB]))
+        XCTAssertTrue(SettingsSportHome.isGone(one.removed, in: one.state))
+        XCTAssertNil(SettingsSportHome.removingTeam(one.state, sport: "Football", name: "Sydney FC", team: sydneyB), "already gone")
+        let both = try XCTUnwrap(SettingsSportHome.removingTeam(one.state, sport: "Football", name: "Sydney FC", team: sydneyA))
+        XCTAssertEqual(both.state.sports[0].teams, [], "its last team: the name goes")
+        XCTAssertEqual(SettingsSportHome.restoring(both.state, both.removed), one.state)
     }
 
     // MARK: Mock 10: Choose competitions
@@ -147,13 +210,38 @@ final class SettingsSportHomeTests: XCTestCase {
                        "the label is searched too")
     }
 
-    func testTheLastCompetitionOffStopsFollowingTheSport() {
-        let two = SportFollows.Entry(sport: "Football", leagues: ["Premier League", "A-League"])
-        let one = SportFollows.Entry(sport: "Football", leagues: ["Premier League"])
-        XCTAssertEqual(SettingsSportHome.press("League Cup", entry: two), .add)
-        XCTAssertEqual(SettingsSportHome.press("A-League", entry: two), .remove)
-        XCTAssertEqual(SettingsSportHome.press("Premier League", entry: one), .stopSport, "a sport keeps at least one league")
-        XCTAssertEqual(SettingsSportHome.press("Premier League", entry: nil), .add)
+    /// Codex R1 (H1): decided on the follows as they are when the save runs, never as the pop-up drew them.
+    func testTheLastCompetitionOffStopsFollowingTheSport() throws {
+        let cricket = SportFollows.Entry(sport: "Cricket", leagues: ["Cricket"])
+        let two = SportFollows(sports: [cricket, .init(sport: "Football", leagues: ["Premier League", "A-League"], teams: ["Arsenal"])])
+        let added = try XCTUnwrap(SettingsSportHome.competitionChange(two, sport: "Football", league: "League Cup", on: true))
+        XCTAssertEqual(added.change, .add)
+        XCTAssertEqual(added.state.entry("Football")?.leagues, ["Premier League", "A-League", "League Cup"])
+        let removed = try XCTUnwrap(SettingsSportHome.competitionChange(two, sport: "Football", league: "A-League", on: false))
+        XCTAssertEqual(removed.change, .remove)
+        XCTAssertEqual(removed.state.entry("Football")?.teams, ["Arsenal"], "its names stay")
+        let last = try XCTUnwrap(SettingsSportHome.competitionChange(removed.state, sport: "Football", league: "Premier League", on: false))
+        XCTAssertEqual(last.change, .stopSport(.init(entry: try XCTUnwrap(removed.state.entry("Football")), index: 1)),
+                       "a sport keeps at least one league: the sport stops, as it was then, for Undo")
+        XCTAssertNil(last.state.entry("Football"))
+        XCTAssertNil(SettingsSportHome.competitionChange(two, sport: "Football", league: "League Cup", on: false), "not followed: nothing")
+        XCTAssertNil(SettingsSportHome.competitionChange(two, sport: "Tennis", league: "ATP Tour", on: true), "no such sport followed")
+    }
+
+    /// Codex R1 (H3): with no competition of the sport followed the server books all of them for its team rules.
+    func testStoppingASportTurnsOffThisAccountsTeamRulesForIt() {
+        let rules = [
+            RecordingRule(id: 1, kind: "team", match: "Arsenal", enabled: true, sport: "Football", createdByName: "mark"),
+            RecordingRule(id: 2, kind: "team", match: "Liverpool", sport: "Football"),
+            RecordingRule(id: 3, kind: "team", match: "Chelsea", enabled: false, sport: "Football", createdByName: "mark"),
+            RecordingRule(id: 4, kind: "team", match: "Spurs", enabled: true, sport: "Football", createdByName: "sam"),
+            RecordingRule(id: 5, kind: "team", match: "Australia", enabled: true, sport: "Cricket", createdByName: "mark"),
+            RecordingRule(id: 6, kind: "series", match: "Football Tonight", enabled: true, createdByName: "mark")
+        ]
+        XCTAssertEqual(SettingsSportHome.rulesWidened(by: "Football", rules: rules, me: "mark").map(\.id), [1, 2],
+                       "on, the sport's team rules, this account's (or unsaid); never another account's")
+        XCTAssertEqual(SettingsSportHome.rulesWidened(by: "Football", rules: rules, me: nil).map(\.id), [2])
+        XCTAssertEqual(SettingsSportHome.stoppedFollowing("Football"), "Stopped following Football")
     }
 
     func testUndoPutsBackANameWithItsIdsAndASportInItsPlace() {
@@ -211,6 +299,23 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertTrue(SettingsSportHome.isFavourite(sydneyALeague, in: old))
         XCTAssertTrue(SettingsSportHome.isFavourite(sydneyCup, in: old), "matched by name, as before")
         XCTAssertEqual(SettingsSportHome.removing(old, sydneyCup).sports[0].teams, [], "off: the name goes")
+    }
+
+    /// Codex R1 (M4): Undo of an off restores exactly what went: a name followed before ids comes back with no id (not the
+    /// row's), and no competition is added.
+    func testAddFavouriteUndoRestoresExactlyWhatWent() throws {
+        let old = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League"], teams: ["Sydney FC"])])
+        let off = try XCTUnwrap(SettingsSportHome.removingResult(old, sydneyCup))
+        XCTAssertEqual(off.removed, .init(sport: "Football", name: "Sydney FC", ids: []))
+        XCTAssertEqual(SettingsSportHome.restoring(off.state, off.removed), old,
+                       "back as it was: no League Cup id, no League Cup competition")
+        let both = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC"],
+                                               teamIds: [SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League"),
+                                                         SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")])])
+        let cup = try XCTUnwrap(SettingsSportHome.removingResult(both, sydneyCup))
+        XCTAssertEqual(cup.removed.ids.map(\.espnId), ["8201"], "only the row's id")
+        XCTAssertEqual(SettingsSportHome.restoring(cup.state, cup.removed), both)
+        XCTAssertNil(SettingsSportHome.removingResult(cup.state, sydneyCup), "not followed: nothing to undo")
     }
 
     // MARK: Mock 9: the team pop-up's Next recording
@@ -403,9 +508,11 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertTrue(on)
         XCTAssertTrue(model.isFavourite(villa))
         XCTAssertEqual(model.entry("Football")?.ids(of: "Aston Villa").map(\.espnId), ["362"])
-        let off = await model.setFavourite(villa, on: false)
-        XCTAssertTrue(off)
+        let off = await model.unfavourite(villa)
+        XCTAssertEqual(off, .init(sport: "Football", name: "Aston Villa", ids: [SportTeamID(name: "Aston Villa", espnId: "362", league: "Premier League")]))
         XCTAssertFalse(model.isFavourite(villa))
+        let again = await model.unfavourite(villa)
+        XCTAssertNil(again, "M4: no Undo for an off that changed nothing")
 
         let unfollowed = await model.unfollowNow("Football", "Arsenal")
         let removed = try XCTUnwrap(unfollowed)
@@ -414,11 +521,72 @@ final class SettingsSportHomeModelTests: XCTestCase {
         await model.restore(removed)
         XCTAssertEqual(model.entry("Football")?.ids(of: "Arsenal").map(\.espnId), ["359"], "Undo puts it back with its id")
 
-        let stoppedSport = await model.stopFollowingNow("Cricket")
-        let stopped = try XCTUnwrap(stoppedSport)
+        let stoppedSport = await model.setCompetition("Cricket", "Cricket", on: false, me: "mark")
+        guard case .some(.stopSport(let stopped)) = stoppedSport else { return XCTFail("the last competition stops the sport") }
         XCTAssertNil(model.entry("Cricket"))
         await model.restoreSport(stopped)
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"])
+    }
+
+    /// A rules owner for the fixture model: its store holds the rules (the fixture changes them in place).
+    private final class Owner: RecordingRuleOwner {
+        let recordingStore = RecordingsStore()
+        func reloadRules() async {}
+        func changeRule(_ choose: () -> RuleChange?) async throws -> Bool { false }
+        func settlePendingRemoval(_ key: String) {}
+    }
+
+    private func fixtureModel(rules: [RecordingRule], owner: Owner) throws -> SportFollowSettingsModel {
+        let client = APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", info: try info(teamIds: true), accountID: 1)
+        let model = SportFollowSettingsModel(client: client, defaults: UserDefaults(suiteName: "SettingsSportHomeModelTests.\(UUID().uuidString)")!)
+        model.ruleOwner = owner
+        model.setFixture(SportFollowFixtures.follows, catalog: SportFollowFixtures.catalog, rules: rules, teamIds: true)
+        return model
+    }
+
+    /// Codex R1 (H1, H3): two quick offs on a two-competition sport end with the sport stopped (one Undo), never a silent
+    /// no-op; its team rules go off with it, and Undo brings back both.
+    func testTwoQuickOffsStopTheSportAndItsRulesWithOneUndo() async throws {
+        let owner = Owner()
+        let rules = [RecordingRule(id: 7, kind: "team", match: "Arsenal", enabled: true, sport: "Football", createdByName: "mark"),
+                     RecordingRule(id: 8, kind: "team", match: "Spurs", enabled: true, sport: "Football", createdByName: "sam")]
+        let model = try fixtureModel(rules: rules, owner: owner)
+        let before = try XCTUnwrap(model.entry("Football"))
+        XCTAssertEqual(before.leagues, ["Premier League", "Champions League"])
+        async let first = model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        async let second = model.setCompetition("Football", "Champions League", on: false, me: "mark")
+        let changes = [await first, await second]
+        XCTAssertNil(model.entry("Football"), "the second off found the last competition: the sport stopped")
+        let stops = changes.compactMap { change -> SettingsSportHome.RemovedSport? in
+            if case .some(.stopSport(let removed)) = change { return removed }
+            return nil
+        }
+        XCTAssertEqual(stops.count, 1, "one Undo")
+        XCTAssertTrue(changes.contains(.some(.remove)))
+        let stopped = try XCTUnwrap(stops.first)
+        XCTAssertEqual(stopped.entry.leagues.count, 1, "the entry as the save found it")
+        XCTAssertEqual(stopped.index, 0)
+        XCTAssertEqual(stopped.rules, [7], "this account's rule goes off; another account's is left")
+        XCTAssertEqual(owner.recordingStore.rules.map(\.isOn), [false, true])
+        XCTAssertFalse(model.recordsAll("Football", "Arsenal"))
+
+        await model.restoreSport(stopped)
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "back in its place")
+        XCTAssertEqual(owner.recordingStore.rules.map(\.isOn), [true, true], "and its rule back on")
+    }
+
+    /// Codex R1 (H2): the card's rule is its own team's, for the ring, Record on and off.
+    func testRecordAllGamesActsOnTheCardsOwnTeam() async throws {
+        let owner = Owner()
+        let a = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")
+        let b = SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")
+        let model = try fixtureModel(rules: [RecordingRule(id: 7, kind: "team", match: "Sydney FC", enabled: true, sport: "Football",
+                                                           createdByName: "mark", espnId: "8201")], owner: owner)
+        XCTAssertFalse(model.recordsAll("Football", "Sydney FC", team: a), "the other Sydney FC's rule is not this card's")
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: b))
+        await model.startRecording("Football", "Sydney FC", team: a)
+        XCTAssertEqual(owner.recordingStore.rules.map(\.espnId), ["8201", "8200"], "a rule of its own, with its id")
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: a))
     }
     #endif
 }
