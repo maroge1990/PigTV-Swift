@@ -37,7 +37,7 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertNil(without.espnId)
     }
 
-    func testTheFlagDecodes() throws {
+    @MainActor func testTheFlagDecodes() throws {
         let on = try decode(ServerInfo.self, #"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"sportTeamIds":true}}"#)
         let off = try decode(ServerInfo.self, #"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{}}"#)
         XCTAssertEqual(on.features.sportTeamIds, true)
