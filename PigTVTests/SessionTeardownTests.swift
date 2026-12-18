@@ -119,6 +119,18 @@ final class SessionTeardownTests: XCTestCase {
         XCTAssertFalse(ran.value, "an action waiting for the page to close never runs on the ended session")
     }
 
+    /// 1.17.0 (Codex R2 medium): a delete waiting on its Undo is done at Sign out, while the session is still there;
+    /// before, the toast outlived the session and its commit found the model gone.
+    func testSignOutCommitsTheActionWaitingOnItsUndo() async throws {
+        let (a, _) = try plainServer { Self.signIn(Locked(false), $0) }
+        let model = try await signedIn(at: a.baseURL)
+        let committed = Locked(false)
+        model.presenter.offerUndo("2 recordings deleted", key: "recordings:1,2") { committed.value = true }
+        await model.logout()
+        XCTAssertTrue(committed.value, "sent before the session went")
+        XCTAssertNil(model.presenter.pendingUndo, "no toast left over")
+    }
+
     // MARK: 2 and 3. a live play
 
     private func requireFixture() throws {

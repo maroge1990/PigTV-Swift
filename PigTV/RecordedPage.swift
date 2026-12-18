@@ -78,6 +78,8 @@ struct RecordedHoldRequest: Identifiable {
     var selectTile: RecordedRules.Tile? = nil
     /// Codex R1 (high): Delete of something still recording asks first: the card shows the question.
     var confirming = false
+    /// The parts the question lists (a group made from titles: each name, channel and day).
+    var partLines: [String] = []
 }
 
 /// The right panel up: a group's parts, or the filter (a row's options when `row` is set).
@@ -237,7 +239,7 @@ struct RecordedPage<Other: View>: View {
         }
         .pigAnimation(value: panel)
         .onChange(of: library.map(\.id)) { old, new in
-            selection.keep(tiles)
+            selection.keep(library) // Codex R2 (high): only what is on screen stays chosen
             if case .group(let id) = panel, !new.contains(id) { panel = nil }
             #if os(tvOS)
             // Default (brief): after a removal focus goes to the next card, else the previous one.
@@ -366,7 +368,7 @@ struct RecordedPage<Other: View>: View {
                 RecordedPill(title: "Cancel", selected: false) { cancelSelecting() }
                     .accessibilityIdentifier("recorded.select.cancel")
                 RecordedPill(title: RecordedRules.deleteTitle(selection.count), selected: false, danger: true) {
-                    deleteSelected()
+                    deleteSelected(library)
                 }
                 .disabled(selection.isEmpty)
                 .accessibilityIdentifier("recorded.select.delete")
@@ -561,6 +563,13 @@ struct RecordedPage<Other: View>: View {
             if RecordedRules.deleteAsks(tile), !asked.confirming {
                 var confirm = asked
                 confirm.confirming = true
+                if !tile.isRecording, tile.isGroup {
+                    let names = RecordedRules.partNames(tile)
+                    confirm.partLines = tile.parts.enumerated().map { index, part in
+                        RecordedRules.partLine(name: names.indices.contains(index) ? names[index] : part.title, channel: part.channel_name,
+                                               day: part.started.map { RecordingsTV.date(of: $0, now: Date()) })
+                    }
+                }
                 hold = confirm
                 return
             }
@@ -609,8 +618,10 @@ struct RecordedPage<Other: View>: View {
         selection = .init()
     }
 
-    private func deleteSelected() {
-        let items = model.recordings.filter { selection.ids.contains($0.id) }
+    private func deleteSelected(_ library: [RecordedRules.Tile]) {
+        // Codex R2 (high): only what is chosen and still on screen (and not recording) is deleted.
+        let ids = Set(selection.deletable(in: library))
+        let items = model.recordings.filter { ids.contains($0.id) }
         selecting = false
         selection = .init()
         guard !items.isEmpty else { return }
@@ -979,13 +990,18 @@ struct RecordedHoldCard: View {
             if request.confirming {
                 // Codex R1 (high): stopping a recording in progress cannot be put back, so it asks, naming the capture.
                 VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                    Text(RecordedRules.stopAndDeleteTitle(request.tile)).font(.system(size: RecordedText.title, weight: .bold))
+                    Text(RecordedRules.confirmTitle(request.tile)).font(.system(size: RecordedText.title, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
-                    Text(RecordedRules.stopAndDeleteMessage(request.tile)).font(.system(size: RecordedText.meta))
+                    Text(RecordedRules.confirmMessage(request.tile)).font(.system(size: RecordedText.meta))
                         .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
+                    // Codex R2 (high): a group made from titles lists each part, so nothing goes unseen.
+                    ForEach(request.partLines, id: \.self) { line in
+                        Text(line).font(.system(size: RecordedText.meta)).pigFigures().lineLimit(1)
+                    }
                 }
+                .accessibilityElement(children: .combine)
                 Button { pick(.delete) } label: {
-                    Text(RecordedRules.stopAndDelete).foregroundStyle(Color.pigDangerText).lineLimit(1)
+                    Text(RecordedRules.confirmButton(request.tile)).foregroundStyle(Color.pigDangerText).lineLimit(1)
                 }
                 .buttonStyle(RecordedRowStyle())
                 .focused($focused, equals: "confirm")

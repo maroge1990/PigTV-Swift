@@ -237,6 +237,37 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(selection.count, 1)
     }
 
+    /// Codex R2 (high): a group made from titles alone asks before its Delete and lists each part; one game's parts
+    /// (one game id) do not ask.
+    func testAGroupMadeFromTitlesAsksAndListsItsParts() {
+        let facts: (Recording) -> RecordedRules.Facts = { _ in RecordedRules.Facts(isSport: true) }
+        let byTitle = RecordedRules.tiles([rec(1, "Cricket: Australia v England", at: base),
+                                           rec(2, "Cricket: Australia v England", at: base + day)], facts: facts, calendar: utc)
+        let byGame = RecordedRules.tiles([rec(3, "AFL: Collingwood v Carlton", at: base, game: "espn:afl:9"),
+                                          rec(4, "AFL: Collingwood v Carlton", at: base + hour, channel: "Seven", game: "espn:afl:9")],
+                                         facts: facts, calendar: utc)
+        XCTAssertEqual(byTitle.count, 1)
+        XCTAssertTrue(RecordedRules.deleteAsks(byTitle[0]))
+        XCTAssertFalse(RecordedRules.deleteAsks(byGame[0]), "one game's parts are one thing")
+        XCTAssertEqual(RecordedRules.confirmTitle(byTitle[0]), "Delete these 2 parts?")
+        XCTAssertEqual(RecordedRules.confirmButton(byTitle[0]), "Delete 2")
+        XCTAssertEqual(RecordedRules.partLine(name: "Day 2", channel: "Fox Cricket", day: "Fri 4 Dec"), "Day 2 · Fox Cricket · Fri 4 Dec")
+        let series = RecordedRules.Tile(id: "s:x", kind: .series, parts: [rec(5, "The Chase", at: base), rec(6, "The Chase", at: base + day)])
+        XCTAssertTrue(RecordedRules.deleteAsks(series))
+    }
+
+    /// Codex R2 (high): Delete N takes only what is chosen and still on screen, never a recording still recording.
+    func testDeleteNTakesOnlyWhatIsOnScreen() {
+        let a = RecordedRules.Tile(id: "r:1", kind: .single, parts: [rec(1, "A", at: base)])
+        let b = RecordedRules.Tile(id: "r:2", kind: .single, parts: [rec(2, "B", at: base)])
+        var selection = RecordedRules.Selection()
+        selection.toggle(a)
+        selection.toggle(b)
+        XCTAssertEqual(selection.deletable(in: [a]), [1], "B left the filtered view: not deleted unseen")
+        selection.keep([a])
+        XCTAssertEqual(selection.count, 1)
+    }
+
     /// Codex R1 (high): Select several from a Continue watching card takes that episode's whole library tile.
     func testAContinueCardsSelectionIsItsLibraryTile() {
         let items = [rec(1, "The Chase", at: base, channel: "Seven", position: 600),

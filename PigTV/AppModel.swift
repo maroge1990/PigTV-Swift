@@ -380,6 +380,9 @@ final class AppModel: ChangeSuppressing {
     func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
         guard !playbackBusy else { return }
+        // 1.17.0 (Codex R2 medium; DESIGN: what waits on its Undo is sent before sign-out): a delete (or several) waiting
+        // on its toast is done now, while the session's model and sign-in are still there (logged first, then sent).
+        presenter.commitPendingUndo()
         do {
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)

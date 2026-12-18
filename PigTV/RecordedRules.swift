@@ -641,7 +641,27 @@ nonisolated enum RecordedRules {
 
     /// Codex R1 (high): Delete of something still recording stops the capture and erases it, which cannot be put back
     /// (DESIGN: stopping a recording in progress asks first). It asks, naming the capture; a finished one does not.
-    static func deleteAsks(_ tile: Tile) -> Bool { tile.isRecording }
+    /// Codex R2 (high): a group put together from titles alone (an event without one game id, a series) can hold
+    /// recordings that are not one thing; its Delete shows each part (name, channel, day) and asks first.
+    static func deleteAsks(_ tile: Tile) -> Bool { tile.isRecording || isInferred(tile) }
+    static func isInferred(_ tile: Tile) -> Bool {
+        switch tile.kind {
+        case .single: false
+        case .series: true
+        case .event: !tile.id.hasPrefix(tileID(.event, key: "g:"))
+        }
+    }
+    static func confirmTitle(_ tile: Tile) -> String {
+        tile.isRecording ? stopAndDeleteTitle(tile) : "Delete these \(partsWords(tile))?"
+    }
+    static func confirmMessage(_ tile: Tile) -> String {
+        tile.isRecording ? stopAndDeleteMessage(tile) : "Each one is deleted with its file."
+    }
+    static func confirmButton(_ tile: Tile) -> String { tile.isRecording ? stopAndDelete : deleteTitle(tile.parts.count) }
+    /// The parts the question lists: "Day 2 · Fox Cricket · Fri 4 Dec".
+    static func partLine(name: String, channel: String?, day: String?) -> String {
+        [name, channel, day].compactMap { $0 }.joined(separator: " · ")
+    }
     static func stopAndDeleteTitle(_ tile: Tile) -> String {
         let live = tile.parts.filter { $0.status == "recording" }
         return live.count == 1 && tile.parts.count == 1 ? "Stop and delete \(tile.lead.title)?" : "Stop the recording and delete?"
@@ -689,8 +709,14 @@ nonisolated enum RecordedRules {
             if contains(tile) { ids.subtract(tile.ids) } else { ids.formUnion(tile.ids) }
         }
 
-        /// Only what is still in the library (a recording gone meanwhile is not deleted twice).
+        /// Only what is still in the library on screen (a recording gone meanwhile, or one a refresh took out of the
+        /// filter's view, is never deleted unseen).
         mutating func keep(_ tiles: [Tile]) { ids.formIntersection(tiles.flatMap(\.ids)) }
+
+        /// Delete N's recordings: the chosen ones on screen now, none still recording (Codex R2 high).
+        func deletable(in visible: [Tile]) -> [Int] {
+            visible.filter(Self.selectable).flatMap(\.ids).filter(ids.contains)
+        }
     }
 
     static func selectedHeading(_ count: Int) -> String { "\(count) selected" }

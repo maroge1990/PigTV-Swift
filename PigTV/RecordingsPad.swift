@@ -578,6 +578,8 @@ struct RecordingPadCard: View {
     let removeDownload: (RecordingDownload) -> Void
 
     private var downloads: RecordingDownloads { .shared }
+    /// 1.17.0 (Codex R2 high): Delete of one still recording asks "Stop and delete …?" first.
+    @State private var askingStop = false
 
     var body: some View {
         let status = RecordingsTV.status(item, progress: progress, league: league, now: Date())
@@ -660,11 +662,18 @@ struct RecordingPadCard: View {
                     .pigSecondaryButton()
                     .accessibilityIdentifier("recording.card.watchFromLive")
             }
-            Button(action: delete) { PigOneWidthLabel("Delete") }
+            Button { if item.status == "recording" { askingStop = true } else { delete() } } label: { PigOneWidthLabel("Delete") }
                 .pigSecondaryButton()
                 .disabled(model.mutationBusy)
                 .accessibilityLabel("Delete \(item.title)")
                 .accessibilityIdentifier("recording.card.delete")
+                .confirmationDialog(RecordedRules.stopAndDeleteTitle(.init(id: "r:\(item.id)", kind: .single, parts: [item])),
+                                    isPresented: $askingStop, titleVisibility: .visible) {
+                    Button(RecordedRules.stopAndDelete, role: .destructive, action: delete)
+                        .accessibilityIdentifier("recording.card.stopAndDelete")
+                } message: {
+                    Text(RecordedRules.stopAndDeleteMessage(.init(id: "r:\(item.id)", kind: .single, parts: [item])))
+                }
         }
         .lineLimit(1)
         .padding(.top, PigSpacing.xs)

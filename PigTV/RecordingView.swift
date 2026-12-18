@@ -108,6 +108,8 @@ struct RecordingView: View {
     @State private var asking: WatchAsk?
     /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
     @State private var watchPress: UUID?
+    /// 1.17.0 (Codex R2 high): Delete of one still recording asks "Stop and delete …?" first.
+    @State private var askingStop = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var playFocused: Bool
     #if os(iOS)
@@ -354,7 +356,9 @@ struct RecordingView: View {
                     .accessibilityIdentifier("recording.playFromLive")
             }
             // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes.
+            // 1.17.0 (Codex R2 high): one still recording asks first (its capture stops and is erased).
             Button {
+                if item.status == "recording" { askingStop = true; return }
                 model.deleteWithUndo(item, presenter: presenter)
                 dismiss()
             } label: { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }
@@ -362,6 +366,16 @@ struct RecordingView: View {
             .disabled(model.mutationBusy)
             .accessibilityLabel("Delete \(item.title)")
             .accessibilityIdentifier("recording.delete")
+            .confirmationDialog(RecordedRules.stopAndDeleteTitle(.init(id: "r:\(item.id)", kind: .single, parts: [item])),
+                                isPresented: $askingStop, titleVisibility: .visible) {
+                Button(RecordedRules.stopAndDelete, role: .destructive) {
+                    model.deleteWithUndo(item, presenter: presenter)
+                    dismiss()
+                }
+                .accessibilityIdentifier("recording.stopAndDelete")
+            } message: {
+                Text(RecordedRules.stopAndDeleteMessage(.init(id: "r:\(item.id)", kind: .single, parts: [item])))
+            }
         }
     }
 
