@@ -244,6 +244,33 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.window, jumpDay, "the pass loaded the jump's day, not today's")
     }
 
+    /// Codex validation of 1.18.1 (medium): a jump made while the launch's small page shows, whose first page fails (so
+    /// the small page is cleared): the launch's recovery and Try again load the jump's day, never today's.
+    func testAFailedJumpFromTheLaunchPreviewIsLoadedByTheRecoveryAndTryAgain() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        for viaTryAgain in [false, true] {
+            ReviewServer.reset()
+            let m = try model()
+            m.window = today
+            ReviewServer.holdFullPages = true
+            let launch = Task { await m.loadGuide(reset: true, preview: true) }
+            try await eventually { m.guideIsPreview && !m.guide.isEmpty }
+            let jumpDay = today.addingTimeInterval(2 * 24 * 3600)
+            ReviewServer.failFullPages = true
+            ReviewServer.holdFullPages = false
+            await m.loadGuide(keepVisible: true, day: jumpDay)
+            await launch.value
+            XCTAssertNotNil(m.guideError)
+            XCTAssertTrue(m.guide.isEmpty, "the small page never stands in for a failed load")
+            XCTAssertEqual(m.guideAskedWindow, jumpDay)
+            ReviewServer.failFullPages = false
+            if viaTryAgain { await m.retryGuide() } else { await m.loadInitialGuide() }
+            try await eventually { !m.guidePagingActive && !m.guideHasMore && !m.guide.isEmpty }
+            XCTAssertEqual(m.window, jumpDay, viaTryAgain ? "Try again" : "the launch's recovery")
+            XCTAssertNil(m.guideError)
+        }
+    }
+
     // MARK: Review of 386 (mediums)
 
     /// A freshness pass awaiting its version answer while the user jumps to another day: the late answer must not start a

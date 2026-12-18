@@ -381,9 +381,10 @@ final class BrowseModel: ObservableObject {
         #if DEBUG
         if fixtureHoldsGuide { return }
         #endif
-        if let asked = guideAskedWindow, !guide.isEmpty {
-            // #393 (Codex, high): a jump whose first page failed asks again for its day (the old day still on screen).
-            await loadGuide(reset: true, keepVisible: true, day: asked)
+        if let asked = guideAskedWindow {
+            // #393 (Codex, high): a jump whose first page failed asks again for its day (the old day still on screen, or
+            // nothing: a jump from the launch's small page, which its failure cleared).
+            await loadGuide(reset: true, keepVisible: !guide.isEmpty, day: asked)
         } else if guide.isEmpty || !guideHasMore {
             // A refresh that failed before its first page asks again for the day it was for (review of 383-385).
             await loadGuide(reset: true, keepVisible: true, swap: true, day: stagedWindow)
@@ -470,6 +471,12 @@ final class BrowseModel: ObservableObject {
             // Codex sign-off of 389 (medium): a guide load already running (Jump to… began first) owns the guide; the
             // launch neither reads the saved guide nor starts its own.
             guard !self.guideBusy else { return }
+            // Codex validation of 1.18.1 (medium): a jump whose first page failed (from the launch's small page, now
+            // cleared) still owns the day asked for: that day is loaded, never today's.
+            if let asked = self.guideAskedWindow {
+                await self.loadGuide(reset: true, day: asked)
+                return
+            }
             // Review of 387-388 (medium): a load started while the cached guide's version answer was awaited (Jump to…)
             // owns the guide: this launch's fallback reset must not take its generation (and refetch its first page).
             let generation = self.guideGeneration
