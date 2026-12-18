@@ -1988,7 +1988,8 @@ final class BrowseModel: ObservableObject {
                 answered = post
                 // Codex fix check: an add the server answers off (a taken-over rule, servers before 1098) is switched on
                 // in the same change, before either list is read again; its answer is the PUT's.
-                if post.enabled == false, let id = post.id {
+                // Asked by name (no `espnId`), an answer with one is another rule (one team's): it is not switched on.
+                if post.enabled == false, let id = post.id, body.espnId != nil || post.espnId == nil {
                     let put: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: true))
                     answered = put
                 }
@@ -2189,6 +2190,8 @@ nonisolated struct RuleAnswered: Sendable {
         var enabled: Bool? = nil
         /// Server 1099: the rule books nothing now (its maker follows none of its sport's competitions).
         var dormant: Bool? = nil
+        /// 1.16.0: the team rule's ESPN id (nil: by name).
+        var espnId: String? = nil
     }
     let sent: Bool
     var rule: Rule? = nil

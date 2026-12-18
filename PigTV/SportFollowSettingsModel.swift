@@ -656,17 +656,32 @@ final class SportFollowSettingsModel: ObservableObject {
         do {
             var outcome = RuleOutcome.unchanged
             if on {
-                outcome = try await changeRule(ruleOwner) { [self] in
+                var unknown = false
+                var byName = false
+                let answered = try await ruleOwner.changeRuleAnswering { [self] in
+                    guard rulesKnown else { unknown = true; return nil }
                     guard !ruleRemovalPending(sport, name) else { return nil }
                     // Codex fix check: the row's rule (`rowRule`); with none it asks by name for a name of two teams.
                     if let current = rowRule(sport, name) { return .enable(id: current.id) }
                     // 1.16.0: with the server's `sportTeamIds`, the follow's ESPN team goes with the rule.
                     let team = teamID(sport, name)
+                    byName = team == nil
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: team?.espnId, league: team?.league))
+                }
+                outcome = answered.sent ? .sent : unknown ? .rulesUnknown : .unchanged
+                if outcome == .sent, byName, answered.rule?.espnId != nil {
+                    // Codex fix check: asked by name, answered with one team's id rule: not this row's rule.
+                    message = Self.notSavedTryAgain
+                    await loadRules()
+                    return
                 }
                 if outcome == .sent { showDone("Recording every \(name) game.") }
             } else if let current = rowRule(sport, name), await ask(SportFollowLogic.stopRecordingQuestion(name)) {
-                outcome = try await deleteRule(asked: current.id)
+                // Codex fix check: decided again when its turn comes: only the very rule confirmed, if it is still the
+                // row's (it may have become one team's id rule meanwhile); else nothing, and the rules are read again.
+                outcome = try await changeRule(ruleOwner) { [self] in
+                    rowRule(sport, name)?.id == current.id ? .delete(id: current.id) : nil
+                }
                 if outcome == .sent { message = "" }
             }
             // The rules could not be read when its turn came: nothing was sent, and the page says so.
@@ -865,6 +880,7 @@ final class SportFollowSettingsModel: ObservableObject {
         do {
             let sendsId = hasTeamIds
             var unknown = false
+            var byName = false
             let first = try await ruleOwner.changeRuleAnswering { [self] in
                 guard rulesKnown else { unknown = true; return nil }
                 guard !ruleRemovalPending(sport, name) else { return nil }
@@ -872,6 +888,7 @@ final class SportFollowSettingsModel: ObservableObject {
                 case .none: return nil
                 case .some(.enable(let id)): return .enable(id: id)
                 case .some(.add(let id)):
+                    byName = id == nil
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: id?.espnId, league: id?.league))
                 }
             }
@@ -880,6 +897,12 @@ final class SportFollowSettingsModel: ObservableObject {
             // (that read may fail, and a server before 1100 answers no `espnLeague` to find the card's rule by). An add
             // answered off has been switched on by the owner already, in the same change (its answer is the PUT's).
             if outcome == .sent, let answer = first.rule, answer.id != nil, let enabled = answer.enabled {
+                if byName, answer.espnId != nil {
+                    // Codex fix check: asked by name, answered with one team's id rule: not this card's rule.
+                    message = Self.notSavedTryAgain
+                    await loadRules()
+                    return
+                }
                 if answer.dormant == true {
                     message = Self.followToRecord(sport, name)
                     await loadRules()
@@ -921,6 +944,7 @@ final class SportFollowSettingsModel: ObservableObject {
     }
 
     nonisolated static func notRecording(_ name: String) -> String { "Not saved: \(name) is not recording yet. Try again." }
+    nonisolated static let notSavedTryAgain = "Not saved: try again."
     /// The rule answered dormant (its maker follows none of the sport's competitions, so it books nothing).
     nonisolated static func followToRecord(_ sport: String, _ name: String) -> String {
         "Not saved: follow a \(sport) competition to record \(name)."

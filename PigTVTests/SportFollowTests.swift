@@ -146,6 +146,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let puts = Locked<[Data]>([])
         let rules = Locked(#"[{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":true,"createdByName":"tester"}]"#)
         let rulesStatus = Locked(200)
+        /// Set: what the rule POST answers instead.
+        let postAnswer = Locked<String?>(nil)
         let deleteStatus = Locked(200)
         /// A PUT is kept but answers 500, and the follows can no longer be read (its answer was lost).
         let commitThenFail = Locked(false)
@@ -207,6 +209,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
             case ("DELETE", "/api/recordings/rules/3"):
                 guard account.deleteStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: account.deleteStatus.value) }
                 return .json(#"{"success":true,"cancelled":0}"#)
+            case ("POST", "/api/recordings/rules") where account.postAnswer.value != nil:
+                return .json(account.postAnswer.value ?? "")
             case ("POST", "/api/recordings/rules"), ("PUT", "/api/recordings/rules/3"):
                 return .json(#"{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":true}"#)
             default:
@@ -736,6 +740,44 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1, "Off removes the name rule")
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/5", method: "DELETE").isEmpty)
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/5", method: "PUT").isEmpty)
+    }
+
+    private static let twoSydneys = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League","League Cup"],"teams":["Sydney FC"],"teamIds":[{"name":"Sydney FC","espnId":"8200","league":"Premier League"},{"name":"Sydney FC","espnId":"8201","league":"League Cup"}]}]}"#
+
+    /// Codex fix check: asked by name, an answer with an ESPN id (one team's rule) is not the row's: not switched on, and
+    /// not reported as recording.
+    func testRecordEveryGameByNameRefusesAnAnswerWithAnId() async throws {
+        let account = Account()
+        account.follows.value = Self.twoSydneys
+        account.rules.value = "[]"
+        account.postAnswer.value = #"{"id":3,"kind":"team","match":"Sydney FC","sport":"Football","enabled":false,"espnId":"8200"}"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http, teamIds: true)
+        await model.load()
+        await model.setRecording("Football", "Sydney FC", on: true) { _ in false }
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules", method: "POST").count, 1)
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "PUT").isEmpty, "the other rule is not switched on")
+        XCTAssertEqual(model.message, "Not saved: try again.")
+    }
+
+    /// Codex fix check: Off is decided again when its turn comes: a rule that became one team's id rule after the
+    /// question is not deleted.
+    func testRecordEveryGameOffSkipsARuleThatBecameAnIdRule() async throws {
+        let account = Account()
+        account.follows.value = Self.twoSydneys
+        account.rules.value = #"[{"id":3,"kind":"team","match":"Sydney FC","sport":"Football","enabled":true}]"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http, teamIds: true)
+        await model.load()
+        XCTAssertEqual(model.rowRule("Football", "Sydney FC")?.id, 3)
+        await model.setRecording("Football", "Sydney FC", on: false) { _ in
+            account.rules.value = #"[{"id":3,"kind":"team","match":"Sydney FC","sport":"Football","enabled":true,"espnId":"8200"}]"#
+            await model.loadRules()
+            return true
+        }
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty, "no longer the row's rule")
     }
 
     func testRecordEveryGame() async throws {
