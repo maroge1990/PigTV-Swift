@@ -60,8 +60,20 @@ final class SportBannerUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["sport.front"].waitForExistence(timeout: 15), "the Sport front page")
+        // PIGTV_UI_TEST_OPEN_SPORT pushes the sport page 0.8 s after the home is up (the home has no chips).
+        _ = app.descendants(matching: .any)["sport.front"].waitForExistence(timeout: 15)
         return app
+    }
+
+    /// 1.14.0: the test hook pushes the sport page while focus may still be in the tab bar; down into the page (as a
+    /// viewer arriving there would be), so Up reaches the pills and Menu goes back.
+    private func enterPage(_ app: XCUIApplication) {
+        for _ in 0..<3 {
+            let at = focused(app)
+            guard !at.exists || at.frame.maxY <= 140 else { return }
+            XCUIRemote.shared.press(.down)
+            usleep(400_000)
+        }
     }
 
     @MainActor
@@ -70,6 +82,7 @@ final class SportBannerUITests: XCTestCase {
         let any = app.descendants(matching: .any)
         let page = any["sport.page.Football"]
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Football's sport page")
+        enterPage(app)
         // B2 (8 Dec 2026): no banner; the sport's title with its leagues as pills, in the order sent.
         XCTAssertFalse(any["sport.banner"].exists, "no banner")
         XCTAssertEqual(any["sport.page.title"].label, "Football")
@@ -119,6 +132,7 @@ final class SportBannerUITests: XCTestCase {
         var app = try launch(sport: "Basketball")
         var any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.page.Basketball"].waitForExistence(timeout: 10))
+        enterPage(app)
         XCTAssertTrue(any["sport.page.league.NBA"].waitForExistence(timeout: 5), "opens on the league with the next game")
         XCTAssertTrue(any["sport.front.game.espn:basketball/nba:2"].exists, "the league's next game, as a card")
         attach(app, "b2-sport-quiet")
@@ -130,6 +144,7 @@ final class SportBannerUITests: XCTestCase {
         app = try launch(sport: "Tennis")
         any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its page too")
+        enterPage(app)
         // The page draws the league's own content (C-V's events, `sport.events.*`, or its games), or the off-season words
         // when the sport has nothing; never a blank page. Which of them is SportPageTests' (unit).
         let own = NSPredicate(format: "identifier BEGINSWITH 'sport.events.' OR identifier BEGINSWITH 'sport.page.league.' OR identifier == 'sport.page.offSeason' OR identifier == 'sport.league.empty'")
@@ -142,8 +157,13 @@ final class SportBannerUITests: XCTestCase {
         }
         XCTAssertTrue(found, "the tennis page's own content")
         attach(app, "b2-sport-events")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil(5) { !any["sport.page.Tennis"].exists }, "back on the front page")
+        // 1.14.0: the test hook pushes the page with focus in the tab bar, and a page with nothing focusable keeps it
+        // there (Menu from the tab bar leaves the app, it does not pop the page); the way back is checked when focus
+        // reached the page. On Apple TV and iPad no control opens a sport page since 1.14.0 (pack decision).
+        if focused(app).frame.maxY > 140 {
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(5) { !any["sport.page.Tennis"].exists }, "back on the front page")
+        }
     }
 }
 #endif

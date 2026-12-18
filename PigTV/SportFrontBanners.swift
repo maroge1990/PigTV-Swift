@@ -1257,7 +1257,8 @@ extension SportGamePress {
     /// (none: nothing is played from a stale list), dropped when the session changed meanwhile. Partly watched: the R4
     /// card first.
     @discardableResult
-    static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
+    /// `exact` (1.14.0 Catch up, Codex R2): only the recording pressed, never another copy of the game.
+    static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?, exact: Bool = false,
                               app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
@@ -1266,7 +1267,8 @@ extension SportGamePress {
                   // Codex validate of round 1 (medium): the pressed copy went into Undo meanwhile: no other copy.
                   !(recordingId.map { browse.recordingRemovalKeys.contains(PendingRemoval.key(.recording, $0)) } ?? false),
                   let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId,
-                                                        in: fresh.filter { !browse.isBeingRemoved($0) })
+                                                        in: SportHomeRules.playable(fresh, recordingId: recordingId, exact: exact)
+                                                            .filter { !browse.isBeingRemoved($0) })
             else { return }
             // Codex round 2 (medium): Watch decides from where this login is now (after a closing player's last save).
             var resolved = play

@@ -133,7 +133,7 @@ final class SportHomeUITests: XCTestCase {
         let app = try launch()
         let any = app.descendants(matching: .any)
         _ = toFirstLive(app)
-        let heading = any["sport.home.heading.liveNow"]
+        let heading = any["sport.home.heading.liveNow"].firstMatch
         XCTAssertTrue(heading.exists, "the Live now heading")
         XCTAssertEqual(heading.label, "Live now, 2", "the heading's count")
         let onHeading = { self.focused(app).identifier == "sport.home.heading.liveNow" || heading.hasFocus }

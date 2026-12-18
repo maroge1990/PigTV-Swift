@@ -23,12 +23,15 @@ struct SportTVListCard<Item: Identifiable, Row: View>: View {
     var count: String? = nil
     var accessory: AnyView? = nil
     var unbounded = false
+    /// 1.14.0 (Codex R1): the item focus arrives on when it is in the list (a Top Shelf link), else the N4 rule.
+    var arriveAt: Item.ID? = nil
     @FocusState private var focus: Item.ID?
 
     private typealias R = SportListCardRules
 
     /// N4: the first live item, else the next to start, else the first.
     private var arrival: Item.ID? {
+        if let arriveAt, items.contains(where: { $0.id == arriveAt }) { return arriveAt }
         let ordered = R.ordered(items, live: live)
         return R.arrival(ordered, live: live, upcoming: upcoming, start: start).map { ordered[$0].id }
     }

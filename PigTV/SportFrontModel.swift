@@ -40,6 +40,8 @@ final class SportFrontModel: ObservableObject {
     /// Codex round 1 (medium): where the Sport front page shows a game the Top Shelf asked for (`requestHero`): a banner's
     /// event or a tile in the row. The page clears it once shown (`revealed()`).
     @Published private(set) var reveal: SportFrontBannerRules.Reveal?
+    /// 1.14.0 (Codex R1): the game id the last Top Shelf link asked for, for the Sport home (its reveal names a banner).
+    private(set) var homeReveal: SportsGame.ID?
     /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
     private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
@@ -132,6 +134,7 @@ final class SportFrontModel: ObservableObject {
             requestedHero = id
         }
         revealPending = id
+        homeReveal = id
         resolveReveal(final: false)
     }
 

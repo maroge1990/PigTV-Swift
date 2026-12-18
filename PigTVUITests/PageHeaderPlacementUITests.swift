@@ -66,11 +66,18 @@ final class PageHeaderPlacementUITests: XCTestCase {
                 XCTAssertFalse(title(name).exists, "A3: no header row on the iPad Guide")
                 continue
             }
+            // 1.14.0 (found running this test on an iPad, which no Mac tier did): the iPad Recordings and Settings tabs
+            // also draw the pig on the tab line (RecordingsView, SettingsView: SportPadPig) and no header row.
+            if padSport {
+                XCTAssertTrue(app.descendants(matching: .any)["sport.pad.pig"].waitForExistence(timeout: 15), "\(name): the pig on the tab line")
+                XCTAssertFalse(title(name).exists, "\(name): no header row on the iPad")
+                continue
+            }
             let frame = try XCTUnwrap(headerFrame(name), "\(name): no page header title")
             frames.append((name, frame))
             print(String(format: "HEADER %@ x %.1f y %.1f h %.1f", name, frame.minX, frame.minY, frame.height))
         }
-        let reference = frames[0].1
+        guard let reference = frames.first?.1 else { return }
         for (name, frame) in frames.dropFirst() {
             XCTAssertEqual(frame.minX, reference.minX, accuracy: 0.5, "\(name): title x \(frame.minX), Sport \(reference.minX)")
             XCTAssertEqual(frame.minY, reference.minY, accuracy: 0.5, "\(name): title y \(frame.minY), Sport \(reference.minY)")
@@ -134,7 +141,9 @@ final class PageHeaderPlacementUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["sport.front"].waitForExistence(timeout: 15), "the Sport home")
         XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "a page title")
         let today = Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        XCTAssertFalse(app.staticTexts[today].exists, "the header's date")
+        // A Coming up card may read today's day ("Fri 18 Dec"): only a date in the header band fails.
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == %@", today)).allElementsBoundByIndex
+                        .contains { $0.frame.minY < 140 - 1 }, "the header's date")
         // 1.14.0 (SPEC-sport-home.md): the home is its three columns from under the tab bar; the time is the tab bar's
         // clock (top right, every tab), never a header.
         for column in ["catchUp", "liveNow", "comingUp"] {

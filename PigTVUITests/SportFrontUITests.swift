@@ -40,7 +40,9 @@ final class SportFrontUITests: XCTestCase {
     private func walk(_ app: XCUIApplication, to card: XCUIElement) {
         for _ in 0..<30 where !card.hasFocus {
             let at = focused(app)
-            guard at.exists else { XCUIRemote.shared.press(.down); continue }
+            // 1.14.0: at launch focus may still be in the tab bar (y under 140): down into the page first, never sideways
+            // along the tabs.
+            guard at.exists, at.frame.maxY > 140 else { XCUIRemote.shared.press(.down); usleep(300_000); continue }
             if abs(at.frame.midX - card.frame.midX) > 20 {
                 XCUIRemote.shared.press(at.frame.midX < card.frame.midX ? .right : .left)
             } else {

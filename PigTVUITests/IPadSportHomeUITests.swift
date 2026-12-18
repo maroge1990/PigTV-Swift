@@ -106,7 +106,7 @@ final class IPadSportHomeUITests: XCTestCase {
             let app = try launch()
             _ = sections(app, name)
             let any = app.descendants(matching: .any)
-            let heading = any["sport.home.heading.liveNow"]
+            let heading = any["sport.home.heading.liveNow"].firstMatch
             XCTAssertTrue(heading.exists, "\(name): the Live now heading")
             XCTAssertTrue(heading.label.hasPrefix("Live now, "), "\(name): the heading's count: \(heading.label)")
             heading.tap()
@@ -114,7 +114,7 @@ final class IPadSportHomeUITests: XCTestCase {
             let card = any.matching(NSPredicate(format: "identifier == 'pad.card'")).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5), "\(name): All live games opened as a card")
             XCTAssertTrue(any["sport.list.heading"].waitForExistence(timeout: 5), "\(name): the list's heading")
-            XCTAssertTrue(any["sport.list.heading"].label.contains("Live now"), "\(name): \(any["sport.list.heading"].label)")
+            XCTAssertTrue(any["sport.list.heading"].firstMatch.label.contains("Live now"), "\(name): \(any["sport.list.heading"].firstMatch.label)")
             XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.home.list.game.'")).firstMatch.exists,
                           "\(name): the list's game tiles")
             let window = app.windows.firstMatch.frame

@@ -551,6 +551,15 @@ controls are not used for live play.
   four rows in a fixed-height scroll view, then "N more · …" (`SportBannerWindow`: focus moving past the window scrolls
   it one row, the banner never grows). One item or none: full width, no list (`SportBannerLayout.fullWidth`). Rows are
   drawn in the order sent (C-R since 0427: playing now first); the client never re-sorts.
+- **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
+  (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each, headings with a count and ›. Pure
+  rules in `SportHomeRules` (column choice and order, the 3-card cut, marks, scores under the spoiler rules, the Top
+  Shelf reveal, first focus); cards in `SportHomeCards`. Catch up is built from the shared recordings list; Live now
+  and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
+  `exact`), hold is `SportCardMenu`. Live now › and Coming up › open the centred full list (`SportTVListCard` with
+  `unbounded`, the iPad's `SportPadHomeList` in a `PadCard`), one `SportHomeListRequest` per opening. The Apple TV's
+  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The banner carousel, live row and sport
+  chips below stay for the iPhone (and the code for the older layouts); no TV or iPad control opens a sport page.
 - **Front page, followed teams (D-84, Apple 421)**: `SportFrontTVPage` (tvOS, and the iPad in regular width at touch
   size) opens with `SportBannerCarousel`: one banner card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no

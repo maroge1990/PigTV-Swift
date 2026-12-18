@@ -46,7 +46,8 @@ final class CricketPageUITests: XCTestCase {
     func testTheCricketPageOpensAndWatchLivePlays() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the app did not open on the Sport front page")
+        // PIGTV_UI_TEST_OPEN_SPORT pushes the cricket page 0.8 s after the home is up (the home has no chips).
+        _ = any["sport.front"].waitForExistence(timeout: 15)
         // 1.14.0: the Sport home has no sport chips; PIGTV_UI_TEST_OPEN_SPORT pushes Cricket's page over it.
         XCTAssertTrue(any["sport.page.Cricket"].waitForExistence(timeout: 10), "Cricket's sport page")
         XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")

@@ -31,6 +31,8 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     #endif
     /// A failed refresh's slim notice above the columns.
     static let notice: CGFloat = 44
+    /// The iPad All live games card's tile height (SportPadHomeList).
+    static let padListRow: Double = 96
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     static func make(width: Double, height: Double, portrait: Bool) -> SportHomeLayout {
@@ -38,12 +40,13 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
         if portrait {
             let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
-            let cardHeight = ((height - bottom - sections * headingHeight - (sections - 1) * cardGap) / sections).rounded(.down)
+            // Codex 1.14.0 R2 (medium): each section's heading-to-cards gap too, not only the gaps between sections.
+            let cardHeight = ((height - bottom - sections * (headingHeight + cardGap) - (sections - 1) * cardGap) / sections).rounded(.down)
             return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
                                    headingHeight: headingHeight)
         }
         let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
-        let cardHeight = ((height - headingHeight - bottom - (perColumn - 1) * cardGap) / perColumn).rounded(.down)
+        let cardHeight = ((height - headingHeight - bottom - perColumn * cardGap) / perColumn).rounded(.down)
         return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
                                headingHeight: headingHeight)
     }
@@ -57,13 +60,21 @@ enum SportHomeList: String, Identifiable {
     var id: String { rawValue }
 }
 
+/// One opening of a full list (Codex 1.14.0 fix check): its own identity, so a closing cover releases only the opening
+/// it was shown for, never a new one of the same list (a Top Shelf link while it closes).
+struct SportHomeListRequest: Identifiable, Equatable {
+    let list: SportHomeList
+    let generation: Int
+    var id: String { "\(list.rawValue).\(generation)" }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
     @ObservedObject private var model: SportFrontModel
     @ObservedObject private var f1: F1PageModel
     @StateObject private var flow = SportRecordFlow()
-    @State private var list: SportHomeList?
+    @State private var list: SportHomeListRequest?
     /// The list's filters (Mock 5 B: All sports, Following first).
     @State private var sport: String?
     @State private var order: SportHomeRules.Order = .followingFirst
@@ -71,9 +82,15 @@ struct SportHomePage: View {
     @State private var chosen: SportsGame?
     /// A list tile's hold-menu action, run once the list has gone.
     @State private var pendingMenu: (@MainActor () -> Void)?
+    /// The game the list's focus arrives on (a Top Shelf link to a game past the home's three cards).
+    @State private var arrival: SportsGame.ID?
+    /// Codex 1.14.0 R2 (medium): bumped by each opening, so a list already open (or closing) is a new presentation.
+    @State private var generation = 0
     @Environment(\.sportPresenter) private var presenter
     #if os(tvOS)
     @FocusState private var focus: String?
+    /// Focus has come into the page since it appeared (the first arrival is steered to the first live game).
+    @State private var arrived = false
     #endif
 
     init(app: AppModel, browse: BrowseModel) {
@@ -112,10 +129,19 @@ struct SportHomePage: View {
         .sportRecordFlow(flow, app: app)
         .pigPopUp(item: $list, afterClose: afterListClosed) { shown in
             #if os(tvOS)
-            listCard(shown).pigPopUpPresentation(width: nil)
+            listCard(shown.list).pigPopUpPresentation(width: nil)
             #else
-            listCard(shown)
+            listCard(shown.list)
             #endif
+        }
+        .onChange(of: model.front) { _, front in
+            guard let shown = list?.list, let front else { return }
+            let all = listBase(shown, front: front)
+            switch SportHomeRules.listAfterRefresh(sport: sport, available: SportHomeRules.sports(all, in: front), count: all.count) {
+            case .keep: break
+            case .allSports: sport = nil
+            case .close: list = nil
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             chosen = nil
@@ -129,7 +155,7 @@ struct SportHomePage: View {
     @ViewBuilder
     private func page(size: CGSize, now: Date) -> some View {
         #if os(tvOS)
-        let inset = EdgeInsets(top: 0, leading: SportHomeLayout.margin, bottom: 0, trailing: SportHomeLayout.margin)
+        let inset = EdgeInsets(top: PigSpacing.xxs, leading: SportHomeLayout.margin, bottom: 0, trailing: SportHomeLayout.margin)
         let portrait = false
         #else
         let metrics = PadMetrics(width: size.width, height: size.height)
@@ -196,6 +222,17 @@ struct SportHomePage: View {
             }
             #if os(tvOS)
             .defaultFocus($focus, SportHomeRules.firstFocus(catchUp: catchUp, live: live, comingUp: comingUp))
+            // Codex 1.14.0 R2 (high): the tab bar hands focus to the nearest card below it; the first arrival goes on to
+            // the first live game (SportHomeRules.arrivalFocus), as the spec's entry point says.
+            .onChange(of: focus) { old, new in
+                guard !arrived, new != nil else { return }
+                arrived = true
+                if let target = SportHomeRules.arrivalFocus(from: old, to: new,
+                                                            first: SportHomeRules.firstFocus(catchUp: catchUp, live: live, comingUp: comingUp)) {
+                    Task { focus = target }
+                }
+            }
+            .onDisappear { arrived = false }
             #endif
             .onChange(of: model.reveal, initial: true) { _, value in reveal(value, live: live, comingUp: comingUp) }
         }
@@ -204,20 +241,28 @@ struct SportHomePage: View {
     /// A Top Shelf game link (`SportFrontModel.reveal`): focus goes to its card when the home shows it, else to the column.
     private func reveal(_ value: SportFrontBannerRules.Reveal?, live: [SportsGame], comingUp: [SportsGame]) {
         guard let value else { return }
+        // Codex 1.14.0 R1 (medium): the game asked for, not the banner's id (a banner reveal names the banner).
         let id: String
         switch value {
-        case .row(let game): id = game
-        case .banner(let banner, _, _): id = banner
+        case .row(let game): id = model.homeReveal ?? game
+        case .banner(let banner, _, _): id = model.homeReveal ?? banner
         }
-        #if os(tvOS)
-        if SportHomeRules.shown(live).contains(where: { $0.id == id }) {
-            Task { focus = SportHomeRules.cardID(.liveNow, id) }
-        } else if SportHomeRules.shown(comingUp).contains(where: { $0.id == id }) {
-            Task { focus = SportHomeRules.cardID(.comingUp, id) }
+        switch SportHomeRules.revealTarget(id, live: live, comingUp: comingUp) {
+        case .card(let column)?:
+            #if os(tvOS)
+            // Codex 1.14.0 fix check: the link's card wins over the first-arrival steer to the first live game.
+            arrived = true
+            Task { focus = SportHomeRules.cardID(column, id) }
+            #else
+            _ = column
+            #endif
+        case .list(let column)?:
+            sport = nil
+            arrival = id
+            openList(column == .liveNow ? .live : .comingUp)
+        case nil:
+            break
         }
-        #else
-        _ = (live, comingUp)
-        #endif
         model.revealed()
     }
 
@@ -279,8 +324,8 @@ struct SportHomePage: View {
     private func open(_ column: SportHomeRules.Column) {
         switch column {
         case .catchUp: app.requestedTab = "recordings"
-        case .liveNow: sport = nil; order = .followingFirst; list = .live
-        case .comingUp: sport = nil; order = .followingFirst; list = .comingUp
+        case .liveNow: sport = nil; order = .followingFirst; arrival = nil; openList(.live)
+        case .comingUp: sport = nil; order = .followingFirst; arrival = nil; openList(.comingUp)
         }
     }
 
@@ -317,7 +362,7 @@ struct SportHomePage: View {
         let logo = recording.gameId.flatMap { front.game($0) }?.cachedCompetitionLogo
         let gameId = recording.gameId ?? ""
         return Button {
-            SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, app: app)
+            SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, app: app)
         } label: {
             SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics)
         }
@@ -327,7 +372,7 @@ struct SportHomePage: View {
         #endif
         .contextMenu {
             Button("Start again", systemImage: "arrow.counterclockwise") {
-                SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, app: app)
+                SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, exact: true, app: app)
             }
             .accessibilityIdentifier("menu.startAgain")
             Button("Watched", systemImage: "checkmark.circle") {
@@ -346,15 +391,18 @@ struct SportHomePage: View {
 
     // MARK: The full lists (Mock 5 B)
 
+    private func listBase(_ shown: SportHomeList, front: SportFront) -> [SportsGame] {
+        shown == .live ? SportFrontBannerRules.tvRow(front).live : SportHomeRules.comingUp(front)
+    }
+
     private func listGames(_ shown: SportHomeList, front: SportFront) -> [SportsGame] {
-        let base = shown == .live ? SportFrontBannerRules.tvRow(front).live : SportHomeRules.comingUp(front)
-        return SportHomeRules.filtered(base, sport: sport, order: order, in: front)
+        SportHomeRules.filtered(listBase(shown, front: front), sport: sport, order: order, in: front)
     }
 
     @ViewBuilder
     private func listCard(_ shown: SportHomeList) -> some View {
         if let front = model.front {
-            let all = shown == .live ? SportFrontBannerRules.tvRow(front).live : SportHomeRules.comingUp(front)
+            let all = listBase(shown, front: front)
             let games = listGames(shown, front: front)
             let title = shown == .live ? SportHomeRules.Column.liveNow.title : SportHomeRules.Column.comingUp.title
             let pills = SportHomeListPills(sports: SportHomeRules.sports(all, in: front), sport: $sport, order: $order)
@@ -362,7 +410,8 @@ struct SportHomePage: View {
             SportTVListCard(kicker: "", title: title, items: games, live: { SportFrontText.showsLive($0) },
                             upcoming: { !SportFrontText.showsLive($0) }, start: { $0.start },
                             row: { game in listTile(game, front: front, upcoming: shown == .comingUp) },
-                            count: SportHomeRules.gamesCount(games.count), accessory: AnyView(pills), unbounded: true)
+                            count: SportHomeRules.gamesCount(games.count), accessory: AnyView(pills), unbounded: true,
+                            arriveAt: arrival)
             #else
             PadCard(width: .wide, hug: false, close: { list = nil }) {
                 SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games) { game in
@@ -378,7 +427,7 @@ struct SportHomePage: View {
         #if os(tvOS)
         let metrics = SportHomeCardMetrics(width: CGFloat(SportListCardRules.Layout(columns: SportListCardRules.maxColumns, rows: 1, width: SportListCardRules.wideWidth, scrolls: false).columnWidth), height: CGFloat(SportListCardRules.row))
         #else
-        let metrics = SportHomeCardMetrics(width: 300, height: CGFloat(SportPadHomeList.row))
+        let metrics = SportHomeCardMetrics(width: 300, height: CGFloat(SportHomeLayout.padListRow))
         #endif
         return Button {
             chosen = game
@@ -396,7 +445,14 @@ struct SportHomePage: View {
         .accessibilityIdentifier("sport.home.list.game.\(game.id)")
     }
 
+    private func openList(_ shown: SportHomeList) {
+        generation += 1
+        list = SportHomeListRequest(list: shown, generation: generation)
+    }
+
     private func afterListClosed() {
+        // Codex fix check: a replacement list (a Top Shelf link while one is open) keeps its arrival.
+        if list == nil { arrival = nil }
         if let action = pendingMenu {
             pendingMenu = nil
             action()
@@ -446,7 +502,6 @@ struct SportHomeListPills: View {
 /// The iPad's All live games card: the header (title, count, pills), then three columns of tiles; past five rows it
 /// scrolls inside the card.
 struct SportPadHomeList<Tile: View>: View {
-    static var row: Double { 96 }
     let title: String
     let count: String
     let pills: SportHomeListPills
@@ -465,7 +520,7 @@ struct SportPadHomeList<Tile: View>: View {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PadMetrics.gap), count: 3),
                           spacing: PadMetrics.gap) {
-                    ForEach(games) { game in tile(game).frame(height: Self.row) }
+                    ForEach(games) { game in tile(game).frame(height: CGFloat(SportHomeLayout.padListRow)) }
                 }
             }
             .scrollIndicators(.hidden)

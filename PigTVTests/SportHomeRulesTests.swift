@@ -49,6 +49,56 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(SportHomeRules.comingUp(f).map(\.id), [Self.f1, Self.chiefs], "a game six days on is still listed")
     }
 
+    // Codex 1.14.0 R1 (medium): a quiet league's next-round fixture has no press or hold action, so Coming up leaves it out.
+    func testComingUpLeavesOutNextRoundFixtures() throws {
+        let f = try front(games: { Self.edit(&$0, Self.chiefs) { $0["nextRound"] = true } })
+        XCTAssertEqual(SportHomeRules.comingUp(f).map(\.id), [Self.f1])
+    }
+
+    // Codex 1.14.0 R1 (medium): a Top Shelf link to a game past the three cards opens its column's list.
+    func testATopShelfLinkLandsOnItsCardElseItsList() throws {
+        let f = try front()
+        let live = SportHomeRules.live(f), comingUp = SportHomeRules.comingUp(f)
+        XCTAssertEqual(SportHomeRules.revealTarget(Self.nba, live: live, comingUp: comingUp), .card(.liveNow))
+        XCTAssertEqual(SportHomeRules.revealTarget(Self.f1, live: live, comingUp: comingUp), .card(.comingUp))
+        XCTAssertNil(SportHomeRules.revealTarget(Self.packersFinished, live: live, comingUp: comingUp))
+        let many = Array(repeating: live[1], count: 3) + [live[0]]
+        XCTAssertEqual(SportHomeRules.revealTarget(Self.packersLive, live: many, comingUp: comingUp), .list(.liveNow),
+                       "the fourth live game: the live list")
+        let fourth = Array(repeating: comingUp[0], count: 3) + [comingUp[1]]
+        XCTAssertEqual(SportHomeRules.revealTarget(Self.f1, live: [], comingUp: fourth), .list(.comingUp),
+                       "the fourth game: its list")
+    }
+
+    // Codex 1.14.0 R2 (high): the first arrival from the tab bar goes on to the first live game.
+    func testFocusArrivingFromTheTabBarGoesOnToTheFirstLiveGame() {
+        let first = "sport.home.liveNow.g1"
+        XCTAssertEqual(SportHomeRules.arrivalFocus(from: nil, to: "sport.home.catchUp.901", first: first), first)
+        XCTAssertNil(SportHomeRules.arrivalFocus(from: nil, to: first, first: first), "already there")
+        XCTAssertNil(SportHomeRules.arrivalFocus(from: "sport.home.catchUp.901", to: "sport.home.catchUp.902", first: first),
+                     "a move within the page")
+        XCTAssertNil(SportHomeRules.arrivalFocus(from: nil, to: "sport.home.catchUp.901", first: nil), "nothing to go to")
+    }
+
+    // Codex 1.14.0 R2 (medium): a Catch up card plays its own recording, never another copy of the game.
+    func testACatchUpPressPlaysOnlyTheRecordingPressed() throws {
+        let rows = try [
+            recording(#"{"id":1,"title":"Copy A","status":"completed","gameId":"g","started_at":100}"#),
+            recording(#"{"id":2,"title":"Copy B","status":"completed","gameId":"g","started_at":200}"#),
+        ]
+        XCTAssertEqual(SportHomeRules.playable(rows, recordingId: 1, exact: true).map(\.id), [1])
+        XCTAssertEqual(SportHomeRules.playable(rows, recordingId: 3, exact: true).map(\.id), [], "deleted elsewhere: nothing")
+        XCTAssertEqual(SportHomeRules.playable(rows, recordingId: 3, exact: false).map(\.id), [1, 2], "a banner: any copy")
+    }
+
+    // Codex 1.14.0 R1 (medium): a refresh that empties the open list closes it; a sport that has gone drops its filter.
+    func testAnOpenListAfterARefresh() {
+        XCTAssertEqual(SportHomeRules.listAfterRefresh(sport: nil, available: ["Football"], count: 2), .keep)
+        XCTAssertEqual(SportHomeRules.listAfterRefresh(sport: "Football", available: ["Football"], count: 2), .keep)
+        XCTAssertEqual(SportHomeRules.listAfterRefresh(sport: "Cricket", available: ["Football"], count: 2), .allSports)
+        XCTAssertEqual(SportHomeRules.listAfterRefresh(sport: "Football", available: [], count: 0), .close)
+    }
+
     func testTheHomeShowsThreeCardsAColumn() {
         XCTAssertEqual(SportHomeRules.shown(Array(1...7)), [1, 2, 3])
         XCTAssertEqual(SportHomeRules.shown([1, 2]), [1, 2], "fewer when there are fewer")
@@ -207,10 +257,13 @@ final class SportHomeRulesTests: XCTestCase {
         let tv = SportHomeLayout.make(width: 1760, height: 940, portrait: false)
         XCTAssertFalse(tv.stacked)
         XCTAssertLessThanOrEqual(3 * tv.cardWidth + 2 * tv.gap, 1760)
-        XCTAssertLessThanOrEqual(tv.headingHeight + 3 * tv.cardHeight + 2 * SportHomeLayout.cardGap, 940)
+        // Codex 1.14.0 R2 (medium): a column is heading, gap, then three cards with two gaps, and the bottom margin.
+        XCTAssertLessThanOrEqual(tv.headingHeight + 3 * SportHomeLayout.cardGap + 3 * tv.cardHeight + SportHomeLayout.bottom, 940)
         let portrait = SportHomeLayout.make(width: 984, height: 1276, portrait: true)
         XCTAssertTrue(portrait.stacked)
-        XCTAssertLessThanOrEqual(3 * (portrait.headingHeight + portrait.cardHeight) + 2 * SportHomeLayout.cardGap, 1276)
+        // Three sections of heading, gap, cards; two gaps between them; the bottom margin.
+        XCTAssertLessThanOrEqual(3 * (portrait.headingHeight + SportHomeLayout.cardGap + portrait.cardHeight)
+                                 + 2 * SportHomeLayout.cardGap + SportHomeLayout.bottom, 1276)
     }
 
     // MARK: Competition logos (server 3.10.0, C-R)

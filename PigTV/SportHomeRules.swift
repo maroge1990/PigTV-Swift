@@ -43,7 +43,9 @@ nonisolated enum SportHomeRules {
     /// nothing live, finished, or left out of the row (an unfollowed associate nations' international).
     static func comingUp(_ front: SportFront) -> [SportsGame] {
         front.games
-            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now }
+            // Codex 1.14.0 R1 (medium): a quiet league's next-round fixture has no press or hold action, so it is left out.
+            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now
+                && $0.nextRound != true }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
@@ -250,6 +252,41 @@ nonisolated enum SportHomeRules {
         let kept = sport.map { name in games.filter { SportFrontLayout.sport(of: $0.league, in: front) == name } } ?? games
         guard order == .followingFirst else { return kept }
         return kept.filter { $0.followed == true } + kept.filter { $0.followed != true }
+    }
+
+    /// The recordings a press may play: every one (a banner plays any copy of its game), or with `exact` only the one
+    /// pressed (a Catch up card is one recording; Codex 1.14.0 R2).
+    static func playable(_ recordings: [Recording], recordingId: Int?, exact: Bool) -> [Recording] {
+        guard exact else { return recordings }
+        return recordings.filter { $0.id == recordingId }
+    }
+
+    /// The first arrival of focus on the page (`old` nil: it came from the tab bar): where to move it, or nil to leave
+    /// it (already there, nothing to go to, or focus moved within the page).
+    static func arrivalFocus(from old: String?, to new: String?, first: String?) -> String? {
+        guard old == nil, let new, let first, new != first else { return nil }
+        return first
+    }
+
+    /// Where a Top Shelf link to `id` lands: its card when the home shows it, else the column's full list, else nowhere.
+    enum RevealTarget: Equatable, Sendable { case card(Column), list(Column) }
+
+    static func revealTarget(_ id: String, live: [SportsGame], comingUp: [SportsGame]) -> RevealTarget? {
+        if shown(live).contains(where: { $0.id == id }) { return .card(.liveNow) }
+        if shown(comingUp).contains(where: { $0.id == id }) { return .card(.comingUp) }
+        if live.contains(where: { $0.id == id }) { return .list(.liveNow) }
+        if comingUp.contains(where: { $0.id == id }) { return .list(.comingUp) }
+        return nil
+    }
+
+    /// What an open full list does when a new answer comes (Codex 1.14.0 R1): closes when it has no games left, drops a
+    /// sport filter whose sport has gone, else stays as it is.
+    enum ListRefresh: Equatable, Sendable { case keep, allSports, close }
+
+    static func listAfterRefresh(sport: String?, available: [String], count: Int) -> ListRefresh {
+        if count == 0 { return .close }
+        if let sport, !available.contains(sport) { return .allSports }
+        return .keep
     }
 
     /// The sports among the games, in the order they first appear (the pill's choices after "All sports").
