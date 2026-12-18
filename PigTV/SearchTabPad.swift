@@ -308,7 +308,11 @@ struct SearchTabPad: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: CGFloat(PadMetrics.gap)) {
                 ForEach(SearchTabList.rows(results, filter: shown, now: now)) { item in
-                    row(item, now: now)
+                    if case .game(let event) = item {
+                        gameRow(item, event, now: now)
+                    } else {
+                        row(item, now: now)
+                    }
                 }
             }
         }
@@ -491,6 +495,30 @@ struct SearchTabPad: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("search.row.\(item.id)")
+    }
+
+    /// 1.15.0 (Q3 A): a game is the Upcoming row with no Watch or Record button: a tap acts by context (live: watch; to
+    /// come: the Record pop-up), a long press offers the other choice.
+    private func gameRow(_ item: SearchTabItem, _ event: SportEvent, now: Date) -> some View {
+        let row = SportSearchGameRow.row(event, browse: browse, now: now)
+        let action = rowAction(item, now: now)
+        return Button {
+            if let action { perform(item, action) }
+        } label: {
+            SportScheduleRowView(row: row, style: .stacked, subtitle: SportScheduleRules.searchLine(row), client: browse.client)
+                .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if SearchTabList.isLive(event, now: now) {
+                Button("Watch", systemImage: "play.fill") { perform(item, .watch) }
+            }
+            if event.end > now {
+                Button("Record", systemImage: "record.circle") { perform(item, .record) }
+            }
+        }
+        .accessibilityLabel(SportScheduleRules.speech(row, search: true))
         .accessibilityIdentifier("search.row.\(item.id)")
     }
 

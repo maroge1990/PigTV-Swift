@@ -3,7 +3,7 @@ import SwiftUI
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a
 // row). A heading reads "Live now 15 ›" and opens its full list: Catch up the Recordings tab, Live now the All live games
-// pop-up, Coming up the same pop-up of the games to come (until its own Upcoming list, 1.15.0). No banners, no "Live and
+// pop-up, Coming up the Upcoming pop-up (1.15.0, Mock 6: `SportUpcomingCard`). No banners, no "Live and
 // starting soon" row, no sport chips (the sport pages keep their code; the iPhone keeps its page). A card is one target:
 // press acts by its context (`SportGamePress`; a recording plays as Recordings does), hold opens its menu
 // (`SportCardMenu`; a recording's Start again, Watched, Delete). Apple TV: focus first lands on the first live game.
@@ -135,7 +135,8 @@ struct SportHomePage: View {
             #endif
         }
         .onChange(of: model.front) { _, front in
-            guard let shown = list?.list, let front else { return }
+            // 1.15.0: Upcoming keeps itself in step (an emptied list says so; a gone row moves focus to its neighbour).
+            guard let shown = list?.list, shown == .live, let front else { return }
             let all = listBase(shown, front: front)
             switch SportHomeRules.listAfterRefresh(sport: sport, available: SportHomeRules.sports(all, in: front), count: all.count) {
             case .keep: break
@@ -402,7 +403,20 @@ struct SportHomePage: View {
 
     @ViewBuilder
     private func listCard(_ shown: SportHomeList) -> some View {
-        if let front = model.front {
+        if shown == .comingUp, let front = model.front {
+            // 1.15.0 (Mock 6): Coming up opens Upcoming, its own list (Following / All events, the filters, the sessions
+            // panel). A press or hold that opens another pop-up closes it first and acts once it has gone.
+            let upcoming = SportUpcomingCard(app: app, browse: browse, front: front, labels: model.labels, flow: flow,
+                                             arriveAt: arrival) { action in
+                pendingMenu = action
+                list = nil
+            }
+            #if os(tvOS)
+            upcoming
+            #else
+            PadCard(width: .wide, hug: false, close: { list = nil }) { upcoming }
+            #endif
+        } else if let front = model.front {
             let all = listBase(shown, front: front)
             let games = listGames(shown, front: front)
             let title = shown == .live ? SportHomeRules.Column.liveNow.title : SportHomeRules.Column.comingUp.title

@@ -303,7 +303,11 @@ struct SearchTabPage: View {
             let now = Date()
             LazyVStack(alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(SearchTabList.rows(results, filter: shown, now: now)) { item in
-                    row(item, now: now)
+                    if case .game(let event) = item {
+                        gameRow(item, event, now: now)
+                    } else {
+                        row(item, now: now)
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -481,6 +485,20 @@ struct SearchTabPage: View {
         .contextMenu { menu(item, now: now) }
         .accessibilityLabel([item.name, followed ? "followed" : nil, line, action?.word]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityIdentifier("search.row.\(item.id)")
+    }
+
+    /// 1.15.0 (Q3 A, board Q3Board): a game is the Upcoming row (day and time, badges or logo, title and star,
+    /// competition · channel, the rose mark) with no action word: Select acts by context (live: watch; to come: the Record
+    /// pop-up), hold opens its menu.
+    private func gameRow(_ item: SearchTabItem, _ event: SportEvent, now: Date) -> some View {
+        let row = SportSearchGameRow.row(event, browse: browse, now: now)
+        return Button { perform(item, rowAction(item, now: now)) } label: {
+            SportScheduleRowView(row: row, style: .stacked, subtitle: SportScheduleRules.searchLine(row), client: browse.client)
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card, lift: .row))
+        .contextMenu { menu(item, now: now) }
+        .accessibilityLabel(SportScheduleRules.speech(row, search: true))
         .accessibilityIdentifier("search.row.\(item.id)")
     }
 

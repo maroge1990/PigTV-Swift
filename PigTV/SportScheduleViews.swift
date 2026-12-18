@@ -1,0 +1,628 @@
+import SwiftUI
+
+// 1.15.0 (SPEC-sport-home.md › Upcoming (Mock 6), Sessions panel (Mock 7), Q3 A): the one game row Upcoming and Search
+// draw (and, 1.18.0, Scheduled), the Upcoming pop-up and its sessions panel. What a row says is `SportScheduleRules`.
+// No buttons on a row: the whole row is the target (press acts by its context, hold opens the game menu).
+
+nonisolated enum SportScheduleRowMetrics {
+    #if os(tvOS)
+    static let height: CGFloat = 86
+    static let dateWidth: CGFloat = 170
+    static let timeWidth: CGFloat = 150
+    static let stackedWhen: CGFloat = 150
+    static let artWidth: CGFloat = 112
+    static let competitionWidth: CGFloat = 300
+    static let markWidth: CGFloat = 36
+    static let badge: CGFloat = 44
+    static let logoHeight: CGFloat = 34
+    static let title: CGFloat = PigType.cardTitle
+    static let text: CGFloat = PigType.body
+    static let detail: CGFloat = PigType.caption
+    static let mark: CGFloat = 22
+    static let padding: CGFloat = 24
+    /// The Upcoming card (Mock 6: 1680 x 940 on the 1920 x 1080 screen).
+    static let cardWidth: CGFloat = 1680
+    static let cardHeight: CGFloat = 900
+    #else
+    static let height: CGFloat = 60
+    static let dateWidth: CGFloat = 92
+    static let timeWidth: CGFloat = 76
+    static let stackedWhen: CGFloat = 84
+    static let artWidth: CGFloat = 64
+    static let competitionWidth: CGFloat = 150
+    static let markWidth: CGFloat = 22
+    static let badge: CGFloat = 28
+    static let logoHeight: CGFloat = 20
+    static let title: CGFloat = PigPadType.rowTitle
+    static let text: CGFloat = PigPadType.table
+    static let detail: CGFloat = PigPadType.meta
+    static let mark: CGFloat = 14
+    static let padding: CGFloat = 14
+    #endif
+}
+
+/// Upcoming's columns (Date, Start, Fixture or event, Competition) or Search's stacked day and time (Q3 board).
+enum SportScheduleRowStyle { case columns, stacked }
+
+/// The shared row: when, badges or logo, title with the S4 star and its sub-line, competition, the rose mark.
+struct SportScheduleRowView: View {
+    let row: SportScheduleRules.Row
+    var style: SportScheduleRowStyle = .columns
+    /// Search's sub-line (competition · channel) in place of the row's own.
+    var subtitle: String? = nil
+    let client: APIClient?
+
+    private typealias M = SportScheduleRowMetrics
+
+    var body: some View {
+        HStack(spacing: PigSpacing.m) {
+            when
+            art.frame(width: M.artWidth, alignment: .leading)
+            titleBlock.frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.competition).font(.system(size: M.text)).foregroundStyle(Color.pigText.opacity(0.85)).lineLimit(1)
+                .frame(width: M.competitionWidth, alignment: .leading)
+            Group {
+                if let mark = row.mark { PigRecordingMark(state: mark, size: M.mark) }
+            }
+            .frame(width: M.markWidth)
+        }
+        .padding(.horizontal, M.padding)
+        .frame(maxWidth: .infinity, minHeight: M.height, maxHeight: M.height, alignment: .leading)
+        .background {
+            if row.followed {
+                RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSelection)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var when: some View {
+        switch style {
+        case .columns:
+            Text(row.day).font(.system(size: M.text)).lineLimit(1).frame(width: M.dateWidth, alignment: .leading)
+            Text(row.time).font(.system(size: M.text)).pigFigures().lineLimit(1).frame(width: M.timeWidth, alignment: .leading)
+        case .stacked:
+            VStack(alignment: .leading, spacing: 0) {
+                if row.live {
+                    HStack(spacing: PigSpacing.xs) {
+                        Circle().fill(Color.pigDanger).frame(width: M.mark * 0.45, height: M.mark * 0.45).accessibilityHidden(true)
+                        Text("Live").foregroundStyle(Color.pigLiveText).fontWeight(.semibold)
+                    }
+                    .font(.system(size: M.detail))
+                } else {
+                    Text(row.day).font(.system(size: M.detail)).foregroundStyle(Color.pigSecondary)
+                }
+                Text(row.time).font(.system(size: M.text, weight: .bold)).pigFigures()
+            }
+            .lineLimit(1)
+            .frame(width: M.stackedWhen, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var art: some View {
+        switch row.art {
+        case .badges(let sides):
+            HStack(spacing: PigSpacing.s) {
+                ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
+                    SportBadge(name: side.name, logo: side.logo, league: row.league, client: client, size: M.badge,
+                               monogram: side.monogram)
+                }
+            }
+        case .logo(let logo):
+            SportCompetitionLogo(logo: logo, client: client, height: M.logoHeight, maxWidth: M.artWidth)
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: PigSpacing.xs) {
+                Text(row.title).font(.system(size: M.title, weight: .bold)).lineLimit(1)
+                if row.followed {
+                    Image(systemName: "star.fill").font(.system(size: M.title * 0.6)).foregroundStyle(Color.pigAccentText)
+                        .accessibilityHidden(true)
+                }
+            }
+            if let line = subtitle ?? row.subtitle {
+                Text(line).font(.system(size: M.detail)).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+            }
+        }
+    }
+}
+
+// MARK: Upcoming (Mock 6)
+
+/// The Upcoming pop-up: "Upcoming", the real range and the account's zone, Following / All events and the sport, league
+/// and team menus (S11: ✓ on the chosen value), the column headings, then the rows, scrolling downwards. Focus arrives on
+/// the first row (or the Top Shelf link's). Press: a single airing the Record pop-up (`SportGamePress.select`, which
+/// offers Change and Cancel once set), a weekend or a Test the sessions panel; hold: the game menu. Every action that
+/// opens another pop-up first closes this one (`closeThen`).
+struct SportUpcomingCard: View {
+    let app: AppModel
+    let browse: BrowseModel
+    let front: SportFront
+    let labels: [String: String]
+    let flow: SportRecordFlow
+    /// The game a Top Shelf link asked for (its row, or the weekend holding it).
+    var arriveAt: String? = nil
+    /// Closes the pop-up, then runs the action once it has gone.
+    let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
+    @ObservedObject private var events: SportModel
+    @Environment(\.sportPresenter) private var presenter
+    /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared).
+    @State private var scope: SportScheduleRules.Scope = .following
+    @State private var filter = SportScheduleRules.Filter()
+    /// The row whose sessions panel is open.
+    @State private var panel: String?
+    @State private var lastShown: [String] = []
+    @FocusState private var focus: String?
+
+    init(app: AppModel, browse: BrowseModel, front: SportFront, labels: [String: String], flow: SportRecordFlow,
+         arriveAt: String? = nil, closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
+        self.app = app
+        self.browse = browse
+        self.front = front
+        self.labels = labels
+        self.flow = flow
+        self.arriveAt = arriveAt
+        self.closeThen = closeThen
+        _events = ObservedObject(wrappedValue: browse.sport)
+    }
+
+    private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
+
+    private var context: SportScheduleRules.Context {
+        let front = front
+        return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
+                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
+    }
+
+    private func mark(_ game: SportsGame) -> PigRecordingState? {
+        SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
+    }
+
+    /// A guide event's mark: its bound schedule's (recording now: the dot; else the ring).
+    private func eventMark(_ event: SportEvent) -> PigRecordingState? {
+        guard let schedule = browse.recordRequest(event: event)?.schedule else { return nil }
+        return PigScheduleMark.state(status: schedule.status) ?? .willRecord
+    }
+
+    private var allRows: [SportScheduleRules.Row] {
+        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), allCards: front.games,
+                                events: scope == .all ? events.events : [], context: context,
+                                mark: { mark($0) }, eventMark: { eventMark($0) })
+    }
+
+    var body: some View {
+        let all = allRows
+        let chosen = SportScheduleRules.normalized(filter, rows: all)
+        let rows = SportScheduleRules.filtered(all, chosen)
+        let open = panel.flatMap { id in rows.first { $0.id == id } }
+        content(all: all, rows: rows, chosen: chosen, open: open)
+            .onChange(of: rows.map(\.id)) { old, new in
+                #if os(tvOS)
+                if let target = SportScheduleRules.focusAfterRefresh(focused: focus, old: old, new: new) { focus = target }
+                #endif
+                if let panel, !new.contains(panel) { self.panel = nil }
+            }
+            .onChange(of: scope) { _, value in
+                guard value == .all, browse.sportEnabled else { return }
+                Task { await events.loadIfStale() }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("sport.upcoming")
+    }
+
+    @ViewBuilder
+    private func content(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
+                         open: SportScheduleRules.Row?) -> some View {
+        #if os(tvOS)
+        ZStack(alignment: .trailing) {
+            list(all: all, rows: rows, chosen: chosen)
+                .opacity(open == nil ? 1 : 0.45)
+                .disabled(open != nil)
+            if let open {
+                SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) },
+                                   press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
+                    .frame(width: SportScheduleRowMetrics.cardWidth * 0.5)
+                    .padding(PigSpacing.l)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, PigSpacing.xl)
+        .padding(.vertical, PigSpacing.l)
+        .frame(width: SportScheduleRowMetrics.cardWidth, height: SportScheduleRowMetrics.cardHeight, alignment: .topLeading)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .pigPopUpCard(width: .wide)
+        .focusSection()
+        .defaultFocus($focus, arrival(rows))
+        .task {
+            // Once the card is up, if the default focus lost the race with the cover's own (as SportTVListCard).
+            try? await Task.sleep(for: .milliseconds(250))
+            if focus == nil { focus = arrival(rows) }
+        }
+        #else
+        GeometryReader { proxy in
+            ZStack(alignment: .trailing) {
+                list(all: all, rows: rows, chosen: chosen)
+                    .opacity(open == nil ? 1 : 0.45)
+                    .allowsHitTesting(open == nil)
+                if let open {
+                    // A tap outside the panel (on the dimmed list) closes it.
+                    Color.clear.contentShape(Rectangle()).onTapGesture { closePanel(open.id) }
+                        .accessibilityHidden(true)
+                    SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) },
+                                       press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
+                        .frame(width: max(320, proxy.size.width * 0.55))
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+        }
+        #endif
+    }
+
+    private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            header(all: all, chosen: chosen)
+            if rows.isEmpty {
+                // Words only, no hint line (the empty-states standard).
+                Text(SportHomeRules.Column.comingUp.emptyWords)
+                    .font(.system(size: SportScheduleRowMetrics.title)).foregroundStyle(Color.pigSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("sport.upcoming.empty")
+            } else {
+                columnHeadings
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        ForEach(rows) { row in rowButton(row) }
+                    }
+                    .padding(.vertical, PigSpacing.xs)
+                    #if os(tvOS)
+                    .focusSection()
+                    #endif
+                }
+                .scrollIndicators(.hidden)
+                .accessibilityIdentifier("sport.upcoming.scroll")
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private func header(all: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter) -> some View {
+        let range = SportScheduleRules.horizon(all, now: Date(), timeZone: timeZone)
+        let zone = SportScheduleRules.zoneWords(timeZone)
+        let title = HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
+            Text("Upcoming").font(.system(size: SportUpcomingMetrics.title, weight: .heavy)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Text([range, zone].compactMap { $0 }.joined(separator: " · ")).font(.system(size: SportUpcomingMetrics.range))
+                .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+                .accessibilityIdentifier("sport.upcoming.range")
+        }
+        let controls = HStack(spacing: PigSpacing.s) {
+            scopeSwitch
+            filterMenu(all: "All sports", value: chosen.sport, choices: SportScheduleRules.sports(all), id: "sport") {
+                filter.sport = $0
+            }
+            filterMenu(all: "All leagues", value: chosen.league, choices: SportScheduleRules.leagues(all, chosen), id: "league") {
+                filter.league = $0
+            }
+            filterMenu(all: "All teams", value: chosen.team, choices: SportScheduleRules.teams(all, chosen), id: "team") {
+                filter.team = $0
+            }
+        }
+        #if os(tvOS)
+        .focusSection()
+        #endif
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: PigSpacing.m) {
+                title
+                Spacer(minLength: PigSpacing.m)
+                controls
+            }
+            VStack(alignment: .leading, spacing: PigSpacing.s) {
+                title
+                controls
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.upcoming.heading")
+    }
+
+    /// Following / All events: two halves of one capsule, the chosen one filled.
+    private var scopeSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach(SportScheduleRules.Scope.allCases, id: \.self) { choice in
+                Button {
+                    scope = choice
+                } label: {
+                    Text(choice.title).font(.system(size: SportUpcomingMetrics.pill, weight: .semibold)).lineLimit(1)
+                        .padding(.horizontal, SportUpcomingMetrics.pillInset)
+                        .frame(minHeight: SportUpcomingMetrics.pillHeight)
+                        .background(scope == choice ? Color.pigFillSecondary : Color.clear, in: Capsule())
+                }
+                .buttonStyle(SportHomeHeadingStyle())
+                .accessibilityAddTraits(scope == choice ? .isSelected : [])
+                .accessibilityIdentifier("sport.upcoming.scope.\(choice.rawValue)")
+            }
+        }
+        .padding(3)
+        .background(Color.pigRaised, in: Capsule())
+    }
+
+    /// A filter's menu: its "All …" first, then each choice; ✓ on the chosen one (S11).
+    private func filterMenu(all: String, value: String?, choices: [String], id: String,
+                            set: @escaping (String?) -> Void) -> some View {
+        Menu {
+            Button { set(nil) } label: { choiceLabel(all, chosen: value == nil) }
+            ForEach(choices, id: \.self) { choice in
+                Button { set(choice) } label: { choiceLabel(choice, chosen: value == choice) }
+            }
+        } label: {
+            HStack(spacing: PigSpacing.xs) {
+                Text(value ?? all).lineLimit(1)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+            .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
+        }
+        .accessibilityIdentifier("sport.upcoming.filter.\(id)")
+    }
+
+    @ViewBuilder
+    private func choiceLabel(_ text: String, chosen: Bool) -> some View {
+        if chosen { Label(text, systemImage: "checkmark") } else { Text(text) }
+    }
+
+    private var columnHeadings: some View {
+        typealias M = SportScheduleRowMetrics
+        return HStack(spacing: PigSpacing.m) {
+            Text("Date").frame(width: M.dateWidth, alignment: .leading)
+            Text("Start").frame(width: M.timeWidth, alignment: .leading)
+            Text("Fixture or event").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Competition").frame(width: M.competitionWidth, alignment: .leading)
+            Color.clear.frame(width: M.markWidth, height: 1)
+        }
+        .font(.system(size: M.detail))
+        .foregroundStyle(Color.pigSecondary)
+        .lineLimit(1)
+        .padding(.horizontal, M.padding)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Rows
+
+    private func rowButton(_ row: SportScheduleRules.Row) -> some View {
+        Button { press(row) } label: {
+            SportScheduleRowView(row: row, client: browse.client)
+        }
+        .buttonStyle(SportGameTileStyle())
+        #if os(tvOS)
+        .focused($focus, equals: row.id)
+        #endif
+        .contextMenu { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+        .environment(\.sportMenuGate) { action in closeThen(action) }
+        .accessibilityLabel(SportScheduleRules.speech(row))
+        .accessibilityIdentifier("sport.upcoming.row.\(row.id)")
+    }
+
+    /// Where focus arrives: the linked game's row (or the weekend holding it), else the first row.
+    private func arrival(_ rows: [SportScheduleRules.Row]) -> String? {
+        if let arriveAt, let row = rows.first(where: { $0.id == arriveAt || $0.sessions.contains { $0.game?.id == arriveAt } }) {
+            return row.id
+        }
+        return rows.first?.id
+    }
+
+    private func press(_ row: SportScheduleRules.Row) {
+        if row.multiSession {
+            withAnimation(.easeOut(duration: 0.2)) { panel = row.id }
+            return
+        }
+        let app = app, presenter = presenter
+        if let game = row.game {
+            closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+        } else if let event = row.event {
+            closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
+        }
+    }
+
+    private func closePanel(_ id: String) {
+        withAnimation(.easeOut(duration: 0.2)) { panel = nil }
+        #if os(tvOS)
+        // Focus goes back to the row that opened it.
+        Task { focus = id }
+        #endif
+    }
+
+    // MARK: Sessions
+
+    /// The record request behind a session, its airings at the session's start, and the schedule bound to one of them.
+    private func booking(_ session: SportScheduleRules.Session, in row: SportScheduleRules.Row)
+        -> (event: SportEvent, game: SportsGame?, request: RecordRequest, airings: [RecordRequest.Airing], schedule: ScheduledRecording?)? {
+        let game = session.game ?? row.game
+        guard session.channel != nil, let event = game.flatMap(SportFrontText.event) ?? row.event,
+              let request = browse.recordRequest(event: event, game: game) else { return nil }
+        let airings = request.airings.filter { Int64($0.programme.startTime) == Int64(session.start) }
+        let schedule = airings.lazy.compactMap { request.airingSchedules?[$0.id] }.first
+            ?? (request.airings.count == 1 && !airings.isEmpty ? request.schedule : nil)
+        return (event, game, request, airings, schedule)
+    }
+
+    /// A session's mark: its bound schedule's; an F1 session with no listing yet, its own card's (a rule waiting).
+    private func sessionMark(_ session: SportScheduleRules.Session, _ row: SportScheduleRules.Row) -> PigRecordingState? {
+        if let schedule = booking(session, in: row)?.schedule {
+            return PigScheduleMark.state(status: schedule.status) ?? .willRecord
+        }
+        if let game = session.game, game.id == session.id { return mark(game) }
+        return nil
+    }
+
+    /// Press: records that session at once; on a set one, cancels it with Undo (act, then Undo). A session with no
+    /// listing yet goes the Record pop-up's way (Record when it's listed).
+    private func pressSession(_ session: SportScheduleRules.Session, in row: SportScheduleRules.Row) {
+        let app = app, presenter = presenter, browse = browse
+        guard let found = booking(session, in: row), let airing = found.airings.first else {
+            if let game = session.game ?? row.game {
+                closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+            }
+            return
+        }
+        if let schedule = found.schedule {
+            guard !schedule.isCancelling else { return }
+            browse.cancelWithUndo(schedule, presenter: app.presenter)
+            return
+        }
+        let request = found.request, event = found.event, game = found.game
+        Task {
+            guard await browse.record(request, airing: airing, before: nil, after: nil) else {
+                guard !browse.isRetired, app.browse === browse else { return }
+                let error = browse.actionError ?? "The recording could not be scheduled."
+                closeThen { app.record(event, game: game, error: error) }
+                return
+            }
+        }
+    }
+}
+
+nonisolated enum SportUpcomingMetrics {
+    #if os(tvOS)
+    static let title: CGFloat = PigType.pageTitle
+    static let range: CGFloat = PigType.cardTitle
+    static let pill: CGFloat = PigType.secondary
+    static let pillHeight: CGFloat = 52
+    static let pillInset: CGFloat = 22
+    #else
+    static let title: CGFloat = PigPadType.title
+    static let range: CGFloat = PigPadType.label
+    static let pill: CGFloat = PigPadType.label
+    static let pillHeight: CGFloat = 32
+    static let pillInset: CGFloat = 12
+    #endif
+}
+
+// MARK: Sessions panel (Mock 7)
+
+/// The right-hand panel inside the Upcoming pop-up: the kicker (competition · dates, the zone at the right), the title
+/// with the competition's logo, the venue line, "Race weekend" / "Days" / "Coverage", then one row per session or
+/// broadcast: its name, channel · quality, time and date, the rose mark when set. No Record words, no Done: Back (TV)
+/// or a tap outside (iPad) closes it.
+struct SportSessionsPanel: View {
+    let row: SportScheduleRules.Row
+    let timeZone: TimeZone
+    let client: APIClient?
+    let mark: (SportScheduleRules.Session, SportScheduleRules.Row) -> PigRecordingState?
+    let press: (SportScheduleRules.Session) -> Void
+    let close: () -> Void
+    @FocusState private var focus: String?
+
+    var body: some View {
+        let header = SportScheduleRules.panelHeader(row, timeZone: timeZone)
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            HStack {
+                Text(header.kicker).foregroundStyle(Color.pigText.opacity(0.85)).pigFigures()
+                Spacer(minLength: PigSpacing.s)
+                Text(SportScheduleRules.zoneWords(timeZone)).foregroundStyle(Color.pigText.opacity(0.85))
+            }
+            .font(.system(size: SportScheduleRowMetrics.text))
+            .lineLimit(1)
+            HStack(spacing: PigSpacing.m) {
+                if case .logo(let logo) = row.art {
+                    SportCompetitionLogo(logo: logo, client: client, height: SportUpcomingMetrics.title * 0.9,
+                                         maxWidth: SportScheduleRowMetrics.artWidth * 1.3)
+                }
+                Text(header.title).font(.system(size: SportUpcomingMetrics.title * 0.85, weight: .heavy)).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if let venue = header.venue {
+                Text(venue).font(.system(size: SportScheduleRowMetrics.text)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+            }
+            Text(header.heading).font(.system(size: SportScheduleRowMetrics.title, weight: .bold))
+                .padding(.top, PigSpacing.s)
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                    ForEach(row.sessions) { session in sessionButton(session) }
+                }
+                .padding(.vertical, PigSpacing.xs)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(PigSpacing.l)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .defaultFocus($focus, row.sessions.first?.id)
+        .onExitCommand(perform: close)
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if focus == nil { focus = row.sessions.first?.id }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.upcoming.sessions")
+    }
+
+    private func sessionButton(_ session: SportScheduleRules.Session) -> some View {
+        let state = mark(session, row)
+        let quality = session.channel.flatMap { QualityChip.make(measured: $0.measured, quality: $0.quality)?.text }
+        let line = SportScheduleRules.channelLine(session, quality: quality)
+        let when = SportHomeRules.when(session.start, calendar: calendar)
+        return Button { press(session) } label: {
+            HStack(spacing: PigSpacing.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.name).font(.system(size: SportScheduleRowMetrics.title, weight: .bold)).lineLimit(1)
+                    Text(line).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+                Spacer(minLength: PigSpacing.s)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(when.time).font(.system(size: SportScheduleRowMetrics.text)).pigFigures()
+                    Text(when.day).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary)
+                }
+                .lineLimit(1)
+                Group {
+                    if let state { PigRecordingMark(state: state, size: SportScheduleRowMetrics.mark) }
+                }
+                .frame(width: SportScheduleRowMetrics.markWidth)
+            }
+            .padding(.horizontal, SportScheduleRowMetrics.padding * 0.75)
+            .frame(maxWidth: .infinity, minHeight: SportScheduleRowMetrics.height, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SportGameTileStyle())
+        #if os(tvOS)
+        .focused($focus, equals: session.id)
+        #endif
+        .accessibilityLabel([session.name, line, "\(when.day), \(when.time)", state?.words].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("sport.upcoming.session.\(session.id)")
+    }
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+}
+
+// MARK: Search (Q3 A)
+
+/// Search's game results on the Apple TV and the iPad: the Upcoming row, drawn from the front page's card for the game
+/// when there is one (badges, logo, star, mark), else from the guide's event (words only). Programme and channel
+/// results are unchanged; the player's Live games switcher keeps its own rows.
+@MainActor
+enum SportSearchGameRow {
+    static func row(_ event: SportEvent, browse: BrowseModel, now: Date) -> SportScheduleRules.Row {
+        let front = browse.sportFront.front
+        let card = front.flatMap { SportScheduleRules.card(for: event, in: $0.games) }
+        let context = SportScheduleRules.Context(labels: browse.sportFront.labels,
+                                                 timeZone: SportScheduleRules.timeZone(front?.timezone), now: now,
+                                                 sport: { league in front.map { SportFrontLayout.sport(of: league, in: $0) } ?? league })
+        // Q1 A: the card's mark (a rule waiting for a channel counts), else a schedule bound to the event's airing.
+        let scheduled = browse.recordRequest(event: event, game: card)?.schedule
+            .map { PigScheduleMark.state(status: $0.status) ?? .willRecord }
+        let mark = card.flatMap { SportHomeRules.mark($0, waiting: $0.recordWhenListed?.ruleId != nil) } ?? scheduled
+        return SportScheduleRules.row(event, card: card, context: context, mark: mark)
+    }
+}
