@@ -209,6 +209,52 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertFalse(sorted.isActive, "the sort alone leaves the pill at All")
     }
 
+    /// Codex R1 (high): two games the server links, with the same title on consecutive days, stay two tiles.
+    func testRecordingsOfDifferentGamesAreNeverGroupedByTitle() {
+        let facts: (Recording) -> RecordedRules.Facts = { _ in RecordedRules.Facts(isSport: true) }
+        let items = [rec(1, "Cricket: Australia v England", at: base, game: "espn:cricket:1"),
+                     rec(2, "Cricket: Australia v England", at: base + day, game: "espn:cricket:2")]
+        let tiles = RecordedRules.tiles(items, facts: facts, calendar: utc)
+        XCTAssertEqual(tiles.map(\.kind), [.single, .single])
+        XCTAssertEqual(Set(tiles.map(\.ids)), [[1], [2]], "a Delete of either takes only its own recording")
+    }
+
+    /// Codex R1 (high): a recording in progress is never chosen in Select several, and its Delete asks first.
+    func testARecordingInProgressAsksBeforeDeleteAndIsNotSelectable() {
+        let live = RecordedRules.Tile(id: "r:1", kind: .single, parts: [rec(1, "Live game", at: base, status: "recording")])
+        let done = RecordedRules.Tile(id: "r:2", kind: .single, parts: [rec(2, "Done", at: base)])
+        let group = RecordedRules.Tile(id: "e", kind: .event, parts: [rec(3, "Test", at: base), rec(4, "Test", at: base + day, status: "recording")])
+        XCTAssertTrue(RecordedRules.deleteAsks(live))
+        XCTAssertTrue(RecordedRules.deleteAsks(group))
+        XCTAssertFalse(RecordedRules.deleteAsks(done))
+        XCTAssertEqual(RecordedRules.stopAndDeleteTitle(live), "Stop and delete Live game?")
+        XCTAssertEqual(RecordedRules.stopAndDeleteMessage(group), "The recording in progress stops, and all 2 parts and their files are deleted.")
+        var selection = RecordedRules.Selection()
+        selection.toggle(live)
+        selection.toggle(group)
+        XCTAssertTrue(selection.isEmpty, "nothing still recording is chosen")
+        selection.toggle(done)
+        XCTAssertEqual(selection.count, 1)
+    }
+
+    /// Codex R1 (high): Select several from a Continue watching card takes that episode's whole library tile.
+    func testAContinueCardsSelectionIsItsLibraryTile() {
+        let items = [rec(1, "The Chase", at: base, channel: "Seven", position: 600),
+                     rec(2, "The Chase", at: base - day, channel: "Seven")]
+        let tiles = RecordedRules.tiles(items, facts: { _ in .none }, calendar: utc)
+        let tile = RecordedRules.tile(containing: 1, in: tiles)
+        XCTAssertEqual(tile?.kind, .series)
+        XCTAssertEqual(Set(tile?.ids ?? []), [1, 2])
+    }
+
+    /// Codex R1 (medium): a delete of several that partly fails says which, whatever order the answers came in.
+    func testABatchThatPartlyFailsSaysWhich() {
+        XCTAssertNil(RecordedRules.batchFailureWords(total: 3, failed: [], unconfirmed: []))
+        XCTAssertEqual(RecordedRules.batchFailureWords(total: 3, failed: ["Day 2"], unconfirmed: []),
+                       "1 of 3 recordings not deleted: Day 2. They are back in the library.")
+        XCTAssertEqual(RecordedRules.batchFailureWords(total: 2, failed: [], unconfirmed: ["Day 1"]), "1 of 2 not confirmed yet: Day 1.")
+    }
+
     func testChoosingAnOptionInTheFilterPanel() {
         let arsenal = RecordedRules.Facts(isSport: true, sport: "Football", league: "Premier League", teams: ["Arsenal", "Spurs"])
         let afl = RecordedRules.Facts(isSport: true, sport: "Australian football", league: "AFL", teams: ["Collingwood", "Carlton"])

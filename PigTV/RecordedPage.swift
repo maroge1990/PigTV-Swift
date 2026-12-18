@@ -74,6 +74,10 @@ struct RecordedHoldRequest: Identifiable {
     let meta: String
     /// iPad: the download row for one finished recording ("Download", "Remove download"), nil elsewhere.
     var download: String? = nil
+    /// Select several from here chooses this tile (a Continue watching card: its library tile).
+    var selectTile: RecordedRules.Tile? = nil
+    /// Codex R1 (high): Delete of something still recording asks first: the card shows the question.
+    var confirming = false
 }
 
 /// The right panel up: a group's parts, or the filter (a row's options when `row` is set).
@@ -100,6 +104,8 @@ struct RecordedPage<Other: View>: View {
     @ViewBuilder let other: () -> Other
 
     @ObservedObject private var navigation: RecordingsNavigation
+    /// The Sport data the cards and the filter read (Codex R1: loaded here too, so the iPad has it without Sport first).
+    @ObservedObject private var sport: SportFrontModel
     @State private var panel: RecordedPanel?
     @State private var choice: RecordedChoiceRequest?
     @State private var hold: RecordedHoldRequest?
@@ -130,11 +136,12 @@ struct RecordedPage<Other: View>: View {
         self.openDownloads = openDownloads
         self.other = other
         _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
+        _sport = ObservedObject(wrappedValue: model.sportFront)
     }
 
     // MARK: What the page reads
 
-    private var front: SportFront? { model.sportFront.front }
+    private var front: SportFront? { sport.front }
     private var games: [SportsGame] { front?.games ?? [] }
     private var known: [RecordTeam] { RecordingTeams.known(games: games, follows: front?.follows ?? []) }
 
@@ -259,6 +266,13 @@ struct RecordedPage<Other: View>: View {
             hold = nil
         }
         .onDisappear { watchPress = nil }
+        // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
+        .onChange(of: panel) { watchPress = nil }
+        // Codex R1 (medium): the Sport data the cards and filter read, when nothing has loaded it yet (the iPad opened
+        // straight on Recordings).
+        .task {
+            if model.sportEnabled, sport.front == nil { await sport.load() }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recorded")
     }
@@ -283,7 +297,7 @@ struct RecordedPage<Other: View>: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: PigSpacing.section) {
                         if !continuing.isEmpty {
-                            continueRow(continuing, layout: layout, facts: facts)
+                            continueRow(continuing, tiles: tiles, layout: layout, facts: facts)
                         }
                         libraryGrid(library, filter: filter, layout: layout, facts: facts)
                     }
@@ -368,7 +382,7 @@ struct RecordedPage<Other: View>: View {
 
     // MARK: Continue watching (item 2)
 
-    private func continueRow(_ items: [Recording], layout: RecordedLayout,
+    private func continueRow(_ items: [Recording], tiles: [RecordedRules.Tile], layout: RecordedLayout,
                              facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             Text("Continue watching").font(.system(size: RecordedText.heading, weight: .bold))
@@ -379,7 +393,7 @@ struct RecordedPage<Other: View>: View {
                         let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
                         cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)),
                                    metrics: SportHomeCardMetrics(width: layout.continueWidth, height: layout.continueHeight),
-                                   continuing: true, facts: facts)
+                                   continuing: true, facts: facts, selectTile: RecordedRules.tile(containing: item.id, in: tiles))
                     }
                 }
                 .padding(.vertical, PigSpacing.s)
@@ -429,7 +443,8 @@ struct RecordedPage<Other: View>: View {
     }
 
     private func cardButton(_ tile: RecordedRules.Tile, id: String, look: RecordedLook, metrics: SportHomeCardMetrics,
-                            continuing: Bool, facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+                            continuing: Bool, facts: @escaping (Recording) -> RecordedRules.Facts,
+                            selectTile: RecordedRules.Tile? = nil) -> some View {
         let state = RecordedRules.state(tile, progress: progress)
         let selected: Bool? = selecting ? selection.contains(tile) : nil
         return Button {
@@ -443,7 +458,7 @@ struct RecordedPage<Other: View>: View {
         .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in
             guard !selecting else { return }
             gate.held(at: Date())
-            openHold(tile, look: look)
+            openHold(tile, look: look, selectTile: selectTile)
         })
         #if os(tvOS)
         .focused($focus, equals: id)
@@ -462,6 +477,7 @@ struct RecordedPage<Other: View>: View {
     // MARK: Press (item 3)
 
     private func press(_ tile: RecordedRules.Tile, look: RecordedLook) {
+        watchPress = nil // Codex R1 (medium): any newer press wins over a lookup still on its way
         switch RecordedRules.press(tile, progress: progress) {
         case .panel: panel = .group(tile.id)
         case .details: openDetails(tile.lead)
@@ -511,9 +527,11 @@ struct RecordedPage<Other: View>: View {
 
     // MARK: Hold menu (item 6)
 
-    private func openHold(_ tile: RecordedRules.Tile, look: RecordedLook) {
+    private func openHold(_ tile: RecordedRules.Tile, look: RecordedLook, selectTile: RecordedRules.Tile?) {
+        watchPress = nil
         var request = RecordedHoldRequest(tile: tile, rows: RecordedRules.holdRows(tile, progress: progress), look: look,
                                           meta: tile.isGroup ? RecordedRules.partsWords(tile) : meta(tile.lead, look: look, part: nil))
+        request.selectTile = selectTile ?? tile
         #if os(iOS)
         if !tile.isGroup, RecordingDownloadRules.canDownload(tile.lead) {
             let current = RecordingDownloads.shared.item(tile.lead, client: model.client)
@@ -538,16 +556,27 @@ struct RecordedPage<Other: View>: View {
             let parts = tile.parts.filter { $0.status == "completed" }
             after.choose { Task { for part in parts { await model.toggleWatched(part, to: target) } } }
         case .delete:
-            // No confirmation: deleted at once, with Undo (UI.undoable, 10 s).
+            // Codex R1 (high): something still recording asks first (its capture stops and is erased): the card
+            // turns into the question; Stop and delete answers it.
+            if RecordedRules.deleteAsks(tile), !asked.confirming {
+                var confirm = asked
+                confirm.confirming = true
+                hold = confirm
+                return
+            }
+            // A finished recording: no confirmation, deleted at once with Undo (UI.undoable, 10 s).
             let parts = tile.parts
+            let confirmed = asked.confirming
             after.choose {
                 if parts.count == 1 { model.deleteWithUndo(parts[0], presenter: presenter) }
-                else { model.deleteSeveralWithUndo(parts, presenter: presenter) }
+                else { model.deleteSeveralWithUndo(parts, presenter: presenter, confirmedLive: confirmed) }
             }
         case .selectSeveral:
+            // Codex R1 (high): a Continue watching card chooses its whole library tile, as the library shows it.
+            let chosen = asked.selectTile ?? tile
             after.choose {
                 selection = .init()
-                selection.toggle(tile)
+                selection.toggle(chosen)
                 selecting = true
                 panel = nil
             }
@@ -629,6 +658,7 @@ struct RecordedPage<Other: View>: View {
     private func pressPart(_ tile: RecordedRules.Tile, index: Int, look: RecordedLook) {
         let item = tile.parts[index]
         let part = (index: index, count: tile.parts.count)
+        watchPress = nil
         switch RecordedRules.press(item, progress: progress(item)) {
         case .details: openDetails(item)
         case .live:
@@ -946,18 +976,22 @@ struct RecordedHoldCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             RecordedHeader(look: request.look, meta: request.meta, client: client)
-            VStack(spacing: PigSpacing.s) {
-                ForEach(request.rows) { row in
-                    if row == .selectSeveral, let title = request.download {
-                        downloadRow(title)
-                    }
-                    Button { pick(row) } label: {
-                        Text(row.title).foregroundStyle(row == .delete ? Color.pigDangerText : Color.pigText).lineLimit(1)
-                    }
-                    .buttonStyle(RecordedRowStyle())
-                    .focused($focused, equals: row.rawValue)
-                    .accessibilityIdentifier("recorded.hold.\(row.rawValue)")
+            if request.confirming {
+                // Codex R1 (high): stopping a recording in progress cannot be put back, so it asks, naming the capture.
+                VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                    Text(RecordedRules.stopAndDeleteTitle(request.tile)).font(.system(size: RecordedText.title, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(RecordedRules.stopAndDeleteMessage(request.tile)).font(.system(size: RecordedText.meta))
+                        .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
                 }
+                Button { pick(.delete) } label: {
+                    Text(RecordedRules.stopAndDelete).foregroundStyle(Color.pigDangerText).lineLimit(1)
+                }
+                .buttonStyle(RecordedRowStyle())
+                .focused($focused, equals: "confirm")
+                .accessibilityIdentifier("recorded.hold.stopAndDelete")
+            } else {
+                rows
             }
         }
         .padding(RecordedHeaderMetrics.cardPadding)
@@ -967,10 +1001,27 @@ struct RecordedHoldCard: View {
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
         #endif
-        .defaultFocus($focused, request.rows.first?.rawValue)
-        .onAppear { focused = request.rows.first?.rawValue }
+        .defaultFocus($focused, request.confirming ? "confirm" : request.rows.first?.rawValue)
+        .onAppear { focused = request.confirming ? "confirm" : request.rows.first?.rawValue }
+        .onChange(of: request.confirming) { _, now in if now { focused = "confirm" } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recorded.hold")
+    }
+
+    private var rows: some View {
+        VStack(spacing: PigSpacing.s) {
+            ForEach(request.rows) { row in
+                if row == .selectSeveral, let title = request.download {
+                    downloadRow(title)
+                }
+                Button { pick(row) } label: {
+                    Text(row.title).foregroundStyle(row == .delete ? Color.pigDangerText : Color.pigText).lineLimit(1)
+                }
+                .buttonStyle(RecordedRowStyle())
+                .focused($focused, equals: row.rawValue)
+                .accessibilityIdentifier("recorded.hold.\(row.rawValue)")
+            }
+        }
     }
 
     private func downloadRow(_ title: String) -> some View {

@@ -113,12 +113,14 @@ nonisolated enum RecordedRules {
     /// channel: there is no series id). One part or one episode is a single tile (RULE: never a panel of one).
     static func tiles(_ recordings: [Recording], facts: (Recording) -> Facts, calendar: Calendar = .current) -> [Tile] {
         var tiles: [Tile] = []
-        var rest: [Recording] = []
+        var rest: [Recording] = [] // the recordings with no game link
         // 1. One game's recordings.
         let linked = Dictionary(grouping: recordings.filter { ($0.gameId ?? "").isEmpty == false }) { $0.gameId ?? "" }
         for (game, parts) in linked {
             if parts.count > 1 { tiles.append(Tile(id: tileID(.event, key: "g:\(game)"), kind: .event, parts: ordered(parts))) }
-            else { rest += parts }
+            // Codex R1 (high): a recording the server links to a game is never put with another by its title (two
+            // games of the same name on consecutive days are two games, and a group's Delete takes every part).
+            else { tiles.append(Tile(id: tileID(.single, key: String(parts[0].id)), kind: .single, parts: parts)) }
         }
         rest += recordings.filter { ($0.gameId ?? "").isEmpty }
         // 2. Sport by its event title, in runs of consecutive days.
@@ -637,6 +639,35 @@ nonisolated enum RecordedRules {
         return rows
     }
 
+    /// Codex R1 (high): Delete of something still recording stops the capture and erases it, which cannot be put back
+    /// (DESIGN: stopping a recording in progress asks first). It asks, naming the capture; a finished one does not.
+    static func deleteAsks(_ tile: Tile) -> Bool { tile.isRecording }
+    static func stopAndDeleteTitle(_ tile: Tile) -> String {
+        let live = tile.parts.filter { $0.status == "recording" }
+        return live.count == 1 && tile.parts.count == 1 ? "Stop and delete \(tile.lead.title)?" : "Stop the recording and delete?"
+    }
+    static func stopAndDeleteMessage(_ tile: Tile) -> String {
+        tile.parts.count == 1 ? "The recording in progress stops and its file is deleted."
+            : "The recording in progress stops, and all \(tile.parts.count) parts and their files are deleted."
+    }
+    static let stopAndDelete = "Stop and delete"
+
+    /// The words when a delete of several ends with some not deleted (each failure restores its recording): "1 of 3
+    /// recordings not deleted: Day 2. They are back in the library." An answer that never came: "not confirmed".
+    static func batchFailureWords(total: Int, failed: [String], unconfirmed: [String]) -> String? {
+        var lines: [String] = []
+        if !failed.isEmpty {
+            lines.append("\(failed.count) of \(total) recordings not deleted: \(failed.joined(separator: ", ")). They are back in the library.")
+        }
+        if !unconfirmed.isEmpty {
+            lines.append("\(unconfirmed.count) of \(total) not confirmed yet: \(unconfirmed.joined(separator: ", ")).")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// The library tile a recording is in (Continue watching's card stands for one part: Select several takes its tile).
+    static func tile(containing id: Int, in tiles: [Tile]) -> Tile? { tiles.first { $0.ids.contains(id) } }
+
     /// The Undo toast's words for a delete of several (Mock 18): "3 recordings deleted".
     static func deletedWords(_ count: Int) -> String { count == 1 ? "1 recording deleted" : "\(count) recordings deleted" }
 
@@ -650,7 +681,11 @@ nonisolated enum RecordedRules {
 
         func contains(_ tile: Tile) -> Bool { !tile.ids.isEmpty && tile.ids.allSatisfy(ids.contains) }
 
+        /// Codex R1 (high): a tile still recording is never chosen (its Delete asks first, on its own).
+        static func selectable(_ tile: Tile) -> Bool { !tile.isRecording }
+
         mutating func toggle(_ tile: Tile) {
+            guard Self.selectable(tile) else { return }
             if contains(tile) { ids.subtract(tile.ids) } else { ids.formUnion(tile.ids) }
         }
 

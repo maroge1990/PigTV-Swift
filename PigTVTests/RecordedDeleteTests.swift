@@ -12,6 +12,8 @@ final class RecordedDeleteTests: XCTestCase {
             switch (request.method, request.path) {
             case ("DELETE", "/api/recordings/40"), ("DELETE", "/api/recordings/41"), ("DELETE", "/api/recordings/42"):
                 return .json(#"{"success":true}"#)
+            case ("DELETE", "/api/recordings/43"):
+                return .json(#"{"error":"Share offline"}"#, status: 500)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"):
                 return .json("[]")
             default:
@@ -77,6 +79,41 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(log.value.filter { $0 == "DELETE /api/recordings/40" }.count, 1)
         XCTAssertEqual(log.value.filter { $0 == "DELETE /api/recordings/41" }.count, 1)
         XCTAssertFalse(log.value.contains("DELETE /api/recordings/42"))
+    }
+
+    /// Codex R1 (medium): one refused and one deleted, in either order: the page says which was not deleted, and it is
+    /// back in the library.
+    func testABatchWithOneRefusalSaysWhichWhateverTheOrder() async throws {
+        for order in [[43, 40], [40, 43]] {
+            let log = Locked<[String]>([])
+            let http = try server(log)
+            defer { http.stop() }
+            let model = try model(http)
+            model.recordings = try order.map(recording)
+            let presenter = presenter()
+            model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
+            presenter.commitPendingUndo()
+            await waitUntil { model.actionError?.contains("not deleted") == true }
+            XCTAssertEqual(model.actionError, "1 of 2 recordings not deleted: Day 43. They are back in the library.", "order \(order)")
+            XCTAssertTrue(shownIDs(model).contains(43), "the refused one is back")
+        }
+    }
+
+    /// Codex R1 (high): a recording in progress is left out of a delete of several unless its Stop and delete was answered.
+    func testARecordingInProgressIsLeftOutUnlessConfirmed() throws {
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let model = try model(http)
+        let live = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":42,"title":"Live","status":"recording"}"#.utf8))
+        model.recordings = try [40, 41].map(recording) + [live]
+        let presenter = presenter()
+        model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
+        XCTAssertEqual(presenter.pendingUndo?.message, "2 recordings deleted")
+        XCTAssertEqual(shownIDs(model), [42], "the capture stays")
+        presenter.undoPending()
+        model.deleteSeveralWithUndo(model.recordings, presenter: presenter, confirmedLive: true)
+        XCTAssertEqual(presenter.pendingUndo?.message, "3 recordings deleted")
     }
 
     func testOneRecordingGoesTheSingleDeletesWay() throws {

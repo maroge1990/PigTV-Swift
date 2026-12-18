@@ -703,13 +703,19 @@ final class RecordingDownloads {
     func download(_ recording: Recording, client: APIClient) {
         // An unreadable list takes no new download: nothing could be saved, so nothing is asked of the server either.
         guard !manifestUnreadable else { return }
+        // 1.17.0 (Q4, Codex R1 medium): Download pressed while that download's Remove waits on its Undo is that Undo: the
+        // copy on the device is kept (never deleted before a replacement exists) and the toast goes.
+        if let scope = Self.scope(client) {
+            let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
+            if removing.contains(key), items[key] != nil {
+                restore(key)
+                return
+            }
+        }
         activate()
         guard RecordingDownloadRules.canDownload(recording), let scope = Self.scope(client), let session else { return }
         if owner != scope || ownerCredential != client.credentialFingerprint { signedIn(client) }
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
-        // 1.17.0 (Q4): Download pressed while that download's Remove waits on its Undo: the removal is done now, then a
-        // new download starts (its toast's end finds nothing left to remove).
-        if removing.remove(key) != nil, let existing = items[key] { remove(existing) }
         if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
             // Room for the whole file (Codex round 6 of #374): a resume the server cannot honour starts again from zero.
@@ -825,6 +831,7 @@ final class RecordingDownloads {
     func removeWithUndo(_ item: RecordingDownload, presenter: AppPresenter) {
         let key = item.id
         guard items[key] != nil, removing.insert(key).inserted else { return }
+        undoPresenter = presenter
         PigHaptic.play(.delete)
         presenter.offerUndo(Self.removedWords(item), key: "download:\(key)", undone: { [weak self] in
             self?.removing.remove(key)
@@ -833,6 +840,15 @@ final class RecordingDownloads {
             guard let self, self.removing.remove(key) != nil, let current = self.items[key] else { return }
             self.remove(current)
         }
+    }
+
+    /// The presenter of the last removal's toast, so a Download pressed meanwhile can close it as an Undo.
+    @ObservationIgnored private weak var undoPresenter: AppPresenter?
+
+    /// A removal waiting on its Undo is taken back: through the toast when it is that removal's, else directly.
+    private func restore(_ key: String) {
+        if let presenter = undoPresenter, presenter.pendingUndo?.key == "download:\(key)" { presenter.undoPending() }
+        removing.remove(key)
     }
 
     /// The Undo toast's words: "Download removed: The Chase".

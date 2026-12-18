@@ -57,6 +57,17 @@ final class RemoveDownloadUndoTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(item.fileName!).path), "with its file")
     }
 
+    /// Codex R1 (medium): Download pressed while the Remove's Undo is up is that Undo: the copy stays, the toast goes.
+    func testDownloadDuringTheUndoKeepsTheCopyAndClosesTheToast() throws {
+        let (model, item, store, recording, client) = try setUpDownload()
+        let presenter = presenter()
+        model.removeWithUndo(item, presenter: presenter)
+        model.download(recording, client: client)
+        XCTAssertNil(presenter.pendingUndo, "the toast is closed as an Undo")
+        XCTAssertEqual(model.item(recording, client: client)?.state, .done, "the download is back as it was")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(item.fileName!).path), "with its file")
+    }
+
     func testTheToastsEndDeletesTheFile() throws {
         let (model, item, store, _, _) = try setUpDownload()
         let presenter = presenter()

@@ -1634,7 +1634,8 @@ final class BrowseModel: ObservableObject {
     private var scheduleTickets = ScheduleTickets()
 
     /// Sends one removal (a committed Undo, or one replayed from the log) and settles the log and the lists.
-    private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, logged op: PendingRemoval?) {
+    private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, logged op: PendingRemoval?,
+                             reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
         let key = PendingRemoval.key(kind, id)
         // 1.12.0 (Codex R1 #3): a held cancel committed by `record`, which holds the slot for it (`slotHeldFor`).
         let insideRecord = slotHeldFor == key
@@ -1643,7 +1644,8 @@ final class BrowseModel: ObservableObject {
             defer { if let op { self.removalLog.inFlight.remove(op.flightKey) } }
             if !insideRecord { await self.waitForMutation() }
             // Done meanwhile by another send of the same operation: nothing to do.
-            if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); return }
+            // (A delete of several counts it as done: another send of it is under way.)
+            if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
             let outcome = await self.performRemoval(kind, id: id, takesSlot: !insideRecord)
             switch outcome {
             case .done:
@@ -1654,6 +1656,7 @@ final class BrowseModel: ObservableObject {
                 await self.loadRecordings()
                 // 1.12.0 (item 1, fix 3): a Record waiting on this cancel goes on, with the lists read after it.
                 self.answerRemovalWaiters(key, .done)
+                reported?(.done)
                 if kind == .rule { await self.reloadRules() }
             case .failed(let message), .unknown(let message):
                 // Apple 126: the item is back with the reason; nothing of it runs later without a new decision.
@@ -1663,6 +1666,7 @@ final class BrowseModel: ObservableObject {
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
                 self.recordingStore.pendingRemovals.remove(key)
                 self.answerRemovalWaiters(key, outcome) // before the reads that settle a lost one (they can run long)
+                reported?(outcome)
                 if case .unknown = outcome { await self.startReconciling(key).value }
             }
         }
@@ -1740,12 +1744,15 @@ final class BrowseModel: ObservableObject {
     /// background) each goes through the same logged removal as one Delete (`sendRemoval`), and Undo puts every one back.
     /// One already being removed (its own Undo open, or sent with no answer) is left to that removal. A single one is an
     /// ordinary Delete.
-    func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter) {
+    /// `confirmedLive` (Codex R1 high): a recording still in progress is deleted only once its Stop and delete was
+    /// asked and answered; otherwise it is left out, and one that has started recording meanwhile is kept at the commit.
+    func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) {
         var seen = Set<Int>()
         let fresh = items.filter { item in
             let key = PendingRemoval.key(.recording, item.id)
+            let current = recordings.first { $0.id == item.id } ?? item
             return seen.insert(item.id).inserted && !recordingStore.pendingRemovals.contains(key)
-                && recordingStore.uncertainRemovals[key] == nil
+                && recordingStore.uncertainRemovals[key] == nil && (confirmedLive || current.status != "recording")
         }
         guard !fresh.isEmpty else { return }
         if fresh.count == 1 {
@@ -1771,12 +1778,55 @@ final class BrowseModel: ObservableObject {
             }
         }) { [weak self] in
             guard let self else { return }
+            var sent: [Int] = []
             for id in ids {
-                self.openUndoKeys.remove(PendingRemoval.key(.recording, id))
+                let key = PendingRemoval.key(.recording, id)
+                self.openUndoKeys.remove(key)
+                // Started recording meanwhile (a re-recording): kept, it was never asked about.
+                if !confirmedLive, self.recordings.first(where: { $0.id == id })?.status == "recording" {
+                    self.recordingStore.pendingRemovals.remove(key)
+                    continue
+                }
+                sent.append(id)
+            }
+            let titles = Dictionary(fresh.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+            let batch = BatchRemoval(total: sent.count) { [weak self] failed, unconfirmed in
+                guard let self, let words = RecordedRules.batchFailureWords(total: sent.count, failed: failed.compactMap { titles[$0] },
+                                                                            unconfirmed: unconfirmed.compactMap { titles[$0] }) else { return }
+                // One result for the whole delete: a later success no longer hides an earlier failure.
+                self.actionMessage = nil
+                self.actionError = words
+            }
+            for id in sent {
                 let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0) }
                 if let op, !self.isFixture { self.removalLog.add(op) }
-                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op)
+                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op) { outcome in batch.report(id, outcome) }
             }
+        }
+    }
+
+    /// The answers of a delete of several, gathered; `finished` runs once with every failed and unanswered id.
+    @MainActor
+    final class BatchRemoval {
+        private let total: Int
+        private var answered = 0
+        private var failed: [Int] = []
+        private var unconfirmed: [Int] = []
+        private let finished: ([Int], [Int]) -> Void
+
+        init(total: Int, finished: @escaping ([Int], [Int]) -> Void) {
+            self.total = total
+            self.finished = finished
+        }
+
+        func report(_ id: Int, _ outcome: RemovalOutcome) {
+            switch outcome {
+            case .done: break
+            case .failed: failed.append(id)
+            case .unknown: unconfirmed.append(id)
+            }
+            answered += 1
+            if answered == total { finished(failed, unconfirmed) }
         }
     }
 
