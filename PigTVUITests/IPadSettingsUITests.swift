@@ -76,7 +76,8 @@ final class IPadSettingsUITests: XCTestCase {
         #endif
     }
 
-    /// R9: a sport's page, its Follow search and Add a sport replace the right side, with "‹ <back>" above; the tab bar stays.
+    /// R9: Add a sport replaces the right side, with "‹ Sport" above; the tab bar stays. 1.16.0 (Mock 8): a sport row opens
+    /// Choose competitions (a pop-up), so Add a sport is the page's one step.
     @MainActor
     func testADeeperStepShowsBackAndKeepsTheTabBar() throws {
         #if os(iOS)
@@ -84,38 +85,20 @@ final class IPadSettingsUITests: XCTestCase {
         let football = app.buttons["settings.sport.row.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 15), "the followed sports")
         sleep(2) // the fixture's follows apply after the page appears
-        football.tap()
-
         let back = app.buttons["settings.back"]
-        let stop = app.buttons["settings.sport.stop"]
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "‹ Sport above Football's page")
-        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Football's page in place of the right side")
-        XCTAssertEqual(back.label, "Back to Sport")
-        XCTAssertLessThan(back.frame.maxY, stop.frame.minY, "the back link is above the step")
-        XCTAssertGreaterThan(back.frame.minX, app.buttons["settings.menu.sport"].frame.maxX, "on the right side, beside the menu")
-        XCTAssertTrue(app.buttons["settings.menu.sport"].isHittable, "the menu stays beside it")
-        assertTheTabBarShows(app, "Football")
-        attach(app, "r9-step-football-\(device)")
-
-        let follow = app.buttons["settings.sport.follow"]
-        for _ in 0..<6 where !(follow.exists && follow.isHittable) { app.swipeUp() }
-        follow.tap()
-        XCTAssertTrue(waitUntil(5) { back.exists && back.label == "Back to Football" }, "the search goes back to Football: \(back.label)")
-        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.search.field"].exists, "the search in place")
-        assertTheTabBarShows(app, "Follow a team")
-        back.tap()
-        XCTAssertTrue(stop.waitForExistence(timeout: 5), "back on Football")
-        XCTAssertEqual(back.label, "Back to Sport")
-        back.tap()
-        XCTAssertTrue(football.waitForExistence(timeout: 5), "back on the Sport page")
-        XCTAssertFalse(back.exists, "no back link on the page itself")
 
         let add = app.buttons["settings.sport.add"]
         for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
         add.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5) && back.label == "Back to Sport", "Add a sport is a step")
+        XCTAssertGreaterThan(back.frame.minX, app.buttons["settings.menu.sport"].frame.maxX, "on the right side, beside the menu")
         assertTheTabBarShows(app, "Add a sport")
         attach(app, "r9-step-add-\(device)")
+        back.tap()
+        XCTAssertTrue(football.waitForExistence(timeout: 5), "back on the Sport page")
+        XCTAssertFalse(back.exists, "no back link on the page itself")
+        add.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "Add a sport again")
         app.buttons["settings.menu.account"].tap()
         XCTAssertTrue(waitUntil(5) { !back.exists }, "a menu row opens its page at its top")
         // Account shows the user and the server (the fixture is signed in to 127.0.0.1).

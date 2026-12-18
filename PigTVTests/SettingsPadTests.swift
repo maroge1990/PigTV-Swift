@@ -18,10 +18,10 @@ final class SettingsPadTests: XCTestCase {
     func testThePadMenuRowsEachHaveAValueLine() throws {
         let pages = SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: true)
         let rows = SettingsMenu.rows(pages, try facts())
-        XCTAssertEqual(rows.map(\.page), [.sport, .recording, .tvGuide, .account, .appearance, .labs, .about], "no Diagnostics")
-        XCTAssertEqual(rows.map(\.value), ["2 sports · 3 follows", "3 teams", "4 categories shown", "tester · 127.0.0.1", "Dark", "1 on",
+        XCTAssertEqual(rows.map(\.page), [.sport, .tvGuide, .account, .appearance, .labs, .about], "no Diagnostics")
+        XCTAssertEqual(rows.map(\.value), ["2 sports · 3 follows", "4 categories shown", "tester · 127.0.0.1", "Dark", "1 on",
                                            "App 627 · Server 0503"])
-        XCTAssertEqual(rows.map(\.page.title), ["Sport", "Recording", "TV Guide", "Account", "Appearance", "Labs", "About"])
+        XCTAssertEqual(rows.map(\.page.title), ["Sport", "TV Guide", "Account", "Appearance", "Labs", "About"])
     }
 
     /// Before the sports and the categories are read their lines are empty (the row keeps the line's place).
@@ -29,7 +29,7 @@ final class SettingsPadTests: XCTestCase {
         var unread = try facts()
         unread.sportFollows = nil
         unread.guideLoaded = false
-        let rows = SettingsMenu.rows([.sport, .recording, .tvGuide, .account], unread)
+        let rows = SettingsMenu.rows([.sport, .tvGuide, .account], unread)
         XCTAssertEqual(rows.map(\.value), [nil, nil, nil, "tester · 127.0.0.1"])
     }
 

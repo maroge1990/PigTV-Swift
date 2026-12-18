@@ -1,0 +1,954 @@
+import SwiftUI
+import Combine
+
+// 1.16.0 (SPEC-sport-home.md Mocks 8-11): Settings › Sport on the Apple TV and the iPad, and its three pop-ups (the team,
+// Choose competitions, Add favourite), each centred over the S16 backdrop (`pigPopUp`): no Done, Back (TV) or a tap
+// outside (iPad) closes it, and on the TV focus goes back to the row or card that opened it. Every on/off is a switch
+// (#405). Act, then Undo (Q4): Favourite off, Record all games off, a sport's last competition off and Add favourite's off
+// act at once with the Undo toast; on the TV the pop-up closes first (the toast is under its cover), as Upcoming's cancel.
+// What it says and decides is `SettingsSportHome`.
+
+/// The pop-up open over Settings › Sport.
+enum SettingsSportPopUp: Identifiable, Hashable {
+    case team(sport: String, name: String)
+    case competitions(String)
+    case addFavourite
+    var id: Self { self }
+}
+
+nonisolated enum SettingsSportHomeMetrics {
+    #if os(tvOS)
+    static let gridGap: CGFloat = 24
+    static let cardHeight: CGFloat = 150
+    static let cardPadding: CGFloat = 18
+    static let cardSpacing: CGFloat = 10
+    static let badge: CGFloat = 64
+    static let ring: CGFloat = 22
+    static let ringInset: CGFloat = 14
+    static let popUpWidth: CGFloat = 960
+    static let popUpSpacing: CGFloat = 18
+    static let popUpBadge: CGFloat = 96
+    static let resultBadge: CGFloat = 44
+    static let rowSpacing: CGFloat = 10
+    static let listHeight: CGFloat = 560
+    static let mark: CGFloat = 22
+    static let cardName: Font = .system(size: PigType.body, weight: .bold)
+    static let popUpTitle: Font = .system(size: PigType.sectionTitle, weight: .heavy)
+    static let popUpSubtitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    static let addSport: Font = .system(size: PigType.caption, weight: .bold)
+    static let small: Font = .system(size: PigType.caption)
+    static let rowTitle: Font = .system(size: PigType.body, weight: .bold)
+    #else
+    static let gridGap: CGFloat = 12
+    static let cardHeight: CGFloat = 96
+    static let cardPadding: CGFloat = 10
+    static let cardSpacing: CGFloat = 6
+    static let badge: CGFloat = 40
+    static let ring: CGFloat = 14
+    static let ringInset: CGFloat = 8
+    static let popUpWidth: CGFloat = 640
+    static let popUpSpacing: CGFloat = 14
+    static let popUpBadge: CGFloat = 56
+    static let resultBadge: CGFloat = 28
+    static let rowSpacing: CGFloat = 6
+    static let listHeight: CGFloat = 420
+    static let mark: CGFloat = 14
+    static let cardName: Font = .subheadline.weight(.bold)
+    static let popUpTitle: Font = .system(size: PigPadType.heading, weight: .heavy)
+    static let popUpSubtitle: Font = .system(size: PigPadType.table, weight: .semibold)
+    static let addSport: Font = .subheadline.weight(.semibold)
+    static let small: Font = .footnote
+    static let rowTitle: Font = .body.weight(.semibold)
+    #endif
+}
+
+private typealias M = SettingsSportHomeMetrics
+
+/// Q4: the Undo toasts Settings › Sport offers. Undo saves the follows back (the change itself was saved at once).
+@MainActor
+enum SettingsSportUndo {
+    /// On the Apple TV the pop-up closes before an action that offers Undo (its toast is drawn under the pop-up's cover);
+    /// on the iPad the toast shows over the pop-up, which stays.
+    static func act(_ closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void, _ action: @escaping @MainActor () -> Void) {
+        #if os(tvOS)
+        closeThen(action)
+        #else
+        action()
+        #endif
+    }
+
+    static func unfollowed(_ removed: SettingsSportHome.Removed, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        presenter.offerUndo(SettingsSportHome.unfollowed(removed.name), key: "follow:\(removed.sport)|\(removed.name)",
+                            undone: { Task { await model.restore(removed) } }, commit: {})
+    }
+
+    static func stoppedFollowing(_ removed: SettingsSportHome.RemovedSport, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        presenter.offerUndo(SettingsSportHome.stoppedFollowing(removed.entry.sport), key: "sport:\(removed.entry.sport)",
+                            undone: { Task { await model.restoreSport(removed) } }, commit: {})
+    }
+
+    static func unfavourited(_ result: SportNameSearch.Result, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        presenter.offerUndo(SettingsSportHome.unfollowed(result.name), key: "favourite:\(result.id)",
+                            undone: { Task { await model.setFavourite(result, on: true) } }, commit: {})
+    }
+}
+
+// MARK: The page (Mock 8)
+
+/// Settings › Sport beside the menu (Apple TV, iPad). The page is always the model's: its follows, rules and score delay.
+struct SettingsSportHomePage: View {
+    let app: AppModel
+    let browse: BrowseModel
+    let title: String
+    /// The iPad draws the page title (PigPageHeader); the Apple TV never (the selected menu row says Sport).
+    let showsTitle: Bool
+    /// The loaded Sport front page's follows (their cached logos) and games (Next recording's competition).
+    let frontFollows: [SportFront.Follow]
+    let frontGames: [SportsGame]
+    @ObservedObject private var model: SportFollowSettingsModel
+    @ObservedObject private var delay: ScoreDelaySetting
+    @State private var popUp: SettingsSportPopUp?
+    /// What runs once the pop-up has gone (an action that offers Undo).
+    @State private var afterClose: (@MainActor () -> Void)?
+    #if os(tvOS)
+    @State private var route: SportSettingsRoute?
+    /// Build 2 D10/D14 (kept): hold Select on a sport to move it, Up/Down, Select drops it (saved), Menu puts it back.
+    @State private var reorder: SportReorder?
+    @State private var savingOrder: [String]?
+    @FocusState private var focusedSport: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #else
+    /// R9 (iPad): Add a sport opens as a step in place of the page.
+    @Environment(\.settingsSteps) private var steps
+    #endif
+
+    init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
+         frontGames: [SportsGame]) {
+        self.app = app
+        self.browse = browse
+        self.title = title
+        self.showsTitle = showsTitle
+        self.frontFollows = frontFollows
+        self.frontGames = frontGames
+        let model = browse.sportFollows
+        _model = ObservedObject(wrappedValue: model)
+        _delay = ObservedObject(wrappedValue: model.scoreDelay)
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        let drawsTitle = false
+        #else
+        let drawsTitle = showsTitle
+        #endif
+        SettingsPageBody(title: title, showsTitle: drawsTitle) { content }
+            #if os(iOS)
+            // #317: the sports always show their reorder handles (the drop is saved at once).
+            .environment(\.editMode, .constant(.active))
+            #endif
+            #if os(tvOS)
+            .detailCover(item: $route) { route in
+                switch route {
+                case .scoreDelay: SportScoreDelayScreen(delay: delay)
+                case .addSport: SportAddSportScreen(model: model) { _ in self.route = nil }
+                case .sport: EmptyView()
+                }
+            }
+            #endif
+            .pigPopUp(item: $popUp, afterClose: runAfterClose) { shown in popUpCard(shown) }
+            .task { await model.loadRecording() }
+            .task { await delay.load() }
+            .task { await browse.loadRecordingsIfStale(quietly: true) }
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
+                afterClose = nil
+                popUp = nil
+            }
+            .onReceive(model.$follows) { follows in
+                // The offline fixtures apply theirs after the page has appeared.
+                if model.isFixture { delay.useFixture() }
+                closeIfGone(follows)
+            }
+    }
+
+    // MARK: Pop-ups
+
+    @ViewBuilder
+    private func popUpCard(_ shown: SettingsSportPopUp) -> some View {
+        #if os(tvOS)
+        popUpContent(shown).pigPopUpPresentation(width: nil)
+        #else
+        PadCard(width: .medium, close: { popUp = nil }) { popUpContent(shown) }
+        #endif
+    }
+
+    @ViewBuilder
+    private func popUpContent(_ shown: SettingsSportPopUp) -> some View {
+        switch shown {
+        case .team(let sport, let name):
+            SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, logo: logo(sport, name), games: frontGames,
+                              presenter: app.presenter, closeThen: closeThen)
+        case .competitions(let sport):
+            SettingsCompetitionsPopUp(model: model, sport: sport, presenter: app.presenter, closeThen: closeThen)
+        case .addFavourite:
+            SettingsAddFavouritePopUp(model: model, presenter: app.presenter, closeThen: closeThen)
+        }
+    }
+
+    /// Closes the pop-up, then runs `action` once it has gone.
+    private func closeThen(_ action: @escaping @MainActor () -> Void) {
+        afterClose = action
+        popUp = nil
+    }
+
+    private func runAfterClose() {
+        let action = afterClose
+        afterClose = nil
+        action?()
+    }
+
+    /// A pop-up whose team or sport is no longer followed (changed on another device, or by its own action) closes.
+    private func closeIfGone(_ follows: SportFollows?) {
+        guard let follows, let shown = popUp else { return }
+        switch shown {
+        case .team(let sport, let name):
+            if follows.entry(sport)?.teams.contains(where: { SportFollowLogic.same($0, name) }) != true { popUp = nil }
+        case .competitions(let sport):
+            if follows.entry(sport) == nil { popUp = nil }
+        case .addFavourite:
+            break
+        }
+    }
+
+    private func logo(_ sport: String, _ name: String) -> String? {
+        guard let entry = model.entry(sport) else { return nil }
+        return SettingsSportLogos.names(entry, follows: frontFollows).first { SportFollowLogic.same($0.name, name) }?.logo
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(tvOS)
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            statusLines
+            if let follows = model.follows {
+                heading("Scores", id: "settings.sport.heading.scores")
+                spoilerRow(follows.spoilerFree).disabled(reorder != nil)
+                if delay.shown { scoreDelayRow.disabled(reorder != nil) }
+                competitionsHeading.padding(.top, PigSpacing.s)
+                ForEach(Array(shownSports(follows).enumerated()), id: \.element.sport) { index, entry in
+                    sportRow(entry, number: index + 1)
+                }
+                if follows.sports.isEmpty { noSports }
+                heading("My favourites", id: "settings.sport.heading.favourites").padding(.top, PigSpacing.s)
+                favourites(follows).disabled(reorder != nil)
+            } else {
+                loadingOrFailed
+            }
+        }
+        // D14: the other rows slide past the moving sport (0.3 s); none under Reduce Motion.
+        .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
+        .onChange(of: focusedSport) { _, now in
+            if let moving = reorder?.moving, now != moving { focusedSport = moving }
+        }
+        .onDisappear { reorder = nil }
+        #else
+        Section { statusLines }
+        if let follows = model.follows {
+            Section {
+                spoilerRow(follows.spoilerFree)
+                // R9 (iPad): Score delay is edited here, in place.
+                if delay.shown { SportScoreDelayRow(delay: delay) }
+            } header: { heading("Scores", id: "settings.sport.heading.scores") }
+            Section {
+                ForEach(Array(follows.sports.enumerated()), id: \.element.sport) { index, entry in
+                    sportRow(entry, number: index + 1)
+                }
+                .onMove(perform: model.canEdit ? { from, to in Task { await model.moveSports(from: from, to: to) } } : nil)
+                if follows.sports.isEmpty { noSports.listRowBackground(Color.clear) }
+            } header: { competitionsHeading }
+            Section {
+                favourites(follows)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            } header: { heading("My favourites", id: "settings.sport.heading.favourites") }
+        } else {
+            Section { loadingOrFailed }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private var statusLines: some View {
+        if !model.message.isEmpty {
+            SportStatusLine(text: model.message).accessibilityIdentifier("settings.sport.message")
+        }
+        if !delay.message.isEmpty {
+            SportStatusLine(text: delay.message).accessibilityIdentifier("settings.sport.delay.message")
+        }
+        if model.follows != nil, model.offline {
+            PigStaleNotice(since: nil, retry: { await model.load() }, identifier: "settings.sport.offline")
+        }
+    }
+
+    @ViewBuilder
+    private var loadingOrFailed: some View {
+        if let failure = model.state.failure {
+            PigErrorState(failure: failure, retry: { await model.load() }, identifier: "settings.sport.failed")
+                #if os(iOS)
+                .listRowBackground(Color.clear)
+                #endif
+        } else {
+            SettingsSportPlaceholder()
+                #if os(iOS)
+                .listRowBackground(Color.clear)
+                #endif
+        }
+    }
+
+    /// Words only (the empty-states standard): "+ Add sport" in the heading above is the action.
+    private var noSports: some View {
+        Text(PageWords.noSportsTitle).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
+            .accessibilityIdentifier("settings.sport.empty")
+    }
+
+    private func heading(_ title: String, id: String) -> some View {
+        Text(title).font(SettingsSportType.heading).foregroundStyle(Color.pigText)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(id)
+            .textCase(nil)
+    }
+
+    // MARK: Scores
+
+    private func spoilerRow(_ on: Bool) -> some View {
+        SettingsSwitchRow(title: "Hide scores", on: on, enabled: model.canEdit, id: "settings.sport.spoilerFree") {
+            Task { await model.setSpoilerFree(!on) }
+        }
+        #if os(tvOS)
+        .settingsFirstFocus()
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Score delay: its value and ›, opening its own page (as before).
+    private var scoreDelayRow: some View {
+        let value = delay.preferences.map { ScoreDelay.text($0.scoreDelaySeconds) }
+        return Button { route = .scoreDelay } label: {
+            HStack(spacing: PigSpacing.l) {
+                Text("Score delay").font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText)
+                Spacer()
+                if let value { Text(value).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigSecondary).pigFigures() }
+                Image(systemName: "chevron.right").foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Score delay")
+        .accessibilityValue(value ?? "")
+        .accessibilityIdentifier("settings.sport.delay")
+    }
+    #endif
+
+    // MARK: My competitions
+
+    private var competitionsHeading: some View {
+        HStack(alignment: .center, spacing: PigSpacing.m) {
+            heading("My competitions", id: "settings.sport.heading.competitions")
+            Spacer(minLength: PigSpacing.m)
+            addSportButton
+        }
+        .textCase(nil)
+    }
+
+    private var addSportButton: some View {
+        Button(action: addSport) {
+            Text("+ Add sport").font(M.addSport).foregroundStyle(Color.pigAccentText).lineLimit(1)
+                #if os(tvOS)
+                .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.xs)
+                #else
+                .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
+                .background(Color.pigAccent.opacity(0.14), in: Capsule())
+                .frame(minHeight: CGFloat(PadMetrics.minTarget))
+                .contentShape(Rectangle())
+                #endif
+        }
+        #if os(tvOS)
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .disabled(!model.canEdit || model.unfollowedSports.isEmpty)
+        .accessibilityLabel("Add a sport")
+        .accessibilityIdentifier("settings.sport.add")
+    }
+
+    private func addSport() {
+        #if os(tvOS)
+        route = .addSport
+        #else
+        steps?.open(.addSport)
+        #endif
+    }
+
+    /// A followed sport: its name, then its competitions (secondary, truncated) and ›. A press opens Choose competitions.
+    private func sportRow(_ entry: SportFollows.Entry, number: Int) -> some View {
+        let text = SettingsSportHome.competitions(entry, catalog: model.catalog)
+        #if os(tvOS)
+        let lifted = reorder?.moving == entry.sport
+        return Button { press(entry.sport) } label: {
+            HStack(spacing: PigSpacing.l) {
+                Text(entry.sport).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: PigSpacing.m)
+                Text(text).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.right").font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
+            .frame(maxWidth: .infinity, minHeight: SettingsSportMetrics.rowHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        .focused($focusedSport, equals: entry.sport)
+        .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in lift(entry.sport) })
+        .disabled(reorder != nil && !lifted)
+        .modifier(SportReorderLift(lit: lifted))
+        .zIndex(lifted ? 1 : 0)
+        .onMoveCommand(perform: lifted ? { direction in step(direction) } : nil)
+        .onExitCommand(perform: lifted ? { cancelMove() } : nil)
+        .accessibilityLabel(SettingsSportHome.rowLabel(entry, number: number))
+        .accessibilityValue(text)
+        .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
+        #else
+        return Button { popUp = .competitions(entry.sport) } label: {
+            HStack(spacing: PigSpacing.m) {
+                Text(entry.sport).font(.headline).foregroundStyle(Color.primary).lineLimit(1).layoutPriority(1)
+                Spacer(minLength: 8)
+                Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.pigRaised)
+        .accessibilityLabel(SettingsSportHome.rowLabel(entry, number: number))
+        .accessibilityValue(text)
+        .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
+        #endif
+    }
+
+    #if os(tvOS)
+    private func shownSports(_ follows: SportFollows) -> [SportFollows.Entry] {
+        guard let order = reorder?.order ?? savingOrder else { return follows.sports }
+        return SportFollowLogic.orderSports(follows, order).sports
+    }
+
+    private func lift(_ sport: String) {
+        guard reorder == nil, model.canEdit, let follows = model.follows else { return }
+        let order = shownSports(follows).map(\.sport)
+        var next = SportReorder(order: order)
+        guard let index = order.firstIndex(of: sport), next.begin(index) else { return }
+        reorder = next
+        focusedSport = sport
+    }
+
+    /// Select on a sport: Choose competitions, or while one is lifted, the drop (the hold's own release is not the drop).
+    private func press(_ sport: String) {
+        guard var current = reorder else { popUp = .competitions(sport); return }
+        switch current.press() {
+        case .release:
+            reorder = current
+        case .drop(let save):
+            reorder = nil
+            guard let save else { return }
+            savingOrder = save
+            Task {
+                await model.setSportOrder(save)
+                if savingOrder == save { savingOrder = nil }
+            }
+        }
+    }
+
+    private func step(_ direction: MoveCommandDirection) {
+        guard var current = reorder else { return }
+        switch direction {
+        case .up: current.move(.up)
+        case .down: current.move(.down)
+        default: return
+        }
+        reorder = current
+    }
+
+    private func cancelMove() {
+        guard var current = reorder else { return }
+        current.cancel()
+        reorder = nil
+    }
+    #endif
+
+    // MARK: My favourites
+
+    @ViewBuilder
+    private func favourites(_ follows: SportFollows) -> some View {
+        let items = SettingsSportHome.favourites(follows, logos: frontFollows) { model.recordsAll($0, $1) }
+        let adds = SettingsSportHome.showsAddFavourite(teamIds: model.hasTeamIds)
+        if items.isEmpty && !adds {
+            Text("No favourites").font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
+                .accessibilityIdentifier("settings.sport.favourites.none")
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: 3), alignment: .leading,
+                      spacing: M.gridGap) {
+                ForEach(items) { favouriteCard($0) }
+                if adds { addFavouriteCard }
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+        }
+    }
+
+    private func favouriteCard(_ favourite: SettingsSportHome.Favourite) -> some View {
+        Button { popUp = .team(sport: favourite.sport, name: favourite.name) } label: {
+            VStack(spacing: M.cardSpacing) {
+                if let logo = favourite.logo {
+                    SportBadge(name: favourite.name, logo: logo, league: "", client: model.client, size: M.badge)
+                }
+                Text(favourite.name).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(M.cardPadding)
+            .frame(maxWidth: .infinity, minHeight: M.cardHeight)
+            .overlay(alignment: .topTrailing) {
+                // Q1: the rose ring while Record all games is on.
+                if favourite.records {
+                    PigRecordingMark(state: .willRecord, size: M.ring).padding(M.ringInset).accessibilityHidden(true)
+                }
+            }
+            #if os(iOS)
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+            #endif
+            .contentShape(Rectangle())
+        }
+        #if os(tvOS)
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(favourite.name), \(favourite.sport)")
+        .accessibilityValue(favourite.records ? "Records every game" : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("settings.sport.favourite.\(favourite.sport).\(favourite.name)")
+    }
+
+    private var addFavouriteCard: some View {
+        Button { popUp = .addFavourite } label: {
+            Text("+ Add favourite").font(M.cardName).foregroundStyle(Color.pigText)
+                .frame(maxWidth: .infinity, minHeight: M.cardHeight)
+                #if os(iOS)
+                .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+                #endif
+                .contentShape(Rectangle())
+        }
+        #if os(tvOS)
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .disabled(!model.canEdit)
+        .accessibilityLabel("Add favourite")
+        .accessibilityIdentifier("settings.sport.favourite.add")
+    }
+}
+
+// MARK: Shared parts
+
+/// An on/off row (#405: a switch, never a tick): on the TV a surface row with the switch drawn on the right (a press
+/// flips it), on the iPad the system switch. The action asks for the other state.
+struct SettingsSwitchRow: View {
+    let title: String
+    let on: Bool
+    var enabled = true
+    let id: String
+    var hint: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        #if os(tvOS)
+        Button(action: action) {
+            HStack(spacing: PigSpacing.m) {
+                Text(title).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                Spacer(minLength: 8)
+                SettingsSwitchGlyph(on: on)
+            }
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        .disabled(!enabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityHint(hint ?? "")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityIdentifier(id)
+        #else
+        Toggle(isOn: Binding(get: { on }, set: { _ in action() })) {
+            Text(title)
+        }
+        .tint(Color.pigAccent)
+        .disabled(!enabled)
+        .accessibilityHint(hint ?? "")
+        .accessibilityIdentifier(id)
+        #endif
+    }
+}
+
+/// A pop-up's search field, with the magnifier.
+struct SettingsSearchField: View {
+    let prompt: String
+    @Binding var text: String
+    let id: String
+
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .accessibilityIdentifier(id)
+        }
+        #if os(iOS)
+        .padding(.horizontal, PigSpacing.m)
+        .frame(minHeight: CGFloat(PadMetrics.minTarget))
+        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+        #endif
+    }
+}
+
+extension View {
+    /// A Settings › Sport pop-up's card: on the TV its own surface, 960 wide, growing as the pop-up opens (the iPad's is
+    /// `PadCard`'s).
+    @ViewBuilder
+    func settingsPopUpCard() -> some View {
+        #if os(tvOS)
+        self.padding(PigSpacing.xl)
+            .frame(width: SettingsSportHomeMetrics.popUpWidth, alignment: .topLeading)
+            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+            .pigPopUpCard(width: .medium)
+            .focusSection()
+        #else
+        self
+        #endif
+    }
+}
+
+// MARK: Team pop-up (Mock 9)
+
+/// A favourite's pop-up: its badge, name and sport, Favourite and Record all games, then the next game its rule has
+/// booked (none: no section). Favourite off unfollows at once with Undo (Q4, no question); Record all games on adds or
+/// turns on the team rule (with its ESPN id where the server keeps them), off removes it with Undo.
+struct SettingsTeamPopUp: View {
+    @ObservedObject var model: SportFollowSettingsModel
+    let browse: BrowseModel
+    let sport: String
+    let name: String
+    let logo: String?
+    let games: [SportsGame]
+    let presenter: AppPresenter
+    let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
+    #if os(tvOS)
+    @FocusState private var focus: Row?
+    #endif
+
+    enum Row: Hashable { case favourite, record }
+
+    private var next: SettingsSportHome.NextRecording? {
+        let browse = browse
+        return SettingsSportHome.nextRecording(rule: model.rule(sport, name), schedules: browse.schedules,
+                                               hidden: { browse.cancellationInProgress($0) }, games: games,
+                                               label: { model.label($0) }, now: Date())
+    }
+
+    var body: some View {
+        let records = model.recordsAll(sport, name)
+        let canRecord = model.canEdit && !model.ruleIsBusy(sport, name)
+        VStack(alignment: .leading, spacing: M.popUpSpacing) {
+            header
+            SettingsSwitchRow(title: "Favourite", on: true, enabled: model.canEdit, id: "settings.team.favourite") { unfollow() }
+                #if os(tvOS)
+                .focused($focus, equals: .favourite)
+                #endif
+            if model.rulesAvailable {
+                SettingsSwitchRow(title: "Record all games", on: records, enabled: canRecord, id: "settings.team.record",
+                                  hint: RecordingRule.coverage(sport: sport)) { setRecording(!records) }
+                    #if os(tvOS)
+                    .focused($focus, equals: .record)
+                    #endif
+            }
+            if let next { nextSection(next) }
+        }
+        .settingsPopUpCard()
+        #if os(tvOS)
+        .defaultFocus($focus, .favourite)
+        .task {
+            // Once the card is up, if the default focus lost the race with the cover's own (as Upcoming).
+            try? await Task.sleep(for: .milliseconds(250))
+            if focus == nil { focus = .favourite }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.team")
+    }
+
+    private var header: some View {
+        HStack(spacing: PigSpacing.l) {
+            if let logo {
+                SportBadge(name: name, logo: logo, league: "", client: model.client, size: M.popUpBadge)
+            }
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text(name).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("settings.team.name")
+                Text(sport).font(M.popUpSubtitle).foregroundStyle(Color.pigAccentText).lineLimit(1)
+            }
+        }
+    }
+
+    private func nextSection(_ next: SettingsSportHome.NextRecording) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            Divider()
+            Text("Next recording").font(M.small).foregroundStyle(Color.pigSecondary)
+            HStack(spacing: PigSpacing.s) {
+                Text(next.title).font(M.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                PigRecordingMark(state: next.mark, size: M.mark)
+            }
+            Text(next.line).font(M.small).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings.team.next")
+    }
+
+    /// Favourite off: the pop-up closes (its team is no longer a favourite), the team is unfollowed, then the Undo toast.
+    private func unfollow() {
+        let model = model, presenter = presenter, sport = sport, name = name
+        closeThen {
+            Task {
+                guard let removed = await model.unfollowNow(sport, name) else { return }
+                SettingsSportUndo.unfollowed(removed, model: model, presenter: presenter)
+            }
+        }
+    }
+
+    private func setRecording(_ on: Bool) {
+        let model = model, sport = sport, name = name
+        if on {
+            Task { await model.setRecording(sport, name, on: true, ask: { _ in true }) }
+        } else {
+            let presenter = presenter
+            SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, presenter: presenter) }
+        }
+    }
+}
+
+// MARK: Choose competitions (Mock 10)
+
+/// A sport's catalogue competitions, each with its switch; a press saves at once. The sport's last one off stops
+/// following the sport (the server keeps at least one league per sport): the pop-up closes, with Undo.
+struct SettingsCompetitionsPopUp: View {
+    @ObservedObject var model: SportFollowSettingsModel
+    let sport: String
+    let presenter: AppPresenter
+    let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
+    @State private var search = ""
+    #if os(tvOS)
+    @FocusState private var focus: String?
+    #endif
+
+    var body: some View {
+        let rows = SettingsSportHome.competitionRows(sport, catalog: model.catalog, follows: model.follows, search: search)
+        VStack(alignment: .leading, spacing: M.popUpSpacing) {
+            Text(sport).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("settings.competitions.title")
+            SettingsSearchField(prompt: "Search competitions", text: $search, id: "settings.competitions.search")
+            if rows.isEmpty {
+                Text(SportNameSearchModel.noneWords).font(M.small).foregroundStyle(Color.pigSecondary)
+                    .accessibilityIdentifier("settings.competitions.none")
+            } else {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: M.rowSpacing) {
+                        ForEach(rows) { row in
+                            SettingsSwitchRow(title: row.label, on: row.on, enabled: model.canEdit,
+                                              id: "settings.competitions.\(row.league)") { press(row) }
+                                #if os(tvOS)
+                                .focused($focus, equals: row.league)
+                                #endif
+                        }
+                    }
+                    .padding(.vertical, PigSpacing.xs)
+                    #if os(tvOS)
+                    .focusSection()
+                    #endif
+                }
+                .scrollIndicators(.hidden)
+                .frame(maxHeight: M.listHeight)
+            }
+        }
+        .settingsPopUpCard()
+        #if os(tvOS)
+        .defaultFocus($focus, rows.first?.league)
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            if focus == nil { focus = rows.first?.league }
+        }
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.competitions")
+    }
+
+    private func press(_ row: SettingsSportHome.CompetitionRow) {
+        let model = model, sport = sport, league = row.league
+        switch SettingsSportHome.press(league, entry: model.entry(sport)) {
+        case .add:
+            Task { await model.addCompetition(sport, league) }
+        case .remove:
+            Task { await model.removeCompetition(sport, league) }
+        case .stopSport:
+            let presenter = presenter
+            closeThen {
+                Task {
+                    guard let removed = await model.stopFollowingNow(sport) else { return }
+                    SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Add favourite (Mock 11)
+
+/// Search across sports (`GET sports/names/search`): rows of badge, name (S4 star when followed), competition and the
+/// Favourite switch, saved at once. Only with the server's `sportTeamIds`.
+struct SettingsAddFavouritePopUp: View {
+    @ObservedObject var model: SportFollowSettingsModel
+    let presenter: AppPresenter
+    let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
+    @StateObject private var search: SportNameSearchModel
+    @State private var text = ""
+
+    init(model: SportFollowSettingsModel, presenter: AppPresenter,
+         closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
+        _model = ObservedObject(wrappedValue: model)
+        self.presenter = presenter
+        self.closeThen = closeThen
+        _search = StateObject(wrappedValue: SportNameSearchModel(fetch: { [model] query in try await model.searchNames(query) }))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: M.popUpSpacing) {
+            Text("Add favourite").font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("settings.addFavourite.title")
+            SettingsSearchField(prompt: "Search", text: $text, id: "settings.addFavourite.search")
+            results
+        }
+        .settingsPopUpCard()
+        .onChange(of: text) { _, now in search.query(now) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.addFavourite")
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        if search.failed {
+            Text(SportNameSearchModel.failedWords).font(M.small).foregroundStyle(Color.pigSecondary)
+                .accessibilityIdentifier("settings.addFavourite.failed")
+        } else if !search.searching, !search.answered.isEmpty, search.results.isEmpty {
+            Text(SportNameSearchModel.noneWords).font(M.small).foregroundStyle(Color.pigSecondary)
+                .accessibilityIdentifier("settings.addFavourite.none")
+        }
+        if !search.results.isEmpty {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: M.rowSpacing) {
+                    ForEach(search.results) { result in row(result) }
+                }
+                .padding(.vertical, PigSpacing.xs)
+                #if os(tvOS)
+                .focusSection()
+                #endif
+            }
+            .scrollIndicators(.hidden)
+            .frame(maxHeight: M.listHeight)
+        }
+    }
+
+    private func row(_ result: SportNameSearch.Result) -> some View {
+        let on = model.isFavourite(result)
+        let competition = model.label(result.league)
+        let id = "settings.addFavourite.result.\(result.league).\(result.name)"
+        let label = HStack(spacing: PigSpacing.m) {
+            if let logo = SportBanners.cached(result.logo) {
+                SportBadge(name: result.name, logo: logo, league: result.league, client: model.client, size: M.resultBadge)
+            }
+            Text(result.name).font(M.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
+            // Q2 (S4): a followed name has the rose star after it, and the follow tint on its row.
+            SportFollowStar(followed: on)
+            Spacer(minLength: PigSpacing.m)
+            Text(competition).font(M.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
+        }
+        #if os(tvOS)
+        return Button { toggle(result, on: !on) } label: {
+            HStack(spacing: PigSpacing.m) {
+                label
+                SettingsSwitchGlyph(on: on)
+            }
+            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
+            .background {
+                if on { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSelection) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        .disabled(!model.canEdit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(result.name), \(competition)")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityIdentifier(id)
+        #else
+        return Toggle(isOn: Binding(get: { on }, set: { _ in toggle(result, on: !on) })) { label }
+            .tint(Color.pigAccent)
+            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
+            .background {
+                if on { RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous).fill(Color.pigSelection) }
+            }
+            .disabled(!model.canEdit)
+            .accessibilityLabel("\(result.name), \(competition)")
+            .accessibilityIdentifier(id)
+        #endif
+    }
+
+    private func toggle(_ result: SportNameSearch.Result, on: Bool) {
+        let model = model
+        if on {
+            Task { await model.setFavourite(result, on: true) }
+        } else {
+            let presenter = presenter
+            SettingsSportUndo.act(closeThen) {
+                Task {
+                    guard await model.setFavourite(result, on: false) else { return }
+                    SettingsSportUndo.unfavourited(result, model: model, presenter: presenter)
+                }
+            }
+        }
+    }
+}

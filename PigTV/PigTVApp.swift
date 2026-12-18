@@ -111,6 +111,8 @@ private struct SportSettingsTestScreen: View {
                 SportFollowFixtures.apply(to: model.browse?.sportFollows)
                 PageStateFixtures.apply(model)
             }
+            // 1.16.0 (Q4): the Undo toast Settings › Sport offers, as the app root draws it.
+            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
             .preferredColorScheme(fixtureScheme)
     }
 }

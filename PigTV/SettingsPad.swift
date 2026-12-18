@@ -32,7 +32,6 @@ nonisolated extension SettingsMenu {
     static func value(_ page: SettingsPage, _ facts: SettingsMenuFacts) -> String? {
         switch page {
         case .sport: sportSummary(facts.sportFollows)
-        case .recording: SettingsRecording.summary(facts.sportFollows)
         case .tvGuide: guideSummary(facts.guideShown, loaded: facts.guideLoaded)
         case .account: accountSummary(user: facts.user, server: facts.server)
         case .appearance: appearanceSummary(facts.appearance)

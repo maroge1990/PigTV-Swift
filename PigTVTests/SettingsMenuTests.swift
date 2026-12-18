@@ -4,18 +4,28 @@ import XCTest
 /// D-44 batch 6 (Apple 128): what the Settings menu lists beside its page, and the summary under each item.
 final class SettingsMenuTests: XCTestCase {
     func testTheMenuOrderSportOnlyWithFollowsAndDiagnosticsOnlyOnTheTV() {
-        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: true, isPad: false), [.sport, .recording, .account, .appearance, .labs, .diagnostics, .about])
+        XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: true, isPad: false), [.sport, .account, .appearance, .labs, .diagnostics, .about])
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, isTV: false, isPad: false), [.sport, .account, .appearance, .labs, .about],
                        "no Diagnostics on the iPad or iPhone")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: false, isTV: true, isPad: false), [.account, .appearance, .labs, .diagnostics, .about],
                        "an older server keeps no sports for the account")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: true, isPad: false),
-                       [.sport, .recording, .tvGuide, .account, .appearance, .labs, .diagnostics, .about], "1.2.0: TV Guide after Sport")
+                       [.sport, .tvGuide, .account, .appearance, .labs, .diagnostics, .about], "1.2.0: TV Guide after Sport")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: false),
                        [.sport, .account, .appearance, .labs, .about], "not on the iPhone")
         XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: true),
-                       [.sport, .recording, .tvGuide, .account, .appearance, .labs, .about],
+                       [.sport, .tvGuide, .account, .appearance, .labs, .about],
                        "1.9.0: the iPad's Edit categories… opens it (SPEC-1.9.0 G3)")
+    }
+
+    /// 1.16.0 (SPEC-sport-home.md Mock 8): no Recording item on any device; Record all games is in Settings › Sport's team
+    /// pop-up.
+    func testRecordingIsNoLongerASettingsItem() {
+        XCTAssertNil(SettingsPage(rawValue: "recording"), "1.16.0: Record all games is in the team pop-up")
+        for (isTV, isPad) in [(true, false), (false, true), (false, false)] {
+            XCTAssertEqual(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: isTV, isPad: isPad).first, .sport)
+            XCTAssertFalse(SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: isTV, isPad: isPad).map(\.title).contains("Recording"))
+        }
     }
 
     func testTheSplitViewOpensOnTheFirstPageAndThePhoneOnTheMenu() {

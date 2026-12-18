@@ -7,14 +7,14 @@ import Combine
 
 /// One page of Settings, in the menu's order.
 nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
-    /// 1.13.0 (team-recording/SPEC.md B): Recording second, after Sport (Apple TV and iPad).
-    case sport, recording, tvGuide, account, appearance, labs, diagnostics, about
+    /// 1.16.0 (SPEC-sport-home.md, Mock 8): no Recording item; a team's Record all games is in Settings › Sport's team
+    /// pop-up.
+    case sport, tvGuide, account, appearance, labs, diagnostics, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sport: "Sport"
-        case .recording: SettingsRecording.title
         case .tvGuide: "TV Guide"
         case .account: "Account"
         case .appearance: "Appearance"
@@ -27,7 +27,6 @@ nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sen
     var systemImage: String {
         switch self {
         case .sport: "sportscourt"
-        case .recording: "record.circle"
         case .tvGuide: "calendar"
         case .account: "person.crop.circle"
         case .appearance: "circle.lefthalf.filled"
@@ -54,7 +53,6 @@ nonisolated enum SettingsMenu {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
-            case .recording: SettingsRecording.isShown(sportFollows: sportFollows, isTV: isTV, isPad: isPad)
             case .tvGuide: guideCategories && (isTV || isPad)
             case .diagnostics: isTV
             default: true
@@ -527,8 +525,6 @@ struct LibrarySettings: View {
         switch item {
         case .sport:
             return SettingsMenu.sportLines(sportFollows, scoreDelay: scoreDelay)
-        case .recording:
-            return SettingsRecording.lines(sportFollows)
         case .tvGuide:
             return SettingsMenu.guideLines(model.categories)
         case .account:
@@ -574,14 +570,15 @@ struct LibrarySettings: View {
         switch item {
         case .sport:
             if let browse = model.browse {
-                SportSettingsPage(model: browse.sportFollows, title: item.title, showsTitle: !compact, me: model.user?.username,
-                                  frontFollows: browse.sportFront.front?.follows ?? [])
-            }
-        case .recording:
-            // 1.13.0: the Apple TV and the iPad (the iPhone has no Recording item).
-            if let browse = model.browse {
-                SettingsRecordingPage(model: browse.sportFollows, me: model.user?.username,
+                if compact {
+                    SportSettingsPage(model: browse.sportFollows, title: item.title, showsTitle: !compact, me: model.user?.username,
                                       frontFollows: browse.sportFront.front?.follows ?? [])
+                } else {
+                    // 1.16.0 (Mock 8): the Apple TV and the iPad: Scores, My competitions, My favourites.
+                    SettingsSportHomePage(app: model, browse: browse, title: item.title, showsTitle: !compact,
+                                          frontFollows: browse.sportFront.front?.follows ?? [],
+                                          frontGames: browse.sportFront.front?.games ?? [])
+                }
             }
         case .tvGuide:
             #if os(tvOS)

@@ -20,6 +20,8 @@ final class SportSettingsUITests: XCTestCase {
         }
     }
 
+    /// 1.16.0 (Mock 8, Mock 10): Scores, My competitions (each sport's competitions) and My favourites; a sport opens Choose
+    /// competitions with focus on its first competition, and Menu returns focus to the sport.
     @MainActor
     func testTheSectionShowsTheFollowsAndOpensASport() throws {
         continueAfterFailure = false
@@ -29,16 +31,21 @@ final class SportSettingsUITests: XCTestCase {
         // #279 (Apple 201): on the Apple TV a page opens on a press; the fixture opens Sport as a press would.
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
+        let any = app.descendants(matching: .any)
         let football = app.buttons["settings.sport.row.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].exists)
-        XCTAssertTrue(app.buttons["settings.sport.suggestion.add.League Cup"].exists, "the league suggestion offers Add")
-        XCTAssertTrue(app.buttons["settings.sport.suggestion.decline.League Cup"].exists, "and No thanks")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'League Cup has Arsenal games too'")).firstMatch.exists)
+        XCTAssertEqual(football.value as? String, "Premier League, Champions League", "its competitions")
+        XCTAssertFalse(app.buttons["settings.sport.suggestion.add.League Cup"].exists, "1.16.0: no suggestions on this page")
         let spoilers = app.buttons["settings.sport.spoilerFree"]
         XCTAssertTrue(spoilers.exists)
         XCTAssertEqual(spoilers.value as? String, "On")
-        XCTAssertTrue(app.buttons["settings.sport.add"].exists, "Add a sport")
+        XCTAssertTrue(app.buttons["settings.sport.add"].exists, "+ Add sport")
+        for id in ["Football.Arsenal", "Football.Liverpool", "Cricket.Australia"] {
+            XCTAssertTrue(any["settings.sport.favourite.\(id)"].exists, "the favourite \(id)")
+        }
+        XCTAssertTrue(app.buttons["settings.sport.favourite.add"].exists, "+ Add favourite (the fixture's server keeps team ids)")
+        XCTAssertFalse(app.buttons["settings.menu.recording"].exists, "no Recording item")
 
         // D-44 batch 6: the Sport page sits beside the Settings menu; #279 (Apple 201): pressing the menu's Sport item opens
         // it and moves focus inside.
@@ -53,21 +60,17 @@ final class SportSettingsUITests: XCTestCase {
         attach(app, "settings-sport-section")
         XCUIRemote.shared.press(.select)
 
-        XCTAssertTrue(app.buttons["settings.sport.stop"].waitForExistence(timeout: 5), "the sport's page did not open")
-        XCTAssertFalse(app.buttons["settings.sport.moveUp"].exists, "no Move up / Move down (Mark, 14 Nov 2026)")
-        XCTAssertFalse(app.buttons["settings.sport.league.Champions League.up"].exists, "nor on a league")
-        XCTAssertTrue(app.buttons["settings.sport.league.Champions League.remove"].exists, "its leagues")
-        XCTAssertTrue(app.buttons["settings.sport.addLeague.League Cup"].exists, "Add a league")
-        XCTAssertEqual(app.descendants(matching: .any)["settings.sport.name.Arsenal.record"].value as? String, "On", "Record every game")
-        XCTAssertEqual(app.descendants(matching: .any)["settings.sport.name.Liverpool.record"].value as? String, "Off")
-        // 1.12.0 (item 12, Q5b C): the row is the switch; no Unfollow button (hold Select), no star.
-        XCTAssertFalse(app.buttons["settings.sport.name.Liverpool.unfollow"].exists, "Unfollow is hold Select, not a button")
-        XCTAssertFalse(app.descendants(matching: .any)["settings.sport.name.Arsenal.record"].label.contains("★"), "no star in the team row")
-        XCTAssertTrue(app.buttons["settings.sport.follow"].exists, "Follow a team…")
-        attach(app, "settings-sport-football")
+        let first = any["settings.competitions.Premier League"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "Choose competitions did not open")
+        XCTAssertTrue(waitUntil(5) { first.hasFocus }, "focus is not on the first competition: \(focused(app).identifier)")
+        XCTAssertEqual(first.value as? String, "On")
+        XCTAssertEqual(any["settings.competitions.A-League"].value as? String, "Off")
+        XCTAssertTrue(any["settings.competitions.search"].exists, "Search competitions")
+        attach(app, "settings-sport-competitions")
 
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(football.waitForExistence(timeout: 5), "Menu goes back to Settings")
+        XCTAssertTrue(waitUntil(5) { football.hasFocus }, "Menu did not return to Football: \(focused(app).identifier)")
+        XCTAssertFalse(first.exists, "the pop-up closed")
     }
 
     /// 1.3.1 (Mark's photo): with a full account the page scrolls, and the tab bar stays on screen over it: nothing of the
@@ -179,13 +182,13 @@ final class SportSettingsUITests: XCTestCase {
         continueAfterFailure = false
         let app = launchOnCricket()
         XCUIRemote.shared.press(.select, forDuration: 1.2)
-        XCTAssertFalse(app.buttons["settings.sport.stop"].waitForExistence(timeout: 1), "the hold opened the sport's page")
+        XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1), "the hold opened Choose competitions")
         XCUIRemote.shared.press(.up)
         XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "Up did not move Cricket: \(label(app, "Cricket"))")
         XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"), "the other row renumbers live")
         attach(app, "settings-sport-reorder-lifted")
         XCUIRemote.shared.press(.select)
-        XCTAssertFalse(app.buttons["settings.sport.stop"].waitForExistence(timeout: 1), "Select drops the sport, it does not open it")
+        XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1), "Select drops the sport, it does not open it")
         XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "the drop did not keep the order")
         XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"))
         XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].hasFocus, "focus stays on the sport moved")

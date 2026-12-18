@@ -278,7 +278,8 @@ final class StagingSportTVUITests: XCTestCase {
                    + "\(app.buttons["settings.sport.spoilerFree"].value ?? "?"), failed \(any["settings.sport.failed"].exists)")
         attach(app, "settings-sport")
         press(.select)
-        if app.buttons["settings.sport.stop"].waitForExistence(timeout: 10) {
+        // 1.16.0 (Mock 10): a sport row opens Choose competitions.
+        if app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 10) {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "settings-sport-first-sport")
             press(.menu)

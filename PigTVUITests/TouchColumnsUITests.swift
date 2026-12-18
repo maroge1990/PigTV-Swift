@@ -81,7 +81,8 @@ final class TouchColumnsUITests: XCTestCase {
             XCTAssertTrue(first.waitForExistence(timeout: 15), "the menu")
             first.tap()
             let menuText = app.staticTexts.matching(NSPredicate(format: "label == 'Sport' AND identifier == ''")).firstMatch
-            let pageText = app.staticTexts["Hide scores"].firstMatch
+            // 1.16.0 (Mock 8): the page opens with its "Scores" heading.
+            let pageText = app.staticTexts["settings.sport.heading.scores"].firstMatch
             XCTAssertTrue(pageText.waitForExistence(timeout: 5), "the page's first row")
             Thread.sleep(forTimeInterval: 1)
             let name = orientation == .portrait ? "portrait" : "landscape"

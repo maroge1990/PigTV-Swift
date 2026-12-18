@@ -179,9 +179,16 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in `PigTV/`
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
 - `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
-- `SportSettingsUITests` (#200): Settings › Sport shows a suggestion, Hide scores and the followed sports; a sport opens its
-  page (leagues, Add a league, Record every game, Follow a team…) and Menu returns. Build 2 D10/D14: hold Select on the
-  second sport, Up, Select puts it first (saved, its page not opened); hold, Up, Menu puts it back and stays in Settings.
+- `SportSettingsUITests` (#200; 1.16.0 Mock 8): Settings › Sport shows Hide scores, each followed sport with its
+  competitions, My favourites and + Add favourite; a sport opens Choose competitions with focus on its first competition and
+  Menu returns to the sport. Build 2 D10/D14: hold Select on the second sport, Up, Select puts it first (saved, Choose
+  competitions not opened); hold, Up, Menu puts it back and stays in Settings.
+- `SettingsSportPopUpsUITests` / `IPadSettingsSportPopUpsUITests` (push tier, 1.16.0 Mocks 9-11, Q4): the team pop-up opens
+  on Favourite and Menu returns to its card; Favourite off unfollows at once with the Undo toast (Undo focused on the TV);
+  Record all games on, and off with Undo; a sport's last competition off removes the sport (Undo brings it back); Add
+  favourite opens on its search; no + Add favourite without the server's `sportTeamIds` (`PIGTV_UI_TEST_NO_TEAM_IDS=1`). On the
+  iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice (A-League, League Cup). Unit:
+  `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the names search's debounce).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens
