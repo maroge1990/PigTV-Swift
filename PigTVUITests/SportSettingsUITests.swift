@@ -126,14 +126,18 @@ final class SportSettingsUITests: XCTestCase {
     private func band(_ app: XCUIApplication) -> [UInt8]? {
         let image = app.screenshot().image
         guard let cg = image.cgImage else { return nil }
-        let height = Int(Self.barFoot * CGFloat(cg.width) / image.size.width)
-        guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: cg.width, height: height)) else { return nil }
-        var pixels = [UInt8](repeating: 0, count: cg.width * height * 4)
+        let scale = CGFloat(cg.width) / image.size.width
+        let height = Int(Self.barFoot * scale)
+        // 1.14.0: the tab bar's clock (top right, every tab) ticks over between the two shots; the band stops before it.
+        let clock = app.descendants(matching: .any)["page.clock"]
+        let width = clock.exists && clock.frame.minX > 0 ? min(cg.width, Int(clock.frame.minX * scale)) : cg.width
+        guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: width, height: height)) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress, width: cg.width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(crop, in: CGRect(x: 0, y: 0, width: cg.width, height: height))
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
         return drawn ? pixels : nil
