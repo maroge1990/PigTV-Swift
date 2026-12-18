@@ -309,8 +309,7 @@ struct SportUpcomingCard: View {
                 .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
                 .accessibilityIdentifier("sport.upcoming.range")
         }
-        let controls = HStack(spacing: PigSpacing.s) {
-            scopeSwitch
+        let filters = HStack(spacing: PigSpacing.s) {
             filterMenu(all: "All sports", value: chosen.sport, choices: SportScheduleRules.sports(all), id: "sport") {
                 filter.sport = $0
             }
@@ -321,10 +320,9 @@ struct SportUpcomingCard: View {
                 filter.team = $0
             }
         }
-        #if os(tvOS)
-        .focusSection()
-        .opacity(panel == nil ? 1 : 0)
-        #endif
+        let controls = HStack(spacing: PigSpacing.s) { scopeSwitch; filters }
+        // Codex 1.15.0 (Mac run, medium): a narrow iPad window, or long chosen names, never push a filter out of the card:
+        // the controls go under the title, then the filters under the scope, and last a filter's words are cut.
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: PigSpacing.m) {
                 title
@@ -335,13 +333,28 @@ struct SportUpcomingCard: View {
                 title
                 controls
             }
+            VStack(alignment: .leading, spacing: PigSpacing.s) {
+                title
+                scopeSwitch
+                filters
+            }
         }
+        #if os(tvOS)
+        .focusSection()
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.upcoming.heading")
     }
 
     /// Following / All events: two halves of one capsule, the chosen one filled.
     private var scopeSwitch: some View {
+        scopeCapsule
+            #if os(tvOS)
+            .opacity(panel == nil ? 1 : 0)
+            #endif
+    }
+
+    private var scopeCapsule: some View {
         HStack(spacing: 0) {
             ForEach(SportScheduleRules.Scope.allCases, id: \.self) { choice in
                 Button {
@@ -377,13 +390,15 @@ struct SportUpcomingCard: View {
             }
             .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
             #if !os(tvOS)
-            .fixedSize()
             .foregroundStyle(Color.pigText)
             .padding(.horizontal, SportUpcomingMetrics.pillInset)
             .frame(minHeight: SportUpcomingMetrics.pillHeight)
             .background(Color.pigRaised, in: Capsule())
             #endif
         }
+        #if os(tvOS)
+        .opacity(panel == nil ? 1 : 0)
+        #endif
         .accessibilityIdentifier("sport.upcoming.filter.\(id)")
     }
 
