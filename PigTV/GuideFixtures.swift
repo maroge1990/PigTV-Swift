@@ -266,14 +266,23 @@ enum GuideFixtures {
         model.recordingStore.rules = (try? JSONDecoder().decode([RecordingRule].self, from: Data(rules.utf8))) ?? []
         if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_CLASH"] == "1" { addClash(to: model, at: target.programme.startTime) }
         // 1.18.0 (Mocks 20-22), PIGTV_UI_TEST_SCHEDULES: "team" adds 94, a game the Collingwood rule (8) booked for
-        // tomorrow (Skip this game); "none" leaves nothing scheduled and no rules (the empty sections).
+        // tomorrow (Skip this game); "recording" adds 95, recording now (Stop asks first); "none" leaves nothing
+        // scheduled and no rules (the empty sections).
         switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCHEDULES"] {
         case "team": addTeamBooking(to: model)
+        case "recording": addRecordingNow(to: model)
         case "none":
             model.schedules = []
             model.recordingStore.rules = []
         default: break
         }
+    }
+
+    /// 1.18.0 (Mark, SPEC Q4): a one-off recording now, started 20 minutes ago, for an hour.
+    @MainActor static func addRecordingNow(to model: BrowseModel) {
+        let from = Int64(Date().timeIntervalSince1970 * 1000) - 1_200_000, to = from + 3_600_000
+        let json = #"[{"id":95,"title":"Evening News","channel_name":"ABC TV","program_start":\#(from),"program_end":\#(to),"status":"recording"}]"#
+        model.schedules += (try? JSONDecoder().decode([ScheduledRecording].self, from: Data(json.utf8))) ?? []
     }
 
     /// 1.18.0: a booking made by the team rule 8 (Collingwood), tomorrow at 7:30 pm.

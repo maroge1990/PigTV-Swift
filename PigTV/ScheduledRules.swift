@@ -155,15 +155,24 @@ nonisolated enum ScheduledRules {
         }
     }
 
-    /// The Undo toast's words ("Arsenal v Liverpool skipped").
+    /// The Undo toast's words ("Arsenal v Liverpool skipped"). Stop has none: it asks first, then stops (`asksFirst`).
     static func undoWords(_ action: Action, _ item: ScheduledRecording) -> String {
         switch action {
         case .skip: return "\(item.title) skipped"
         case .cancel: return "\(item.title) cancelled"
-        case .stop: return "Recording of \(item.title) stopped"
-        case .chooseInstead: return ""
+        case .stop, .chooseInstead: return ""
         }
     }
+
+    // MARK: Stop on a recording in progress (Mark, SPEC Q4, 18 Dec)
+
+    /// Stopping a recording in progress cannot be put back, so it asks first (as Sign out does); once answered it stops
+    /// at once, with no Undo. Skip and Cancel (nothing started yet) act at once with Undo.
+    static func asksFirst(_ action: Action) -> Bool { action == .stop }
+    static func stopQuestion(_ item: ScheduledRecording) -> String { "Stop recording \(item.title)?" }
+    static let stopMessage = "What it has recorded so far is kept."
+    static let stopConfirm = "Stop recording"
+    static let stopKeep = "Keep recording"
 
     // MARK: Recurring (item 3)
 

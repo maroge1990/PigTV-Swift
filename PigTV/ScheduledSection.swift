@@ -5,7 +5,8 @@ import SwiftUI
 // "Saturday 6 March") in start order: Start, the art (team badges, else the competition's logo, else the programme's
 // art; never invented art), the Programme (title, followed star, competition, today's state words), Channel and Scheduled
 // by. No Manage buttons: a press opens the booking's centred pop-up with its one action (Skip this game, Cancel
-// recording, Stop recording; a clash it loses keeps "Record this one instead"), which acts at once with the 10 s Undo.
+// recording, Stop recording; a clash it loses keeps "Record this one instead"), which acts at once with the 10 s Undo;
+// Stop on a recording in progress asks first, then stops at once (Mark, SPEC Q4, 18 Dec).
 // Recurring lists the rules (Sports teams, TV series): Recording rule, Coverage and Next recording; a press opens "Stop
 // recording Arsenal games" / "Stop recording this series", at once with Undo. What each says is `ScheduledRules`.
 
@@ -58,6 +59,8 @@ struct BookingRequest: Identifiable {
     let titles: [ScheduledRules.Action: String]
     let look: RecordedLook
     let meta: String
+    /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first: the card turns into the question.
+    var confirming = false
 }
 
 /// The rule pop-up asked (Mock 22).
@@ -284,7 +287,23 @@ struct RecordingsScheduledSection: View {
         }
         let model = model, presenter = presenter, rules = store.rules
         switch action {
-        case .skip, .cancel, .stop:
+        case .stop:
+            // Mark (SPEC Q4, 18 Dec): a recording in progress asks first (it cannot be put back), then stops at once,
+            // with no Undo. What it has recorded is kept.
+            guard asked.confirming else {
+                var confirm = asked
+                confirm.confirming = true
+                request = confirm
+                return
+            }
+            removing = "s:\(current.id)"
+            after.choose {
+                Task {
+                    await model.waitForMutation() // never dropped while another change is sent
+                    await model.cancel(current)
+                }
+            }
+        case .skip, .cancel:
             let words = ScheduledRules.undoWords(action, current)
             removing = "s:\(current.id)"
             after.choose {
@@ -367,6 +386,52 @@ struct BookingOptionsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             RecordedHeader(look: request.look, meta: request.meta, client: client)
+            if request.confirming {
+                question
+            } else {
+                options
+            }
+        }
+        .padding(RecordedHeaderMetrics.cardPadding)
+        .frame(width: RecordedHeaderMetrics.cardWidth)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        #endif
+        .defaultFocus($focused, request.confirming ? .stop : request.actions.first)
+        .onAppear { focused = request.confirming ? .stop : request.actions.first }
+        .onChange(of: request.confirming) { _, now in if now { focused = .stop } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("scheduled.options")
+    }
+
+    /// Mark (SPEC Q4): "Stop recording X?" with Stop recording / Keep recording (as the 1.17.0 Stop and delete asks).
+    private var question: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.s) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                Text(ScheduledRules.stopQuestion(request.item)).font(.system(size: RecordedText.title, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(ScheduledRules.stopMessage).font(.system(size: RecordedText.meta))
+                    .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("scheduled.stop.question")
+            Button { pick(.stop) } label: {
+                Text(ScheduledRules.stopConfirm).foregroundStyle(Color.pigDangerText).lineLimit(1)
+            }
+            .buttonStyle(RecordedRowStyle())
+            .focused($focused, equals: .stop)
+            .accessibilityIdentifier("scheduled.stop.confirm")
+            Button(action: close) {
+                Text(ScheduledRules.stopKeep).foregroundStyle(Color.pigText).lineLimit(1)
+            }
+            .buttonStyle(RecordedRowStyle())
+            .accessibilityIdentifier("scheduled.stop.keep")
+        }
+    }
+
+    private var options: some View {
             VStack(spacing: PigSpacing.s) {
                 ForEach(request.actions) { action in
                     Button { pick(action) } label: {
@@ -378,18 +443,6 @@ struct BookingOptionsCard: View {
                     .accessibilityIdentifier("scheduled.option.\(action.rawValue)")
                 }
             }
-        }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-        #if os(tvOS)
-        .focusSection()
-        .onExitCommand(perform: cover == nil ? close : nil)
-        #endif
-        .defaultFocus($focused, request.actions.first)
-        .onAppear { focused = request.actions.first }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("scheduled.options")
     }
 }
 

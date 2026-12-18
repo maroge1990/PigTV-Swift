@@ -144,7 +144,7 @@ final class ScheduledRulesTests: XCTestCase {
         XCTAssertEqual(ScheduledRules.actionTitle(.chooseInstead, game, rules: rules), "Record this one instead")
         XCTAssertEqual(ScheduledRules.undoWords(.skip, game), "Arsenal v Liverpool skipped")
         XCTAssertEqual(ScheduledRules.undoWords(.cancel, booking(1, "The Movie", at: base)), "The Movie cancelled")
-        XCTAssertEqual(ScheduledRules.undoWords(.stop, booking(1, "The Movie", at: base)), "Recording of The Movie stopped")
+        XCTAssertEqual(ScheduledRules.undoWords(.stop, booking(1, "The Movie", at: base)), "", "Stop has no Undo: it asks first")
     }
 
     func testARuleUnknownIsStillARuleBooking() {
@@ -251,5 +251,19 @@ final class ScheduledRulesTests: XCTestCase {
         XCTAssertEqual(ScheduledRules.key(stoppedRule: 1), "rule-bookings:1")
         XCTAssertFalse(ScheduledRules.key(stoppedRule: 1).hasPrefix("rule:"), "never settled with the rules")
         XCTAssertEqual(ScheduledRules.withoutStoppedRules(items, hidden: [ScheduledRules.key(stoppedRule: 1)]).map(\.id), [2, 3])
+    }
+
+    /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first (then stops at once, no Undo); Skip and Cancel
+    /// act at once with Undo.
+    func testStopOnARecordingInProgressAsksFirst() {
+        let now = booking(1, "The Movie", at: base - hour, status: "recording")
+        XCTAssertEqual(ScheduledRules.actions(now, rules: []), [.stop])
+        XCTAssertTrue(ScheduledRules.asksFirst(.stop))
+        XCTAssertFalse(ScheduledRules.asksFirst(.skip))
+        XCTAssertFalse(ScheduledRules.asksFirst(.cancel))
+        XCTAssertFalse(ScheduledRules.asksFirst(.chooseInstead))
+        XCTAssertEqual(ScheduledRules.stopQuestion(now), "Stop recording The Movie?")
+        XCTAssertEqual(ScheduledRules.stopMessage, "What it has recorded so far is kept.")
+        XCTAssertEqual([ScheduledRules.stopConfirm, ScheduledRules.stopKeep], ["Stop recording", "Keep recording"])
     }
 }

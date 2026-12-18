@@ -27,9 +27,11 @@ final class IPadRecordingsUITests: XCTestCase {
     #if os(iOS)
     private var device: String { max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300 ? "ipad-13" : "ipad-11" }
 
-    private func launch(_ orientation: UIDeviceOrientation, card: String? = nil, rows: [[String: Any]] = []) throws -> XCUIApplication {
+    private func launch(_ orientation: UIDeviceOrientation, card: String? = nil, rows: [[String: Any]] = [],
+                        schedules: String? = nil) throws -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
+        if let schedules { app.launchEnvironment["PIGTV_UI_TEST_SCHEDULES"] = schedules }
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         if let card { app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_CARD"] = card }
@@ -138,6 +140,41 @@ final class IPadRecordingsUITests: XCTestCase {
             attach(app, "1170-recording-card-\(device)-\(name(orientation))")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "a tap outside closes it")
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first; Keep recording changes nothing; Stop
+    /// recording stops at once, with no Undo toast.
+    @MainActor
+    func testStoppingARecordingInProgressAsksFirst() throws {
+        #if os(iOS)
+        try padOnly()
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            let app = try launch(orientation, schedules: "recording")
+            let any = app.descendants(matching: .any)
+            XCTAssertTrue(app.buttons["recordings.section.scheduled"].waitForExistence(timeout: 15))
+            app.buttons["recordings.section.scheduled"].tap()
+            let row = app.buttons["scheduled.row.95"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "the recording now")
+            row.tap()
+            app.buttons["scheduled.option.stop"].tap()
+            XCTAssertTrue(any["scheduled.stop.question"].waitForExistence(timeout: 3), "it asks first")
+            XCTAssertTrue(any["scheduled.stop.question"].label.contains("Stop recording Evening News?"))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "1180-stop-question-\(device)-\(name(orientation))")
+            app.buttons["scheduled.stop.keep"].tap()
+            XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "Keep recording closes it")
+            XCTAssertTrue(row.exists)
+            XCTAssertFalse(any["undo.toast"].exists, "nothing done")
+            row.tap()
+            app.buttons["scheduled.option.stop"].tap()
+            app.buttons["scheduled.stop.confirm"].tap()
+            XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5))
+            XCTAssertFalse(any["undo.toast"].waitForExistence(timeout: 2), "stopped at once, no Undo")
             app.terminate()
         }
         #else

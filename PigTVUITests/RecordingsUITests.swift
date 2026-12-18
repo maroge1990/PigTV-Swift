@@ -278,6 +278,40 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertNotEqual(at, "scheduled.row.92")
     }
 
+    /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first ("Stop recording X?", Stop recording / Keep
+    /// recording); Keep recording (or Menu) changes nothing; once answered it stops at once, with no Undo toast.
+    @MainActor
+    func testStoppingARecordingInProgressAsksFirst() throws {
+        let app = launchSection("scheduled", schedules: "recording")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["scheduled.row.95"].waitForExistence(timeout: 10))
+        open(app, row: "scheduled.row.95", popUp: "scheduled.options")
+        let stop = app.buttons["scheduled.option.stop"]
+        XCTAssertEqual(stop.label, "Stop recording")
+        for _ in 0..<20 where !stop.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        XCUIRemote.shared.press(.select)
+        let question = any["scheduled.stop.question"]
+        XCTAssertTrue(question.waitForExistence(timeout: 3), "it asks first")
+        XCTAssertTrue(question.label.contains("Stop recording Evening News?"), question.label)
+        XCTAssertTrue(app.buttons["scheduled.stop.keep"].exists, "Keep recording")
+        let confirm = app.buttons["scheduled.stop.confirm"]
+        for _ in 0..<20 where !confirm.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertTrue(confirm.hasFocus, "Stop recording has focus")
+        XCTAssertFalse(any["undo.toast"].exists, "nothing done yet")
+        attach(app, "1180-stop-question")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "Menu keeps it recording")
+        XCTAssertTrue(app.buttons["scheduled.row.95"].exists)
+        XCTAssertFalse(any["undo.toast"].exists)
+        open(app, row: "scheduled.row.95", popUp: "scheduled.options")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        for _ in 0..<20 where !confirm.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "answered: the pop-up goes")
+        XCTAssertFalse(any["undo.toast"].waitForExistence(timeout: 2), "stopped at once, no Undo")
+    }
+
     /// Mock 20 / #12 (D-42): a booking that loses its clash still says so, and its press still reaches "Record this one
     /// instead", which asks first (PIGTV_UI_TEST_CLASH=1: 92 wins, 93 loses).
     @MainActor
