@@ -46,13 +46,14 @@ struct SportFrontView: View {
         NavigationStack(path: $navigation.path) {
             Group {
                 #if os(tvOS)
-                SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+                // 1.14.0 (SPEC-sport-home.md, Mock 4): the three-column Sport home (Catch up, Live now, Coming up).
+                SportHomePage(app: app, browse: browse)
                 #else
                 // sport-followed-redesign (8 Dec 2026): an iPad in landscape draws the Apple TV page (AgreedIPadL); the
                 // iPhone its own, and an iPad in portrait the iPhone's widened (AgreedPhone, AgreedIPadP).
                 if PadIdiom.isPad {
-                    // 1.8.0 (iPad parity, B): one iPad page in both orientations (IP7, IP9).
-                    SportFrontPadPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+                    // 1.14.0 (Mock 4): the three-column Sport home, its sections stacked in portrait.
+                    SportHomePage(app: app, browse: browse)
                 } else if layout == .tv {
                     SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
                 } else {

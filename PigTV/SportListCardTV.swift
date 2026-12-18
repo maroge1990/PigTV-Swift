@@ -18,6 +18,11 @@ struct SportTVListCard<Item: Identifiable, Row: View>: View {
     let upcoming: (Item) -> Bool
     let start: (Item) -> Double
     @ViewBuilder let row: (Item) -> Row
+    /// 1.14.0 (All live games, Mock 5 B): the count after the title ("15 games") in place of the live note, the filter
+    /// pills at the header's right, and no page limit (the list scrolls past 45). An empty `kicker` draws none.
+    var count: String? = nil
+    var accessory: AnyView? = nil
+    var unbounded = false
     @FocusState private var focus: Item.ID?
 
     private typealias R = SportListCardRules
@@ -30,7 +35,7 @@ struct SportTVListCard<Item: Identifiable, Row: View>: View {
 
     var body: some View {
         let ordered = R.ordered(items, live: live)
-        if let layout = R.layout(count: ordered.count) {
+        if let layout = R.layout(count: ordered.count, unbounded: unbounded) {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
                 header(live: ordered.filter(live).count)
                 if layout.scrolls {
@@ -60,20 +65,32 @@ struct SportTVListCard<Item: Identifiable, Row: View>: View {
     }
 
     private func header(live: Int) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xs) {
-            Text(kicker).font(.system(size: PigType.kicker, weight: .bold)).foregroundStyle(Color.pigAccentText).lineLimit(1)
-            HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
-                Text(title).font(.system(size: PigType.sectionTitle, weight: .heavy)).lineLimit(1)
-                if let note = R.liveNote(live) {
-                    Text("· \(note)").font(.system(size: PigType.caption, weight: .semibold))
-                        .foregroundStyle(Color.pigSecondary).lineLimit(1)
+        HStack(alignment: .center, spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                if !kicker.isEmpty {
+                    Text(kicker).font(.system(size: PigType.kicker, weight: .bold)).foregroundStyle(Color.pigAccentText).lineLimit(1)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
+                    Text(title).font(.system(size: count == nil ? PigType.sectionTitle : PigType.pageTitle, weight: .heavy))
+                        .lineLimit(1)
+                    if let count {
+                        Text(count).font(.system(size: PigType.cardTitle)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    } else if let note = R.liveNote(live) {
+                        Text("· \(note)").font(.system(size: PigType.caption, weight: .semibold))
+                            .foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    }
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(count.map { [title, $0].joined(separator: ", ") }
+                                     ?? [kicker, R.title(title, live: live)].filter { !$0.isEmpty }.joined(separator: ", ")))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("sport.list.heading")
+            if let accessory {
+                Spacer(minLength: PigSpacing.m)
+                accessory.focusSection()
+            }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text([kicker, R.title(title, live: live)].joined(separator: ", ")))
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("sport.list.heading")
     }
 
     /// Filled across the rows (the live ones form the top row), each item on its own tile, the page's row height.

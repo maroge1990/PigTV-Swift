@@ -127,6 +127,8 @@ final class SportSpoilersTests: XCTestCase {
             if text.contains(".onChange(of:") { return false }
             // The Apple TV front page's pure seam (it calls SportSpoilers.hidden itself; testTVFrontPageHonoursTheAnswersSpoilerFree checks it).
             if line.file == "SportFrontTVPage.swift" && text.contains("Self.scoresHidden(preference:") { return false }
+            // 1.14.0: the TV and iPad Sport home's seam, the same shape (SportHomeRulesTests checks it).
+            if line.file == "SportHomePage.swift" && text.contains("Self.scoresHidden(preference:") { return false }
             if line.file == "SportPageParts.swift" && text.contains("var sportHidesSpoilers: Bool") { return false }
             return true
         }

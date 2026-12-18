@@ -62,6 +62,13 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
   /// absent when none or from an older server. Decoded leniently: malformed is absent, never the card.
   var venue: Lenient<Venue>? = nil
 
+  /// C-R since server 3.10.0 (1.14.0, additive): the competition's own logo (ESPN's league or series logo, the F1 logo),
+  /// a logo-cache path, null when none; absent from an older server. Decoded leniently: malformed is absent.
+  var competitionLogo: Lenient<String>? = nil
+
+  /// The competition's logo when it is a same-server logo-cache path (never a source URL), else nil.
+  var cachedCompetitionLogo: String? { competitionLogo?.value.flatMap { FixtureText.cached($0) } }
+
   /// The venue's name ("Bank of America Stadium"), nil when none.
   var venueName: String? { venue?.value.flatMap { $0.name.isEmpty ? nil : $0.name } }
 

@@ -3,7 +3,7 @@ import XCTest
 // #298 (batch L, 11 Nov 2026): Sport pages laid out at the Apple TV's fixed widths on screens that have less room. An
 // 11-inch iPad in landscape: the Formula 1 page's session tiles needed about 1,330 pt of 1,146, so the page was wider
 // than the screen and the banner's back button went off the left. The Apple TV: the tiles ran about 40 pt past the page's
-// right edge. An iPad in portrait: the banner's buttons broke inside their words ("Watc/h"). An iPhone at the largest
+// right edge. An iPad in portrait: the banner's buttons broke inside their words ("Watc/h"; 1.14.0: no banner). An iPhone at the largest
 // text size: the Sport header cut "Sport" to "S…". On PigTVTests/Fixtures/sport-pages-d43.json (times moved to the
 // clock), no server. Screenshots go to the attachments (T3).
 final class SportFitUITests: XCTestCase {
@@ -112,32 +112,7 @@ final class SportFitUITests: XCTestCase {
     }
 
     #if os(iOS)
-    /// An iPad's Sport front page in both orientations: the banner's buttons sit on one line (none taller than the others,
-    /// as a button whose words wrap is), inside the banner.
-    @MainActor
-    func testTheBannersButtonsKeepTheirWordsWhole() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
-            XCUIDevice.shared.orientation = orientation
-            let app = try launch()
-            let any = app.descendants(matching: .any)
-            let banner = any["sport.front.banners"]
-            XCTAssertTrue(banner.waitForExistence(timeout: 15), "\(name): the banner")
-            Thread.sleep(forTimeInterval: 1)
-            attach(app, "298-banner-\(device)-\(name)")
-            let buttons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.banner.button.'")).allElementsBoundByIndex
-            XCTAssertGreaterThanOrEqual(buttons.count, 1, "\(name): the banner's buttons")
-            let heights = buttons.map(\.frame.height)
-            print("WIDTH298 banner \(name) " + buttons.map { "\($0.identifier) \($0.frame)" }.joined(separator: ", "))
-            // A wrapped label adds a line (about 20 pt); a shrunk one is a point or two shorter.
-            XCTAssertLessThanOrEqual((heights.max() ?? 0) - (heights.min() ?? 0), 4, "\(name): a button is taller (its words wrapped): \(heights)")
-            for button in buttons {
-                XCTAssertLessThanOrEqual(button.frame.height, 60, "\(name): \(button.identifier) is two lines tall")
-                XCTAssertLessThanOrEqual(button.frame.maxX, banner.frame.maxX, "\(name): \(button.identifier) runs past the banner")
-            }
-            app.terminate()
-        }
-    }
+    // 1.14.0: the iPad Sport home has no banner, so its buttons' fit test went with it (IPadSportHomeUITests is the page's).
 
     /// An iPhone at the largest text size: the Sport header's title and date and the sports' titles stay whole and on
     /// screen (before, "S… We… Sc…"). Build 2 (D7): the header has no Scores chip.

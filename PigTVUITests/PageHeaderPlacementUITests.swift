@@ -135,6 +135,15 @@ final class PageHeaderPlacementUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "a page title")
         let today = Date().formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         XCTAssertFalse(app.staticTexts[today].exists, "the header's date")
+        // 1.14.0 (SPEC-sport-home.md): the home is its three columns from under the tab bar; the time is the tab bar's
+        // clock (top right, every tab), never a header.
+        for column in ["catchUp", "liveNow", "comingUp"] {
+            let section = app.descendants(matching: .any)["sport.home.\(column)"]
+            XCTAssertTrue(section.waitForExistence(timeout: 10), "the \(column) column")
+            XCTAssertGreaterThanOrEqual(section.frame.minY, 140 - 1, "\(column) starts under the tab bar: \(section.frame)")
+        }
+        let clock = app.descendants(matching: .any)["page.clock"]
+        XCTAssertTrue(clock.waitForExistence(timeout: 5), "the tab bar's clock")
         #else
         func title(_ name: String) -> XCUIElement {
             app.staticTexts.matching(identifier: "page.header.title").matching(NSPredicate(format: "label == %@", name)).firstMatch
@@ -144,6 +153,8 @@ final class PageHeaderPlacementUITests: XCTestCase {
             // 1.8.0 (A3): no header row (no title, no date) on the iPad Sport home; the pig on the tab line stands for it.
             XCTAssertTrue(app.descendants(matching: .any)["sport.pad.pig"].waitForExistence(timeout: 15), "the pig on the tab line")
             XCTAssertFalse(sport.exists, "A3: no page title")
+            // 1.14.0: the three-section home under it.
+            XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 10), "Live now")
             return
         }
         XCTAssertTrue(sport.waitForExistence(timeout: 15), "the Sport front page has the shared page header")

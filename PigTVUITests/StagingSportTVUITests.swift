@@ -2,8 +2,9 @@ import XCTest
 
 #if os(tvOS)
 // T3 against the Unraid staging server (fake providers, ESPN's free feeds): signs in with the remote, then attaches
-// screenshots of the Sport front page (its banners, moving along them), each sport page opened from its chip, the
-// second league where a sport has two, and Settings › Sport.
+// screenshots of the Sport home (1.14.0: its three columns, focus moved across them), each sport page (opened with
+// PIGTV_UI_TEST_OPEN_SPORT in a launch of its own: the home has no chips), the second league where a sport has two, and
+// Settings › Sport.
 // Read-only: no follow, switch or recording is changed. Skipped unless the test runner is given the staging address and
 // its throwaway login (TEST_RUNNER_PIGTV_STAGING_URL, …_USER, …_PASS); never a real server.
 final class StagingSportTVUITests: XCTestCase {
@@ -142,12 +143,14 @@ final class StagingSportTVUITests: XCTestCase {
         return true
     }
 
-    /// From the front page, opens `sport` by its chip; its page, or nil.
-    private func open(_ app: XCUIApplication, sport: String) -> Bool {
-        let target = app.buttons["sport.chip.\(sport)"]
-        guard target.exists, focus(app, on: target) else { return false }
-        press(.select)
-        return app.descendants(matching: .any)["sport.page.\(sport)"].waitForExistence(timeout: 15)
+    /// 1.14.0: the Sport home has no sport chips, so `sport`'s page opens in a launch of its own with
+    /// PIGTV_UI_TEST_OPEN_SPORT (Debug builds; once a launch), still signed in from the first; its page, or false.
+    private func open(_ app: XCUIApplication, sport: String, url: String, user: String, pass: String) -> Bool {
+        app.terminate()
+        app.launchEnvironment["PIGTV_UI_TEST_OPEN_SPORT"] = sport
+        app.launch()
+        signIn(app, url: url, user: user, pass: pass)
+        return app.descendants(matching: .any)["sport.page.\(sport)"].waitForExistence(timeout: 40)
     }
 
     private func back(_ app: XCUIApplication, from sport: String) {
@@ -185,7 +188,7 @@ final class StagingSportTVUITests: XCTestCase {
         signIn(app, url: url, user: user, pass: pass)
         var log: [String] = []
 
-        // 1. The front page with its banner.
+        // 1. The Sport home (1.14.0: its three columns, Catch up, Live now and Coming up).
         let sportTab = app.tabBars.buttons["Sport"]
         XCTAssertTrue(sportTab.waitForExistence(timeout: 40), "not signed in")
         let any = app.descendants(matching: .any)
@@ -193,27 +196,26 @@ final class StagingSportTVUITests: XCTestCase {
             XCTAssertTrue(focus(app, on: sportTab, presses: 10)); press(.select)
         }
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 30), "the front page did not open")
-        let banners = any["sport.front.banners"]
-        XCTAssertTrue(banners.waitForExistence(timeout: 30), "no banners")
+        XCTAssertTrue(any["sport.home.liveNow"].waitForExistence(timeout: 30) || any["sport.front.empty"].exists,
+                      "no Sport home columns")
         Thread.sleep(forTimeInterval: 3)
-        let title = any.bannerTitle
-        let chips = identifiers(app, "sport.chip.").map { String($0.dropFirst("sport.chip.".count)) }
-        log.append("front: banner \"\(title.exists ? title.label : "none")\", empty \(any["sport.front.empty"].exists)"
-                   + ", row \(any["sport.front.row"].exists), quiet \(any["sport.front.quiet"].exists), chips \(chips)"
+        let headings = ["catchUp", "liveNow", "comingUp"].map { column in
+            let heading = any["sport.home.heading.\(column)"]
+            return heading.exists ? heading.label : "\(column): none"
+        }
+        log.append("front: \(headings), empty \(any["sport.front.empty"].exists)"
                    + ", stale \(any["sport.front.stale"].exists), scoresUnavailable \(any["sport.front.scoresUnavailable"].exists)")
         attach(app, "front")
 
-        // 2. The carousel: into the banner, then right along its tiles to the next follows.
-        for _ in 0..<4 where !focused(app).identifier.hasPrefix("sport.front.banner.") { press(.down) }
-        for index in 0..<3 {
-            let before = title.exists ? title.label : ""
-            for _ in 0..<10 where (title.exists ? title.label : "") == before { press(.right) }
+        // 2. Focus across the columns (read-only: no press).
+        for (index, move) in [XCUIRemote.Button.left, .right, .right].enumerated() {
+            press(move)
             Thread.sleep(forTimeInterval: 1)
-            log.append("banner \(index + 1): \"\(title.exists ? title.label : "none")\", focus \(focused(app).identifier)")
-            attach(app, "front-banner-\(index + 1)")
+            log.append("column move \(index + 1): focus \(focused(app).identifier)")
+            attach(app, "front-column-\(index + 1)")
         }
 
-        // 3. Each sport page from its chip.
+        // 3. Each sport page, in a launch of its own (no chips on the home).
         let pages: [(sport: String, name: String, then: [(title: String, name: String)])] = [
             ("Motorsport", "motorsport", [("NASCAR", "motorsport-nascar")]),
             ("American football", "american-football-nfl", []),
@@ -224,7 +226,7 @@ final class StagingSportTVUITests: XCTestCase {
             ("Combat", "combat-ufc", []),
         ]
         for page in pages {
-            guard open(app, sport: page.sport) else {
+            guard open(app, sport: page.sport, url: url, user: user, pass: pass) else {
                 XCTFail("could not open \(page.sport) (focus \(focused(app).identifier))")
                 log.append("\(page.sport): NOT OPENED")
                 continue

@@ -1,0 +1,244 @@
+import XCTest
+@testable import PigTV
+
+/// 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B, Q1, Q2, Q5): the Apple TV and iPad Sport home's three columns as pure
+/// rules, over `sport-front-0381.json` at its `now`: the Packers live (followed), the NBA live (a later start), the Chiefs
+/// to come, the F1 race to come (followed, no sides), the cricket on air with no status, a finished Packers game. Before
+/// 1.14.0 none of these existed (the home was the banner carousel, the live row and the sport chips).
+@MainActor
+final class SportHomeRulesTests: XCTestCase {
+    static let packersLive = "espn:football/nfl:401"
+    static let nba = "espn:basketball/nba:1"
+    static let chiefs = "espn:football/nfl:406"
+    static let f1 = "espn:racing/f1:1"
+    static let packersFinished = "espn:football/nfl:405"
+
+    private func front(_ change: (inout [String: Any]) -> Void = { _ in },
+                       games edit: (inout [[String: Any]]) -> Void = { _ in }) throws -> SportFront {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: SportFrontTests.fixture()) as? [String: Any])
+        var games = json["games"] as? [[String: Any]] ?? []
+        edit(&games)
+        json["games"] = games
+        change(&json)
+        return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    private static func edit(_ games: inout [[String: Any]], _ id: String, _ change: (inout [String: Any]) -> Void) {
+        for index in games.indices where games[index]["id"] as? String == id { change(&games[index]) }
+    }
+
+    private func recording(_ json: String) throws -> Recording { try JSONDecoder().decode(Recording.self, from: Data(json.utf8)) }
+
+    // MARK: Columns
+
+    func testLiveNowPutsFollowedGamesFirstThenTheMostRecentStart() throws {
+        let f = try front()
+        XCTAssertEqual(SportHomeRules.live(f).map(\.id), [Self.packersLive, Self.nba], "the followed Packers lead")
+        let unfollowed = try front(games: { Self.edit(&$0, Self.packersLive) { $0["followed"] = false } })
+        XCTAssertEqual(SportHomeRules.live(unfollowed).map(\.id), [Self.nba, Self.packersLive],
+                       "without a follow, the most recent start first (the row's order)")
+    }
+
+    func testComingUpIsEveryGameToComeSoonestFirstWithNothingLiveOrFinished() throws {
+        let f = try front()
+        XCTAssertEqual(SportHomeRules.comingUp(f).map(\.id), [Self.chiefs, Self.f1])
+    }
+
+    func testComingUpHasNoTwelveHourCutButTheFeedsOwnHorizon() throws {
+        let f = try front(games: { Self.edit(&$0, Self.chiefs) { $0["start"] = (($0["start"] as? Double) ?? 0) + 6 * 86_400_000 } })
+        XCTAssertEqual(SportHomeRules.comingUp(f).map(\.id), [Self.f1, Self.chiefs], "a game six days on is still listed")
+    }
+
+    func testTheHomeShowsThreeCardsAColumn() {
+        XCTAssertEqual(SportHomeRules.shown(Array(1...7)), [1, 2, 3])
+        XCTAssertEqual(SportHomeRules.shown([1, 2]), [1, 2], "fewer when there are fewer")
+        XCTAssertFalse(SportHomeRules.opens(count: 0), "an empty heading opens nothing")
+        XCTAssertTrue(SportHomeRules.opens(count: 1))
+    }
+
+    func testCatchUpIsUnwatchedOrPartlyWatchedSportRecordingsNewestFirst() throws {
+        let rows = try [
+            recording(#"{"id":1,"title":"News","status":"completed","started_at":100}"#),
+            recording(#"{"id":2,"title":"Packers v Bears","status":"completed","gameId":"g2","started_at":200}"#),
+            recording(#"{"id":3,"title":"Old game","status":"completed","gameId":"g3","started_at":300,"watched":true}"#),
+            recording(#"{"id":4,"title":"Part","status":"completed","gameId":"g4","started_at":400,"position_sec":600,"duration_sec":7200}"#),
+            recording(#"{"id":5,"title":"On now","status":"recording","gameId":"g5","started_at":500,"watch_live":true}"#),
+            recording(#"{"id":6,"title":"On now, no start","status":"recording","gameId":"g6","started_at":600}"#),
+            recording(#"{"id":7,"title":"Failed","status":"failed","gameId":"g7","started_at":700}"#),
+        ]
+        XCTAssertEqual(SportHomeRules.catchUp(rows).map(\.id), [5, 4, 2],
+                       "not a game's, watched, not playable from its start or failed: left out")
+        XCTAssertEqual(SportHomeRules.catchUp(rows) { $0.id == 4 }.map(\.id), [5, 2], "one waiting on its Undo is left out")
+    }
+
+    func testFirstFocusIsTheFirstLiveGameElseCatchUpElseComingUp() throws {
+        let f = try front()
+        let rows = [try recording(#"{"id":9,"title":"G","status":"completed","gameId":"g"}"#)]
+        XCTAssertEqual(SportHomeRules.firstFocus(catchUp: rows, live: SportHomeRules.live(f), comingUp: SportHomeRules.comingUp(f)),
+                       "sport.home.liveNow.\(Self.packersLive)")
+        XCTAssertEqual(SportHomeRules.firstFocus(catchUp: rows, live: [], comingUp: SportHomeRules.comingUp(f)), "sport.home.catchUp.9")
+        XCTAssertEqual(SportHomeRules.firstFocus(catchUp: [], live: [], comingUp: SportHomeRules.comingUp(f)),
+                       "sport.home.comingUp.\(Self.chiefs)")
+        XCTAssertNil(SportHomeRules.firstFocus(catchUp: [], live: [], comingUp: []))
+    }
+
+    // MARK: Marks (Q1 A)
+
+    func testWillRecordIsTheRoseRingAndRecordingNowTheDotNeverWords() throws {
+        let f = try front(games: {
+            Self.edit(&$0, Self.chiefs) { $0["recording"] = ["scheduleId": 4, "status": "scheduled"] }
+            Self.edit(&$0, Self.packersLive) { $0["recording"] = ["scheduleId": 5, "status": "recording"] }
+        })
+        XCTAssertEqual(SportHomeRules.mark(try XCTUnwrap(f.game(Self.chiefs)), waiting: false), .willRecord)
+        XCTAssertEqual(SportHomeRules.mark(try XCTUnwrap(f.game(Self.packersLive)), waiting: false), .recording)
+        XCTAssertEqual(SportHomeRules.mark(try XCTUnwrap(f.game(Self.f1)), waiting: true), .willRecord,
+                       "a rule waiting for its listing will record")
+        XCTAssertNil(SportHomeRules.mark(try XCTUnwrap(f.game(Self.f1)), waiting: false))
+        XCTAssertEqual(PigRecordingState.willRecord.shape, .ring)
+        XCTAssertEqual(PigRecordingState.colourRole(overVideo: false), "pigAccent", "rose, never red")
+    }
+
+    // MARK: Scores and spoilers
+
+    func testLiveCardsShowEachSidesScore() throws {
+        let f = try front()
+        let scores = try XCTUnwrap(SportHomeRules.scores(try XCTUnwrap(f.game(Self.packersLive)), in: f, hidden: false))
+        XCTAssertEqual(scores.map(\.value), ["7", "3"])
+    }
+
+    func testNoScoreIsShownWhereTheFrontPageWithholdsIt() throws {
+        let f = try front()
+        let game = try XCTUnwrap(f.game(Self.packersLive))
+        XCTAssertNil(SportHomeRules.scores(game, in: f, hidden: true), "the account hides scores")
+        let spoilerFree = try front { $0["spoilerFree"] = true }
+        XCTAssertNil(SportHomeRules.scores(try XCTUnwrap(spoilerFree.game(Self.packersLive)), in: spoilerFree, hidden: false),
+                     "the answer hides them")
+        let noFeed = try front { $0["scores"] = "unavailable" }
+        XCTAssertNil(SportHomeRules.scores(try XCTUnwrap(noFeed.game(Self.packersLive)), in: noFeed, hidden: false),
+                     "no scores feed: no score at all")
+        XCTAssertTrue(SportHomePage.scoresHidden(preference: true, front: f), "the page's decision: the account's choice")
+        XCTAssertTrue(SportHomePage.scoresHidden(preference: false, front: spoilerFree), "or the answer's")
+        XCTAssertFalse(SportHomePage.scoresHidden(preference: false, front: f))
+    }
+
+    func testACricketScoreShowsItsCurrentInningsWithTheOversApart() {
+        XCTAssertEqual(SportHomeRules.score("326/4 & 120/2 (35.2 ov)"), .init(value: "120/2", overs: "35.2 ov"))
+        XCTAssertEqual(SportHomeRules.score("287/5 (84.2 ov)"), .init(value: "287/5", overs: "84.2 ov"))
+        XCTAssertEqual(SportHomeRules.score("24"), .init(value: "24", overs: nil))
+        XCTAssertEqual(SportHomeRules.score(""), .init(value: "–", overs: nil), "a side yet to bat")
+    }
+
+    // MARK: Cards' words
+
+    func testTopLineIsTheCompetitionAndAStageButNeverALeagueRound() throws {
+        let labels = ["NFL": "National Football League"]
+        let f = try front(games: {
+            Self.edit(&$0, Self.chiefs) { $0["stage"] = "Round 20" }
+            Self.edit(&$0, Self.f1) { $0["stage"] = "Quarter-finals" }
+        })
+        XCTAssertEqual(SportHomeRules.topLine(try XCTUnwrap(f.game(Self.chiefs)), labels: labels),
+                       .init(competition: "National Football League", stage: nil))
+        XCTAssertEqual(SportHomeRules.topLine(try XCTUnwrap(f.game(Self.f1)), labels: labels).stage, "Quarter-finals")
+    }
+
+    func testASingleEventShowsItsTitleAndSession() throws {
+        let f = try front()
+        let lines = SportHomeRules.eventLines(try XCTUnwrap(f.game(Self.f1)))
+        XCTAssertEqual(lines.subtitle, "Race")
+        XCTAssertFalse(lines.title.isEmpty)
+    }
+
+    func testCatchUpCardTakesTheGamesWordsElseTheRecordingsOwnNeverInvented() throws {
+        let f = try front()
+        let known = try recording(#"{"id":1,"title":"Packers v Bears","status":"completed","gameId":"espn:football/nfl:405"}"#)
+        let card = SportHomeRules.catchUpCard(known, front: f, labels: ["NFL": "NFL"])
+        XCTAssertEqual(card.competition, "NFL")
+        XCTAssertEqual(card.sides.count, 2, "the game's sides")
+        XCTAssertEqual(card.bottom, .unwatched)
+
+        let gone = try recording(#"{"id":2,"title":"Cricket: Australia v England","status":"completed","gameId":"gone","teams":[{"name":"Australia"},{"name":"England"}]}"#)
+        let goneCard = SportHomeRules.catchUpCard(gone, front: f, labels: [:])
+        XCTAssertEqual(goneCard.competition, "Cricket: Australia v England", "the recording's own title")
+        XCTAssertEqual(goneCard.sides.map(\.name), ["Australia", "England"])
+        XCTAssertNil(goneCard.stage, "no stage without the game")
+
+        let bare = try recording(#"{"id":3,"title":"UFC Fight Night","status":"completed","gameId":"gone","channel_name":"Main Event"}"#)
+        let bareCard = SportHomeRules.catchUpCard(bare, front: f, labels: [:])
+        XCTAssertNil(bareCard.competition)
+        XCTAssertEqual(bareCard.title, "UFC Fight Night")
+        XCTAssertEqual(bareCard.subtitle, "Main Event")
+    }
+
+    func testAPartlyWatchedRecordingSaysTimeLeftAndTotal() throws {
+        let part = try recording(#"{"id":4,"title":"Test","status":"completed","gameId":"g","position_sec":7800,"duration_sec":23400}"#)
+        guard case .progress(let left, let total, let fraction) = SportHomeRules.bottom(part) else { return XCTFail("progress") }
+        XCTAssertEqual(left, "4 h 20 min left")
+        XCTAssertEqual(total, "6 h 30 min total")
+        XCTAssertEqual(fraction, 7800.0 / 23400.0, accuracy: 0.001)
+        XCTAssertEqual(SportHomeRules.duration(3600), "1 h")
+        XCTAssertEqual(SportHomeRules.duration(20), "1 min")
+    }
+
+    // MARK: All live games (Mock 5 B)
+
+    func testTheListFiltersBySportAndPutsFollowingFirst() throws {
+        let f = try front()
+        let base = SportFrontBannerRules.tvRow(f).live
+        XCTAssertEqual(SportHomeRules.filtered(base, sport: nil, order: .startTime, in: f).map(\.id), [Self.nba, Self.packersLive])
+        XCTAssertEqual(SportHomeRules.filtered(base, sport: nil, order: .followingFirst, in: f).map(\.id),
+                       [Self.packersLive, Self.nba])
+        let sport = SportFrontLayout.sport(of: "NBA", in: f)
+        XCTAssertEqual(SportHomeRules.filtered(base, sport: sport, order: .followingFirst, in: f).map(\.id), [Self.nba])
+        XCTAssertEqual(SportHomeRules.gamesCount(15), "15 games")
+        XCTAssertEqual(SportHomeRules.gamesCount(1), "1 game")
+    }
+
+    func testTheListNeverBecomesAPage() {
+        XCTAssertNil(SportListCardRules.layout(count: 60), "sport pages keep their page past 45")
+        let layout = SportListCardRules.layout(count: 60, unbounded: true)
+        XCTAssertEqual(layout?.columns, 3)
+        XCTAssertEqual(layout?.scrolls, true)
+        XCTAssertEqual(SportListCardRules.layout(count: 15, unbounded: true)?.scrolls, false, "3 x 5 fits unscrolled")
+    }
+
+    // MARK: Layout
+
+    func testTheAppleTVPageFitsOneScreenAndTheIPadStacksInPortrait() {
+        let tv = SportHomeLayout.make(width: 1760, height: 940, portrait: false)
+        XCTAssertFalse(tv.stacked)
+        XCTAssertLessThanOrEqual(3 * tv.cardWidth + 2 * tv.gap, 1760)
+        XCTAssertLessThanOrEqual(tv.headingHeight + 3 * tv.cardHeight + 2 * SportHomeLayout.cardGap, 940)
+        let portrait = SportHomeLayout.make(width: 984, height: 1276, portrait: true)
+        XCTAssertTrue(portrait.stacked)
+        XCTAssertLessThanOrEqual(3 * (portrait.headingHeight + portrait.cardHeight) + 2 * SportHomeLayout.cardGap, 1276)
+    }
+
+    // MARK: Competition logos (server 3.10.0, C-R)
+
+    func testACardTakesItsCompetitionLogoOnlyAsALogoCachePath() throws {
+        let f = try front(games: {
+            Self.edit(&$0, Self.f1) { $0["competitionLogo"] = "/api/logo/abc123" }
+            Self.edit(&$0, Self.chiefs) { $0["competitionLogo"] = "https://a.espncdn.com/i/leaguelogos/nfl.png" }
+            Self.edit(&$0, Self.nba) { $0["competitionLogo"] = 42 }
+        })
+        XCTAssertEqual(f.game(Self.f1)?.cachedCompetitionLogo, "/api/logo/abc123")
+        XCTAssertNil(f.game(Self.chiefs)?.cachedCompetitionLogo, "never a source URL")
+        XCTAssertNotNil(f.game(Self.nba), "a malformed logo drops the logo, never the card")
+        XCTAssertNil(f.game(Self.nba)?.cachedCompetitionLogo)
+        XCTAssertNil(f.game(Self.packersLive)?.cachedCompetitionLogo, "absent from an older server")
+    }
+
+    // MARK: Apple TV clock (Q5 C)
+
+    func testTheClockSitsTopRightCentredOnTheTabBar() {
+        let frame = PigTabClockLayout.frame(bar: CGRect(x: 560, y: 60, width: 800, height: 64), screenWidth: 1920,
+                                            size: CGSize(width: 125.4, height: 45.2))
+        XCTAssertEqual(frame.maxX, 1920 - 80, accuracy: 1)
+        XCTAssertEqual(frame.midY, 92, accuracy: 1)
+        let date = Date(timeIntervalSince1970: 1_793_410_062)
+        let text = PigTabClockLayout.text(date, locale: Locale(identifier: "en_AU"), timeZone: TimeZone(identifier: "Australia/Sydney")!)
+        XCTAssertEqual(text, text.lowercased())
+        XCTAssertFalse(text.contains(":62"))
+        XCTAssertLessThanOrEqual(PigTabClockLayout.untilNextMinute(date), 60)
+    }
+}

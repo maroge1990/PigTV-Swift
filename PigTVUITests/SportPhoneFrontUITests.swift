@@ -186,16 +186,17 @@ final class SportPhoneFrontUITests: XCTestCase {
         shot(app, "phone-front-follow-card")
     }
 
-    /// maroge1990/PigTV#310 (iPad): a game card with a record mark is the same size as the card without one: the mark is an
-    /// icon in its corner, not a row. Before, the marked card grew by a row.
+    /// maroge1990/PigTV#310 (iPad): a game card with a record mark is the same size as the card without one: the mark is
+    /// drawn on the card, not a row. Before, the marked card grew by a row.
     @MainActor
     func testAnIPadCardWithARecordMarkIsAsTallAsWithout() throws {
-        // 1.8.0 (B): the iPad's Sport home is a grid of the live and soon games (the TV's order), so the card is the
-        // grid's first tile, whichever game that is (before: the AFL card of the widened iPhone page).
+        // 1.14.0 (SPEC-sport-home.md): the iPad's Sport home is the three sections, so the card is Live now's first,
+        // whichever game that is (before: the 1.8.0 grid's first tile).
         let plain = try launch(idiom: .pad)
-        let first = plain.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 15), "a game tile")
+        let live = plain.descendants(matching: .any)["sport.home.liveNow"]
+        XCTAssertTrue(live.waitForExistence(timeout: 15), "Live now")
+        let first = live.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "a live game card")
         let id = String(first.identifier.dropFirst("sport.front.game.".count))
         let card = { (app: XCUIApplication) in app.descendants(matching: .any)["sport.front.game.\(id)"] }
         let before = card(plain).frame
@@ -208,8 +209,9 @@ final class SportPhoneFrontUITests: XCTestCase {
             }
             front["games"] = games
         })
-        XCTAssertTrue(card(marked).waitForExistence(timeout: 15), "the AFL card, set to record")
-        XCTAssertTrue(marked.descendants(matching: .any)["sport.card.recording.\(id)"].exists, "the record mark")
+        XCTAssertTrue(card(marked).waitForExistence(timeout: 15), "the card, set to record")
+        // 1.14.0: the home card's mark is drawn (the rose ring) and spoken in its label, no icon element of its own.
+        XCTAssertTrue(card(marked).label.contains("Set to record"), "the record mark: \(card(marked).label)")
         shot(marked, "310-ipad-card-set-to-record")
         XCTAssertEqual(card(marked).frame.height, before.height, accuracy: 0.5, "\(card(marked).frame) against \(before)")
     }

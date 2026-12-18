@@ -220,6 +220,7 @@ final class BrandRulesTests: XCTestCase {
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
         "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
+        "SportHomeHeadingStyle",
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.

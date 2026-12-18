@@ -56,40 +56,23 @@ final class SportRedesignShotsUITests: XCTestCase {
     #if os(tvOS)
     @MainActor
     func testTheTelevisionSportSection() throws {
+        // 1.14.0 (SPEC-sport-home.md): the three-column home, no banners or chips: a shot as it opens (focus on the
+        // first live game), then one with focus moved through each column.
         let app = try launch()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any.bannerTitle.waitForExistence(timeout: 15), "the banner")
+        XCTAssertTrue(any["sport.home.liveNow"].waitForExistence(timeout: 15), "Live now")
         sleep(2)
         shot(app, "tv-front")
         let remote = XCUIRemote.shared
         remote.press(.down); sleep(1)
-        shot(app, "tv-front-buttons")
-        remote.press(.down); sleep(1)
-        shot(app, "tv-front-down1")
-        remote.press(.down); sleep(1)
-        shot(app, "tv-front-down2")
+        shot(app, "tv-front-live-down1")
         remote.press(.left); sleep(1)
-        shot(app, "tv-front-down2-left")
-        remote.press(.down); sleep(1)
-        shot(app, "tv-front-down3")
-        remote.press(.down); sleep(1)
-        shot(app, "tv-front-down4")
-        // Back up to the banner's first button (never past it into the tab bar), then right past its last button or
-        // session: the next follow.
-        let first = any["sport.front.banner.button.0"]
-        for _ in 0..<6 where !first.hasFocus { remote.press(.up); usleep(400_000) }
-        XCTAssertTrue(first.hasFocus, "the banner's first button")
-        let title = any.bannerTitle.label
-        for _ in 0..<10 where any.bannerTitle.label == title { remote.press(.right); usleep(500_000) }
-        sleep(1)
-        XCTAssertNotEqual(any.bannerTitle.label, title, "the next follow's banner")
-        shot(app, "tv-front-next-follow")
-        let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).firstMatch
-        if chip.waitForExistence(timeout: 5) {
-            for _ in 0..<8 where !chip.hasFocus { remote.press(.down); usleep(400_000) }
-            remote.press(.select); sleep(3)
-            shot(app, "tv-sport-page")
-        }
+        shot(app, "tv-front-catch-up")
+        remote.press(.right); sleep(1)
+        remote.press(.right); sleep(1)
+        shot(app, "tv-front-coming-up")
+        remote.press(.up); remote.press(.up); remote.press(.up); sleep(1)
+        shot(app, "tv-front-heading")
     }
 
     @MainActor
@@ -107,9 +90,15 @@ final class SportRedesignShotsUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = try launch()
             let name = "\(idiom)-\(orientation == .portrait ? "portrait" : "landscape")"
-            XCTAssertTrue(app.descendants(matching: .any).bannerTitle.waitForExistence(timeout: 15))
+            // 1.14.0: the iPad home is the three sections (no banner); the iPhone keeps its follow cards.
+            if idiom == "ipad" {
+                XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 15), "Live now")
+            } else {
+                XCTAssertTrue(app.descendants(matching: .any).bannerTitle.waitForExistence(timeout: 15))
+            }
             sleep(2)
             shot(app, "\(name)-front")
+            if idiom == "ipad" { app.terminate(); continue }
             app.swipeUp(); sleep(1)
             shot(app, "\(name)-front-scrolled")
             let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.'")).matching(

@@ -1,0 +1,264 @@
+import Foundation
+
+// 1.14.0 (SPEC-sport-home.md, Mock 4; Mark 18 Dec 2026): the Apple TV and iPad Sport home's three columns, Catch up,
+// Live now and Coming up, three cards each, as pure functions (SportHomeRulesTests). The page draws what these decide:
+// which games and recordings each column holds and in what order, the three-card cut, each card's words and mark, and
+// what a live card's scoreboard shows (never a score the front page withholds: `SportFrontBannerRules.miniScores`).
+
+nonisolated enum SportHomeRules {
+    /// Cards in a column on the home (fewer when there are fewer).
+    static let perColumn = 3
+
+    enum Column: String, CaseIterable, Sendable {
+        case catchUp, liveNow, comingUp
+
+        var title: String {
+            switch self {
+            case .catchUp: "Catch up"
+            case .liveNow: "Live now"
+            case .comingUp: "Coming up"
+            }
+        }
+
+        /// What an empty column says (words only, no hint, no button).
+        var emptyWords: String {
+            switch self {
+            case .catchUp: "Nothing to catch up on"
+            case .liveNow: "Nothing live right now"
+            case .comingUp: "Nothing coming up"
+            }
+        }
+    }
+
+    // MARK: Which items, in what order
+
+    /// Live now: every game under way or on air in the front page's row (any sport), followed teams' games first, then
+    /// the most recent start first (the row's order, `SportFrontBannerRules.tvRow`).
+    static func live(_ front: SportFront) -> [SportsGame] {
+        let row = SportFrontBannerRules.tvRow(front).live
+        return row.filter { $0.followed == true } + row.filter { $0.followed != true }
+    }
+
+    /// Coming up: every game to come in the answer (the feed's own horizon, never a promised fortnight), soonest first;
+    /// nothing live, finished, or left out of the row (an unfollowed associate nations' international).
+    static func comingUp(_ front: SportFront) -> [SportsGame] {
+        front.games
+            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now }
+            .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+    }
+
+    /// Catch up: this login's sport recordings (those linked to a game) that are unwatched or partly watched and can be
+    /// played (finished, or still recording and playable from the start), newest first. `removing`: one whose Delete is
+    /// waiting on its Undo is left out.
+    static func catchUp(_ recordings: [Recording], removing: (Recording) -> Bool = { _ in false }) -> [Recording] {
+        recordings
+            .filter { recording in
+                guard let game = recording.gameId, !game.isEmpty, recording.watched != true, !removing(recording) else { return false }
+                return recording.playLabel != nil || recording.canWatchFromStart
+            }
+            .sorted { ($0.started_at ?? 0, $0.id) > ($1.started_at ?? 0, $1.id) }
+    }
+
+    /// The home's cut: the first three.
+    static func shown<Item>(_ items: [Item]) -> [Item] { Array(items.prefix(perColumn)) }
+
+    /// A heading opens its full list only when it has something in it.
+    static func opens(count: Int) -> Bool { count > 0 }
+
+    /// Where focus first lands on the Apple TV: the first live game, else the first catch-up card, else the first to come.
+    static func firstFocus(catchUp: [Recording], live: [SportsGame], comingUp: [SportsGame]) -> String? {
+        if let game = live.first { return cardID(.liveNow, game.id) }
+        if let recording = catchUp.first { return cardID(.catchUp, String(recording.id)) }
+        if let game = comingUp.first { return cardID(.comingUp, game.id) }
+        return nil
+    }
+
+    /// A card's focus and accessibility key.
+    static func cardID(_ column: Column, _ id: String) -> String { "sport.home.\(column.rawValue).\(id)" }
+
+    // MARK: Marks
+
+    /// Q1 (A): "will record" is the rose ring (`PigRecordingMark`), recording now the rose dot; never red, never words.
+    /// A game rule waiting for its listing also will record. Nothing for a game with no recording.
+    static func mark(_ game: SportsGame, waiting: Bool) -> PigRecordingState? {
+        if let mark = game.recordingMark { return mark.isRecording ? .recording : .willRecord }
+        return waiting ? .willRecord : nil
+    }
+
+    // MARK: Live now's scoreboard
+
+    struct Score: Equatable, Sendable {
+        /// "2", "287/5"; "–" for a side with nothing yet.
+        let value: String
+        /// Cricket: the batting side's overs ("84.2 ov"), drawn beside its score.
+        let overs: String?
+    }
+
+    static let noScore = "–"
+
+    /// The two sides' scores as the live card draws them, or nil (scores hidden, or no scores feed: then no score at all).
+    /// A cricket score's current innings only, its overs apart ("326/4 & 120/2 (35.2 ov)" -> "120/2", "35.2 ov").
+    static func scores(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [Score]? {
+        guard let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden) else { return nil }
+        return scores.map(score)
+    }
+
+    static func score(_ raw: String) -> Score {
+        let innings = raw.split(separator: "&").last.map(String.init) ?? raw
+        let parts = innings.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)
+        let value = parts[0].trimmingCharacters(in: .whitespaces)
+        var overs: String?
+        if parts.count > 1 {
+            let inside = parts[1].replacingOccurrences(of: ")", with: "").trimmingCharacters(in: .whitespaces)
+            if inside.hasSuffix("ov") { overs = inside }
+        }
+        return Score(value: value.isEmpty ? noScore : value, overs: overs)
+    }
+
+    /// The live card's top-right words: the clock ("62'", "Q3 4:12"), else "Live" (no scores feed or no fresh clock).
+    static func liveStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date,
+                           calendar: Calendar = .current) -> String {
+        let clock = SportFrontBannerRules.miniStatus(game, in: front, hidden: hidden, now: now, calendar: calendar)
+        return clock.isEmpty ? "Live" : clock
+    }
+
+    // MARK: A game card's top line
+
+    /// Left: the competition in words ("Premier League"); right (cards to come): the stage when it says more than the
+    /// competition ("Quarter-finals", "2nd Test"), never a league's numbered round.
+    struct TopLine: Equatable, Sendable {
+        let competition: String
+        let stage: String?
+    }
+
+    static func topLine(_ game: SportsGame, labels: [String: String]) -> TopLine {
+        let competition = SportLabels.label(game.league, in: labels)
+        var stage: String?
+        if let value = game.stage?.value?.trimmingCharacters(in: .whitespaces), !value.isEmpty,
+           !leagueRound(value),
+           SportFrontBannerRules.stageShown(value, competition: competition)
+            || SportFrontBannerRules.stageShown(value, competition: game.league) {
+            stage = value
+        }
+        return TopLine(competition: competition, stage: stage)
+    }
+
+    /// A league's numbered round or week ("Round 20", "Week 5"): never on a card (as the row's tiles, D3).
+    static func leagueRound(_ stage: String) -> Bool {
+        stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// A single event (F1, UFC, a tennis session): its title and, when it has one, the session ("Practice 1").
+    static func eventLines(_ game: SportsGame) -> (title: String, subtitle: String?) {
+        let session = game.session?.trimmingCharacters(in: .whitespaces)
+        if let session, !session.isEmpty, session != game.title { return (game.title, session) }
+        return (game.title, nil)
+    }
+
+    /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
+    static func when(_ start: Double, calendar: Calendar = .current) -> (day: String, time: String) {
+        let date = SportFrontText.date(start)
+        let day = date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, timeZone: calendar.timeZone)
+            .weekday(.abbreviated).day().month(.abbreviated))
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
+        return (day, time.lowercased())
+    }
+
+    // MARK: Catch up's card
+
+    struct CatchUpCard: Equatable, Sendable {
+        enum Bottom: Equatable, Sendable {
+            /// The pink word "Unwatched" (Q1: a word, not a dot).
+            case unwatched
+            /// Partly watched: "4 h 20 min left", "6 h 30 min total" and the bar's fraction.
+            case progress(left: String, total: String, fraction: Double)
+        }
+        /// The competition ("Cricket", "Premier League"), or the recording's own title when its game has left the
+        /// catalogue and it has sides to show; nil when the title is the card's heading.
+        let competition: String?
+        /// The stage ("2nd Test"), only from the game.
+        let stage: String?
+        /// The two sides (badges, names), when the server knows them.
+        let sides: [RecordingSides.Side]
+        /// A single event's heading and subtitle (no sides).
+        let title: String
+        let subtitle: String?
+        let league: String?
+        let bottom: Bottom
+    }
+
+    /// The card for a recording: the game's competition and stage while the front page still has the game; else the
+    /// recording's own title (never invented). Two sides from the recording, else the game's.
+    static func catchUpCard(_ recording: Recording, front: SportFront?, labels: [String: String]) -> CatchUpCard {
+        let game = recording.gameId.flatMap { front?.game($0) }
+        var sides = recording.teams?.sides ?? []
+        if sides.count != 2, let game, game.competitors.count == 2 {
+            sides = game.competitors.map { RecordingSides.Side(name: $0.name, logo: $0.logo) }
+        }
+        if sides.count != 2 { sides = [] }
+        let top = game.map { topLine($0, labels: labels) }
+        let event = game.map(eventLines)
+        let competition: String?
+        let title: String
+        let subtitle: String?
+        if let top {
+            competition = top.competition
+            title = event?.title ?? recording.title
+            subtitle = event?.subtitle
+        } else if !sides.isEmpty {
+            competition = recording.title
+            title = recording.title
+            subtitle = nil
+        } else {
+            competition = nil
+            title = recording.title
+            subtitle = recording.channel_name
+        }
+        return CatchUpCard(competition: competition, stage: top?.stage, sides: sides, title: title, subtitle: subtitle,
+                           league: game?.league, bottom: bottom(recording))
+    }
+
+    static func bottom(_ recording: Recording) -> CatchUpCard.Bottom {
+        guard let fraction = recording.progress().fraction, let total = recording.duration_sec, total > 0 else {
+            return .unwatched
+        }
+        let position = recording.position_sec ?? 0
+        return .progress(left: "\(duration(max(60, total - position))) left", total: "\(duration(total)) total",
+                         fraction: fraction)
+    }
+
+    /// "4 h 20 min", "1 h", "26 min" (whole minutes, at least one).
+    static func duration(_ seconds: Double) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        guard minutes >= 60 else { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    // MARK: All live games (Mock 5 B)
+
+    /// "15 games", "1 game".
+    static func gamesCount(_ count: Int) -> String { count == 1 ? "1 game" : "\(count) games" }
+
+    enum Order: String, CaseIterable, Sendable {
+        case followingFirst, startTime
+        var title: String { self == .followingFirst ? "Following first" : "Start time" }
+    }
+
+    /// The pop-up's games: one sport's or all ("All sports"), followed first or by start (most recent first for live
+    /// games, soonest first for games to come, as the home orders them).
+    static func filtered(_ games: [SportsGame], sport: String?, order: Order, in front: SportFront) -> [SportsGame] {
+        let kept = sport.map { name in games.filter { SportFrontLayout.sport(of: $0.league, in: front) == name } } ?? games
+        guard order == .followingFirst else { return kept }
+        return kept.filter { $0.followed == true } + kept.filter { $0.followed != true }
+    }
+
+    /// The sports among the games, in the order they first appear (the pill's choices after "All sports").
+    static func sports(_ games: [SportsGame], in front: SportFront) -> [String] {
+        var seen: [String] = []
+        for game in games {
+            let sport = SportFrontLayout.sport(of: game.league, in: front)
+            if !seen.contains(sport) { seen.append(sport) }
+        }
+        return seen
+    }
+}

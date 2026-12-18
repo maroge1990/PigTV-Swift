@@ -76,8 +76,9 @@ nonisolated enum SportListCardRules {
     static func cardKey(_ id: String) -> String { "card:\(id)" }
 
     /// The card for `count` items: 1 column (up to 5) or 2 (up to 10) at 1120, 3 at 1680; nil when it stays a page.
-    static func layout(count: Int) -> Layout? {
-        guard opensAsCard(count) else { return nil }
+    /// `unbounded` (1.14.0, All live games): the Sport home's lists never become a page; past ~45 they keep scrolling.
+    static func layout(count: Int, unbounded: Bool = false) -> Layout? {
+        guard opensAsCard(count) || (unbounded && count > 0) else { return nil }
         let columns = count <= rowsShown ? 1 : count <= 2 * rowsShown ? 2 : maxColumns
         let rows = (count + columns - 1) / columns
         return Layout(columns: columns, rows: rows, width: columns == maxColumns ? wideWidth : narrowWidth,

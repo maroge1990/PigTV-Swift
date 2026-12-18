@@ -1,12 +1,13 @@
 import XCTest
 
 #if os(tvOS)
-// D-43 (1 Nov) and B2 (8 Dec 2026): the sport pages, opened from the Apple TV front page's sport chips
-// (sport-followed-redesign: the front page's D-43 banner list and rail headers are gone; B2: the sport pages' banner is
-// gone too, a title and league pills in its place, and its tests with it), on PigTVTests/Fixtures/sport-front-0427.json
-// (read from the source tree: simulator runs are on the Mac) with its times
-// moved to the real clock: Football (EPL with the followed Liverpool live, Champions League), Motorsport (F1 only),
+// D-43 (1 Nov) and B2 (8 Dec 2026): the sport pages (sport-followed-redesign: the front page's D-43 banner list and rail
+// headers are gone; B2: the sport pages' banner is gone too, a title and league pills in its place, and its tests with
+// it), on PigTVTests/Fixtures/sport-front-0427.json (read from the source tree: simulator runs are on the Mac) with its
+// times moved to the real clock: Football (EPL with the followed Liverpool live, Champions League), Motorsport (F1 only),
 // Basketball (NBA, NBL, nothing on for the account), Tennis (nothing in 72 hours); seven follows. No server.
+// 1.14.0 (SPEC-sport-home.md): the Apple TV Sport home has no sport chips any more, so each test opens its sport page with
+// PIGTV_UI_TEST_OPEN_SPORT (as SportPagesUITests does); the chip's own focus return after Menu went with the chips.
 // Screenshots go to the test's attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder (T3).
 final class SportBannerUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -46,7 +47,8 @@ final class SportBannerUITests: XCTestCase {
         return value
     }
 
-    private func launch() throws -> XCUIApplication {
+    /// The front page, then (PIGTV_UI_TEST_OPEN_SPORT, once a launch) `sport`'s page pushed over it.
+    private func launch(sport: String) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-front-0427.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
@@ -54,6 +56,7 @@ final class SportBannerUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_F1"] = "1"
+        app.launchEnvironment["PIGTV_UI_TEST_OPEN_SPORT"] = sport
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launch()
@@ -61,88 +64,10 @@ final class SportBannerUITests: XCTestCase {
         return app
     }
 
-    /// The front page with its follow banners (PigTVTests/Fixtures/sport-front-banners.json, times moved to the real
-    /// clock). `swapFeatured`: each banner opens on another tile, so every mark is seen on a chosen and a resting tile.
-    private func launchWithBanners(appearance: String, swapFeatured: Bool) throws -> XCUIApplication {
-        let read = { (name: String) throws -> [String: Any] in
-            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: UIFixture.url(name))) as? [String: Any])
-        }
-        let clock = Date().timeIntervalSince1970 * 1000
-        let front = try read("sport-front-0427.json")
-        var answer = try read("sport-front-banners.json")
-        if swapFeatured, var banners = answer["banners"] as? [[String: Any]], banners.count >= 2 {
-            banners[0]["featured"] = 2 // Piastri: the set-to-record race chosen, the unwatched one resting
-            banners[1]["featured"] = 1 // Arsenal: the partly watched match chosen
-            answer["banners"] = banners
-        }
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
-        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = appearance
-        app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(
-            withJSONObject: Self.shifted(front, by: clock - (front["now"] as? Double ?? 0))).base64EncodedString()
-        app.launchEnvironment["PIGTV_UI_TEST_BANNERS_JSON"] = try JSONSerialization.data(
-            withJSONObject: Self.shifted(answer, by: clock - (answer["now"] as? Double ?? 0))).base64EncodedString()
-        app.launch()
-        return app
-    }
-
-    /// Codex round 1 of 487-490 (M2): the banner tiles' recording marks (set to record, recorded not watched, partly
-    /// watched) are the shared mark on its dark disc, so neither the tile nor a chosen tile's rose tint shows through.
-    /// Screenshots of both banners, chosen and resting tiles, dark and light.
     @MainActor
-    func testTheBannerTilesRecordingMarksSitOnTheirDisc() throws {
-        for appearance in ["dark", "light"] {
-            for swap in [false, true] {
-                let app = try launchWithBanners(appearance: appearance, swapFeatured: swap)
-                let any = app.descendants(matching: .any)
-                let title = any.bannerTitle
-                XCTAssertTrue(title.waitForExistence(timeout: 15), "the banner (\(appearance))")
-                sleep(2)
-                let name = "banner-marks-\(appearance)-\(swap ? "swapped" : "featured")"
-                attach(app, "\(name)-1")
-                // Into the banner (its buttons, else its tiles: a race still to come has no button).
-                for _ in 0..<6 where !focused(app).identifier.hasPrefix("sport.front.banner.") {
-                    XCUIRemote.shared.press(.down); usleep(400_000)
-                }
-                XCTAssertTrue(focused(app).identifier.hasPrefix("sport.front.banner."), "focus: \(focused(app).identifier)")
-                // Codex validation of 492: Right along Piastri's races (each one it reaches becomes the chosen one) and
-                // past the last, until Arsenal's panel is the one shown, opened on the expected match: the live one,
-                // or (swapped) the partly watched one.
-                let expected = swap ? (index: 1, title: "Arsenal v Brentford") : (index: 2, title: "Arsenal v Real Madrid")
-                let arsenal = any["sport.front.banner.panel.Arsenal"]
-                for _ in 0..<14 where !(arsenal.exists && title.label == expected.title) {
-                    XCUIRemote.shared.press(.right); usleep(500_000)
-                }
-                XCTAssertTrue(arsenal.waitForExistence(timeout: 5), "Arsenal's banner: \(title.label)")
-                XCTAssertTrue(waitUntil(5) { title.label == expected.title }, "Arsenal's chosen match: \(title.label)")
-                let chosen = arsenal.descendants(matching: .any)["sport.front.banner.event.\(expected.index)"]
-                XCTAssertTrue(chosen.waitForExistence(timeout: 5), "Arsenal's tile \(expected.index)")
-                XCTAssertEqual(chosen.value as? String, "Selected", "the chosen tile is \(expected.title)")
-                sleep(1)
-                attach(app, "\(name)-2")
-                app.terminate()
-            }
-        }
-    }
-
-    /// Down from the tab bar to the sport chips, under the banners and the live row, then along them to `sport`'s.
-    private func toChip(_ app: XCUIApplication, _ sport: String) {
-        let target = "sport.chip.\(sport)"
-        for _ in 0..<12 where !focused(app).identifier.hasPrefix("sport.chip.") { XCUIRemote.shared.press(.down) }
-        let chip = app.buttons[target]
-        XCTAssertTrue(chip.waitForExistence(timeout: 5), "\(sport)'s chip")
-        for _ in 0..<12 where focused(app).identifier != target {
-            XCUIRemote.shared.press(focused(app).frame.midX < chip.frame.midX ? .right : .left)
-        }
-    }
-
-    @MainActor
-    func testASportChipOpensTheSportPageWithItsLeaguePills() throws {
-        let app = try launch()
+    func testASportPageOpensWithItsLeaguePills() throws {
+        let app = try launch(sport: "Football")
         let any = app.descendants(matching: .any)
-        toChip(app, "Football")
-        XCTAssertEqual(focused(app).identifier, "sport.chip.Football")
-        XCUIRemote.shared.press(.select)
         let page = any["sport.page.Football"]
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Football's sport page")
         // B2 (8 Dec 2026): no banner; the sport's title with its leagues as pills, in the order sent.
@@ -167,20 +92,15 @@ final class SportBannerUITests: XCTestCase {
         XCTAssertTrue(any["sport.front.game.espn:soccer/uefa.champions:1"].exists, "its games as cards")
         attach(app, "b2-sport-league-flipped")
 
-        // Back to the front page, focus on the chip it left from.
+        // Back to the Sport home.
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil(5) { !page.exists }, "back on the front page")
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.chip.Football" },
-                      "focus restored: \(focused(app).identifier)")
+        XCTAssertTrue(waitUntil(5) { !page.exists }, "back on the Sport home")
     }
 
     @MainActor
     func testAOneLeagueSportHasItsTitleAndNoPills() throws {
-        let app = try launch()
+        let app = try launch(sport: "Motorsport")
         let any = app.descendants(matching: .any)
-        toChip(app, "Motorsport")
-        XCTAssertEqual(focused(app).identifier, "sport.chip.Motorsport")
-        XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["sport.page.Motorsport"].waitForExistence(timeout: 10), "Motorsport's sport page")
         // Round 50 (Mark): the catalogue has five motorsport leagues, so the sport's name even with F1 alone.
         XCTAssertEqual(any["sport.page.title"].label, "Motorsport")
@@ -196,11 +116,8 @@ final class SportBannerUITests: XCTestCase {
 
     @MainActor
     func testAQuietSportShowsItsGamesAndATennisPageItsOwnContent() throws {
-        let app = try launch()
-        let any = app.descendants(matching: .any)
-        toChip(app, "Basketball")
-        XCTAssertEqual(focused(app).identifier, "sport.chip.Basketball")
-        XCUIRemote.shared.press(.select)
+        var app = try launch(sport: "Basketball")
+        var any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.page.Basketball"].waitForExistence(timeout: 10))
         XCTAssertTrue(any["sport.page.league.NBA"].waitForExistence(timeout: 5), "opens on the league with the next game")
         XCTAssertTrue(any["sport.front.game.espn:basketball/nba:2"].exists, "the league's next game, as a card")
@@ -208,10 +125,11 @@ final class SportBannerUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !any["sport.page.Basketball"].exists })
 
-        toChip(app, "Tennis")
-        XCTAssertEqual(focused(app).identifier, "sport.chip.Tennis")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its chip too")
+        // PIGTV_UI_TEST_OPEN_SPORT opens one page a launch: Tennis in a second one.
+        app.terminate()
+        app = try launch(sport: "Tennis")
+        any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.page.Tennis"].waitForExistence(timeout: 10), "a sport with nothing on has its page too")
         // The page draws the league's own content (C-V's events, `sport.events.*`, or its games), or the off-season words
         // when the sport has nothing; never a blank page. Which of them is SportPageTests' (unit).
         let own = NSPredicate(format: "identifier BEGINSWITH 'sport.events.' OR identifier BEGINSWITH 'sport.page.league.' OR identifier == 'sport.page.offSeason' OR identifier == 'sport.league.empty'")

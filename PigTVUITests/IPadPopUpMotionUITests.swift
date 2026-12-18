@@ -324,11 +324,12 @@ final class IPadPopUpMotionUITests: XCTestCase {
         #endif
     }
 
-    // MARK: Sport: Choose a channel, the full games list
+    // MARK: Sport: Choose a channel
 
-    /// On the busy fixture (`PopUpSportFixture`: 35 games in the row, the live AFL game on two channels), both always open.
+    /// On the busy fixture (`PopUpSportFixture`: the live AFL game on two channels), Choose quality always opens.
+    /// 1.14.0: the Sport home's All games link went with the redesign (its Live now list is IPadSportHomeUITests').
     @MainActor
-    func testTheSportChannelCardAndTheFullGamesList() throws {
+    func testTheSportChannelCardFadesAndGrows() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -336,23 +337,11 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("front", extra: ["PIGTV_UI_TEST_PAGES_JSON": try PopUpSportFixture.pages()])
             let any = app.descendants(matching: .any)
-            // The game can be in the live row and the grid: the one on screen.
-            let tile = any.matching(identifier: "sport.front.game.\(PopUpSportFixture.twoChannelGame)").firstMatch
+            // The followed AFL game started last of the live follows: the first card in Live now.
+            let tile = app.buttons["sport.front.game.\(PopUpSportFixture.twoChannelGame)"]
             XCTAssertTrue(tile.waitForExistence(timeout: 15), "\(name): the live AFL game")
-            // The full games list: the wide card, from 97 %.
-            let all = any["sport.front.allGames"]
-            XCTAssertTrue(all.exists, "\(name): more games than the grid holds")
-            all.tap()
-            XCTAssertTrue(any["sport.front.allGames.card"].waitForExistence(timeout: 5), "\(name): the full games list")
-            assertOpen(app, start: 0.97, "\(name) all games")
-            attach(app, "1111-popup-all-games-\(device)-\(name)-open")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5)).tap()
-            XCTAssertTrue(any["sport.front.allGames.card"].waitForNonExistence(timeout: 5), "\(name): closes")
-            XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): nothing left in the host")
             // 1.12.1 (item E): the AFL game's hold menu, "Choose quality" (it replaced Watch another channel).
-            let onScreen = any.matching(identifier: "sport.front.game.\(PopUpSportFixture.twoChannelGame)")
-                .allElementsBoundByIndex.first { $0.isHittable } ?? tile
-            onScreen.press(forDuration: 1.0)
+            tile.press(forDuration: 1.0)
             let watch = app.buttons["menu.chooseQuality"]
             XCTAssertTrue(watch.waitForExistence(timeout: 3), "\(name): two feeds on air, so Choose quality")
             watch.tap()

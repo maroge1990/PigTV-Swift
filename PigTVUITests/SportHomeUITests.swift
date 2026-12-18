@@ -1,0 +1,236 @@
+import XCTest
+
+#if os(tvOS)
+// 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B): the Apple TV Sport home's behaviour, on the server's own answer
+// (PigTVTests/Fixtures/sport-front-0381.json, read from the source tree: simulator runs are on the Mac) and two sport
+// recordings (PIGTV_UI_TEST_RECORDINGS_JSON, the `GET /api/recordings` rows) for Catch up, no server. Focus first lands on
+// the first live game; Catch up is newest first and says what is left; the Live now heading opens All live games, which
+// holds focus until Menu returns it to the heading; a hold on a card opens its menu where a press acts; the tab bar's
+// clock shows on every tab. Screenshots (sport-home-*) go to the attachments (T3).
+final class SportHomeUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    private static let packers = "espn:football/nfl:401"
+    private static let chiefs = "espn:football/nfl:406"
+
+    private func focused(_ app: XCUIApplication) -> XCUIElement {
+        // Focus can be between two targets for a moment while it moves: wait for it to land.
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        _ = match.waitForExistence(timeout: 2)
+        return match
+    }
+
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Two completed sport recordings: 901 (the Packers v Bears, unwatched, the newer) and 902 (a cricket match whose
+    /// game has left the answer, 30 of its 120 minutes watched).
+    private static func recordings() throws -> String {
+        let now = Date().timeIntervalSince1970 * 1000
+        let rows: [[String: Any]] = [
+            ["id": 901, "title": "Packers v Bears", "status": "completed", "started_at": now - 3 * 3_600_000,
+             "duration_sec": 10_800, "watched": false, "gameId": "espn:football/nfl:405",
+             "teams": [["name": "Packers"], ["name": "Bears"]]],
+            ["id": 902, "title": "Cricket: Australia v England", "status": "completed", "started_at": now - 26 * 3_600_000,
+             "duration_sec": 7200, "position_sec": 1800, "watched": false, "gameId": "gone:1"],
+        ]
+        return try JSONSerialization.data(withJSONObject: rows).base64EncodedString()
+    }
+
+    private func launch(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> XCUIApplication {
+        let fixture = try UIFixture.url("sport-front-0381.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        change(&json)
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: json).base64EncodedString()
+        app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_JSON"] = try Self.recordings()
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 15), "the Sport home")
+        return app
+    }
+
+    /// The Chiefs game on two feeds an hour from now (the real clock: a press records, the game has not started).
+    private func chiefsToCome(_ json: inout [String: Any]) {
+        let now = Date().timeIntervalSince1970 * 1000
+        var games = json["games"] as? [[String: Any]] ?? []
+        for index in games.indices where games[index]["id"] as? String == Self.chiefs {
+            games[index]["channels"] = [
+                ["sourceId": 1, "id": "espn-hd", "name": "ESPN HD", "start": now + 3_600_000, "end": now + 4 * 3_600_000],
+                ["sourceId": 2, "id": "fox-footy", "name": "Fox Footy", "start": now + 3_600_000, "end": now + 4 * 3_600_000],
+            ]
+        }
+        json["games"] = games
+    }
+
+    /// Focus onto the first live game (it is first focus; from the tab bar, the first press down).
+    private func toFirstLive(_ app: XCUIApplication) -> XCUIElement {
+        let packers = app.buttons["sport.front.game.\(Self.packers)"]
+        if !waitUntil(3, { packers.hasFocus }) { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(waitUntil(5) { packers.hasFocus }, "focus on the Packers: \(focused(app).identifier)")
+        return packers
+    }
+
+    /// Moves focus onto `card` with the remote, steering by the frames (along a row first, then up or down a column).
+    private func walk(_ app: XCUIApplication, to card: XCUIElement) {
+        for _ in 0..<30 where !card.hasFocus {
+            let at = focused(app)
+            guard at.exists else { XCUIRemote.shared.press(.down); continue }
+            if abs(at.frame.midX - card.frame.midX) > 20 {
+                XCUIRemote.shared.press(at.frame.midX < card.frame.midX ? .right : .left)
+            } else {
+                XCUIRemote.shared.press(at.frame.midY < card.frame.midY ? .down : .up)
+            }
+            usleep(300_000)
+        }
+        XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
+    }
+
+    /// All live games: SportTVListCard (`sport.list.card`).
+    private func listCard(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'sport.list.card'")).firstMatch
+    }
+
+    /// Q2: focus first lands on the first live game (the followed Packers), not on Catch up's first card.
+    @MainActor
+    func testFocusArrivesOnTheFirstLiveGame() throws {
+        let app = try launch()
+        let packers = toFirstLive(app)
+        XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].buttons[packers.identifier].exists,
+                      "the focused card is in Live now")
+        attach(app, "sport-home-first-focus")
+    }
+
+    /// Catch up: both recordings, newest first; an unwatched one says "Unwatched", a part-watched one the time left.
+    @MainActor
+    func testCatchUpShowsTheRecordingsNewestFirst() throws {
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        let catchUp = any["sport.home.catchUp"]
+        let newer = catchUp.buttons["sport.home.recording.901"]
+        let older = catchUp.buttons["sport.home.recording.902"]
+        XCTAssertTrue(newer.waitForExistence(timeout: 5), "the Packers v Bears recording in Catch up")
+        XCTAssertTrue(older.exists, "the cricket recording in Catch up (its game gone from the answer)")
+        XCTAssertLessThan(newer.frame.minY, older.frame.minY, "newest first: 901 above 902")
+        XCTAssertTrue(newer.label.contains("Unwatched"), "901 is unwatched: \(newer.label)")
+        XCTAssertTrue(newer.label.contains("Packers v Bears"), "901's two sides: \(newer.label)")
+        XCTAssertTrue(older.label.contains("min left"), "902 is part watched, its time left: \(older.label)")
+        XCTAssertTrue(older.label.contains("Cricket: Australia v England"), "902's own title: \(older.label)")
+        XCTAssertEqual(any["sport.home.heading.catchUp"].label, "Catch up, 2", "the heading's count")
+        attach(app, "sport-home-catch-up")
+    }
+
+    /// Mock 5 B: the Live now heading opens All live games (its two games); focus stays inside the card whatever is
+    /// pressed, and Menu closes it with focus back on the heading.
+    @MainActor
+    func testTheLiveNowHeadingOpensItsListAndMenuReturnsToIt() throws {
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        _ = toFirstLive(app)
+        let heading = any["sport.home.heading.liveNow"]
+        XCTAssertTrue(heading.exists, "the Live now heading")
+        XCTAssertEqual(heading.label, "Live now, 2", "the heading's count")
+        let onHeading = { self.focused(app).identifier == "sport.home.heading.liveNow" || heading.hasFocus }
+        for _ in 0..<3 where !onHeading() { XCUIRemote.shared.press(.up); usleep(400_000) }
+        XCTAssertTrue(waitUntil(3, onHeading), "Up from the first live game reaches its heading: \(focused(app).identifier)")
+        attach(app, "sport-home-heading-focused")
+        XCUIRemote.shared.press(.select)
+
+        let card = listCard(app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "All live games opened")
+        let title = any["sport.list.heading"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the list's heading")
+        XCTAssertTrue(title.label.contains("Live now") && title.label.contains("2 games"), "the list's heading: \(title.label)")
+        XCTAssertTrue(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.home.list.game.'")).firstMatch.exists,
+                      "the list's game tiles")
+        sleep(1)
+        attach(app, "sport-home-live-list")
+
+        // Focus is held by the card: nothing on the page under it (its cards, headings, the tab bar) takes it.
+        let bounds = card.frame.insetBy(dx: -24, dy: -24)
+        var presses = [XCUIRemote.Button](repeating: .left, count: 4)
+        presses += [XCUIRemote.Button](repeating: .right, count: 6)
+        presses += [XCUIRemote.Button](repeating: .down, count: 6)
+        presses += [XCUIRemote.Button](repeating: .left, count: 4)
+        for (step, button) in presses.enumerated() {
+            XCUIRemote.shared.press(button)
+            usleep(300_000)
+            let at = focused(app)
+            XCTAssertTrue(at.exists, "step \(step): something holds focus")
+            XCTAssertFalse(at.identifier.hasPrefix("sport.front.game.") || at.identifier.hasPrefix("sport.home.heading.")
+                           || at.identifier.hasPrefix("sport.home.recording."), "step \(step): focus left the card for \(at.identifier)")
+            XCTAssertFalse(app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists,
+                           "step \(step): focus left the card for the tab bar")
+            XCTAssertTrue(bounds.contains(at.frame), "step \(step): \(at.identifier) \(at.frame) outside the card \(card.frame)")
+        }
+        attach(app, "sport-home-live-list-moved")
+
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "Menu closes All live games")
+        XCTAssertTrue(waitUntil(5, onHeading), "focus back on the Live now heading: \(focused(app).identifier)")
+        XCTAssertTrue(any["sport.front"].exists, "still on the Sport home")
+        attach(app, "sport-home-live-list-closed")
+    }
+
+    /// A card is one target: a hold opens its menu (Record first: it opens the Record pop-up); a press acts by the
+    /// game's context, for a game to come with a listing the Record pop-up at once.
+    @MainActor
+    func testAHoldOnAComingUpCardOpensItsMenuAndAPressRecords() throws {
+        var app = try launch(chiefsToCome)
+        var chiefs = app.descendants(matching: .any)["sport.home.comingUp"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(chiefs.waitForExistence(timeout: 5), "the Chiefs in Coming up")
+        _ = toFirstLive(app)
+        walk(app, to: chiefs)
+        XCUIRemote.shared.press(.select, forDuration: 1.5)
+        // tvOS 27 draws the short system menu outside the app's accessibility tree: its first row (Record) is judged by
+        // what Select does, and by the screenshot.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "sport-home-hold-menu")
+        XCTAssertFalse(app.descendants(matching: .any)["record.page"].exists, "a hold opens the menu, not Record itself")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5),
+                      "the menu's Record opened the Record pop-up")
+        attach(app, "sport-home-hold-record")
+        app.terminate()
+
+        // A short press: the Record pop-up directly.
+        app = try launch(chiefsToCome)
+        chiefs = app.descendants(matching: .any)["sport.home.comingUp"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(chiefs.waitForExistence(timeout: 5), "the Chiefs in Coming up")
+        _ = toFirstLive(app)
+        walk(app, to: chiefs)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5),
+                      "a press on a game to come opened the Record pop-up")
+        attach(app, "sport-home-press-record")
+    }
+
+    /// Q5 C: the clock is the tab bar's, so it shows on Sport and still on the TV Guide.
+    @MainActor
+    func testTheClockShowsOnSportAndOnTheGuide() throws {
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        let clock = any["page.clock"]
+        XCTAssertTrue(clock.waitForExistence(timeout: 5), "the clock on the Sport tab")
+        XCTAssertGreaterThan(clock.frame.minX, 1600, "top right: \(clock.frame)")
+        XCTAssertFalse(clock.label.isEmpty, "the clock tells the time")
+        attach(app, "sport-home-clock-sport")
+        // Up into the tab bar, then right to the TV Guide.
+        let barFocus = app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<8 where !barFocus.exists { XCUIRemote.shared.press(.up); usleep(300_000) }
+        XCTAssertTrue(barFocus.exists, "focus in the tab bar: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(any["page.top.guide"].waitForExistence(timeout: 10), "the TV Guide")
+        XCTAssertTrue(clock.waitForExistence(timeout: 5), "the clock on the TV Guide tab")
+        XCTAssertTrue(waitUntil(5) { clock.value as? String == "shown" }, "shown with the tab bar: \(String(describing: clock.value))")
+        XCTAssertGreaterThan(clock.frame.minX, 1600, "still top right: \(clock.frame)")
+        attach(app, "sport-home-clock-guide")
+    }
+}
+#endif

@@ -2,21 +2,10 @@ import XCTest
 
 // 1.8.0 (SPEC-1.8.0 C9, A2): on the iPad a game's channels and an event's details open as a centred pop-up card (at
 // most 640 wide, the page dimmed behind it), not a sheet or a full-screen page, and a tap outside the card closes it.
-// On the sport-pages fixture (times moved to the clock), no server. Run on the iPad Pro 13-inch (M5) and the iPad Air
+// On the sport-pages fixture (times moved to the clock; PopUpSportFixture), from the 1.14.0 Sport home's Live now, no server. Run on the iPad Pro 13-inch (M5) and the iPad Air
 // 11-inch (M4).
 final class IPadSportCardsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-
-    private static func shifted(_ value: Any, by delta: Double) -> Any {
-        if var dict = value as? [String: Any] {
-            for (key, inner) in dict {
-                if let number = inner as? Double, number > 1e12, !(inner is Bool) { dict[key] = number + delta } else { dict[key] = shifted(inner, by: delta) }
-            }
-            return dict
-        }
-        if let list = value as? [Any] { return list.map { shifted($0, by: delta) } }
-        return value
-    }
 
     @MainActor
     func testAGameOpensACentredCardThatClosesOnATapOutside() throws {
@@ -24,27 +13,22 @@ final class IPadSportCardsUITests: XCTestCase {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = orientation
-            let fixture = try UIFixture.url("sport-pages-d43.json")
-            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
-            let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
             let app = XCUIApplication()
             app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
             app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-            app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
-                .base64EncodedString()
+            // 1.14.0: the fixture has no game on two feeds, so this test used to skip; PopUpSportFixture puts the live
+            // AFL game (followed, the most recent live start: the first card in Live now) on a second channel.
+            app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try PopUpSportFixture.pages(copies: 1)
             app.launch()
             let any = app.descendants(matching: .any)
-            let tiles = any.matching(NSPredicate(format: "identifier BEGINSWITH %@", "sport.front.game."))
-            XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 15), "\(orientation.rawValue): a game")
+            XCTAssertTrue(any["sport.home.liveNow"].waitForExistence(timeout: 15), "\(orientation.rawValue): Live now")
+            let tile = app.buttons["sport.front.game.\(PopUpSportFixture.twoChannelGame)"]
+            XCTAssertTrue(tile.waitForExistence(timeout: 5), "\(orientation.rawValue): the two-channel game in Live now")
             // A tap plays a game with one channel; 1.12.1 (item E): the hold menu's "Choose quality" opens the quality card.
-            var opened = false
-            for tile in tiles.allElementsBoundByIndex.prefix(8) {
-                tile.press(forDuration: 1.0)
-                let watch = app.buttons["menu.chooseQuality"]
-                if watch.waitForExistence(timeout: 2) { watch.tap(); opened = true; break }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.6)).tap()
-            }
-            guard opened else { throw XCTSkip("no game in the fixture is on two feeds now") }
+            tile.press(forDuration: 1.0)
+            let watch = app.buttons["menu.chooseQuality"]
+            XCTAssertTrue(watch.waitForExistence(timeout: 3), "\(orientation.rawValue): the hold menu offers Choose quality")
+            watch.tap()
             let card = any["pad.card"]
             XCTAssertTrue(card.waitForExistence(timeout: 8), "\(orientation.rawValue): A2, the channels open in a centred card")
             let window = app.windows.firstMatch.frame

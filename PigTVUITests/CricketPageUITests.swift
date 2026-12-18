@@ -2,8 +2,9 @@ import XCTest
 
 #if os(tvOS)
 // C-S (#21, Apple 90): the Cricket page on the server's own answer (PigTVTests/Fixtures/cricket-page-0387-live.json, read
-// from the source tree: simulator runs are on the Mac) with no server, opened from the Sport front page's Cricket rail
-// chip (PigTVTests/Fixtures/sport-front-0381.json; Cricket's sport page, B2: its one league's page under the title). The lead's best channel is moved to air now, so "Watch live" is offered
+// from the source tree: simulator runs are on the Mac) with no server, pushed over the Sport front page
+// (PigTVTests/Fixtures/sport-front-0381.json) with PIGTV_UI_TEST_OPEN_SPORT (1.14.0: the home has no sport chips; Cricket's
+// sport page, B2: its one league's page under the title). The lead's best channel is moved to air now, so "Watch live" is offered
 // and focused; pressing it reaches the player, which tunes (its resolve goes to a TEST-NET address). Screenshots are
 // attached for review against the mock-up (T3).
 final class CricketPageUITests: XCTestCase {
@@ -34,6 +35,7 @@ final class CricketPageUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_OPEN_SPORT"] = "Cricket"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try Data(contentsOf: fixtures.appendingPathComponent("sport-front-0381.json")).base64EncodedString()
         app.launchEnvironment["PIGTV_UI_TEST_CRICKET_JSON"] = try JSONSerialization.data(withJSONObject: cricket).base64EncodedString()
         app.launch()
@@ -41,19 +43,11 @@ final class CricketPageUITests: XCTestCase {
     }
 
     @MainActor
-    func testTheCricketChipOpensThePageAndWatchLivePlays() throws {
+    func testTheCricketPageOpensAndWatchLivePlays() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         XCTAssertTrue(any["sport.front"].waitForExistence(timeout: 15), "the app did not open on the Sport front page")
-        // sport-followed-redesign: the Cricket chip, under the banners and the live row.
-        let chip = app.buttons["sport.chip.Cricket"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the Cricket chip")
-        for _ in 0..<12 where !focused(app).identifier.hasPrefix("sport.chip.") { XCUIRemote.shared.press(.down) }
-        for _ in 0..<12 where focused(app).identifier != "sport.chip.Cricket" {
-            XCUIRemote.shared.press(focused(app).frame.midX < chip.frame.midX ? .right : .left)
-        }
-        XCTAssertEqual(focused(app).identifier, "sport.chip.Cricket")
-        XCUIRemote.shared.press(.select)
+        // 1.14.0: the Sport home has no sport chips; PIGTV_UI_TEST_OPEN_SPORT pushes Cricket's page over it.
         XCTAssertTrue(any["sport.page.Cricket"].waitForExistence(timeout: 10), "Cricket's sport page")
         XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
         XCTAssertTrue(any["sport.page.pill.0"].exists, "round 50: one league, one pill")

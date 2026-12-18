@@ -1262,6 +1262,12 @@ final class AppModel: ChangeSuppressing {
         if GuideFixtures.headingsRequested { model.guide = GuideFixtures.withHeadings(model.guide) } // #372
         model.favourites = GuideFixtures.favourites(from: model.guide).map(model.asChannel)
         model.recordings = GuideFixtures.recordings()
+        // 1.14.0: PIGTV_UI_TEST_RECORDINGS_JSON (base64, the server's `GET /api/recordings` rows) adds sport recordings
+        // (with a `gameId`) for the Sport home's Catch up column.
+        if let extra = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_JSON"].flatMap({ Data(base64Encoded: $0) })
+            .flatMap({ try? JSONDecoder().decode([Recording].self, from: $0) }) {
+            model.recordings += extra
+        }
         model.recordingStore.loaded = true // #280: the fixture's answer is in
         model.recordingStore.rulesLoaded = true
         GuideFixtures.preloadLogos()

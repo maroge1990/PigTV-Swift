@@ -29,6 +29,31 @@ nonisolated enum PigCornerMarkLayout {
     }
 }
 
+/// 1.14.0 (Q5 C): the Apple TV's clock, top right on every tab, centred on the tab bar and shown with it (as the pig).
+/// Pure (`PigTabClockTests`).
+nonisolated enum PigTabClockLayout {
+    /// From the screen's right edge (the pages' content edge, as the pig's x 80 at the left).
+    static let trailing: CGFloat = 80
+    static let fontSize: CGFloat = 38
+
+    /// The clock's frame (window coordinates) for the bar's frame, the screen's width and the text's size.
+    static func frame(bar: CGRect, screenWidth: CGFloat, size: CGSize) -> CGRect {
+        let width = size.width.rounded(.up), height = size.height.rounded(.up)
+        return CGRect(x: (screenWidth - trailing - width).rounded(), y: (bar.midY - height / 2).rounded(),
+                      width: width, height: height)
+    }
+
+    /// "7:40 pm": the time as the app writes it, lower case, no seconds.
+    static func text(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)).lowercased()
+    }
+
+    /// How long until the next minute begins (the clock changes then, never mid-minute).
+    static func untilNextMinute(_ date: Date) -> TimeInterval {
+        max(0.5, 60 - date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60))
+    }
+}
+
 /// 1.4.1: the tab bar's settled frame, for the splash's landing spot (pure, `PigCornerMarkTests`). While the splash's glide
 /// draws the tab view low (a transform), UIKit lays the bar out higher inside it, so the bar keeps its place on screen:
 /// its frame without the transform is then wrong by the glide (the pig landed 32 pt above the corner pig). So the frame
@@ -282,6 +307,9 @@ final class PigTabBarWatcher: NSObject {
     private var landing = PigLandingBar()
     /// The pig: the mark's frame (x 80, 66 high, centred on the bar), its image centred in it.
     private var pig: UIView?
+    /// 1.14.0 (Q5 C): the clock at the bar's right, faded with it, and the timer that turns it each minute.
+    private var clock: UILabel?
+    private var clockTimer: Timer?
 
     init(state: PigTabBarState) {
         self.state = state
@@ -306,6 +334,10 @@ final class PigTabBarWatcher: NSObject {
         link = nil
         pig?.removeFromSuperview()
         pig = nil
+        clock?.removeFromSuperview()
+        clock = nil
+        clockTimer?.invalidate()
+        clockTimer = nil
         observations = []
         if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
         focusObserver = nil
@@ -399,6 +431,7 @@ final class PigTabBarWatcher: NSObject {
         pig.frame = tabsView.convert(PigCornerMarkLayout.frame(bar: rounded), from: window)
         let shown = state.landed ? (opacity * 100).rounded() / 100 : 0
         pig.alpha = shown
+        placeClock(bar: rounded, alpha: shown, in: tabsView, window: window)
         #if DEBUG
         // The pig's place, shown state and tab for the UI tests (PageHeaderPlacementUITests): the pig is hidden from
         // VoiceOver (brand) in a release build.
@@ -407,6 +440,48 @@ final class PigTabBarWatcher: NSObject {
         pig.accessibilityLabel = state.title
         pig.accessibilityValue = shown > 0.5 ? "shown" : "hidden"
         #endif
+    }
+
+    /// The clock, the tab view's top subview beside the pig, at the bar's right, with the pig's opacity.
+    private func placeClock(bar: CGRect, alpha: CGFloat, in tabsView: UIView, window: UIWindow) {
+        let clock = self.clock ?? makeClock()
+        self.clock = clock
+        if clock.superview !== tabsView { tabsView.addSubview(clock) } else { tabsView.bringSubviewToFront(clock) }
+        let frame = PigTabClockLayout.frame(bar: bar, screenWidth: window.bounds.width, size: clock.intrinsicContentSize)
+        clock.frame = tabsView.convert(frame, from: window)
+        clock.alpha = alpha
+        #if DEBUG
+        clock.accessibilityIdentifier = "page.clock"
+        clock.accessibilityValue = alpha > 0.5 ? "shown" : "hidden"
+        #endif
+    }
+
+    private func makeClock() -> UILabel {
+        let label = UILabel()
+        label.isUserInteractionEnabled = false
+        label.font = UIFont.monospacedDigitSystemFont(ofSize: PigTabClockLayout.fontSize, weight: .medium)
+        label.textColor = UIColor(Color.pigText)
+        label.text = PigTabClockLayout.text(Date())
+        label.isAccessibilityElement = true
+        label.accessibilityTraits = .staticText
+        clock = label
+        scheduleClockTick()
+        return label
+    }
+
+    /// Turns the clock at each new minute.
+    private func scheduleClockTick() {
+        clockTimer?.invalidate()
+        let timer = Timer(timeInterval: PigTabClockLayout.untilNextMinute(Date()), repeats: false) { @Sendable [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let clock = self.clock else { return }
+                clock.text = PigTabClockLayout.text(Date())
+                self.sample(for: 0.1)
+                self.scheduleClockTick()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clockTimer = timer
     }
 
     /// The mark's box with the PigLogo image centred in it, sized as PigBrandMark draws it.
