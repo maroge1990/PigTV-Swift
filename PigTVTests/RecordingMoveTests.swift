@@ -189,4 +189,22 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual(RecordPlan.move(request, to: other, schedules: [live]), .move(live))
         XCTAssertNil(RecordPlan.move(request, to: same, schedules: [live]))
     }
+
+    /// 1.15.0 (Codex R2 high): a session pressed in the Upcoming sessions panel records that session alone: a booking of
+    /// the game found at the press on another feed (made on another device since the page was read) is kept, never moved.
+    func testASessionPressKeepsABookingOnAnotherFeed() async throws {
+        let scheduled = row(status: "scheduled")
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(scheduled)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil, keepsBooking: true)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made")
+    }
 }

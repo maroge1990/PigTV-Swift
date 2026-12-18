@@ -465,6 +465,8 @@ struct SportHomePage: View {
     }
 
     private func openList(_ shown: SportHomeList) {
+        // Codex 1.15.0 R2 (medium): an action queued by the list closing now never runs over the newer one.
+        pendingMenu = nil
         generation += 1
         list = SportHomeListRequest(list: shown, generation: generation)
     }
@@ -474,7 +476,8 @@ struct SportHomePage: View {
         if list == nil { arrival = nil }
         if let action = pendingMenu {
             pendingMenu = nil
-            action()
+            // Codex 1.15.0 R2 (medium): a list shown meanwhile would cover what the action opens (an Undo): it is dropped.
+            if list == nil { action() }
         }
         guard let game = chosen else { return }
         chosen = nil

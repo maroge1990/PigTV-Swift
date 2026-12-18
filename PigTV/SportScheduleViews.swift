@@ -445,7 +445,10 @@ struct SportUpcomingCard: View {
         -> (event: SportEvent, game: SportsGame?, request: RecordRequest, airings: [RecordRequest.Airing], schedule: ScheduledRecording?)? {
         let game = session.game ?? row.game
         guard session.channel != nil, let event = game.flatMap(SportFrontText.event) ?? row.event,
-              let request = browse.recordRequest(event: event, game: game) else { return nil }
+              var request = browse.recordRequest(event: event, game: game) else { return nil }
+        // Codex 1.15.0 R2 (medium): the request is as old as the front page it came from (its cancelling slots are that
+        // old), not as new as this redraw: a scheduled list read since then decides Cancelling… (`cancellingEarlier`).
+        request.builtAt = min(request.builtAt, Date(timeIntervalSince1970: front.now / 1000))
         // Codex 1.15.0 R1 (high): every feed of the session (overlapping alternate feeds that start apart), best first.
         let starts = Set((session.starts.isEmpty ? [session.start] : session.starts).map { Int64($0) })
         let airings = request.airings.filter { starts.contains(Int64($0.programme.startTime)) }
@@ -492,7 +495,7 @@ struct SportUpcomingCard: View {
         let request = found.request, event = found.event, game = found.game, id = session.id
         busy.insert(id)
         Task {
-            let made = await browse.record(request, airing: airing, before: nil, after: nil)
+            let made = await browse.record(request, airing: airing, before: nil, after: nil, keepsBooking: true)
             busy.remove(id)
             guard !made else { return }
             guard !browse.isRetired, app.browse === browse else { return }

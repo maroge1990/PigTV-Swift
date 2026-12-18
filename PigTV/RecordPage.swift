@@ -409,6 +409,16 @@ nonisolated enum RecordPlan {
         case recordingNow(ScheduledRecording)
     }
 
+    /// 1.15.0 (Codex R2 high): what a create-only press says when it finds the game already booked (`move` found it).
+    static func keptText(_ found: Move) -> String {
+        let live: ScheduledRecording
+        switch found {
+        case .move(let row), .recordingNow(let row): live = row
+        }
+        guard let name = live.channel_name, !name.isEmpty else { return "Already set to record." }
+        return live.status == "recording" ? "Already recording on \(name)." : "Already set to record on \(name)."
+    }
+
     static func move(_ request: RecordRequest, to airing: RecordRequest.Airing, schedules: [ScheduledRecording]) -> Move? {
         // Codex 1.6.2 round 1 (medium): decided on the press-time list, never on the bindings the page opened with: a
         // schedule another device made since then is found by its game, and a bound row is checked where it is now.

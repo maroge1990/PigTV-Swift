@@ -1043,7 +1043,11 @@ final class BrowseModel: ObservableObject {
     /// press read: it is read once more, and if that is superseded too (or any read fails) nothing is sent.
     /// Signed out or switched while a read was out (#357, Codex sign-off of 359-364, high): nothing is sent and nothing
     /// is said (the session has gone).
-    func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?) async -> Bool {
+    /// `keepsBooking` (1.15.0, Codex R2 high): a press that records one session at once (the Upcoming sessions panel)
+    /// never moves a booking of the same game it finds at the press (another device's, on another feed of the session):
+    /// it keeps it and says it is already set; a move is the Record pop-up's own choice.
+    func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?,
+                keepsBooking: Bool = false) async -> Bool {
         // 1.12.0 (Codex R2 #3, high): the held cancel this Record depends on is reserved at the press, before anything is
         // awaited, so its Undo cannot run out and send the cancel while the press-time read or the wait for the slot is
         // out (the Record then found it in flight and made nothing: the game lost). The read below is the revalidation;
@@ -1114,7 +1118,7 @@ final class BrowseModel: ObservableObject {
                 actionError = PageWords.cannotMoveRecordingText(live.channel_name)
                 return false
             }
-            if moves, case .move(let live)? = sameGame, live.id == held.id {
+            if moves, !keepsBooking, case .move(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
                 return await moveSchedule(live, to: airing)
             }
@@ -1139,6 +1143,11 @@ final class BrowseModel: ObservableObject {
         }
         // The cancelled schedule is never moved, whatever list is on show (its read may have failed).
         let listed = cancelled.map { gone in schedules.filter { $0.id != gone } } ?? schedules
+        // 1.15.0 (Codex R2 high): whatever the move capability, a booking of this game found now on another feed is kept.
+        if keepsBooking, let found = RecordPlan.move(request, to: airing, schedules: listed) {
+            actionError = RecordPlan.keptText(found)
+            return false
+        }
         switch moves ? RecordPlan.move(request, to: airing, schedules: listed) : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
