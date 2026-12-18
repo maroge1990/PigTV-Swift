@@ -657,6 +657,8 @@ nonisolated enum RecordedRules {
     static func confirmMessage(_ tile: Tile) -> String {
         tile.isRecording ? stopAndDeleteMessage(tile) : "Each one is deleted with its file."
     }
+    /// Codex fix check 2 (high): Delete N goes ahead only when what was listed is exactly what is chosen and on screen.
+    static func reviewHolds(reviewed: [Int], now: [Int]) -> Bool { !reviewed.isEmpty && Set(reviewed) == Set(now) }
     static func reviewTitle(_ count: Int) -> String { count == 1 ? "Delete this recording?" : "Delete these \(count) recordings?" }
     static func confirmButton(_ tile: Tile) -> String { tile.isRecording ? stopAndDelete : deleteTitle(tile.parts.count) }
     /// The parts the question lists: "Day 2 · Fox Cricket · Fri 4 Dec".

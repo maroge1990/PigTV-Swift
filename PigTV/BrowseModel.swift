@@ -1319,7 +1319,7 @@ final class BrowseModel: ObservableObject {
     weak var presenter: AppPresenter?
 
     /// This server and account, for the removal log (nil without an account: then nothing is persisted).
-    private var removalScope: String? {
+    var removalScope: String? {
         client.accountID.map { CacheScope(address: client.address, accountID: $0).digest }
     }
 
@@ -1664,6 +1664,8 @@ final class BrowseModel: ObservableObject {
                 // removal log, sent again at this account's next sign-in (nobody is left to see its reason).
                 let keep: Bool = { if case .unknown = outcome { return self.signingOut } else { return false } }()
                 if let op, !keep { self.removalLog.remove(op) }
+                // Once this flight has ended (its marker cleared), the session now signed in sends it (Codex fix check 2).
+                if keep { Task { @MainActor in BrowseModel.keptForReplay?() } }
                 self.actionError = message
                 // No answer: still in progress until the schedules, read again at once, say whether it is there.
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
@@ -1808,20 +1810,12 @@ final class BrowseModel: ObservableObject {
         }
     }
 
-    /// 1.17.0 (Codex fix check, medium): Sign out waits a little for the removals it has just committed, so a delete is
-    /// sent while the session is still there; one still on its way after `limit` stays in the removal log (sent again at
-    /// the next sign-in of this account, `replayPendingRemovals`).
-    /// Set by Sign out (`waitForRemovals`): a removal with no answer from here on is kept for the next sign-in.
-    private(set) var signingOut = false
+    /// 1.17.0 (Codex fix checks): Sign out has begun: a removal left with no answer from here on stays in the removal
+    /// log, and `keptForReplay` tells the next session to send it (it may have run its replay pass meanwhile).
+    func markSigningOut() { signingOut = true }
 
-    func waitForRemovals(upTo limit: Duration = .seconds(5)) async {
-        signingOut = true
-        let clock = ContinuousClock()
-        let end = clock.now + limit
-        while !removalLog.inFlight.isEmpty, clock.now < end {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-    }
+    /// Called (by AppModel) when a removal of a session that has gone was kept with no answer.
+    static var keptForReplay: (@MainActor () -> Void)?
 
     /// The answers of a delete of several, gathered; `finished` runs once with every failed and unanswered id.
     @MainActor

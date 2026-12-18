@@ -268,6 +268,10 @@ final class RecordedRulesTests: XCTestCase {
         selection.toggle(byTitle[0])
         XCTAssertTrue(selection.needsReview(in: byTitle + [single]))
         XCTAssertEqual(RecordedRules.reviewTitle(3), "Delete these 3 recordings?")
+        // Codex fix check 2 (high): a refresh that hid one while the question was open asks again.
+        XCTAssertTrue(RecordedRules.reviewHolds(reviewed: [1, 2, 9], now: [9, 1, 2]))
+        selection.keep([single])
+        XCTAssertFalse(RecordedRules.reviewHolds(reviewed: [1, 2, 9], now: selection.deletable(in: [single])))
     }
 
     /// Codex R2 (high): Delete N takes only what is chosen and still on screen, never a recording still recording.

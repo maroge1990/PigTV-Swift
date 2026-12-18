@@ -376,7 +376,7 @@ struct RecordedPage<Other: View>: View {
                 .disabled(selection.isEmpty)
                 .accessibilityIdentifier("recorded.select.delete")
                 .confirmationDialog(RecordedRules.reviewTitle(reviewing.count), isPresented: $askingReview, titleVisibility: .visible) {
-                    Button(RecordedRules.deleteTitle(reviewing.count), role: .destructive) { sendDelete(reviewing) }
+                    Button(RecordedRules.deleteTitle(reviewing.count), role: .destructive) { confirmReview(library) }
                         .accessibilityIdentifier("recorded.select.review.delete")
                 } message: {
                     Text(reviewing.map { RecordedRules.partLine(name: $0.title, channel: $0.channel_name,
@@ -641,6 +641,20 @@ struct RecordedPage<Other: View>: View {
             return
         }
         sendDelete(items)
+    }
+
+    /// Codex fix check 2 (high): what the question listed is still what is chosen and on screen, or the list is
+    /// rebuilt and asked again (a refresh hid one meanwhile).
+    private func confirmReview(_ library: [RecordedRules.Tile]) {
+        let now = selection.deletable(in: library)
+        guard RecordedRules.reviewHolds(reviewed: reviewing.map(\.id), now: now) else {
+            let ids = Set(now)
+            reviewing = model.recordings.filter { ids.contains($0.id) }
+            if reviewing.isEmpty { cancelSelecting(); return }
+            Task { @MainActor in askingReview = true }
+            return
+        }
+        sendDelete(reviewing)
     }
 
     private func sendDelete(_ items: [Recording]) {

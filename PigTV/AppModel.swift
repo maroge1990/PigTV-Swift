@@ -134,7 +134,11 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var authGeneration = UUID()
     @ObservationIgnored private var currentPlayback: PlaybackModel?
 
-    init() {}
+    init() {
+        // 1.17.0 (Codex fix check 2, medium): a delete an ended session left with no answer is sent by the one signed in
+        // now, for its own account only (`replayPendingRemovals` reads its scope), whenever that flight ends.
+        BrowseModel.keptForReplay = { [weak self] in self?.browse?.replayPendingRemovals() }
+    }
     var loggedIn: Bool { user != nil }
 
     func restore() async {
@@ -383,7 +387,9 @@ final class AppModel: ChangeSuppressing {
         // 1.17.0 (Codex R2 medium; DESIGN: what waits on its Undo is sent before sign-out): a delete (or several) waiting
         // on its toast is done now, while the session's model and sign-in are still there (logged first, then sent).
         presenter.commitPendingUndo()
-        await browse?.waitForRemovals()
+        // Codex fix check 2 (high): no wait here (a play could start in it); a delete still on its way when the session
+        // goes, and left with no answer, stays logged and is sent again by this account's session (`keptForReplay`).
+        browse?.markSigningOut()
         do {
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)

@@ -64,21 +64,25 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "Undo sends nothing: \(log.value)")
     }
 
-    /// Codex fix check (medium): Sign out commits the toast and waits for its deletes while the session is there.
-    func testSignOutsWaitSendsTheDeletesBeforeTheSessionGoes() async throws {
+    /// Codex fix checks (medium): a delete still on its way at Sign out, left with no answer, stays in the removal log
+    /// and the session signed in next is told to send it (before, it was dropped with its retired model).
+    func testADeleteLeftWithNoAnswerAtSignOutIsKeptForTheNextSession() async throws {
         let log = Locked<[String]>([])
         let http = try server(log)
-        defer { http.stop() }
         let model = try model(http)
         model.recordings = try [40, 41].map(recording)
         let presenter = presenter()
+        let told = Locked(0)
+        BrowseModel.keptForReplay = { told.value += 1 }
+        defer { BrowseModel.keptForReplay = nil }
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
+        http.stop() // no answer
+        model.markSigningOut()
         presenter.commitPendingUndo()
-        await model.waitForRemovals()
-        XCTAssertTrue(model.signingOut)
-        XCTAssertTrue(log.value.contains("DELETE /api/recordings/40") && log.value.contains("DELETE /api/recordings/41"),
-                      "both sent before the wait ends: \(log.value)")
-        XCTAssertTrue(model.removalLog.inFlight.isEmpty)
+        await waitUntil { model.removalLog.inFlight.isEmpty && told.value >= 2 }
+        let scope = try XCTUnwrap(model.removalScope)
+        XCTAssertEqual(Set(model.removalLog.pending(scope: scope).map(\.id)), [40, 41], "both kept for the next sign-in")
+        XCTAssertGreaterThanOrEqual(told.value, 2, "the next session is told once each flight ends")
     }
 
     func testTheToastsEndSendsOneDeleteEach() async throws {
