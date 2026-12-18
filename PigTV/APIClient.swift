@@ -259,6 +259,12 @@ final class APIClient {
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: response.statusCode)
             }
+            // 1.18.0 (C-M `cancelOnly`, Codex R1 high): a cancel of one that has failed or been missed meanwhile is
+            // refused (nothing deleted), in the server's words.
+            if method == "DELETE", path.hasPrefix("recordings/scheduled/"), response.statusCode == 409, serverError?.code == "ended",
+               let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)
+            }
             if response.statusCode == 429 {
                 let seconds = serverError?.retryAfterSec ?? response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 60
                 throw PigTVError.rateLimited(retryAfterSec: max(1, seconds))

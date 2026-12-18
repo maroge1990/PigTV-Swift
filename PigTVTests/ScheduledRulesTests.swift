@@ -242,4 +242,14 @@ final class ScheduledRulesTests: XCTestCase {
                        "the one recording now stays; one-offs and other rules' bookings stay")
         XCTAssertEqual(ScheduledRules.withoutStoppedRules(items, hidden: []).map(\.id), [1, 2, 3, 4, 5])
     }
+
+    /// Codex R1 (medium): once the rule's removal is confirmed its own key settles with the rules; its bookings stay
+    /// hidden by their own key until the schedules are read again, so a stale list never brings them back.
+    func testAConfirmedStopKeepsItsBookingsHiddenUntilTheSchedulesAreReadAgain() {
+        let items = [booking(1, "Arsenal v Spurs", at: base + hour, rule: 1), booking(2, "Arsenal v Chelsea", at: base - hour, status: "recording", rule: 1),
+                     booking(3, "Gruen", at: base + hour, rule: 2)]
+        XCTAssertEqual(ScheduledRules.key(stoppedRule: 1), "rule-bookings:1")
+        XCTAssertFalse(ScheduledRules.key(stoppedRule: 1).hasPrefix("rule:"), "never settled with the rules")
+        XCTAssertEqual(ScheduledRules.withoutStoppedRules(items, hidden: [ScheduledRules.key(stoppedRule: 1)]).map(\.id), [2, 3])
+    }
 }

@@ -19,9 +19,14 @@ nonisolated enum ScheduledRules {
 
     /// The bookings Scheduled lists while a rule's Stop waits on its Undo: that rule's bookings still to start go with it
     /// (the server cancels them when the rule is deleted, C-M), so Scheduled N drops at once; one recording now stays.
+    /// 1.18.0 (Codex R1, medium): a stopped rule's bookings, hidden from its confirmed removal until a schedules read
+    /// that began after it (`BrowseModel.sendRemoval`); never "rule:" (that one settles with the rules).
+    static func key(stoppedRule id: Int) -> String { "rule-bookings:\(id)" }
+
     static func withoutStoppedRules(_ items: [ScheduledRecording], hidden: Set<String>) -> [ScheduledRecording] {
         items.filter { item in
-            guard let rule = item.rule_id, hidden.contains(key(rule: rule)) else { return true }
+            guard let rule = item.rule_id,
+                  hidden.contains(key(rule: rule)) || hidden.contains(key(stoppedRule: rule)) else { return true }
             return item.status == "recording"
         }
     }

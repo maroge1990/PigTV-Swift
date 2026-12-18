@@ -1217,6 +1217,9 @@ final class BrowseModel: ObservableObject {
         if refused != recordingStore.refusedAirings { recordingStore.refusedAirings = refused }
     }
 
+    /// 1.18.0 (Codex R1, high, server C-M `cancelOnly`): a cancel never deletes a failed or missed schedule's files.
+    static let cancelOnly = [URLQueryItem(name: "cancelOnly", value: "1")]
+
     func cancel(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
         mutationBusy = true
@@ -1224,7 +1227,8 @@ final class BrowseModel: ObservableObject {
         actionMessage = nil
         defer { mutationBusy = false }
         do {
-            let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(item.id)", method: "DELETE")
+            let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(item.id)", method: "DELETE",
+                                                                       query: Self.cancelOnly)
             guard !updated.canCancel else {
                 throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
             }
@@ -1659,6 +1663,13 @@ final class BrowseModel: ObservableObject {
                 // Apple 125: hidden until a refresh that began after now has loaded (`settleTombstones`); a refresh
                 // already running, or one that fails, never shows it again.
                 self.recordingStore.tombstones[key] = Date()
+                // 1.18.0 (Codex R1, medium): a stopped rule's bookings stay hidden until a schedules read that began
+                // after now (the rule's own key settles with the rules, which can come back first).
+                if kind == .rule {
+                    let bookings = ScheduledRules.key(stoppedRule: id)
+                    self.recordingStore.tombstones[bookings] = Date()
+                    self.recordingStore.pendingRemovals.insert(bookings)
+                }
                 await self.loadRecordings()
                 // 1.12.0 (item 1, fix 3): a Record waiting on this cancel goes on, with the lists read after it.
                 self.answerRemovalWaiters(key, .done)
@@ -1720,7 +1731,11 @@ final class BrowseModel: ObservableObject {
                 guard result.success else { throw PigTVError.message("The server did not confirm the change.") }
                 actionMessage = "Recording deleted."
             case .cancelSchedule:
-                let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(id)", method: "DELETE")
+                // 1.18.0 (Codex R1, high): sent after its Undo (or replayed later), a cancel only: one that has failed or
+                // been missed meanwhile answers 409 and is never deleted with its files (Needs attention's Delete is
+                // `.deleteSchedule`).
+                let updated: ScheduledRecording = try await client.request("recordings/scheduled/\(id)", method: "DELETE",
+                                                                           query: Self.cancelOnly)
                 guard !updated.canCancel else {
                     throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
                 }
@@ -1870,6 +1885,18 @@ final class BrowseModel: ObservableObject {
 
     func removeRuleWithUndo(_ rule: RecordingRule, presenter: AppPresenter) {
         removeWithUndo(.rule, id: rule.id, message: "Rule removed: \(rule.summary)", presenter: presenter)
+    }
+
+    /// 1.18.0 (Codex R1, medium): a confirmed "Record this one instead" is never dropped while another change is sent:
+    /// it waits for that change, then goes only if the booking still loses its clash (else it says why).
+    func chooseWhenFree(_ item: ScheduledRecording) async {
+        await waitForMutation()
+        guard let current = schedules.first(where: { $0.id == item.id }), current.canChoose,
+              !recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, item.id)) else {
+            actionError = "That recording no longer clashes, or has started or gone."
+            return
+        }
+        await choose(current)
     }
 
     /// Server 0410 (#12, D-42): "Record this one instead": the schedule wins its clashes from then on, and the ones

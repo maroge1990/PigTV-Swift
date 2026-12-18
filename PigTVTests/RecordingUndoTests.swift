@@ -65,6 +65,35 @@ final class RecordingUndoTests: XCTestCase {
         XCTAssertFalse(log.value.contains("DELETE /api/recordings/30"), "Undo sends nothing: \(log.value)")
     }
 
+    /// 1.18.0 (Codex R1, high): the cancel sent after its Undo is a cancel only (`?cancelOnly=1`); one the server says
+    /// has ended meanwhile (409 `ended`, nothing deleted) comes back with the server's words.
+    func testACommittedCancelIsACancelOnlyAndAnEndedOneComesBack() async throws {
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/recordings/scheduled/9"):
+                return request.query == "cancelOnly=1"
+                    ? .json(#"{"error":"That recording has already ended.","code":"ended","status":"failed"}"#, status: 409)
+                    : .json(#"{"deleted":true}"#)
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"):
+                return .json("[]")
+            default:
+                return .notFound
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        let schedule = try JSONDecoder().decode(ScheduledRecording.self,
+            from: Data(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"scheduled"}"#.utf8))
+        model.schedules = [schedule]
+        let presenter = presenter()
+        model.cancelWithUndo(schedule, message: "News cancelled", presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.actionError != nil }
+        XCTAssertEqual(http.requests(path: "/api/recordings/scheduled/9", method: "DELETE").map(\.query), ["cancelOnly=1"])
+        XCTAssertEqual(model.actionError, "That recording has already ended.")
+        XCTAssertFalse(model.recordingStore.pendingRemovals.contains("schedule:9"), "not hidden any more")
+    }
+
     func testACommittedCancelWaitsForAChangeInFlightThenSendsIt() async throws {
         let log = Locked<[String]>([])
         let http = try server(log)

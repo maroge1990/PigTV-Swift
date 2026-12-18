@@ -118,7 +118,7 @@ struct RecordingsScheduledSection: View {
         .confirmationDialog(Text(choosing.map { "Record \($0.title) instead?" } ?? ""), isPresented: Binding(
             get: { choosing != nil }, set: { if !$0 { choosing = nil } }
         ), titleVisibility: .visible, presenting: choosing) { item in
-            Button("Record this one") { Task { await model.choose(item) } }
+            Button("Record this one") { Task { await model.chooseWhenFree(item) } }
                 .accessibilityIdentifier("scheduled.choose.confirm")
             Button("Cancel", role: .cancel) {}
         } message: { item in
