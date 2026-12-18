@@ -42,7 +42,26 @@ final class IPadPopUpMotionUITests: XCTestCase {
         }
     }
 
-    /// The host's probe: "stage=open start=0.940 scale=1.000 opacity=1.000 blur=6.000 dim=0.150 reduceMotion=0".
+    #if os(iOS)
+    /// #402: the screen's top band (the floating tab bar and the corner pig, y 0-120), upright in either orientation.
+    private func attachTopBand(_ app: XCUIApplication, _ name: String) {
+        let full = app.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = full.scale
+        let size = CGSize(width: full.size.width, height: min(120, full.size.height))
+        let band = UIGraphicsImageRenderer(size: size, format: format).image { _ in full.draw(at: .zero) }
+        let shot = XCTAttachment(image: band)
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty, let png = band.pngData() {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+    #endif
+
+    /// The host's probe: "stage=open start=0.940 scale=1.000 opacity=1.000 blur=6.000 dim=0.150 reduceMotion=0 bar=picture".
     private func probe(_ app: XCUIApplication) -> [String: String] {
         // The probe is always in the tree under PIGTV_UI_TEST_POPUP_PROBE=1 ("none" with nothing up: an empty result).
         let element = app.descendants(matching: .any)["debug.popUp"]
@@ -347,6 +366,53 @@ final class IPadPopUpMotionUITests: XCTestCase {
             attach(app, "1111-popup-categories-\(device)-\(name)-open")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
             XCTAssertTrue(any["guide.categories"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    // MARK: The top bar under a pop-up (#402)
+
+    /// #402 (S16): with the Guide's programme card up, then Record from it, the system's floating tab bar blurs with the
+    /// page: its picture stands in for it inside the blurred page (the probe's `bar=picture`), and the bar is back once
+    /// the pop-up has gone. Under Reduce Transparency nothing blurs (`bar=system`, the solid dim covers it). The top band
+    /// is attached before, open and after for the eye check (T3): the tab bar's words sharp before and after, blurred like
+    /// the page while open. Before #402 the probe had no `bar` and the band showed the bar sharp over the blurred page.
+    @MainActor
+    func testTheTopBarBlursWithThePageUnderAPopUp() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let expected = UIAccessibilityReduceTransparencyProbe.enabled ? "system" : "picture"
+        for (orientation, name) in orientations {
+            XCUIDevice.shared.orientation = orientation
+            let app = launch("tab-guide")
+            let any = app.descendants(matching: .any)
+            let grid = app.collectionViews["guide.grid"]
+            XCTAssertTrue(grid.waitForExistence(timeout: 15), "\(name): the grid")
+            sleep(1)
+            attachTopBand(app, "402-topbar-\(device)-\(name)-before")
+            let programme = grid.cells.matching(NSPredicate(format: "label CONTAINS ', '")).firstMatch
+            XCTAssertTrue(programme.exists, "\(name): a programme cell")
+            programme.press(forDuration: 1.2)
+            XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5), "\(name): the programme card")
+            assertOpen(app, start: 0.94, "\(name) programme card")
+            XCTAssertEqual(probe(app)["bar"], expected, "\(name): the tab bar under the programme card (\(probe(app)))")
+            attachTopBand(app, "402-topbar-\(device)-\(name)-programme-open")
+            let record = app.buttons["card.record"]
+            if record.exists && record.isEnabled {
+                record.tap()
+                XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "\(name): the Record pop-up")
+                assertOpen(app, start: 0.94, "\(name) Record")
+                XCTAssertEqual(probe(app)["bar"], expected, "\(name): the tab bar under Record (\(probe(app)))")
+                attachTopBand(app, "402-topbar-\(device)-\(name)-record-open")
+            }
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+            XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): a tap outside closes it")
+            sleep(1)
+            attachTopBand(app, "402-topbar-\(device)-\(name)-after")
             app.terminate()
         }
         #else

@@ -82,6 +82,15 @@ nonisolated enum PigPopUpMotion {
         reduceTransparency ? solidDimOpacity : dimOpacity
     }
 
+    /// #402 (S16 on the iPad): whether the system's floating tab bar gives way to a picture of itself drawn inside the
+    /// blurred page (`PigPopUpTabBarStandIn`). UIKit draws the bar outside the SwiftUI content the page's blur reaches,
+    /// so on its own only the scrim covered it and it stayed sharp. It stands in while a hosted pop-up is up (opening,
+    /// open or closing: the picture's blur follows the page's to 0 before the bar comes back) and the bar is on screen;
+    /// never under Reduce Transparency, where nothing blurs and the solid dim covers the bar.
+    static func tabBarStandsIn(popUpUp: Bool, reduceTransparency: Bool, barShown: Bool) -> Bool {
+        popUpUp && barShown && !reduceTransparency
+    }
+
     /// 1.12.0 (item 1, S16 on the Apple TV): what a TV pop-up's cover draws under its card. A cover cannot blur the live
     /// page without a material (the frost Mark ruled out), so the cover draws a capture of the page taken as it opens,
     /// blurred 6 pt under the 15 % scrim. Reduce Transparency: no blur, the solid dim. No capture: the 15 % dim alone

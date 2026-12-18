@@ -222,6 +222,8 @@ final class PigPopUpHost {
     #if DEBUG
     /// UI tests: the card's width class, as the card reported it (`pigPopUpCard`).
     @ObservationIgnored var cardWidth: PadCardWidth?
+    /// UI tests (#402): the system tab bar's picture stands in for it inside the blurred page (`PigPopUpTabBarStandIn`).
+    @ObservationIgnored var tabBarPictured = false
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -242,6 +244,7 @@ final class PigPopUpHost {
             + " blur=\(figure(PigPopUpMotion.blur(stage, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)))"
             + " dim=\(figure(dim * PigPopUpMotion.backdrop(stage)))"
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
+            + " bar=\(tabBarPictured ? "picture" : "system")"
     }
     #endif
 }
@@ -348,10 +351,20 @@ private struct PigPopUpCoveredPage: ViewModifier {
 private struct PigPopUpRoot: ViewModifier {
     let host: PigPopUpHost
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    #if os(iOS)
+    /// #402: the system tab bar's picture while a pop-up is up.
+    @State private var tabBar = PigPopUpTabBarStandIn()
+    #endif
 
     func body(content: Content) -> some View {
         let stage = host.stage
         content
+            #if os(iOS)
+            // #402: the system's floating tab bar is drawn by UIKit outside the content this blur reaches (only the scrim
+            // covered it, so it stayed sharp over the blurred page). While a pop-up is up the bar is hidden and its
+            // picture, drawn here inside the page, blurs with it; no frost.
+            .overlay { PigPopUpTabBarPicture(standIn: tabBar) }
+            #endif
             // S16: the real page, blurred (none under Reduce Transparency: the fallback dim is solid).
             .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
                 $0.blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
@@ -359,8 +372,140 @@ private struct PigPopUpRoot: ViewModifier {
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
+            #if os(iOS)
+            .onChange(of: host.entry != nil) { _, up in standIn(popUpUp: up, reduceTransparency: reduceTransparency) }
+            .onChange(of: reduceTransparency) { _, now in standIn(popUpUp: host.entry != nil, reduceTransparency: now) }
+            .onDisappear { tabBar.restore() }
+            #endif
+    }
+
+    #if os(iOS)
+    private func standIn(popUpUp: Bool, reduceTransparency: Bool) {
+        tabBar.update(popUpUp: popUpUp, reduceTransparency: reduceTransparency)
+        #if DEBUG
+        host.tabBarPictured = tabBar.image != nil
+        #endif
+    }
+    #endif
+}
+
+#if os(iOS)
+/// #402 (S16 on the iPad): the system's floating tab bar while a hosted pop-up is up. UIKit draws the bar where the page's
+/// SwiftUI blur does not reach, so as the pop-up opens the bar is drawn into a picture, the picture takes its place inside
+/// the blurred page (`PigPopUpTabBarPicture`) and the bar itself is hidden (its alpha, so nothing is laid out again); once
+/// the pop-up has gone (its close has brought the blur back to 0) the bar comes back. Only when
+/// `PigPopUpMotion.tabBarStandsIn` says so: never under Reduce Transparency, nor when the bar is hidden (the slim Guide).
+/// An incomplete draw keeps the bar as it was (sharp under the scrim, as before #402).
+@Observable @MainActor
+final class PigPopUpTabBarStandIn {
+    /// The bar's picture, while it stands in.
+    private(set) var image: UIImage?
+    /// Where the bar is, in window points.
+    private(set) var frame: CGRect = .zero
+    /// The bar hidden while its picture stands in, and its alpha before.
+    @ObservationIgnored private weak var bar: UITabBar?
+    @ObservationIgnored private var alpha: CGFloat = 1
+    /// The bar's return once the pop-up has gone, a beat later: a pop-up that replaces another (a card's Record) opens
+    /// after the first has gone, and the picture then stays rather than the bar being drawn again while UIKit may still
+    /// have it hidden (a picture of nothing). The picture is at blur 0 by then, so the wait does not show.
+    @ObservationIgnored private var returning: Task<Void, Never>?
+    private static let returnDelay: Duration = .milliseconds(150)
+
+    /// The pop-up came or went, or Reduce Transparency changed.
+    func update(popUpUp: Bool, reduceTransparency: Bool) {
+        if image != nil {
+            returning?.cancel()
+            returning = nil
+            guard !PigPopUpMotion.tabBarStandsIn(popUpUp: popUpUp, reduceTransparency: reduceTransparency, barShown: true) else {
+                return
+            }
+            if reduceTransparency {
+                restore()
+                return
+            }
+            returning = Task { [weak self] in
+                try? await Task.sleep(for: PigPopUpTabBarStandIn.returnDelay)
+                guard !Task.isCancelled else { return }
+                self?.restore()
+            }
+            return
+        }
+        guard let found = Self.systemBar(), let window = found.window else { return }
+        let bounds = found.bounds
+        let shown = !found.isHidden && found.alpha > 0 && bounds.width > 0 && bounds.height > 0
+        guard PigPopUpMotion.tabBarStandsIn(popUpUp: popUpUp, reduceTransparency: reduceTransparency, barShown: shown) else {
+            return
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window.traitCollection.displayScale
+        format.opaque = false
+        var drawn = false
+        let picture = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+            drawn = found.drawHierarchy(in: bounds, afterScreenUpdates: false)
+        }
+        guard drawn else { return }
+        frame = found.convert(bounds, to: window)
+        bar = found
+        alpha = found.alpha
+        image = picture
+    }
+
+    /// The picture is in the page: the bar itself goes (not before, so the bar never blinks out).
+    func pictureShown() {
+        guard image != nil, let bar else { return }
+        bar.alpha = 0
+    }
+
+    /// The bar is back and the picture goes.
+    func restore() {
+        returning?.cancel()
+        returning = nil
+        bar?.alpha = alpha
+        bar = nil
+        image = nil
+    }
+
+    /// The tab bar of the TabView under the key window's root (the iPad's tabs, `LibraryView`).
+    private static func systemBar() -> UITabBar? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let root = window?.rootViewController else { return nil }
+        return tabs(in: root)?.tabBar
+    }
+
+    private static func tabs(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children {
+            if let found = tabs(in: child) { return found }
+        }
+        return nil
     }
 }
+
+/// #402: the system tab bar's picture where the bar is, inside the page the pop-up blurs (`PigPopUpRoot`).
+private struct PigPopUpTabBarPicture: View {
+    let standIn: PigPopUpTabBarStandIn
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let image = standIn.image {
+                let origin = proxy.frame(in: .global).origin
+                let frame = standIn.frame
+                Image(uiImage: image)
+                    .resizable()
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
+                    .onAppear { standIn.pictureShown() }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#endif
 
 /// The backdrop and the pop-up, over the blurred page.
 private struct PigPopUpLayer: View {

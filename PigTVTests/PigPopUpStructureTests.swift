@@ -99,6 +99,33 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(card.contains(".pigPopUpCard(width: width)"), "the card grows by its width")
     }
 
+    /// #402 (S16 on the iPad): the system's floating tab bar is drawn by UIKit outside the SwiftUI content the root's blur
+    /// reaches, so it stayed sharp under a pop-up while the page blurred (only the scrim covered it). In the code compiled
+    /// for iOS the root draws the bar's picture inside the content it blurs (the overlay before the blur, never after it),
+    /// hides the bar itself while the picture stands in and brings it back after, by the one rule
+    /// (`PigPopUpMotion.tabBarStandsIn`), with no frost. Before #402 the root blurred the TabView alone, so this failed.
+    func testTheTabBarBlursWithThePageUnderAHostedPopUp() throws {
+        let code = Self.code(try SourceFiles.text("PigPopUpHost.swift")).joined(separator: "\n")
+        let root = try XCTUnwrap(code.range(of: "private struct PigPopUpRoot: ViewModifier"), "the host's root")
+        let rootEnd = try XCTUnwrap(code.range(of: "final class PigPopUpTabBarStandIn", range: root.upperBound..<code.endIndex),
+                                    "the tab bar's stand-in, after the root")
+        let body = String(code[root.upperBound..<rootEnd.lowerBound])
+        let picture = try XCTUnwrap(body.range(of: ".overlay { PigPopUpTabBarPicture(standIn: tabBar) }"),
+                                    "the root draws the tab bar's picture")
+        let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page")
+        XCTAssertLessThan(picture.lowerBound, blur.lowerBound, "the picture is inside the content the blur reaches")
+        if let scrim = body.range(of: ".overlay { PigPopUpLayer(host: host) }") {
+            XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
+        }
+        XCTAssertTrue(body.contains(".onChange(of: host.entry != nil)"), "the bar stands in as a pop-up comes and goes")
+        let standIn = String(code[rootEnd.lowerBound...])
+        XCTAssertTrue(standIn.contains("PigPopUpMotion.tabBarStandsIn("), "the one rule decides it")
+        XCTAssertTrue(standIn.contains("bar.alpha = 0"), "the bar itself is hidden while its picture stands in")
+        XCTAssertTrue(standIn.contains("bar?.alpha = alpha"), "and comes back after")
+        XCTAssertTrue(standIn.contains("drawHierarchy(in: bounds, afterScreenUpdates: false)"), "the picture is the bar as drawn")
+        XCTAssertFalse(standIn.contains("Material"), "no frost (S16)")
+    }
+
     /// 1.12.0 (item 1, S16 on the Apple TV): in the code compiled for tvOS no pop-up sets its own backdrop either. The one
     /// pop-up `presentationBackground` is the helper's (`pigPopUpBackground`, PigPopUp.swift), and it draws no material;
     /// the others are pages' own page backgrounds, named here with why (RecordPage's `SheetSize` one, the third page

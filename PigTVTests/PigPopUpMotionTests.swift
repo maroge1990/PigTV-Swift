@@ -30,6 +30,22 @@ final class PigPopUpMotionTests: XCTestCase {
         XCTAssertEqual(PigPopUpMotion.backdropCurve(into: .before), .instant, "the start is drawn, not animated")
     }
 
+    /// #402 (S16 on the iPad): the system's floating tab bar is drawn by UIKit where the page's blur does not reach, so
+    /// while a pop-up is up (and the bar is on screen) its picture stands in for it inside the blurred page; never under
+    /// Reduce Transparency (nothing blurs, the solid dim covers it), nor with nothing up. Before #402 there was no such
+    /// rule (the bar stayed sharp under the scrim), so this file did not build.
+    func testTheTabBarStandsInInsideTheBlurredPageWhileAPopUpIsUp() {
+        XCTAssertTrue(PigPopUpMotion.tabBarStandsIn(popUpUp: true, reduceTransparency: false, barShown: true),
+                      "a pop-up is up: the bar blurs with the page")
+        XCTAssertFalse(PigPopUpMotion.tabBarStandsIn(popUpUp: false, reduceTransparency: false, barShown: true),
+                       "nothing up: the bar itself")
+        XCTAssertFalse(PigPopUpMotion.tabBarStandsIn(popUpUp: true, reduceTransparency: true, barShown: true),
+                       "Reduce Transparency: no blur, the solid dim")
+        XCTAssertFalse(PigPopUpMotion.tabBarStandsIn(popUpUp: true, reduceTransparency: false, barShown: false),
+                       "no bar on screen (the slim Guide): nothing stands in")
+        XCTAssertEqual(PigPopUpMotion.blur(.open, reduceTransparency: false), 6, "the picture blurs as the page does")
+    }
+
     /// 1.12.0 (item 1, S16 on the Apple TV): the TV cover draws the page's capture blurred under the scrim; under Reduce
     /// Transparency the solid dim (no blur, capture or not); with no capture the 15 % dim alone, never the old frost.
     func testTheTVBackdropDrawsTheCaptureBlurredElseSolidOrDim() {
