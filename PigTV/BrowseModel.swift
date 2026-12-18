@@ -1986,6 +1986,12 @@ final class BrowseModel: ObservableObject {
             case .add(let body):
                 let post: Answer = try await client.request("recordings/rules", method: "POST", body: body)
                 answered = post
+                // Codex fix check: an add the server answers off (a taken-over rule, servers before 1098) is switched on
+                // in the same change, before either list is read again; its answer is the PUT's.
+                if post.enabled == false, let id = post.id {
+                    let put: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: true))
+                    answered = put
+                }
             case .delete(let id):
                 let _: Answer = try await client.request("recordings/rules/\(id)", method: "DELETE")
             }
@@ -2181,6 +2187,8 @@ nonisolated struct RuleAnswered: Sendable {
     nonisolated struct Rule: Decodable, Sendable {
         let id: Int?
         var enabled: Bool? = nil
+        /// Server 1099: the rule books nothing now (its maker follows none of its sport's competitions).
+        var dormant: Bool? = nil
     }
     let sent: Bool
     var rule: Rule? = nil

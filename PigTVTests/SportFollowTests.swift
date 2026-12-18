@@ -727,6 +727,15 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let post = try XCTUnwrap(http.requests(path: "/api/recordings/rules", method: "POST").first)
         let body = try JSONSerialization.jsonObject(with: post.body) as? [String: String]
         XCTAssertEqual(body, ["kind": "team", "match": "Sydney FC", "sport": "Football"], "by name")
+        // Both rules, the id rule first (server order): the row shows the name rule, and Off removes it.
+        account.rules.value = #"[{"id":5,"kind":"team","match":"Sydney FC","sport":"Football","enabled":false,"espnId":"8200"},{"id":3,"kind":"team","match":"Sydney FC","sport":"Football","enabled":true}]"#
+        await model.loadRules()
+        XCTAssertEqual(model.rowRule("Football", "Sydney FC")?.id, 3)
+        XCTAssertEqual(model.rowRule("Football", "Sydney FC")?.isOn, true, "the switch shows the name rule: on")
+        await model.setRecording("Football", "Sydney FC", on: false) { _ in true }
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1, "Off removes the name rule")
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/5", method: "DELETE").isEmpty)
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/5", method: "PUT").isEmpty)
     }
 
     func testRecordEveryGame() async throws {

@@ -1077,6 +1077,9 @@ final class SettingsSportRecordOnTests: XCTestCase {
         let rule = Locked(#"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":false,"createdByName":"mark","espnId":null}"#)
         let putStatus = Locked(200)
         let rulesStatus = Locked(200)
+        let rulesDelay = Locked<TimeInterval>(0)
+        /// Set: what the POST answers instead (the rule is stored as it).
+        let postAnswer = Locked<String?>(nil)
         let log = Locked<[String]>([])
     }
 
@@ -1092,8 +1095,14 @@ final class SettingsSportRecordOnTests: XCTestCase {
                 return .json(#"{"suggestions":[]}"#)
             case ("GET", "/api/recordings/rules"):
                 guard server.rulesStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.rulesStatus.value) }
-                return .json("[" + server.rule.value + "]")
+                var held = LocalHTTPServer.Response.json("[" + server.rule.value + "]")
+                held.delay = server.rulesDelay.value
+                return held
             case ("POST", "/api/recordings/rules"):
+                if let answer = server.postAnswer.value {
+                    server.rule.value = answer
+                    return .json(answer)
+                }
                 // An older server: the name rule is taken over for the id, and stays off.
                 server.rule.value = #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":false,"createdByName":"mark","espnId":"359"}"#
                 return .json(server.rule.value)
@@ -1151,6 +1160,36 @@ final class SettingsSportRecordOnTests: XCTestCase {
         await model.startRecording("Football", "Arsenal", team: arsenal)
         XCTAssertTrue(server.log.value.contains("POST /api/recordings/rules"))
         XCTAssertTrue(server.log.value.contains("PUT /api/recordings/rules/7"), "switched on by the answered id: \(server.log.value)")
+        XCTAssertEqual(model.message, "Recording every Arsenal game.")
+    }
+
+    /// Codex fix check: a rule answered dormant books nothing: not "Recording", even while the list cannot be read.
+    func testADormantAnswerIsNotSavedWhileTheListCannotBeRead() async throws {
+        let server = Server()
+        server.postAnswer.value = #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":true,"dormant":true,"createdByName":"mark","espnId":"359"}"#
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await makeModel(http)
+        server.rulesStatus.value = 500
+        await model.startRecording("Football", "Arsenal", team: arsenal)
+        XCTAssertTrue(server.log.value.contains("POST /api/recordings/rules"))
+        XCTAssertEqual(model.message, "Not saved: follow a Football competition to record Arsenal.")
+    }
+
+    /// Codex fix check: the PUT switching on an add answered off goes in the same change, before the list is read again
+    /// (here that read is held).
+    func testTheEnablingPutGoesBeforeTheListIsReadAgain() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await makeModel(http)
+        server.rulesDelay.value = 0.5
+        await model.startRecording("Football", "Arsenal", team: arsenal)
+        let log = server.log.value
+        let post = try XCTUnwrap(log.firstIndex(of: "POST /api/recordings/rules"))
+        let put = try XCTUnwrap(log.firstIndex(of: "PUT /api/recordings/rules/7"))
+        let read = log.indices.first { $0 > post && log[$0] == "GET /api/recordings/rules" }
+        XCTAssertLessThan(put, read ?? Int.max, "the PUT before the list read: \(log)")
         XCTAssertEqual(model.message, "Recording every Arsenal game.")
     }
 

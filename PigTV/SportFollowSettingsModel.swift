@@ -115,6 +115,12 @@ final class SportFollowSettingsModel: ObservableObject {
     func followsPeople(_ entry: SportFollows.Entry) -> Bool { SportFollowLogic.followsPeople(entry, kinds: kinds) }
     func offered(_ entry: SportFollows.Entry) -> [String] { SportFollowLogic.offered(entry, namesOf: namesOf) }
     func rule(_ sport: String, _ name: String) -> RecordingRule? { SportFollowLogic.ruleFor(rules, sport: sport, name: name) }
+    /// The iPhone row's rule (its switch, On and Off): for a name followed as two or more teams only a name rule (no
+    /// `espnId`), never one of its teams' id rules (Codex fix check); else the name's rule.
+    func rowRule(_ sport: String, _ name: String) -> RecordingRule? {
+        let several = (entry(sport)?.ids(of: name).count ?? 0) >= 2
+        return SportFollowLogic.ruleFor(several ? rules.filter { $0.espnId == nil } : rules, sport: sport, name: name)
+    }
     /// #278: a team's rule removed in Recordings and not yet settled (Undo open, or the DELETE on its way): until then
     /// its switch waits, so nothing here brings it back or sends a second DELETE.
     func ruleRemovalPending(_ sport: String, _ name: String) -> Bool {
@@ -652,19 +658,15 @@ final class SportFollowSettingsModel: ObservableObject {
             if on {
                 outcome = try await changeRule(ruleOwner) { [self] in
                     guard !ruleRemovalPending(sport, name) else { return nil }
-                    // Codex fix check: a name followed as two or more teams reuses only a name rule (no `espnId`), never
-                    // one of its teams' id rules; with none it asks by name.
-                    let several = (entry(sport)?.ids(of: name).count ?? 0) >= 2
-                    let reusable = several ? SportFollowLogic.ruleFor(rules.filter { $0.espnId == nil }, sport: sport, name: name)
-                        : rule(sport, name)
-                    if let current = reusable { return .enable(id: current.id) }
+                    // Codex fix check: the row's rule (`rowRule`); with none it asks by name for a name of two teams.
+                    if let current = rowRule(sport, name) { return .enable(id: current.id) }
                     // 1.16.0: with the server's `sportTeamIds`, the follow's ESPN team goes with the rule.
                     let team = teamID(sport, name)
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: team?.espnId, league: team?.league))
                 }
                 if outcome == .sent { showDone("Recording every \(name) game.") }
-            } else if let current = rule(sport, name), await ask(SportFollowLogic.stopRecordingQuestion(name)) {
-                outcome = try await deleteRule(sport, name, asked: current.id)
+            } else if let current = rowRule(sport, name), await ask(SportFollowLogic.stopRecordingQuestion(name)) {
+                outcome = try await deleteRule(asked: current.id)
                 if outcome == .sent { message = "" }
             }
             // The rules could not be read when its turn came: nothing was sent, and the page says so.
@@ -862,7 +864,6 @@ final class SportFollowSettingsModel: ObservableObject {
         defer { ruleBusy.remove(key) }
         do {
             let sendsId = hasTeamIds
-            var added = false
             var unknown = false
             let first = try await ruleOwner.changeRuleAnswering { [self] in
                 guard rulesKnown else { unknown = true; return nil }
@@ -871,21 +872,20 @@ final class SportFollowSettingsModel: ObservableObject {
                 case .none: return nil
                 case .some(.enable(let id)): return .enable(id: id)
                 case .some(.add(let id)):
-                    added = true
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: id?.espnId, league: id?.league))
                 }
             }
             let outcome: RuleOutcome = first.sent ? .sent : unknown ? .rulesUnknown : .unchanged
-            // Codex fix check: the rule the server answered (id and enabled) decides, not the list read after it (that
-            // read may fail, and a server before 1100 answers no `espnLeague` to find the card's rule by).
-            if outcome == .sent, let id = first.rule?.id, let enabled = first.rule?.enabled {
-                var on = enabled
-                if !on, added {
-                    // An id rule that took over a name rule switched off may answer off (servers before 1098).
-                    let again = try await ruleOwner.changeRuleAnswering { RuleChange.enable(id: id) }
-                    on = again.sent && again.rule?.enabled == true
+            // Codex fix check: the rule the server answered (id, enabled, dormant) decides, not the list read after it
+            // (that read may fail, and a server before 1100 answers no `espnLeague` to find the card's rule by). An add
+            // answered off has been switched on by the owner already, in the same change (its answer is the PUT's).
+            if outcome == .sent, let answer = first.rule, answer.id != nil, let enabled = answer.enabled {
+                if answer.dormant == true {
+                    message = Self.followToRecord(sport, name)
+                    await loadRules()
+                    return
                 }
-                guard on else {
+                guard enabled else {
                     message = Self.notRecording(name)
                     await loadRules()
                     return
@@ -921,6 +921,10 @@ final class SportFollowSettingsModel: ObservableObject {
     }
 
     nonisolated static func notRecording(_ name: String) -> String { "Not saved: \(name) is not recording yet. Try again." }
+    /// The rule answered dormant (its maker follows none of the sport's competitions, so it books nothing).
+    nonisolated static func followToRecord(_ sport: String, _ name: String) -> String {
+        "Not saved: follow a \(sport) competition to record \(name)."
+    }
 
     /// Codex R2 (H2): the other cards of this name that share the card's name-only rule (its other ESPN teams with no
     /// rule of their own); nil when the card's rule is its own. A shared name rule is one setting for all of them: Record

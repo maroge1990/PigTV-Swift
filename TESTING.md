@@ -198,7 +198,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   sport stopped and its Undo are the plain follows PUT, with no rule keys and no rule request; an older server keeps the
   sport while a team rule of it is on, read fresh and unfiltered just before the PUT, or says it could not check the rules)
   and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first, by the answered id, even when the
-  list read after it fails).
+  list read after it fails, in the same change before the list is read again; a dormant answer is not saved).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens

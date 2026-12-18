@@ -932,7 +932,7 @@ struct SportFollowScreen: View {
             }
             ForEach(SettingsSportLogos.names(entry, follows: frontFollows), id: \.name) { team in
                 let name = team.name
-                let rule = model.rule(sport, name)
+                let rule = model.rowRule(sport, name)
                 let row = SportTeamRow(
                     name: name, records: records, on: rule?.isOn == true, canEdit: model.canEdit,
                     busy: model.ruleIsBusy(sport, name),
