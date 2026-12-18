@@ -70,6 +70,14 @@ final class SportHomeRulesTests: XCTestCase {
                        "the fourth game: its list")
     }
 
+    // Screenshot check vs Mock 4: Coming up's day reads "Fri 5 Mar" (no comma, day before month) in any region.
+    func testComingUpsDayReadsLikeTheMock() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let start = 1_772_713_800_000.0 // Thu 5 Mar 2026 12:30 UTC
+        XCTAssertEqual(SportHomeRules.when(start, calendar: calendar).day, "Thu 5 Mar")
+    }
+
     // Codex 1.14.0 R2 (high): the first arrival from the tab bar goes on to the first live game.
     func testFocusArrivingFromTheTabBarGoesOnToTheFirstLiveGame() {
         let first = "sport.home.liveNow.g1"

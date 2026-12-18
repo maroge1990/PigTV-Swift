@@ -22,7 +22,7 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     static let gap: Double = 24
     static let cardGap: Double = 18
     static let headingHeight: Double = 56
-    static let bottom: Double = 52
+    static let bottom: Double = 0
     #else
     static let gap: Double = 16
     static let cardGap: Double = 16
@@ -155,7 +155,8 @@ struct SportHomePage: View {
     @ViewBuilder
     private func page(size: CGSize, now: Date) -> some View {
         #if os(tvOS)
-        let inset = EdgeInsets(top: PigSpacing.xxs, leading: SportHomeLayout.margin, bottom: 0, trailing: SportHomeLayout.margin)
+        // The system's safe area is the margin (80 pt a side, 60 below: Mock 4's x 75 and bottom 53).
+        let inset = EdgeInsets(top: PigSpacing.xxs, leading: 0, bottom: 0, trailing: 0)
         let portrait = false
         #else
         let metrics = PadMetrics(width: size.width, height: size.height)
@@ -537,8 +538,8 @@ nonisolated enum SportHomeHeadingMetrics {
     static let pill: Font = .system(size: PigType.secondary, weight: .semibold)
     static let inset: CGFloat = PigSpacing.s
     #else
-    static let title: Font = .system(size: PigPadType.heading, weight: .heavy)
-    static let count: Font = .system(size: PigPadType.label, weight: .semibold)
+    static let title: Font = .system(size: PigPadType.title, weight: .heavy)
+    static let count: Font = .system(size: PigPadType.cardTitle, weight: .semibold)
     static let note: Font = .system(size: PigPadType.small)
     static let pill: Font = .system(size: PigPadType.label, weight: .semibold)
     static let inset: CGFloat = 6

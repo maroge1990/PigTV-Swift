@@ -160,8 +160,12 @@ nonisolated enum SportHomeRules {
     /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
     static func when(_ start: Double, calendar: Calendar = .current) -> (day: String, time: String) {
         let date = SportFrontText.date(start)
-        let day = date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, timeZone: calendar.timeZone)
-            .weekday(.abbreviated).day().month(.abbreviated))
+        // Mock 4: "Fri 5 Mar" whatever the region's order or punctuation (en_US would give "Fri, Mar 5").
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_AU")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "EEE d MMM"
+        let day = formatter.string(from: date).replacingOccurrences(of: ".", with: "")
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
         return (day, time.lowercased())
     }
