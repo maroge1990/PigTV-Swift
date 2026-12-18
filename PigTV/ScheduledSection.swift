@@ -296,13 +296,10 @@ struct RecordingsScheduledSection: View {
                 request = confirm
                 return
             }
+            // Codex validation (medium): started now, not when the pop-up has closed (playback elsewhere closing every
+            // cover would drop it), and never dropped while another change is sent (`cancelCommitted` waits for it).
             removing = "s:\(current.id)"
-            after.choose {
-                Task {
-                    await model.waitForMutation() // never dropped while another change is sent
-                    await model.cancel(current)
-                }
-            }
+            Task { await model.cancelCommitted(current) }
         case .skip, .cancel:
             let words = ScheduledRules.undoWords(action, current)
             removing = "s:\(current.id)"

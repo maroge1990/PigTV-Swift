@@ -33,4 +33,44 @@ final class RecordingCancelCommittedTests: XCTestCase {
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.mutationBusy)
     }
+
+    /// 1.18.0 (Mark, SPEC Q4; Codex validation, medium): Scheduled's confirmed "Stop recording" on a recording in
+    /// progress is this committed cancel: it waits for a change in flight, then sends exactly one cancel-only POST (never
+    /// the DELETE), and the row goes once the schedules are read again.
+    func testAConfirmedStopOfARecordingInProgressSendsOneCancelOnlyPost() async throws {
+        let log = Locked<[String]>([])
+        let stopped = Locked(false)
+        let http = try LocalHTTPServer { request in
+            log.value.append("\(request.method) \(request.path)")
+            switch (request.method, request.path) {
+            case ("POST", "/api/recordings/scheduled/95/cancel"):
+                stopped.value = true
+                return .json(#"{"id":95,"title":"Evening News","program_start":1,"program_end":2,"status":"cancelled"}"#)
+            case ("GET", "/api/recordings/scheduled"):
+                return .json(stopped.value ? "[]" : #"[{"id":95,"title":"Evening News","program_start":1,"program_end":2,"status":"recording"}]"#)
+            case ("GET", "/api/recordings"):
+                return .json("[]")
+            default:
+                return .notFound
+            }
+        }
+        defer { http.stop() }
+        let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        let live = try JSONDecoder().decode(ScheduledRecording.self,
+            from: Data(#"{"id":95,"title":"Evening News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
+        model.schedules = [live]
+        XCTAssertEqual(ScheduledRules.actions(live, rules: []), [.stop])
+        XCTAssertTrue(ScheduledRules.asksFirst(.stop), "the question comes first")
+        model.mutationBusy = true
+        let confirmed = Task { await model.cancelCommitted(live) }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/95/cancel"), "waits for the change in flight")
+        model.mutationBusy = false
+        await confirmed.value
+        XCTAssertEqual(log.value.filter { $0 == "POST /api/recordings/scheduled/95/cancel" }.count, 1, "\(log.value)")
+        XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "never the DELETE: \(log.value)")
+        XCTAssertNil(model.actionError)
+        XCTAssertFalse(model.schedules.contains { $0.id == 95 }, "gone once read again")
+        XCTAssertNil(model.presenter?.pendingUndo, "no Undo")
+    }
 }
