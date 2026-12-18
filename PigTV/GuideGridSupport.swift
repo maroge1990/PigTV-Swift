@@ -56,6 +56,8 @@ final class GuideGridCollectionView: UICollectionView {
 final class GuideGridScrollAnimator: NSObject {
     weak var collectionView: GuideGridCollectionView?
     var onFrame: (() -> Void)?
+    /// Codex review of 1.18.1 (medium, #393): a move that reached its end (never one stopped or replaced by another).
+    var onFinish: (() -> Void)?
     private var link: CADisplayLink?
     private var from: CGFloat = 0
     private var to: CGFloat = 0
@@ -89,5 +91,6 @@ final class GuideGridScrollAnimator: NSObject {
         collectionView.layoutIfNeeded()
         if t >= 1 { stop() }
         onFrame?()
+        if t >= 1 { onFinish?() }
     }
 }

@@ -224,6 +224,8 @@ final class PigPopUpHost {
     @ObservationIgnored var cardWidth: PadCardWidth?
     /// UI tests (#402): the system tab bar's picture stands in for it inside the blurred page (`PigPopUpTabBarStandIn`).
     @ObservationIgnored var tabBarPictured = false
+    /// UI tests (Codex review of 1.18.1, medium): where the picture is drawn, in window points (`barFrame=x,y,w,h`).
+    @ObservationIgnored var tabBarFrame: CGRect = .zero
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -245,6 +247,7 @@ final class PigPopUpHost {
             + " dim=\(figure(dim * PigPopUpMotion.backdrop(stage)))"
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
             + " bar=\(tabBarPictured ? "picture" : "system")"
+            + " barFrame=\([tabBarFrame.minX, tabBarFrame.minY, tabBarFrame.width, tabBarFrame.height].map { String(Int($0.rounded())) }.joined(separator: ","))"
     }
     #endif
 }
@@ -375,15 +378,26 @@ private struct PigPopUpRoot: ViewModifier {
             #if os(iOS)
             .onChange(of: host.entry != nil) { _, up in standIn(popUpUp: up, reduceTransparency: reduceTransparency) }
             .onChange(of: reduceTransparency) { _, now in standIn(popUpUp: host.entry != nil, reduceTransparency: now) }
-            .onDisappear { tabBar.restore() }
+            // Codex review of 1.18.1 (medium): a turn or a resize with a pop-up up makes the picture stale (its size and
+            // place are the old layout's): the bar comes back at once, and is pictured again once the new layout is drawn.
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                tabBar.layoutChanged(popUpUp: { host.entry != nil }, reduceTransparency: { reduceTransparency }) { noteBar() }
+                noteBar()
+            }
+            .onDisappear { tabBar.restore(); noteBar() }
             #endif
     }
 
     #if os(iOS)
     private func standIn(popUpUp: Bool, reduceTransparency: Bool) {
         tabBar.update(popUpUp: popUpUp, reduceTransparency: reduceTransparency)
+        noteBar()
+    }
+
+    private func noteBar() {
         #if DEBUG
         host.tabBarPictured = tabBar.image != nil
+        host.tabBarFrame = tabBar.image != nil ? tabBar.frame : .zero
         #endif
     }
     #endif
@@ -450,6 +464,26 @@ final class PigPopUpTabBarStandIn {
         image = picture
     }
 
+    /// Codex review of 1.18.1 (medium): the page's size changed (a turn, Stage Manager, Split View). A picture taken
+    /// before is the old layout's size and place, so the bar comes back now (sharp under the scrim, as before #402, never
+    /// off-centre or left over where the new layout hides it); once the new layout has been drawn, it is pictured again
+    /// if a pop-up is still up and the bar is still shown (`update`, which looks the bar up again).
+    @ObservationIgnored private var relayout: Task<Void, Never>?
+    private static let relayoutDelay: Duration = .milliseconds(400)
+    func layoutChanged(popUpUp: @escaping @MainActor () -> Bool, reduceTransparency: @escaping @MainActor () -> Bool,
+                       pictured: @escaping @MainActor () -> Void) {
+        relayout?.cancel()
+        relayout = nil
+        guard image != nil else { return }
+        restore()
+        relayout = Task { [weak self] in
+            try? await Task.sleep(for: PigPopUpTabBarStandIn.relayoutDelay)
+            guard !Task.isCancelled, let self, self.image == nil, popUpUp() else { return }
+            self.update(popUpUp: true, reduceTransparency: reduceTransparency())
+            pictured()
+        }
+    }
+
     /// The picture is in the page: the bar itself goes (not before, so the bar never blinks out).
     func pictureShown() {
         guard image != nil, let bar else { return }
@@ -460,6 +494,7 @@ final class PigPopUpTabBarStandIn {
     func restore() {
         returning?.cancel()
         returning = nil
+        if image == nil { relayout?.cancel(); relayout = nil }
         bar?.alpha = alpha
         bar = nil
         image = nil

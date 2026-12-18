@@ -187,7 +187,8 @@ final class GuideDayStripTests: XCTestCase {
                           actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in },
                                                     viewportChanged: { _ in }, shownChanged: { shown.append($0) }))
         }
-        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        // Codex review of 1.18.1 (medium): a move reports once it has got there (0.2 s), so each step waits it out.
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
 
         controller.update(from: grid(origin: origin, duration: 6 * hour, request: nil))
         settle()
@@ -222,6 +223,45 @@ final class GuideDayStripTests: XCTestCase {
         controller.update(from: grid(origin: day, duration: 24 * hour, request: second))
         settle()
         XCTAssertEqual(shown.last, later, "the reload's data: the grid is there")
+    }
+
+    /// Codex review of 1.18.1 (medium, #393): the grid says what it shows once a move has got there, from where it is; a
+    /// move replaced part way by another never reports its destination. Fails on 1.18.1's first cut, which reported the
+    /// destination before the grid had moved.
+    @MainActor
+    func testTheGridReportsOnlyWhereItHasGotNotWhereItIsGoing() throws {
+        let controller = GuideGridViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        controller.loadViewIfNeeded()
+        controller.view.layoutIfNeeded()
+        let model = BrowseModel(client: try APIClient(address: ServerAddress("http://tv.local:3000"), token: "t"))
+        let clock = Date()
+        let origin = GuideNavigation.rounded(clock).addingTimeInterval(-GuideNavigation.leadIn)
+        let hour: TimeInterval = 3600
+        var shown: [Date] = []
+        func grid(_ request: GuideGridRequest?) -> GuideGridView {
+            GuideGridView(rows: [], rowsVersion: 1, model: model, origin: origin, loadedDuration: 24 * hour, clock: clock,
+                          scheduled: [:], recording: [], request: request, resetToken: 0,
+                          actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in },
+                                                    viewportChanged: { _ in }, shownChanged: { shown.append($0) }))
+        }
+        controller.update(from: grid(nil))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let first = try XCTUnwrap(shown.last)
+        let far = GuideGridRequest(viewport: origin.addingTimeInterval(8 * hour), focus: false)
+        controller.update(from: grid(far))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        if !UIAccessibility.isReduceMotionEnabled {
+            XCTAssertEqual(shown.last, first, "moving: nothing reported yet")
+        }
+        let near = GuideGridRequest(viewport: origin.addingTimeInterval(4 * hour), focus: false)
+        controller.update(from: grid(near)) // replaces the first move part way
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertFalse(shown.contains(origin.addingTimeInterval(8 * hour)), "the replaced move's destination is never told")
+        XCTAssertEqual(shown.last, origin.addingTimeInterval(4 * hour), "the move that got there")
     }
 
     /// The wiring: the TV's chosen chip, the iPad's lit chip and Jump to's day read what the grid reports.

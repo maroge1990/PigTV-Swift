@@ -89,6 +89,10 @@ final class BrowseModel: ObservableObject {
     /// the rows on screen stay the old guide's until its last page, and change together then; a staged load that fails
     /// leaves every one of them as it was, so the next freshness pass sees the old guide's real age and coverage.
     private var stagedWindow: Date?
+    /// Codex review of 1.18.1 (high, #393): the day a jump outside the loaded data asks for (GuideView's reload, rows kept
+    /// on screen). `window`, `guideLoadedUntil` and the rows change together when its first page arrives; until then, and
+    /// if it fails, they stay the old day's, so the Guide never shows the asked day over the old day's rows.
+    private(set) var guideAskedWindow: Date?
     private var guideExtending = false
     // Private to this server and account (R14); retired on sign-out.
     private let guideCache: GuideCacheStore
@@ -160,9 +164,17 @@ final class BrowseModel: ObservableObject {
             stagedGuide = swap && replacePending ? [] : nil
             stagedLoadedAt = nil
             if !replacePending { guide = []; guideIsPreview = false }
+            guideAskedWindow = nil
             if stagedGuide != nil {
                 replacePending = false
                 stagedWindow = day ?? window
+            } else if replacePending, let day {
+                // #393 (Codex, high): the rows on screen stay the old day's, and so do `window` and its loaded edge, until
+                // the asked day's first page replaces them (`fetchGuidePage`).
+                stagedWindow = nil
+                guideAskedWindow = day
+                guideTotal = 0
+                guideEnded = false
             } else {
                 stagedWindow = nil
                 if let day { window = day }
@@ -237,7 +249,7 @@ final class BrowseModel: ObservableObject {
         let sp = PigTVSignpost.begin("GuidePage"); defer { PigTVSignpost.end("GuidePage", sp) }
         // A1.1: cursor paging, 500 at a time.
         let isFirstPage = guideCursor == nil
-        let start = (stagedWindow ?? window).timeIntervalSince1970 * 1000
+        let start = (stagedWindow ?? guideAskedWindow ?? window).timeIntervalSince1970 * 1000
         var query = [
             URLQueryItem(name: "start", value: String(Int64(start))),
             URLQueryItem(name: "end", value: String(Int64(start + GuideNavigation.loadedDuration * 1000)))
@@ -256,6 +268,12 @@ final class BrowseModel: ObservableObject {
                 if isFirstPage { stagedLoadedAt = Date() }
             } else if replacePending {
                 replacePending = false
+                // #393 (Codex, high): the asked day, its loaded edge and its rows, together.
+                if let day = guideAskedWindow {
+                    guideAskedWindow = nil
+                    window = day
+                    guideLoadedUntil = day.addingTimeInterval(GuideNavigation.loadedDuration)
+                }
                 guide = page.channels
                 loadedGuideIds = Set(page.channels.map(\.id))
                 // C1: the rows replaced were the small page's: told as a programme change, since a guide of 50 channels
@@ -359,7 +377,10 @@ final class BrowseModel: ObservableObject {
         #if DEBUG
         if fixtureHoldsGuide { return }
         #endif
-        if guide.isEmpty || !guideHasMore {
+        if let asked = guideAskedWindow, !guide.isEmpty {
+            // #393 (Codex, high): a jump whose first page failed asks again for its day (the old day still on screen).
+            await loadGuide(reset: true, keepVisible: true, day: asked)
+        } else if guide.isEmpty || !guideHasMore {
             // A refresh that failed before its first page asks again for the day it was for (review of 383-385).
             await loadGuide(reset: true, keepVisible: true, swap: true, day: stagedWindow)
         } else {
@@ -381,7 +402,9 @@ final class BrowseModel: ObservableObject {
     /// retried like the initial load; if it still fails, `guideLoadedUntil`
     /// is simply left where it was and the next viewport move tries again.
     func extendGuideForward() async {
-        guard !guideExtending, !guideEnded, !guideBusy, !guideHasMore, !guide.isEmpty, !guideIsPreview else { return }
+        // #393 (Codex, high): not while a jump's day is asked for (its rows replace these).
+        guard !guideExtending, !guideEnded, !guideBusy, !guideHasMore, !guide.isEmpty, !guideIsPreview,
+              guideAskedWindow == nil else { return }
         let sp = PigTVSignpost.begin("GuideExtend"); defer { PigTVSignpost.end("GuideExtend", sp) }
         guideExtending = true
         defer { guideExtending = false }

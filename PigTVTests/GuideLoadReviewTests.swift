@@ -169,6 +169,60 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertFalse(built.channels.first?.programmes.isEmpty ?? true)
     }
 
+    // MARK: Codex review of 1.18.1 (high, #393)
+
+    /// A day chip or Jump to outside the loaded data (GuideView's reload, rows kept): the asked day, its loaded edge and its
+    /// rows change together when its first page arrives; while it is slow nothing moves. Fails on 1.18.1's first cut, where
+    /// `window` and `guideLoadedUntil` moved before the request was answered.
+    func testAJumpsDayAndLoadedEdgeMoveOnlyWithItsFirstPage() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let oldWindow = m.window, oldUntil = m.guideLoadedUntil
+        let jumpDay = today.addingTimeInterval(2 * 24 * 3600)
+        ReviewServer.holdFullPages = true
+        let jump = Task { await m.loadGuide(keepVisible: true, day: jumpDay) }
+        try await eventually { ReviewServer.held }
+        XCTAssertEqual(m.guideAskedWindow, jumpDay)
+        XCTAssertEqual(m.window, oldWindow, "slow: the old day stays")
+        XCTAssertEqual(m.guideLoadedUntil, oldUntil)
+        XCTAssertEqual(m.guide.count, 1250, "its rows kept")
+        ReviewServer.holdFullPages = false
+        await jump.value
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertNil(m.guideAskedWindow)
+        XCTAssertEqual(m.window, jumpDay)
+        XCTAssertEqual(m.guideLoadedUntil, jumpDay.addingTimeInterval(GuideNavigation.loadedDuration))
+        XCTAssertEqual(m.guide[0].programmes, ProductionGuideFixture.channels(count: 1250, window: jumpDay)[0].programmes)
+    }
+
+    /// The same jump whose first page fails: the old day, its edge and its rows stay (with the error), and Try again asks
+    /// for the jumped-to day again.
+    func testAFailedJumpLeavesTheOldDayAndTryAgainAsksForTheJumpsDay() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let oldWindow = m.window, oldUntil = m.guideLoadedUntil, oldRows = m.guide.map(\.programmes)
+        let jumpDay = today.addingTimeInterval(2 * 24 * 3600)
+        ReviewServer.failFullPages = true
+        await m.loadGuide(keepVisible: true, day: jumpDay)
+        XCTAssertNotNil(m.guideError)
+        XCTAssertEqual(m.window, oldWindow, "failed: the old day stays")
+        XCTAssertEqual(m.guideLoadedUntil, oldUntil)
+        XCTAssertEqual(m.guide.map(\.programmes), oldRows)
+        await m.extendGuideForward()
+        XCTAssertEqual(m.guideLoadedUntil, oldUntil, "nothing extends the old day under a pending jump")
+        ReviewServer.failFullPages = false
+        await m.retryGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertNil(m.guideError)
+        XCTAssertEqual(m.window, jumpDay, "Try again asked for the jump's day")
+        XCTAssertEqual(m.guideLoadedUntil, jumpDay.addingTimeInterval(GuideNavigation.loadedDuration))
+    }
+
     // MARK: Review of 386 (mediums)
 
     /// A freshness pass awaiting its version answer while the user jumps to another day: the late answer must not start a

@@ -124,6 +124,13 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(standIn.contains("bar?.alpha = alpha"), "and comes back after")
         XCTAssertTrue(standIn.contains("drawHierarchy(in: bounds, afterScreenUpdates: false)"), "the picture is the bar as drawn")
         XCTAssertFalse(standIn.contains("Material"), "no frost (S16)")
+        // Codex review of 1.18.1 (medium): a turn or resize with a pop-up up brings the bar back and pictures it again.
+        XCTAssertTrue(body.contains(".onGeometryChange(for: CGSize.self)"), "the root follows the page's size")
+        XCTAssertTrue(body.contains("tabBar.layoutChanged("), "and tells the stand-in")
+        let changed = try XCTUnwrap(standIn.range(of: "func layoutChanged("), "the stand-in's layout change")
+        let after = String(standIn[changed.upperBound...].prefix(900))
+        XCTAssertTrue(after.contains("restore()"), "a stale picture never stays: the bar comes back")
+        XCTAssertTrue(after.contains("self.update(popUpUp: true"), "and is pictured again after the new layout")
     }
 
     /// 1.12.0 (item 1, S16 on the Apple TV): in the code compiled for tvOS no pop-up sets its own backdrop either. The one

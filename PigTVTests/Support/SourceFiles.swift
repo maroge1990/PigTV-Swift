@@ -14,16 +14,32 @@ enum SourceFiles {
 
     static let skipReason = "sources not available where these tests run (Xcode Cloud)"
 
+    /// Codex review of 1.18.1 (medium, #411): only the cloud test plan (`XcodeCloud.xctestplan`, which sets this) may run
+    /// without the source tree. Anywhere else (the Mac's and GitHub CI's `-testPlan PigTV`) a checkout that is not where
+    /// the bundle was built from is a failure, so a green run never leaves the scans out.
+    static let absentKey = "PIGTV_SOURCES_MAY_BE_ABSENT"
+    static var mayBeAbsent: Bool { ProcessInfo.processInfo.environment[absentKey] == "1" }
+
+    struct NoCheckout: Error, CustomStringConvertible {
+        let path: String
+        var description: String {
+            "the checkout's \(path) is not there: only the cloud test plan (\(SourceFiles.absentKey)=1) runs without the sources"
+        }
+    }
+
     struct Missing: Error, CustomStringConvertible {
         let path: String
         var description: String { "\(path) is missing from the checkout (renamed or deleted?): the scan that reads it cannot run" }
     }
 
-    /// The decision, apart from the real checkout so it can be tested: no `sources` folder skips; a missing file fails.
-    static func resolve(_ path: String, from base: URL, sources: URL, fileManager: FileManager = .default) throws -> URL {
+    /// The decision, apart from the real checkout so it can be tested: no `sources` folder skips under the cloud plan
+    /// (`mayBeAbsent`) and fails anywhere else; a missing file fails.
+    static func resolve(_ path: String, from base: URL, sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
+                        fileManager: FileManager = .default) throws -> URL {
         var isFolder: ObjCBool = false
         guard fileManager.fileExists(atPath: sources.path, isDirectory: &isFolder), isFolder.boolValue else {
-            throw XCTSkip(skipReason)
+            if mayBeAbsent { throw XCTSkip(skipReason) }
+            throw NoCheckout(path: sources.path)
         }
         let url = base.appendingPathComponent(path)
         guard fileManager.fileExists(atPath: url.path) else { throw Missing(path: url.path) }
@@ -66,18 +82,31 @@ final class SourceFilesTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
 
-    func testNoSourcesFolderSkips() {
+    func testNoSourcesFolderSkipsUnderTheCloudPlan() {
         let sources = root.appendingPathComponent("PigTV")
-        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources)) { error in
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources, mayBeAbsent: true)) { error in
             XCTAssertTrue(error is XCTSkip, "\(error)")
         }
     }
 
-    func testAFileWhereTheSourcesFolderShouldBeStillSkips() throws {
+    /// Codex review of 1.18.1 (medium, #411): elsewhere a moved or removed checkout fails, never skips. Fails before the
+    /// fix, where every plan skipped.
+    func testNoSourcesFolderFailsAnywhereElse() {
+        let sources = root.appendingPathComponent("PigTV")
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources, mayBeAbsent: false)) { error in
+            XCTAssertFalse(error is XCTSkip, "a missing checkout is a failure outside the cloud plan")
+            XCTAssertTrue(error is SourceFiles.NoCheckout, "\(error)")
+        }
+    }
+
+    func testAFileWhereTheSourcesFolderShouldBeStillSkipsUnderTheCloudPlan() throws {
         let sources = root.appendingPathComponent("PigTV")
         try Data().write(to: sources)
-        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources)) { error in
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources, mayBeAbsent: true)) { error in
             XCTAssertTrue(error is XCTSkip, "\(error)")
+        }
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.NoCheckout, "\(error)")
         }
     }
 
@@ -135,8 +164,10 @@ final class SourceFilesTests: XCTestCase {
         XCTAssertEqual(found, [], "source reads inside an assertion fail on Xcode Cloud instead of skipping")
     }
 
-    /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it.
+    /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it; and nothing but the cloud
+    /// plan allows the sources to be absent.
     func testTheRealCheckoutIsFoundWhereItExists() throws {
+        XCTAssertFalse(SourceFiles.mayBeAbsent, "the full plan (-testPlan PigTV) never lets the scans skip")
         _ = try SourceFiles.url("GuideView.swift")
         XCTAssertGreaterThan(try SourceFiles.swiftFiles().count, 50)
     }

@@ -420,6 +420,50 @@ final class IPadPopUpMotionUITests: XCTestCase {
         #endif
     }
 
+    /// Codex review of 1.18.1 (medium, #402): turning the iPad with a pop-up up never leaves the bar's picture at the old
+    /// layout's size and place: once the new layout is drawn the picture is where the bar is (the probe's `barFrame`
+    /// against the bar's own frame), and after the pop-up has gone the bar is back and answers a tap.
+    @MainActor
+    func testTurningWithAPopUpUpKeepsTheTopBarPictureWhereTheBarIs() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        guard !UIAccessibilityReduceTransparencyProbe.enabled else { throw XCTSkip("no picture under Reduce Transparency") }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launch("tab-guide")
+        let any = app.descendants(matching: .any)
+        let grid = app.collectionViews["guide.grid"]
+        XCTAssertTrue(grid.waitForExistence(timeout: 15))
+        sleep(1)
+        let programme = grid.cells.matching(NSPredicate(format: "label CONTAINS ', '")).firstMatch
+        programme.press(forDuration: 1.2)
+        XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(3) { self.probe(app)["bar"] == "picture" }, "\(probe(app))")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        let bar = app.tabBars.firstMatch
+        let frame = bar.frame
+        let drawn = (probe(app)["barFrame"] ?? "").split(separator: ",").compactMap { Double($0) }
+        if probe(app)["bar"] == "picture" {
+            XCTAssertEqual(drawn.count, 4, "\(probe(app))")
+            if drawn.count == 4 {
+                XCTAssertEqual(drawn[0], Double(frame.minX), accuracy: 2, "the picture's x is the bar's")
+                XCTAssertEqual(drawn[1], Double(frame.minY), accuracy: 2, "its y")
+                XCTAssertEqual(drawn[2], Double(frame.width), accuracy: 2, "its width (\(frame))")
+            }
+        }
+        attachTopBand(app, "402-topbar-\(device)-turned-open")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "a tap outside closes it")
+        sleep(1)
+        let tab = bar.buttons.element(boundBy: 0)
+        XCTAssertTrue(tab.isHittable, "the bar is back and answers a tap")
+        app.terminate()
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
     // MARK: Sport: Choose a channel
 
     /// On the busy fixture (`PopUpSportFixture`: the live AFL game on two channels), Choose quality always opens.

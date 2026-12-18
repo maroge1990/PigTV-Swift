@@ -1054,9 +1054,15 @@ struct GuideView: View {
         if GuideNavigation.needsExtension(viewport: viewport, loadedUntil: model.guideLoadedUntil) {
             Task { await model.extendGuideForward() }
         }
-        if GuideNavigation.needsReload(viewport: viewport, loadedFrom: model.window, until: model.guideLoadedUntil) {
-            model.window = viewport.addingTimeInterval(-GuideNavigation.leadIn)
-            Task { await model.loadGuide(keepVisible: true) }
+        // Codex review of 1.18.1 (high, #393): the day is asked for, not set: `window`, its loaded edge and the rows change
+        // together when its first page arrives, so the grid (and the chip that follows it) never moves onto a day whose
+        // programmes have not come. A day already asked for is not asked again.
+        let asked = model.guideAskedWindow
+        let from = asked ?? model.window
+        let until = asked.map { $0.addingTimeInterval(GuideNavigation.loadedDuration) } ?? model.guideLoadedUntil
+        if GuideNavigation.needsReload(viewport: viewport, loadedFrom: from, until: until) {
+            let day = viewport.addingTimeInterval(-GuideNavigation.leadIn)
+            Task { await model.loadGuide(keepVisible: true, day: day) }
         }
     }
     /// 1.11.1 (item 11): mid-scroll, the strip alone follows the left edge: only when its slot (so its lit chip) changes,

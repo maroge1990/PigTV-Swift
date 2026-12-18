@@ -111,6 +111,15 @@ nonisolated enum GuideGridMath {
         return clamped == x ? viewport : GuideGridMath.viewport(forOffsetX: clamped, origin: origin, metrics: m)
     }
 
+    /// Codex review of 1.18.1 (medium, #393): the time at the grid's left edge from where the grid actually is: at the
+    /// committed viewport's place (within half a point), exactly `shownStart`; anywhere else (a move not finished, or
+    /// stopped part way), the time at that offset. The chips follow this, never a destination the grid has not reached.
+    static func shownAt(offsetX: CGFloat, viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
+        let target = clampedOffsetX(self.offsetX(forViewport: viewport, origin: origin, metrics: m), duration: duration, metrics: m)
+        if abs(offsetX - target) < 0.5 { return shownStart(viewport: viewport, origin: origin, duration: duration, metrics: m) }
+        return self.viewport(forOffsetX: offsetX, origin: origin, metrics: m)
+    }
+
     /// #393: a move the grid could not make yet (its viewport lies beyond the loaded data): the time it is waiting for, nil
     /// once the grid shows it. The grid moves on to it when the data grows to reach it (a forward extension, a reload).
     static func pendingJump(viewport: Date, shown: Date) -> Date? { shown == viewport ? nil : viewport }

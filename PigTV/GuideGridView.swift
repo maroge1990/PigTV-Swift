@@ -183,6 +183,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         self.collectionView = collectionView
         animator.collectionView = collectionView
         animator.onFrame = { [weak self] in self?.animationFrame() }
+        // Codex review of 1.18.1 (medium, #393): what the grid shows is told once a move has got there.
+        animator.onFinish = { [weak self] in self?.reportShown() }
         // D-44 (Apple 107): the long-press menu is PigTV's card, not the system context menu: Select held on the TV,
         // touch and hold on the iPad. Recognising it cancels the press, so the cell is not also selected.
         let press = UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:)))
@@ -692,7 +694,11 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     /// #393: tells GuideView what the grid now shows, only when that changed (a move, a clamp, new data; never per scroll
     /// frame). A waiting request ends once the grid shows it.
     private func reportShown() {
-        let shown = shownStart
+        // Codex review of 1.18.1 (medium): from where the grid is, never the destination of a move still running (its end
+        // reports, `animator.onFinish`; a move replaced or stopped part way never does).
+        guard !animator.isRunning else { return }
+        let shown = GuideGridMath.shownAt(offsetX: collectionView.lockedX, viewport: viewport, origin: layout.origin,
+                                          duration: layout.loadedDuration, metrics: layout.metrics)
         if pendingJump != nil { pendingJump = GuideGridMath.pendingJump(viewport: viewport, shown: shown) }
         guard actions?.shownChanged != nil, shown != lastShown else { return }
         lastShown = shown
