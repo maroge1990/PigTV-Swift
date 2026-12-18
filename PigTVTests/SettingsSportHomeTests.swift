@@ -349,6 +349,8 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertEqual(asked.value, ["syd"], "only the query the typing rested on is asked")
         XCTAssertEqual(search.results.map(\.name), ["syd"])
 
+        search.query("sydn")
+        await search.settled()
         search.query("syd")
         try await Task.sleep(for: .milliseconds(150)) // asked; its answer is on its way
         search.query("sydne")
@@ -357,11 +359,37 @@ final class SettingsSportHomeModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400)) // the older answer arrives now
         XCTAssertEqual(search.results.map(\.name), ["sydne"], "an older answer arriving late is dropped")
         XCTAssertEqual(search.answered, "sydne")
-        XCTAssertEqual(asked.value, ["syd", "syd", "sydne"])
+        XCTAssertEqual(asked.value, ["syd", "sydn", "syd", "sydne"])
 
         search.query("x")
         XCTAssertTrue(search.results.isEmpty, "a shorter query clears the list")
         XCTAssertEqual(search.answered, "")
+    }
+
+    /// Codex R1 (M5): once the query changes, the rows of the last one go at once (they would act on names the field no
+    /// longer asks for), and stay gone while the new question is held.
+    func testANewQueryClearsTheOldRowsUntilItsOwnAnswer() async throws {
+        let release = Locked(false)
+        let search = SportNameSearchModel { query in
+            if query == "sydn" {
+                while !release.value { try await Task.sleep(for: .milliseconds(10)) }
+            }
+            return [SportNameSearch.Result(name: query, espnId: nil, league: "A-League", sport: "Football")]
+        }
+        search.debounce = .milliseconds(20)
+        search.query("syd")
+        await search.settled()
+        XCTAssertEqual(search.results.map(\.name), ["syd"])
+        search.query("syd ")
+        XCTAssertEqual(search.results.map(\.name), ["syd"], "the same trimmed query keeps its rows")
+        search.query("sydn")
+        XCTAssertTrue(search.results.isEmpty, "the old rows are gone as soon as the query changes")
+        XCTAssertTrue(search.searching)
+        try await Task.sleep(for: .milliseconds(150)) // "sydn" is asked and held
+        XCTAssertTrue(search.results.isEmpty, "still none while the new answer is held")
+        release.value = true
+        await search.settled()
+        XCTAssertEqual(search.results.map(\.name), ["sydn"])
     }
 
     #if DEBUG

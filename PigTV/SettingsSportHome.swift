@@ -248,6 +248,15 @@ final class SportNameSearchModel: ObservableObject {
             answered = ""
             return
         }
+        // Codex R1 (M5): the rows shown belong to the query asked last; another one hides them at once (a press on one would
+        // follow or unfollow a name the field no longer asks for) until its own answer comes. The same query keeps them.
+        if q == answered, !failed {
+            searching = false
+            return
+        }
+        results = []
+        failed = false
+        answered = ""
         searching = true
         let wait = debounce
         task = Task { [weak self] in
