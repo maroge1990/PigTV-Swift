@@ -268,7 +268,9 @@ final class SportFollowSettingsModel: ObservableObject {
     /// its answer was lost and the list was read again (1.3.1, Codex: an older copy is never taken as proof). The caller
     /// checks that the list says what it wanted.
     @discardableResult
+    /// `check` (optional) runs on the list just read, before `next`: false sends nothing (it has said why).
     func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
+              check: (@MainActor (SportFollows) async -> Bool)? = nil,
               done: @escaping @MainActor () -> String = { "" }) async -> Bool {
         pending += 1
         let previous = queue
@@ -291,6 +293,7 @@ final class SportFollowSettingsModel: ObservableObject {
                     return false
                 }
             }
+            if let check, !(await check(current)) { return true }
             guard let body = next(current) else { return true }
             // 1.6.1 (A2, Codex round 1): a change the list read just now already holds sends nothing
             if !self.isFixture, order == nil, SportFollowsPatch.between(current, body) == nil { return true }
@@ -649,7 +652,12 @@ final class SportFollowSettingsModel: ObservableObject {
             if on {
                 outcome = try await changeRule(ruleOwner) { [self] in
                     guard !ruleRemovalPending(sport, name) else { return nil }
-                    if let current = rule(sport, name) { return .enable(id: current.id) }
+                    // Codex fix check: a name followed as two or more teams reuses only a name rule (no `espnId`), never
+                    // one of its teams' id rules; with none it asks by name.
+                    let several = (entry(sport)?.ids(of: name).count ?? 0) >= 2
+                    let reusable = several ? SportFollowLogic.ruleFor(rules.filter { $0.espnId == nil }, sport: sport, name: name)
+                        : rule(sport, name)
+                    if let current = reusable { return .enable(id: current.id) }
                     // 1.16.0: with the server's `sportTeamIds`, the follow's ESPN team goes with the rule.
                     let team = teamID(sport, name)
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: team?.espnId, league: team?.league))
@@ -757,19 +765,36 @@ final class SportFollowSettingsModel: ObservableObject {
         let decided = SaveDecision<SettingsSportHome.CompetitionChange>()
         let blocked = SaveDecision<Bool>()
         let unreadable = SaveDecision<Bool>()
+        // Codex fix check (#408): a server without `sportTeamIds` books every competition for a team rule whose maker
+        // follows none of its sport's, so there the sport is not stopped while a team rule of it is on. The rules are read
+        // fresh and unfiltered (one behind an open Undo counts) on the list the PUT is built from, just before it.
+        var check: (@MainActor (SportFollows) async -> Bool)?
+        if !hasTeamIds, rulesAvailable, !on {
+            check = { [self] state in
+                guard case .some(.stopSport) = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on)?.change
+                else { return true }
+                let read: [RecordingRule]
+                if isFixture {
+                    read = ruleStore.rules
+                } else {
+                    do {
+                        read = try await client.request("recordings/rules")
+                    } catch {
+                        unreadable.value = true
+                        blocked.value = true
+                        return false
+                    }
+                }
+                guard SettingsSportHome.stopWouldWiden(sport, rules: read) else { return true }
+                blocked.value = true
+                return false
+            }
+        }
         let known = await save({ state in
             guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on) else { return nil }
-            // Codex fix check (#408): a server without `sportTeamIds` books every competition for a team rule whose maker
-            // follows none of its sport's, so there the sport is not stopped while one of this account's records.
-            if case .stopSport = next.change, !self.hasTeamIds, self.rulesAvailable,
-               !self.rulesKnown || SettingsSportHome.stopWouldWiden(sport, rules: self.rules, me: me) {
-                unreadable.value = !self.rulesKnown
-                blocked.value = true
-                return nil
-            }
             decided.value = next.change
             return next.state
-        })
+        }, check: check)
         if blocked.value == true {
             message = unreadable.value == true ? SettingsSportHome.rulesUnreadable : SettingsSportHome.updateToStop(sport)
             return nil
@@ -837,14 +862,36 @@ final class SportFollowSettingsModel: ObservableObject {
         defer { ruleBusy.remove(key) }
         do {
             let sendsId = hasTeamIds
-            let outcome = try await changeRule(ruleOwner) { [self] in
+            var added = false
+            var unknown = false
+            let first = try await ruleOwner.changeRuleAnswering { [self] in
+                guard rulesKnown else { unknown = true; return nil }
                 guard !ruleRemovalPending(sport, name) else { return nil }
                 switch SettingsSportHome.recordOn(teamRule(sport, name, team: team), team: team, sendsId: sendsId) {
                 case .none: return nil
                 case .some(.enable(let id)): return .enable(id: id)
                 case .some(.add(let id)):
+                    added = true
                     return .add(RuleBody(kind: "team", match: name, sport: sport, espnId: id?.espnId, league: id?.league))
                 }
+            }
+            let outcome: RuleOutcome = first.sent ? .sent : unknown ? .rulesUnknown : .unchanged
+            // Codex fix check: the rule the server answered (id and enabled) decides, not the list read after it (that
+            // read may fail, and a server before 1100 answers no `espnLeague` to find the card's rule by).
+            if outcome == .sent, let id = first.rule?.id, let enabled = first.rule?.enabled {
+                var on = enabled
+                if !on, added {
+                    // An id rule that took over a name rule switched off may answer off (servers before 1098).
+                    let again = try await ruleOwner.changeRuleAnswering { RuleChange.enable(id: id) }
+                    on = again.sent && again.rule?.enabled == true
+                }
+                guard on else {
+                    message = Self.notRecording(name)
+                    await loadRules()
+                    return
+                }
+                showDone("Recording every \(name) game.")
+                return
             }
             if outcome == .sent, teamRule(sport, name, team: team)?.isOn == false {
                 // Codex fix check (#408): an id rule that took over a name rule switched off may answer off (servers

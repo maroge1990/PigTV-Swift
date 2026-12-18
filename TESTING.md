@@ -196,7 +196,9 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   Football, Cricket and Rugby union (NBA 5 and WNBA 5 never share a rule or a ring), a dormant rule is no rule and Record on
   takes it over, aliases only from ESPN games in the card's id space) and `SettingsSportStopTests` (local server: a
   sport stopped and its Undo are the plain follows PUT, with no rule keys and no rule request; an older server keeps the
-  sport while its teams record, or says it could not check the rules) and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first).
+  sport while a team rule of it is on, read fresh and unfiltered just before the PUT, or says it could not check the rules)
+  and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first, by the answered id, even when the
+  list read after it fails).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens

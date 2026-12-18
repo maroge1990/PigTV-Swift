@@ -1966,18 +1966,26 @@ final class BrowseModel: ObservableObject {
     /// either way, so Scheduled shows the change at once. -> whether a request was sent.
     @discardableResult
     func changeRule(_ choose: () -> RuleChange?) async throws -> Bool {
+        try await changeRuleAnswering(choose).sent
+    }
+
+    /// The same, with the rule the POST or PUT answered (Codex fix check: Record on goes by it).
+    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
         await waitForMutation()
-        guard let change = choose() else { return false }
-        struct Answer: Decodable { let id: Int? }
+        guard let change = choose() else { return RuleAnswered(sent: false) }
+        typealias Answer = RuleAnswered.Rule
+        var answered: Answer?
         mutationBusy = true
         defer { mutationBusy = false }
         var failure: Error?
         do {
             switch change {
             case .enable(let id):
-                let _: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: true))
+                let put: Answer = try await client.request("recordings/rules/\(id)", method: "PUT", body: RuleEnabledBody(enabled: true))
+                answered = put
             case .add(let body):
-                let _: Answer = try await client.request("recordings/rules", method: "POST", body: body)
+                let post: Answer = try await client.request("recordings/rules", method: "POST", body: body)
+                answered = post
             case .delete(let id):
                 let _: Answer = try await client.request("recordings/rules/\(id)", method: "DELETE")
             }
@@ -1985,7 +1993,7 @@ final class BrowseModel: ObservableObject {
         await loadRecordings()
         await reloadRules()
         if let failure { throw failure }
-        return true
+        return RuleAnswered(sent: true, rule: answered)
     }
 
     /// #234: "Record when it's listed": the game's `game` rule; its id, or nil (actionError says why).
@@ -2158,6 +2166,8 @@ protocol RecordingRuleOwner: AnyObject {
     func reloadRules() async
     @discardableResult
     func changeRule(_ choose: () -> RuleChange?) async throws -> Bool
+    /// The same, with the rule the server answered (nil for a DELETE, or an owner that does not say).
+    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered
     /// #301: commits the removal of `key` (`PendingRemoval.key`) now when its Undo is open (a rule's Undo, before an
     /// unfollow decides about its rule). #313: only that one; another action's open Undo is left as it is.
     func settlePendingRemoval(_ key: String)
@@ -2166,7 +2176,21 @@ protocol RecordingRuleOwner: AnyObject {
     func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool
 }
 
+/// What a rule change came to: whether it was sent, and the rule's id and `enabled` as the server answered them.
+nonisolated struct RuleAnswered: Sendable {
+    nonisolated struct Rule: Decodable, Sendable {
+        let id: Int?
+        var enabled: Bool? = nil
+    }
+    let sent: Bool
+    var rule: Rule? = nil
+}
+
 extension RecordingRuleOwner {
+    /// An owner that answers no rule (a test's): the list decides.
+    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
+        RuleAnswered(sent: try await changeRule(choose))
+    }
     /// An owner with no Undo (a test's) offers none.
     func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
 }

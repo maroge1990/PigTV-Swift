@@ -713,6 +713,22 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(posts.last, ["kind": "team", "match": "Arsenal", "sport": "Football", "espnId": "359", "league": "Premier League"])
     }
 
+    /// Codex fix check: a name followed as two teams never reuses one team's id rule (switched off here): it asks by name.
+    func testRecordEveryGameForTwoTeamsNeverReusesOneTeamsIdRule() async throws {
+        let account = Account()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League","League Cup"],"teams":["Sydney FC"],"teamIds":[{"name":"Sydney FC","espnId":"8200","league":"Premier League"},{"name":"Sydney FC","espnId":"8201","league":"League Cup"}]}]}"#
+        account.rules.value = #"[{"id":5,"kind":"team","match":"Sydney FC","sport":"Football","enabled":false,"espnId":"8200"}]"#
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http, teamIds: true)
+        await model.load()
+        await model.setRecording("Football", "Sydney FC", on: true) { _ in false }
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/5", method: "PUT").isEmpty, "one Sydney FC's rule is not switched on")
+        let post = try XCTUnwrap(http.requests(path: "/api/recordings/rules", method: "POST").first)
+        let body = try JSONSerialization.jsonObject(with: post.body) as? [String: String]
+        XCTAssertEqual(body, ["kind": "team", "match": "Sydney FC", "sport": "Football"], "by name")
+    }
+
     func testRecordEveryGame() async throws {
         let account = Account()
         account.rules.value = #"[{"id":3,"kind":"team","match":"Arsenal","sport":"Football","enabled":false}]"#

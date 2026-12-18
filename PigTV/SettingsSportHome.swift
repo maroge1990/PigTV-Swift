@@ -151,17 +151,20 @@ nonisolated enum SettingsSportHome {
         for game in games where game.id.hasPrefix("espn:") {
             for side in game.competitors where sameTeam(team, espnId: side.id, league: game.league, sport: sport) {
                 names.append(side.name)
-                if let short = side.abbreviation { names.append(short) }
+                // Codex fix check: the server matches a name rule on ESPN's short name too ("Man City").
+                if let short = side.shortName { names.append(short) }
+                if let code = side.abbreviation { names.append(code) }
             }
         }
         var seen = Set<String>()
         return names.filter { seen.insert(SportFollowLogic.personKey($0)).inserted }
     }
 
-    /// Codex fix check (#408): on a server without `sportTeamIds`, whether stopping `sport` would leave one of this
-    /// account's (`me`; a rule that does not say counts) team rules of it on, booking every competition.
-    static func stopWouldWiden(_ sport: String, rules: [RecordingRule], me: String?) -> Bool {
-        rules.contains { $0.kind == "team" && $0.sport == sport && $0.isOn && ($0.createdByName == nil || $0.createdByName == me) }
+    /// Codex fix check (#408): on a server without `sportTeamIds`, whether stopping `sport` would leave a team rule of it
+    /// on, booking every competition: any enabled team rule of the sport, whoever made it (`rules` read fresh and
+    /// unfiltered, a rule behind an open Undo included).
+    static func stopWouldWiden(_ sport: String, rules: [RecordingRule]) -> Bool {
+        rules.contains { $0.kind == "team" && $0.sport == sport && $0.isOn }
     }
 
     static func updateToStop(_ sport: String) -> String {
