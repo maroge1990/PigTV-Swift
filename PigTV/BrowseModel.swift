@@ -1053,7 +1053,9 @@ final class BrowseModel: ObservableObject {
         // out (the Record then found it in flight and made nothing: the game lost). The read below is the revalidation;
         // the reservation ends with the Record (an Undo that ran out meanwhile and was neither taken back nor committed
         // here commits then, as it would have).
-        let reserved = reserveHeldCancel(request, airing: airing)
+        // 1.15.0 (Codex fix check, high): a create-only press (`keepsBooking`) never reserves nor commits a held cancel:
+        // one held now, or started while its read is out, makes it wait (below), as any other cancel does.
+        let reserved = keepsBooking ? nil : reserveHeldCancel(request, airing: airing)
         defer { if let reserved { reserved.host.releaseUndo(reserved.reservation) } }
         var outcome = await readSchedulesOnce()
         guard !isRetired else { return false }
@@ -1094,6 +1096,10 @@ final class BrowseModel: ObservableObject {
         // the write, so no other write can come between them and leave the game cancelled with nothing made; what the
         // wait may have changed is checked again first (the cancel sent meanwhile, as when the app went to the background:
         // it waits; its Undo's own end no longer sends it, Codex R2 #3).
+        if keepsBooking, heldCancel(request, airing: airing) != nil {
+            actionError = PageWords.cancellingEarlierText
+            return false
+        }
         var cancelled: Int?
         var holdsSlot = false
         defer { if holdsSlot { mutationBusy = false } }

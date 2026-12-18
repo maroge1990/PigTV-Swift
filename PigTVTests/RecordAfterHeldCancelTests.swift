@@ -451,4 +451,25 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
         XCTAssertEqual(rig.order(), [], "nothing is sent")
     }
+
+    /// 1.15.0 (Codex fix check, high): a session press in the Upcoming sessions panel is create-only. A cancel started
+    /// (its Undo open) while that press is reading the scheduled list is never committed nor taken back by it: the press
+    /// waits, sends nothing, and the Undo stays open to act.
+    func testASessionPressNeverCommitsACancelHeldWhileItReads() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        let request = try rig.request()
+        let kayo = try rig.airing(request, "kayo2")
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.dvr.scheduledDelay.value = 0.4
+        let reads = rig.sent("GET", "/api/recordings/scheduled")
+        let press = Task { await rig.browse.record(request, airing: kayo, before: nil, after: nil, keepsBooking: true) }
+        try await waitForRead(rig, after: reads)
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let made = await press.value
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertNotNil(rig.presenter.pendingUndo, "the Undo is still open")
+        XCTAssertEqual(rig.order(), [], "nothing is sent")
+    }
 }

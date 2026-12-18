@@ -144,6 +144,8 @@ struct SportUpcomingCard: View {
     let app: AppModel
     let browse: BrowseModel
     let front: SportFront
+    /// When `front` arrived here (`SportFrontModel.updatedAt`).
+    let frontAt: Date?
     let labels: [String: String]
     let flow: SportRecordFlow
     /// The game a Top Shelf link asked for (its row, or the weekend holding it).
@@ -161,11 +163,12 @@ struct SportUpcomingCard: View {
     @State private var busy: Set<String> = []
     @FocusState private var focus: String?
 
-    init(app: AppModel, browse: BrowseModel, front: SportFront, labels: [String: String], flow: SportRecordFlow,
+    init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
         self.front = front
+        self.frontAt = frontAt
         self.labels = labels
         self.flow = flow
         self.arriveAt = arriveAt
@@ -446,9 +449,10 @@ struct SportUpcomingCard: View {
         let game = session.game ?? row.game
         guard session.channel != nil, let event = game.flatMap(SportFrontText.event) ?? row.event,
               var request = browse.recordRequest(event: event, game: game) else { return nil }
-        // Codex 1.15.0 R2 (medium): the request is as old as the front page it came from (its cancelling slots are that
-        // old), not as new as this redraw: a scheduled list read since then decides Cancelling… (`cancellingEarlier`).
-        request.builtAt = min(request.builtAt, Date(timeIntervalSince1970: front.now / 1000))
+        // Codex 1.15.0 R2 (medium) and fix check: the request is as old as the front page it came from (its cancelling
+        // slots are that old), not as new as this redraw: only a scheduled list asked for after that page arrived here
+        // (both by this device's clock) decides Cancelling… (`cancellingEarlier`).
+        if let frontAt { request.builtAt = min(request.builtAt, frontAt) }
         // Codex 1.15.0 R1 (high): every feed of the session (overlapping alternate feeds that start apart), best first.
         let starts = Set((session.starts.isEmpty ? [session.start] : session.starts).map { Int64($0) })
         let airings = request.airings.filter { starts.contains(Int64($0.programme.startTime)) }
