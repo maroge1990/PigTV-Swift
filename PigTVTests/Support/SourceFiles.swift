@@ -81,7 +81,7 @@ final class SourceFilesTests: XCTestCase {
         }
     }
 
-    /// 1.16.0: tf/648 and tf/651 (Xcode Cloud) failed on `(try? SourceFiles.text(...)) ?? ""`, which read the skip as
+    /// 1.16.0: tf/648 and tf/651 (Xcode Cloud) failed on a read that turned the skip into "" with try?, which read the skip as
     /// an empty file. No test swallows a read with `try?`: a scan beside behaviour checks uses `textIfAvailable`.
     func testNoTestSwallowsASourceReadWithTry() throws {
         var found: [String] = []
@@ -90,7 +90,7 @@ final class SourceFilesTests: XCTestCase {
             let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
             for url in files where url.pathExtension == "swift" {
                 let text = try String(contentsOf: url, encoding: .utf8)
-                for (n, line) in text.components(separatedBy: "\n").enumerated() where line.contains("try? SourceFiles" + ".") {
+                for (n, line) in text.components(separatedBy: "\n").enumerated() where line.contains("try? SourceFiles" + ".") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                     found.append("\(folder)/\(url.lastPathComponent):\(n + 1)")
                 }
             }
