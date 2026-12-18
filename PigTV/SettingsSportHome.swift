@@ -65,10 +65,33 @@ nonisolated enum SettingsSportHome {
     /// id); only when there is none, a rule of that name with no `espnId` (a name rule, from before ids or an older
     /// server). Never a rule whose `espnId` is another team's (the other Sydney FC). The ring, Next recording, Record on
     /// and off all use it.
+    /// Server 1099: a dormant rule (`RecordingRule.dormant`) is no rule here, so the ring is off and Record on asks (the
+    /// server hands it over, on); an id rule is the card's only in the card's id space (`isRule`).
     static func teamRule(_ rules: [RecordingRule], sport: String, name: String, team: SportTeamID?) -> RecordingRule? {
-        let teamRules = rules.filter { $0.kind == "team" && $0.sport == sport }
-        if let team, let exact = teamRules.first(where: { $0.espnId == team.espnId }) { return exact }
+        let teamRules = rules.filter { $0.kind == "team" && $0.sport == sport && $0.dormant != true }
+        if let team, let exact = teamRules.first(where: { isRule($0, of: team, name: name) }) { return exact }
         return teamRules.first { $0.espnId == nil && SportFollowLogic.same($0.match, name) }
+    }
+
+    /// Server 1099 (C-U, as its SHARED_IDS): ESPN numbers a team once across these sports' competitions; in every other
+    /// sport an id is its league's only (NBA 5, the Cavaliers, is not WNBA 5, the Fever).
+    static let sharedIdSports: Set<String> = ["Football", "Cricket", "Rugby union"]
+
+    static func idsShared(_ sport: String?) -> Bool {
+        guard let sport else { return false }
+        return sharedIdSports.contains(sport)
+    }
+
+    /// Whether `espnId` of `league` in `sport` is `team`: the same id, and outside `sharedIdSports` the same league.
+    static func sameTeam(_ team: SportTeamID, espnId: String?, league: String?, sport: String?) -> Bool {
+        guard let espnId, espnId == team.espnId else { return false }
+        return idsShared(sport) || league == team.league
+    }
+
+    /// Whether the id rule `rule` is the card's (`team`): the same `espnId`, and outside `sharedIdSports` the same
+    /// `espnLeague` (server 1100), so the NBA 5 rule never rings, or is switched by, the WNBA 5 card.
+    static func isRule(_ rule: RecordingRule, of team: SportTeamID, name: String) -> Bool {
+        sameTeam(team, espnId: rule.espnId, league: rule.espnLeague, sport: rule.sport)
     }
 
     /// Codex R2 (H2): the name's other ESPN teams whose rule is the same name rule as this card's (a name rule from before
@@ -111,7 +134,7 @@ nonisolated enum SettingsSportHome {
         if teamRule(others, sport: sport, name: name, team: team)?.isOn == true { return true }
         let keys = Set(([name] + aliases).map(SportFollowLogic.personKey).filter { !$0.isEmpty })
         return others.contains { other in
-            other.kind == "team" && other.sport == sport && other.espnId == nil && other.isOn
+            other.kind == "team" && other.sport == sport && other.espnId == nil && other.isOn && other.dormant != true
                 && keys.contains(SportFollowLogic.personKey(other.match))
         }
     }
@@ -120,9 +143,13 @@ nonisolated enum SettingsSportHome {
     /// and the names and short codes of the games' sides with its id. None for a card with no id.
     static func aliases(of team: SportTeamID?, entry: SportFollows.Entry?, games: [SportsGame]) -> [String] {
         guard let team else { return [] }
-        var names = (entry?.teamIds ?? []).filter { $0.espnId == team.espnId }.map(\.name)
-        for game in games {
-            for side in game.competitors where side.id == team.espnId {
+        let sport = entry?.sport
+        var names = (entry?.teamIds ?? []).filter { sameTeam(team, espnId: $0.espnId, league: $0.league, sport: sport) }
+            .map(\.name)
+        // Server 1099: a side's id is an ESPN id only in ESPN's games (other feeds number their own), and the card's
+        // only in its id space (its league, outside `sharedIdSports`).
+        for game in games where game.id.hasPrefix("espn:") {
+            for side in game.competitors where sameTeam(team, espnId: side.id, league: game.league, sport: sport) {
                 names.append(side.name)
                 if let short = side.abbreviation { names.append(short) }
             }
@@ -140,6 +167,9 @@ nonisolated enum SettingsSportHome {
     static func updateToStop(_ sport: String) -> String {
         "Update the PigTV server to stop following \(sport) while its teams record."
     }
+
+    /// Independent review (low): the older-server stop guard when the rules could not be read.
+    static let rulesUnreadable = "Couldn't check your recordings. Try again."
 
     static func stillRecording(_ name: String) -> String { "Another rule still records \(name) games." }
 

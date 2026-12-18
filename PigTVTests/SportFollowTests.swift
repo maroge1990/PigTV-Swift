@@ -218,8 +218,8 @@ final class SportFollowSettingsModelTests: XCTestCase {
     /// #278: the rules' owner each model is given (it holds the owner weakly, as `BrowseModel.sportFollows` does).
     private var owners: [BrowseModel] = []
 
-    private func model(_ http: LocalHTTPServer, defaults: UserDefaults? = nil) throws -> SportFollowSettingsModel {
-        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFollows":true,"recordingRules":true}}"#.utf8))
+    private func model(_ http: LocalHTTPServer, defaults: UserDefaults? = nil, teamIds: Bool = false) throws -> SportFollowSettingsModel {
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFollows":true,"recordingRules":true\#(teamIds ? #","sportTeamIds":true"# : "")}}"#.utf8))
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1)
         let model = SportFollowSettingsModel(client: client,
                                              defaults: defaults ?? UserDefaults(suiteName: "SportFollowSettingsModelTests.\(UUID().uuidString)")!)
@@ -692,6 +692,25 @@ final class SportFollowSettingsModelTests: XCTestCase {
         let line = await model.setFollowed(true, team: "Chelsea", league: "Premier League") { _ in true }
         XCTAssertNil(line)
         XCTAssertEqual(model.follows?.entry("Football")?.teams, ["Arsenal", "Chelsea"])
+    }
+
+    /// Independent review (medium): with `sportTeamIds`, Record every game sends the team's id only for a name that is
+    /// one team; a name followed as two (Sydney FC in two leagues) asks by name, so its rule keeps covering both.
+    func testRecordEveryGameSendsAnIdOnlyForANameThatIsOneTeam() async throws {
+        let account = Account()
+        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League","League Cup"],"teams":["Arsenal","Sydney FC"],"teamIds":[{"name":"Arsenal","espnId":"359","league":"Premier League"},{"name":"Sydney FC","espnId":"8200","league":"Premier League"},{"name":"Sydney FC","espnId":"8201","league":"League Cup"}]}]}"#
+        account.rules.value = "[]"
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http, teamIds: true)
+        await model.load()
+        await model.setRecording("Football", "Sydney FC", on: true) { _ in false }
+        await model.setRecording("Football", "Arsenal", on: true) { _ in false }
+        let posts = http.requests(path: "/api/recordings/rules", method: "POST")
+            .compactMap { (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: String] }
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(posts.first, ["kind": "team", "match": "Sydney FC", "sport": "Football"], "two teams: by name")
+        XCTAssertEqual(posts.last, ["kind": "team", "match": "Arsenal", "sport": "Football", "espnId": "359", "league": "Premier League"])
     }
 
     func testRecordEveryGame() async throws {

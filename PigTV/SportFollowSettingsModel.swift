@@ -675,10 +675,12 @@ final class SportFollowSettingsModel: ObservableObject {
     var hasTeamIds: Bool { isFixture ? fixtureTeamIds : client.info?.features.sportTeamIds == true }
     private var fixtureTeamIds = false
 
-    /// The followed name's ESPN team (its first, when it has one in two leagues), with the server's flag only.
+    /// The followed name's ESPN team, with the server's flag and only when the name is one team (else nil: by name).
     func teamID(_ sport: String, _ name: String) -> SportTeamID? {
-        guard hasTeamIds else { return nil }
-        return entry(sport)?.ids(of: name).first
+        guard hasTeamIds, let ids = entry(sport)?.ids(of: name), ids.count == 1 else { return nil }
+        // Independent review (medium): a name followed as two teams (Sydney FC in two leagues) asks by name, so its rule
+        // keeps covering both; one team sends its id.
+        return ids.first
     }
 
     /// Codex R1 (H2): a favourite card's team rule, by identity (`SettingsSportHome.teamRule`).
@@ -754,12 +756,14 @@ final class SportFollowSettingsModel: ObservableObject {
         guard canEdit else { message = Self.cannotChange; return nil }
         let decided = SaveDecision<SettingsSportHome.CompetitionChange>()
         let blocked = SaveDecision<Bool>()
+        let unreadable = SaveDecision<Bool>()
         let known = await save({ state in
             guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on) else { return nil }
             // Codex fix check (#408): a server without `sportTeamIds` books every competition for a team rule whose maker
             // follows none of its sport's, so there the sport is not stopped while one of this account's records.
             if case .stopSport = next.change, !self.hasTeamIds, self.rulesAvailable,
                !self.rulesKnown || SettingsSportHome.stopWouldWiden(sport, rules: self.rules, me: me) {
+                unreadable.value = !self.rulesKnown
                 blocked.value = true
                 return nil
             }
@@ -767,7 +771,7 @@ final class SportFollowSettingsModel: ObservableObject {
             return next.state
         })
         if blocked.value == true {
-            message = SettingsSportHome.updateToStop(sport)
+            message = unreadable.value == true ? SettingsSportHome.rulesUnreadable : SettingsSportHome.updateToStop(sport)
             return nil
         }
         guard known, !offline, let change = decided.value else { return nil }
@@ -929,14 +933,27 @@ final class SportFollowSettingsModel: ObservableObject {
         case .some(.enable(let id)):
             if let index = store.rules.firstIndex(where: { $0.id == id }) { store.rules[index].enabled = true }
         case .some(.add(let teamID)):
+            // As the server (C-U, 1099): another account's dormant rule of the team (or of its name, with no id) is taken
+            // over, switched on.
+            if let index = store.rules.firstIndex(where: { rule in
+                rule.dormant == true && rule.kind == "team" && rule.sport == sport
+                    && ((teamID.map { SettingsSportHome.isRule(rule, of: $0, name: name) } ?? false)
+                        || (rule.espnId == nil && SportFollowLogic.same(rule.match, name)))
+            }) {
+                store.rules[index].dormant = false
+                store.rules[index].enabled = true
+                store.rules[index].createdByName = "tester"
+                if let teamID { store.rules[index].espnId = teamID.espnId; store.rules[index].espnLeague = teamID.league }
             // As the server (C-U): an id rule asked for by the maker of a name rule of that name takes it over.
-            if let teamID, let current, current.espnId == nil, let index = store.rules.firstIndex(where: { $0.id == current.id }) {
+            } else if let teamID, let current, current.espnId == nil, let index = store.rules.firstIndex(where: { $0.id == current.id }) {
                 store.rules[index].espnId = teamID.espnId
+                store.rules[index].espnLeague = teamID.league
                 store.rules[index].enabled = true
             } else {
                 let id = (store.rules.map(\.id).max() ?? 0) + 1
                 store.rules.append(RecordingRule(id: id, kind: "team", match: name, enabled: true, sport: sport,
-                                                 createdByName: "tester", espnId: teamID?.espnId))
+                                                 createdByName: "tester", espnId: teamID?.espnId,
+                                                 espnLeague: teamID?.league))
             }
         }
     }

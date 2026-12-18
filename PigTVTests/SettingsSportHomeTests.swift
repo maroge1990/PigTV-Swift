@@ -307,6 +307,83 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.aliases(of: nil, entry: entry, games: [game]), [], "a card with no id: none")
     }
 
+    // MARK: Server 1099/1100: per-league ids, dormant rules
+
+    private let cavaliers = SportTeamID(name: "Cleveland Cavaliers", espnId: "5", league: "NBA")
+    private let fever = SportTeamID(name: "Indiana Fever", espnId: "5", league: "WNBA")
+
+    func testTeamRulesDecodeEspnLeagueAndDormantAndOlderServersOmitThem() throws {
+        let rules = try decode([RecordingRule].self, #"""
+        [{"id":1,"kind":"team","match":"Cleveland Cavaliers","sport":"Basketball","enabled":true,"espnId":"5","espnLeague":"NBA","dormant":true},
+         {"id":2,"kind":"team","match":"Arsenal","sport":"Football","enabled":true}]
+        """#)
+        XCTAssertEqual(rules[0].espnLeague, "NBA")
+        XCTAssertEqual(rules[0].dormant, true)
+        XCTAssertNil(rules[1].espnLeague)
+        XCTAssertNil(rules[1].dormant)
+    }
+
+    /// Server 1099/1100: outside Football, Cricket and Rugby union an ESPN id is its league's only: the Cavaliers (NBA 5)
+    /// and the Fever (WNBA 5) never share a rule or a ring.
+    func testOneIdInTwoLeaguesIsTwoTeamsOutsideTheSharedSports() {
+        let nba = RecordingRule(id: 1, kind: "team", match: "Cleveland Cavaliers", enabled: true, sport: "Basketball",
+                                espnId: "5", espnLeague: "NBA")
+        let wnba = RecordingRule(id: 2, kind: "team", match: "Indiana Fever", enabled: false, sport: "Basketball",
+                                 espnId: "5", espnLeague: "WNBA")
+        for rules in [[nba, wnba], [wnba, nba]] {
+            XCTAssertEqual(SettingsSportHome.teamRule(rules, sport: "Basketball", name: "Cleveland Cavaliers", team: cavaliers)?.id, 1)
+            XCTAssertEqual(SettingsSportHome.teamRule(rules, sport: "Basketball", name: "Indiana Fever", team: fever)?.id, 2)
+        }
+        XCTAssertNil(SettingsSportHome.teamRule([nba], sport: "Basketball", name: "Indiana Fever", team: fever),
+                     "the NBA 5 rule is not the Fever's")
+        let entry = SportFollows.Entry(sport: "Basketball", leagues: ["NBA", "WNBA"], teams: ["Cleveland Cavaliers", "Indiana Fever"],
+                                       teamIds: [cavaliers, fever])
+        let cards = SettingsSportHome.favourites(SportFollows(sports: [entry]), logos: []) { sport, name, team in
+            SettingsSportHome.teamRule([nba], sport: sport, name: name, team: team)?.isOn == true
+        }
+        XCTAssertEqual(cards.map(\.name), ["Cleveland Cavaliers", "Indiana Fever"])
+        XCTAssertEqual(cards.map(\.records), [true, false], "one ring")
+        XCTAssertFalse(SettingsSportHome.sameTeam(fever, espnId: "5", league: "NBA", sport: "Basketball"))
+        // Football numbers a club once across its competitions: one rule still.
+        let cup = SportTeamID(name: "Arsenal", espnId: "359", league: "Champions League")
+        let arsenal = RecordingRule(id: 3, kind: "team", match: "Arsenal", enabled: true, sport: "Football", espnId: "359",
+                                    espnLeague: "Premier League")
+        XCTAssertEqual(SettingsSportHome.teamRule([arsenal], sport: "Football", name: "Arsenal", team: cup)?.id, 3)
+    }
+
+    /// Server 1099: a dormant rule (its maker follows none of its sport) is no rule: no ring, Record on asks (the server
+    /// hands it over, on), and it never counts as still recording.
+    func testADormantRuleIsNoRule() {
+        var dormant = teamRule(1, "Sydney FC", espnId: "8200")
+        dormant.dormant = true
+        var dormantName = teamRule(2, "Sydney FC", espnId: nil)
+        dormantName.dormant = true
+        XCTAssertNil(SettingsSportHome.teamRule([dormant, dormantName], sport: "Football", name: "Sydney FC", team: sydneyA))
+        XCTAssertNil(SettingsSportHome.teamRule([dormantName], sport: "Football", name: "Sydney FC", team: nil))
+        let found = SettingsSportHome.teamRule([dormant], sport: "Football", name: "Sydney FC", team: sydneyA)
+        XCTAssertEqual(SettingsSportHome.recordOn(found, team: sydneyA, sendsId: true), .add(sydneyA))
+        let mine = teamRule(3, "Sydney FC", espnId: "8200")
+        XCTAssertFalse(SettingsSportHome.stillRecords(after: mine, rules: [mine, dormant, dormantName], sport: "Football",
+                                                      name: "Sydney FC", team: sydneyA))
+    }
+
+    /// Server 1099 (low): a side's id is an ESPN id only in ESPN's games, and the card's only in its id space.
+    func testAliasesCountOnlyESPNSidesInTheCardsIdSpace() throws {
+        func game(_ id: String, _ league: String, _ side: String) throws -> SportsGame {
+            try decode(SportsGame.self, #"""
+            {"id":"\#(id)","league":"\#(league)","title":"x","start":0,"status":"scheduled",
+             "freshness":"fresh","progress":{},"availability":"available","broadcastStatus":"confirmed","channels":[],"events":[],"canWatch":false,
+             "competitors":[{"id":"5","name":"\#(side)","logo":null},{"id":"9","name":"Other","logo":null}]}
+            """#)
+        }
+        let games = [try game("espn:basketball/nba:1", "NBA", "Cavs"), try game("espn:basketball/wnba:2", "WNBA", "Fever"),
+                     try game("nrl:2026:3", "NBA", "Not ESPN")]
+        let entry = SportFollows.Entry(sport: "Basketball", leagues: ["NBA", "WNBA"], teams: ["Cleveland Cavaliers", "Indiana Fever"],
+                                       teamIds: [cavaliers, fever])
+        XCTAssertEqual(SettingsSportHome.aliases(of: cavaliers, entry: entry, games: games), ["Cleveland Cavaliers", "Cavs"])
+        XCTAssertEqual(SettingsSportHome.aliases(of: fever, entry: entry, games: games), ["Indiana Fever", "Fever"])
+    }
+
     /// Codex fix check: Record off is offered only when the card is then off.
     func testRecordOffIsOnlyForACardThatIsThenOff() {
         let own = teamRule(3, "Sydney FC", espnId: "8200")
@@ -754,6 +831,43 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertEqual(owner.recordingStore.rules.map(\.espnId), ["8201", "8200"], "a rule of its own, with its id")
         XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: a))
     }
+    /// Server 1100: NBA 5 and WNBA 5 rules in one answer: each card's Record on and off touch its own rule only.
+    func testNBAAndWNBAFivesRecordOnAndOffTouchOnlyTheirOwnRule() async throws {
+        let owner = Owner()
+        let cavaliers = SportTeamID(name: "Cleveland Cavaliers", espnId: "5", league: "NBA")
+        let fever = SportTeamID(name: "Indiana Fever", espnId: "5", league: "WNBA")
+        let rules = [RecordingRule(id: 7, kind: "team", match: "Cleveland Cavaliers", enabled: true, sport: "Basketball",
+                                   createdByName: "mark", espnId: "5", espnLeague: "NBA"),
+                     RecordingRule(id: 8, kind: "team", match: "Indiana Fever", enabled: false, sport: "Basketball",
+                                   createdByName: "mark", espnId: "5", espnLeague: "WNBA")]
+        let model = try fixtureModel(rules: rules, owner: owner)
+        model.setFixture(SportFollows(sports: [.init(sport: "Basketball", leagues: ["NBA", "WNBA"],
+                                                     teams: ["Cleveland Cavaliers", "Indiana Fever"], teamIds: [cavaliers, fever])]),
+                         catalog: SportCatalog(sports: [.init(sport: "Basketball", leagues: [.init(league: "NBA"), .init(league: "WNBA")])]),
+                         rules: rules, teamIds: true)
+        XCTAssertTrue(model.recordsAll("Basketball", "Cleveland Cavaliers", team: cavaliers))
+        XCTAssertFalse(model.recordsAll("Basketball", "Indiana Fever", team: fever), "the NBA rule is not the Fever's")
+        await model.startRecording("Basketball", "Indiana Fever", team: fever)
+        XCTAssertEqual(owner.recordingStore.rules.map(\.id), [7, 8], "its own rule switched on, no new one")
+        XCTAssertEqual(owner.recordingStore.rules.map(\.isOn), [true, true])
+        XCTAssertTrue(model.stopRecordingWithUndo("Basketball", "Cleveland Cavaliers", team: cavaliers, presenter: AppPresenter()))
+        XCTAssertEqual(owner.removed, [7], "the Cavaliers' rule only")
+        XCTAssertFalse(model.recordsAll("Basketball", "Cleveland Cavaliers", team: cavaliers))
+        XCTAssertTrue(model.recordsAll("Basketball", "Indiana Fever", team: fever))
+    }
+
+    /// Server 1099: another account's dormant rule is no rule for the card; Record on takes it over, on.
+    func testAnotherAccountsDormantRuleShowsOffAndRecordOnTakesItOver() async throws {
+        let owner = Owner()
+        let model = try sydneyModel(rules: [RecordingRule(id: 7, kind: "team", match: "Sydney FC", enabled: true, sport: "Football",
+                                                          createdByName: "sam", espnId: "8200", dormant: true)], owner: owner)
+        XCTAssertFalse(model.recordsAll("Football", "Sydney FC", team: sydneyA), "no ring")
+        await model.startRecording("Football", "Sydney FC", team: sydneyA)
+        XCTAssertEqual(owner.recordingStore.rules.map(\.id), [7], "taken over, not a second rule")
+        XCTAssertEqual(owner.recordingStore.rules.first?.dormant, false)
+        XCTAssertEqual(owner.recordingStore.rules.first?.createdByName, "tester")
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: sydneyA))
+    }
     #endif
 }
 
@@ -767,6 +881,7 @@ final class SettingsSportStopTests: XCTestCase {
         let log = Locked<[String]>([])
         /// Whether the Arsenal team rule is on.
         let ruleOn = Locked(true)
+        let rulesStatus = Locked(200)
     }
 
     private func http(_ server: Server) throws -> LocalHTTPServer {
@@ -788,6 +903,7 @@ final class SettingsSportStopTests: XCTestCase {
             case ("GET", "/api/sports/suggestions"):
                 return .json(#"{"suggestions":[]}"#)
             case ("GET", "/api/recordings/rules"):
+                guard server.rulesStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.rulesStatus.value) }
                 return .json(#"[{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":\#(server.ruleOn.value),"createdByName":"mark"}]"#)
             case ("GET", let path) where path.hasPrefix("/api/recordings"):
                 return .json("[]")
@@ -864,6 +980,27 @@ final class SettingsSportStopTests: XCTestCase {
         XCTAssertNil(change)
         XCTAssertNotNil(model.entry("Football"), "still followed")
         XCTAssertEqual(model.message, "Update the PigTV server to stop following Football while its teams record.")
+        XCTAssertTrue(server.puts.value.isEmpty, "nothing sent")
+    }
+
+    /// Independent review (low): there, rules that cannot be read keep the sport too, and say so (not the update line).
+    func testAnOlderServerSaysItCouldNotCheckWhenTheRulesCannotBeRead() async throws {
+        let server = Server()
+        server.rulesStatus.value = 500
+        let http = try http(server)
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: false), accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        model.ruleOwner = browse
+        _ = await model.load()
+        await browse.reloadRules()
+        XCTAssertFalse(model.rulesKnown)
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        XCTAssertNil(change)
+        XCTAssertNotNil(model.entry("Football"), "still followed")
+        XCTAssertEqual(model.message, "Couldn't check your recordings. Try again.")
         XCTAssertTrue(server.puts.value.isEmpty, "nothing sent")
     }
 }

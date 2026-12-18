@@ -412,6 +412,13 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
     /// 1.16.0 (server `sportTeamIds`): a team rule's ESPN team (it books the games whose competitor has this id); nil:
     /// matched by name, as before, or an older server.
     var espnId: String? = nil
+    /// Server 1099 (C-U, additive): a team rule that books nothing now, its maker following none of its sport's
+    /// competitions. An app shows such a rule as no rule (Record on asks, and the server hands it over, on); nil from an
+    /// older server (not dormant).
+    var dormant: Bool? = nil
+    /// Server 1100 (C-U, additive): the league of a team rule's `espnId`, set only when the rule books by that id. Outside
+    /// Football, Cricket and Rugby union an id is its league's only, so a card's rule needs both to agree.
+    var espnLeague: String? = nil
 
     var isOn: Bool { enabled != false }
     /// 1.16.0 (Q2): what a team rule covers: the account's followed competitions of its sport ("Your football
