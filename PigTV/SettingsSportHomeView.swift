@@ -368,6 +368,7 @@ struct SettingsSportHomePage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Score delay")
         .accessibilityValue(value ?? "")
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("settings.sport.delay")
     }
     #endif
