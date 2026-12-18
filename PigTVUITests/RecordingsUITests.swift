@@ -155,11 +155,14 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertTrue(card(app, "l:r:30").exists, "a Continue watching recording is in the library too")
         let counts = any["recorded.counts"].label
         XCTAssertTrue(counts.hasPrefix("Newest first · ") && counts.contains("titles") && counts.contains("recordings"), counts)
-        XCTAssertFalse(card(app, "l:r:25").exists, "a failed recording is not on the tab (Scheduled › Needs attention has it)")
+        XCTAssertFalse(card(app, "l:r:25").exists, "a failed recording is not on the tab")
         attach(app, "recorded-page")
         pick(app, "recordings.section.scheduled")
-        XCTAssertTrue(app.buttons["Cancel schedule"].waitForExistence(timeout: 5) || any["scheduled.page"].waitForExistence(timeout: 1)
-                      || app.buttons["scheduled.cancel.90"].waitForExistence(timeout: 1), "the Scheduled pill did not open Scheduled")
+        // 1.18.0 (Mock 20): the pill shows Scheduled in the page's own place (no page pushed, no card).
+        XCTAssertTrue(any["scheduled.section"].waitForExistence(timeout: 5), "the Scheduled pill did not show Scheduled")
+        XCTAssertTrue(app.buttons["scheduled.row.90"].waitForExistence(timeout: 5), "the series booking")
+        XCTAssertTrue(app.buttons["recordings.section.scheduled"].isSelected, "the Scheduled pill is the selected one")
+        XCTAssertFalse(app.buttons["recorded.filter"].exists, "the filter is Recorded's alone")
         attach(app, "recordings-scheduled")
     }
 
@@ -181,32 +184,181 @@ final class RecordingsUITests: XCTestCase {
         attach(app, "recordings-empty")
     }
 
-    /// D-44 (Apple 120, R5-Scheduled): Scheduled lists the rules (on/off and Remove) and what needs attention (each with
-    /// Delete) beside Coming up, where a schedule names the rule that made it.
-    @MainActor
-    func testScheduledListsRulesAndNeedsAttentionBesideComingUp() throws {
+    // MARK: Scheduled and Recurring (1.18.0, Mocks 20-22)
+
+    /// The Recordings tab opened on `section` (scheduled or recurring), with `schedules` (PIGTV_UI_TEST_SCHEDULES:
+    /// "team" adds the Collingwood rule's booking 94 tomorrow, "none" leaves nothing) and the clash fixture if asked.
+    private func launchSection(_ section: String, schedules: String? = nil, clash: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
-        app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_SECTION"] = "scheduled"
+        app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_SECTION"] = section
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        if let schedules { app.launchEnvironment["PIGTV_UI_TEST_SCHEDULES"] = schedules }
+        if clash { app.launchEnvironment["PIGTV_UI_TEST_CLASH"] = "1" }
         app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["\(section).section"].waitForExistence(timeout: 15), "the \(section) section")
+        return app
+    }
+
+    /// The number on a section pill ("Scheduled 2" → 2).
+    private func count(_ app: XCUIApplication, _ section: String) -> Int? {
+        app.buttons["recordings.section.\(section)"].label.split(separator: " ").last.flatMap { Int($0) }
+    }
+
+    /// The row's pop-up: focus onto the row, Select, and the pop-up is up.
+    @discardableResult
+    private func open(_ app: XCUIApplication, row: String, popUp: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        pick(app, row, file: file, line: line)
+        let card = app.descendants(matching: .any)[popUp]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "\(row) opened no pop-up", file: file, line: line)
+        return card
+    }
+
+    /// Mock 20: bookings under day headings in start order, each saying what scheduled it; no Manage buttons.
+    @MainActor
+    func testScheduledListsBookingsUnderDayHeadingsWithWhoScheduledThem() throws {
+        let app = launchSection("scheduled", schedules: "team")
         let any = app.descendants(matching: .any)
-        let cancel = app.buttons["scheduled.cancel.90"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Coming up has the schedule with its Cancel")
-        XCTAssertTrue(any["Series"].exists, "the schedule names the rule that made it")
-        XCTAssertTrue(app.buttons["rules.remove.7"].exists, "each rule has Remove")
-        XCTAssertTrue(app.buttons["rules.remove.9"].exists)
-        XCTAssertTrue(any["rules.toggle.8"].exists, "each rule has its switch")
-        let delete = app.buttons["scheduled.delete.schedule-91"]
-        XCTAssertTrue(delete.exists, "Needs attention offers Delete on the failed schedule")
-        XCTAssertTrue(app.buttons["scheduled.delete.recording-25"].exists, "and on the failed recording")
-        var reached = false
-        for _ in 0..<12 {
-            if focused(app).identifier.hasPrefix("scheduled.delete") { reached = true; break }
-            XCUIRemote.shared.press(focused(app).identifier.hasPrefix("scheduled.cancel") ? .right : .down)
-        }
-        attach(app, "scheduled-page")
-        XCTAssertTrue(reached, "focus never reached a Delete in Needs attention: \(focused(app).identifier)")
+        let series = app.buttons["scheduled.row.90"], team = app.buttons["scheduled.row.94"]
+        XCTAssertTrue(series.waitForExistence(timeout: 10) && team.exists, "both bookings")
+        XCTAssertTrue(series.label.contains("Series · New episodes"), series.label)
+        XCTAssertTrue(team.label.contains("Team · Collingwood"), team.label)
+        XCTAssertLessThan(series.frame.minY, team.frame.minY, "in start order")
+        let days = any.matching(NSPredicate(format: "identifier BEGINSWITH 'scheduled.day.'"))
+        XCTAssertGreaterThanOrEqual(days.count, 1, "day headings")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label == 'Tomorrow'")).firstMatch.exists, "tomorrow's heading")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Manage'")).firstMatch.exists, "no Manage buttons")
+        XCTAssertFalse(app.buttons["scheduled.row.91"].exists, "a failed booking is not scheduled")
+        XCTAssertEqual(count(app, "scheduled"), 2)
+        attach(app, "1180-scheduled")
+    }
+
+    /// Mock 21: Skip this game acts at once (no confirmation), the Undo toast takes focus, the count drops; Undo brings
+    /// the booking back with its count.
+    @MainActor
+    func testSkippingATeamBookingActsAtOnceAndUndoBringsItBack() throws {
+        let app = launchSection("scheduled", schedules: "team")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["scheduled.row.94"].waitForExistence(timeout: 10))
+        open(app, row: "scheduled.row.94", popUp: "scheduled.options")
+        let skip = app.buttons["scheduled.option.skip"]
+        XCTAssertEqual(skip.label, "Skip this game")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scheduled.option.'")).count, 1, "one action")
+        attach(app, "1180-booking-options")
+        for _ in 0..<20 where !skip.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertTrue(skip.hasFocus, "the pop-up's one action has focus")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 3), "no Undo toast")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
+        XCTAssertTrue(any["undo.toast"].label.contains("AFL: Collingwood v Carlton skipped") ||
+                      any.matching(NSPredicate(format: "label CONTAINS 'Collingwood v Carlton skipped'")).firstMatch.exists, "the toast's words")
+        XCTAssertTrue(app.buttons["scheduled.row.94"].waitForNonExistence(timeout: 3), "the booking did not go at once")
+        XCTAssertEqual(count(app, "scheduled"), 1, "the count drops")
+        _ = undoWithFocus(app)
+        attach(app, "1180-skip-undo")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["scheduled.row.94"].waitForExistence(timeout: 3), "Undo did not bring the booking back")
+        XCTAssertEqual(count(app, "scheduled"), 2, "and its count")
+    }
+
+    /// Mock 21: a one-off offers Cancel recording; once the toast has gone, focus is on the row that was next to it.
+    @MainActor
+    func testCancellingAOneOffMovesFocusToTheNextRow() throws {
+        let app = launchSection("scheduled", schedules: "team", clash: true)
+        XCTAssertTrue(app.buttons["scheduled.row.92"].waitForExistence(timeout: 10))
+        open(app, row: "scheduled.row.92", popUp: "scheduled.options")
+        let cancel = app.buttons["scheduled.option.cancel"]
+        XCTAssertEqual(cancel.label, "Cancel recording")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["scheduled.row.92"].waitForNonExistence(timeout: 3), "the booking did not go")
+        // The toast holds the request back for 10 s, then goes; focus comes back to a row, never the tab bar.
+        XCTAssertTrue(app.descendants(matching: .any)["undo.toast"].waitForNonExistence(timeout: 15), "the toast stayed")
+        let at = focused(app).identifier
+        XCTAssertTrue(at.hasPrefix("scheduled.row."), "focus after removal: \(at)")
+        XCTAssertNotEqual(at, "scheduled.row.92")
+    }
+
+    /// Mock 20 / #12 (D-42): a booking that loses its clash still says so, and its press still reaches "Record this one
+    /// instead", which asks first (PIGTV_UI_TEST_CLASH=1: 92 wins, 93 loses).
+    @MainActor
+    func testALosingBookingStillOffersRecordThisOneInstead() throws {
+        let app = launchSection("scheduled", clash: true)
+        let loser = app.buttons["scheduled.row.93"]
+        XCTAssertTrue(loser.waitForExistence(timeout: 10))
+        XCTAssertTrue(loser.label.contains("Clashes with \u{201C}Evening Match\u{201D}, which was scheduled first."), loser.label)
+        XCTAssertTrue(app.buttons["scheduled.row.92"].label.contains("this one records; Late Movie waits"), app.buttons["scheduled.row.92"].label)
+        open(app, row: "scheduled.row.93", popUp: "scheduled.options")
+        XCTAssertTrue(app.buttons["scheduled.option.cancel"].exists, "the pop-up's own action")
+        let choose = app.buttons["scheduled.option.chooseInstead"]
+        XCTAssertTrue(choose.exists, "Record this one instead")
+        attach(app, "1180-clash-options")
+        walk(app, to: choose)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["Record this one"].waitForExistence(timeout: 5), "the choice is confirmed first")
+        XCTAssertTrue(app.alerts["Record Late Movie instead?"].exists || app.descendants(matching: .any)["Record Late Movie instead?"].exists)
+        attach(app, "1180-clash-confirm")
+    }
+
+    /// Mock 22: Recurring groups the rules (Sports teams, TV series) with their coverage and next recording; a rule
+    /// that is off is not listed; no Manage buttons.
+    @MainActor
+    func testRecurringGroupsTheRulesWithCoverageAndNextRecording() throws {
+        let app = launchSection("recurring", schedules: "team")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["recurring.row.8"].waitForExistence(timeout: 10), "the team rule")
+        XCTAssertTrue(app.buttons["recurring.row.7"].exists, "the series rule")
+        XCTAssertFalse(app.buttons["recurring.row.9"].exists, "a rule that is off is not recurring")
+        XCTAssertTrue(any["recurring.group.teams"].exists && any["recurring.group.series"].exists, "both groups")
+        XCTAssertLessThan(any["recurring.group.teams"].frame.minY, any["recurring.group.series"].frame.minY, "Sports teams first")
+        XCTAssertTrue(app.buttons["recurring.row.8"].label.contains("Your australian football competitions"), app.buttons["recurring.row.8"].label)
+        XCTAssertFalse(app.buttons["recurring.row.8"].label.contains("All competitions"))
+        XCTAssertTrue(app.buttons["recurring.row.7"].label.contains("New episodes"), app.buttons["recurring.row.7"].label)
+        XCTAssertTrue(app.buttons["recurring.row.8"].label.contains("Tomorrow"), "the next recording")
+        XCTAssertEqual(count(app, "recurring"), 2)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Manage'")).firstMatch.exists, "no Manage buttons")
+        attach(app, "1180-recurring")
+    }
+
+    /// Mock 22: Stop recording acts at once with an Undo toast (no Keep, no confirmation); the count drops and the
+    /// rule's bookings go with it; Undo brings both back.
+    @MainActor
+    func testStoppingARuleActsAtOnceAndUndoBringsItBack() throws {
+        let app = launchSection("recurring", schedules: "team")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["recurring.row.8"].waitForExistence(timeout: 10))
+        open(app, row: "recurring.row.8", popUp: "recurring.options")
+        let stop = app.buttons["recurring.option.stop"]
+        XCTAssertEqual(stop.label, "Stop recording Collingwood games")
+        XCTAssertFalse(app.buttons["Keep"].exists, "no Keep button")
+        attach(app, "1180-rule-options")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 3), "no Undo toast")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS 'Stopped recording Collingwood games'")).firstMatch.exists, "the toast's words")
+        XCTAssertTrue(app.buttons["recurring.row.8"].waitForNonExistence(timeout: 3), "the rule did not go at once")
+        XCTAssertEqual(count(app, "recurring"), 1)
+        XCTAssertEqual(count(app, "scheduled"), 1, "its booking (94) goes with it")
+        _ = undoWithFocus(app)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["recurring.row.8"].waitForExistence(timeout: 3), "Undo did not bring the rule back")
+        XCTAssertEqual(count(app, "recurring"), 2)
+        XCTAssertEqual(count(app, "scheduled"), 2)
+    }
+
+    /// Item 4: the empty sections are words only.
+    @MainActor
+    func testEmptySectionsAreWordsOnly() throws {
+        let app = launchSection("scheduled", schedules: "none")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["scheduled.empty"].waitForExistence(timeout: 10))
+        XCTAssertEqual(any["scheduled.empty"].label, "Nothing scheduled")
+        XCTAssertEqual(count(app, "scheduled"), 0)
+        XCTAssertFalse(app.buttons["Open the TV Guide"].exists, "no button")
+        attach(app, "1180-scheduled-empty")
+        pick(app, "recordings.section.recurring")
+        XCTAssertTrue(any["recurring.empty"].waitForExistence(timeout: 5))
+        XCTAssertEqual(any["recurring.empty"].label, "No recurring recordings")
+        attach(app, "1180-recurring-empty")
     }
 
     /// D-44 (Apple 121, R5-View), 1.17.0: a card with nothing to play yet (31, recording without a start to play from)
@@ -443,73 +595,6 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertEqual(pill.label, "All · Filter")
         XCTAssertTrue(any["recorded.counts"].label.contains("titles"), any["recorded.counts"].label)
         XCTAssertTrue(card(app, "l:r:28").exists, "the watched card is back")
-    }
-
-    /// D-44 point 9 (Apple 122): Remove acts at once: the rule goes, the Undo toast takes focus on the TV, and Select
-    /// (Undo) brings the rule back. Nothing asks first.
-    @MainActor
-    func testRemovingARuleActsAtOnceAndUndoBringsItBack() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
-        app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_SECTION"] = "scheduled"
-        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-        app.launch()
-        let remove = app.buttons["rules.remove.9"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 10), "no Remove on the rule")
-        // Focus starts in the tab bar: down into Coming up, then right into the rules column.
-        for _ in 0..<3 where !focused(app).identifier.hasPrefix("scheduled.") { XCUIRemote.shared.press(.down) }
-        XCUIRemote.shared.press(.right)
-        for _ in 0..<14 where !remove.hasFocus {
-            let at = focused(app).frame, to = remove.frame
-            XCUIRemote.shared.press(abs(at.midY - to.midY) > 30 ? (at.midY < to.midY ? .down : .up) : (at.midX < to.midX ? .right : .left))
-            for _ in 0..<10 where !remove.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
-        }
-        XCTAssertTrue(remove.hasFocus, "focus never reached Remove: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 3), "no Undo toast")
-        XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
-        XCTAssertFalse(app.buttons["rules.remove.9"].exists, "the rule did not go at once")
-        attach(app, "scheduled-undo")
-        // CI's runner is slow: the focus engine first leaves the removed button, then the toast claims focus.
-        for _ in 0..<50 where !app.buttons["undo.toast.undo"].hasFocus { Thread.sleep(forTimeInterval: 0.1) }
-        XCTAssertTrue(app.buttons["undo.toast.undo"].hasFocus, "the toast's Undo has focus")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.buttons["rules.remove.9"].waitForExistence(timeout: 3), "Undo did not bring the rule back")
-        XCTAssertFalse(any["undo.toast"].exists)
-    }
-
-    /// #12 (D-42, server 0410; maroge1990/PigTV#200): a schedule that loses its clash says why it waits and offers
-    /// "Record this one instead", which asks first (PIGTV_UI_TEST_CLASH=1: 92 wins, 93 loses).
-    @MainActor
-    func testALosingScheduleOffersRecordThisOneInstead() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
-        app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_SECTION"] = "scheduled"
-        app.launchEnvironment["PIGTV_UI_TEST_CLASH"] = "1"
-        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-        app.launch()
-        let any = app.descendants(matching: .any)
-        let beaten = any["recordings.beaten.93"]
-        XCTAssertTrue(beaten.waitForExistence(timeout: 10), "the losing schedule says why it waits")
-        XCTAssertEqual(beaten.label, "Clashes with \u{201C}Evening Match\u{201D}, which was scheduled first.")
-        XCTAssertFalse(any["recordings.beaten.92"].exists, "the winner is not beaten")
-        XCTAssertTrue(any["recordings.clash.92"].label.contains("this one records; Late Movie waits"), any["recordings.clash.92"].label)
-        let choose = app.buttons["recordings.choose.93"]
-        XCTAssertTrue(choose.exists, "Record this one instead")
-        XCTAssertFalse(app.buttons["recordings.choose.92"].exists)
-        var reached = false
-        for _ in 0..<12 {
-            if focused(app).identifier == "recordings.choose.93" { reached = true; break }
-            XCUIRemote.shared.press(.down)
-        }
-        attach(app, "recordings-clash")
-        XCTAssertTrue(reached, "focus never reached Record this one instead: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.buttons["Record this one"].waitForExistence(timeout: 5), "the choice is confirmed first")
-        // tvOS: the dialog's title is the alert's own label, not a static text.
-        XCTAssertTrue(app.alerts["Record Late Movie instead?"].exists || any["Record Late Movie instead?"].exists)
-        attach(app, "recordings-clash-confirm")
     }
 }
 #endif

@@ -196,19 +196,22 @@ final class BrandDepthUITests: XCTestCase {
             focus(app, id: "recordings.section.scheduled")
             XCUIRemote.shared.press(.select)
             shot(app, "recordings-scheduled-\(mode)")
-            // Apple 120: each schedule's Cancel is on its row on Scheduled.
-            focus(app, id: "scheduled.cancel.90")
+            // 1.18.0 (Mock 21): a press on the booking opens its pop-up with one action (Skip this episode: 90 is the
+            // series rule's), which acts at once with the 10 s Undo; Undo brings it back.
+            focus(app, id: "scheduled.row.90")
             XCUIRemote.shared.press(.select)
-            // Apple 122: the schedule goes at once, with the 10 s Undo; Undo brings it back.
+            XCTAssertTrue(app.buttons["scheduled.option.skip"].waitForExistence(timeout: 5))
+            shot(app, "booking-options-\(mode)")
+            XCUIRemote.shared.press(.select)
             XCTAssertTrue(app.buttons["undo.toast.undo"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["scheduled.cancel.90"].exists)
+            XCTAssertFalse(app.buttons["scheduled.row.90"].exists)
             // Focus first, then the screenshot: on CI's runner the screenshot can take a large part of the 10 s.
             let undo = app.buttons["undo.toast.undo"]
             for _ in 0..<50 where !undo.hasFocus { Thread.sleep(forTimeInterval: 0.1) }
             XCTAssertTrue(undo.hasFocus, "the toast's Undo has focus")
             shot(app, "schedule-cancel-undo-\(mode)")
             XCUIRemote.shared.press(.select)
-            XCTAssertTrue(app.buttons["scheduled.cancel.90"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["scheduled.row.90"].waitForExistence(timeout: 3))
             app.terminate()
             let settings = launch("settings", mode)
             // D-44 batch 6: Diagnostics is its own page beside the menu; #279 (Apple 201): a press opens it.

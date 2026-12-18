@@ -145,10 +145,10 @@ final class IPadRecordingsUITests: XCTestCase {
         #endif
     }
 
-    /// R7, 1.17.0: the Scheduled pill (was "All N scheduled ›") opens the Scheduled card (Coming up, Rules, Needs
-    /// attention); a rule's removal closes the card so its Undo is on screen.
+    /// 1.18.0 (Mocks 20-22; was 1.17.0's Scheduled card): the Scheduled pill shows Scheduled in the page's place; a
+    /// tap on a booking opens its pop-up with one action, which acts at once with Undo; Recurring likewise.
     @MainActor
-    func testTheScheduledPillOpensTheScheduledCard() throws {
+    func testScheduledAndRecurringActAtOnceWithUndo() throws {
         #if os(iOS)
         try padOnly()
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
@@ -158,20 +158,37 @@ final class IPadRecordingsUITests: XCTestCase {
             XCTAssertTrue(pill.waitForExistence(timeout: 15), "the Scheduled pill")
             XCTAssertTrue(pill.label.hasPrefix("Scheduled"), pill.label)
             pill.tap()
-            XCTAssertTrue(any["scheduled.card"].waitForExistence(timeout: 5), "the Scheduled card")
-            let begins = { (text: String) in app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", text)).count > 0 }
-            XCTAssertTrue(begins("Coming up"), "Coming up")
-            XCTAssertTrue(begins("Recording rules"), "Rules")
-            XCTAssertTrue(begins("Needs attention"), "Needs attention")
-            XCTAssertLessThanOrEqual(any["pad.card"].frame.maxY, app.windows.firstMatch.frame.maxY, "inside the screen")
+            XCTAssertTrue(any["scheduled.section"].waitForExistence(timeout: 5), "Scheduled")
+            XCTAssertFalse(any["pad.card"].exists, "no card any more")
+            let row = app.buttons["scheduled.row.90"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "the series booking")
+            XCTAssertTrue(row.label.contains("Series · New episodes"), row.label)
+            attach(app, "1180-scheduled-\(device)-\(name(orientation))")
+            row.tap()
+            XCTAssertTrue(any["scheduled.options"].waitForExistence(timeout: 5), "the booking's pop-up")
+            let skip = app.buttons["scheduled.option.skip"]
+            XCTAssertEqual(skip.label, "Skip this episode")
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "1170-scheduled-card-\(device)-\(name(orientation))")
-            // Codex r1 (high): a removal closes the card so its Undo is on screen before it commits.
-            let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'rules.remove.'")).firstMatch
-            XCTAssertTrue(remove.exists, "a rule's Remove")
-            remove.tap()
-            XCTAssertTrue(any["scheduled.card"].waitForNonExistence(timeout: 5), "the card closes")
+            attach(app, "1180-booking-options-\(device)-\(name(orientation))")
+            skip.tap()
             XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 5), "Undo is on screen")
+            XCTAssertFalse(app.alerts.firstMatch.exists, "it asked first")
+            XCTAssertTrue(row.waitForNonExistence(timeout: 3), "the booking goes at once")
+            XCTAssertTrue(app.buttons["undo.toast.undo"].waitForExistence(timeout: 3))
+            app.buttons["undo.toast.undo"].tap()
+            XCTAssertTrue(row.waitForExistence(timeout: 3), "Undo brings it back")
+            app.buttons["recordings.section.recurring"].tap()
+            let rule = app.buttons["recurring.row.7"]
+            XCTAssertTrue(rule.waitForExistence(timeout: 5), "the series rule")
+            attach(app, "1180-recurring-\(device)-\(name(orientation))")
+            rule.tap()
+            XCTAssertTrue(any["recurring.options"].waitForExistence(timeout: 5), "the rule's pop-up")
+            XCTAssertEqual(app.buttons["recurring.option.stop"].label, "Stop recording this series")
+            app.buttons["recurring.option.stop"].tap()
+            XCTAssertTrue(any["undo.toast"].waitForExistence(timeout: 5), "Undo is on screen")
+            XCTAssertTrue(rule.waitForNonExistence(timeout: 3), "the rule goes at once")
+            app.buttons["undo.toast.undo"].tap()
+            XCTAssertTrue(rule.waitForExistence(timeout: 3), "Undo brings it back")
             app.terminate()
         }
         #else

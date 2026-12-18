@@ -265,6 +265,24 @@ enum GuideFixtures {
         let rules = #"[{"id":7,"kind":"series","match":"\#(target.programme.title)","channelName":"\#(target.channel.name)","newOnly":true,"enabled":true,"upcoming":1},{"id":8,"kind":"team","match":"Collingwood","sport":"Australian Football","enabled":true,"upcoming":2,"createdByName":"Mark"},{"id":9,"kind":"series","match":"Gruen","channelName":"ABC TV","enabled":false,"upcoming":0}]"#
         model.recordingStore.rules = (try? JSONDecoder().decode([RecordingRule].self, from: Data(rules.utf8))) ?? []
         if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_CLASH"] == "1" { addClash(to: model, at: target.programme.startTime) }
+        // 1.18.0 (Mocks 20-22), PIGTV_UI_TEST_SCHEDULES: "team" adds 94, a game the Collingwood rule (8) booked for
+        // tomorrow (Skip this game); "none" leaves nothing scheduled and no rules (the empty sections).
+        switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SCHEDULES"] {
+        case "team": addTeamBooking(to: model)
+        case "none":
+            model.schedules = []
+            model.recordingStore.rules = []
+        default: break
+        }
+    }
+
+    /// 1.18.0: a booking made by the team rule 8 (Collingwood), tomorrow at 7:30 pm.
+    @MainActor static func addTeamBooking(to model: BrowseModel) {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
+        let from = Int64(tomorrow.addingTimeInterval(19.5 * 3600).timeIntervalSince1970 * 1000), to = from + 10_800_000
+        let json = #"[{"id":94,"title":"AFL: Collingwood v Carlton","channel_name":"Fox Footy 504","program_start":\#(from),"program_end":\#(to),"status":"scheduled","rule_id":8}]"#
+        model.schedules += (try? JSONDecoder().decode([ScheduledRecording].self, from: Data(json.utf8))) ?? []
     }
 
     /// #12 (D-42, server 0410), PIGTV_UI_TEST_CLASH=1: two schedules that clash for the recording limit; the first

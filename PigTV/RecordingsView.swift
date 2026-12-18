@@ -119,6 +119,18 @@ final class RecordingsNavigation: ObservableObject {
     /// 1.17.0 (Mock 16, brief default): Recorded's filter lasts for the app's session (a relaunch resets it); the tab's
     /// home request keeps it.
     @Published var recordedFilter = RecordedRules.Filter()
+    /// 1.18.0 (item 5): the section the strip has chosen (Recorded, Scheduled, Recurring) on the Apple TV and iPad; the
+    /// tab's home request goes back to Recorded.
+    @Published var section: RecordedRules.Section = RecordingsNavigation.initialSection
+
+    /// The offline fixture can open on Scheduled or Recurring (PIGTV_UI_TEST_RECORDINGS_SECTION, DEBUG only).
+    private static var initialSection: RecordedRules.Section {
+        #if DEBUG
+        if let value = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_SECTION"],
+           let section = RecordedRules.Section(rawValue: value) { return section }
+        #endif
+        return .recorded
+    }
 }
 
 struct RecordingsView: View {
@@ -162,10 +174,13 @@ struct RecordingsView: View {
         _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
     }
 
-    /// The offline fixture can open on Scheduled (PIGTV_UI_TEST_RECORDINGS_SECTION=scheduled, DEBUG only).
+    /// The offline fixture can open on Scheduled (PIGTV_UI_TEST_RECORDINGS_SECTION=scheduled, DEBUG only): the iPhone's
+    /// page; 1.18.0: the Apple TV and iPad choose the section in the strip instead (`RecordingsNavigation.section`).
     private static var initialPath: [RecordingsRoute] {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_SECTION"] == "scheduled" { return [.scheduled] }
+        #if os(iOS)
+        if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_SECTION"] == "scheduled", !PadIdiom.isPad { return [.scheduled] }
+        #endif
         #endif
         return []
     }
@@ -263,6 +278,7 @@ struct RecordingsView: View {
                 filter = .all
                 page = nil
                 asking = nil
+                navigation.section = .recorded
             }
         }
     }
@@ -334,8 +350,6 @@ struct RecordingsView: View {
         }
     }
 
-    private var recurringCount: Int { ScheduledRows.rules(store.rules, hidden: store.pendingRemovals).count }
-
     /// Under the header when there is no library: the placeholder, the error, or the empty page (item 9: no hint line).
     @ViewBuilder
     private var recordedOther: some View {
@@ -362,15 +376,15 @@ struct RecordingsView: View {
         }
     }
 
-    private func recordedPage(openSection: @escaping (RecordedRules.Section) -> Void,
-                              openDetails: @escaping (Recording) -> Void) -> some View {
+    /// 1.18.0 (item 5): the strip's Scheduled and Recurring are sections of this page (ScheduledSection.swift), no longer
+    /// the pages and card 1.17.0 opened.
+    private func recordedPage(openDetails: @escaping (Recording) -> Void) -> some View {
         RecordedPage(model: model, presenter: presenter, shelf: shelf, hasContent: hasContent,
-                     scheduledCount: comingUp.count, recurringCount: recurringCount,
-                     openSection: openSection, openDetails: openDetails, play: { playing = $0 },
+                     openDetails: openDetails, play: { playing = $0 },
                      showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) }) {
             recordedOther
         }
-        .safeAreaInset(edge: .bottom) { recordedNotice }
+        .safeAreaInset(edge: .bottom) { recordedNotice } // the recordings and the bookings are one answer
     }
 
     private var recordedShowsDownloads: Bool {
@@ -381,28 +395,16 @@ struct RecordingsView: View {
         #endif
     }
 
-    /// The Apple TV: Scheduled and Recurring open today's pages; a recording with nothing to play yet, its page.
+    /// The Apple TV: a recording with nothing to play yet opens its page.
     private var recorded: some View {
-        recordedPage(openSection: { section in
-            switch section {
-            case .recorded: break
-            case .scheduled: path.append(.scheduled)
-            case .recurring: path.append(.rules)
-            }
-        }, openDetails: { open($0) })
-        .pigTabRootTop("recordings")
+        recordedPage(openDetails: { open($0) })
+            .pigTabRootTop("recordings")
     }
 
     #if os(iOS)
-    /// The iPad: Scheduled is today's card, Recurring the rules page; a recording's details are its card.
+    /// The iPad: a recording's details are its card.
     private var recordedPad: some View {
-        recordedPage(openSection: { section in
-            switch section {
-            case .recorded: break
-            case .scheduled: padCard = .scheduled
-            case .recurring: path.append(.rules)
-            }
-        }, openDetails: { padCard = .recording($0.id) })
+        recordedPage(openDetails: { padCard = .recording($0.id) })
         .pigPopUp(item: $padCard, afterClose: {
             guard let after = padAfter else { return }
             padAfter = nil
@@ -416,10 +418,9 @@ struct RecordingsView: View {
         }
         #if DEBUG
         .onAppear {
-            switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_CARD"] {
-            case "scheduled": padCard = .scheduled
-            case "recording": if let first = shelf.first { padCard = .recording(first.id) }
-            default: break
+            // 1.18.0: Scheduled is a section now (PIGTV_UI_TEST_RECORDINGS_SECTION), no longer a card.
+            if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_CARD"] == "recording", let first = shelf.first {
+                padCard = .recording(first.id)
             }
         }
         #endif
@@ -621,48 +622,6 @@ struct RecordingsView: View {
     // MARK: iPad (1.11.0)
 
     #if os(iOS)
-    private var padContinuing: [Recording] { RecordingsPad.continueRow(shelf) { model.progress(for: $0) } }
-
-    private var padPage: some View {
-        let continuing = padContinuing
-        return RecordingsPadPage(
-            state: state, continuing: continuing, latest: RecordingsPad.latest(shelf, continuing: continuing),
-            total: shelf.count, comingUp: comingUp, comingUpEmpty: comingUpEmpty,
-            progress: { model.progress(for: $0) },
-            teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-            league: { RecordingsTV.league($0, games: games) },
-            client: model.client, showsDownloads: showsDownloads,
-            open: { padCard = .recording($0.id) }, openAll: { padCard = .all }, openScheduled: { padCard = .scheduled },
-            openDownloads: { path.append(.downloads) }, openGuide: openGuide,
-            retry: { await model.loadRecordings() }, schedule: store.schedule,
-            message: model.actionError ?? model.actionMessage)
-            .refreshable { await model.loadRecordings(); await model.reloadRules() }
-            // 1.11.1 (item 13): the cards in the pop-up host, over the blurred page.
-            // Codex round 2: the card's own action, run only once that card (not one dropped meanwhile) has gone.
-            .pigPopUp(item: $padCard, afterClose: {
-                guard let after = padAfter else { return }
-                padAfter = nil
-                after()
-            }) { card in
-                padCardView(card)
-            }
-            // Playback started elsewhere closes every cover, with nothing queued.
-            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
-                padAfter = nil
-                padCard = nil
-            }
-            #if DEBUG
-            .onAppear {
-                // UI tests: PIGTV_UI_TEST_RECORDINGS_CARD=scheduled|recording opens that card once the page is up.
-                switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_CARD"] {
-                case "scheduled": padCard = .scheduled
-                case "recording": if let first = shelf.first { padCard = .recording(first.id) }
-                default: break
-                }
-            }
-            #endif
-    }
-
     /// Downloads on this device (or a list that could not be read: its page says why).
     private var showsDownloads: Bool {
         guard let scope = RecordingDownloads.scope(model.client) else { return false }
@@ -697,13 +656,6 @@ struct RecordingsView: View {
                 } else {
                     // Deleted (or gone) meanwhile: nothing to show.
                     Color.clear.onAppear { padCard = nil }
-                }
-            case .scheduled:
-                PadCard(width: .wide, close: { padCard = nil }) {
-                    PadHugScroll(cap: cap) {
-                        ScheduledPage(model: model, presenter: presenter, openGuide: { afterCard(openGuide) }, card: true,
-                                      closeForUndo: { padCard = nil })
-                    }
                 }
             case .all:
                 PadCard(width: .wide, hug: false, close: { padCard = nil }) {
@@ -789,7 +741,6 @@ struct RecordingsView: View {
 /// 1.11.0 (iPad): the centred card the Recordings page shows.
 enum RecordingsPadCard: Hashable, Identifiable {
     case recording(Int)
-    case scheduled
     case all
     var id: Self { self }
 }

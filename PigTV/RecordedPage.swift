@@ -7,6 +7,8 @@ import SwiftUI
 // context (`RecordedRules.press`); a hold opens the centred menu (Mock 17); a group opens its panel at the right (Mocks
 // 13, 15); the filter is a right panel too (Mock 16). Select several (Mock 18) deletes at once with one Undo. What each
 // part says and does is `RecordedRules`; the iPhone keeps its own page.
+// 1.18.0 (BRIEF-1.18.0, Mocks 20-22): Scheduled N and Recurring N show their sections in the page's place
+// (`RecordingsScheduledSection`, `RecordingsRecurringSection`); the filter and Downloads are Recorded's alone.
 
 /// The page's sizes from its width: four library columns, Continue watching three cards and a peek.
 nonisolated struct RecordedLayout: Equatable, Sendable {
@@ -95,9 +97,6 @@ struct RecordedPage<Other: View>: View {
     let shelf: [Recording]
     /// Content (the library), or the state's own view (loading, failed, empty) under the header.
     let hasContent: Bool
-    let scheduledCount: Int
-    let recurringCount: Int
-    let openSection: (RecordedRules.Section) -> Void
     /// A recording with nothing to play yet: its page (the TV) or card (the iPad).
     let openDetails: (Recording) -> Void
     let play: (RecordingPlay) -> Void
@@ -123,8 +122,7 @@ struct RecordedPage<Other: View>: View {
     @FocusState private var focus: String?
     #endif
 
-    init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], hasContent: Bool, scheduledCount: Int,
-         recurringCount: Int, openSection: @escaping (RecordedRules.Section) -> Void,
+    init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], hasContent: Bool,
          openDetails: @escaping (Recording) -> Void, play: @escaping (RecordingPlay) -> Void,
          showsDownloads: Bool = false, openDownloads: @escaping () -> Void = {},
          @ViewBuilder other: @escaping () -> Other) {
@@ -132,9 +130,6 @@ struct RecordedPage<Other: View>: View {
         self.presenter = presenter
         self.shelf = shelf
         self.hasContent = hasContent
-        self.scheduledCount = scheduledCount
-        self.recurringCount = recurringCount
-        self.openSection = openSection
         self.openDetails = openDetails
         self.play = play
         self.showsDownloads = showsDownloads
@@ -172,6 +167,32 @@ struct RecordedPage<Other: View>: View {
     }
 
     private func progress(_ item: Recording) -> RecordingProgress { model.progress(for: item) }
+
+    /// 1.18.0: the section the strip has chosen.
+    private var section: RecordedRules.Section { navigation.section }
+
+    /// Scheduled N: every booking Scheduled lists (recording now, to come, waiting, and a game waiting for its channel),
+    /// none waiting on its Undo (nor one of a rule whose Stop waits on its Undo).
+    private var bookings: [ScheduledRecording] {
+        let store = model.recordingStore
+        let hidden = store.pendingRemovals
+        return ScheduledRules.withoutStoppedRules(
+            ScheduledRows.upcoming(model.schedules, hidden: hidden,
+                                   pending: PendingGames.rows(store.rules, schedules: model.schedules, hidden: hidden, now: Date())),
+            hidden: hidden)
+    }
+
+    /// Recurring N: the rules Recurring lists.
+    private var recurringCount: Int {
+        ScheduledRules.recurringCount(model.recordingStore.rules, hidden: model.recordingStore.pendingRemovals)
+    }
+
+    private func choose(_ next: RecordedRules.Section) {
+        guard next != section else { return }
+        panel = nil
+        cancelSelecting()
+        navigation.section = next
+    }
 
     private func look(_ item: Recording, facts: RecordedRules.Facts) -> RecordedLook {
         let card = SportHomeRules.catchUpCard(item, front: front, labels: model.sportFront.labels)
@@ -298,7 +319,13 @@ struct RecordedPage<Other: View>: View {
                 Text(model.actionError ?? model.actionMessage ?? "").font(.system(size: RecordedText.meta))
                     .foregroundStyle(Color.pigSecondary).lineLimit(2)
             }
-            if hasContent {
+            if section == .scheduled {
+                // 1.18.0 (Mock 20): the bookings by date; a press opens the booking's options (Mock 21).
+                RecordingsScheduledSection(model: model, presenter: presenter, sport: sport, bookings: bookings)
+            } else if section == .recurring {
+                // 1.18.0 (Mock 22): the rules by group; a press opens "Stop recording …".
+                RecordingsRecurringSection(model: model, presenter: presenter, sport: sport)
+            } else if hasContent {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: PigSpacing.section) {
                         if !continuing.isEmpty {
@@ -343,13 +370,16 @@ struct RecordedPage<Other: View>: View {
             }
             #endif
             if !selecting {
+                let counts = (scheduled: bookings.count, recurring: recurringCount)
                 HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-                    ForEach(RecordedRules.Section.allCases) { section in
-                        RecordedPill(title: RecordedRules.sectionTitle(section, scheduled: scheduledCount, recurring: recurringCount),
-                                     selected: section == .recorded) {
-                            if section != .recorded { openSection(section) }
+                    ForEach(RecordedRules.Section.allCases) { item in
+                        // 1.18.0 (item 5): each pill shows its section on this page.
+                        RecordedPill(title: RecordedRules.sectionTitle(item, scheduled: counts.scheduled, recurring: counts.recurring),
+                                     selected: item == section) {
+                            choose(item)
                         }
-                        .accessibilityIdentifier("recordings.section.\(section.rawValue)")
+                        .accessibilityIdentifier("recordings.section.\(item.rawValue)")
+                        .accessibilityAddTraits(item == section ? .isSelected : [])
                     }
                 }
                 #if os(tvOS)
@@ -358,7 +388,7 @@ struct RecordedPage<Other: View>: View {
             }
             Spacer(minLength: 0)
             #if os(iOS)
-            if showsDownloads && !selecting {
+            if showsDownloads && !selecting && section == .recorded {
                 Button(action: openDownloads) {
                     Text("Downloads ›").font(.system(size: CGFloat(PadMetrics.linkSize), weight: .semibold))
                         .foregroundStyle(Color.pigAccentText)
@@ -383,7 +413,7 @@ struct RecordedPage<Other: View>: View {
                                                                 day: $0.started.map { RecordingsTV.date(of: $0, now: Date()) }) }
                         .joined(separator: "\n"))
                 }
-            } else if hasContent {
+            } else if hasContent && section == .recorded {
                 RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
                     .accessibilityIdentifier("recorded.filter")
             }

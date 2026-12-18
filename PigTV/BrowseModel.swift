@@ -1853,6 +1853,16 @@ final class BrowseModel: ObservableObject {
         removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
     }
 
+    /// 1.18.0 (Mock 21): the same cancel (or skip, or stop) with the booking pop-up's own toast words ("Arsenal v
+    /// Liverpool skipped"). -> whether it was offered (false: its removal is already under way).
+    @discardableResult
+    func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool {
+        let key = PendingRemoval.key(.cancelSchedule, item.id)
+        guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
+        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
+        return true
+    }
+
     /// A failed or missed schedule (Needs attention), with its partial files.
     func deleteScheduleWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         removeWithUndo(.deleteSchedule, id: item.id, message: "\(item.title) deleted", presenter: presenter)

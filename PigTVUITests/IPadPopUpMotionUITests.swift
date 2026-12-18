@@ -140,10 +140,10 @@ final class IPadPopUpMotionUITests: XCTestCase {
         #endif
     }
 
-    // MARK: The Scheduled card (PadCard, wide)
+    // MARK: The booking options (pigPopUpPresentation, narrow; 1.18.0 Mock 21, was 1.17.0's wide Scheduled card)
 
     @MainActor
-    func testTheWideScheduledCardGrowsFrom97Percent() throws {
+    func testTheBookingOptionsPopUpGrowsFrom94Percent() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -151,15 +151,18 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-recordings")
             let any = app.descendants(matching: .any)
-            // 1.17.0: the header's Scheduled pill (was Coming up's "All N scheduled ›").
             let link = app.buttons["recordings.section.scheduled"]
             XCTAssertTrue(link.waitForExistence(timeout: 15), "\(name): the Scheduled pill")
             link.tap()
-            XCTAssertTrue(any["scheduled.card"].waitForExistence(timeout: 5), "\(name): the Scheduled card")
-            assertOpen(app, start: 0.97, name)
-            attach(app, "1111-popup-scheduled-\(device)-\(name)-open")
+            let row = app.buttons["scheduled.row.90"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(name): the booking")
+            row.tap()
+            XCTAssertTrue(any["scheduled.options"].waitForExistence(timeout: 5), "\(name): the booking's pop-up")
+            assertOpen(app, start: 0.94, name)
+            attach(app, "1180-popup-booking-\(device)-\(name)-open")
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
-            XCTAssertTrue(any["scheduled.card"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
+            XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
+            XCTAssertTrue(row.exists, "\(name): closing acts on nothing")
             app.terminate()
         }
         #else
