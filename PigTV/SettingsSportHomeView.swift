@@ -860,17 +860,6 @@ struct SettingsTeamPopUp: View {
         let model = model, sport = sport, name = name, team = team
         if on {
             Task { await model.startRecording(sport, name, team: team) }
-        } else if model.sharingCards(sport, name, team: team) != nil {
-            // Codex R2 (H2): the name rule other cards share stays theirs: they get rules of their own, so this card's
-            // games stop and theirs go on. Undo asks for this card's own rule.
-            let presenter = presenter
-            SettingsSportUndo.act(closeThen) {
-                Task {
-                    guard await model.stopSharedRecording(sport, name, team: team) else { return }
-                    presenter.offerUndo(SettingsSportHome.stoppedRecording(name), key: "shared:\(sport)|\(name)|\(team?.espnId ?? "")",
-                                        undone: { Task { await model.startRecording(sport, name, team: team) } }, commit: {})
-                }
-            }
         } else {
             let presenter = presenter
             SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, team: team, presenter: presenter) }
@@ -885,7 +874,7 @@ struct SettingsTeamPopUp: View {
 struct SettingsCompetitionsPopUp: View {
     @ObservedObject var model: SportFollowSettingsModel
     let sport: String
-    /// This account (its team rules are switched off with the sport, Codex R1 H3).
+    /// This account.
     let me: String?
     let presenter: AppPresenter
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
@@ -937,8 +926,8 @@ struct SettingsCompetitionsPopUp: View {
     }
 
     /// Codex R1 (H1): the press is queued as the competition and the state asked for; the save decides, on the follows it
-    /// reads, whether that is an ordinary change or the sport's last competition (the sport stopped, with its team rules
-    /// off, H3). A press that looks like the last closes the pop-up first (TV: the toast is under its cover); one that
+    /// reads, whether that is an ordinary change or the sport's last competition (the sport stopped; its team rules book
+    /// nothing meanwhile, the server's Q2). A press that looks like the last closes the pop-up first (TV: the toast is under its cover); one that
     /// turns out to be the last closes it when the sport goes. Either way the Undo comes once the pop-up has gone.
     private func press(_ row: SettingsSportHome.CompetitionRow) {
         let model = model, sport = sport, league = row.league, on = !row.on, me = me, presenter = presenter

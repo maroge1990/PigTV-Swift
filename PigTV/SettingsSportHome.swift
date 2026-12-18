@@ -84,6 +84,31 @@ nonisolated enum SettingsSportHome {
         return others.isEmpty ? nil : others
     }
 
+    /// What Record all games on asks for, on the card's rule (`teamRule`): nothing while it is on; a rule switched off is
+    /// switched back on, except a name rule (no `espnId`) for a card with an id (Codex fix check: a name rule is the
+    /// setting of every card of the name, so one card gets a rule of its own, which takes the name rule over, C-U); no
+    /// rule: a new one (with the card's id where the server keeps them).
+    enum RecordOn: Equatable, Sendable {
+        case enable(Int)
+        case add(SportTeamID?)
+    }
+
+    static func recordOn(_ rule: RecordingRule?, team: SportTeamID?, sendsId: Bool) -> RecordOn? {
+        guard let rule else { return .add(sendsId ? team : nil) }
+        if rule.isOn { return nil }
+        if rule.espnId == nil, sendsId, let team { return .add(team) }
+        return .enable(rule.id)
+    }
+
+    /// Codex fix check: whether the card would still record with `rule` gone (another rule resolves for it and is on):
+    /// its Record off then does nothing, and offers no Undo.
+    static func stillRecords(after rule: RecordingRule, rules: [RecordingRule], sport: String, name: String,
+                             team: SportTeamID?) -> Bool {
+        teamRule(rules.filter { $0.id != rule.id }, sport: sport, name: name, team: team)?.isOn == true
+    }
+
+    static func stillRecording(_ name: String) -> String { "Another rule still records \(name) games." }
+
     /// Codex R2 (M3): a card drawn for a name with no id whose name now has ids (chosen on another device): its actions
     /// would act on every one of them, so they do nothing (the list is read again and redrawn).
     static func nameCardIsStale(_ state: SportFollows, sport: String, name: String, team: SportTeamID?) -> Bool {
@@ -159,17 +184,6 @@ nonisolated enum SettingsSportHome {
         return removed.error == nil ? (removed.state, .remove) : nil
     }
 
-    /// Codex R1 (H3): the team rules that follow the sport's competitions and are this account's (`me`; a rule that does
-    /// not say who set it counts as this account's; another account's never), switched on. With no competition of the
-    /// sport followed the server would book every competition of it, so they are switched off with the sport (and back
-    /// on by its Undo).
-    static func rulesWidened(by sport: String, rules: [RecordingRule], me: String?) -> [RecordingRule] {
-        rules.filter { rule in
-            rule.kind == "team" && rule.sport == sport && rule.isOn
-                && (rule.createdByName == nil || rule.createdByName == me)
-        }
-    }
-
     // MARK: Undo (Q4: act, then Undo)
 
     /// A name (or one of its ESPN teams) unfollowed, as Undo puts it back: exactly the name and the ids the save took.
@@ -179,12 +193,11 @@ nonisolated enum SettingsSportHome {
         let ids: [SportTeamID]
     }
 
-    /// A sport stopped from Choose competitions, as Undo puts it back (its place in the order), and (Codex R1, H3) the
-    /// team rules switched off with it.
+    /// A sport stopped from Choose competitions, as Undo puts it back (its place in the order). Its team rules are left
+    /// alone: while nothing of the sport is followed they book nothing (the server, Q2), and they resume with the Undo.
     struct RemovedSport: Equatable, Sendable {
         let entry: SportFollows.Entry
         let index: Int
-        var rules: [Int] = []
     }
 
     /// Codex R1 (H2, M4): a name's teams matching `matches` unfollowed. The name goes when no id is left, or it never had
