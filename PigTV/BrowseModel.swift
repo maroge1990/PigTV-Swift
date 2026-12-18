@@ -2161,10 +2161,25 @@ protocol RecordingRuleOwner: AnyObject {
     /// #301: commits the removal of `key` (`PendingRemoval.key`) now when its Undo is open (a rule's Undo, before an
     /// unfollow decides about its rule). #313: only that one; another action's open Undo is left as it is.
     func settlePendingRemoval(_ key: String)
+    /// 1.16.0 (Q4): removes `rule` at once with the Undo toast (`message`) on `presenter`, sent when the Undo runs out, as
+    /// Recordings removes a rule. -> whether it was offered (false: its removal is already under way).
+    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool
+}
+
+extension RecordingRuleOwner {
+    /// An owner with no Undo (a test's) offers none.
+    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
 }
 
 extension BrowseModel: RecordingRuleOwner {
     func settlePendingRemoval(_ key: String) { presenter?.commitPendingUndo(key: key) }
+
+    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool {
+        let key = PendingRemoval.key(.rule, rule.id)
+        guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
+        removeWithUndo(.rule, id: rule.id, message: message, presenter: presenter)
+        return true
+    }
 }
 
 /// The scheduled list's read tickets (Codex check of 320; Codex sign-off of #347): each read takes a number when it is

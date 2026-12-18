@@ -409,8 +409,21 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
     /// Server 1043 (#380): the server's word that the game rule waits for its listing (on, nothing scheduled, never
     /// acted, the game known, to come and not cancelled); nil from an older server (then nothing is shown as waiting).
     var waiting: Bool? = nil
+    /// 1.16.0 (server `sportTeamIds`): a team rule's ESPN team (it books the games whose competitor has this id); nil:
+    /// matched by name, as before, or an older server.
+    var espnId: String? = nil
 
     var isOn: Bool { enabled != false }
+    /// 1.16.0 (Q2): what a team rule covers: the account's followed competitions of its sport ("Your football
+    /// competitions"), never "All competitions". Nil for other kinds.
+    var coverage: String? {
+        guard kind == "team" else { return nil }
+        return Self.coverage(sport: sport)
+    }
+    static func coverage(sport: String?) -> String {
+        guard let sport = sport?.trimmingCharacters(in: .whitespaces), !sport.isEmpty else { return "Your competitions" }
+        return "Your \(sport.lowercased()) competitions"
+    }
     var summary: String {
         switch kind {
         case "series": "Series: \(match)\(channelName.map { " on \($0)" } ?? "")\(newOnly == true ? " (new episodes only)" : "")"
@@ -444,6 +457,10 @@ nonisolated struct RuleBody: Encodable, Sendable {
     var sport: String? = nil
     /// C-M `game` (0465, #234): the C-R card id of the one game to record once it is listed.
     var gameId: String? = nil
+    /// 1.16.0 (C-M `team`, server `sportTeamIds` only): the followed team's ESPN id and its catalogue league; an older
+    /// server is never sent them (nil fields are left out of the body).
+    var espnId: String? = nil
+    var league: String? = nil
 }
 
 nonisolated struct RuleEnabledBody: Encodable, Sendable { let enabled: Bool }

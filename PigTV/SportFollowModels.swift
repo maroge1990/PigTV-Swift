@@ -14,11 +14,15 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
         var sport: String
         var leagues: [String]
         var teams: [String]
+        /// 1.16.0 (server `sportTeamIds`): the ESPN team(s) behind followed names. A name with none is matched by name, as
+        /// before. The server leaves the list out when a sport has none (and an older server always does).
+        var teamIds: [SportTeamID]
 
-        init(sport: String, leagues: [String], teams: [String] = []) {
+        init(sport: String, leagues: [String], teams: [String] = [], teamIds: [SportTeamID] = []) {
             self.sport = sport
             self.leagues = leagues
             self.teams = teams
+            self.teamIds = teamIds
         }
 
         init(from decoder: Decoder) throws {
@@ -26,7 +30,20 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
             sport = try c.decode(String.self, forKey: .sport)
             leagues = (try? c.decode([String].self, forKey: .leagues)) ?? []
             teams = (try? c.decode([String].self, forKey: .teams)) ?? []
+            // Absent (or not a list): none. An entry that does not decode is skipped.
+            let listed: [FollowLossy<SportTeamID>]? = try? c.decodeIfPresent([FollowLossy<SportTeamID>].self, forKey: .teamIds)
+            teamIds = listed?.compactMap(\.value) ?? []
         }
+
+        /// The ids a PUT may carry: only those whose name is still followed (the server refuses any other with a 400),
+        /// each once.
+        var sentTeamIds: [SportTeamID] {
+            var seen = Set<SportTeamID>()
+            return teamIds.filter { id in teams.contains { SportFollowLogic.same($0, id.name) } && seen.insert(id).inserted }
+        }
+
+        /// One followed name's ids (any case).
+        func ids(of name: String) -> [SportTeamID] { teamIds.filter { SportFollowLogic.same($0.name, name) } }
     }
 
     init(spoilerFree: Bool = false, sports: [Entry] = []) {
@@ -41,6 +58,104 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
     }
 
     func entry(_ sport: String) -> Entry? { sports.first { $0.sport == sport } }
+}
+
+/// 1.16.0 (C-U `teamIds`): one followed name's ESPN team in one catalogue league. `espnId` is digits, sent as a string (a
+/// number is read too).
+nonisolated struct SportTeamID: Codable, Hashable, Sendable {
+    var name: String
+    var espnId: String
+    var league: String
+
+    init(name: String, espnId: String, league: String) {
+        self.name = name
+        self.espnId = espnId
+        self.league = league
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        league = try c.decode(String.self, forKey: .league)
+        if let text = try? c.decode(String.self, forKey: .espnId) {
+            espnId = text
+        } else {
+            espnId = String(try c.decode(Int.self, forKey: .espnId))
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, espnId, league }
+}
+
+/// 1.16.0: `GET /api/sports/names/search?q=` (2-60 characters): names across every catalogue league, teams first, then
+/// people (the server's order). The same name in two leagues is two rows.
+nonisolated struct SportNameSearch: Decodable, Equatable, Sendable {
+    let query: String
+    let results: [Result]
+
+    nonisolated struct Result: Decodable, Hashable, Sendable, Identifiable {
+        let name: String
+        /// Digits, or nil (a name the score collector knows without an ESPN id).
+        let espnId: String?
+        let league: String
+        let sport: String
+        /// An opaque same-origin logo handle (through the logo cache), or nil.
+        let logo: String?
+        /// `team` or `person`.
+        let kind: String
+
+        /// One row: its ESPN team in its league, else its name in its league (two Sydney FCs are two rows).
+        var id: String { "\(espnId.map { "espn:\($0)" } ?? "name:\(name)")|\(league)" }
+
+        init(name: String, espnId: String?, league: String, sport: String, logo: String? = nil, kind: String = "team") {
+            self.name = name
+            self.espnId = espnId
+            self.league = league
+            self.sport = sport
+            self.logo = logo
+            self.kind = kind
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name)
+            league = try c.decode(String.self, forKey: .league)
+            sport = try c.decode(String.self, forKey: .sport)
+            if let text = try? c.decodeIfPresent(String.self, forKey: .espnId) {
+                espnId = text
+            } else if let number = try? c.decodeIfPresent(Int.self, forKey: .espnId) {
+                espnId = String(number)
+            } else {
+                espnId = nil
+            }
+            logo = try? c.decodeIfPresent(String.self, forKey: .logo)
+            kind = (try? c.decode(String.self, forKey: .kind)) ?? "team"
+        }
+
+        private enum CodingKeys: String, CodingKey { case name, espnId, league, sport, logo, kind }
+
+        /// The id a follow keeps for it (none without an ESPN id: that name is matched by name).
+        var teamID: SportTeamID? { espnId.map { SportTeamID(name: name, espnId: $0, league: league) } }
+    }
+
+    init(query: String, results: [Result]) {
+        self.query = query
+        self.results = results
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        query = (try? c.decode(String.self, forKey: .query)) ?? ""
+        results = ((try? c.decode([FollowLossy<Result>].self, forKey: .results)) ?? []).compactMap(\.value)
+    }
+
+    private enum CodingKeys: String, CodingKey { case query, results }
+
+    /// The server's bounds on `q` (trimmed): 2 to 60 characters; anything else is not asked.
+    static func asks(_ text: String) -> Bool {
+        let count = text.trimmingCharacters(in: .whitespacesAndNewlines).count
+        return count >= 2 && count <= 60
+    }
 }
 
 /// `GET /api/sports/catalog`: what can be followed, in the order Settings offers it. 0391–0398 sent plain league names;
@@ -335,10 +450,13 @@ nonisolated enum SportFollowLogic {
         return (known ?? clean(value), nil)
     }
 
+    /// 1.16.0: a name's ESPN ids go with it (a PUT that carries `teamIds` replaces the sport's ids, and refuses an id whose
+    /// name is not followed); the names left keep theirs.
     static func removeNames(_ state: SportFollows, _ sport: String, _ names: [String]) -> SportFollows {
         var next = state
         if let i = next.sports.firstIndex(where: { $0.sport == sport }) {
             next.sports[i].teams.removeAll { t in names.contains { same($0, t) } }
+            next.sports[i].teamIds.removeAll { id in names.contains { same($0, id.name) } }
         }
         return next
     }

@@ -1,0 +1,396 @@
+import XCTest
+@testable import PigTV
+
+/// 1.16.0 (SPEC-sport-home.md Mocks 8-11, Q1/Q2/Q4): Settings › Sport on the Apple TV and the iPad, its pop-ups, and the
+/// server's `sportTeamIds` (ESPN team ids on follows and team rules).
+final class SettingsSportHomeTests: XCTestCase {
+    private let catalog = SportCatalog(sports: [
+        .init(sport: "Football", leagues: [.init(league: "Premier League"), .init(league: "A-League"), .init(league: "League Cup"),
+                                           .init(league: "Champions League")]),
+        .init(sport: "Cricket", leagues: [.init(league: "Cricket", label: "International (men)"), .init(league: "BBL")]),
+        .init(sport: "Tennis", leagues: [.init(league: "ATP Tour")])
+    ])
+
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    // MARK: Decoding (an older server leaves the new fields out)
+
+    func testTeamIdsDecodeWhenPresentAndAreEmptyWhenAbsent() throws {
+        let follows = try decode(SportFollows.self, #"""
+        {"spoilerFree":false,"sports":[
+          {"sport":"Football","leagues":["A-League"],"teams":["Sydney FC"],
+           "teamIds":[{"name":"Sydney FC","espnId":"8200","league":"A-League"},{"name":"Sydney FC","espnId":8201,"league":"League Cup"},{"name":7}]},
+          {"sport":"Cricket","leagues":["Cricket"],"teams":["Australia"]}]}
+        """#)
+        XCTAssertEqual(follows.sports[0].teamIds, [SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League"),
+                                                   SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")],
+                       "a number id reads as its digits; an entry that does not decode is skipped")
+        XCTAssertEqual(follows.sports[1].teamIds, [], "absent: none")
+    }
+
+    func testARulesEspnIdIsOptional() throws {
+        let with = try decode(RecordingRule.self, #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","espnId":"359"}"#)
+        let without = try decode(RecordingRule.self, #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football"}"#)
+        XCTAssertEqual(with.espnId, "359")
+        XCTAssertNil(without.espnId)
+    }
+
+    func testTheFlagDecodes() throws {
+        let on = try decode(ServerInfo.self, #"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"sportTeamIds":true}}"#)
+        let off = try decode(ServerInfo.self, #"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{}}"#)
+        XCTAssertEqual(on.features.sportTeamIds, true)
+        XCTAssertNil(off.features.sportTeamIds)
+    }
+
+    func testTheSearchAnswerDecodesTeamsAndPeople() throws {
+        let answer = try decode(SportNameSearch.self, #"""
+        {"query":"syd","results":[
+          {"name":"Sydney FC","espnId":"8200","league":"A-League","sport":"Football","logo":"/api/logo/espn-8200","kind":"team"},
+          {"name":"Sydney FC","espnId":"8201","league":"League Cup","sport":"Football","logo":null,"kind":"team"},
+          {"name":"Sydney Sixers","espnId":null,"league":"BBL","sport":"Cricket","kind":"team"},
+          {"name":"Alex de Minaur","espnId":null,"league":"ATP Tour","sport":"Tennis","logo":null,"kind":"person"},
+          {"espnId":"1"}]}
+        """#)
+        XCTAssertEqual(answer.results.map(\.name), ["Sydney FC", "Sydney FC", "Sydney Sixers", "Alex de Minaur"], "server order; a bad row is skipped")
+        XCTAssertEqual(Set(answer.results.map(\.id)).count, 4, "the same name in two leagues is two rows")
+        XCTAssertEqual(answer.results[2].id, "name:Sydney Sixers|BBL", "no ESPN id: name and league")
+        XCTAssertEqual(answer.results[3].kind, "person")
+        XCTAssertTrue(SportNameSearch.asks(" ab "))
+        XCTAssertFalse(SportNameSearch.asks("a"), "at least 2 characters")
+        XCTAssertFalse(SportNameSearch.asks(String(repeating: "a", count: 61)), "at most 60")
+    }
+
+    // MARK: The PUT (only with the flag; ids only for names still followed)
+
+    private func sportsSent(_ patch: SportFollowsPatch) throws -> [[String: Any]] {
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? [String: Any]
+        return json?["sports"] as? [[String: Any]] ?? []
+    }
+
+    func testThePutCarriesTeamIdsOnlyWithTheFlag() throws {
+        let before = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"], teams: ["Arsenal"],
+                                                 teamIds: [SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")])])
+        var after = before
+        after.sports[0].teams.append("Chelsea")
+        after.sports[0].teamIds.append(SportTeamID(name: "Liverpool", espnId: "364", league: "Premier League"))
+        let with = try sportsSent(try XCTUnwrap(SportFollowsPatch.between(before, after, teamIds: true)))
+        let ids = try XCTUnwrap(with.first?["teamIds"] as? [[String: Any]])
+        XCTAssertEqual(ids.map { $0["espnId"] as? String }, ["359"], "Liverpool is not followed: its id is never sent (the server 400s)")
+        let without = try sportsSent(try XCTUnwrap(SportFollowsPatch.between(before, after)))
+        XCTAssertNil(without.first?["teamIds"], "an older server refuses fields it does not know")
+        XCTAssertEqual(without.first?["teams"] as? [String], ["Arsenal", "Chelsea"])
+    }
+
+    func testANameSavedWithoutIdsKeepsTheOtherNamesIds() {
+        let arsenal = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+        let spurs = SportTeamID(name: "Tottenham", espnId: "367", league: "Premier League")
+        let state = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"], teams: ["Arsenal", "Tottenham"],
+                                                teamIds: [arsenal, spurs])])
+        let added = SportFollowLogic.addName(state, "Football", "Chelsea").state
+        XCTAssertEqual(added.sports[0].teamIds, [arsenal, spurs], "a name added by hand keeps everyone's ids")
+        let removed = SportFollowLogic.removeNames(added, "Football", ["tottenham"])
+        XCTAssertEqual(removed.sports[0].teamIds, [arsenal], "a removed name's ids go with it; the others stay")
+        XCTAssertEqual(removed.sports[0].teams, ["Arsenal", "Chelsea"])
+    }
+
+    func testARuleSendsItsEspnIdAndLeagueOnlyWhenGiven() throws {
+        func keys(_ body: RuleBody) throws -> [String: Any] {
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any] ?? [:]
+        }
+        let with = try keys(RuleBody(kind: "team", match: "Arsenal", sport: "Football", espnId: "359", league: "Premier League"))
+        XCTAssertEqual(with["espnId"] as? String, "359")
+        XCTAssertEqual(with["league"] as? String, "Premier League")
+        let without = try keys(RuleBody(kind: "team", match: "Arsenal", sport: "Football"))
+        XCTAssertNil(without["espnId"])
+        XCTAssertNil(without["league"])
+    }
+
+    // MARK: Mock 8: My competitions and My favourites
+
+    func testASportRowListsItsCompetitionsByLabelInOrder() {
+        let entry = SportFollows.Entry(sport: "Cricket", leagues: ["BBL", "Cricket"])
+        XCTAssertEqual(SettingsSportHome.competitions(entry, catalog: catalog), "BBL, International (men)")
+        XCTAssertEqual(SettingsSportHome.rowLabel(entry, number: 2), "2, Cricket")
+    }
+
+    func testFavouritesAreEveryFollowedNameInTheAccountsSportOrderWithTheirRing() throws {
+        let logo = try decode(SportFront.Follow.self,
+                              #"{"league":"Premier League","name":"Arsenal","logo":"/api/logo/espn-359","state":"next","gameId":null,"start":null,"sport":"Football"}"#)
+        let follows = SportFollows(sports: [
+            .init(sport: "Cricket", leagues: ["Cricket"], teams: ["Australia"]),
+            .init(sport: "Football", leagues: ["Premier League"], teams: ["Liverpool", "Arsenal"]),
+            .init(sport: "Tennis", leagues: ["ATP Tour"], teams: ["Alex de Minaur"])
+        ])
+        let all = SettingsSportHome.favourites(follows, logos: [logo]) { sport, name in sport == "Football" && name == "Arsenal" }
+        XCTAssertEqual(all.map(\.name), ["Australia", "Liverpool", "Arsenal", "Alex de Minaur"])
+        XCTAssertEqual(all.map(\.sport), ["Cricket", "Football", "Football", "Tennis"])
+        XCTAssertEqual(all.map(\.records), [false, false, true, false], "Q1: the ring only where Record all games is on")
+        XCTAssertEqual(all[2].logo, "/api/logo/espn-359")
+        XCTAssertNil(all[3].logo, "no art: the name alone")
+        XCTAssertTrue(SettingsSportHome.showsAddFavourite(teamIds: true))
+        XCTAssertFalse(SettingsSportHome.showsAddFavourite(teamIds: false), "an older server has no names search")
+    }
+
+    // MARK: Mock 10: Choose competitions
+
+    func testChooseCompetitionsListsTheCatalogueWithTheFollowedOnesOn() {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["Champions League", "Premier League"])])
+        let rows = SettingsSportHome.competitionRows("Football", catalog: catalog, follows: follows)
+        XCTAssertEqual(rows.map(\.league), ["Premier League", "A-League", "League Cup", "Champions League"], "the catalogue's order")
+        XCTAssertEqual(rows.map(\.on), [true, false, false, true])
+        XCTAssertEqual(SettingsSportHome.competitionRows("Football", catalog: catalog, follows: follows, search: "league").map(\.league),
+                       ["Premier League", "A-League", "League Cup", "Champions League"])
+        XCTAssertEqual(SettingsSportHome.competitionRows("Football", catalog: catalog, follows: follows, search: "cup").map(\.league), ["League Cup"])
+        XCTAssertEqual(SettingsSportHome.competitionRows("Cricket", catalog: catalog, follows: follows, search: "intern").map(\.league), ["Cricket"],
+                       "the label is searched too")
+    }
+
+    func testTheLastCompetitionOffStopsFollowingTheSport() {
+        let two = SportFollows.Entry(sport: "Football", leagues: ["Premier League", "A-League"])
+        let one = SportFollows.Entry(sport: "Football", leagues: ["Premier League"])
+        XCTAssertEqual(SettingsSportHome.press("League Cup", entry: two), .add)
+        XCTAssertEqual(SettingsSportHome.press("A-League", entry: two), .remove)
+        XCTAssertEqual(SettingsSportHome.press("Premier League", entry: one), .stopSport, "a sport keeps at least one league")
+        XCTAssertEqual(SettingsSportHome.press("Premier League", entry: nil), .add)
+    }
+
+    func testUndoPutsBackANameWithItsIdsAndASportInItsPlace() {
+        let id = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+        let football = SportFollows.Entry(sport: "Football", leagues: ["Premier League"], teams: ["Liverpool", "Arsenal"], teamIds: [id])
+        let cricket = SportFollows.Entry(sport: "Cricket", leagues: ["Cricket"])
+        let state = SportFollows(sports: [football, cricket])
+        let unfollowed = SportFollowLogic.removeNames(state, "Football", ["Arsenal"])
+        let back = SettingsSportHome.restoring(unfollowed, .init(sport: "Football", name: "Arsenal", ids: [id]))
+        XCTAssertEqual(back.sports[0].teams, ["Liverpool", "Arsenal"])
+        XCTAssertEqual(back.sports[0].teamIds, [id])
+        XCTAssertEqual(SettingsSportHome.restoring(back, .init(sport: "Football", name: "Arsenal", ids: [id])), back, "once")
+        let stopped = SportFollowLogic.removeSport(state, "Football")
+        XCTAssertEqual(SettingsSportHome.restoringSport(stopped, .init(entry: football, index: 0)), state, "first again, as it was")
+    }
+
+    // MARK: Mock 11: Add favourite (identity espnId + league, or name + league)
+
+    private let sydneyALeague = SportNameSearch.Result(name: "Sydney FC", espnId: "8200", league: "A-League", sport: "Football")
+    private let sydneyCup = SportNameSearch.Result(name: "Sydney FC", espnId: "8201", league: "League Cup", sport: "Football")
+
+    func testTwoSydneyFCsAreTwoFavourites() throws {
+        let start = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League"])])
+        let one = SettingsSportHome.adding(start, sydneyALeague, catalog: catalog)
+        XCTAssertNil(one.error)
+        XCTAssertTrue(SettingsSportHome.isFavourite(sydneyALeague, in: one.state))
+        XCTAssertFalse(SettingsSportHome.isFavourite(sydneyCup, in: one.state), "the other Sydney FC is another row")
+        let both = SettingsSportHome.adding(one.state, sydneyCup, catalog: catalog).state
+        XCTAssertEqual(both.sports[0].teams, ["Sydney FC"], "one name")
+        XCTAssertEqual(both.sports[0].teamIds.map(\.espnId), ["8200", "8201"], "two ids")
+        XCTAssertEqual(both.sports[0].leagues, ["A-League", "League Cup"], "its competition is added when not followed")
+        let cupOff = SettingsSportHome.removing(both, sydneyCup)
+        XCTAssertEqual(cupOff.sports[0].teams, ["Sydney FC"], "the A-League one is still a favourite")
+        XCTAssertTrue(SettingsSportHome.isFavourite(sydneyALeague, in: cupOff))
+        XCTAssertFalse(SettingsSportHome.isFavourite(sydneyCup, in: cupOff))
+        let none = SettingsSportHome.removing(cupOff, sydneyALeague)
+        XCTAssertEqual(none.sports[0].teams, [], "its last id gone: the name goes")
+        XCTAssertEqual(none.sports[0].teamIds, [])
+    }
+
+    func testAFavouriteInAnUnfollowedSportFollowsTheSportWithThatCompetition() {
+        let start = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"])])
+        let person = SportNameSearch.Result(name: "Alex de Minaur", espnId: nil, league: "ATP Tour", sport: "Tennis", kind: "person")
+        let next = SettingsSportHome.adding(start, person, catalog: catalog)
+        XCTAssertNil(next.error)
+        XCTAssertEqual(next.state.entry("Tennis"), .init(sport: "Tennis", leagues: ["ATP Tour"], teams: ["Alex de Minaur"]),
+                       "no ESPN id: the name alone")
+        XCTAssertTrue(SettingsSportHome.isFavourite(person, in: next.state))
+        let unknown = SportNameSearch.Result(name: "Someone", espnId: nil, league: "PGA Tour", sport: "Golf")
+        XCTAssertNotNil(SettingsSportHome.adding(start, unknown, catalog: catalog).error, "a sport the catalogue does not have")
+    }
+
+    func testANameFollowedBeforeIdsIsOnInEveryRow() {
+        let old = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League"], teams: ["Sydney FC"])])
+        XCTAssertTrue(SettingsSportHome.isFavourite(sydneyALeague, in: old))
+        XCTAssertTrue(SettingsSportHome.isFavourite(sydneyCup, in: old), "matched by name, as before")
+        XCTAssertEqual(SettingsSportHome.removing(old, sydneyCup).sports[0].teams, [], "off: the name goes")
+    }
+
+    // MARK: Mock 9: the team pop-up's Next recording
+
+    private func schedule(_ id: Int, rule: Int, start: Double, status: String = "scheduled", game: String? = nil) throws -> ScheduledRecording {
+        try decode(ScheduledRecording.self, #"{"id":\#(id),"title":"Booked \#(id)","channel_name":"Optus Sport 1","program_start":\#(start),"program_end":\#(start + 7_200_000),"status":"\#(status)","rule_id":\#(rule)\#(game.map { #","gameId":"\#($0)""# } ?? "")}"#)
+    }
+
+    func testNextRecordingIsTheRulesSoonestBookingStillToCome() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let now = Date(timeIntervalSince1970: 1_772_000_000) // 25 Feb 2026
+        let ms = now.timeIntervalSince1970 * 1000
+        let day = 86_400_000.0
+        let rule = try decode(RecordingRule.self, #"{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":true}"#)
+        let game = try decode(SportsGame.self, #"""
+        {"id":"espn:soccer/eng.1:1","league":"Premier League","title":"Arsenal v Liverpool","start":\#(ms + 2 * day),"status":"scheduled",
+         "freshness":"fresh","progress":{},"availability":"available","broadcastStatus":"confirmed","channels":[],"events":[],"canWatch":false,
+         "competitors":[{"id":"359","name":"Arsenal","logo":null},{"id":"364","name":"Liverpool","logo":null}]}
+        """#)
+        let schedules = [
+            try schedule(1, rule: 7, start: ms - 3 * 3_600_000),                     // ended
+            try schedule(2, rule: 8, start: ms + day),                                 // another rule's
+            try schedule(3, rule: 7, start: ms + 3 * day),
+            try schedule(4, rule: 7, start: ms + 2 * day, game: game.id),
+            try schedule(5, rule: 7, start: ms + day / 2, status: "cancelled"),
+            try schedule(6, rule: 7, start: ms + day / 4)                              // being cancelled here
+        ]
+        let next = try XCTUnwrap(SettingsSportHome.nextRecording(rule: rule, schedules: schedules, hidden: { $0.id == 6 }, games: [game],
+                                                                 label: { $0 }, now: now, calendar: calendar))
+        XCTAssertEqual(next.scheduleID, 4)
+        XCTAssertEqual(next.title, "Arsenal v Liverpool")
+        let when = SportHomeRules.when(ms + 2 * day, calendar: calendar)
+        XCTAssertEqual(next.line, "Premier League · \(when.day) \(when.time)")
+        XCTAssertEqual(next.mark, .willRecord, "Q1: the rose ring, not a red dot")
+
+        let plain = try XCTUnwrap(SettingsSportHome.nextRecording(rule: rule, schedules: [try schedule(3, rule: 7, start: ms + 3 * day)],
+                                                                  hidden: { _ in false }, games: [], label: { $0 }, now: now, calendar: calendar))
+        XCTAssertEqual(plain.title, "Booked 3", "no game on the Sport page: the booking's own title")
+        XCTAssertFalse(plain.line.contains("·"), "and no competition")
+
+        var off = rule
+        off.enabled = false
+        XCTAssertNil(SettingsSportHome.nextRecording(rule: off, schedules: schedules, hidden: { _ in false }, games: [], label: { $0 }, now: now))
+        XCTAssertNil(SettingsSportHome.nextRecording(rule: nil, schedules: schedules, hidden: { _ in false }, games: [], label: { $0 }, now: now))
+        XCTAssertNil(SettingsSportHome.nextRecording(rule: rule, schedules: [schedules[0], schedules[1]], hidden: { _ in false }, games: [],
+                                                     label: { $0 }, now: now), "nothing booked: the section is left out")
+    }
+
+    // MARK: Wording and the menu
+
+    func testATeamRulesCoverageIsTheSportsOwnCompetitions() throws {
+        XCTAssertEqual(RecordingRule.coverage(sport: "Football"), "Your football competitions")
+        XCTAssertEqual(RecordingRule.coverage(sport: nil), "Your competitions")
+        let rule = try decode(RecordingRule.self, #"{"id":7,"kind":"team","match":"Arsenal","sport":"Rugby league"}"#)
+        XCTAssertEqual(rule.coverage, "Your rugby league competitions")
+        XCTAssertNotEqual(rule.coverage, "All competitions")
+        XCTAssertEqual(SettingsSportHome.unfollowed("Arsenal"), "Unfollowed Arsenal")
+        XCTAssertEqual(SettingsSportHome.stoppedRecording("Arsenal"), "Stopped recording Arsenal games")
+    }
+}
+
+/// The models behind the page: the flag, the PUT, and Add favourite's search.
+@MainActor
+final class SettingsSportHomeModelTests: XCTestCase {
+    private func info(teamIds: Bool) throws -> ServerInfo {
+        try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","version":"3.9","apiVersion":1,"features":{"library":true,"sportFollows":true,"recordingRules":true\#(teamIds ? #","sportTeamIds":true"# : "")}}"#.utf8))
+    }
+
+    private func model(_ http: LocalHTTPServer, teamIds: Bool) throws -> SportFollowSettingsModel {
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: teamIds), accountID: 1)
+        return SportFollowSettingsModel(client: client, defaults: UserDefaults(suiteName: "SettingsSportHomeModelTests.\(UUID().uuidString)")!)
+    }
+
+    private func server(puts: Locked<[Data]>) throws -> LocalHTTPServer {
+        let stored = Locked(#"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"],"teamIds":[{"name":"Arsenal","espnId":"359","league":"Premier League"}]}]}"#)
+        return try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/sports/catalog"):
+                return .json(#"{"sports":[{"sport":"Football","leagues":["Premier League","A-League"]}]}"#)
+            case ("GET", "/api/sports/follows"):
+                return .json(stored.value)
+            case ("PUT", "/api/sports/follows"):
+                puts.value.append(request.body)
+                return .json(stored.value)
+            case ("GET", "/api/sports/names"):
+                return .json(#"{"league":"Premier League","kind":"team","names":["Arsenal","Chelsea"]}"#)
+            case ("GET", "/api/sports/suggestions"):
+                return .json(#"{"suggestions":[]}"#)
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    private func teamIds(_ body: Data) -> [String]? {
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        let ids = (json?["sports"] as? [[String: Any]])?.first?["teamIds"] as? [[String: Any]]
+        return ids?.compactMap { $0["espnId"] as? String }
+    }
+
+    func testANameSavedKeepsTheStoredIdsWithTheFlagAndSendsNoneWithout() async throws {
+        for flag in [true, false] {
+            let puts = Locked<[Data]>([])
+            let http = try server(puts: puts)
+            defer { http.stop() }
+            let model = try model(http, teamIds: flag)
+            await model.load()
+            XCTAssertEqual(model.hasTeamIds, flag)
+            XCTAssertEqual(model.teamID("Football", "Arsenal")?.espnId, flag ? "359" : nil, "a rule carries the id only with the flag")
+            await model.save({ SportFollowLogic.addName($0, "Football", "Chelsea").state })
+            let body = try XCTUnwrap(puts.value.last)
+            XCTAssertEqual(teamIds(body), flag ? ["359"] : nil, flag ? "Arsenal keeps its id when Chelsea is added" : "an older server gets no teamIds")
+        }
+    }
+
+    func testSearchWaitsForTheTypingToRestAndDropsAnOlderAnswer() async throws {
+        let asked = Locked<[String]>([])
+        let search = SportNameSearchModel { query in
+            asked.value.append(query)
+            // "syd" answers slowly, and not even a cancel hurries it: a stale answer must be dropped by the model.
+            if query == "syd" {
+                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { done.resume() }
+                }
+            }
+            return [SportNameSearch.Result(name: query, espnId: nil, league: "A-League", sport: "Football")]
+        }
+        search.debounce = .milliseconds(80)
+        search.query("s")
+        XCTAssertTrue(search.results.isEmpty)
+        XCTAssertFalse(search.searching, "one character asks nothing")
+        search.query("sy")
+        search.query("syd")
+        await search.settled()
+        XCTAssertEqual(asked.value, ["syd"], "only the query the typing rested on is asked")
+        XCTAssertEqual(search.results.map(\.name), ["syd"])
+
+        search.query("syd")
+        try await Task.sleep(for: .milliseconds(150)) // asked; its answer is on its way
+        search.query("sydne")
+        await search.settled()
+        XCTAssertEqual(search.results.map(\.name), ["sydne"])
+        try await Task.sleep(for: .milliseconds(400)) // the older answer arrives now
+        XCTAssertEqual(search.results.map(\.name), ["sydne"], "an older answer arriving late is dropped")
+        XCTAssertEqual(search.answered, "sydne")
+        XCTAssertEqual(asked.value, ["syd", "syd", "sydne"])
+
+        search.query("x")
+        XCTAssertTrue(search.results.isEmpty, "a shorter query clears the list")
+        XCTAssertEqual(search.answered, "")
+    }
+
+    #if DEBUG
+    func testTheFixtureFavouriteSwitchFollowsAndUnfollowsAtOnce() async throws {
+        let client = APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", info: try info(teamIds: true), accountID: 1)
+        let model = SportFollowSettingsModel(client: client, defaults: UserDefaults(suiteName: "SettingsSportHomeModelTests.\(UUID().uuidString)")!)
+        model.setFixture(SportFollowFixtures.follows, catalog: SportFollowFixtures.catalog, teamIds: true)
+        let villa = try XCTUnwrap(SportFollowFixtures.searchResults.first { $0.name == "Aston Villa" })
+        XCTAssertFalse(model.isFavourite(villa))
+        let on = await model.setFavourite(villa, on: true)
+        XCTAssertTrue(on)
+        XCTAssertTrue(model.isFavourite(villa))
+        XCTAssertEqual(model.entry("Football")?.ids(of: "Aston Villa").map(\.espnId), ["362"])
+        let off = await model.setFavourite(villa, on: false)
+        XCTAssertTrue(off)
+        XCTAssertFalse(model.isFavourite(villa))
+
+        let unfollowed = await model.unfollowNow("Football", "Arsenal")
+        let removed = try XCTUnwrap(unfollowed)
+        XCTAssertEqual(removed.ids.map(\.espnId), ["359"])
+        XCTAssertFalse(model.entry("Football")?.teams.contains("Arsenal") ?? true, "Q4: at once, no question")
+        await model.restore(removed)
+        XCTAssertEqual(model.entry("Football")?.ids(of: "Arsenal").map(\.espnId), ["359"], "Undo puts it back with its id")
+
+        let stoppedSport = await model.stopFollowingNow("Cricket")
+        let stopped = try XCTUnwrap(stoppedSport)
+        XCTAssertNil(model.entry("Cricket"))
+        await model.restoreSport(stopped)
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"])
+    }
+    #endif
+}

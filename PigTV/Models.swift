@@ -58,6 +58,9 @@ struct ServerInfo: Decodable {
         var guideCategories: Bool? = nil
         // #378: `GET recordings/{id}/thumbnails` and its sprite sheets, a finished recording's scrub previews.
         var recordingThumbnails: Bool? = nil
+        // 1.16.0 (C-U `teamIds`, server 1160): follows and team rules carry ESPN team ids, and `GET sports/names/search`
+        // answers (Settings › Sport's Add favourite). Without it nothing new is sent and Add favourite is not offered.
+        var sportTeamIds: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.

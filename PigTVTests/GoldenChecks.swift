@@ -85,7 +85,10 @@ enum GoldenChecks {
         let catalog = try decode(SportCatalog.self, "sports-catalog"); mark("sports-catalog")
         try expect(SportLabels.labels(catalog)["EPL"] != nil, "sports-catalog: labels by league")
         _ = try decode(SportEventsResponse.self, "sports-events"); mark("sports-events")
-        _ = try decode(SportFollows.self, "sports-follows"); mark("sports-follows")
+        let follows = try decode(SportFollows.self, "sports-follows"); mark("sports-follows")
+        // 1.16.0: a sport's `teamIds` when the server keeps them (absent: none), each name's ESPN team.
+        try expect(follows.sports.allSatisfy { entry in entry.teamIds.allSatisfy { id in entry.teams.contains(id.name) && !id.espnId.isEmpty } },
+                   "sports-follows: every teamIds entry names a followed team")
         _ = try decode(SportFollows.self, "sports-follows-put"); mark("sports-follows-put")
         _ = try decode(SportNames.self, "sports-names"); mark("sports-names")
         _ = try decode(SportSuggestions.self, "sports-suggestions"); mark("sports-suggestions")
@@ -144,6 +147,13 @@ enum GoldenChecks {
                    && searchTeams.events.first?.league == "AFL" && searchTeams.programmes.first?.channel.rawID == "1010"
                    && searchTeams.programmes.first?.programme.liveBroadcast == true,
                    "library-search-teams: the followed team, its game and the live programme")
+
+        // 1.16.0 (`sportTeamIds`): Add favourite's search, once the server has its golden (an older checkout has none).
+        if routes["sports-names-search"] != nil {
+            let names = try decode(SportNameSearch.self, "sports-names-search"); mark("sports-names-search")
+            try expect(!names.results.isEmpty && names.results.allSatisfy { !$0.name.isEmpty && !$0.league.isEmpty && !$0.sport.isEmpty },
+                       "sports-names-search: rows with a name, league and sport")
+        }
 
         let unlisted = Set(routes.keys).subtracting(decoded).subtracting(notModelled.keys)
         try expect(unlisted.isEmpty, "every golden answer is decoded or named as not modelled; new: \(unlisted.sorted())")
