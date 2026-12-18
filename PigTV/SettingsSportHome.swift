@@ -60,13 +60,35 @@ nonisolated enum SettingsSportHome {
         }
     }
 
-    /// Codex R1 (H2): the team rule of a favourite card, by identity: a rule whose `espnId` is the card's team; else a
-    /// rule of that name with no `espnId` (a name rule, from before ids or an older server). Never a rule of that name
-    /// whose `espnId` is another team's (the other Sydney FC). The ring, Next recording, Record on and off all use it.
+    /// Codex R1/R2 (H2): the team rule of a favourite card, by identity: the sport's rule whose `espnId` is the card's
+    /// team, whatever its name (a rule saved under another spelling still counts: the server keeps one rule per sport and
+    /// id); only when there is none, a rule of that name with no `espnId` (a name rule, from before ids or an older
+    /// server). Never a rule whose `espnId` is another team's (the other Sydney FC). The ring, Next recording, Record on
+    /// and off all use it.
     static func teamRule(_ rules: [RecordingRule], sport: String, name: String, team: SportTeamID?) -> RecordingRule? {
-        let named = rules.filter { $0.kind == "team" && $0.sport == sport && SportFollowLogic.same($0.match, name) }
-        if let team, let exact = named.first(where: { $0.espnId == team.espnId }) { return exact }
-        return named.first { $0.espnId == nil }
+        let teamRules = rules.filter { $0.kind == "team" && $0.sport == sport }
+        if let team, let exact = teamRules.first(where: { $0.espnId == team.espnId }) { return exact }
+        return teamRules.first { $0.espnId == nil && SportFollowLogic.same($0.match, name) }
+    }
+
+    /// Codex R2 (H2): the name's other ESPN teams whose rule is the same name rule as this card's (a name rule from before
+    /// ids covers every team of the name); nil when the card's rule is not shared (or it has none, or no id).
+    static func sharingCards(_ rules: [RecordingRule], entry: SportFollows.Entry, name: String,
+                             team: SportTeamID?) -> [SportTeamID]? {
+        guard let team, let shared = teamRule(rules, sport: entry.sport, name: name, team: team), shared.espnId == nil else {
+            return nil
+        }
+        let others = entry.ids(of: name).filter { other in
+            other != team && teamRule(rules, sport: entry.sport, name: name, team: other)?.id == shared.id
+        }
+        return others.isEmpty ? nil : others
+    }
+
+    /// Codex R2 (M3): a card drawn for a name with no id whose name now has ids (chosen on another device): its actions
+    /// would act on every one of them, so they do nothing (the list is read again and redrawn).
+    static func nameCardIsStale(_ state: SportFollows, sport: String, name: String, team: SportTeamID?) -> Bool {
+        guard team == nil, let entry = state.entry(sport) else { return false }
+        return !entry.ids(of: name).isEmpty
     }
 
     /// What "+ Add favourite" (always the grid's last cell) opens. Codex R1 (M6): with the server's `sportTeamIds` the
@@ -227,6 +249,7 @@ nonisolated enum SettingsSportHome {
     /// Whether a search row is followed: its name followed in its sport and, when the name has ESPN ids, that row's id
     /// among them (a name with no ids is matched by name, so every row of it is on).
     static func isFavourite(_ result: SportNameSearch.Result, in follows: SportFollows?) -> Bool {
+        if followedName(result, in: follows) != nil { return true }
         guard let entry = follows?.entry(result.sport),
               let stored = entry.teams.first(where: { SportFollowLogic.same($0, result.name) }) else { return false }
         let ids = entry.ids(of: stored)
@@ -235,12 +258,22 @@ nonisolated enum SettingsSportHome {
         return ids.contains { $0.league == result.league }
     }
 
+    /// Codex R2 (M4): the stored name a search row's ESPN team (sport, id, competition) is followed under, whatever the
+    /// row calls it ("Man United" for "Manchester United"); nil when that team is not followed or the row has no id.
+    static func followedName(_ result: SportNameSearch.Result, in follows: SportFollows?) -> String? {
+        guard let espnId = result.espnId, let entry = follows?.entry(result.sport),
+              let id = entry.teamIds.first(where: { $0.espnId == espnId && $0.league == result.league }) else { return nil }
+        return entry.teams.first { SportFollowLogic.same($0, id.name) }
+    }
+
     static func unknownLeague(_ name: String) -> String { "\(name) can't be followed: PigTV has no sport for its league." }
 
     /// A search row switched on: the name in its sport with its ESPN id; the sport followed with that competition when it
     /// is not, the competition added when the sport is followed without it. -> the state, or why not.
     static func adding(_ state: SportFollows, _ result: SportNameSearch.Result, catalog: SportCatalog)
         -> (state: SportFollows, error: String?) {
+        // Codex R2 (M4): that team is followed already (under its stored name): never a second name for it.
+        if followedName(result, in: state) != nil { return (state, nil) }
         let catalogued = catalog.sport(result.sport)?.leagues.contains { $0.league == result.league }
         var next = state
         if next.entry(result.sport) == nil {
@@ -275,7 +308,7 @@ nonisolated enum SettingsSportHome {
     /// Codex R1 (M4): the same, with exactly what went (for its Undo); nil when the row is not followed.
     static func removingResult(_ state: SportFollows,
                                _ result: SportNameSearch.Result) -> (state: SportFollows, removed: Removed)? {
-        removingTeams(state, sport: result.sport, name: result.name) { id in
+        removingTeams(state, sport: result.sport, name: followedName(result, in: state) ?? result.name) { id in
             id.league == result.league && (result.espnId.map { id.espnId == $0 } ?? true)
         }
     }

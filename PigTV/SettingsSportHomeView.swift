@@ -192,7 +192,7 @@ struct SettingsSportHomePage: View {
         switch shown {
         case .team(let sport, let name, let team):
             SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, team: team, logo: logo(sport, name),
-                              games: frontGames, presenter: app.presenter, closeThen: closeThen)
+                              games: frontGames, me: app.user?.username, presenter: app.presenter, closeThen: closeThen)
         case .competitions(let sport):
             SettingsCompetitionsPopUp(model: model, sport: sport, me: app.user?.username, presenter: app.presenter,
                                       closeThen: closeThen)
@@ -762,6 +762,8 @@ struct SettingsTeamPopUp: View {
     let team: SportTeamID?
     let logo: String?
     let games: [SportsGame]
+    /// This account: a name rule shared with another card that another account made is theirs to change (Codex R2, H2).
+    let me: String?
     let presenter: AppPresenter
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
     #if os(tvOS)
@@ -786,6 +788,7 @@ struct SettingsTeamPopUp: View {
     var body: some View {
         let records = model.recordsAll(sport, name, team: team)
         let canRecord = model.canEdit && !model.ruleIsBusy(sport, name)
+            && !(records && model.recordingOffIsLocked(sport, name, team: team, me: me))
         VStack(alignment: .leading, spacing: M.popUpSpacing) {
             header
             SettingsSwitchRow(title: "Favourite", on: true, enabled: model.canEdit, id: "settings.team.favourite") { unfollow() }
@@ -857,6 +860,17 @@ struct SettingsTeamPopUp: View {
         let model = model, sport = sport, name = name, team = team
         if on {
             Task { await model.startRecording(sport, name, team: team) }
+        } else if model.sharingCards(sport, name, team: team) != nil {
+            // Codex R2 (H2): the name rule other cards share stays theirs: they get rules of their own, so this card's
+            // games stop and theirs go on. Undo asks for this card's own rule.
+            let presenter = presenter
+            SettingsSportUndo.act(closeThen) {
+                Task {
+                    guard await model.stopSharedRecording(sport, name, team: team) else { return }
+                    presenter.offerUndo(SettingsSportHome.stoppedRecording(name), key: "shared:\(sport)|\(name)|\(team?.espnId ?? "")",
+                                        undone: { Task { await model.startRecording(sport, name, team: team) } }, commit: {})
+                }
+            }
         } else {
             let presenter = presenter
             SettingsSportUndo.act(closeThen) { _ = model.stopRecordingWithUndo(sport, name, team: team, presenter: presenter) }

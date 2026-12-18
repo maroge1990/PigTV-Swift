@@ -196,6 +196,46 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.restoring(both.state, both.removed), one.state)
     }
 
+    // MARK: Codex R2 (H2, M3, M4)
+
+    func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {
+        let alias = teamRule(3, "Sydney", espnId: "8200")
+        let nameRule = teamRule(2, "Sydney FC", espnId: nil)
+        XCTAssertEqual(SettingsSportHome.teamRule([nameRule, alias], sport: "Football", name: "Sydney FC", team: sydneyA)?.id, 3,
+                       "the server keeps one rule per sport and id: one saved under another name is still the card's")
+        XCTAssertEqual(SettingsSportHome.teamRule([nameRule, alias], sport: "Football", name: "Sydney FC", team: sydneyB)?.id, 2)
+    }
+
+    func testANameRuleCoveringTwoCardsIsShared() {
+        let entry = SportFollows.Entry(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC"], teamIds: [sydneyA, sydneyB])
+        let nameRule = teamRule(2, "Sydney FC", espnId: nil)
+        XCTAssertEqual(SettingsSportHome.sharingCards([nameRule], entry: entry, name: "Sydney FC", team: sydneyA), [sydneyB])
+        XCTAssertEqual(SettingsSportHome.sharingCards([nameRule], entry: entry, name: "Sydney FC", team: sydneyB), [sydneyA])
+        let own = teamRule(3, "Sydney FC", espnId: "8201")
+        XCTAssertNil(SettingsSportHome.sharingCards([nameRule, own], entry: entry, name: "Sydney FC", team: sydneyA),
+                     "the other card has its own rule: the name rule is this card's alone")
+        XCTAssertNil(SettingsSportHome.sharingCards([own], entry: entry, name: "Sydney FC", team: sydneyB), "an id rule is never shared")
+    }
+
+    func testACardDrawnWithNoIdIsStaleOnceItsNameHasIds() {
+        let named = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League"], teams: ["Sydney FC"])])
+        let chosen = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League"], teams: ["Sydney FC"], teamIds: [sydneyA, sydneyB])])
+        XCTAssertFalse(SettingsSportHome.nameCardIsStale(named, sport: "Football", name: "Sydney FC", team: nil))
+        XCTAssertTrue(SettingsSportHome.nameCardIsStale(chosen, sport: "Football", name: "Sydney FC", team: nil))
+        XCTAssertFalse(SettingsSportHome.nameCardIsStale(chosen, sport: "Football", name: "Sydney FC", team: sydneyA))
+    }
+
+    func testASearchRowFindsItsTeamUnderTheStoredName() throws {
+        let stored = SportTeamID(name: "Man United", espnId: "360", league: "Premier League")
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League"], teams: ["Man United"], teamIds: [stored])])
+        let row = SportNameSearch.Result(name: "Manchester United", espnId: "360", league: "Premier League", sport: "Football")
+        XCTAssertTrue(SettingsSportHome.isFavourite(row, in: follows), "the same team, whatever the row calls it")
+        XCTAssertEqual(SettingsSportHome.adding(follows, row, catalog: catalog).state, follows, "never a second name for it")
+        let off = try XCTUnwrap(SettingsSportHome.removingResult(follows, row))
+        XCTAssertEqual(off.state.sports[0].teams, [], "off takes the stored name")
+        XCTAssertEqual(off.removed.name, "Man United")
+    }
+
     // MARK: Mock 10: Choose competitions
 
     func testChooseCompetitionsListsTheCatalogueWithTheFollowedOnesOn() {
@@ -575,6 +615,64 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertEqual(owner.recordingStore.rules.map(\.isOn), [true, true], "and its rule back on")
     }
 
+    private let sydneyA = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")
+    private let sydneyB = SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")
+
+    private func sydneyModel(rules: [RecordingRule], owner: Owner, ids: Bool = true) throws -> SportFollowSettingsModel {
+        let model = try fixtureModel(rules: rules, owner: owner)
+        model.setFixture(SportFollows(sports: [.init(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC"],
+                                                     teamIds: ids ? [sydneyA, sydneyB] : [])]),
+                         catalog: SportFollowFixtures.catalog, rules: rules, teamIds: true)
+        return model
+    }
+
+    /// Codex R2 (H2): Record all games off on one of two cards sharing a name rule keeps the other card's games: the other
+    /// gets the rule (the server takes it over), nothing is deleted; Undo gives this card a rule of its own.
+    func testRecordOffOnACardSharingANameRuleKeepsTheOtherCardsGames() async throws {
+        let owner = Owner()
+        let model = try sydneyModel(rules: [RecordingRule(id: 7, kind: "team", match: "Sydney FC", enabled: true, sport: "Football",
+                                                          createdByName: "mark")], owner: owner)
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: sydneyA))
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: sydneyB))
+        XCTAssertEqual(model.sharingCards("Football", "Sydney FC", team: sydneyA), [sydneyB])
+        XCTAssertFalse(model.recordingOffIsLocked("Football", "Sydney FC", team: sydneyA, me: "mark"))
+        XCTAssertFalse(model.stopRecordingWithUndo("Football", "Sydney FC", team: sydneyA, presenter: AppPresenter()),
+                       "a shared rule is never removed for one card")
+        let stopped = await model.stopSharedRecording("Football", "Sydney FC", team: sydneyA)
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(owner.recordingStore.rules.map(\.id), [7], "the shared rule stays")
+        XCTAssertEqual(owner.recordingStore.rules.first?.espnId, "8201", "taken over for the other card")
+        XCTAssertFalse(model.recordsAll("Football", "Sydney FC", team: sydneyA))
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: sydneyB))
+        await model.startRecording("Football", "Sydney FC", team: sydneyA) // Undo
+        XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: sydneyA))
+        XCTAssertEqual(owner.recordingStore.rules.map(\.espnId), ["8201", "8200"])
+    }
+
+    func testAnotherAccountsSharedNameRuleIsLeftToThem() throws {
+        let owner = Owner()
+        let model = try sydneyModel(rules: [RecordingRule(id: 7, kind: "team", match: "Sydney FC", enabled: true, sport: "Football",
+                                                          createdByName: "sam")], owner: owner)
+        XCTAssertTrue(model.recordingOffIsLocked("Football", "Sydney FC", team: sydneyA, me: "mark"))
+        XCTAssertFalse(model.recordingOffIsLocked("Football", "Sydney FC", team: sydneyA, me: "sam"))
+    }
+
+    /// Codex R2 (M3): a card drawn with no id does nothing once its name has ids (another device chose them).
+    func testANoIdCardDoesNothingOnceItsNameHasIds() async throws {
+        let owner = Owner()
+        let model = try sydneyModel(rules: [], owner: owner)
+        let before = model.follows
+        let removed = await model.unfollowNow("Football", "Sydney FC", team: nil)
+        XCTAssertNil(removed)
+        XCTAssertEqual(model.follows, before, "neither Sydney FC was unfollowed")
+        XCTAssertEqual(model.message, SportFollowSettingsModel.teamChanged)
+        await model.startRecording("Football", "Sydney FC", team: nil)
+        XCTAssertTrue(owner.recordingStore.rules.isEmpty, "nor a rule made for both")
+        let still = try sydneyModel(rules: [], owner: owner, ids: false)
+        let gone = await still.unfollowNow("Football", "Sydney FC", team: nil)
+        XCTAssertNotNil(gone, "still no ids: it acts")
+    }
+
     /// Codex R1 (H2): the card's rule is its own team's, for the ring, Record on and off.
     func testRecordAllGamesActsOnTheCardsOwnTeam() async throws {
         let owner = Owner()
@@ -589,4 +687,162 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertTrue(model.recordsAll("Football", "Sydney FC", team: a))
     }
     #endif
+}
+
+/// Codex R2 (H1): a sport's last competition off never leaves this account's team rules booking every competition of the
+/// sport: the rules go off first (read afresh, every answer checked), then the follows; each failure puts back what was
+/// done. Undo restores the sport first, then the rules. Against a local server.
+@MainActor
+final class SettingsSportStopTests: XCTestCase {
+    private final class Server: @unchecked Sendable {
+        let follows = Locked(#"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal","Liverpool"]},{"sport":"Cricket","leagues":["Cricket"],"teams":[]}]}"#)
+        let rules = Locked<[(id: Int, match: String, enabled: Bool)]>([(id: 7, match: "Arsenal", enabled: true), (id: 8, match: "Liverpool", enabled: true)])
+        let rulesStatus = Locked(200)
+        let failingRulePuts = Locked<Set<Int>>([])
+        let followsPutStatus = Locked(200)
+        let log = Locked<[String]>([])
+
+        func rulesJSON() -> String {
+            "[" + rules.value.map {
+                #"{"id":\#($0.id),"kind":"team","match":"\#($0.match)","sport":"Football","enabled":\#($0.enabled),"createdByName":"mark"}"#
+            }.joined(separator: ",") + "]"
+        }
+        func on() -> [Bool] { rules.value.map(\.enabled) }
+        func sent(_ line: String) -> Int? { log.value.firstIndex(of: line) }
+    }
+
+    private func http(_ server: Server) throws -> LocalHTTPServer {
+        try LocalHTTPServer { request in
+            server.log.value.append("\(request.method) \(request.path)")
+            switch (request.method, request.path) {
+            case ("GET", "/api/sports/catalog"):
+                return .json(#"{"sports":[{"sport":"Football","leagues":["Premier League","A-League"]},{"sport":"Cricket","leagues":["Cricket"]}]}"#)
+            case ("GET", "/api/sports/follows"):
+                return .json(server.follows.value)
+            case ("PUT", "/api/sports/follows"):
+                guard server.followsPutStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.followsPutStatus.value) }
+                let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
+                var stored = (try? JSONSerialization.jsonObject(with: Data(server.follows.value.utf8))) as? [String: Any] ?? [:]
+                if let sports = body["sports"] { stored["sports"] = sports }
+                let data = (try? JSONSerialization.data(withJSONObject: stored)) ?? Data()
+                server.follows.value = String(decoding: data, as: UTF8.self)
+                return .json(server.follows.value)
+            case ("GET", "/api/sports/suggestions"):
+                return .json(#"{"suggestions":[]}"#)
+            case ("GET", "/api/recordings/rules"):
+                guard server.rulesStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.rulesStatus.value) }
+                return .json(server.rulesJSON())
+            case ("PUT", let path) where path.hasPrefix("/api/recordings/rules/"):
+                let id = Int(path.split(separator: "/").last ?? "") ?? 0
+                guard !server.failingRulePuts.value.contains(id),
+                      let i = server.rules.value.firstIndex(where: { $0.id == id }) else { return .json(#"{"error":"x"}"#, status: 500) }
+                let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Bool] ?? [:]
+                server.rules.value[i].enabled = body["enabled"] ?? true
+                return .json(#"{"id":\#(id)}"#)
+            case ("GET", let path) where path.hasPrefix("/api/recordings"):
+                return .json("[]")
+            default:
+                return .notFound
+            }
+        }
+    }
+
+    private lazy var defaults = UserDefaults(suiteName: "pigtv.settingsSportStop.\(UUID().uuidString)")!
+
+    private func models(_ http: LocalHTTPServer) async throws -> (BrowseModel, SportFollowSettingsModel) {
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        let settings = SportFollowSettingsModel(client: client, defaults: defaults)
+        settings.ruleOwner = browse
+        _ = await settings.load()
+        await browse.reloadRules()
+        XCTAssertNotNil(settings.entry("Football"))
+        XCTAssertTrue(settings.rulesKnown)
+        return (browse, settings)
+    }
+
+    func testTheRulesGoOffBeforeTheSportAndUndoRestoresTheSportFirst() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let (browse, model) = try await models(http)
+        _ = browse
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        guard case .some(.stopSport(let removed)) = change else { return XCTFail("the sport did not stop: \(model.message)") }
+        XCTAssertNil(model.entry("Football"))
+        XCTAssertEqual(removed.rules, [7, 8])
+        XCTAssertEqual(server.on(), [false, false])
+        let ruleOff = try XCTUnwrap(server.sent("PUT /api/recordings/rules/8"))
+        let followsPut = try XCTUnwrap(server.sent("PUT /api/sports/follows"))
+        XCTAssertLessThan(ruleOff, followsPut, "every rule is off before the sport goes")
+        server.log.value = []
+        let back = await model.restoreSport(removed)
+        XCTAssertTrue(back)
+        XCTAssertNotNil(model.entry("Football"))
+        XCTAssertEqual(server.on(), [true, true])
+        let restored = try XCTUnwrap(server.sent("PUT /api/sports/follows"))
+        let ruleOn = try XCTUnwrap(server.sent("PUT /api/recordings/rules/7"))
+        XCTAssertLessThan(restored, ruleOn, "the sport is back before its rules")
+    }
+
+    func testAFailedRulesReadChangesNothing() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let (browse, model) = try await models(http)
+        _ = browse
+        server.rulesStatus.value = 500
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        XCTAssertNil(change)
+        XCTAssertEqual(model.message, SportFollowSettingsModel.couldNotChange)
+        XCTAssertNotNil(model.entry("Football"), "the sport is still followed")
+        XCTAssertEqual(server.on(), [true, true])
+        XCTAssertNil(server.sent("PUT /api/sports/follows"))
+    }
+
+    func testAFailedSwitchOffPutsBackTheOthersAndKeepsTheSport() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let (browse, model) = try await models(http)
+        _ = browse
+        server.failingRulePuts.value = [8]
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        XCTAssertNil(change)
+        XCTAssertEqual(model.message, SportFollowSettingsModel.couldNotChange)
+        XCTAssertEqual(server.on(), [true, true], "the rule switched off is back on")
+        XCTAssertNil(server.sent("PUT /api/sports/follows"), "the sport is never sent")
+        XCTAssertNotNil(model.entry("Football"))
+    }
+
+    func testAFailedFollowsSavePutsTheRulesBackOn() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let (browse, model) = try await models(http)
+        _ = browse
+        server.followsPutStatus.value = 500
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        XCTAssertNil(change)
+        XCTAssertNotNil(model.entry("Football"))
+        XCTAssertEqual(server.on(), [true, true], "back on with the sport still followed")
+        XCTAssertFalse(model.message.isEmpty)
+    }
+
+    func testAFailedUndoLeavesTheRulesOff() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let (browse, model) = try await models(http)
+        _ = browse
+        let change = await model.setCompetition("Football", "Premier League", on: false, me: "mark")
+        guard case .some(.stopSport(let removed)) = change else { return XCTFail("the sport did not stop: \(model.message)") }
+        server.followsPutStatus.value = 500
+        let back = await model.restoreSport(removed)
+        XCTAssertFalse(back)
+        XCTAssertNil(model.entry("Football"))
+        XCTAssertEqual(server.on(), [false, false], "never on while the sport is not followed")
+        XCTAssertFalse(model.message.isEmpty)
+    }
 }

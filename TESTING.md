@@ -190,7 +190,9 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   sport, then opens its name picker. On the iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice
   (A-League, League Cup). Unit: `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the
   names search's debounce and its cleared rows; Codex R1: competition presses decided in the save, a sport stopped turns
-  its team rules off with one Undo, a favourite's rule by ESPN identity, Undo restoring exactly what went).
+  its team rules off with one Undo, a favourite's rule by ESPN identity, Undo restoring exactly what went; Codex R2: a
+  shared name rule, stale no-id cards, a search row under its stored name) and `SettingsSportStopTests` (local server: the
+  rules go off before the sport, each failure puts back what was done, Undo restores the sport before its rules).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
 - `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens
