@@ -157,7 +157,7 @@ final class SportPageCardTests: XCTestCase {
         let http = try LocalHTTPServer { request in
             log.value.append("\(request.method) \(request.path)")
             switch (request.method, request.path) {
-            case ("DELETE", "/api/recordings/scheduled/9"):
+            case ("POST", "/api/recordings/scheduled/9/cancel"):
                 switch deleteMode.value {
                 case "refuse": return .json(#"{"error":"Internal error"}"#, status: 500)
                 case "drop": var dropped = LocalHTTPServer.Response.json(""); dropped.drop = true; return dropped
@@ -278,7 +278,7 @@ final class SportPageCardTests: XCTestCase {
         await rig.settled()
         try await Task.sleep(for: .milliseconds(400))
         let requests = rig.log.value
-        let delete = try XCTUnwrap(requests.firstIndex(of: "DELETE /api/recordings/scheduled/9"), "\(requests)")
+        let delete = try XCTUnwrap(requests.firstIndex(of: "POST /api/recordings/scheduled/9/cancel"), "\(requests)")
         let read = try XCTUnwrap(requests.firstIndex(of: "GET /api/recordings/scheduled"), "\(requests)")
         XCTAssertLessThan(delete, read, "the read begins after the failure: \(requests)")
         XCTAssertTrue(rig.browse.cancellingEarlier(try XCTUnwrap(rig.request())), "no answer to the read either: still Cancelling…")
@@ -316,7 +316,7 @@ final class SportPageCardTests: XCTestCase {
         XCTAssertTrue(rig.browse.cancellingEarlier(rig.guideRequest()), "Cancelling…")
         rig.browse.cancelWithUndo(rig.day1, presenter: rig.presenter)
         XCTAssertEqual(rig.presenter.pendingUndo?.id, first.id, "the first Undo stays")
-        XCTAssertFalse(rig.log.value.contains("DELETE /api/recordings/scheduled/9"), "nothing committed: \(rig.log.value)")
+        XCTAssertFalse(rig.log.value.contains("POST /api/recordings/scheduled/9/cancel"), "nothing committed: \(rig.log.value)")
     }
 
     /// Codex check of 320: Cancelling… is unavailable in every menu that draws the items (the iPhone's On Now menu too).

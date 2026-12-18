@@ -11,7 +11,7 @@ final class RecordingCancelCommittedTests: XCTestCase {
         let http = try LocalHTTPServer { request in
             log.value.append("\(request.method) \(request.path)")
             switch (request.method, request.path) {
-            case ("DELETE", "/api/recordings/scheduled/9"):
+            case ("POST", "/api/recordings/scheduled/9/cancel"):
                 return .json(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"):
                 return .json("[]")
@@ -26,10 +26,10 @@ final class RecordingCancelCommittedTests: XCTestCase {
         model.mutationBusy = true // another change in flight when the Undo runs out
         let committed = Task { await model.cancelCommitted(schedule) }
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertFalse(log.value.contains("DELETE /api/recordings/scheduled/9"), "nothing is sent while the other change runs")
+        XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "nothing is sent while the other change runs")
         model.mutationBusy = false
         await committed.value
-        XCTAssertTrue(log.value.contains("DELETE /api/recordings/scheduled/9"), "the cancel is sent once it is free: \(log.value)")
+        XCTAssertTrue(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "the cancel is sent once it is free: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.mutationBusy)
     }

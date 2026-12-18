@@ -27,7 +27,7 @@ final class ReconcileOutlastsOneMarkTests: XCTestCase {
                 return failing.value ? .json(#"{"error":"down"}"#, status: 500) : .json(row)
             case ("POST", "/api/recordings/schedule"):
                 return .json(#"{"error":"Still being cancelled","code":"cancelling","scheduleId":5}"#, status: 409)
-            case ("DELETE", "/api/recordings/scheduled/5"):
+            case ("POST", "/api/recordings/scheduled/5/cancel"):
                 var dropped = LocalHTTPServer.Response.json(""); dropped.drop = true; return dropped
             case ("GET", "/api/recordings"): return .json(#"{"error":"down"}"#, status: 500)
             default: return .notFound

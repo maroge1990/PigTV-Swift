@@ -259,14 +259,15 @@ final class APIClient {
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: response.statusCode)
             }
-            // 1.18.0 (C-M `cancelOnly`, Codex R1 high): a cancel of one that has failed or been missed meanwhile is
+            // 1.18.0 (C-M "Cancel only", Codex R1 high): a cancel of one that has failed or been missed meanwhile is
             // refused (nothing deleted), in the server's words.
-            if method == "DELETE", path.hasPrefix("recordings/scheduled/"), response.statusCode == 409, serverError?.code == "ended",
+            if method == "POST", path.hasPrefix("recordings/scheduled/"), path.hasSuffix("/cancel"), response.statusCode == 409,
+               serverError?.code == "ended",
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)
             }
             // 1.18.0 (C-M `recordingChooseChecked`): a clash that changed since the question; nothing was chosen.
-            if method == "POST", path.hasPrefix("recordings/scheduled/"), path.hasSuffix("/choose"), response.statusCode == 409,
+            if method == "POST", path.hasPrefix("recordings/scheduled/"), path.hasSuffix("/choose/checked"), response.statusCode == 409,
                serverError?.code == "clashChanged",
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)

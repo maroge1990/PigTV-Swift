@@ -53,12 +53,12 @@ final class RecordAfterHeldCancelTests: XCTestCase {
                 var answer = LocalHTTPServer.Response.json("[]")
                 answer.delay = filesDelay.value
                 return answer
-            case ("POST", "/api/recordings/scheduled/7/choose"):
+            case ("POST", "/api/recordings/scheduled/7/choose/checked"):
                 // Another write ("Record this one instead"), slow to answer.
                 var answer = LocalHTTPServer.Response.json("{}")
                 answer.delay = 1.0
                 return answer
-            case ("DELETE", "/api/recordings/scheduled/7"):
+            case ("POST", "/api/recordings/scheduled/7/cancel"):
                 guard deleteStatus.value == 200 else { return .json(#"{"error":"Internal error"}"#, status: deleteStatus.value) }
                 // A slow answer (in flight): the list keeps the row meanwhile, as it was when the cancel was sent.
                 if deleteDelay.value == 0 { status.value = "cancelled" }
@@ -112,7 +112,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         dvr.status.value = status
         let http = try LocalHTTPServer { dvr.answer($0) }
         let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
-            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingCancelOnly":true,"recordingMoveStableId":\#(moveFeature)}}"#.utf8))
+            #"{"name":"PigTV","version":"1","apiVersion":1,"features":{"library":true,"recordingMoveStableId":\#(moveFeature)}}"#.utf8))
         let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1),
                                  accountID: 1)
         browse.removalLog = PendingRemovalLog(defaults: UserDefaults(suiteName: "pigtv.heldcancel.\(UUID().uuidString)")!)
@@ -146,7 +146,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertNotEqual(rig.browse.actionError, PageWords.cancellingEarlierText, "never blocked")
         XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
         await rig.settle()
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel is taken back, never sent: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "the cancel is taken back, never sent: \(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
         XCTAssertEqual(rig.browse.actionMessage, "Now recording on Kayo 2 instead of Fox Footy.")
@@ -166,7 +166,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
         XCTAssertNil(rig.presenter.pendingUndo)
         await rig.settle()
-        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7", "POST /api/recordings/schedule"],
+        XCTAssertEqual(rig.order(), ["POST /api/recordings/scheduled/7/cancel", "POST /api/recordings/schedule"],
                        "the cancel first, confirmed, then the Record")
         XCTAssertTrue(rig.dvr.made.value, "a new schedule was made")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the game scheduled")
@@ -199,7 +199,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
         XCTAssertNil(rig.presenter.pendingUndo)
         await rig.settle()
-        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7", "POST /api/recordings/schedule"],
+        XCTAssertEqual(rig.order(), ["POST /api/recordings/scheduled/7/cancel", "POST /api/recordings/schedule"],
                        "the cancel first, confirmed, then the Record")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "fox"), "the server ends with the programme scheduled")
     }
@@ -238,7 +238,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let record = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
         // The cancel confirmed and its refresh out: another write is pressed then.
         for _ in 0..<300 where rig.sent("GET", "/api/recordings") == 0 { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 1, "\(rig.order())")
         await browse.choose(item)
         let made = await record.value
         XCTAssertTrue(made, "\(String(describing: browse.actionError))")
@@ -265,7 +265,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertTrue(made, "\(String(describing: rig.browse.actionError))")
         XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
         await rig.settle()
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel never went on its own: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "the cancel never went on its own: \(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
     }
@@ -288,7 +288,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.browse.actionError, PageWords.scheduleCheckFailed)
         XCTAssertNil(rig.presenter.pendingUndo, "the Undo that ran out during the read has committed")
         await rig.settle()
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 1, "\(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
     }
 
@@ -323,12 +323,12 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let firstMade = await first.value
         XCTAssertFalse(firstMade)
         XCTAssertNotNil(rig.presenter.pendingUndo, "the second Record still holds the Undo")
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "\(rig.order())")
         let secondMade = await second.value
         XCTAssertFalse(secondMade)
         XCTAssertNil(rig.presenter.pendingUndo, "the last to give up commits it")
         await rig.settle()
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 1, "once: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 1, "once: \(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/schedule"), 0, "\(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 0, "\(rig.order())")
     }
@@ -360,12 +360,12 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let secondMade = await second.value
         XCTAssertFalse(secondMade)
         XCTAssertNotNil(rig.presenter.pendingUndo, "the first Record still holds the Undo")
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "\(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "\(rig.order())")
         let firstMade = await first.value
         XCTAssertTrue(firstMade, "\(String(describing: browse.actionError))")
         XCTAssertNil(rig.presenter.pendingUndo, "the Undo has gone with the decision")
         await rig.settle()
-        XCTAssertEqual(rig.sent("DELETE", "/api/recordings/scheduled/7"), 0, "the cancel never went: \(rig.order())")
+        XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "the cancel never went: \(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
     }
@@ -426,7 +426,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
         rig.browse.cancelWithUndo(item, presenter: rig.presenter)
         rig.presenter.commitPendingUndo()
-        for _ in 0..<100 where rig.sent("DELETE", "/api/recordings/scheduled/7") == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<100 where rig.sent("POST", "/api/recordings/scheduled/7/cancel") == 0 { try await Task.sleep(for: .milliseconds(20)) }
         let request = try rig.request()
         let fox = try rig.airing(request, "fox")
         XCTAssertTrue(rig.browse.cancellingEarlier(request, airing: fox, exceptHeld: true), "Cancelling… on the pop-up")
@@ -472,6 +472,6 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertNotNil(rig.presenter.pendingUndo, "the Undo is still open")
         XCTAssertEqual(rig.order(), [], "nothing is sent")
         await rig.settle()
-        XCTAssertEqual(rig.order(), ["DELETE /api/recordings/scheduled/7"], "only the cancel, once its Undo runs out")
+        XCTAssertEqual(rig.order(), ["POST /api/recordings/scheduled/7/cancel"], "only the cancel, once its Undo runs out")
     }
 }

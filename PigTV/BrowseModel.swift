@@ -1217,19 +1217,23 @@ final class BrowseModel: ObservableObject {
         if refused != recordingStore.refusedAirings { recordingStore.refusedAirings = refused }
     }
 
-    /// 1.18.0 (Codex R1, high, server C-M `cancelOnly`): a cancel never deletes a failed or missed schedule's files.
-    static let cancelOnly = [URLQueryItem(name: "cancelOnly", value: "1")]
-
-    /// A cancel (never a delete). Codex R2 + fix check (high): a server without `recordingCancelOnly` ignores the
-    /// parameter and deletes a failed or missed one with its files (a read just before still leaves a moment), so it is
-    /// sent nothing and the app says the server needs updating. (No server info at all, as in a unit test's client,
-    /// sends the parameter.)
+    /// A cancel, never a delete (1.18.0, Codex R1, R2 and fix checks, high; C-M "Cancel only"): the server's own
+    /// cancel route, `POST recordings/scheduled/:id/cancel`, which never takes the DELETE's path that removes a failed or
+    /// missed schedule with its files (409 `ended` instead). A server without the route (older, or rolled back while
+    /// this device stays signed in) answers 404 and changes nothing: nothing else is sent and the app says the server
+    /// needs updating. 410 is the route's "not found": done.
     private func sendCancel(_ id: Int) async throws -> ScheduledRecording {
-        if let info = client.info, info.features.recordingCancelOnly != true { throw PigTVError.message(Self.cancelNeedsUpdate) }
-        return try await client.request("recordings/scheduled/\(id)", method: "DELETE", query: Self.cancelOnly)
+        do {
+            return try await client.request("recordings/scheduled/\(id)/cancel", method: "POST")
+        } catch PigTVError.http(404) {
+            throw PigTVError.message(Self.cancelNeedsUpdate)
+        } catch PigTVError.http(410) {
+            throw PigTVError.http(404)
+        }
     }
 
     static let cancelNeedsUpdate = "Update PigTV on the server to cancel recordings from here."
+    static let chooseNeedsUpdate = "Update PigTV on the server to choose between clashing recordings from here."
 
     func cancel(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
@@ -1928,8 +1932,13 @@ final class BrowseModel: ObservableObject {
             // 1.18.0 (Codex fix check, medium; C-M `recordingChooseChecked`): the winners the question named, checked by
             // the server as it chooses (409 clashChanged: nothing chosen). An older server ignores the body.
             struct Asked: Encodable { let beatenBy: [Int] }
-            _ = try await client.response("recordings/scheduled/\(item.id)/choose", method: "POST", body: Asked(beatenBy: item.beatenBy ?? []))
+            // Codex fix check 2: its own route, `choose/checked`, so an older (or rolled back) server, which would ignore
+            // the body, changes nothing (404) and says so; 410 is the route's "not started or gone".
+            _ = try await client.response("recordings/scheduled/\(item.id)/choose/checked", method: "POST",
+                                          body: Asked(beatenBy: item.beatenBy ?? []))
         } catch PigTVError.http(404) {
+            actionError = Self.chooseNeedsUpdate
+        } catch PigTVError.http(410) {
             actionError = "That recording has already started or no longer exists."
         } catch {
             actionError = Self.actionText(PageWords.chooseFailed, error)
