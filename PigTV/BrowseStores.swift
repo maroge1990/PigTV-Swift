@@ -107,6 +107,10 @@ final class RecordingsStore: ChangeSuppressing {
     /// C-M (Apple 120): the recording rules Scheduled lists, and why they could not be loaded.
     var rules: [RecordingRule] = []
     var rulesError: String?
+    #if DEBUG
+    /// 1.18.0 UI tests (Codex validation): the fixture's cancels, by schedule id, in the order sent (`fixture.cancels`).
+    var fixtureCancels: [Int] = []
+    #endif
     /// Apple 122 (D-44 point 9): what a destructive action hid at once while its Undo runs (`RecordingsHome.key`).
     var pendingRemovals: Set<String> = [] { didSet { marks?.follow(schedules, hiding: pendingRemovals) } }
     /// Apple 125 (Codex 5b round 1, medium): removals the server confirmed, by key, with when. Each stays hidden (and is

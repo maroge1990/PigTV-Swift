@@ -1223,6 +1223,13 @@ final class BrowseModel: ObservableObject {
     /// this device stays signed in) answers 404 and changes nothing: nothing else is sent and the app says the server
     /// needs updating. 410 is the route's "not found": done.
     private func sendCancel(_ id: Int) async throws -> ScheduledRecording {
+        #if DEBUG
+        if isFixture { // UI tests: counted (no server), answered as cancelled
+            recordingStore.fixtureCancels.append(id)
+            return try JSONDecoder().decode(ScheduledRecording.self, from: Data(
+                #"{"id":\#(id),"title":"","program_start":0,"program_end":0,"status":"cancelled"}"#.utf8))
+        }
+        #endif
         do {
             return try await client.request("recordings/scheduled/\(id)/cancel", method: "POST")
         } catch PigTVError.http(404) {
@@ -1247,7 +1254,7 @@ final class BrowseModel: ObservableObject {
                 throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
             }
             actionMessage = "Schedule cancelled or recording stopped."
-            await loadRecordings(startedAfter: Date())
+            if isFixture { schedules.removeAll { $0.id == item.id } } else { await loadRecordings(startedAfter: Date()) }
         } catch { actionError = Self.actionText(PageWords.cancelFailed, error) }
     }
 

@@ -170,11 +170,14 @@ final class IPadRecordingsUITests: XCTestCase {
             XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "Keep recording closes it")
             XCTAssertTrue(row.exists)
             XCTAssertFalse(any["undo.toast"].exists, "nothing done")
+            XCTAssertEqual(any["fixture.cancels"].label, "none", "asking and Keep recording sent nothing")
             row.tap()
             app.buttons["scheduled.option.stop"].tap()
             app.buttons["scheduled.stop.confirm"].tap()
             XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5))
             XCTAssertFalse(any["undo.toast"].waitForExistence(timeout: 2), "stopped at once, no Undo")
+            XCTAssertEqual(any["fixture.cancels"].label, "95", "exactly one cancel, of this booking")
+            XCTAssertTrue(row.waitForNonExistence(timeout: 3), "and it goes")
             app.terminate()
         }
         #else

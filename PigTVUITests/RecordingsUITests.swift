@@ -303,6 +303,8 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "Menu keeps it recording")
         XCTAssertTrue(app.buttons["scheduled.row.95"].exists)
         XCTAssertFalse(any["undo.toast"].exists)
+        let cancels = any["fixture.cancels"]
+        XCTAssertEqual(cancels.label, "none", "asking and Back sent nothing")
         open(app, row: "scheduled.row.95", popUp: "scheduled.options")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
@@ -310,6 +312,8 @@ final class RecordingsUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "answered: the pop-up goes")
         XCTAssertFalse(any["undo.toast"].waitForExistence(timeout: 2), "stopped at once, no Undo")
+        XCTAssertEqual(cancels.label, "95", "exactly one cancel, of this booking")
+        XCTAssertTrue(app.buttons["scheduled.row.95"].waitForNonExistence(timeout: 3), "and it goes")
     }
 
     /// Mock 20 / #12 (D-42): a booking that loses its clash still says so, and its press still reaches "Record this one

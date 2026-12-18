@@ -67,10 +67,11 @@ final class RecordingCancelCommittedTests: XCTestCase {
         XCTAssertTrue(log.value.filter { !$0.hasPrefix("GET") }.isEmpty, "asking (and Back or Keep recording) sends nothing")
         XCTAssertEqual(ScheduledRules.outcome(.stop, live, confirming: true), .stopNow)
         model.mutationBusy = true
-        // Playback elsewhere closes every cover meanwhile: the stop, already started, goes on.
-        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         let confirmed = Task { await model.cancelCommitted(live) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(150))
+        // Playback elsewhere closes every cover while the confirmed stop waits: it goes on.
+        NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
+        try await Task.sleep(for: .milliseconds(150))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/95/cancel"), "waits for the change in flight")
         model.mutationBusy = false
         await confirmed.value

@@ -299,6 +299,16 @@ struct RecordedPage<Other: View>: View {
         .task {
             if model.sportEnabled, sport.front == nil { await sport.load() }
         }
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
+            if model.isFixture {
+                Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
+                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .accessibilityIdentifier("fixture.cancels")
+            }
+        }
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recorded")
     }
