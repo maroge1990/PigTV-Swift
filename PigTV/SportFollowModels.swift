@@ -35,6 +35,19 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
             teamIds = listed?.compactMap(\.value) ?? []
         }
 
+        private enum CodingKeys: String, CodingKey { case sport, leagues, teams, teamIds }
+
+        /// The C-U shape: `teamIds` only when the sport has some to send (an older server, and a sport with none, get
+        /// exactly the keys they always did).
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(sport, forKey: .sport)
+            try c.encode(leagues, forKey: .leagues)
+            try c.encode(teams, forKey: .teams)
+            let ids = sentTeamIds
+            if !ids.isEmpty { try c.encode(ids, forKey: .teamIds) }
+        }
+
         /// The ids a PUT may carry: only those whose name is still followed (the server refuses any other with a 400),
         /// each once.
         var sentTeamIds: [SportTeamID] {
