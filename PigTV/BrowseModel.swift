@@ -178,6 +178,9 @@ final class BrowseModel: ObservableObject {
             } else {
                 stagedWindow = nil
                 if let day { window = day }
+                // Codex validation of 1.18.1 (medium): nothing on screen, but the day stays asked for until its first page
+                // arrives, so a failed attempt's recovery (the launch's, Try again, a freshness pass) asks for it again.
+                guideAskedWindow = day
                 guideTotal = 0
                 // Build 33: a fresh load/reload always starts a new one-day
                 // window; any in-flight forward extension is stale (the
@@ -293,6 +296,7 @@ final class BrowseModel: ObservableObject {
                 guideStore.guide.append(contentsOf: additions)
             }
             if guideError != nil { guideError = nil }
+            if !staged { guideAskedWindow = nil } // the asked day's first page is here
             if !staged { guideTotal = page.total; fromCache = false }
             guideCursor = page.nextCursor
             guideHasMore = page.nextCursor != nil

@@ -263,11 +263,16 @@ final class GuideLoadReviewTests: XCTestCase {
             XCTAssertNotNil(m.guideError)
             XCTAssertTrue(m.guide.isEmpty, "the small page never stands in for a failed load")
             XCTAssertEqual(m.guideAskedWindow, jumpDay)
+            // Codex validation (medium): the first recovery fails too (the outage goes on); the day stays asked for.
+            if viaTryAgain { await m.retryGuide() } else { await m.loadInitialGuide() }
+            XCTAssertNotNil(m.guideError)
+            XCTAssertEqual(m.guideAskedWindow, jumpDay, "still asked for after a failed recovery")
             ReviewServer.failFullPages = false
             if viaTryAgain { await m.retryGuide() } else { await m.loadInitialGuide() }
             try await eventually { !m.guidePagingActive && !m.guideHasMore && !m.guide.isEmpty }
             XCTAssertEqual(m.window, jumpDay, viaTryAgain ? "Try again" : "the launch's recovery")
             XCTAssertNil(m.guideError)
+            XCTAssertNil(m.guideAskedWindow, "its first page came: nothing is asked for any more")
         }
     }
 
