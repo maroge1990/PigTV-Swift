@@ -48,6 +48,7 @@ final class IPadSportUpcomingUITests: XCTestCase {
 
     @MainActor
     func testComingUpOpensUpcomingAndATapOutsideClosesIt() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = orientation
             let app = try launch()
@@ -72,6 +73,7 @@ final class IPadSportUpcomingUITests: XCTestCase {
 
     @MainActor
     func testSearchGameRowsHaveNoActionButton() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-search"
         app.launchEnvironment["PIGTV_UI_TEST_LIBRARY_SEARCH"] = "1"
