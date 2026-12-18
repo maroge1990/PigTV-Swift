@@ -118,7 +118,7 @@ struct SportScheduleRowView: View {
     }
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
             HStack(spacing: PigSpacing.xs) {
                 Text(row.title).font(.system(size: M.title, weight: .bold)).lineLimit(1)
                 if row.followed {
@@ -233,7 +233,7 @@ struct SportUpcomingCard: View {
                                    press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
                     .frame(width: SportScheduleRowMetrics.cardWidth * 0.5)
                     .padding(PigSpacing.l)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .pigSlide(from: .trailing)
             }
         }
         .padding(.horizontal, PigSpacing.xl)
@@ -261,7 +261,7 @@ struct SportUpcomingCard: View {
                     SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) }, waits: { sessionWaits($0, $1) },
                                        press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
                         .frame(width: max(320, proxy.size.width * 0.55))
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .pigSlide(from: .trailing)
                 }
             }
         }
@@ -353,7 +353,7 @@ struct SportUpcomingCard: View {
                 .accessibilityIdentifier("sport.upcoming.scope.\(choice.rawValue)")
             }
         }
-        .padding(3)
+        .padding(PigSpacing.xxs)
         .background(Color.pigRaised, in: Capsule())
     }
 
@@ -422,7 +422,7 @@ struct SportUpcomingCard: View {
 
     private func press(_ row: SportScheduleRules.Row) {
         if row.multiSession {
-            withAnimation(.easeOut(duration: 0.2)) { panel = row.id }
+            withAnimation(PigMotion.standard) { panel = row.id }
             return
         }
         let app = app, presenter = presenter
@@ -434,7 +434,7 @@ struct SportUpcomingCard: View {
     }
 
     private func closePanel(_ id: String) {
-        withAnimation(.easeOut(duration: 0.2)) { panel = nil }
+        withAnimation(PigMotion.standard) { panel = nil }
         #if os(tvOS)
         // Focus goes back to the row that opened it.
         Task { focus = id }
@@ -597,12 +597,12 @@ struct SportSessionsPanel: View {
         let when = SportHomeRules.when(session.start, calendar: calendar)
         return Button { press(session) } label: {
             HStack(spacing: PigSpacing.m) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                     Text(session.name).font(.system(size: SportScheduleRowMetrics.title, weight: .bold)).lineLimit(1)
                     Text(line).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
                 Spacer(minLength: PigSpacing.s)
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: .trailing, spacing: PigSpacing.xxs) {
                     Text(when.time).font(.system(size: SportScheduleRowMetrics.text)).pigFigures()
                     Text(when.day).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary)
                 }
