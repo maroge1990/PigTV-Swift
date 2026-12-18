@@ -269,6 +269,7 @@ final class BrowseModel: ObservableObject {
             } else if replacePending {
                 replacePending = false
                 // #393 (Codex, high): the asked day, its loaded edge and its rows, together.
+                let jumped = guideAskedWindow != nil
                 if let day = guideAskedWindow {
                     guideAskedWindow = nil
                     window = day
@@ -276,6 +277,9 @@ final class BrowseModel: ObservableObject {
                 }
                 guide = page.channels
                 loadedGuideIds = Set(page.channels.map(\.id))
+                // Codex round 2 (high): a jump's rows are a new day's programmes even when the channels (count, ids) are
+                // the same, so the Guide is told, in the same change as the day and its edge.
+                if jumped && !guideIsPreview { guideProgrammesVersion += 1 }
                 // C1: the rows replaced were the small page's: told as a programme change, since a guide of 50 channels
                 // or fewer keeps its count and ids, and the Guide would keep drawing the small page's 6 hours.
                 if guideIsPreview { guideIsPreview = false; guideProgrammesVersion += 1 }
@@ -557,6 +561,12 @@ final class BrowseModel: ObservableObject {
         guard fromCache || Date().timeIntervalSince(loaded) > maxAge, !guideBusy, !guidePaging else { return }
         if stagedGuide != nil, guideHasMore {
             await loadGuide(reset: false)
+            return
+        }
+        // Codex round 2 (medium): a jump whose first page failed still owns the day asked for: the pass asks for that day
+        // (the old day on screen is stale too), never today's, so Try again keeps its target.
+        if let asked = guideAskedWindow, !guide.isEmpty {
+            await loadGuide(reset: true, keepVisible: true, day: asked)
             return
         }
         // Review of 386 (medium): a load started while the version answer was awaited (Jump to…'s day) is newer than this

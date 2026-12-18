@@ -26,6 +26,7 @@
         "SelectionFlatTests",
         "SportHideScoresWriterTests",
         "SportSpoilersTests\/testEveryDecisionCallsTheOneFunction()",
+        "SourceFilesTests\/testTheRealCheckoutIsFoundWhereItExists()",
         "SportSpoilersTests\/testNoScreenCombinesTheInputsItself()",
         "TestPlanTests"
       ],

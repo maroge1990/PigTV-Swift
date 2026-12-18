@@ -439,18 +439,22 @@ final class IPadPopUpMotionUITests: XCTestCase {
         programme.press(forDuration: 1.2)
         XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil(3) { self.probe(app)["bar"] == "picture" }, "\(probe(app))")
+        // Codex round 2 (medium): two size changes close together (portrait, then back within the wait), then a third:
+        // the picture still comes back once the layout has settled.
         XCUIDevice.shared.orientation = .portrait
-        sleep(2)
+        Thread.sleep(forTimeInterval: 0.2)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 0.2)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(waitUntil(5) { self.probe(app)["bar"] == "picture" }, "pictured again after the turns: \(probe(app))")
         let bar = app.tabBars.firstMatch
         let frame = bar.frame
         let drawn = (probe(app)["barFrame"] ?? "").split(separator: ",").compactMap { Double($0) }
-        if probe(app)["bar"] == "picture" {
-            XCTAssertEqual(drawn.count, 4, "\(probe(app))")
-            if drawn.count == 4 {
-                XCTAssertEqual(drawn[0], Double(frame.minX), accuracy: 2, "the picture's x is the bar's")
-                XCTAssertEqual(drawn[1], Double(frame.minY), accuracy: 2, "its y")
-                XCTAssertEqual(drawn[2], Double(frame.width), accuracy: 2, "its width (\(frame))")
-            }
+        XCTAssertEqual(drawn.count, 4, "\(probe(app))")
+        if drawn.count == 4 {
+            XCTAssertEqual(drawn[0], Double(frame.minX), accuracy: 2, "the picture's x is the bar's")
+            XCTAssertEqual(drawn[1], Double(frame.minY), accuracy: 2, "its y")
+            XCTAssertEqual(drawn[2], Double(frame.width), accuracy: 2, "its width (\(frame))")
         }
         attachTopBand(app, "402-topbar-\(device)-turned-open")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()

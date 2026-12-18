@@ -130,6 +130,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let changed = try XCTUnwrap(standIn.range(of: "func layoutChanged("), "the stand-in's layout change")
         let after = String(standIn[changed.upperBound...].prefix(900))
         XCTAssertTrue(after.contains("restore()"), "a stale picture never stays: the bar comes back")
+        XCTAssertTrue(after.contains("let wanted = image != nil || relayout != nil"), "a second change waits again (round 2)")
         XCTAssertTrue(after.contains("self.update(popUpUp: true"), "and is pictured again after the new layout")
     }
 

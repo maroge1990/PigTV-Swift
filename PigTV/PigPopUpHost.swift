@@ -472,10 +472,13 @@ final class PigPopUpTabBarStandIn {
     private static let relayoutDelay: Duration = .milliseconds(400)
     func layoutChanged(popUpUp: @escaping @MainActor () -> Bool, reduceTransparency: @escaping @MainActor () -> Bool,
                        pictured: @escaping @MainActor () -> Void) {
+        // Codex round 2 (medium): a picture up, or one waiting to be taken again (a resize still going on, Stage Manager,
+        // Split View): each change restores and waits again, so the last one pictures the settled layout.
+        let wanted = image != nil || relayout != nil
         relayout?.cancel()
         relayout = nil
-        guard image != nil else { return }
-        restore()
+        guard wanted else { return }
+        if image != nil { restore() }
         relayout = Task { [weak self] in
             try? await Task.sleep(for: PigPopUpTabBarStandIn.relayoutDelay)
             guard !Task.isCancelled, let self, self.image == nil, popUpUp() else { return }

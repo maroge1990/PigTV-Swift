@@ -179,7 +179,7 @@ final class GuideLoadReviewTests: XCTestCase {
         m.window = today
         await m.loadGuide()
         try await eventually { !m.guidePagingActive && !m.guideHasMore }
-        let oldWindow = m.window, oldUntil = m.guideLoadedUntil
+        let oldWindow = m.window, oldUntil = m.guideLoadedUntil, oldVersion = m.guideProgrammesVersion
         let jumpDay = today.addingTimeInterval(2 * 24 * 3600)
         ReviewServer.holdFullPages = true
         let jump = Task { await m.loadGuide(keepVisible: true, day: jumpDay) }
@@ -188,7 +188,11 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.window, oldWindow, "slow: the old day stays")
         XCTAssertEqual(m.guideLoadedUntil, oldUntil)
         XCTAssertEqual(m.guide.count, 1250, "its rows kept")
+        XCTAssertEqual(m.guideProgrammesVersion, oldVersion)
         ReviewServer.holdFullPages = false
+        try await eventually { m.window == jumpDay }
+        // Codex round 2 (high): the same channels (count, ids) with a new day's programmes: the Guide is told with the day.
+        XCTAssertGreaterThan(m.guideProgrammesVersion, oldVersion, "told as a programme change with the day")
         await jump.value
         try await eventually { !m.guidePagingActive && !m.guideHasMore }
         XCTAssertNil(m.guideAskedWindow)
@@ -221,6 +225,23 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertNil(m.guideError)
         XCTAssertEqual(m.window, jumpDay, "Try again asked for the jump's day")
         XCTAssertEqual(m.guideLoadedUntil, jumpDay.addingTimeInterval(GuideNavigation.loadedDuration))
+    }
+
+    /// Codex round 2 (medium): a failed jump, then a freshness pass on the stale old day: the pass asks for the jump's day,
+    /// never today's, so the asked day is not lost.
+    func testAFreshnessPassAfterAFailedJumpAsksForTheJumpsDay() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try await loadedOldGuide()
+        let jumpDay = today.addingTimeInterval(2 * 24 * 3600)
+        ReviewServer.failFullPages = true
+        await m.loadGuide(keepVisible: true, day: jumpDay)
+        XCTAssertNotNil(m.guideError)
+        XCTAssertEqual(m.guideAskedWindow, jumpDay)
+        ReviewServer.failFullPages = false
+        await m.refreshGuideIfStale(maxAge: 0)
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertNil(m.guideError)
+        XCTAssertEqual(m.window, jumpDay, "the pass loaded the jump's day, not today's")
     }
 
     // MARK: Review of 386 (mediums)

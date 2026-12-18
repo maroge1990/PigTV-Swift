@@ -42,7 +42,9 @@ final class TestPlanTests: XCTestCase {
                                 "PolishTests/testEveryLeagueColourKeepsItsWhiteLettersAtFourAndAHalfToOne()",
                                 "PolishTests/testIncreasedContrastGivesTheStrongerRoles()",
                                 "SportSpoilersTests/testEveryDecisionCallsTheOneFunction()",
-                                "SportSpoilersTests/testNoScreenCombinesTheInputsItself()"]
+                                "SportSpoilersTests/testNoScreenCombinesTheInputsItself()",
+                                // Codex round 2 (high): local only; it fails where the plan lets the sources be absent.
+                                "SourceFilesTests/testTheRealCheckoutIsFoundWhereItExists()"]
         let timingProbes: Set = ["GuidePerfUITests", "OutsidePlayUITests/testAPlayLinkClosesAnOpenGuidePageAndThePlayerAppears()",
                                  "PlayerSlowStartUITests/testTheTuningCardKeepsItsIdentityWhenThePlayerIsInstalled()",
                                  "TabSwitchUITests/testSwitchingTabsOnAThousandChannelsIsQuick()",
