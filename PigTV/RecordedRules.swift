@@ -657,6 +657,7 @@ nonisolated enum RecordedRules {
     static func confirmMessage(_ tile: Tile) -> String {
         tile.isRecording ? stopAndDeleteMessage(tile) : "Each one is deleted with its file."
     }
+    static func reviewTitle(_ count: Int) -> String { count == 1 ? "Delete this recording?" : "Delete these \(count) recordings?" }
     static func confirmButton(_ tile: Tile) -> String { tile.isRecording ? stopAndDelete : deleteTitle(tile.parts.count) }
     /// The parts the question lists: "Day 2 · Fox Cricket · Fri 4 Dec".
     static func partLine(name: String, channel: String?, day: String?) -> String {
@@ -712,6 +713,11 @@ nonisolated enum RecordedRules {
         /// Only what is still in the library on screen (a recording gone meanwhile, or one a refresh took out of the
         /// filter's view, is never deleted unseen).
         mutating func keep(_ tiles: [Tile]) { ids.formIntersection(tiles.flatMap(\.ids)) }
+
+        /// Codex fix check (high): Delete N that takes a group made from titles lists each recording first.
+        func needsReview(in visible: [Tile]) -> Bool {
+            visible.contains { RecordedRules.isInferred($0) && $0.ids.contains(where: ids.contains) }
+        }
 
         /// Delete N's recordings: the chosen ones on screen now, none still recording (Codex R2 high).
         func deletable(in visible: [Tile]) -> [Int] {

@@ -383,6 +383,7 @@ final class AppModel: ChangeSuppressing {
         // 1.17.0 (Codex R2 medium; DESIGN: what waits on its Undo is sent before sign-out): a delete (or several) waiting
         // on its toast is done now, while the session's model and sign-in are still there (logged first, then sent).
         presenter.commitPendingUndo()
+        await browse?.waitForRemovals()
         do {
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)

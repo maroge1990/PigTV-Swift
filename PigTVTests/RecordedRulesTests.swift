@@ -256,6 +256,20 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertTrue(RecordedRules.deleteAsks(series))
     }
 
+    /// Codex fix check (high): Delete N that takes a group made from titles reviews its recordings first.
+    func testDeleteNOfAGroupMadeFromTitlesReviewsFirst() {
+        let facts: (Recording) -> RecordedRules.Facts = { _ in RecordedRules.Facts(isSport: true) }
+        let byTitle = RecordedRules.tiles([rec(1, "Cricket: Australia v England", at: base),
+                                           rec(2, "Cricket: Australia v England", at: base + day)], facts: facts, calendar: utc)
+        let single = RecordedRules.Tile(id: "r:9", kind: .single, parts: [rec(9, "News", at: base)])
+        var selection = RecordedRules.Selection()
+        selection.toggle(single)
+        XCTAssertFalse(selection.needsReview(in: byTitle + [single]))
+        selection.toggle(byTitle[0])
+        XCTAssertTrue(selection.needsReview(in: byTitle + [single]))
+        XCTAssertEqual(RecordedRules.reviewTitle(3), "Delete these 3 recordings?")
+    }
+
     /// Codex R2 (high): Delete N takes only what is chosen and still on screen, never a recording still recording.
     func testDeleteNTakesOnlyWhatIsOnScreen() {
         let a = RecordedRules.Tile(id: "r:1", kind: .single, parts: [rec(1, "A", at: base)])

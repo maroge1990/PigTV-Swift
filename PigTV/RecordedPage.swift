@@ -114,6 +114,9 @@ struct RecordedPage<Other: View>: View {
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
     @State private var selecting = false
     @State private var selection = RecordedRules.Selection()
+    /// Codex fix check (high): Delete N that takes a group made from titles lists each recording first.
+    @State private var reviewing: [Recording] = []
+    @State private var askingReview = false
     @State private var gate = RecordedRules.HoldGate()
     @State private var watchPress: UUID?
     #if os(tvOS)
@@ -372,6 +375,14 @@ struct RecordedPage<Other: View>: View {
                 }
                 .disabled(selection.isEmpty)
                 .accessibilityIdentifier("recorded.select.delete")
+                .confirmationDialog(RecordedRules.reviewTitle(reviewing.count), isPresented: $askingReview, titleVisibility: .visible) {
+                    Button(RecordedRules.deleteTitle(reviewing.count), role: .destructive) { sendDelete(reviewing) }
+                        .accessibilityIdentifier("recorded.select.review.delete")
+                } message: {
+                    Text(reviewing.map { RecordedRules.partLine(name: $0.title, channel: $0.channel_name,
+                                                                day: $0.started.map { RecordingsTV.date(of: $0, now: Date()) }) }
+                        .joined(separator: "\n"))
+                }
             } else if hasContent {
                 RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
                     .accessibilityIdentifier("recorded.filter")
@@ -563,11 +574,12 @@ struct RecordedPage<Other: View>: View {
             if RecordedRules.deleteAsks(tile), !asked.confirming {
                 var confirm = asked
                 confirm.confirming = true
-                if !tile.isRecording, tile.isGroup {
+                if tile.isGroup { // Codex fix check (high): listed whether or not a part is recording
                     let names = RecordedRules.partNames(tile)
                     confirm.partLines = tile.parts.enumerated().map { index, part in
                         RecordedRules.partLine(name: names.indices.contains(index) ? names[index] : part.title, channel: part.channel_name,
                                                day: part.started.map { RecordingsTV.date(of: $0, now: Date()) })
+                            + (part.status == "recording" ? " · Recording now" : "")
                     }
                 }
                 hold = confirm
@@ -622,9 +634,19 @@ struct RecordedPage<Other: View>: View {
         // Codex R2 (high): only what is chosen and still on screen (and not recording) is deleted.
         let ids = Set(selection.deletable(in: library))
         let items = model.recordings.filter { ids.contains($0.id) }
+        guard !items.isEmpty else { cancelSelecting(); return }
+        if selection.needsReview(in: library) {
+            reviewing = items
+            askingReview = true
+            return
+        }
+        sendDelete(items)
+    }
+
+    private func sendDelete(_ items: [Recording]) {
         selecting = false
         selection = .init()
-        guard !items.isEmpty else { return }
+        reviewing = []
         model.deleteSeveralWithUndo(items, presenter: presenter)
     }
 

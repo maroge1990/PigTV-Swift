@@ -64,6 +64,23 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "Undo sends nothing: \(log.value)")
     }
 
+    /// Codex fix check (medium): Sign out commits the toast and waits for its deletes while the session is there.
+    func testSignOutsWaitSendsTheDeletesBeforeTheSessionGoes() async throws {
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = try [40, 41].map(recording)
+        let presenter = presenter()
+        model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
+        presenter.commitPendingUndo()
+        await model.waitForRemovals()
+        XCTAssertTrue(model.signingOut)
+        XCTAssertTrue(log.value.contains("DELETE /api/recordings/40") && log.value.contains("DELETE /api/recordings/41"),
+                      "both sent before the wait ends: \(log.value)")
+        XCTAssertTrue(model.removalLog.inFlight.isEmpty)
+    }
+
     func testTheToastsEndSendsOneDeleteEach() async throws {
         let log = Locked<[String]>([])
         let http = try server(log)

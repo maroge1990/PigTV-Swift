@@ -1660,7 +1660,10 @@ final class BrowseModel: ObservableObject {
                 if kind == .rule { await self.reloadRules() }
             case .failed(let message), .unknown(let message):
                 // Apple 126: the item is back with the reason; nothing of it runs later without a new decision.
-                if let op { self.removalLog.remove(op) }
+                // 1.17.0 (Codex fix check, medium): one left with no answer while Sign out ends the session stays in the
+                // removal log, sent again at this account's next sign-in (nobody is left to see its reason).
+                let keep: Bool = { if case .unknown = outcome { return self.signingOut } else { return false } }()
+                if let op, !keep { self.removalLog.remove(op) }
                 self.actionError = message
                 // No answer: still in progress until the schedules, read again at once, say whether it is there.
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
@@ -1802,6 +1805,21 @@ final class BrowseModel: ObservableObject {
                 if let op, !self.isFixture { self.removalLog.add(op) }
                 self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op) { outcome in batch.report(id, outcome) }
             }
+        }
+    }
+
+    /// 1.17.0 (Codex fix check, medium): Sign out waits a little for the removals it has just committed, so a delete is
+    /// sent while the session is still there; one still on its way after `limit` stays in the removal log (sent again at
+    /// the next sign-in of this account, `replayPendingRemovals`).
+    /// Set by Sign out (`waitForRemovals`): a removal with no answer from here on is kept for the next sign-in.
+    private(set) var signingOut = false
+
+    func waitForRemovals(upTo limit: Duration = .seconds(5)) async {
+        signingOut = true
+        let clock = ContinuousClock()
+        let end = clock.now + limit
+        while !removalLog.inFlight.isEmpty, clock.now < end {
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
