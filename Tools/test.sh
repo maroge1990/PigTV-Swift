@@ -7,6 +7,9 @@
 #   sh Tools/test.sh ios      the unit tests (PigTVTests) and TouchPlayerButtonsUITests on one iPad simulator, then one iPhone simulator, one after the other
 #                             (#53). Not part of `all`; PIGTV_IPAD_SIM / PIGTV_IPHONE_SIM name the devices (default: the first
 #                             available iPad, and iPhone 17e or else the first available iPhone; the choice is printed)
+#   sh Tools/test.sh cloud    the Xcode Cloud workflow's Test - iOS: the XcodeCloud plan (unit and UI tests, its skips) on
+#                             one iPhone (PIGTV_IPHONE_SIM, default iPhone 17e). Not part of `all`; run it before a tf tag
+#                             (1.16.0: tf/648 and tf/651 failed iPhone UI tests no tier ran)
 #   sh Tools/test.sh all      push, then visual: the full UI run. CI does not run it (D-49); Tools/testflight.sh requires it
 #                             to have passed for the exact commit it uploads (see the marker below)
 #   sh Tools/test.sh perf     the speed tests only (#362): GuidePerfUITests and the 1,000-channel tab switch; prints their
@@ -166,6 +169,15 @@ profile_ui() {
 }
 
 if [ "$TIER" = ios ]; then ios_unit; echo "== ios: passed"; exit 0; fi
+if [ "$TIER" = cloud ]; then
+    IPHONE="$(pick_sim "${PIGTV_IPHONE_SIM:-}" "iPhone 17e" iPhone)"
+    [ -n "$IPHONE" ] || { echo "no iPhone simulator found (set PIGTV_IPHONE_SIM)" >&2; exit 2; }
+    echo "== the Xcode Cloud plan on iOS: $IPHONE"
+    rm -rf build/cloud.xcresult
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
+        -resultBundlePath build/cloud.xcresult test
+    echo "== cloud: passed"; exit 0
+fi
 echo "== build for testing"
 xc build-for-testing
 case "$TIER" in
@@ -175,7 +187,7 @@ case "$TIER" in
     all)    fast; regression_ui; visual_ui ;;
     perf)   perf_ui ;;
     profile) profile_ui ;;
-    *)      echo "usage: sh Tools/test.sh fast|push|visual|all|perf|profile|ios" >&2; exit 2 ;;
+    *)      echo "usage: sh Tools/test.sh fast|push|visual|all|perf|profile|ios|cloud" >&2; exit 2 ;;
 esac
 # The full UI run counts for TestFlight only on a clean, committed tree (tracked files; build/ is ignored).
 if [ "$TIER" = all ] && command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1 \

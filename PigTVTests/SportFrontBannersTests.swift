@@ -856,7 +856,7 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue(SportBannerStrip.drawn(index: 2, current: 0), "the one coming in is drawn before it shows")
         XCTAssertFalse(SportBannerStrip.drawn(index: 3, current: 0))
         XCTAssertLessThan(SportBannerStrip.neighbourBrightness, 0, "neighbours dimmed by brightness, not opacity")
-        if let source = try? SourceFiles.text("SportFrontBanners.swift") {
+        if let source = SourceFiles.textIfAvailable("SportFrontBanners.swift") {
             XCTAssertFalse(source.contains("matchedGeometryEffect"), "no per-part matched geometry")
         }
     }
@@ -984,7 +984,7 @@ final class SportFrontBannersTests: XCTestCase {
                            "bottom-right offset at \(p)")
             XCTAssertEqual(SportRowTile.height - line.maxY, SportRowTile.padding, accuracy: 0.001, "bottom offset at \(p)")
         }
-        if let source = try? SourceFiles.text("SportFrontLiveRow.swift") {
+        if let source = SourceFiles.textIfAvailable("SportFrontLiveRow.swift") {
             XCTAssertFalse(source.contains("if progress < 1"), "the bottom line is never inside a state branch")
             XCTAssertFalse(source.contains("sideColumn"), "no side column (O1)")
         }

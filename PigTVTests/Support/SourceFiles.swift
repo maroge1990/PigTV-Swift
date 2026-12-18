@@ -39,6 +39,16 @@ enum SourceFiles {
     /// The text of a file under `PigTV/`.
     static func text(_ path: String) throws -> String { try String(contentsOf: url(path), encoding: .utf8) }
 
+    /// For a scan at the end of a test that also checks behaviour: the text, or nil where the sources are not there
+    /// (Xcode Cloud), so the behaviour checks still run there. A missing file still fails. Never `try? text(...)`: that
+    /// turns the Cloud skip into an empty text, and tf/648 and tf/651 failed on a scan that read "" (1.16.0).
+    static func textIfAvailable(_ path: String, file: StaticString = #filePath, line: UInt = #line) -> String? {
+        do { return try text(path) } catch is XCTSkip { return nil } catch {
+            XCTFail("\(error)", file: file, line: line)
+            return nil
+        }
+    }
+
     /// The names of the `.swift` files in `PigTV/`, sorted.
     static func swiftFiles() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: url("").path).filter { $0.hasSuffix(".swift") }.sorted()
@@ -69,6 +79,23 @@ final class SourceFilesTests: XCTestCase {
         XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", from: sources, sources: sources)) { error in
             XCTAssertTrue(error is XCTSkip, "\(error)")
         }
+    }
+
+    /// 1.16.0: tf/648 and tf/651 (Xcode Cloud) failed on `(try? SourceFiles.text(...)) ?? ""`, which read the skip as
+    /// an empty file. No test swallows a read with `try?`: a scan beside behaviour checks uses `textIfAvailable`.
+    func testNoTestSwallowsASourceReadWithTry() throws {
+        var found: [String] = []
+        for folder in ["PigTVTests", "PigTVUITests"] {
+            let base = try SourceFiles.repositoryURL(folder)
+            let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+            for url in files where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                for (n, line) in text.components(separatedBy: "\n").enumerated() where line.contains("try? SourceFiles" + ".") {
+                    found.append("\(folder)/\(url.lastPathComponent):\(n + 1)")
+                }
+            }
+        }
+        XCTAssertEqual(found, [], "a swallowed source read passes on the Mac and fails on Xcode Cloud")
     }
 
     func testAMissingFileInThePresentFolderFailsNotSkips() throws {

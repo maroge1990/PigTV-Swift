@@ -43,8 +43,10 @@ final class PhoneGuideFilterUITests: XCTestCase {
         record.tap()
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "the failure was not shown")
-        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS 'schedule'")).firstMatch.exists
-                      || alert.label.contains("schedule"), alert.debugDescription)
+        // 1.16.0: tf/648 and tf/651 failed here. Record checks the recordings first, and the fixture (no server) fails that
+        // check, so the alert says nothing was recorded (PageState's scheduleCheckFailed), not "schedule".
+        let why = NSPredicate(format: "label CONTAINS[c] 'nothing was recorded' OR label CONTAINS[c] 'schedule'")
+        XCTAssertTrue(alert.staticTexts.containing(why).firstMatch.exists, alert.debugDescription)
         alert.buttons["OK"].tap()
     }
 }

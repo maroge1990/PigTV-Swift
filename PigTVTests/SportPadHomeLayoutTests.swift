@@ -104,7 +104,7 @@ final class SportPadHomeLayoutTests: XCTestCase {
             XCTAssertEqual(Double(content) + 2 * SportPadHomeLayout.tilePadding(hug), hug, "\(size)")
         }
         XCTAssertEqual(SportPadAllGamesMetrics.compactRow, SportPadHomeLayout.hug(.large), "the full list's compact row fits")
-        if let source = try? SourceFiles.text("SportFrontPadPage.swift") {
+        if let source = SourceFiles.textIfAvailable("SportFrontPadPage.swift") {
             XCTAssertFalse(source.contains("game.venueName"), "the grid tile has no venue line")
         }
     }
