@@ -14,21 +14,30 @@ final class PhoneGuideFilterUITests: XCTestCase {
         app.launch()
         let list = app.collectionViews["guide.onNow"]
         XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
-        // 1.16.0: the first row, not HBO (the 7th): on a smaller iPhone (17e) HBO is below the fold and not in the tree
-        XCTAssertTrue(list.staticTexts["Sky Sports Main Event"].waitForExistence(timeout: 5), "fixture rows not shown")
+        // 1.16.0 (the new cloud tier): the category is kept, so on a simulator that ran this test before, the Guide opened
+        // on News and HBO was not there. Start from All channels.
+        choose("All channels", in: app)
+        XCTAssertTrue(list.staticTexts["HBO"].waitForExistence(timeout: 5), "fixture rows not shown")
 
-        // 1.16.0 (the cloud tier, once): News tapped before the menu had opened. Wait for it, and open again if needed.
-        let news = app.buttons["News"].firstMatch
-        for _ in 0..<3 where !news.exists {
-            app.buttons["All channels"].firstMatch.tap()
-            _ = news.waitForExistence(timeout: 3)
-        }
-        XCTAssertTrue(news.exists, "the category menu did not open")
-        news.tap()
+        choose("News", in: app)
 
         XCTAssertTrue(list.staticTexts["BBC News"].waitForExistence(timeout: 5), "News row missing")
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["Sky Sports Main Event"])
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["HBO"])
         wait(for: [gone], timeout: 5)
+    }
+
+    /// The category menu's button shows the chosen category; its menu lists the categories as buttons.
+    @MainActor
+    private func choose(_ name: String, in app: XCUIApplication) {
+        let menu = app.buttons.containing(.image, identifier: "line.3.horizontal.decrease.circle").firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "no category menu")
+        for _ in 0..<3 where menu.label != name {
+            menu.tap()
+            let item = app.buttons[name].firstMatch
+            if item.waitForExistence(timeout: 3) { item.tap() }
+            _ = waitUntil(3) { menu.label == name }
+        }
+        XCTAssertEqual(menu.label, name, "the category did not change")
     }
 
     /// #219 (Codex batch 4 round 2): a failed action from the On now context menu said nothing: the menu closed and the
