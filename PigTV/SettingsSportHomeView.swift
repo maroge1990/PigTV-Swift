@@ -521,13 +521,33 @@ struct SettingsSportHomePage: View {
             Text("No favourites").font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
                 .accessibilityIdentifier("settings.sport.favourites.none")
         } else {
+            #if os(tvOS)
+            // (first Mac run) rows of three, each a focus section across the page: Down from any card of a row reaches
+            // the next row, also a shorter last one ("+ Add favourite" under Liverpool, the middle card)
+            let cells = items.map { Optional($0) } + (adds ? [nil] : [])
+            VStack(alignment: .leading, spacing: M.gridGap) {
+                ForEach(Array(stride(from: 0, to: cells.count, by: 3)), id: \.self) { start in
+                    HStack(spacing: M.gridGap) {
+                        ForEach(start..<min(start + 3, cells.count), id: \.self) { i in
+                            Group {
+                                if let favourite = cells[i] { favouriteCard(favourite) } else { addFavouriteCard }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        ForEach(0..<(3 - min(3, cells.count - start)), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
+                        }
+                    }
+                    .focusSection()
+                }
+            }
+            .focusSection()
+            #else
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: 3), alignment: .leading,
                       spacing: M.gridGap) {
                 ForEach(items) { favouriteCard($0) }
                 if adds { addFavouriteCard }
             }
-            #if os(tvOS)
-            .focusSection()
             #endif
         }
     }
@@ -693,7 +713,6 @@ struct SettingsSwitchRow: View {
         .accessibilityLabel(title)
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityHint(hint ?? "")
-        .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier(id)
         #else
         Toggle(isOn: Binding(get: { on }, set: { _ in action() })) {
