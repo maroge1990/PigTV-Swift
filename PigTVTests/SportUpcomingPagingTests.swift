@@ -507,6 +507,79 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertTrue(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: false))
     }
 
+    // MARK: Codex R2 (medium): a refused cursor's restart outlives the footer's task
+
+    /// A server whose first pages after the first one are answered late (and fail while `failRestart`).
+    private final class SlowServer {
+        var cursors: [String?] = []
+        var failRestart = false
+        let first: SportUpcomingPage
+        let replacement: SportUpcomingPage
+
+        init(first: SportUpcomingPage, replacement: SportUpcomingPage) {
+            self.first = first
+            self.replacement = replacement
+        }
+
+        @MainActor func loader() -> SportUpcomingLoader {
+            SportUpcomingLoader(fetch: { _, cursor in
+                self.cursors.append(cursor)
+                if cursor != nil { throw PigTVError.http(400) }
+                if self.cursors.count == 1 { return self.first }
+                // A slow first page: a cancelled caller would end this sleep with CancellationError.
+                try await Task.sleep(for: .milliseconds(150))
+                if self.failRestart { throw PigTVError.http(503) }
+                return self.replacement
+            })
+        }
+    }
+
+    /// The footer's task that met the refused cursor is cancelled (SwiftUI removed the footer) while the replacement
+    /// first page is on its way: the loader's own restart goes on, the old pages stay on screen meanwhile, and the new
+    /// pages replace them (R1's restart ran in that task: cancelled, it reset to `.idle` with no retry).
+    func testARefusedCursorsRestartOutlivesACancelledCaller() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = SlowServer(first: Self.page([a], next: "stale"), replacement: Self.page([b], next: "c2"))
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        let footer = Task { await loader.loadMore() }
+        while loader.restart == nil { await Task.yield() }
+        footer.cancel()
+        XCTAssertEqual(loader.phase, .loaded, "the pages so far stay while the restart runs")
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertTrue(loader.loadingMore, "the footer's spinner turns")
+        await loader.restart?.value
+        await footer.value
+        XCTAssertEqual(loader.phase, .loaded, "never reset to idle")
+        XCTAssertEqual(loader.items.map(\.id), ["b"], "the replacement first page")
+        XCTAssertEqual(loader.nextCursor, "c2")
+        XCTAssertFalse(loader.loadingMore)
+        XCTAssertFalse(loader.moreFailed)
+        XCTAssertEqual(server.cursors, [nil, "stale", nil])
+    }
+
+    /// The restart fails: the pages stay with Try again, which restarts again (never asks the refused cursor).
+    func testAFailedRestartShowsTryAgain() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = SlowServer(first: Self.page([a], next: "stale"), replacement: Self.page([b]))
+        server.failRestart = true
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertEqual(loader.phase, .loaded)
+        XCTAssertEqual(loader.items.map(\.id), ["a"], "the pages stay")
+        XCTAssertTrue(loader.moreFailed, "Try again")
+        XCTAssertTrue(loader.hasMore, "the footer stays to hold it")
+        XCTAssertFalse(loader.loadingMore)
+        server.failRestart = false
+        await loader.retryMore()
+        XCTAssertEqual(server.cursors, [nil, "stale", nil, nil], "Try again restarts; the refused cursor is not asked again")
+        XCTAssertEqual(loader.items.map(\.id), ["b"])
+        XCTAssertFalse(loader.moreFailed)
+    }
+
     // MARK: Codex R2 (high): a probe that failed never hides Upcoming
 
     private static let probeQuery = SportUpcomingQuery(scope: .following, limit: 1)

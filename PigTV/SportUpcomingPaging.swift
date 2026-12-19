@@ -315,6 +315,10 @@ final class SportUpcomingLoader: ObservableObject {
     /// Bumped by every first page: an answer for an earlier one is dropped.
     private var generation = 0
     private var restartedForCursor = false
+    /// #437 (Codex R2, medium): the refused cursor's restart, owned by the loader (`restartFromFirstPage`), while it runs.
+    private(set) var restart: Task<Void, Never>?
+    /// The restart failed: Try again restarts again.
+    private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
     private var asked: Set<String> = []
 
@@ -390,7 +394,7 @@ final class SportUpcomingLoader: ObservableObject {
                     nextCursor = nil
                 } else {
                     restartedForCursor = true
-                    await firstPage()
+                    await restartFromFirstPage()
                 }
                 return
             }
@@ -403,7 +407,57 @@ final class SportUpcomingLoader: ObservableObject {
     func retryMore() async {
         guard moreFailed else { return }
         moreFailed = false
+        // Codex R2 (medium): a restart that failed restarts again (its refused cursor is not asked again).
+        if restartFailed {
+            await restartFromFirstPage()
+            return
+        }
         await loadMore()
+    }
+
+    /// #437 (Codex R2, medium): a refused cursor's restart from the first page, in a task the loader owns: the list's
+    /// footer task that asked for the page may be cancelled by SwiftUI (its view goes), but the restart goes on. The
+    /// pages on screen stay, the footer's spinner turning (`loadingMore`), until the replacement first page has come;
+    /// a failure keeps them with Try again (`moreFailed`, which restarts again); a 404 is `fallback`.
+    private func restartFromFirstPage() async {
+        guard fetch != nil, let query else { return }
+        generation += 1
+        let mine = generation
+        loadingMore = true
+        moreFailed = false
+        restartFailed = false
+        let task = Task { await self.runRestart(query, generation: mine) }
+        restart = task
+        // Waiting on the task's value is never cut short by the caller's cancellation (and never cancels it).
+        await task.value
+        if mine == generation { restart = nil }
+    }
+
+    private func runRestart(_ query: SportUpcomingQuery, generation mine: Int) async {
+        guard let fetch else { return }
+        do {
+            let page = try await fetch(query, nil)
+            guard mine == generation else { return }
+            items = SportUpcomingPaging.merged([], page.items)
+            nextCursor = page.nextCursor
+            complete = page.complete
+            asked = []
+            loadingMore = false
+            phase = .loaded
+        } catch {
+            guard mine == generation else { return }
+            loadingMore = false
+            if SportUpcomingPaging.isMissing(error) {
+                phase = .fallback
+                items = []
+                nextCursor = nil
+                complete = true
+                return
+            }
+            // Any other failure (a cancellation of the loader's own task included): the pages stay, with Try again.
+            restartFailed = true
+            moreFailed = true
+        }
     }
 
     /// #437 (Codex R2, high): the first page failed (not a 404): the pop-up, with no rows to show, offers Try again.
@@ -420,6 +474,10 @@ final class SportUpcomingLoader: ObservableObject {
         guard let fetch, let query else { return }
         generation += 1
         let mine = generation
+        // Codex R2 (medium): a new first page supersedes a refused cursor's restart.
+        restart?.cancel()
+        restart = nil
+        restartFailed = false
         phase = .loading
         items = []
         nextCursor = nil
