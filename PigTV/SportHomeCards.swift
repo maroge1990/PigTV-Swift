@@ -99,8 +99,8 @@ struct SportHomeCardSurface: View {
 }
 
 extension SportCardTint.RGB {
-    /// The colour in sRGB.
-    var color: Color { Color(red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
+    /// The colour in sRGB. Data (a team colour through SportCardTint), not a literal: no catalogue role can hold it.
+    var color: Color { Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
 }
 
 /// A competition's or series' logo (F1, UFC, a tour), from the logo cache; nothing while it loads or when it fails

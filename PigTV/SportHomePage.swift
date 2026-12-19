@@ -689,6 +689,7 @@ struct SportHomeLaneButtonStyle: ButtonStyle {
             .padding(.horizontal, PigSpacing.l)
             .frame(maxWidth: .infinity, minHeight: max(height, PigButtonType.tvMinHeight))
             .foregroundStyle(PigPrimaryButtonStyle.label(focused: focused))
+            .pigTarget()
             .background(PigPrimaryButtonStyle.fill(focused: focused), in: shape)
             .contentShape(shape)
             .pigFocus(focused, in: shape, lift: .control)

@@ -1034,6 +1034,7 @@ final class BrandRulesTests: XCTestCase {
     private static let outlineAllowlist: [String: String] = [
         "PigContrast.swift": "the Increase Contrast boundary (#280), an accessibility border, not a state",
         "PigFocus.swift": "the shared focus ring",
+        "SportLineArt.swift": "the sport line art (#424) is a stroked drawing, not a control state",
         "PigRecordingMark.swift": "the recording mark's own ring shape (rule 41)",
         "ContentView.swift": "the tuning progress ring, a figure, not a control",
         "DetailComponents.swift": "pigField: a text field's edge, not a control state (§7)",

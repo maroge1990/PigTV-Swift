@@ -92,10 +92,10 @@ struct SportLineArt: View {
                 let dy = geo.size.height - box.height
                 SportLineArtRules.path(sport, in: box)
                     .offsetBy(dx: 0, dy: dy)
-                    .stroke(Color(red: 0xF5 / 255, green: 0xF1 / 255, blue: 0xF4 / 255),
+                    .stroke(Color.sportLineArtStroke,
                             style: StrokeStyle(lineWidth: SportLineArtRules.strokeWidth * t.a, lineCap: .round, lineJoin: .round))
                     .mask(
-                        LinearGradient(colors: [.white.opacity(0), .white],
+                        LinearGradient(colors: [Color.sportLineArtStroke.opacity(0), Color.sportLineArtStroke],
                                        startPoint: unit(SportLineArtRules.fadeStart.applying(t), in: geo.size, dy: dy),
                                        endPoint: unit(SportLineArtRules.fadeEnd.applying(t), in: geo.size, dy: dy))
                     )
