@@ -312,7 +312,7 @@ struct SportSettingsSection: View {
                         .foregroundStyle(Color.pigSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                SettingsSwitchGlyph(on: on)
+                PigSwitch(on: on)
             }
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
             .frame(maxWidth: .infinity, minHeight: SettingsSportMetrics.tileHeight, alignment: .leading)
@@ -648,21 +648,6 @@ struct SportReorderLift: ViewModifier {
     }
 }
 #endif
-
-/// The Hide scores switch as the TV draws it (tvOS has no Toggle switch): pink and to the right when on. Also the switch
-/// of Settings › TV Guide › Categories.
-struct SettingsSwitchGlyph: View {
-    let on: Bool
-    var body: some View {
-        Capsule().fill(on ? Color.pigAccent : Color.pigBorder)
-            .frame(width: 64, height: 36)
-            .overlay(alignment: on ? .trailing : .leading) {
-                Circle().fill(Color.pigOnStatus).frame(width: 30, height: 30).padding(PigSpacing.xxs)
-            }
-            .pigAnimation(value: on, moves: true)
-            .accessibilityHidden(true)
-    }
-}
 
 nonisolated enum SettingsSportMetrics {
     #if os(tvOS)

@@ -72,12 +72,11 @@ nonisolated enum SettingsSportHomeMetrics {
     static let cardLine: Font = .system(size: PigPadType.meta)
     static let popUpTitle: Font = .system(size: PigPadType.heading, weight: .heavy)
     static let popUpSubtitle: Font = .system(size: PigPadType.table, weight: .semibold)
-    /// #436: the sport tiles (Board D2: four to a row); the TV's switch drawn at three quarters.
+    /// #436: the sport tiles (Board D2: four to a row); #405: the iPad's own switch (`PigSwitchMetrics.pad`).
     static let tileHeight: CGFloat = 140
     static let tilePadding: CGFloat = 14
     static let tileTitle: Font = .system(size: PigPadType.cardTitle, weight: .bold)
     static let tileLine: Font = .system(size: PigPadType.label)
-    static let tileSwitchScale: CGFloat = 0.75
     static let small: Font = .footnote
     static let rowTitle: Font = .body.weight(.semibold)
     #endif
@@ -485,11 +484,8 @@ struct SettingsSportHomePage: View {
                 .font(M.tileLine).foregroundStyle(Color.pigSecondary)
             }
             Spacer(minLength: 0)
-            SettingsSwitchGlyph(on: tile.followed)
-                #if os(iOS)
-                .scaleEffect(M.tileSwitchScale, anchor: .bottomLeading)
-                #endif
-                .accessibilityHidden(true)
+            // #405: the app's switch at each platform's size (the iPad's was the TV's drawn at three quarters).
+            PigSwitch(on: tile.followed)
         }
         .padding(M.tilePadding)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -740,8 +736,9 @@ struct SettingsChooseSportPopUp: View {
 
 // MARK: Shared parts
 
-/// An on/off row (#405: a switch, never a tick): on the TV a surface row with the switch drawn on the right (a press
-/// flips it), on the iPad the system switch. The action asks for the other state.
+/// An on/off row (#405: the app's switch, `PigSwitch`, never a tick or the system Toggle): on the TV a surface row with
+/// the switch on the right (the row takes the focus, Select flips it), on the iPad the whole row is tapped. A row that
+/// can't be changed has its title grey and its switch at 38 %. The action asks for the other state.
 struct SettingsSwitchRow: View {
     let title: String
     let on: Bool
@@ -750,13 +747,18 @@ struct SettingsSwitchRow: View {
     var hint: String? = nil
     let action: () -> Void
 
+    private var label: some View {
+        Text(title).font(SettingsSportType.tileTitle).foregroundStyle(enabled ? Color.pigText : Color.pigSecondary)
+            .lineLimit(1)
+    }
+
     var body: some View {
         #if os(tvOS)
         Button(action: action) {
             HStack(spacing: PigSpacing.m) {
-                Text(title).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
+                label
                 Spacer(minLength: 8)
-                SettingsSwitchGlyph(on: on)
+                PigSwitch(on: on)
             }
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -764,20 +766,13 @@ struct SettingsSwitchRow: View {
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
         .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityHint(hint ?? "")
-        .accessibilityAddTraits(.isToggle)
+        .pigSwitchAccessibility(title, on: on, hint: hint)
         .accessibilityIdentifier(id)
         #else
-        Toggle(isOn: Binding(get: { on }, set: { _ in action() })) {
-            Text(title)
-        }
-        .tint(Color.pigAccent)
-        .disabled(!enabled)
-        .accessibilityHint(hint ?? "")
-        .accessibilityIdentifier(id)
+        PigTouchSwitchRow(on: on, action: action) { label }
+            .disabled(!enabled)
+            .pigSwitchAccessibility(title, on: on, hint: hint)
+            .accessibilityIdentifier(id)
         #endif
     }
 }
@@ -1104,7 +1099,7 @@ struct SettingsAddFavouritePopUp: View {
                 SportBadge(name: result.name, logo: logo, league: result.league, client: model.client, size: M.resultBadge)
             }
             Text(result.name).font(M.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
-            // Q2 (S4): a followed name has the rose star after it, and the follow tint on its row.
+            // Q2 (S4): a followed name has the rose star after it. #405: the switch says on or off; no row tint.
             SportFollowStar(followed: on)
             Spacer(minLength: PigSpacing.m)
             Text(competition).font(M.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -1113,30 +1108,19 @@ struct SettingsAddFavouritePopUp: View {
         return Button { toggle(result, on: !on) } label: {
             HStack(spacing: PigSpacing.m) {
                 label
-                SettingsSwitchGlyph(on: on)
+                PigSwitch(on: on)
             }
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
-            .background {
-                if on { RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.pigSelection) }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
         .disabled(!model.canEdit)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(result.name), \(competition)")
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
+        .pigSwitchAccessibility("\(result.name), \(competition)", on: on)
         .accessibilityIdentifier(id)
         #else
-        return Toggle(isOn: Binding(get: { on }, set: { _ in toggle(result, on: !on) })) { label }
-            .tint(Color.pigAccent)
-            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
-            .background {
-                if on { RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous).fill(Color.pigSelection) }
-            }
+        return PigTouchSwitchRow(on: on, action: { toggle(result, on: !on) }) { label }
             .disabled(!model.canEdit)
-            .accessibilityLabel("\(result.name), \(competition)")
+            .pigSwitchAccessibility("\(result.name), \(competition)", on: on)
             .accessibilityIdentifier(id)
         #endif
     }

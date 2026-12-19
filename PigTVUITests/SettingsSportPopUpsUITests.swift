@@ -249,13 +249,13 @@ final class IPadSettingsSportPopUpsUITests: XCTestCase {
         liverpool.tap()
         let favourite = element(app, "settings.team.favourite")
         XCTAssertTrue(favourite.waitForExistence(timeout: 5), "the team pop-up did not open")
-        XCTAssertEqual(favourite.value as? String, "1", "Favourite is on")
+        XCTAssertEqual(favourite.value as? String, "On", "Favourite is on (#405: the app's switch reads On/Off, as the TV's)")
         tapOutside(app)
         XCTAssertTrue(waitUntil(5) { !favourite.exists }, "a tap outside did not close the pop-up")
 
         liverpool.tap()
         XCTAssertTrue(favourite.waitForExistence(timeout: 5))
-        if favourite.switches.firstMatch.exists { favourite.switches.firstMatch.tap() } else { favourite.tap() }
+        favourite.tap() // #405: the whole row is the switch
         XCTAssertTrue(element(app, "undo.toast").waitForExistence(timeout: 5), "no Undo toast")
         XCTAssertTrue(waitUntil(5) { !liverpool.exists }, "Liverpool is still a favourite")
         app.buttons["undo.toast.undo"].tap()
@@ -281,10 +281,10 @@ final class IPadSettingsSportPopUpsUITests: XCTestCase {
         let cup = element(app, "settings.addFavourite.result.League Cup.Sydney FC")
         XCTAssertTrue(aLeague.waitForExistence(timeout: 5), "no results")
         XCTAssertTrue(cup.exists, "the same name in another competition is its own row")
-        XCTAssertEqual(aLeague.value as? String, "0")
-        if aLeague.switches.firstMatch.exists { aLeague.switches.firstMatch.tap() } else { aLeague.tap() }
-        XCTAssertTrue(waitUntil(5) { aLeague.value as? String == "1" }, "the A-League Sydney FC did not turn on")
-        XCTAssertEqual(cup.value as? String, "0", "the League Cup one is another favourite")
+        XCTAssertEqual(aLeague.value as? String, "Off")
+        aLeague.tap() // #405: the whole row is the switch
+        XCTAssertTrue(waitUntil(5) { aLeague.value as? String == "On" }, "the A-League Sydney FC did not turn on")
+        XCTAssertEqual(cup.value as? String, "Off", "the League Cup one is another favourite")
         tapOutside(app)
         XCTAssertTrue(waitUntil(5) { !search.exists }, "a tap outside did not close Add favourite")
         XCTAssertTrue(element(app, "settings.sport.favourite.Football.Sydney FC").waitForExistence(timeout: 5), "the new favourite's card")

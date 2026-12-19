@@ -448,7 +448,7 @@ struct GuideCategoriesSettingsPage: View {
                     .foregroundStyle(category.hidden ? Color.pigSecondary : Color.pigText)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: PigSpacing.m)
-                SettingsSwitchGlyph(on: !category.hidden)
+                PigSwitch(on: !category.hidden)
             }
             .padding(.horizontal, PigSpacing.l)
             .frame(maxWidth: .infinity, minHeight: GuideCategoryMetrics.settingsRow, alignment: .leading)

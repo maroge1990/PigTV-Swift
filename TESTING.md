@@ -179,13 +179,15 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in `PigTV/`
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
 - `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
-- `SportSettingsUITests` (#200; 1.16.0 Mock 8): Settings › Sport shows Hide scores, each followed sport with its
-  competitions, My favourites and + Add favourite; a sport opens Choose competitions with focus on its first competition and
-  Menu returns to the sport. Build 2 D10/D14: hold Select on the second sport, Up, Select puts it first (saved, Choose
-  competitions not opened); hold, Up, Menu puts it back and stays in Settings.
+- `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2): Settings › Sport shows Hide scores, My sports as
+  tiles (one per catalogue sport, four to a row in the catalogue's order, followed ones On with their competitions), My
+  favourites and + Add favourite; holding a followed tile opens Choose competitions with focus on a competition and Menu
+  returns to the tile; a tile not followed ignores the hold, a press follows it and a press again stops following at once
+  with the Undo toast. The TV and the iPad no longer reorder sports (the iPhone still drags them).
 - `SettingsSportPopUpsUITests` / `IPadSettingsSportPopUpsUITests` (push tier, 1.16.0 Mocks 9-11, Q4): the team pop-up opens
   on Favourite and Menu returns to its card; Favourite off unfollows at once with the Undo toast (Undo focused on the TV);
-  Record all games on, and off with Undo; a sport's last competition off removes the sport (Undo brings it back); Add
+  Record all games on, and off with Undo; a sport's last competition can't be switched off (its tile's press stops
+  following the sport, with Undo); the iPad's rows are the app's switch (`PigSwitch`, read On/Off, the whole row tapped); Add
   favourite opens on its search; without the server's `sportTeamIds` (`PIGTV_UI_TEST_NO_TEAM_IDS=1`) + Add favourite asks which
   sport, then opens its name picker. On the iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice
   (A-League, League Cup). Unit: `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the

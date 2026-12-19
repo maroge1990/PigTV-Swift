@@ -675,15 +675,16 @@ controls are not used for live play.
 
 ### Settings › Sport (C-U, #200)
 
-- **What the account follows, synced through the server (D-41).** Only with `sportFollows`: a Sport section after
-  Appearance (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide
-  scores", a row per followed sport (its leagues and names) and "Add a sport". On iPhone and iPad the sports, and a sport's
-  leagues on its page, always show the system reorder handle and are dragged by it, saved at the drop: both Forms are
-  always in edit mode, where a NavigationLink does not open, so their rows that open a page are buttons that set a
-  `SportSettingsRoute` (or the search flag), pushed by `navigationDestination` outside the Form. On the Apple TV (build 2
-  D10/D14) a sport is moved on its numbered row: hold Select to lift it, Up/Down to move it (the others slide and
-  renumber), Select to drop it (the same whole-list save, `setSportOrder`), Menu to put it back without leaving Settings;
-  `SportReorder` is the pure state, and a grey hint sits under the list. A sport's page (`SportFollowScreen`, a
+- **What the account follows, synced through the server (D-41).** Only with `sportFollows`. The Apple TV and the iPad
+  show `SettingsSportHomePage` (`SettingsSportHomeView.swift`, 1.16.0 Mock 8): Scores (Hide scores, Score delay), **My
+  sports** as the Board D2 tile grid since 1.19.0 (#436: a tile per catalogue sport, four to a row, its switch on when
+  followed; a press follows or stops following, with Undo; holding a followed tile opens Choose competitions; the TV and
+  the iPad can no longer reorder sports) and My favourites. The iPhone shows the section after Appearance
+  (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide scores", a
+  row per followed sport (its leagues and names) and "Add a sport"; its sports, and a sport's leagues on its page, always
+  show the system reorder handle and are dragged by it, saved at the drop (`setSportOrder`): the Form is always in edit
+  mode, where a NavigationLink does not open, so its rows that open a page are buttons that set a
+  `SportSettingsRoute` (or the search flag), pushed by `navigationDestination` outside the Form. A sport's page (`SportFollowScreen`, a
   `detailCover` on tvOS, a NavigationLink on iOS): Stop following, its leagues (Remove, Add a league under the catalogue's headings; none for a one-league sport), its teams or players with "Record every
   game" (a C-M `team` rule; only with `recordingRules` and for team sports) and Unfollow (on Apple TV and iPad since
   1.12.0, item 12, Q5b C, `SportTeamRow.isSwitch`: the row is the switch, disc, name and the rose recording mark,
@@ -847,6 +848,17 @@ with `PigTV/BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in 
   itself, and on `focusEffectDisabled` outside the two players. On the television followed sport cards carry the star
   only (touch keeps the pink outline). On touch the shared styles keep their pre-1.8 keyboard-focus ring (an `#else` in
   each). The guide's cells carry the focus modifier only while focused (`pigFocusWhenFocused`).
+- **One switch (#405, 1.19.0, Mark's design):** every on/off in the app is `PigSwitch` (`PigSwitch.swift`), drawn by
+  the app on both platforms (sizes in `PigSwitchMetrics`: TV track 64 x 36, knob 28, inset 4; touch 52 x 30, knob 24,
+  inset 3). Off: the `pigSwitchOffFill` track (#3D3546 dark) with a 2 pt `pigSwitchOffEdge` (#958C9E dark) inside it and
+  the white knob (`pigOnStatus`) on the left; on: the rose `pigAccent` track, no edge, knob right; the knob's shadow 0/1/3
+  at black 35 %; a disabled row's switch at 38 % (from the environment) with its title grey. No red, green, words or
+  ticks. The knob slides and the track cross-fades (`pigAnimation`, none under Reduce Motion). The switch is never a
+  focus stop: on the TV its row or tile is (`PigSurfaceButtonStyle`, the shared lift and ring) and Select flips it; on
+  the iPad the whole row (`PigTouchSwitchRow`, at least 44 pt) or tile is tapped. A switch row reads as one element with
+  its label, "On"/"Off" and the toggle trait (`pigSwitchAccessibility`). Used by Settings › Sport (Hide scores, the team
+  pop-up, Choose competitions, the My sports tiles, Add favourite's results, whose rows lost their tint) and Settings ›
+  TV Guide › Categories on the TV. The iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
 - **Television text is 23 pt or more (brand 1.8 §15, #279, Apple 199):** `PigType.caption`, `kicker` and `secondary` are
   23 on tvOS (touch unchanged) and keep their rank by weight, colour and case; the player's tuning card and channel rows,
   the guide's time line and time header are 23 too. A scale factor goes through `pigMinimumScale(_:size:)`, which never

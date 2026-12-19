@@ -1040,6 +1040,7 @@ final class BrandRulesTests: XCTestCase {
         "SportGameCard.swift": "SportCardMarkIcon: the recording mark's ring and the waiting dashed ring (rule 41)",
         "SportMetrics.swift": "QualityBadge: the unmeasured quality's dashed edge (D-65), a measurement cue, not a state",
         "SportFrontLiveRow.swift": "the live tile's hairline edge in the light appearance (a surface boundary, not a state)",
+        "PigSwitch.swift": "#405 (Mark, 19 Dec 2026): the off switch's track edge, drawn inside it (the control's boundary)",
     ]
 
     // S1 / N2 (D-85): no LIVE badge words. "Live" is a red dot and sentence-case words (PigLiveLabel).
