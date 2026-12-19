@@ -128,7 +128,7 @@ nonisolated enum PigLogoContrast {
     }
 
     /// The backing's colour: a subtle neutral disc (never the rose, never solid white).
-    static func colour(_ backing: Backing) -> Color {
+    @MainActor static func colour(_ backing: Backing) -> Color {
         switch backing {
         case .light: Color.pigLogoBackingLight.opacity(0.55)
         case .dark: Color.pigLogoBackingDark.opacity(0.5)
