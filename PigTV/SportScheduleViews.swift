@@ -135,8 +135,9 @@ struct SportScheduleRowView: View {
 
 // MARK: Upcoming (Mock 6)
 
-/// The Upcoming pop-up: "Upcoming", the real range and the account's zone, Following / All events and the sport, league
-/// and team menus (S11: ✓ on the chosen value), the column headings, then the rows, scrolling downwards. Focus arrives on
+/// The Upcoming pop-up: "Coming up" (#433: the home column's name), the real range and the account's zone, Following /
+/// All events and the sport, league and team menus (the shared `SportListFilterPill`, S11: ✓ on the chosen value), the
+/// column headings, then the rows, scrolling downwards. Focus arrives on
 /// the first row (or the Top Shelf link's). Press: a single airing the Record pop-up (`SportGamePress.select`, which
 /// offers Change and Cancel once set), a weekend or a Test the sessions panel; hold: the game menu, over the list (a hold
 /// never also presses the row). Every action that opens another pop-up first closes this one (`closeThen`); one from the
@@ -322,7 +323,7 @@ struct SportUpcomingCard: View {
         let range = SportScheduleRules.horizon(all, now: Date(), timeZone: timeZone)
         let zone = SportScheduleRules.zoneWords(timeZone)
         let title = HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
-            Text("Upcoming").font(.system(size: SportUpcomingMetrics.title, weight: .heavy)).lineLimit(1)
+            Text(SportScheduleRules.title).font(.system(size: SportUpcomingMetrics.title, weight: .heavy)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Text([range, zone].compactMap { $0 }.joined(separator: " · ")).font(.system(size: SportUpcomingMetrics.range))
                 .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
@@ -394,36 +395,14 @@ struct SportUpcomingCard: View {
         .background(Color.pigRaised, in: Capsule())
     }
 
-    /// A filter's menu: its "All …" first, then each choice; ✓ on the chosen one (S11).
+    /// A filter: the shared Sport list pill and menu (#433, `SportListFilterPill`): its "All …" first, then each choice;
+    /// ✓ on the chosen one (S11).
     private func filterMenu(all: String, value: String?, choices: [String], id: String,
                             set: @escaping (String?) -> Void) -> some View {
-        Menu {
-            Button { set(nil) } label: { choiceLabel(all, chosen: value == nil) }
-            ForEach(choices, id: \.self) { choice in
-                Button { set(choice) } label: { choiceLabel(choice, chosen: value == choice) }
-            }
-        } label: {
-            HStack(spacing: PigSpacing.xs) {
-                Text(value ?? all).lineLimit(1)
-                Image(systemName: "chevron.down").imageScale(.small)
-            }
-            .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
-            #if !os(tvOS)
-            .foregroundStyle(Color.pigText)
-            .padding(.horizontal, SportUpcomingMetrics.pillInset)
-            .frame(minHeight: SportUpcomingMetrics.pillHeight)
-            .background(Color.pigRaised, in: Capsule())
+        SportListFilterPill(all: all, choices: choices, value: value, identifier: "sport.upcoming.filter.\(id)", set: set)
+            #if os(tvOS)
+            .opacity(panel == nil ? 1 : 0)
             #endif
-        }
-        #if os(tvOS)
-        .opacity(panel == nil ? 1 : 0)
-        #endif
-        .accessibilityIdentifier("sport.upcoming.filter.\(id)")
-    }
-
-    @ViewBuilder
-    private func choiceLabel(_ text: String, chosen: Bool) -> some View {
-        if chosen { Label(text, systemImage: "checkmark") } else { Text(text) }
     }
 
     private var columnHeadings: some View {

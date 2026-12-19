@@ -1,0 +1,88 @@
+import SwiftUI
+
+// 1.19.0 (#433, FIXES item 16): one filter pill and menu for both Sport list pop-ups, All live games (sport, order) and
+// Coming up (sport, league, team). Before, All live games drew `SportHomeListPills` (1.14.0: plain words, no ✓) and
+// Upcoming its own `filterMenu` (1.15.0: ✓ on the chosen value, a raised capsule on the iPad), so the iPad showed two
+// different drop-downs. The pill: the chosen value (or its "All …") and a chevron, a raised capsule on the iPad; the
+// menu: the "All …" first when the filter has one, then each choice, ✓ on the chosen one (S11). Recordings' filter keeps
+// its own panel (`RecordedFilterPanel`, not a drop-down: it does not fit this pill).
+
+/// The pill's words and the menu's rows. Pure; tested (`SportListFilterTests`).
+nonisolated enum SportListFilter {
+    struct Option: Identifiable, Equatable, Sendable {
+        let title: String
+        /// nil: the filter's "All …".
+        let value: String?
+        /// S11: the ✓.
+        let chosen: Bool
+        var id: String { value.map { "value:\($0)" } ?? "all" }
+    }
+
+    /// The menu's rows: `all` ("All sports") first when the filter has one, then each choice; ✓ on `value` (on `all`
+    /// when nothing is chosen).
+    static func options(all: String?, choices: [String], value: String?) -> [Option] {
+        var out: [Option] = []
+        if let all { out.append(Option(title: all, value: nil, chosen: value == nil)) }
+        var seen = Set<String>()
+        for choice in choices where seen.insert(choice).inserted {
+            out.append(Option(title: choice, value: choice, chosen: choice == value))
+        }
+        return out
+    }
+
+    /// The pill's words: the chosen value, else its "All …".
+    static func label(all: String?, value: String?) -> String { value ?? all ?? "" }
+}
+
+/// One filter: the pill and its menu (`SportListFilter`).
+struct SportListFilterPill: View {
+    /// "All sports"; nil for a filter that always has a value (the order).
+    let all: String?
+    let choices: [String]
+    let value: String?
+    let identifier: String
+    let set: (String?) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(SportListFilter.options(all: all, choices: choices, value: value)) { option in
+                Button { set(option.value) } label: {
+                    if option.chosen { Label(option.title, systemImage: "checkmark") } else { Text(option.title) }
+                }
+            }
+        } label: {
+            HStack(spacing: PigSpacing.xs) {
+                Text(SportListFilter.label(all: all, value: value)).lineLimit(1)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+            .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
+            #if !os(tvOS)
+            .foregroundStyle(Color.pigText)
+            .padding(.horizontal, SportUpcomingMetrics.pillInset)
+            .frame(minHeight: SportUpcomingMetrics.pillHeight)
+            .background(Color.pigRaised, in: Capsule())
+            #endif
+        }
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Mock 5 B's pills on All live games: "All sports ⌄" (or the sport chosen) and "Following first ⌄" (or "Start time"),
+/// drawn by the shared `SportListFilterPill` (#433).
+struct SportHomeListPills: View {
+    let sports: [String]
+    @Binding var sport: String?
+    @Binding var order: SportHomeRules.Order
+
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            SportListFilterPill(all: "All sports", choices: sports, value: sport, identifier: "sport.home.list.sport") {
+                sport = $0
+            }
+            SportListFilterPill(all: nil, choices: SportHomeRules.Order.allCases.map(\.title), value: order.title,
+                                identifier: "sport.home.list.order") { title in
+                if let choice = SportHomeRules.Order.allCases.first(where: { $0.title == title }) { order = choice }
+            }
+        }
+    }
+}

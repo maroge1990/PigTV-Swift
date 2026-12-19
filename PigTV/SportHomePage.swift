@@ -603,40 +603,7 @@ struct SportHomePage: View {
     }
 }
 
-/// Mock 5 B's pills: "All sports ⌄" (or the sport chosen) and "Following first ⌄" (or "Start time").
-struct SportHomeListPills: View {
-    let sports: [String]
-    @Binding var sport: String?
-    @Binding var order: SportHomeRules.Order
-
-    var body: some View {
-        HStack(spacing: PigSpacing.s) {
-            Menu {
-                Button("All sports") { sport = nil }
-                ForEach(sports, id: \.self) { name in Button(name) { sport = name } }
-            } label: {
-                pill(sport ?? "All sports")
-            }
-            .accessibilityIdentifier("sport.home.list.sport")
-            Menu {
-                ForEach(SportHomeRules.Order.allCases, id: \.self) { choice in
-                    Button(choice.title) { order = choice }
-                }
-            } label: {
-                pill(order.title)
-            }
-            .accessibilityIdentifier("sport.home.list.order")
-        }
-    }
-
-    private func pill(_ text: String) -> some View {
-        HStack(spacing: PigSpacing.xs) {
-            Text(text).lineLimit(1)
-            Image(systemName: "chevron.down").imageScale(.small)
-        }
-        .font(SportHomeHeadingMetrics.pill)
-    }
-}
+// Mock 5 B's pills (`SportHomeListPills`) are the shared Sport list filter's since 1.19.0 (#433): SportListFilter.swift.
 
 #if os(iOS)
 /// The iPad's All live games card: the header (title, count, pills), then three columns of tiles; past five rows it

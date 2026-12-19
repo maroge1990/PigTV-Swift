@@ -248,6 +248,10 @@ nonisolated enum SportScheduleRules {
 
     // MARK: Upcoming (Mock 6)
 
+    /// #433 (1.19.0, FIXES item 17): the pop-up's title is the home column's name, "Coming up": one name for one list
+    /// (it said "Upcoming" while the column it opens from says "Coming up").
+    static let title = SportHomeRules.Column.comingUp.title
+
     enum Scope: String, CaseIterable, Sendable {
         case following, all
         var title: String { self == .following ? "Following" : "All events" }
