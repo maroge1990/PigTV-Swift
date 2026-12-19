@@ -102,7 +102,7 @@ final class SportHoldMenuTests: XCTestCase {
         let twoRows = String(menu[two.upperBound..<phone.lowerBound])
         XCTAssertTrue(twoRows.contains("SportHoldMenu.rows(recordItems: items, qualityRows: quality)"))
         XCTAssertTrue(twoRows.contains("flow.record(shown, game: game, team: team, card: card)"), "Record opens the pop-up")
-        XCTAssertTrue(twoRows.contains("presenter?.open(shown, .quality"), "Choose quality opens the list")
+        XCTAssertTrue(twoRows.contains("presenter?.open(watching, .quality"), "Choose quality opens the list")
         XCTAssertFalse(twoRows.contains("Section("), "no header row")
         XCTAssertFalse(twoRows.contains(".channels"), "no channel pop-up")
     }
