@@ -1118,8 +1118,8 @@ struct SettingsAccountPage: View {
 }
 
 // C-F: one persistent Labs switch (default off) with its one-line
-// explanation. On TV it is a surface button showing On/Off, like the
-// appearance rows; elsewhere a Form toggle.
+// explanation. #405: the app's switch (`PigSwitch`), never "On"/"Off" words: on
+// the TV a surface row (Select flips it), on touch the whole row is tapped.
 private struct LabsToggleRow: View {
     let toggle: Labs.Toggle
     @AppStorage private var isOn: Bool
@@ -1136,24 +1136,24 @@ private struct LabsToggleRow: View {
                     Text(toggle.detail).font(.system(size: PigType.secondary)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(isOn ? "On" : "Off").foregroundStyle(.secondary)
+                PigSwitch(on: isOn)
             }
             .font(.system(size: PigType.body))
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle())
+        .pigSwitchAccessibility(toggle.title, on: isOn, hint: toggle.detail)
         .accessibilityIdentifier(toggle.key)
-        .accessibilityValue(isOn ? "On" : "Off")
         #else
-        Toggle(isOn: $isOn) {
+        PigTouchSwitchRow(on: isOn, action: { isOn.toggle() }) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 Text(toggle.title)
                 Text(toggle.detail).font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .tint(Color.pigAccent)
         .listRowBackground(Color.pigRaised)
+        .pigSwitchAccessibility(toggle.title, on: isOn, hint: toggle.detail)
         .accessibilityIdentifier(toggle.key)
         #endif
     }

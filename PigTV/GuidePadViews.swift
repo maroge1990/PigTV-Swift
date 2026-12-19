@@ -249,11 +249,12 @@ struct GuideCategoriesTouchPage: View {
     private func row(_ category: Category) -> some View {
         HStack(spacing: PigSpacing.m) {
             handle(category)
-            Toggle(isOn: Binding(get: { !category.hidden }, set: { _ in model.toggle(category.id) })) {
+            // #405: the app's switch (was the system Toggle); a tap on the row past the handle flips it.
+            PigTouchSwitchRow(on: !category.hidden, action: { model.toggle(category.id) }) {
                 Text(category.name).foregroundStyle(category.hidden ? Color.pigSecondary : Color.pigText)
                     .lineLimit(1).truncationMode(.tail)
             }
-            .tint(Color.pigAccent)
+            .pigSwitchAccessibility(category.name, on: !category.hidden)
             .accessibilityIdentifier("settings.categories.row.\(category.id)")
         }
         .padding(.trailing, PigSpacing.l)

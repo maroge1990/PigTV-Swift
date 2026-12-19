@@ -478,23 +478,9 @@ struct ScheduledRulesList: View {
             }
             ForEach(rules) { rule in
                 HStack(spacing: PigSpacing.m) {
-                    VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                        // 1.11.0 (iPad): a long rule name wraps to a second line.
-                        Text(PadIdiom.isPad ? RecordingsPad.title(rule.summary) : rule.summary).font(ScheduledMetrics.title)
-                            .lineLimit(PadIdiom.isPad ? 2 : 1)
-                            .fixedSize(horizontal: false, vertical: PadIdiom.isPad)
-                        Text([rule.detail, rule.setBy].compactMap { $0 }.joined(separator: " · "))
-                            .font(ScheduledMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
-                            .accessibilityIdentifier("rules.setBy.\(rule.id)")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Toggle(isOn: Binding(get: { rule.isOn },
-                                         set: { on in Task { await model.setRule(rule, enabled: on) } })) {
-                        Text(rule.isOn ? "On" : "Off")
-                    }
-                    .labelsHidden()
-                    .accessibilityLabel("\(rule.summary), \(rule.isOn ? "on" : "off")")
-                    .accessibilityIdentifier("rules.toggle.\(rule.id)")
+                    // #405: the rule's name and its switch are one control (the app's switch, not the system's green
+                    // Toggle): on the TV the row part takes the focus and Select flips it; on touch a tap does.
+                    ruleSwitch(rule)
                     Button("Remove") { remove(rule) }
                         .accessibilityLabel("Remove the rule \(rule.summary)")
                         .accessibilityIdentifier("rules.remove.\(rule.id)")
@@ -506,6 +492,38 @@ struct ScheduledRulesList: View {
             }
         }
         .tvFocusSection()
+    }
+
+    /// A rule's name, what it has scheduled (and who set it), and its switch: one control that flips the rule.
+    @ViewBuilder
+    private func ruleSwitch(_ rule: RecordingRule) -> some View {
+        let detail = [rule.detail, rule.setBy].compactMap { $0 }.joined(separator: " · ")
+        let text = VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+            // 1.11.0 (iPad): a long rule name wraps to a second line.
+            Text(PadIdiom.isPad ? RecordingsPad.title(rule.summary) : rule.summary).font(ScheduledMetrics.title)
+                .lineLimit(PadIdiom.isPad ? 2 : 1)
+                .fixedSize(horizontal: false, vertical: PadIdiom.isPad)
+            Text(detail)
+                .font(ScheduledMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
+        }
+        let flip: () -> Void = { Task { await model.setRule(rule, enabled: !rule.isOn) } }
+        #if os(tvOS)
+        Button(action: flip) {
+            HStack(spacing: PigSpacing.m) {
+                text.frame(maxWidth: .infinity, alignment: .leading)
+                PigSwitch(on: rule.isOn)
+            }
+            .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.compact, lift: .row))
+        .pigSwitchAccessibility([rule.summary, detail].filter { !$0.isEmpty }.joined(separator: ", "), on: rule.isOn)
+        .accessibilityIdentifier("rules.toggle.\(rule.id)")
+        #else
+        PigTouchSwitchRow(on: rule.isOn, action: flip) { text }
+            .pigSwitchAccessibility([rule.summary, detail].filter { !$0.isEmpty }.joined(separator: ", "), on: rule.isOn)
+            .accessibilityIdentifier("rules.toggle.\(rule.id)")
+        #endif
     }
 }
 

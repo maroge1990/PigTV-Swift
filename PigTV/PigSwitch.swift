@@ -122,6 +122,8 @@ struct PigTouchSwitchRow<Label: View>: View {
                 label().frame(maxWidth: .infinity, alignment: .leading)
                 PigSwitch(on: on)
             }
+            // The text colour, never a list's tint on a button.
+            .foregroundStyle(Color.pigText)
             .frame(minHeight: PigTouch.minTarget)
             .contentShape(Rectangle())
         }

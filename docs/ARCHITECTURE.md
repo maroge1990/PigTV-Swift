@@ -450,7 +450,7 @@ controls are not used for live play.
 
 ## Labs and stream info
 
-- **Labs (C-F, build 19):** Settings has a "Labs" section (`LabsToggleRow` in `SettingsView.swift`) of persistent `@AppStorage` switches, all off by default. Keys and wording live only in the `Labs` enum (`Labs.swift`): `pigtv.labs.streamInfo` (A4.2 stream info overlay) is the only one left (`pigtv.labs.newGuide` and `pigtv.labs.heaac` were removed in build 27). Later work reads `Labs.isOn(…)`; add new switches to `Labs.toggles`. **HE-AAC passthrough (C-C) left Labs in build 27:** `PlaybackCapabilities.current()` always sends `"heaac": true` (Mark accepted it); the 'fmt?' → `audioEncode` fallback is the safety net.
+- **Labs (C-F, build 19):** Settings has a "Labs" section (`LabsToggleRow` in `SettingsView.swift`) of persistent `@AppStorage` switches (the app's `PigSwitch`, #405), all off by default. Keys and wording live only in the `Labs` enum (`Labs.swift`): `pigtv.labs.streamInfo` (A4.2 stream info overlay) is the only one left (`pigtv.labs.newGuide` and `pigtv.labs.heaac` were removed in build 27). Later work reads `Labs.isOn(…)`; add new switches to `Labs.toggles`. **HE-AAC passthrough (C-C) left Labs in build 27:** `PlaybackCapabilities.current()` always sends `"heaac": true` (Mark accepted it); the 'fmt?' → `audioEncode` fallback is the safety net.
 - **Stream info overlay (A4.2, build 22, Labs → Stream info overlay, tvOS):** with the switch on, the custom player's info overlay adds one line (`StreamInfoLine` in `CustomPlayer.swift`, refreshed every second only while the overlay is up): codec from the video track's format description (H.264/HEVC/…; Dolby Vision from a `dvh1`/`dvhe` entry or a `dvcC`/`dvvC` box, else HDR10/HLG from the transfer function), `presentationSize` @ `nominalFrameRate` (else `currentVideoFrameRate`), indicated bitrate (observed) from the access log's last event, dropped frames summed over access-log events, stalls this session, the resolve route (strategy · video copy/encode) and `ServerInfo.identity`. Gathering is `PlaybackModel.streamStats()`; naming/formatting is pure (`StreamInfo.swift`, tests `StreamInfoTests`). `play-end` events also carry `droppedFrames` and `observedBitrate` (the server's client-event route logs named fields and ignores unknown ones, checked in `routes/playback.js`).
 
 ## Top Shelf
@@ -857,8 +857,10 @@ with `PigTV/BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in 
   focus stop: on the TV its row or tile is (`PigSurfaceButtonStyle`, the shared lift and ring) and Select flips it; on
   the iPad the whole row (`PigTouchSwitchRow`, at least 44 pt) or tile is tapped. A switch row reads as one element with
   its label, "On"/"Off" and the toggle trait (`pigSwitchAccessibility`). Used by Settings › Sport (Hide scores, the team
-  pop-up, Choose competitions, the My sports tiles, Add favourite's results, whose rows lost their tint) and Settings ›
-  TV Guide › Categories on the TV. The iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
+  pop-up, Choose competitions, the My sports tiles, Add favourite's results, whose rows lost their tint), Settings ›
+  TV Guide › Categories (TV and iPad), Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
+  switch are one control, Remove beside it; it was the system's green Toggle). Labs and the rules draw it on the iPhone
+  too; the iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
 - **Television text is 23 pt or more (brand 1.8 §15, #279, Apple 199):** `PigType.caption`, `kicker` and `secondary` are
   23 on tvOS (touch unchanged) and keep their rank by weight, colour and case; the player's tuning card and channel rows,
   the guide's time line and time header are 23 too. A scale factor goes through `pigMinimumScale(_:size:)`, which never
