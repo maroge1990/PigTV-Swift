@@ -149,9 +149,10 @@ final class SourceFilesTests: XCTestCase {
 
     /// tf/532: a source read inside an assertion (`XCTAssertFalse(try SourceFiles.text(...))`) turns the skip it throws
     /// on Xcode Cloud into a failure: the assertion catches the error. Each read goes in a `let` (or `_ =`) first.
+    /// tf/706: the same through a test's own reader: `colorset(_:)` reads `Assets.xcassets` through `SourceFiles`.
     func testNoAssertionWrapsASourceRead() throws {
         let tests = try SourceFiles.repositoryURL("PigTVTests")
-        let wrapped = try NSRegularExpression(pattern: #"XCT[A-Za-z]+\(\s*try[?!]?\s+SourceFiles\."#)
+        let wrapped = try NSRegularExpression(pattern: #"XCT[A-Za-z]+\(\s*try[?!]?\s+(SourceFiles\.|colorset\()"#)
         var found: [String] = []
         let files = FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
         for file in files where file.pathExtension == "swift" && file.lastPathComponent != "SourceFiles.swift" {

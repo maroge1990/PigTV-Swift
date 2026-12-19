@@ -56,7 +56,8 @@ final class PigChoiceTests: XCTestCase {
         try assertDark("PigChoiceText", hex: 0xD7CFDC)
         try assertDark("PigChoiceFocusText", [1, 1, 1, 1])
         for name in ["PigChoiceTrack", "PigChoiceLine", "PigChoiceChosen", "PigChoiceChosenText", "PigChoiceText", "PigChoiceFocusText"] {
-            XCTAssertNotNil(try colorset(name)["light"], "\(name): a light appearance too")
+            let set = try colorset(name)
+            XCTAssertNotNil(set["light"], "\(name): a light appearance too")
         }
     }
 
@@ -107,7 +108,9 @@ final class PigChoiceTests: XCTestCase {
     }
 
     private func assertDark(_ name: String, _ want: [Double], file: StaticString = #filePath, line: UInt = #line) throws {
-        let dark = try XCTUnwrap(try colorset(name)["dark"], "\(name) has no dark appearance", file: file, line: line)
+        // tf/706: the read stays out of the assertion, so its Xcode Cloud skip is a skip, not an XCTUnwrap failure.
+        let set = try colorset(name)
+        let dark = try XCTUnwrap(set["dark"], "\(name) has no dark appearance", file: file, line: line)
         for (got, expected) in zip(dark, want) {
             XCTAssertEqual(got, expected, accuracy: 0.0005, "\(name) (dark)", file: file, line: line)
         }

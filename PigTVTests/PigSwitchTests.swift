@@ -67,8 +67,9 @@ final class PigSwitchTests: XCTestCase {
         try assertDark("PigSwitchOffFill", hex: 0x3D3546)
         try assertDark("PigSwitchOffEdge", hex: 0x958C9E)
         try assertDark("AccentColor", hex: 0xEF7AAE)
-        XCTAssertNotNil(try colorset("PigSwitchOffFill")["light"], "a light appearance too")
-        XCTAssertNotNil(try colorset("PigSwitchOffEdge")["light"], "a light appearance too")
+        let fill = try colorset("PigSwitchOffFill"), edge = try colorset("PigSwitchOffEdge")
+        XCTAssertNotNil(fill["light"], "a light appearance too")
+        XCTAssertNotNil(edge["light"], "a light appearance too")
     }
 
     /// The view draws the roles above: the off fill with its edge inside, the rose, the white knob, the cross-fade and the
@@ -194,7 +195,9 @@ final class PigSwitchTests: XCTestCase {
     }
 
     private func assertDark(_ name: String, hex: Int, alpha: Double = 1, file: StaticString = #filePath, line: UInt = #line) throws {
-        let dark = try XCTUnwrap(try colorset(name)["dark"], "\(name) has no dark appearance", file: file, line: line)
+        // tf/706: the read stays out of the assertion, so its Xcode Cloud skip is a skip, not an XCTUnwrap failure.
+        let set = try colorset(name)
+        let dark = try XCTUnwrap(set["dark"], "\(name) has no dark appearance", file: file, line: line)
         let want = [Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255, alpha]
         for (got, expected) in zip(dark, want) {
             XCTAssertEqual(got, expected, accuracy: 0.0005, "\(name) (dark)", file: file, line: line)
