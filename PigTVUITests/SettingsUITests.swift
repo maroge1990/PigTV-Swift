@@ -65,7 +65,7 @@ final class SettingsUITests: XCTestCase {
         let tops = items.map(\.frame.minY)
         XCTAssertEqual(tops, tops.sorted(), "the menu reads Sport, TV Guide, Account, Appearance, Labs, Diagnostics, About")
         // The fixture opened Sport: its page is beside the menu.
-        let football = app.buttons["settings.sport.tile.Football"]
+        let football = app.toggles["settings.sport.tile.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10))
         XCTAssertGreaterThan(football.frame.minX, items[0].frame.maxX, "the page is beside the menu, not below it")
         intoTheMenu(app)
@@ -166,7 +166,7 @@ final class SettingsUITests: XCTestCase {
         let scores = app.staticTexts["settings.sport.heading.scores"]
         let yourSport = app.staticTexts["settings.sport.heading.competitions"]
         XCTAssertTrue(scores.exists && yourSport.exists, app.debugDescription)
-        let football = app.buttons["settings.sport.tile.Football"]
+        let football = app.toggles["settings.sport.tile.Football"]
         // 1.16.0 (Mock 8), 1.19.0 (#436): a followed sport's tile reads its competitions; the followed names are My favourites.
         XCTAssertEqual(football.value as? String, "On, Premier League, Champions League", "the competitions")
         XCTAssertEqual(football.label, "Football")

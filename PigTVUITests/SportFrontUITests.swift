@@ -63,9 +63,11 @@ final class SportFrontUITests: XCTestCase {
         let sportTab = app.tabBars.buttons["Sport"]
         XCTAssertTrue(waitUntil(5) { sportTab.isSelected || sportTab.hasFocus }, "Sport is the selected tab")
 
-        // The three columns, nothing of the page before them.
-        let columns = ["catchUp", "liveNow", "comingUp"].map { any["sport.home.\($0)"] }
+        // The columns, nothing of the page before them. 1.19.0 (#426, the sparse home): the fixture has nothing to catch up
+        // on, so Catch up has no lane and Live now and Coming up share the page.
+        let columns = ["liveNow", "comingUp"].map { any["sport.home.\($0)"] }
         for column in columns { XCTAssertTrue(column.waitForExistence(timeout: 5), "the \(column.identifier) column") }
+        XCTAssertFalse(any["sport.home.catchUp"].exists, "#426: no Catch up lane with nothing to catch up on")
         XCTAssertFalse(any["sport.front.banners"].exists, "no banners")
         XCTAssertFalse(any["sport.front.row"].exists, "no Live and starting soon row")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.chip.'")).firstMatch.exists, "no sport chips")

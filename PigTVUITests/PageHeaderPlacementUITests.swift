@@ -149,7 +149,9 @@ final class PageHeaderPlacementUITests: XCTestCase {
                         .contains { $0.frame.minY < 140 - 1 }, "the header's date")
         // 1.14.0 (SPEC-sport-home.md): the home is its three columns from under the tab bar; the time is the tab bar's
         // clock (top right, every tab), never a header.
-        for column in ["catchUp", "liveNow", "comingUp"] {
+        // 1.19.0 (#426): nothing to catch up on in this fixture, so no Catch up lane; the lanes shown start there.
+        XCTAssertFalse(app.descendants(matching: .any)["sport.home.catchUp"].exists, "#426: no Catch up lane")
+        for column in ["liveNow", "comingUp"] {
             let section = app.descendants(matching: .any)["sport.home.\(column)"]
             XCTAssertTrue(section.waitForExistence(timeout: 10), "the \(column) column")
             XCTAssertGreaterThanOrEqual(section.frame.minY, 140 - 1, "\(column) starts under the tab bar: \(section.frame)")

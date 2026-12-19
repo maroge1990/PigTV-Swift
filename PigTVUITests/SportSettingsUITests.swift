@@ -33,12 +33,12 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
         let any = app.descendants(matching: .any)
-        let football = app.buttons["settings.sport.tile.Football"]
+        let football = app.toggles["settings.sport.tile.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(football.value as? String, "On, Premier League, Champions League", "followed, with its competitions")
-        XCTAssertEqual(app.buttons["settings.sport.tile.Cricket"].value as? String, "On, International (men)")
-        XCTAssertEqual(app.buttons["settings.sport.tile.Rugby league"].value as? String, "Off", "every catalogue sport is a tile")
-        XCTAssertEqual(app.buttons["settings.sport.tile.Tennis"].value as? String, "Off")
+        XCTAssertEqual(app.toggles["settings.sport.tile.Cricket"].value as? String, "On, International (men)")
+        XCTAssertEqual(app.toggles["settings.sport.tile.Rugby league"].value as? String, "Off", "every catalogue sport is a tile")
+        XCTAssertEqual(app.toggles["settings.sport.tile.Tennis"].value as? String, "Off")
         XCTAssertFalse(app.buttons["settings.sport.add"].exists, "#436: no + Add sport")
         XCTAssertFalse(app.buttons["settings.sport.row.Football"].exists, "#436: no sport rows")
         XCTAssertFalse(app.buttons["settings.sport.suggestion.add.League Cup"].exists, "1.16.0: no suggestions on this page")
@@ -75,7 +75,7 @@ final class SportSettingsUITests: XCTestCase {
     /// `sport`'s tile has focus.
     @MainActor
     private func reachTile(_ app: XCUIApplication, _ sport: String) {
-        let target = app.buttons["settings.sport.tile.\(sport)"]
+        let target = app.toggles["settings.sport.tile.\(sport)"]
         for _ in 0..<20 {
             if target.hasFocus { break }
             let now = focused(app)
@@ -108,7 +108,7 @@ final class SportSettingsUITests: XCTestCase {
         let first = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         // #436: the page's last control is My favourites' "+ Add favourite", under the tiles and the favourites.
         let last = app.buttons["settings.sport.favourite.add"]
-        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.toggles["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         walk(app, to: first)
         Thread.sleep(forTimeInterval: 1) // the focus move settles
         attach(app, "settings-sport-many-top")
@@ -176,7 +176,7 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.toggles["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         return app
     }
 
@@ -186,7 +186,7 @@ final class SportSettingsUITests: XCTestCase {
     func testATilesPressFollowsAndStopsWithUndoAndItsHoldDoesNothingWhenNotFollowed() throws {
         continueAfterFailure = false
         let app = launchOnTiles()
-        let rugby = app.buttons["settings.sport.tile.Rugby league"]
+        let rugby = app.toggles["settings.sport.tile.Rugby league"]
         reachTile(app, "Rugby league")
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1),
@@ -212,7 +212,7 @@ final class SportSettingsUITests: XCTestCase {
     func testTheTilesAreFourToARowInTheCataloguesOrder() throws {
         continueAfterFailure = false
         let app = launchOnTiles()
-        let tiles = ["Football", "Cricket", "Rugby league", "Tennis"].map { app.buttons["settings.sport.tile.\($0)"] }
+        let tiles = ["Football", "Cricket", "Rugby league", "Tennis"].map { app.toggles["settings.sport.tile.\($0)"] }
         for tile in tiles { XCTAssertTrue(tile.exists, "missing \(tile)") }
         let rows = Set(tiles.map { Int($0.frame.minY.rounded()) })
         XCTAssertEqual(rows.count, 1, "one row of four: \(tiles.map(\.frame))")

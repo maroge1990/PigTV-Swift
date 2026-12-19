@@ -58,9 +58,11 @@ final class IPadParityUITests: XCTestCase {
             XCTAssertTrue(page.waitForExistence(timeout: 15), "\(name): the Sport home")
             // 1.14.0 (SPEC-sport-home.md, Mock 4): the three sections, Catch up, Live now and Coming up, in place of
             // the banners, the game grid, "All N games" and the sport buttons.
-            for column in ["catchUp", "liveNow", "comingUp"] {
+            // 1.19.0 (#426, the sparse home): nothing to catch up on in this fixture, so no Catch up section.
+            for column in ["liveNow", "comingUp"] {
                 XCTAssertTrue(any["sport.home.\(column)"].waitForExistence(timeout: 10), "\(name): the \(column) section")
             }
+            XCTAssertFalse(any["sport.home.catchUp"].exists, "\(name): #426, no Catch up section")
             XCTAssertFalse(any["sport.front.banners"].exists, "\(name): no banners")
             XCTAssertFalse(any["sport.front.row"].exists, "\(name): no game grid")
             XCTAssertFalse(any["sport.front.allGames"].exists, "\(name): no All games link")

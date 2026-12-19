@@ -21,7 +21,7 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.toggles["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         return app
     }
 
@@ -130,7 +130,7 @@ final class SettingsSportPopUpsUITests: XCTestCase {
     func testTheLastCompetitionStaysOnAndTheTileStopsTheSport() throws {
         let app = launch()
         let any = app.descendants(matching: .any)
-        let cricket = app.buttons["settings.sport.tile.Cricket"]
+        let cricket = app.toggles["settings.sport.tile.Cricket"]
         reach(cricket, in: app)
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         let only = any["settings.competitions.Cricket"]

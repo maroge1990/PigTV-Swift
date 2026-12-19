@@ -257,7 +257,7 @@ final class StagingSportTVUITests: XCTestCase {
         press(.select)
         // #436 (Board D2): My sports is a tile per sport; a press would follow or stop following, so this read-only walk
         // only ever holds a followed tile (its Choose competitions), never presses one.
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.' AND value BEGINSWITH 'On'"))
+        let rows = app.toggles.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.' AND value BEGINSWITH 'On'"))
         guard rows.firstMatch.waitForExistence(timeout: 20) else {
             XCTFail("no Sport page in Settings")
             note("staging-sport-log", log.joined(separator: "\n"))
