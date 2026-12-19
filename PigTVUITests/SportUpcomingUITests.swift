@@ -33,7 +33,7 @@ final class SportUpcomingUITests: XCTestCase {
         }
     }
 
-    /// The Chiefs an hour away on two feeds; the F1 race card becomes Practice 1 in two hours, and a second card of the
+    /// The Chiefs (followed) an hour away on two feeds; the F1 race card becomes Practice 1 in two hours, and a second card of the
     /// same weekend, Qualifying, a day later (both on Fox Sports).
     private static func toCome(_ json: inout [String: Any]) {
         let now = Date().timeIntervalSince1970 * 1000
@@ -42,6 +42,8 @@ final class SportUpcomingUITests: XCTestCase {
         for index in games.indices {
             switch games[index]["id"] as? String {
             case chiefs:
+                // #423 (1.19.0): Following lists only followed teams' games, so the Chiefs are followed here.
+                games[index]["followed"] = true
                 games[index]["start"] = now + hour
                 games[index]["channels"] = [
                     ["sourceId": 1, "id": "espn-hd", "name": "ESPN HD", "start": now + hour, "end": now + 4 * hour],

@@ -208,7 +208,8 @@ final class SportScheduleRulesTests: XCTestCase {
 
     func testFollowingIsTheCardsAndAllEventsAddsGuideEventsNoCardCovers() {
         let start = Self.nowMs + 2 * Self.hour
-        let cards = [Self.game("g2", start: start + 5 * Self.hour), Self.game("g1", start: start, extra: [
+        let cards = [Self.game("g2", start: start + 5 * Self.hour, followed: true), Self.game("g1", start: start, followed: true,
+                                                                                               extra: [
             "events": [["id": "ci-1", "start": start, "end": start + 2 * Self.hour]]])]
         let events = [Self.event("ci-1", title: "Arsenal v Liverpool", league: "EPL", start: start),
                       Self.event("ci-2", title: "Netball", league: "Netball", start: start + Self.hour),
@@ -221,6 +222,32 @@ final class SportScheduleRulesTests: XCTestCase {
                                           mark: { _ in nil }, eventMark: { _ in nil })
         XCTAssertEqual(all.map(\.id), ["g1", "ci-2", "g2"], "the card's own airing once; no replay; nothing started")
         XCTAssertEqual(all[1].art, .none)
+    }
+
+    /// #423 (1.19.0, pack §5.1): Following is the followed teams', drivers' and players' games only; All events drops
+    /// that. Fails before 1.19.0: Following returned every Coming-up card (the unfollowed g2 and the F1 weekend with no
+    /// followed driver were listed).
+    func testFollowingKeepsOnlyFollowedGamesAndWeekendsWithAFollowedSession() {
+        let start = Self.nowMs + 2 * Self.hour
+        let mine = Self.game("g1", start: start, followed: true)
+        let other = Self.game("g2", league: "League Cup", start: start + Self.hour, sides: [("Arsenal", nil), ("Chelsea", nil)])
+        // A race weekend whose qualifying has a followed driver: the whole weekend counts.
+        let weekend = [Self.f1("p1", "Practice 1", start: start + 24 * Self.hour),
+                       Self.f1("q", "Qualifying", start: start + 48 * Self.hour, extra: ["followed": true])]
+        let unfollowedWeekend = [Self.f1("p1b", "Practice 1", start: start + 14 * 24 * Self.hour)]
+        let cards = [other, mine] + weekend + unfollowedWeekend
+        func rows(_ scope: SportScheduleRules.Scope) -> [SportScheduleRules.Row] {
+            SportScheduleRules.rows(scope, cards: cards, allCards: cards, events: [], context: context,
+                                    mark: { _ in nil }, eventMark: { _ in nil })
+        }
+        let following = rows(.following)
+        XCTAssertEqual(following.map(\.id), ["g1", "p1"], "the followed team's game and the weekend with a followed driver")
+        XCTAssertEqual(following.last?.sessions.map(\.name), ["Practice 1", "Qualifying"], "the weekend keeps every session")
+        XCTAssertTrue(following.allSatisfy(\.followed), "each carries the star")
+        XCTAssertEqual(rows(.all).map(\.id), ["g1", "g2", "p1", "p1b"], "All events: every card to come")
+        let none = SportScheduleRules.rows(.following, cards: [other], allCards: [other], events: [], context: context,
+                                           mark: { _ in nil }, eventMark: { _ in nil })
+        XCTAssertTrue(none.isEmpty, "nothing followed: an empty Following (the words and the All events switch)")
     }
 
     func testAGuideEventMatchesACardByChannelAndTime() {

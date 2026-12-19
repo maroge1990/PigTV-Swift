@@ -111,7 +111,7 @@ nonisolated enum SportScheduleRules {
         let sessions = group.count > 1 ? weekendSessions(group) : slots(game, context: context)
         return Row(id: game.id, start: game.start, day: when.day, time: when.time,
                    live: SportFrontText.showsLive(game), art: art, title: title,
-                   subtitle: subtitle.isEmpty ? nil : subtitle, followed: game.followed == true,
+                   subtitle: subtitle.isEmpty ? nil : subtitle, followed: followed(group),
                    competition: top.competition, league: game.league, sport: context.sport(game.league),
                    teams: twoSided ? game.competitors.map(\.name) : [],
                    mark: strongest(group.map(mark)), sessions: sessions, game: game, event: nil)
@@ -253,12 +253,15 @@ nonisolated enum SportScheduleRules {
         var title: String { self == .following ? "Following" : "All events" }
     }
 
-    /// Following: the front page's cards to come (`SportHomeRules.comingUp`: the household's sports, followed teams'
-    /// games starred), an F1 weekend as one row. All events: those and every guide event to come that no card covers
-    /// (replays left out). Soonest first.
+    /// Following (pack §5.1): the front page's cards to come (`SportHomeRules.comingUp`, the household's competitions)
+    /// that are a followed team's, driver's or player's (`followed`), an F1 weekend as one row, kept when any of its
+    /// sessions is. All events: every card to come (followed ones starred) and every guide event to come that no card
+    /// covers (replays left out). Soonest first.
+    /// #423 (1.19.0): Following kept every card, so it listed every game in the followed competitions.
     static func rows(_ scope: Scope, cards: [SportsGame], allCards: [SportsGame], events: [SportEvent], context: Context,
                      mark: (SportsGame) -> PigRecordingState?, eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
-        var rows = groups(cards).compactMap { row($0, context: context, mark: mark) }
+        let kept = groups(cards).filter { scope == .all || followed($0) }
+        var rows = kept.compactMap { row($0, context: context, mark: mark) }
         if scope == .all {
             let now = context.now.timeIntervalSince1970 * 1000
             let extra = events.filter { event in
@@ -267,6 +270,12 @@ nonisolated enum SportScheduleRules {
             rows += extra.map { row($0, context: context, mark: eventMark($0)) }
         }
         return rows.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+    }
+
+    /// #423: a row's cards involve someone followed: a followed team's game, or a weekend (or event) any of whose
+    /// sessions has a followed driver or player.
+    static func followed(_ group: [SportsGame]) -> Bool {
+        group.contains { $0.followed == true }
     }
 
     // MARK: Filters (All sports, All leagues, All teams)
