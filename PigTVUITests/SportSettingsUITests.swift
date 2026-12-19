@@ -115,14 +115,18 @@ final class SportSettingsUITests: XCTestCase {
         let top = first.frame.minY
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.exists && bar.frame.midY > 0 && bar.frame.midY < Self.barFoot, "the tab bar is on screen: \(bar.frame)")
-        let before = try XCTUnwrap(band(app))
+        // tf/706 (Xcode Cloud): the clock's width can change between the shots (a minute ticks over), so both bands stop
+        // where the first one does, and the two are the same size.
+        let clock = app.descendants(matching: .any)["page.clock"]
+        let stop: CGFloat? = clock.exists && clock.frame.minX > 0 ? clock.frame.minX : nil
+        let before = try XCTUnwrap(band(app, stop: stop))
         walk(app, to: last)
         Thread.sleep(forTimeInterval: 1)
         attach(app, "settings-sport-many-scrolled")
         XCTAssertLessThan(first.frame.minY, top - 50, "the page did not scroll, so this proves nothing")
         XCTAssertTrue(bar.exists && bar.frame.midY > 0 && bar.frame.midY < Self.barFoot, "the tab bar stays: \(bar.frame)")
         // Drawn again, a few pixels round differently; a row behind the bar changes thousands (its card, text and switch).
-        let after = try XCTUnwrap(band(app))
+        let after = try XCTUnwrap(band(app, stop: stop))
         XCTAssertEqual(after.count, before.count)
         let changed = zip(after, before).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 8 ? 1 : 0) }
         XCTAssertLessThan(changed, 400, "the page shows behind or above the tab bar (\(changed) of \(before.count) values changed)")
@@ -147,14 +151,14 @@ final class SportSettingsUITests: XCTestCase {
 
     /// The pixels from the screen's top to the tab bar's foot (full width), four bytes each.
     @MainActor
-    private func band(_ app: XCUIApplication) -> [UInt8]? {
+    private func band(_ app: XCUIApplication, stop: CGFloat?) -> [UInt8]? {
         let image = app.screenshot().image
         guard let cg = image.cgImage else { return nil }
         let scale = CGFloat(cg.width) / image.size.width
         let height = Int(Self.barFoot * scale)
-        // 1.14.0: the tab bar's clock (top right, every tab) ticks over between the two shots; the band stops before it.
-        let clock = app.descendants(matching: .any)["page.clock"]
-        let width = clock.exists && clock.frame.minX > 0 ? min(cg.width, Int(clock.frame.minX * scale)) : cg.width
+        // 1.14.0: the tab bar's clock (top right, every tab) ticks over between the two shots; the band stops before it,
+        // at `stop` (points), the same for both shots.
+        let width = stop.map { min(cg.width, Int($0 * scale)) } ?? cg.width
         guard let crop = cg.cropping(to: CGRect(x: 0, y: 0, width: width, height: height)) else { return nil }
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
