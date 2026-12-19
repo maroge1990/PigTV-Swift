@@ -524,7 +524,10 @@ enum SportRowTile {
 /// D13 (build 2, M3 option A): a game tile's focus: the shared lift (`PigFocusLift.tile`: scale 1.08, the soft
 /// shadow) and the ring round the whole tile; the tile draws its own surface and focus fill. Touch: the press dim.
 /// 1.4.0 (D1): the Sport home row's tile opens in place under the same lift (capped to 10 pt an edge at 580 wide).
+/// 1.19.0 (#429): a full list's rows hand in `press`, where a press's start and end are noted, so a hold never also
+/// fires the row's action (`SportListPress.take`; one press at a time, so one state serves the whole list).
 struct SportGameTileStyle: ButtonStyle {
+    var press: Binding<SportListPress>? = nil
     @Environment(\.isFocused) private var focused
 
     func makeBody(configuration: Configuration) -> some View {
@@ -534,12 +537,19 @@ struct SportGameTileStyle: ButtonStyle {
             .pigTarget()
             .foregroundStyle(Color.pigText)
             .pigFocus(focused, in: shape, lift: .tile)
+            .onChange(of: configuration.isPressed) { _, pressed in note(pressed) }
         #else
         configuration.label
             .foregroundStyle(Color.pigText)
             .contentShape(shape)
             .opacity(PigPress.opacity(pressed: configuration.isPressed))
+            .onChange(of: configuration.isPressed) { _, pressed in note(pressed) }
         #endif
+    }
+
+    private func note(_ pressed: Bool) {
+        guard let press else { return }
+        press.wrappedValue.note(pressed: pressed, at: Date())
     }
 }
 

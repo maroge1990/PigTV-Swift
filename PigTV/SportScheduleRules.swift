@@ -329,6 +329,14 @@ nonisolated enum SportScheduleRules {
         return values.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
+    /// #429 (1.19.0): where Upcoming was when a hold-menu action closed it (its scope, its filters, the held row), so it
+    /// opens there again once the action's pop-up has gone.
+    struct Place: Equatable, Sendable {
+        var scope: Scope
+        var filter: Filter
+        var row: String
+    }
+
     // MARK: The header's range and time zone
 
     /// The account's time zone (C-R `timezone`, an IANA name), else the device's.

@@ -94,6 +94,79 @@ nonisolated enum SportHoldMenu {
     }
 }
 
+// MARK: A hold inside a full list (#429)
+
+// 1.19.0 (#429, FIXES items 11 + 12; pack §3: Back returns to the launching surface): a hold on a game inside a full list
+// (All live games, Coming up) opens the hold menu over the list, and the list stays up. A menu action that opens another
+// pop-up (Record, Change recording, Choose quality, More options…) still closes the list first (pop-ups never stack:
+// `sportMenuGate`), and once that pop-up has gone the list opens again with the held row focused, unless a play took
+// over meanwhile (Choose quality's pick) or another list was opened (a Top Shelf link). Actions that act in place
+// (Remind me, Record when it's listed) never touch the list. A hold never also fires the row's press: before, a hold
+// whose menu had no rows ended as a press, which closed the list.
+
+/// A row's press, as its button style saw it (`SportGameTileStyle`'s `press`). Pure; tested (`SportHoldMenuTests`).
+nonisolated struct SportListPress: Equatable, Sendable {
+    /// When the remote's (or the finger's) press began, and when it ended.
+    var began: Date?
+    var ended: Date?
+
+    /// A press held at least this long is a hold (the system's long press), never a press.
+    static let holdTime: TimeInterval = 0.5
+    /// An end older than this belongs to an earlier press (one the hold menu took), not the one firing now.
+    static let staleAfter: TimeInterval = 1
+
+    mutating func note(pressed: Bool, at now: Date) {
+        if pressed {
+            began = now
+            ended = nil
+        } else if began != nil {
+            ended = now
+        }
+    }
+
+    /// Whether the row's action runs now: not at the end of a hold. No press seen (VoiceOver, a keyboard), or only an
+    /// earlier one: it runs.
+    func fires(now: Date) -> Bool {
+        guard let began else { return true }
+        let end = ended ?? now
+        guard end >= began, now.timeIntervalSince(end) <= Self.staleAfter else { return true }
+        return end.timeIntervalSince(began) < Self.holdTime
+    }
+
+    /// The row's action is asked to run: whether it may (`fires`), and the press is spent.
+    mutating func take(now: Date) -> Bool {
+        let runs = fires(now: now)
+        self = SportListPress()
+        return runs
+    }
+}
+
+/// The list waiting to open again once the pop-up a hold-menu action opened has gone. Pure; tested (`SportHoldMenuTests`).
+nonisolated struct SportListReturn: Equatable, Sendable {
+    enum Step: Equatable, Sendable {
+        /// The action's pop-up is still up (or closing, queued, or about to act once closed): look again later.
+        case wait
+        /// It has gone (or the action opened nothing): open the list again, focus on `row`.
+        case reopen
+        /// A play took over, or a list is open again: the list stays closed.
+        case drop
+    }
+
+    /// Which list (`SportHomeList`'s raw value) and the held row's id.
+    let list: String
+    let row: String
+
+    /// How often the page looks while it waits.
+    static let lookEvery: Duration = .milliseconds(400)
+
+    /// One look: `covered` another pop-up is up, closing, queued or waiting to act once closed; `played` a play started
+    /// since the action ran (a player is up, or the playback changed); `listUp` a list has been opened meanwhile.
+    func step(covered: Bool, played: Bool, listUp: Bool) -> Step {
+        if played || listUp { return .drop }
+        return covered ? .wait : .reopen
+    }
+}
+
 extension SportHoldMenu {
     /// This device's answer (`twoRows(phone:)`).
     @MainActor static var twoRowsHere: Bool {

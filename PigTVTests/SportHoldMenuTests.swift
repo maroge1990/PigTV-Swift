@@ -106,4 +106,60 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertFalse(twoRows.contains("Section("), "no header row")
         XCTAssertFalse(twoRows.contains(".channels"), "no channel pop-up")
     }
+
+    // MARK: A hold inside a full list (#429)
+
+    /// #429 (1.19.0): holding a game in All live games or Upcoming closed the list: a hold whose menu had no rows ended as
+    /// the row's press (which closes the list to act). A press held for the long-press time never runs the row's action;
+    /// a quick press does, and so does one the style never saw (VoiceOver, a keyboard). Fails before 1.19.0: no
+    /// `SportListPress`.
+    func testAHoldNeverAlsoPressesTheRow() {
+        func press(held: TimeInterval?, endedAgo: TimeInterval = 0) -> SportListPress {
+            var press = SportListPress()
+            guard let held else { return press }
+            press.note(pressed: true, at: now.addingTimeInterval(-held - endedAgo))
+            press.note(pressed: false, at: now.addingTimeInterval(-endedAgo))
+            return press
+        }
+        XCTAssertTrue(press(held: 0.15).fires(now: now), "a press")
+        XCTAssertFalse(press(held: 0.8).fires(now: now), "a hold: the menu's, never the press too")
+        XCTAssertFalse(press(held: SportListPress.holdTime + 0.01).fires(now: now), "just past the long-press time: a hold")
+        XCTAssertTrue(press(held: nil).fires(now: now), "no press seen (VoiceOver, a keyboard): it runs")
+        XCTAssertTrue(press(held: 0.8, endedAgo: 5).fires(now: now), "an earlier hold the menu took says nothing about this one")
+        var waiting = SportListPress()
+        waiting.note(pressed: true, at: now.addingTimeInterval(-0.7))
+        XCTAssertFalse(waiting.fires(now: now), "the release not noted yet: held this long by now")
+        var spent = press(held: 0.8)
+        XCTAssertFalse(spent.take(now: now))
+        XCTAssertEqual(spent, SportListPress(), "the press is spent")
+        XCTAssertTrue(spent.take(now: now), "the next activation runs")
+    }
+
+    /// #429: a hold-menu action that opens another pop-up (Record, Choose quality) closes the list first (never two
+    /// pop-ups), and the list comes back, on the held row, once that pop-up has gone; a play that took over (Choose
+    /// quality's pick) or a list opened meanwhile (a Top Shelf link) keeps it closed. Fails before 1.19.0: the list
+    /// never came back (no `SportListReturn`).
+    func testTheListComesBackOnTheHeldRowOnceTheActionsPopUpHasGone() {
+        let back = SportListReturn(list: "comingUp", row: "g7")
+        XCTAssertEqual(back.step(covered: true, played: false, listUp: false), .wait, "the Record pop-up is up")
+        XCTAssertEqual(back.step(covered: false, played: false, listUp: false), .reopen, "Back (or Record set): the list again")
+        XCTAssertEqual(back.step(covered: false, played: true, listUp: false), .drop, "a play took over")
+        XCTAssertEqual(back.step(covered: true, played: true, listUp: false), .drop, "a pick waiting to play")
+        XCTAssertEqual(back.step(covered: false, played: false, listUp: true), .drop, "another list opened meanwhile")
+        XCTAssertEqual(back.row, "g7", "focus goes back to the held row")
+    }
+
+    /// #429: both full lists wire it: their rows note the press (a hold never presses), their hold menus' gate keeps the
+    /// held row, and the home brings the list back. Upcoming comes back to its scope and filters.
+    func testBothFullListsWireTheHoldRules() throws {
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains(".buttonStyle(SportGameTileStyle(press: $rowPress))"), "Upcoming's rows note the press")
+        XCTAssertTrue(upcoming.contains("if rowPress.take(now: Date()) { press(row) }"), "a hold never presses an Upcoming row")
+        XCTAssertTrue(upcoming.contains("menuThen(place, action)"), "Upcoming's menu keeps its place")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains(".buttonStyle(SportGameTileStyle(press: $tilePress))"), "All live games' tiles note the press")
+        XCTAssertTrue(home.contains("guard tilePress.take(now: Date()) else { return }"), "a hold never presses a tile")
+        XCTAssertTrue(home.contains("pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)"))
+        XCTAssertTrue(home.contains("if let back { awaitReturn(back) }"), "the list comes back after the action")
+    }
 }

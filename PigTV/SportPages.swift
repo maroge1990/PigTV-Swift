@@ -98,6 +98,9 @@ final class SportPresenter: ObservableObject {
         }
     }
 
+    /// 1.19.0 (#429): an action (a play) waits for the page to finish closing: a full list must not come back over it.
+    var actsAfterClose: Bool { afterDismiss != nil }
+
     func close(then action: @escaping () -> Void) {
         afterDismiss = action
         afterDismissPressed = ZapClock.now()

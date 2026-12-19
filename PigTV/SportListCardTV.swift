@@ -6,7 +6,8 @@ import SwiftUI
 /// items as 116 pt Sport game rows on their own tiles, live first and filled across the rows; past 3 x 5 the grid scrolls
 /// inside by row, the cut sixth row the cue. Focus arrives on the first live item, else the next to start. Presented by
 /// `sportPadListCover` (`pigPopUp` + `pigPopUpPresentation(width: nil)`): Menu closes it and focus goes back to "All N";
-/// a row's press and its hold menu close it first and act once it has gone (never a second card over it).
+/// a row's press and its hold menu close it first and act once it has gone (never a second card over it). 1.19.0 (#429):
+/// on the Sport home's All live games a hold-menu action brings the list back on its row once its pop-up has gone.
 struct SportTVListCard<Item: Identifiable, Row: View>: View {
     /// The league (or event): the rose kicker.
     let kicker: String

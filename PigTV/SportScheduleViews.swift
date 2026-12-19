@@ -138,8 +138,9 @@ struct SportScheduleRowView: View {
 /// The Upcoming pop-up: "Upcoming", the real range and the account's zone, Following / All events and the sport, league
 /// and team menus (S11: ✓ on the chosen value), the column headings, then the rows, scrolling downwards. Focus arrives on
 /// the first row (or the Top Shelf link's). Press: a single airing the Record pop-up (`SportGamePress.select`, which
-/// offers Change and Cancel once set), a weekend or a Test the sessions panel; hold: the game menu. Every action that
-/// opens another pop-up first closes this one (`closeThen`).
+/// offers Change and Cancel once set), a weekend or a Test the sessions panel; hold: the game menu, over the list (a hold
+/// never also presses the row). Every action that opens another pop-up first closes this one (`closeThen`); one from the
+/// hold menu brings it back, where it was, once that pop-up has gone (#429, `menuThen`).
 struct SportUpcomingCard: View {
     let app: AppModel
     let browse: BrowseModel
@@ -152,27 +153,38 @@ struct SportUpcomingCard: View {
     var arriveAt: String? = nil
     /// Closes the pop-up, then runs the action once it has gone.
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
+    /// #429 (1.19.0): a hold-menu action that opens another pop-up: closes this one, runs it, and opens this one again at
+    /// `Place` once that pop-up has gone. Nil: `closeThen`.
+    var menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil
     @ObservedObject private var events: SportModel
     @Environment(\.sportPresenter) private var presenter
-    /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared).
-    @State private var scope: SportScheduleRules.Scope = .following
-    @State private var filter = SportScheduleRules.Filter()
+    /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
+    /// hold-menu action where it was).
+    @State private var scope: SportScheduleRules.Scope
+    @State private var filter: SportScheduleRules.Filter
     /// The row whose sessions panel is open.
     @State private var panel: String?
     /// Sessions whose Record has been sent and not yet answered (a repeat press waits).
     @State private var busy: Set<String> = []
+    /// #429: the rows' press as their style saw it (a hold never also presses a row).
+    @State private var rowPress = SportListPress()
     @FocusState private var focus: String?
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
-         arriveAt: String? = nil, closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
+         arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
+         menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil,
+         closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
         self.front = front
         self.frontAt = frontAt
         self.labels = labels
         self.flow = flow
-        self.arriveAt = arriveAt
+        self.arriveAt = resume?.row ?? arriveAt
+        self.menuThen = menuThen
         self.closeThen = closeThen
+        _scope = State(initialValue: resume?.scope ?? .following)
+        _filter = State(initialValue: resume?.filter ?? SportScheduleRules.Filter())
         _events = ObservedObject(wrappedValue: browse.sport)
     }
 
@@ -215,6 +227,11 @@ struct SportUpcomingCard: View {
             .onChange(of: scope) { _, value in
                 guard value == .all, browse.sportEnabled else { return }
                 Task { await events.loadIfStale() }
+            }
+            .task {
+                // #429: back on All events after a hold-menu action.
+                guard scope == .all, browse.sportEnabled else { return }
+                await events.loadIfStale()
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sport.upcoming")
@@ -429,15 +446,23 @@ struct SportUpcomingCard: View {
     // MARK: Rows
 
     private func rowButton(_ row: SportScheduleRules.Row) -> some View {
-        Button { press(row) } label: {
+        // #429 (1.19.0): a hold never also presses the row; the menu opens over the list, and an action that opens another
+        // pop-up brings the list back here (this scope, these filters, this row) once that has gone.
+        let place = SportScheduleRules.Place(scope: scope, filter: filter, row: row.id)
+        let closeThen = closeThen, menuThen = menuThen
+        return Button {
+            if rowPress.take(now: Date()) { press(row) }
+        } label: {
             SportScheduleRowView(row: row, client: browse.client)
         }
-        .buttonStyle(SportGameTileStyle())
+        .buttonStyle(SportGameTileStyle(press: $rowPress))
         #if os(tvOS)
         .focused($focus, equals: row.id)
         #endif
         .contextMenu { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
-        .environment(\.sportMenuGate) { action in closeThen(action) }
+        .environment(\.sportMenuGate) { action in
+            if let menuThen { menuThen(place, action) } else { closeThen(action) }
+        }
         .accessibilityLabel(SportScheduleRules.speech(row))
         .accessibilityIdentifier("sport.upcoming.row.\(row.id)")
     }

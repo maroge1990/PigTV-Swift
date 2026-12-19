@@ -106,6 +106,13 @@ struct SportHomePage: View {
     @State private var chosen: SportsGame?
     /// A list tile's hold-menu action, run once the list has gone.
     @State private var pendingMenu: (@MainActor () -> Void)?
+    /// #429 (1.19.0): the list to bring back (and its row) once the pop-up that action opens has gone; then, while it
+    /// waits, `returning`. Upcoming also comes back to its scope and filters (`upcomingPlace`).
+    @State private var pendingReturn: SportListReturn?
+    @State private var returning: SportListReturn?
+    @State private var upcomingPlace: SportScheduleRules.Place?
+    /// #429: the list tiles' press as their style saw it (a hold never also presses a tile).
+    @State private var tilePress = SportListPress()
     /// The game the list's focus arrives on (a Top Shelf link to a game past the home's three cards).
     @State private var arrival: SportsGame.ID?
     /// Codex 1.14.0 R2 (medium): bumped by each opening, so a list already open (or closing) is a new presentation.
@@ -171,6 +178,8 @@ struct SportHomePage: View {
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             chosen = nil
             pendingMenu = nil
+            pendingReturn = nil
+            returning = nil
             list = nil
         }
     }
@@ -464,11 +473,20 @@ struct SportHomePage: View {
             // panel). A press or hold that opens another pop-up closes it first and acts once it has gone.
             // Codex 1.15.0 R1 (medium): an action belongs to the opening that started it: a late one (a Record answered
             // after this pop-up closed and another list opened) never closes the newer list or acts over it.
+            // #429 (1.19.0): a hold-menu action that opens another pop-up brings Upcoming back where it was afterwards.
             let owner = generation
             let upcoming = SportUpcomingCard(app: app, browse: browse, front: front, frontAt: model.receivedAt, labels: model.labels, flow: flow,
-                                             arriveAt: arrival) { action in
+                                             arriveAt: arrival, resume: upcomingPlace,
+                                             menuThen: { place, action in
+                                                 guard list?.list == .comingUp, list?.generation == owner else { return }
+                                                 pendingMenu = action
+                                                 pendingReturn = SportListReturn(list: SportHomeList.comingUp.rawValue, row: place.row)
+                                                 upcomingPlace = place
+                                                 list = nil
+                                             }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action
+                pendingReturn = nil
                 list = nil
             }
             #if os(tvOS)
@@ -504,25 +522,35 @@ struct SportHomePage: View {
         #else
         let metrics = SportHomeCardMetrics(width: 300, height: CGFloat(SportHomeLayout.padListRow))
         #endif
+        let kind: SportHomeList = upcoming ? .comingUp : .live
+        // #429 (1.19.0): a hold never also presses the tile (`tilePress`); the menu opens over the list, and an action
+        // that opens another pop-up brings the list back, on this tile, once that pop-up has gone.
         return Button {
+            guard tilePress.take(now: Date()) else { return }
             chosen = game
+            pendingReturn = nil
             list = nil
         } label: {
             SportHomeLiveTile(game: game, front: front, labels: model.labels, hidden: hidden, now: Date(),
                               client: browse.client, metrics: metrics, mark: mark, upcoming: upcoming)
         }
-        .buttonStyle(SportGameTileStyle())
+        .buttonStyle(SportGameTileStyle(press: $tilePress))
         .contextMenu { SportCardMenu(flow: flow, game: game) }
         .environment(\.sportMenuGate) { action in
             pendingMenu = action
+            pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)
             list = nil
         }
         .accessibilityIdentifier("sport.home.list.game.\(game.id)")
     }
 
-    private func openList(_ shown: SportHomeList) {
+    /// `keepPlace`: #429's return to Upcoming keeps its scope and filters; any other opening starts afresh.
+    private func openList(_ shown: SportHomeList, keepPlace: Bool = false) {
         // Codex 1.15.0 R2 (medium): an action queued by the list closing now never runs over the newer one.
         pendingMenu = nil
+        pendingReturn = nil
+        returning = nil
+        if !keepPlace { upcomingPlace = nil }
         generation += 1
         list = SportHomeListRequest(list: shown, generation: generation)
     }
@@ -530,14 +558,48 @@ struct SportHomePage: View {
     private func afterListClosed() {
         // Codex fix check: a replacement list (a Top Shelf link while one is open) keeps its arrival.
         if list == nil { arrival = nil }
+        let back = pendingReturn
+        pendingReturn = nil
         if let action = pendingMenu {
             pendingMenu = nil
             // Codex 1.15.0 R2 (medium): a list shown meanwhile would cover what the action opens (an Undo): it is dropped.
-            if list == nil { action() }
+            if list == nil {
+                action()
+                if let back { awaitReturn(back) }
+            }
         }
         guard let game = chosen else { return }
         chosen = nil
         SportGamePress.select(game, app: app, presenter: presenter)
+    }
+
+    /// #429 (1.19.0): once the pop-up the hold-menu action opened has gone (Record, Choose quality: Back, or Record set),
+    /// the list opens again with focus on the held row (pack §3: Back returns to the launching surface); a play that took
+    /// over, or a list opened meanwhile, drops it (`SportListReturn`).
+    private func awaitReturn(_ back: SportListReturn) {
+        returning = back
+        let playing = app.playback.map(ObjectIdentifier.init)
+        Task { @MainActor in
+            while true {
+                try? await Task.sleep(for: SportListReturn.lookEvery)
+                guard returning == back else { return }
+                let covered = !app.presenter.idle || presenter?.presented != nil || presenter?.actsAfterClose == true
+                let played = app.pagesCovered || app.playback.map(ObjectIdentifier.init) != playing
+                switch back.step(covered: covered, played: played, listUp: list != nil) {
+                case .wait:
+                    continue
+                case .drop:
+                    returning = nil
+                    return
+                case .reopen:
+                    returning = nil
+                    guard let shown = SportHomeList(rawValue: back.list) else { return }
+                    arrival = back.row
+                    openList(shown, keepPlace: shown == .comingUp)
+                    return
+                }
+            }
+        }
     }
 }
 
