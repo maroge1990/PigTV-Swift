@@ -138,6 +138,27 @@ nonisolated struct SettingsPadDetail: Equatable, Sendable {
     }
 }
 
+/// #434 (1.19.0): a Settings › Sport pop-up on the iPad (Choose competitions, Add favourite, the team). The Apple TV frames
+/// its card's content at 960 (`settingsPopUpCard`); the iPad's did nothing, so the competitions' full-width switch rows
+/// were not bound to the `PadCard`'s inner width and sat outside its edge. The content is bound to the card's width less
+/// its padding, and the switch rows are inset inside that. Pure.
+nonisolated enum SettingsPadPopUp {
+    static let card = PadCardWidth.medium
+    /// How far a switch row sits inside the content's edges.
+    static let rowInset: Double = 4
+
+    /// The content's width: the card on a screen `screen` wide (`PadCardWidth.fitted`), less its padding each side.
+    static func contentWidth(screen: Double) -> Double {
+        max(0, card.fitted(screen: screen) - 2 * Double(PadCardMetrics.padding))
+    }
+
+    /// The widest the content gets (the card at its full width): what the view binds it to.
+    static var maxContentWidth: Double { max(0, card.points - 2 * Double(PadCardMetrics.padding)) }
+
+    /// A switch row's width: the content's, less its inset each side.
+    static func rowWidth(screen: Double) -> Double { max(0, contentWidth(screen: screen) - 2 * rowInset) }
+}
+
 /// R9: Settings › TV Guide on the iPad: the categories in two columns. The left column takes the first half (one more when
 /// odd), the right the rest, each top to bottom, so the order reads down the left and then down the right. Pure.
 nonisolated enum GuideCategoryColumns {

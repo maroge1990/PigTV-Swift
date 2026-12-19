@@ -36,6 +36,25 @@ final class SettingsSportLayoutTests: XCTestCase {
                        "a badge taller than the text sets the height")
     }
 
+    /// #434: on the iPad a Settings › Sport pop-up's content is bound to the card's inner width, and its switch rows sit
+    /// inside it. Fails before 1.19.0: the iPad's `settingsPopUpCard()` bound nothing (`SettingsPadPopUp` did not exist).
+    func testTheIPadPopUpsRowsStayInsideTheCard() {
+        for screen in [1376.0, 1180, 1032, 820, 744] {
+            let card = PadCardWidth.medium.fitted(screen: screen)
+            let content = SettingsPadPopUp.contentWidth(screen: screen)
+            XCTAssertEqual(content, card - 2 * Double(PadCardMetrics.padding), "the card less its padding (\(screen))")
+            XCTAssertLessThanOrEqual(content, SettingsPadPopUp.maxContentWidth, "the bound holds on every iPad (\(screen))")
+            let row = SettingsPadPopUp.rowWidth(screen: screen)
+            XCTAssertLessThan(row, content, "a row is inset inside the content (\(screen))")
+            XCTAssertEqual(row + 2 * SettingsPadPopUp.rowInset, content)
+        }
+        XCTAssertEqual(SettingsPadPopUp.maxContentWidth, 640 - 48)
+        XCTAssertEqual(SettingsPadPopUp.contentWidth(screen: 0), 0)
+        #if os(iOS)
+        XCTAssertEqual(M.listInset, CGFloat(SettingsPadPopUp.rowInset))
+        #endif
+    }
+
     /// #422 (audit): Choose competitions' and Add favourite's lists keep room inside their scroll view for a focused row.
     func testThePopUpListsKeepRoomForTheFocusedRow() {
         #if os(tvOS)

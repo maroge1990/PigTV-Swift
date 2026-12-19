@@ -91,6 +91,14 @@ nonisolated enum SettingsSportHomeMetrics {
     static let listRoom: CGFloat = 0
     #endif
 
+    /// The pop-up lists' rows' inset each side: the focus room on the TV; #434: on the iPad the switch rows sit inside
+    /// the card's content edge (`SettingsPadPopUp.rowInset`).
+    #if os(tvOS)
+    static let listInset: CGFloat = listRoom
+    #else
+    static let listInset: CGFloat = CGFloat(SettingsPadPopUp.rowInset)
+    #endif
+
     /// #427 (1.19.0): every My favourites card is one fixed height (it was a minimum, so a card with a badge, a two-line
     /// name or a second line grew), made of fixed slots: the badge's slot (kept with no badge) beside the name's two
     /// lines and the small grey line's space. Pure.
@@ -820,7 +828,8 @@ struct SettingsSearchField: View {
 
 extension View {
     /// A Settings › Sport pop-up's card: on the TV its own surface, 960 wide, growing as the pop-up opens (the iPad's is
-    /// `PadCard`'s).
+    /// `PadCard`'s). #434: on the iPad the content is bound to the card's inner width (`SettingsPadPopUp`), so its rows
+    /// never run past the card's edge.
     @ViewBuilder
     func settingsPopUpCard() -> some View {
         #if os(tvOS)
@@ -830,7 +839,7 @@ extension View {
             .pigPopUpCard(width: .medium)
             .focusSection()
         #else
-        self
+        self.frame(maxWidth: CGFloat(SettingsPadPopUp.maxContentWidth), alignment: .topLeading)
         #endif
     }
 }
@@ -998,7 +1007,7 @@ struct SettingsCompetitionsPopUp: View {
                         }
                     }
                     // #422 (audit): the focused row's lift and ring are not cut by the list's scroll view.
-                    .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listRoom)
+                    .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listInset)
                     #if os(tvOS)
                     .focusSection()
                     #endif
@@ -1098,7 +1107,7 @@ struct SettingsAddFavouritePopUp: View {
                     ForEach(search.results) { result in row(result) }
                 }
                 // #422 (audit): the focused row's lift and ring are not cut by the list's scroll view.
-                .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listRoom)
+                .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listInset)
                 #if os(tvOS)
                 .focusSection()
                 #endif
