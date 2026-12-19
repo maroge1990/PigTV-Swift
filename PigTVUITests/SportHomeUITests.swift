@@ -4,8 +4,9 @@ import XCTest
 // 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B): the Apple TV Sport home's behaviour, on the server's own answer
 // (PigTVTests/Fixtures/sport-front-0381.json, read from the source tree: simulator runs are on the Mac) and two sport
 // recordings (PIGTV_UI_TEST_RECORDINGS_JSON, the `GET /api/recordings` rows) for Catch up, no server. Focus first lands on
-// the first live game; Catch up is newest first and says what is left; the Live now heading opens All live games, which
-// holds focus until Menu returns it to the heading; a hold on a card opens its menu where a press acts; the tab bar's
+// the first live game; Catch up is newest first and says what is left; Live now's "All live games" button (1.19.0, #432
+// A2: under the cards, the heading no longer a target) opens All live games, which holds focus until Menu returns it to
+// the button; a hold on a card opens its menu where a press acts; the tab bar's
 // clock shows on every tab. Screenshots (sport-home-*) go to the attachments (T3).
 final class SportHomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -126,20 +127,26 @@ final class SportHomeUITests: XCTestCase {
         attach(app, "sport-home-catch-up")
     }
 
-    /// Mock 5 B: the Live now heading opens All live games (its two games); focus stays inside the card whatever is
-    /// pressed, and Menu closes it with focus back on the heading.
+    /// Mock 5 B, #432 A2: Live now's "All live games" button (under its cards) opens All live games (its two games); the
+    /// heading is no longer a focus target; focus stays inside the card whatever is pressed, and Menu closes it with
+    /// focus back on the button.
     @MainActor
-    func testTheLiveNowHeadingOpensItsListAndMenuReturnsToIt() throws {
+    func testTheAllLiveGamesButtonOpensItsListAndMenuReturnsToIt() throws {
         let app = try launch()
         let any = app.descendants(matching: .any)
         _ = toFirstLive(app)
         let heading = any["sport.home.heading.liveNow"].firstMatch
         XCTAssertTrue(heading.exists, "the Live now heading")
         XCTAssertEqual(heading.label, "Live now, 2", "the heading's count")
-        let onHeading = { self.focused(app).identifier == "sport.home.heading.liveNow" || heading.hasFocus }
-        for _ in 0..<3 where !onHeading() { XCUIRemote.shared.press(.up); usleep(400_000) }
-        XCTAssertTrue(waitUntil(3, onHeading), "Up from the first live game reaches its heading: \(focused(app).identifier)")
-        attach(app, "sport-home-heading-focused")
+        // A2: the heading is no longer a button (one way into each list: cards -> button).
+        XCTAssertFalse(app.buttons["sport.home.heading.liveNow"].exists, "the heading is not a focus target")
+        let button = any["sport.home.button.liveNow"].firstMatch
+        XCTAssertTrue(button.exists, "the All live games button")
+        XCTAssertEqual(button.label, "All live games", "A2: no count on the button")
+        let onHeading = { self.focused(app).identifier == "sport.home.button.liveNow" || button.hasFocus }
+        for _ in 0..<4 where !onHeading() { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(waitUntil(3, onHeading), "Down from the live games reaches the button: \(focused(app).identifier)")
+        attach(app, "sport-home-button-focused")
         XCUIRemote.shared.press(.select)
 
         let card = listCard(app)
@@ -163,7 +170,7 @@ final class SportHomeUITests: XCTestCase {
             usleep(300_000)
             let at = focused(app)
             XCTAssertTrue(at.exists, "step \(step): something holds focus")
-            XCTAssertFalse(at.identifier.hasPrefix("sport.front.game.") || at.identifier.hasPrefix("sport.home.heading.")
+            XCTAssertFalse(at.identifier.hasPrefix("sport.front.game.") || at.identifier.hasPrefix("sport.home.button.")
                            || at.identifier.hasPrefix("sport.home.recording."), "step \(step): focus left the card for \(at.identifier)")
             XCTAssertFalse(app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists,
                            "step \(step): focus left the card for the tab bar")
@@ -173,7 +180,7 @@ final class SportHomeUITests: XCTestCase {
 
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "Menu closes All live games")
-        XCTAssertTrue(waitUntil(5, onHeading), "focus back on the Live now heading: \(focused(app).identifier)")
+        XCTAssertTrue(waitUntil(5, onHeading), "focus back on the All live games button: \(focused(app).identifier)")
         XCTAssertTrue(any["sport.front"].exists, "still on the Sport home")
         attach(app, "sport-home-live-list-closed")
     }

@@ -6,8 +6,20 @@ import Foundation
 // what a live card's scoreboard shows (never a score the front page withholds: `SportFrontBannerRules.miniScores`).
 
 nonisolated enum SportHomeRules {
-    /// Cards in a column on the home (fewer when there are fewer).
+    /// Cards in a column on the home (fewer when there are fewer): three, or four on a 13-inch iPad in landscape (`rows`).
     static let perColumn = 3
+
+    /// #432 (Board B, B2; Mark 19 Dec 2026): the shortest card a four-row lane may have. A 13-inch iPad in landscape
+    /// leaves 185 (four rows, Live now badges 50 / names 26 / scores 40); an 11-inch only 135, and small type was the
+    /// complaint, so it keeps three (B2-iPad11-3rows).
+    static let fourRowMinimum: Double = 160
+
+    /// #432: cards per lane, decided from the room (the height a four-row card would get), never from a device model:
+    /// four where the screen allows it and the card would be at least `fourRowMinimum` high, else three. The Apple TV
+    /// keeps three (A2: `allowsFour` false).
+    static func rows(fourRowCardHeight: Double, allowsFour: Bool) -> Int {
+        allowsFour && fourRowCardHeight >= fourRowMinimum ? 4 : perColumn
+    }
 
     enum Column: String, CaseIterable, Sendable {
         case catchUp, liveNow, comingUp
@@ -17,6 +29,16 @@ nonisolated enum SportHomeRules {
             case .catchUp: "Catch up"
             case .liveNow: "Live now"
             case .comingUp: "Coming up"
+            }
+        }
+
+        /// #432 (Board A, A2; Mark 19 Dec 2026): the full-width button under the lane that opens its full list (the
+        /// heading is title and count only). Live now's has no count: the heading has it.
+        var buttonTitle: String {
+            switch self {
+            case .catchUp: "All recordings"
+            case .liveNow: "All live games"
+            case .comingUp: "View upcoming"
             }
         }
 
@@ -61,11 +83,14 @@ nonisolated enum SportHomeRules {
             .sorted { ($0.started_at ?? 0, $0.id) > ($1.started_at ?? 0, $1.id) }
     }
 
-    /// The home's cut: the first three.
-    static func shown<Item>(_ items: [Item]) -> [Item] { Array(items.prefix(perColumn)) }
+    /// The home's cut: the first three (or the lane's `limit`).
+    static func shown<Item>(_ items: [Item], limit: Int = perColumn) -> [Item] { Array(items.prefix(limit)) }
 
-    /// A heading opens its full list only when it has something in it.
+    /// A lane's button (#432) opens its full list only when it has something in it.
     static func opens(count: Int) -> Bool { count > 0 }
+
+    /// A lane button's focus and accessibility key (#432).
+    static func buttonID(_ column: Column) -> String { "sport.home.button.\(column.rawValue)" }
 
     /// Where focus first lands on the Apple TV: the first live game, else the first catch-up card, else the first to come.
     static func firstFocus(catchUp: [Recording], live: [SportsGame], comingUp: [SportsGame]) -> String? {
@@ -275,9 +300,10 @@ nonisolated enum SportHomeRules {
     /// Where a Top Shelf link to `id` lands: its card when the home shows it, else the column's full list, else nowhere.
     enum RevealTarget: Equatable, Sendable { case card(Column), list(Column) }
 
-    static func revealTarget(_ id: String, live: [SportsGame], comingUp: [SportsGame]) -> RevealTarget? {
-        if shown(live).contains(where: { $0.id == id }) { return .card(.liveNow) }
-        if shown(comingUp).contains(where: { $0.id == id }) { return .card(.comingUp) }
+    static func revealTarget(_ id: String, live: [SportsGame], comingUp: [SportsGame], liveLimit: Int = perColumn,
+                             comingUpLimit: Int = perColumn) -> RevealTarget? {
+        if shown(live, limit: liveLimit).contains(where: { $0.id == id }) { return .card(.liveNow) }
+        if shown(comingUp, limit: comingUpLimit).contains(where: { $0.id == id }) { return .card(.comingUp) }
         if live.contains(where: { $0.id == id }) { return .list(.liveNow) }
         if comingUp.contains(where: { $0.id == id }) { return .list(.comingUp) }
         return nil

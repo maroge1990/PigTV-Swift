@@ -33,6 +33,22 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
     var bar: CGFloat { max(4, (base * 0.02).rounded()) }
     var mark: CGFloat { max(12, (base * 0.075).rounded()) }
     var liveDot: CGFloat { max(8, (base * 0.035).rounded()) }
+
+    // #432 item 15 (Board B, B2; Mark 19 Dec 2026): on the iPad a Live now card's text was small in a box with lots of
+    // empty height: the sides took a share of `base` whatever room the card had under its top line. Now the two side
+    // rows share the card's height (less the padding and the top line), capped by a share of the width so a narrow
+    // portrait card's names still fit, and never below the shared sizes. 13-inch landscape (432 x 185): badges 50, names
+    // 26, scores 40 (B2). The Apple TV keeps the shared sizes (A2: nothing on a card changes but its height).
+    #if os(tvOS)
+    static let fillsLiveRows = false
+    #else
+    static let fillsLiveRows = true
+    #endif
+    /// The height each of a Live now card's two side rows has.
+    var liveRow: CGFloat { max(0, min((height - 2 * padding - topLine * 1.25) / 2, width * 0.16)) }
+    var liveBadge: CGFloat { Self.fillsLiveRows ? max(badge, (liveRow * 0.74).rounded()) : badge }
+    var liveName: CGFloat { Self.fillsLiveRows ? max(name, (liveRow * 0.385).rounded()) : name }
+    var liveScore: CGFloat { Self.fillsLiveRows ? max(score, (liveRow * 0.59).rounded()) : score }
 }
 
 /// A card's surface: the league's colour fading into the raised surface, the rose follow tint over a followed team's
@@ -121,13 +137,19 @@ struct SportHomeSideRow: View {
     var score: SportHomeRules.Score? = nil
     let client: APIClient?
     let metrics: SportHomeCardMetrics
+    /// #432 item 15: a Live now card's rows fill its height (`SportHomeCardMetrics.liveBadge`).
+    var fills = false
+
+    private var badgeSize: CGFloat { fills ? metrics.liveBadge : metrics.badge }
+    private var nameSize: CGFloat { fills ? metrics.liveName : metrics.name }
+    private var scoreSize: CGFloat { fills ? metrics.liveScore : metrics.score }
 
     var body: some View {
         HStack(spacing: metrics.padding * 0.55) {
-            SportBadge(name: name, logo: logo, league: league, client: client, size: metrics.badge, monogram: monogram)
-            Text(name).font(.system(size: metrics.name, weight: .bold)).lineLimit(1).truncationMode(.tail)
+            SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram)
+            Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
             if followed {
-                Image(systemName: "star.fill").font(.system(size: metrics.name * 0.6)).foregroundStyle(Color.pigAccentText)
+                Image(systemName: "star.fill").font(.system(size: nameSize * 0.6)).foregroundStyle(Color.pigAccentText)
                     .accessibilityHidden(true)
             }
             Spacer(minLength: PigSpacing.xs)
@@ -136,7 +158,7 @@ struct SportHomeSideRow: View {
                     Text(overs).font(.system(size: metrics.topLine)).foregroundStyle(Color.pigSecondary).pigFigures()
                         .lineLimit(1).fixedSize()
                 }
-                Text(score.value).font(.system(size: metrics.score, weight: .heavy)).pigFigures().lineLimit(1)
+                Text(score.value).font(.system(size: scoreSize, weight: .heavy)).pigFigures().lineLimit(1)
                     .fixedSize().layoutPriority(1)
             }
         }
@@ -199,7 +221,7 @@ struct SportHomeGameCard: View {
                         SportHomeSideRow(name: side.name, logo: side.cachedLogo, league: game.league,
                                          monogram: side.abbreviation, followed: stars.contains(index),
                                          score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
-                                         client: client, metrics: metrics)
+                                         client: client, metrics: metrics, fills: kind == .live)
                     }
                 }
             } else {

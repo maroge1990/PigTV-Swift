@@ -3,7 +3,7 @@ import XCTest
 #if os(tvOS)
 // 1.15.0 (SPEC-sport-home.md › Upcoming (Mock 6), Sessions panel (Mock 7), Q3 A): on the server's own answer
 // (sport-front-0381.json) with the Chiefs on two feeds an hour away and the F1 race as a weekend of two sessions to come.
-// Coming up's heading opens Upcoming with focus on its first row; a press on a single game opens the Record pop-up and a
+// Coming up's "View upcoming" button (1.19.0, #432 A2) opens Upcoming with focus on its first row; a press on a single game opens the Record pop-up and a
 // hold its menu; a press on the weekend opens the sessions panel, and Menu closes the panel with focus back on its row
 // (the pop-up stays). Search's game rows carry no Watch or Record word. Screenshots (sport-upcoming-*) go to the
 // attachments (T3: compare with mock6/M6Upcoming-popup-AppleTV.png and mock7/M7Sessions-F1-AppleTV.png).
@@ -96,22 +96,21 @@ final class SportUpcomingUITests: XCTestCase {
         XCTAssertTrue(isOn(), "focus on \(target.identifier): \(focused(app).identifier)")
     }
 
-    /// Opens Upcoming from the Coming up heading.
+    /// Opens Upcoming from Coming up's "View upcoming" button (#432 A2: under the lane's cards).
     private func openUpcoming(_ app: XCUIApplication) -> XCUIElement {
         let any = app.descendants(matching: .any)
         let packers = app.buttons["sport.front.game.\(Self.packers)"]
         if !waitUntil(3, { packers.hasFocus }) { XCUIRemote.shared.press(.down) }
-        let heading = any["sport.home.heading.comingUp"].firstMatch
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the Coming up heading")
-        // The heading is reached as Live now's is: onto Coming up's first card, then Up (a walk by frames alone sought
-        // the heading's centre along the row and never got there).
+        let button = any["sport.home.button.comingUp"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "the View upcoming button")
+        // The button is reached from Coming up's first card, then Down past the lane's cards.
         let first = any["sport.home.comingUp"].buttons
             .matching(NSPredicate(format: "identifier BEGINSWITH 'sport.front.game.'")).element(boundBy: 0)
         XCTAssertTrue(first.waitForExistence(timeout: 5), "Coming up's first card")
         walk(app, to: first) { first.hasFocus }
-        let onHeading = { self.focused(app).identifier == "sport.home.heading.comingUp" || heading.hasFocus }
-        for _ in 0..<3 where !onHeading() { XCUIRemote.shared.press(.up); usleep(400_000) }
-        XCTAssertTrue(waitUntil(3, onHeading), "Up from Coming up's first card reaches its heading: \(focused(app).identifier)")
+        let onHeading = { self.focused(app).identifier == "sport.home.button.comingUp" || button.hasFocus }
+        for _ in 0..<5 where !onHeading() { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(waitUntil(3, onHeading), "Down from Coming up's cards reaches its button: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
         let card = any["sport.upcoming"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "Upcoming opened")

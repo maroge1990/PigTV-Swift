@@ -97,7 +97,8 @@ final class IPadSportHomeUITests: XCTestCase {
         }
     }
 
-    /// Mock 5 B: a tap on the Live now heading opens All live games as a centred card; a tap outside closes it.
+    /// Mock 5 B, #432 B2: a tap on Live now's "All live games" bar opens All live games as a centred card; a tap outside
+    /// closes it.
     @MainActor
     func testTheLiveNowHeadingOpensACardThatClosesOnATapOutside() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
@@ -109,7 +110,10 @@ final class IPadSportHomeUITests: XCTestCase {
             let heading = any["sport.home.heading.liveNow"].firstMatch
             XCTAssertTrue(heading.exists, "\(name): the Live now heading")
             XCTAssertTrue(heading.label.hasPrefix("Live now, "), "\(name): the heading's count: \(heading.label)")
-            heading.tap()
+            // #432 (B2): the "All live games" bar under the lane opens the list (the heading is title and count only).
+            let button = any["sport.home.button.liveNow"].firstMatch
+            XCTAssertTrue(button.exists, "\(name): the All live games button")
+            button.tap()
             // PadCard ("pad.card").
             let card = any.matching(NSPredicate(format: "identifier == 'pad.card'")).firstMatch
             XCTAssertTrue(card.waitForExistence(timeout: 5), "\(name): All live games opened as a card")

@@ -265,13 +265,84 @@ final class SportHomeRulesTests: XCTestCase {
         let tv = SportHomeLayout.make(width: 1760, height: 940, portrait: false)
         XCTAssertFalse(tv.stacked)
         XCTAssertLessThanOrEqual(3 * tv.cardWidth + 2 * tv.gap, 1760)
-        // Codex 1.14.0 R2 (medium): a column is heading, gap, then three cards with two gaps, and the bottom margin.
-        XCTAssertLessThanOrEqual(tv.headingHeight + 3 * SportHomeLayout.cardGap + 3 * tv.cardHeight + SportHomeLayout.bottom, 940)
+        // Codex 1.14.0 R2 (medium): a column is heading, gap, then its cards with gaps between, and the bottom margin.
+        // #432: then a gap and the lane's button.
+        let rows = Double(tv.rows)
+        XCTAssertLessThanOrEqual(tv.headingHeight + (rows + 1) * SportHomeLayout.cardGap + rows * tv.cardHeight
+                                 + SportHomeLayout.button + SportHomeLayout.bottom, 940)
         let portrait = SportHomeLayout.make(width: 984, height: 1276, portrait: true)
         XCTAssertTrue(portrait.stacked)
-        // Three sections of heading, gap, cards; two gaps between them; the bottom margin.
-        XCTAssertLessThanOrEqual(3 * (portrait.headingHeight + SportHomeLayout.cardGap + portrait.cardHeight)
-                                 + 2 * SportHomeLayout.cardGap + SportHomeLayout.bottom, 1276)
+        // Three sections of heading, gap, cards, gap, button; two gaps between them; the bottom margin.
+        XCTAssertLessThanOrEqual(3 * (portrait.headingHeight + 2 * SportHomeLayout.cardGap + portrait.cardHeight
+                                      + SportHomeLayout.button) + 2 * SportHomeLayout.cardGap + SportHomeLayout.bottom, 1276)
+    }
+
+    // MARK: Lane buttons and rows (#432, Boards A and B)
+
+    /// #432 (A2): each lane ends with a full-width button that opens its list; Live now's has no count (the heading has
+    /// it). Fails before 1.19.0: there were no buttons (the headings "Catch up 3 ›" opened the lists), so no
+    /// `buttonTitle`, `buttonID` or `SportHomeLayout.button` existed and the cards took the button's room.
+    func testEachLaneEndsWithItsButton() {
+        XCTAssertEqual(SportHomeRules.Column.catchUp.buttonTitle, "All recordings")
+        XCTAssertEqual(SportHomeRules.Column.liveNow.buttonTitle, "All live games", "no count on the live button")
+        XCTAssertEqual(SportHomeRules.Column.comingUp.buttonTitle, "View upcoming", "A2's label")
+        XCTAssertEqual(SportHomeRules.buttonID(.liveNow), "sport.home.button.liveNow")
+        XCTAssertFalse(SportHomeRules.opens(count: 0), "an empty lane has its words and no button")
+        #if os(tvOS)
+        XCTAssertEqual(SportHomeLayout.button, 66, "A2: the pack's 66")
+        // The Apple TV's room under the tab bar (today's cards were 261 high in it): cards shorter by the button and a gap.
+        let tv = SportHomeLayout.make(width: 1760, height: 893, portrait: false)
+        XCTAssertEqual(tv.rows, 3, "A2: three rows on the Apple TV")
+        XCTAssertEqual(tv.cardHeight, 233, accuracy: 4, "A2: cards about 236 (were 261)")
+        #else
+        XCTAssertEqual(SportHomeLayout.button, 44, "B2: 44-high bars")
+        #endif
+    }
+
+    /// #432 (B2): four rows when the room leaves a four-row card at least `fourRowMinimum` high, from the size alone.
+    /// Fails before 1.19.0: `perColumn` was a fixed 3 everywhere (no `rows` rule, no `SportHomeLayout.rows`).
+    func testFourRowsOnlyWhereTheRoomAllows() {
+        XCTAssertEqual(SportHomeRules.rows(fourRowCardHeight: 185, allowsFour: true), 4, "13-inch landscape")
+        XCTAssertEqual(SportHomeRules.rows(fourRowCardHeight: 135, allowsFour: true), 3, "11-inch landscape keeps three")
+        XCTAssertEqual(SportHomeRules.rows(fourRowCardHeight: 185, allowsFour: false), 3, "the Apple TV keeps three")
+        #if os(iOS)
+        // Room inside the margins (24 / 20) and under the content top (100): 13-inch 1376 x 1032, 11-inch 1210 x 834.
+        let thirteen = SportHomeLayout.make(width: 1376 - 48, height: 1032 - 100, portrait: false)
+        XCTAssertEqual(thirteen.rows, 4)
+        XCTAssertEqual(thirteen.cardHeight, 188, accuracy: 4, "B2: cards about 188")
+        let eleven = SportHomeLayout.make(width: 1210 - 40, height: 834 - 100, portrait: false)
+        XCTAssertEqual(eleven.rows, 3)
+        // A stale notice (44) above the columns still leaves the 13-inch its four rows.
+        XCTAssertEqual(SportHomeLayout.make(width: 1328, height: 932 - 44, portrait: false).rows, 4)
+        XCTAssertEqual(SportHomeLayout.make(width: 984, height: 1276, portrait: true).rows, 3, "portrait: three across")
+        #endif
+        // The fourth game is on the card on a four-row lane, in the list otherwise.
+        let games = (1...5).map { "g\($0)" }
+        XCTAssertEqual(SportHomeRules.shown(games, limit: 4), ["g1", "g2", "g3", "g4"])
+        XCTAssertEqual(SportHomeRules.shown(games), ["g1", "g2", "g3"])
+    }
+
+    /// #432 item 15 (B2): a Live now card's two rows fill its height on the iPad (13-inch: badges 50, names 26, scores
+    /// 40). Fails before 1.19.0: the rows took `base` shares (badge 0.16, name 0.11, score 0.14 of 185: 30 / 20 / 26)
+    /// and there was no `liveBadge`.
+    func testLiveNowRowsFillTheCardOnTheIPad() {
+        let card = SportHomeCardMetrics(width: 432, height: 185)
+        #if os(iOS)
+        XCTAssertEqual(card.liveBadge, 50, accuracy: 1)
+        XCTAssertEqual(card.liveName, 26, accuracy: 1)
+        XCTAssertEqual(card.liveScore, 40, accuracy: 1)
+        // The two rows and the top line fit inside the card's padding.
+        XCTAssertLessThanOrEqual(2 * max(card.liveBadge, card.liveScore * 1.2) + card.topLine * 1.25 + 2 * card.padding,
+                                 card.height)
+        // A narrow portrait card is capped by its width, never below the shared sizes.
+        let narrow = SportHomeCardMetrics(width: 317, height: 286)
+        XCTAssertLessThanOrEqual(narrow.liveBadge, 317 * 0.16)
+        XCTAssertGreaterThanOrEqual(narrow.liveName, narrow.name)
+        #else
+        XCTAssertEqual(card.liveBadge, card.badge, "A2: the Apple TV's card keeps its sizes")
+        XCTAssertEqual(card.liveName, card.name)
+        XCTAssertEqual(card.liveScore, card.score)
+        #endif
     }
 
     // MARK: Competition logos (server 3.10.0, C-R)

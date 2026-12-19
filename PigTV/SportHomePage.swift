@@ -2,8 +2,9 @@ import SwiftUI
 
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a
-// row). A heading reads "Live now 15 ›" and opens its full list: Catch up the Recordings tab, Live now the All live games
-// pop-up, Coming up the Upcoming pop-up (1.15.0, Mock 6: `SportUpcomingCard`). No banners, no "Live and
+// row). A heading reads "Live now 15"; 1.19.0 (#432, A2/B2) the full-width button under each lane opens its full list:
+// Catch up's "All recordings" the Recordings tab, "All live games" the All live games pop-up, "View upcoming" the
+// Upcoming pop-up (1.15.0, Mock 6: `SportUpcomingCard`). Four cards a lane on a 13-inch iPad in landscape. No banners, no "Live and
 // starting soon" row, no sport chips (the sport pages keep their code; the iPhone keeps its page). A card is one target:
 // press acts by its context (`SportGamePress`; a recording plays as Recordings does), hold opens its menu
 // (`SportCardMenu`; a recording's Start again, Watched, Delete). Apple TV: focus first lands on the first live game.
@@ -16,6 +17,8 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     let cardHeight: Double
     let gap: Double
     let headingHeight: Double
+    /// #432 (B2): cards in a lane (columns: down; portrait: across): 4 on a 13-inch iPad in landscape, else 3.
+    var rows: Int = SportHomeRules.perColumn
 
     #if os(tvOS)
     static let margin: Double = 80
@@ -23,11 +26,18 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     static let cardGap: Double = 18
     static let headingHeight: Double = 56
     static let bottom: Double = 0
+    /// #432 (A2): a lane's full-width button, the pack's 66 (cards 261 -> about 236 to make the room).
+    static let button: Double = 66
+    /// A2: the Apple TV keeps three rows.
+    static let allowsFourRows = false
     #else
     static let gap: Double = 16
     static let cardGap: Double = 16
     static let headingHeight: Double = 44
     static let bottom: Double = 24
+    /// #432 (B2): the iPad's 44-high card-cornered bar.
+    static let button: Double = 44
+    static let allowsFourRows = true
     #endif
     /// A failed refresh's slim notice above the columns.
     static let notice: CGFloat = 44
@@ -35,20 +45,28 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     static let padListRow: Double = 96
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
+    /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
     static func make(width: Double, height: Double, portrait: Bool) -> SportHomeLayout {
         let perColumn = Double(SportHomeRules.perColumn)
         if portrait {
             let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
             // Codex 1.14.0 R2 (medium): each section's heading-to-cards gap too, not only the gaps between sections.
-            let cardHeight = ((height - bottom - sections * (headingHeight + cardGap) - (sections - 1) * cardGap) / sections).rounded(.down)
+            // #432: and each section's button with the gap above it.
+            let section = headingHeight + cardGap + cardGap + button
+            let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap) / sections).rounded(.down)
             return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
                                    headingHeight: headingHeight)
         }
         let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
-        let cardHeight = ((height - headingHeight - bottom - perColumn * cardGap) / perColumn).rounded(.down)
-        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
-                               headingHeight: headingHeight)
+        // A lane: heading, gap, `rows` cards with gaps between, gap, button, the bottom margin.
+        func cardHeight(_ rows: Int) -> Double {
+            let count = Double(rows)
+            return ((height - headingHeight - bottom - button - (count + 1) * cardGap) / count).rounded(.down)
+        }
+        let rows = SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
+        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight(rows)), gap: gap,
+                               headingHeight: headingHeight, rows: rows)
     }
 
     var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight)) }
@@ -200,17 +218,17 @@ struct SportHomePage: View {
         } else {
             let sections = Group {
                 section(.catchUp, count: catchUp.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(catchUp)) { recording in
+                    ForEach(SportHomeRules.shown(catchUp, limit: layout.rows)) { recording in
                         catchUpCard(recording, front: front, layout: layout)
                     }
                 }
                 section(.liveNow, count: live.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(live)) { game in
+                    ForEach(SportHomeRules.shown(live, limit: layout.rows)) { game in
                         gameCard(game, kind: .live, front: front, layout: layout, now: now)
                     }
                 }
                 section(.comingUp, count: comingUp.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(comingUp)) { game in
+                    ForEach(SportHomeRules.shown(comingUp, limit: layout.rows)) { game in
                         gameCard(game, kind: .comingUp, front: front, layout: layout, now: now)
                     }
                 }
@@ -236,12 +254,15 @@ struct SportHomePage: View {
             }
             .onDisappear { arrived = false }
             #endif
-            .onChange(of: model.reveal, initial: true) { _, value in reveal(value, live: live, comingUp: comingUp) }
+            .onChange(of: model.reveal, initial: true) { _, value in
+                reveal(value, live: live, comingUp: comingUp, limits: (layout.rows, layout.rows))
+            }
         }
     }
 
     /// A Top Shelf game link (`SportFrontModel.reveal`): focus goes to its card when the home shows it, else to the column.
-    private func reveal(_ value: SportFrontBannerRules.Reveal?, live: [SportsGame], comingUp: [SportsGame]) {
+    private func reveal(_ value: SportFrontBannerRules.Reveal?, live: [SportsGame], comingUp: [SportsGame],
+                        limits: (live: Int, comingUp: Int)) {
         guard let value else { return }
         // Codex 1.14.0 R1 (medium): the game asked for, not the banner's id (a banner reveal names the banner).
         let id: String
@@ -249,7 +270,8 @@ struct SportHomePage: View {
         case .row(let game): id = model.homeReveal ?? game
         case .banner(let banner, _, _): id = model.homeReveal ?? banner
         }
-        switch SportHomeRules.revealTarget(id, live: live, comingUp: comingUp) {
+        switch SportHomeRules.revealTarget(id, live: live, comingUp: comingUp, liveLimit: limits.live,
+                                           comingUpLimit: limits.comingUp) {
         case .card(let column)?:
             #if os(tvOS)
             // Codex 1.14.0 fix check: the link's card wins over the first-arrival steer to the first live game.
@@ -282,6 +304,8 @@ struct SportHomePage: View {
             } else {
                 VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) { cards() }
             }
+            // #432 (A2, B2): the lane's button under its cards, at the lane's width; an empty lane has none (its words).
+            if SportHomeRules.opens(count: count) { laneButton(column) }
         }
         .frame(width: layout.stacked ? nil : CGFloat(layout.cardWidth), alignment: .topLeading)
         #if os(tvOS)
@@ -291,13 +315,12 @@ struct SportHomePage: View {
         .accessibilityIdentifier("sport.home.\(column.rawValue)")
     }
 
-    /// "Live now 15 ›": the title, the count in grey and the chevron; a button while the list has anything.
+    /// "Live now 15": the title and the count in grey. #432 (A2): no chevron and never a focus target; the lane's button
+    /// opens the list (on the Apple TV focus goes cards -> button, one way into each list).
     private func heading(_ column: SportHomeRules.Column, count: Int, note: Bool) -> some View {
-        let opens = SportHomeRules.opens(count: count)
-        let label = HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
+        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
             Text(column.title).font(SportHomeHeadingMetrics.title)
             Text("\(count)").font(SportHomeHeadingMetrics.count).foregroundStyle(Color.pigSecondary).pigFigures()
-            if opens { Text("›").font(SportHomeHeadingMetrics.count).foregroundStyle(Color.pigSecondary) }
             if note {
                 Text(SportFrontBannerRules.noScoresTitle).font(SportHomeHeadingMetrics.note).foregroundStyle(Color.pigSecondary)
                     .lineLimit(1)
@@ -305,22 +328,21 @@ struct SportHomePage: View {
             }
         }
         .lineLimit(1)
-        return Group {
-            if opens {
-                Button { open(column) } label: { label.padding(.horizontal, SportHomeHeadingMetrics.inset) }
-                    .buttonStyle(SportHomeHeadingStyle())
-                    #if os(tvOS)
-                    .focused($focus, equals: "sport.home.heading.\(column.rawValue)")
-                    #endif
-            } else {
-                label.padding(.horizontal, SportHomeHeadingMetrics.inset)
-            }
-        }
-        .padding(.horizontal, -SportHomeHeadingMetrics.inset)
+        .foregroundStyle(Color.pigText)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(column.title), \(count)")
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("sport.home.heading.\(column.rawValue)")
+    }
+
+    /// #432 (A2, B2): "All recordings", "All live games", "View upcoming": full lane width, the cards' corner.
+    private func laneButton(_ column: SportHomeRules.Column) -> some View {
+        Button { open(column) } label: { Text(column.buttonTitle).lineLimit(1) }
+            .buttonStyle(SportHomeLaneButtonStyle(height: CGFloat(SportHomeLayout.button)))
+            #if os(tvOS)
+            .focused($focus, equals: SportHomeRules.buttonID(column))
+            #endif
+            .accessibilityIdentifier(SportHomeRules.buttonID(column))
     }
 
     private func open(_ column: SportHomeRules.Column) {
@@ -589,6 +611,37 @@ struct SportHomeHeadingStyle: ButtonStyle {
     }
 }
 
+/// #432 (Board A, A2; Board B, B2): a lane's full-width button under its cards, with the cards' corner radius (not a
+/// pill). Apple TV (A2-btnfocus): translucent white at rest, the rose fill with dark words when focused, the shared lift
+/// and ring (the primary action's colours, `PigPrimaryButtonStyle`); iPad: the translucent bar with the text colour.
+struct SportHomeLaneButtonStyle: ButtonStyle {
+    let height: CGFloat
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+        #if os(tvOS)
+        configuration.label
+            .font(PigButtonType.tv)
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: max(height, PigButtonType.tvMinHeight))
+            .foregroundStyle(PigPrimaryButtonStyle.label(focused: focused))
+            .background(PigPrimaryButtonStyle.fill(focused: focused), in: shape)
+            .contentShape(shape)
+            .pigFocus(focused, in: shape, lift: .control)
+        #else
+        configuration.label
+            .font(.system(size: PigPadType.cardTitle, weight: .semibold))
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .foregroundStyle(PigSecondaryButtonStyle.touchWords)
+            .background(PigSecondaryButtonStyle.restFill, in: shape)
+            .contentShape(shape)
+            .opacity(PigPress.opacity(pressed: configuration.isPressed))
+        #endif
+    }
+}
+
 /// The page while its first answer comes: the three columns' card shapes.
 struct SportHomePlaceholder: View {
     let layout: SportHomeLayout
@@ -600,9 +653,11 @@ struct SportHomePlaceholder: View {
                     VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
                         PigPlaceholderBar(width: CGFloat(layout.cardWidth) * 0.4)
                             .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
-                        ForEach(0..<SportHomeRules.perColumn, id: \.self) { _ in
+                        ForEach(0..<layout.rows, id: \.self) { _ in
                             PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(layout.cardHeight))
                         }
+                        // #432: the lane's button.
+                        PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(SportHomeLayout.button))
                     }
                 }
             }

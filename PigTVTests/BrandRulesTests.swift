@@ -221,6 +221,7 @@ final class BrandRulesTests: XCTestCase {
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
         "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeHeadingStyle",
+        "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
         "RecordedRowStyle", // 1.17.0: the Recordings pop-ups' and panels' rows
     ]
@@ -234,6 +235,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusFillExempt: [String: String] = [
         "PigPrimaryButtonStyle": "S5: the primary action's own fill, translucent white at rest and rose when focused",
         "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
+        "SportHomeLaneButtonStyle": "#432 A2-btnfocus (Mark 19 Dec 2026): the primary action's colours, translucent white at rest and rose when focused",
         "SportGameTileStyle": "build 2 D13 (M3 A, Mark 11 Dec): a game tile lifts in place on its own card fill (scale and shadow)",
     ]
 
