@@ -61,7 +61,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
     }
     #endif
 
-    /// The host's probe: "stage=open start=0.940 scale=1.000 opacity=1.000 blur=6.000 dim=0.150 reduceMotion=0 bar=picture".
+    /// The host's probe: "stage=open start=0.940 scale=1.000 opacity=1.000 blur=6.000 dim=0.150 reduceMotion=0 bar=shown".
     private func probe(_ app: XCUIApplication) -> [String: String] {
         // The probe is always in the tree under PIGTV_UI_TEST_POPUP_PROBE=1 ("none" with nothing up: an empty result).
         let element = app.descendants(matching: .any)["debug.popUp"]
@@ -375,17 +375,18 @@ final class IPadPopUpMotionUITests: XCTestCase {
 
     // MARK: The top bar under a pop-up (#402)
 
-    /// #402 (S16): with the Guide's programme card up, then Record from it, the system's floating tab bar blurs with the
-    /// page: its picture stands in for it inside the blurred page (the probe's `bar=picture`), and the bar is back once
-    /// the pop-up has gone. Under Reduce Transparency nothing blurs (`bar=system`, the solid dim covers it). The top band
-    /// is attached before, open and after for the eye check (T3): the tab bar's words sharp before and after, blurred like
-    /// the page while open. Before #402 the probe had no `bar` and the band showed the bar sharp over the blurred page.
+    /// #402 (1.19.0): with the Guide's programme card up, then Record from it, the iPad's real tab bar stays on screen,
+    /// itself (not hidden, alpha 1 down to the window: the probe's `bar=shown`), dimmed by the scrim as in 1.16.0, in both
+    /// orientations; once the pop-up has gone its tabs answer a tap. 1.18.1's stand-in (a picture of the bar inside the
+    /// blurred page) set the real bar to alpha 0 under a pop-up and showed on a real iPad as a squared-off blurred block
+    /// with a black strip across the top; it was taken out until a real blur (1.20.0). On 1.18.1 this failed: the probe
+    /// said `bar=picture` and had no live reading of the bar. The top band is attached for the eye check (T3): the bar
+    /// sharp and dimmed while open, no block, no black strip.
     @MainActor
-    func testTheTopBarBlursWithThePageUnderAPopUp() throws {
+    func testTheRealTabBarStaysShownUnderAPopUp() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         defer { XCUIDevice.shared.orientation = .portrait }
-        let expected = UIAccessibilityReduceTransparencyProbe.enabled ? "system" : "picture"
         for (orientation, name) in orientations {
             XCUIDevice.shared.orientation = orientation
             let app = launch("tab-guide")
@@ -399,79 +400,26 @@ final class IPadPopUpMotionUITests: XCTestCase {
             programme.press(forDuration: 1.2)
             XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5), "\(name): the programme card")
             assertOpen(app, start: 0.94, "\(name) programme card")
-            XCTAssertEqual(probe(app)["bar"], expected, "\(name): the tab bar under the programme card (\(probe(app)))")
+            sleep(1)
+            XCTAssertEqual(probe(app)["bar"], "shown", "\(name): the real tab bar under the programme card (\(probe(app)))")
             attachTopBand(app, "402-topbar-\(device)-\(name)-programme-open")
             let record = app.buttons["card.record"]
             if record.exists && record.isEnabled {
                 record.tap()
                 XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "\(name): the Record pop-up")
                 assertOpen(app, start: 0.94, "\(name) Record")
-                XCTAssertEqual(probe(app)["bar"], expected, "\(name): the tab bar under Record (\(probe(app)))")
+                sleep(1)
+                XCTAssertEqual(probe(app)["bar"], "shown", "\(name): the real tab bar under Record (\(probe(app)))")
                 attachTopBand(app, "402-topbar-\(device)-\(name)-record-open")
             }
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
             XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): a tap outside closes it")
             sleep(1)
             attachTopBand(app, "402-topbar-\(device)-\(name)-after")
+            let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"].map { app.buttons[$0].firstMatch }
+            XCTAssertTrue(tabs.allSatisfy { $0.waitForExistence(timeout: 3) && $0.isHittable }, "\(name): the bar answers a tap")
             app.terminate()
         }
-        #else
-        throw XCTSkip("iPad layout only")
-        #endif
-    }
-
-    /// Codex review of 1.18.1 (medium, #402): turning the iPad with a pop-up up never leaves the bar's picture at the old
-    /// layout's size and place: once the new layout is drawn the picture is where the bar is (the probe's `barFrame`
-    /// against the bar's own frame), and after the pop-up has gone the bar is back and answers a tap.
-    @MainActor
-    func testTurningWithAPopUpUpKeepsTheTopBarPictureWhereTheBarIs() throws {
-        #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        guard !UIAccessibilityReduceTransparencyProbe.enabled else { throw XCTSkip("no picture under Reduce Transparency") }
-        defer { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        let app = launch("tab-guide")
-        let any = app.descendants(matching: .any)
-        let grid = app.collectionViews["guide.grid"]
-        XCTAssertTrue(grid.waitForExistence(timeout: 15))
-        sleep(1)
-        let programme = grid.cells.matching(NSPredicate(format: "label CONTAINS ', '")).firstMatch
-        programme.press(forDuration: 1.2)
-        XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil(3) { self.probe(app)["bar"] == "picture" }, "\(probe(app))")
-        // Codex round 2 (medium): two size changes close together (portrait, then back within the wait), then a third:
-        // the picture still comes back once the layout has settled.
-        XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 0.2)
-        XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 0.2)
-        XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(waitUntil(5) { self.probe(app)["bar"] == "picture" }, "pictured again after the turns: \(probe(app))")
-        let drawn = (probe(app)["barFrame"] ?? "").split(separator: ",").compactMap { Double($0) }
-        XCTAssertEqual(drawn.count, 4, "\(probe(app))")
-        // Codex check of 662 (medium): while the picture stands in, the live bar is hidden (its tabs are not on screen).
-        XCTAssertFalse(app.buttons["TV Guide"].firstMatch.isHittable, "the live bar is hidden under its picture")
-        attachTopBand(app, "402-topbar-\(device)-turned-open")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
-        XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "a tap outside closes it")
-        sleep(1)
-        // Mac gate (1.18.1): the bar is measured once it is back (hidden under its picture, it is not in the accessibility
-        // tree). On iPadOS 26 and later the bar is the floating bar's strip (not a TabBar element): its tabs are buttons.
-        // The picture holds every tab, is the strip's height (not a bigger view's), and is centred on the tabs.
-        let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"].map { app.buttons[$0].firstMatch }
-        XCTAssertTrue(tabs.allSatisfy { $0.waitForExistence(timeout: 3) && $0.isHittable }, "the bar is back and answers a tap")
-        let strip = tabs.map(\.frame).reduce(CGRect.null) { $0.union($1) }
-        if drawn.count == 4 {
-            let picture = CGRect(x: drawn[0], y: drawn[1], width: drawn[2], height: drawn[3])
-            XCTAssertTrue(picture.insetBy(dx: -2, dy: -2).contains(strip), "the tabs \(strip) are inside the picture \(picture)")
-            XCTAssertLessThanOrEqual(picture.height, strip.height + 24, "the picture is the strip, not a bigger view (\(picture))")
-            // Codex check of 663 (medium): and no wider than the tabs with the capsule's edge (a window-wide parent fails)
-            XCTAssertLessThanOrEqual(picture.width, strip.width + 24, "the picture is the capsule, not a wider view (\(picture))")
-            XCTAssertEqual(picture.midX, strip.midX, accuracy: 4, "the picture is centred on the tabs")
-        }
-        tabs[2].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["recorded"].waitForExistence(timeout: 10), "Recordings opens from the bar")
-        app.terminate()
         #else
         throw XCTSkip("iPad layout only")
         #endif

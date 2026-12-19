@@ -99,39 +99,26 @@ final class PigPopUpStructureTests: XCTestCase {
         XCTAssertTrue(card.contains(".pigPopUpCard(width: width)"), "the card grows by its width")
     }
 
-    /// #402 (S16 on the iPad): the system's floating tab bar is drawn by UIKit outside the SwiftUI content the root's blur
-    /// reaches, so it stayed sharp under a pop-up while the page blurred (only the scrim covered it). In the code compiled
-    /// for iOS the root draws the bar's picture inside the content it blurs (the overlay before the blur, never after it),
-    /// hides the bar itself while the picture stands in and brings it back after, by the one rule
-    /// (`PigPopUpMotion.tabBarStandsIn`), with no frost. Before #402 the root blurred the TabView alone, so this failed.
-    func testTheTabBarBlursWithThePageUnderAHostedPopUp() throws {
+    /// #402 (1.19.0): 1.18.1's stand-in (a picture of the iPad's tab bar drawn inside the blurred page while the bar
+    /// itself went to alpha 0) showed on a real iPad as a squared-off blurred block with a black strip across the top, so
+    /// it was taken out until a real blur (1.20.0). The root blurs the page (S16) and draws the scrim and the card over
+    /// it, and nothing in the host pictures, hides or fades the real tab bar: under a pop-up it is itself, dimmed by the
+    /// scrim, as in 1.16.0. On 1.18.1 the root drew `PigPopUpTabBarPicture` and the stand-in set `bar.alpha = 0`, so this
+    /// failed.
+    func testTheRealTabBarIsNeverPicturedOrHiddenUnderAHostedPopUp() throws {
         let code = Self.code(try SourceFiles.text("PigPopUpHost.swift")).joined(separator: "\n")
         let root = try XCTUnwrap(code.range(of: "private struct PigPopUpRoot: ViewModifier"), "the host's root")
-        let rootEnd = try XCTUnwrap(code.range(of: "final class PigPopUpTabBarStandIn", range: root.upperBound..<code.endIndex),
-                                    "the tab bar's stand-in, after the root")
+        let rootEnd = try XCTUnwrap(code.range(of: "private struct PigPopUpLayer: View", range: root.upperBound..<code.endIndex),
+                                    "the pop-up layer, after the root")
         let body = String(code[root.upperBound..<rootEnd.lowerBound])
-        let picture = try XCTUnwrap(body.range(of: ".overlay { PigPopUpTabBarPicture(standIn: tabBar) }"),
-                                    "the root draws the tab bar's picture")
-        let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page")
-        XCTAssertLessThan(picture.lowerBound, blur.lowerBound, "the picture is inside the content the blur reaches")
-        if let scrim = body.range(of: ".overlay { PigPopUpLayer(host: host) }") {
-            XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
-        }
-        XCTAssertTrue(body.contains(".onChange(of: host.entry != nil)"), "the bar stands in as a pop-up comes and goes")
-        let standIn = String(code[rootEnd.lowerBound...])
-        XCTAssertTrue(standIn.contains("PigPopUpMotion.tabBarStandsIn("), "the one rule decides it")
-        XCTAssertTrue(standIn.contains("bar.alpha = 0"), "the bar itself is hidden while its picture stands in")
-        XCTAssertTrue(standIn.contains("bar?.alpha = alpha"), "and comes back after")
-        XCTAssertTrue(standIn.contains("drawHierarchy(in: bounds, afterScreenUpdates: false)"), "the picture is the bar as drawn")
-        XCTAssertFalse(standIn.contains("Material"), "no frost (S16)")
-        // Codex review of 1.18.1 (medium): a turn or resize with a pop-up up brings the bar back and pictures it again.
-        XCTAssertTrue(body.contains(".onGeometryChange(for: CGSize.self)"), "the root follows the page's size")
-        XCTAssertTrue(body.contains("tabBar.layoutChanged("), "and tells the stand-in")
-        let changed = try XCTUnwrap(standIn.range(of: "func layoutChanged("), "the stand-in's layout change")
-        let after = String(standIn[changed.upperBound...].prefix(900))
-        XCTAssertTrue(after.contains("restore()"), "a stale picture never stays: the bar comes back")
-        XCTAssertTrue(after.contains("let wanted = image != nil || relayout != nil"), "a second change waits again (round 2)")
-        XCTAssertTrue(after.contains("self.update(popUpUp: true"), "and is pictured again after the new layout")
+        let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page (S16)")
+        let scrim = try XCTUnwrap(body.range(of: ".overlay { PigPopUpLayer(host: host) }"), "the scrim and the card")
+        XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
+        XCTAssertFalse(body.contains("TabBar"), "the root draws nothing of the tab bar")
+        XCTAssertFalse(code.contains("PigPopUpTabBarStandIn"), "no stand-in for the bar")
+        XCTAssertFalse(code.contains("PigPopUpTabBarPicture"), "no picture of the bar")
+        XCTAssertFalse(code.contains("drawHierarchy("), "nothing is drawn into a picture")
+        XCTAssertFalse(code.contains(".alpha = 0"), "the real bar is never faded out")
     }
 
     /// 1.12.0 (item 1, S16 on the Apple TV): in the code compiled for tvOS no pop-up sets its own backdrop either. The one

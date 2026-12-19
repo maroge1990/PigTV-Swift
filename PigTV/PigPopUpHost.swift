@@ -222,12 +222,6 @@ final class PigPopUpHost {
     #if DEBUG
     /// UI tests: the card's width class, as the card reported it (`pigPopUpCard`).
     @ObservationIgnored var cardWidth: PadCardWidth?
-    /// UI tests (#402): the system tab bar's picture stands in for it inside the blurred page (`PigPopUpTabBarStandIn`).
-    @ObservationIgnored var tabBarPictured = false
-    /// UI tests (Codex review of 1.18.1, medium): where the picture is drawn, in window points (`barFrame=x,y,w,h`).
-    @ObservationIgnored var tabBarFrame: CGRect = .zero
-    /// UI tests (Mac gate, 1.18.1): why no picture was taken, when none was (`barMiss=`).
-    @ObservationIgnored var tabBarMiss = ""
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -242,16 +236,60 @@ final class PigPopUpHost {
         }
         let figure = { (value: Double) in String(format: "%.3f", value) }
         let dim = PigPopUpMotion.dim(reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)
-        return "stage=\(name) start=\(figure(reduceMotion ? 1 : PigPopUpMotion.startScale(for: width)))"
+        var line = "stage=\(name) start=\(figure(reduceMotion ? 1 : PigPopUpMotion.startScale(for: width)))"
             + " scale=\(figure(PigPopUpMotion.cardScale(stage, width: width, reduceMotion: reduceMotion)))"
             + " opacity=\(figure(PigPopUpMotion.cardOpacity(stage, reduceMotion: reduceMotion)))"
             + " blur=\(figure(PigPopUpMotion.blur(stage, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)))"
             + " dim=\(figure(dim * PigPopUpMotion.backdrop(stage)))"
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
-            + " bar=\(tabBarPictured ? "picture" : "system")"
-            + " barMiss=\(tabBarMiss.isEmpty ? "-" : tabBarMiss)"
-            + " barFrame=\([tabBarFrame.minX, tabBarFrame.minY, tabBarFrame.width, tabBarFrame.height].map { String(Int($0.rounded())) }.joined(separator: ","))"
+        #if os(iOS)
+        line += " bar=\(Self.realTabBar)"
+        #endif
+        return line
     }
+
+    #if os(iOS)
+    /// UI tests (#402, 1.19.0): the real tab bar as it is now, read from UIKit when the probe is read: `shown` (on screen,
+    /// not hidden, alpha 1 down to the window), `hidden:<hidden>/<alpha>`, or `none` (no bar in a window). Under a pop-up
+    /// the bar stays itself, dimmed by the scrim; 1.18.1's picture of it hid the bar (alpha 0) and was taken out.
+    private static var realTabBar: String {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let root = window?.rootViewController, let tabs = tabs(in: root) else { return "none" }
+        // iPadOS 26 and later: the bar drawn is the tab container's floating bar, and the controller's tabBar is in no window.
+        guard let bar = tabs.tabBar.window != nil ? tabs.tabBar : floatingBar(in: tabs.view) else { return "none" }
+        var hidden = false
+        var alpha: CGFloat = 1
+        var view: UIView? = bar
+        while let current = view {
+            hidden = hidden || current.isHidden
+            alpha *= current.alpha
+            view = current.superview
+        }
+        return hidden || alpha < 0.99 ? "hidden:\(hidden ? 1 : 0)/\(String(format: "%.2f", alpha))" : "shown"
+    }
+
+    private static func tabs(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children {
+            if let found = tabs(in: child) { return found }
+        }
+        return nil
+    }
+
+    private static func floatingBar(in view: UIView) -> UIView? {
+        var level = [view]
+        for _ in 0..<12 where !level.isEmpty {
+            if let found = level.first(where: { String(describing: type(of: $0)).hasSuffix("FloatingTabBar") && $0.window != nil }) {
+                return found
+            }
+            level = level.flatMap(\.subviews)
+        }
+        return nil
+    }
+    #endif
     #endif
 }
 
@@ -357,20 +395,10 @@ private struct PigPopUpCoveredPage: ViewModifier {
 private struct PigPopUpRoot: ViewModifier {
     let host: PigPopUpHost
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    #if os(iOS)
-    /// #402: the system tab bar's picture while a pop-up is up.
-    @State private var tabBar = PigPopUpTabBarStandIn()
-    #endif
 
     func body(content: Content) -> some View {
         let stage = host.stage
         content
-            #if os(iOS)
-            // #402: the system's floating tab bar is drawn by UIKit outside the content this blur reaches (only the scrim
-            // covered it, so it stayed sharp over the blurred page). While a pop-up is up the bar is hidden and its
-            // picture, drawn here inside the page, blurs with it; no frost.
-            .overlay { PigPopUpTabBarPicture(standIn: tabBar) }
-            #endif
             // S16: the real page, blurred (none under Reduce Transparency: the fallback dim is solid).
             .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
                 $0.blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
@@ -378,243 +406,8 @@ private struct PigPopUpRoot: ViewModifier {
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
-            #if os(iOS)
-            .onChange(of: host.entry != nil) { _, up in standIn(popUpUp: up, reduceTransparency: reduceTransparency) }
-            .onChange(of: reduceTransparency) { _, now in standIn(popUpUp: host.entry != nil, reduceTransparency: now) }
-            // Codex review of 1.18.1 (medium): a turn or a resize with a pop-up up makes the picture stale (its size and
-            // place are the old layout's): the bar comes back at once, and is pictured again once the new layout is drawn.
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
-                tabBar.layoutChanged(popUpUp: { host.entry != nil }, reduceTransparency: { reduceTransparency }) { noteBar() }
-                noteBar()
-            }
-            .onDisappear { tabBar.restore(); noteBar() }
-            #endif
-    }
-
-    #if os(iOS)
-    private func standIn(popUpUp: Bool, reduceTransparency: Bool) {
-        tabBar.update(popUpUp: popUpUp, reduceTransparency: reduceTransparency)
-        noteBar()
-    }
-
-    private func noteBar() {
-        #if DEBUG
-        host.tabBarPictured = tabBar.image != nil
-        host.tabBarFrame = tabBar.image != nil ? tabBar.shownFrame : .zero
-        host.tabBarMiss = tabBar.miss
-        #endif
-    }
-    #endif
-}
-
-#if os(iOS)
-/// #402 (S16 on the iPad): the system's floating tab bar while a hosted pop-up is up. UIKit draws the bar where the page's
-/// SwiftUI blur does not reach, so as the pop-up opens the bar is drawn into a picture, the picture takes its place inside
-/// the blurred page (`PigPopUpTabBarPicture`) and the bar itself is hidden (its alpha, so nothing is laid out again); once
-/// the pop-up has gone (its close has brought the blur back to 0) the bar comes back. Only when
-/// `PigPopUpMotion.tabBarStandsIn` says so: never under Reduce Transparency, nor when the bar is hidden (the slim Guide).
-/// An incomplete draw keeps the bar as it was (sharp under the scrim, as before #402).
-@Observable @MainActor
-final class PigPopUpTabBarStandIn {
-    /// The bar's picture, while it stands in.
-    private(set) var image: UIImage?
-    /// Where the bar is, in window points.
-    private(set) var frame: CGRect = .zero
-    /// The bar hidden while its picture stands in, and its alpha before.
-    @ObservationIgnored private weak var bar: UIView?
-    @ObservationIgnored private var alpha: CGFloat = 1
-    /// The bar's return once the pop-up has gone, a beat later: a pop-up that replaces another (a card's Record) opens
-    /// after the first has gone, and the picture then stays rather than the bar being drawn again while UIKit may still
-    /// have it hidden (a picture of nothing). The picture is at blur 0 by then, so the wait does not show.
-    @ObservationIgnored private var returning: Task<Void, Never>?
-    private static let returnDelay: Duration = .milliseconds(150)
-
-    /// The pop-up came or went, or Reduce Transparency changed.
-    func update(popUpUp: Bool, reduceTransparency: Bool) {
-        if image != nil {
-            returning?.cancel()
-            returning = nil
-            guard !PigPopUpMotion.tabBarStandsIn(popUpUp: popUpUp, reduceTransparency: reduceTransparency, barShown: true) else {
-                return
-            }
-            if reduceTransparency {
-                restore()
-                return
-            }
-            returning = Task { [weak self] in
-                try? await Task.sleep(for: PigPopUpTabBarStandIn.returnDelay)
-                guard !Task.isCancelled else { return }
-                self?.restore()
-            }
-            return
-        }
-        guard let found = Self.systemBar() else { miss = popUpUp ? "nobar:" + Self.describeRoot() : ""; return }
-        guard let window = found.window else { miss = popUpUp ? "nowindow" : ""; return }
-        let bounds = found.bounds
-        let shown = !found.isHidden && found.alpha > 0 && bounds.width > 0 && bounds.height > 0
-        guard PigPopUpMotion.tabBarStandsIn(popUpUp: popUpUp, reduceTransparency: reduceTransparency, barShown: shown) else {
-            miss = popUpUp ? "hidden:\(found.isHidden ? 1 : 0)/\(String(format: "%.2f", found.alpha))/\(Int(bounds.width))x\(Int(bounds.height))" : ""
-            return
-        }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = window.traitCollection.displayScale
-        format.opaque = false
-        // Mac gate (1.18.1, T3): the floating bar is a full-width strip drawn black outside its capsule. The whole bar is
-        // drawn and the page shows only its capsule (`PigPopUpTabBarPicture`'s mask). Codex check of 664 (medium): a
-        // floating bar whose capsule is not found is left as it is (sharp under the scrim), never pictured whole.
-        let shape = Self.capsule(in: found)
-        guard shape != nil || found is UITabBar else { miss = popUpUp ? "nocapsule" : ""; return }
-        var drawn = false
-        let picture = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
-            drawn = found.drawHierarchy(in: bounds, afterScreenUpdates: false)
-        }
-        guard drawn else { miss = "nodraw"; return }
-        miss = ""
-        capsule = shape
-        frame = found.convert(bounds, to: window)
-        bar = found
-        alpha = found.alpha
-        image = picture
-    }
-
-    /// Codex review of 1.18.1 (medium): the page's size changed (a turn, Stage Manager, Split View). A picture taken
-    /// before is the old layout's size and place, so the bar comes back now (sharp under the scrim, as before #402, never
-    /// off-centre or left over where the new layout hides it); once the new layout has been drawn, it is pictured again
-    /// if a pop-up is still up and the bar is still shown (`update`, which looks the bar up again).
-    @ObservationIgnored private var relayout: Task<Void, Never>?
-    private static let relayoutDelay: Duration = .milliseconds(400)
-    func layoutChanged(popUpUp: @escaping @MainActor () -> Bool, reduceTransparency: @escaping @MainActor () -> Bool,
-                       pictured: @escaping @MainActor () -> Void) {
-        // Codex round 2 (medium): a picture up, or one waiting to be taken again (a resize still going on, Stage Manager,
-        // Split View): each change restores and waits again, so the last one pictures the settled layout.
-        let wanted = image != nil || relayout != nil
-        relayout?.cancel()
-        relayout = nil
-        guard wanted else { return }
-        if image != nil { restore() }
-        relayout = Task { [weak self] in
-            try? await Task.sleep(for: PigPopUpTabBarStandIn.relayoutDelay)
-            guard !Task.isCancelled, let self, self.image == nil, popUpUp() else { return }
-            self.update(popUpUp: true, reduceTransparency: reduceTransparency())
-            pictured()
-        }
-    }
-
-    /// The picture is in the page: the bar itself goes (not before, so the bar never blinks out).
-    func pictureShown() {
-        guard image != nil, let bar else { return }
-        bar.alpha = 0
-    }
-
-    /// The bar is back and the picture goes.
-    func restore() {
-        returning?.cancel()
-        returning = nil
-        if image == nil { relayout?.cancel(); relayout = nil }
-        bar?.alpha = alpha
-        bar = nil
-        image = nil
-        capsule = nil
-    }
-
-    /// The tab bar of the TabView under the key window's root (the iPad's tabs, `LibraryView`). Mac gate (1.18.1): on
-    /// iPadOS 26 and later the bar drawn at the top is the tab container's floating bar, a view of its own, and the
-    /// controller's `tabBar` is in no window; the floating bar is found by its class, the outermost one shown.
-    private static func systemBar() -> UIView? {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .compactMap { $0.keyWindow }
-            .first
-        guard let root = window?.rootViewController, let tabs = tabs(in: root) else { return nil }
-        if tabs.tabBar.window != nil { return tabs.tabBar }
-        return floatingBar(in: tabs.view)
-    }
-
-    private static func floatingBar(in view: UIView) -> UIView? {
-        var level = [view]
-        for _ in 0..<12 where !level.isEmpty {
-            if let found = level.first(where: { String(describing: type(of: $0)).hasSuffix("FloatingTabBar") && $0.window != nil }) {
-                return found
-            }
-            level = level.flatMap(\.subviews)
-        }
-        return nil
-    }
-
-    /// The floating bar's capsule, in the bar's points: only it is shown (the strip around it draws black).
-    private(set) var capsule: CGRect?
-    /// What is shown of the picture, in window points.
-    var shownFrame: CGRect { capsule.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) } ?? frame }
-
-    /// The floating bar's capsule (iPadOS 26 and later), in the bar's points: its tabs (the item cells, found by their
-    /// class) and the capsule's 4 pt edge above and below; nil on a plain bar or when no tab is laid out.
-    private static func capsule(in bar: UIView) -> CGRect? {
-        guard !(bar is UITabBar) else { return nil }
-        var cells: [UIView] = []
-        var level = bar.subviews
-        for _ in 0..<8 where !level.isEmpty {
-            cells += level.filter { String(describing: type(of: $0)).hasSuffix("TabBarItemCell") && !$0.isHidden && !$0.bounds.isEmpty }
-            level = level.flatMap(\.subviews)
-        }
-        guard !cells.isEmpty else { return nil }
-        let tabs = cells.map { $0.convert($0.bounds, to: bar) }.reduce(CGRect.null) { $0.union($1) }
-        // the capsule is the tabs' own width, 4 pt taller above and below
-        return tabs.insetBy(dx: 0, dy: -4).intersection(bar.bounds)
-    }
-
-    /// UI tests: why the last look found no picture to take.
-    @ObservationIgnored private(set) var miss = ""
-
-    private static func describeRoot() -> String {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.compactMap { $0.keyWindow }.first
-        guard let root = window?.rootViewController else { return "noroot" }
-        func walk(_ c: UIViewController, _ depth: Int) -> [String] {
-            guard depth < 4 else { return [] }
-            return [String(describing: type(of: c))] + c.children.flatMap { walk($0, depth + 1) }
-        }
-        return walk(root, 0).prefix(8).joined(separator: ">")
-    }
-
-    private static func tabs(in controller: UIViewController) -> UITabBarController? {
-        if let tabs = controller as? UITabBarController { return tabs }
-        for child in controller.children {
-            if let found = tabs(in: child) { return found }
-        }
-        return nil
     }
 }
-
-/// #402: the system tab bar's picture where the bar is, inside the page the pop-up blurs (`PigPopUpRoot`).
-private struct PigPopUpTabBarPicture: View {
-    let standIn: PigPopUpTabBarStandIn
-
-    var body: some View {
-        GeometryReader { proxy in
-            if let image = standIn.image {
-                let origin = proxy.frame(in: .global).origin
-                let frame = standIn.frame
-                Image(uiImage: image)
-                    .resizable()
-                    .frame(width: frame.width, height: frame.height)
-                    .mask(alignment: .topLeading) {
-                        if let capsule = standIn.capsule {
-                            Capsule()
-                                .frame(width: capsule.width, height: capsule.height)
-                                .offset(x: capsule.minX, y: capsule.minY)
-                        } else {
-                            Rectangle()
-                        }
-                    }
-                    .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
-                    .onAppear { standIn.pictureShown() }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-#endif
 
 /// The backdrop and the pop-up, over the blurred page.
 private struct PigPopUpLayer: View {
