@@ -18,7 +18,9 @@ enum UpcomingPagesFixture {
     private static let day = 24 * hour
 
     /// The front answer with the Chiefs (followed) an hour away on ESPN HD and the F1 race in two hours on Fox Sports.
-    static func front(now: Double) throws -> [String: Any] {
+    /// #437 (Codex R1, high): `nothingComingUp`, neither: the near window holds nothing to come (only the live games), so
+    /// Following's first page is the season's schedule alone.
+    static func front(now: Double, nothingComingUp: Bool = false) throws -> [String: Any] {
         let fixture = try UIFixture.url("sport-front-0381.json")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         var games = json["games"] as? [[String: Any]] ?? []
@@ -37,6 +39,7 @@ enum UpcomingPagesFixture {
                 break
             }
         }
+        if nothingComingUp { games.removeAll { [chiefs, f1].contains($0["id"] as? String ?? "") } }
         json["games"] = games
         return json
     }
@@ -101,9 +104,9 @@ final class SportUpcomingPagedUITests: XCTestCase {
         }
     }
 
-    private func launch(team: String? = nil) throws -> XCUIApplication {
+    private func launch(team: String? = nil, nothingComingUp: Bool = false) throws -> XCUIApplication {
         let now = Date().timeIntervalSince1970 * 1000
-        let front = try UpcomingPagesFixture.front(now: now)
+        let front = try UpcomingPagesFixture.front(now: now, nothingComingUp: nothingComingUp)
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
@@ -183,6 +186,23 @@ final class SportUpcomingPagedUITests: XCTestCase {
         sleep(1)
         attach(app, "sport-upcoming-paged-team")
     }
+
+    /// #437 (Codex R1, high): nothing coming up in the near window (between race weekends) but games later in the season:
+    /// Coming up stays, with its empty words and its button, and the button opens Upcoming on the season's games.
+    @MainActor
+    func testAnEmptyNearWindowStillOpensUpcoming() throws {
+        let app = try launch(nothingComingUp: true)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.home.comingUp.empty"].firstMatch.waitForExistence(timeout: 5), "the lane's empty words")
+        let button = any["sport.home.button.comingUp"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "the All coming up button")
+        walk(app, to: button) { button.hasFocus || self.focused(app).identifier == "sport.home.button.comingUp" }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["sport.upcoming"].firstMatch.waitForExistence(timeout: 5), "Upcoming opened")
+        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
+        sleep(1)
+        attach(app, "sport-upcoming-paged-empty-window")
+    }
 }
 #endif
 
@@ -201,9 +221,9 @@ final class IPadSportUpcomingPagedUITests: XCTestCase {
         }
     }
 
-    private func open(team: String? = nil) throws -> XCUIApplication {
+    private func open(team: String? = nil, nothingComingUp: Bool = false) throws -> XCUIApplication {
         let now = Date().timeIntervalSince1970 * 1000
-        let front = try UpcomingPagesFixture.front(now: now)
+        let front = try UpcomingPagesFixture.front(now: now, nothingComingUp: nothingComingUp)
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
@@ -258,6 +278,19 @@ final class IPadSportUpcomingPagedUITests: XCTestCase {
         XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
         sleep(1)
         attach(app, "sport-upcoming-paged-ipad-team")
+    }
+
+    /// #437 (Codex R1, high): nothing coming up in the near window but games later in the season: the empty Coming up lane
+    /// keeps its words and its button, which opens Upcoming on the season's games.
+    @MainActor
+    func testAnEmptyNearWindowStillOpensUpcoming() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = try open(nothingComingUp: true)
+        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
+        sleep(1)
+        attach(app, "sport-upcoming-paged-ipad-empty-window")
     }
 }
 #endif

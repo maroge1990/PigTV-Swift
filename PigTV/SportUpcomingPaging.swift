@@ -140,11 +140,14 @@ nonisolated struct SportUpcomingPage: Decodable, Equatable, Sendable {
 nonisolated struct SportUpcomingQuery: Equatable, Hashable, Sendable {
     var scope: SportScheduleRules.Scope
     var team: String? = nil
+    /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home's probe asks for 1.
+    var limit: Int? = nil
 
-    /// The route's query: `scope`, `team` when set, `cursor` for a page after the first.
+    /// The route's query: `scope`, `team` when set, `limit` when set, `cursor` for a page after the first.
     func items(cursor: String?) -> [URLQueryItem] {
         var out = [URLQueryItem(name: "scope", value: scope.rawValue)]
         if let team { out.append(URLQueryItem(name: "team", value: team)) }
+        if let limit { out.append(URLQueryItem(name: "limit", value: String(limit))) }
         if let cursor { out.append(URLQueryItem(name: "cursor", value: cursor)) }
         return out
     }
@@ -157,6 +160,17 @@ nonisolated enum SportUpcomingPaging {
 
     /// The quiet line under the list when `complete` is false.
     static let incompleteWords = "Some games could not be loaded"
+
+    /// #437 (Codex R1, high): the Sport home's question when its near window has nothing coming up (`comingUp`, the
+    /// Coming up lane's count from `/front`): Following's first page, one item, so an account with nothing in the next
+    /// 72 hours but games or race weekends later in the season (F1 between race weekends) keeps the Coming up lane and
+    /// its button into Upcoming. Nil when the lane has cards (its button is there already).
+    static func probe(comingUp: Int) -> SportUpcomingQuery? {
+        comingUp == 0 ? SportUpcomingQuery(scope: .following, limit: 1) : nil
+    }
+
+    /// The probe's answer: Upcoming holds something later in the season.
+    static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
 
     /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
     /// is never listed twice).

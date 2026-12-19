@@ -115,6 +115,9 @@ struct SportHomePage: View {
     @State private var arrival: SportsGame.ID?
     /// Codex 1.14.0 R2 (medium): bumped by each opening, so a list already open (or closing) is a new presentation.
     @State private var generation = 0
+    /// #437 (1.20.0 Codex R1, high): with nothing coming up in the near window, Upcoming (C-AC) still holds games or race
+    /// weekends later in the season: Coming up stays, with its button (`SportUpcomingPaging.probe`).
+    @State private var laterUpcoming = false
     @Environment(\.sportPresenter) private var presenter
     #if os(tvOS)
     @FocusState private var focus: String?
@@ -136,6 +139,29 @@ struct SportHomePage: View {
         SportSpoilers.hidden(preference: preference, answer: front?.spoilerFree, page: false)
     }
 
+    /// #437 (1.20.0 Codex R1, high): Upcoming's one-item question while the front page's near window has nothing coming
+    /// up; nil before the first answer or while Coming up has cards.
+    private var upcomingProbe: SportUpcomingQuery? {
+        guard let front = model.front else { return nil }
+        return SportUpcomingPaging.probe(comingUp: SportHomeRules.comingUp(front).count)
+    }
+
+    /// Asks Upcoming (C-AC) for its first item. A server without `sportUpcoming` (no fetch), a 404 or any failure: nothing
+    /// later (the lane as before); a cancelled ask (the window changed again) leaves the answer to the next one.
+    private func probeUpcoming(_ query: SportUpcomingQuery?) async {
+        guard let query, let fetch = SportUpcomingLoader.fetch(for: browse.client) else {
+            laterUpcoming = false
+            return
+        }
+        do {
+            let page = try await fetch(query, nil)
+            laterUpcoming = SportUpcomingPaging.holdsLater(page)
+        } catch {
+            if UserMessage.isCancellation(error) { return }
+            laterUpcoming = false
+        }
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             GeometryReader { proxy in
@@ -155,6 +181,8 @@ struct SportHomePage: View {
         // Catch up is this login's recordings: read when the page appears (the shared list, if not fresh).
         .task { await browse.loadRecordingsIfStale(quietly: true) }
         .onChange(of: f1.hidesSpoilers) { Task { await model.load() } }
+        // #437 (Codex R1, high): asked again whenever the near window empties (or fills: then nothing is asked).
+        .task(id: upcomingProbe) { await probeUpcoming(upcomingProbe) }
         .sportRecordFlow(flow, app: app)
         .pigPopUp(item: $list, afterClose: afterListClosed) { shown in
             #if os(tvOS)
@@ -225,13 +253,16 @@ struct SportHomePage: View {
         let catchUp = SportHomeRules.catchUp(browse.recordings) { browse.isBeingRemoved($0) }
         let live = SportHomeRules.live(front)
         let comingUp = SportHomeRules.comingUp(front)
-        if front.isEmpty && catchUp.isEmpty && live.isEmpty && comingUp.isEmpty {
+        // #437 (Codex R1, high): Upcoming's later games keep the lanes (Coming up's button into Upcoming).
+        let later = comingUp.isEmpty && laterUpcoming
+        if SportHomeRules.pageEmpty(frontEmpty: front.isEmpty, catchUp: catchUp.count, live: live.count,
+                                    comingUp: comingUp.count, later: later) {
             SportFollowEmpty(app: app, settings: browse.sportFollowsEnabled)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // #426 item 7: the sparse home's lanes (no Catch up: Live now or Coming up takes two).
             let lanes = SportHomeRules.lanes(catchUp: catchUp.count, live: live.count, comingUp: comingUp.count,
-                                             rows: layout.rows)
+                                             rows: layout.rows, later: later)
             let limit = { (column: SportHomeRules.Column) in lanes.first { $0.column == column }?.limit ?? 0 }
             let sections = ForEach(lanes, id: \.column) { lane in
                 switch lane.column {
@@ -248,7 +279,7 @@ struct SportHomePage: View {
                         }
                     }
                 case .comingUp:
-                    section(lane, count: comingUp.count, layout: layout, front: front) {
+                    section(lane, count: comingUp.count, layout: layout, front: front, later: later) {
                         laneCards(comingUp, lane: lane, layout: layout) { game in
                             gameCard(game, kind: .comingUp, front: front, layout: layout, now: now)
                         }
@@ -328,7 +359,8 @@ struct SportHomePage: View {
     }
 
     private func section<Cards: View>(_ lane: SportHomeRules.Lane, count: Int, layout: SportHomeLayout,
-                                      front: SportFront, @ViewBuilder cards: () -> Cards) -> some View {
+                                      front: SportFront, later: Bool = false,
+                                      @ViewBuilder cards: () -> Cards) -> some View {
         let column = lane.column
         let width = CGFloat(layout.laneWidth(span: lane.span))
         return VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
@@ -341,8 +373,9 @@ struct SportHomePage: View {
             } else {
                 cards()
             }
-            // #432 (A2, B2): the lane's button under its cards, at the lane's width; an empty lane has none (its words).
-            if SportHomeRules.opens(count: count) { laneButton(column) }
+            // #432 (A2, B2): the lane's button under its cards, at the lane's width; an empty lane has none (its words),
+            // except an empty Coming up while Upcoming holds later games (#437 Codex R1: its words, then the button).
+            if SportHomeRules.opens(column, count: count, later: later) { laneButton(column) }
         }
         .frame(width: layout.stacked ? nil : width, alignment: .topLeading)
         #if os(tvOS)

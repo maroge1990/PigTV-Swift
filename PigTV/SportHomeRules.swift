@@ -102,14 +102,16 @@ nonisolated enum SportHomeRules {
     /// all three widths and every slot, 3 x `rows` (9, or 12 on a four-row iPad), its button full width under it, so
     /// "only games to come" is the whole page of Coming up (and only live games the whole page of Live now). With anything to catch up on, or nothing at all
     /// (the page's empty state, or each lane's words), the three lanes of one width each. `rows`: cards in one lane.
-    static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int) -> [Lane] {
+    /// #437 (1.20.0 Codex R1, high): `later`, Upcoming (C-AC) holds games past the near window: an empty Coming up is
+    /// never left out (Live now takes two lanes, Coming up keeps one: its words and its button into Upcoming).
+    static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int, later: Bool = false) -> [Lane] {
         func one(_ column: Column) -> Lane { Lane(column: column, span: 1, limit: rows) }
         func two(_ column: Column) -> Lane { Lane(column: column, span: 2, limit: 2 * rows) }
         func three(_ column: Column) -> Lane { Lane(column: column, span: 3, limit: 3 * rows) }
         guard catchUp == 0, live + comingUp > 0 else { return [one(.catchUp), one(.liveNow), one(.comingUp)] }
         // Mark, 19 Dec 2026: with only one lane left it fills the page, every slot (9, or 12 on a four-row iPad)
         if live == 0 { return [three(.comingUp)] }
-        if comingUp == 0 { return [three(.liveNow)] }
+        if comingUp == 0 { return later ? [two(.liveNow), one(.comingUp)] : [three(.liveNow)] }
         if live > rows { return [two(.liveNow), one(.comingUp)] }
         return [one(.liveNow), two(.comingUp)]
     }
@@ -124,6 +126,18 @@ nonisolated enum SportHomeRules {
 
     /// A lane's button (#432) opens its full list only when it has something in it.
     static func opens(count: Int) -> Bool { count > 0 }
+
+    /// #437 (1.20.0 Codex R1, high): Coming up's button also opens Upcoming when its near window is empty but Upcoming
+    /// (C-AC) holds games or race weekends later in the season (`later`); the lane keeps its empty words above it.
+    static func opens(_ column: Column, count: Int, later: Bool) -> Bool {
+        opens(count: count) || (column == .comingUp && later)
+    }
+
+    /// The page's own empty state (`SportFollowEmpty`) in place of the lanes: nothing in the answer or in any lane, and
+    /// (#437 Codex R1) nothing later in Upcoming either.
+    static func pageEmpty(frontEmpty: Bool, catchUp: Int, live: Int, comingUp: Int, later: Bool) -> Bool {
+        frontEmpty && catchUp == 0 && live == 0 && comingUp == 0 && !later
+    }
 
     /// A lane button's focus and accessibility key (#432).
     static func buttonID(_ column: Column) -> String { "sport.home.button.\(column.rawValue)" }

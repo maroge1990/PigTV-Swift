@@ -347,4 +347,39 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertNil(SportUpcomingPaging.followName(team: "Bears", games: games, follows: follows), "not followed")
         XCTAssertNil(SportUpcomingPaging.followName(team: "Carlton", games: games, follows: follows))
     }
+
+    // MARK: Codex R1 (high): Upcoming with an empty near window
+
+    /// Nothing coming up in the next 72 hours: the Sport home asks Following's first page for one item; with cards in
+    /// Coming up it asks nothing (the lane's button is there already).
+    func testAnEmptyNearWindowAsksUpcomingForOneItemOfFollowing() {
+        let probe = SportUpcomingPaging.probe(comingUp: 0)
+        XCTAssertEqual(probe, SportUpcomingQuery(scope: .following, limit: 1))
+        XCTAssertEqual(probe?.items(cursor: nil), [URLQueryItem(name: "scope", value: "following"),
+                                                   URLQueryItem(name: "limit", value: "1")])
+        XCTAssertNil(SportUpcomingPaging.probe(comingUp: 2), "Coming up has cards: nothing asked")
+        XCTAssertTrue(SportUpcomingPaging.holdsLater(Self.page([Self.schedule("a", start: Self.nowMs + 9 * Self.day)])))
+        XCTAssertFalse(SportUpcomingPaging.holdsLater(Self.page([])))
+    }
+
+    /// F1 between race weekends: games live, nothing in the near window, nothing to catch up on, but Upcoming holds the
+    /// season's later games: Coming up is not left out by the sparse layout (#426), keeps its empty words and its button.
+    func testAnEmptyComingUpStaysWithItsButtonWhenUpcomingHoldsLaterGames() {
+        typealias Lane = SportHomeRules.Lane
+        let lanes = SportHomeRules.lanes(catchUp: 0, live: 2, comingUp: 0, rows: 3, later: true)
+        XCTAssertEqual(lanes, [Lane(column: .liveNow, span: 2, limit: 6), Lane(column: .comingUp, span: 1, limit: 3)])
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 2, comingUp: 0, rows: 3),
+                       [Lane(column: .liveNow, span: 3, limit: 9)], "nothing later: Live now fills the page, as 1.19.0")
+        XCTAssertTrue(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 0, rows: 3, later: true).contains { $0.column == .comingUp })
+        XCTAssertTrue(SportHomeRules.lanes(catchUp: 1, live: 0, comingUp: 0, rows: 3, later: true).contains { $0.column == .comingUp })
+        XCTAssertTrue(SportHomeRules.opens(.comingUp, count: 0, later: true), "the empty lane's button opens Upcoming")
+        XCTAssertFalse(SportHomeRules.opens(.comingUp, count: 0, later: false), "nothing later: words only, as 1.19.0")
+        XCTAssertFalse(SportHomeRules.opens(.liveNow, count: 0, later: true))
+        XCTAssertFalse(SportHomeRules.opens(.catchUp, count: 0, later: true))
+        XCTAssertTrue(SportHomeRules.opens(.comingUp, count: 3, later: false))
+        XCTAssertEqual(SportHomeRules.Column.comingUp.emptyWords, "Nothing coming up", "the lane keeps its empty words")
+        XCTAssertFalse(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: true),
+                       "the lanes, not the page's empty state")
+        XCTAssertTrue(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: false))
+    }
 }
