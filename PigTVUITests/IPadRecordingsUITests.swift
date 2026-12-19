@@ -119,6 +119,40 @@ final class IPadRecordingsUITests: XCTestCase {
         #endif
     }
 
+    /// #441 (1.20.0; fails before: the strip at about y 216 in portrait): the section strip starts at y 100 in window
+    /// points, where Sport, TV Guide and Settings start, in both orientations and in all three sections. T3: each
+    /// section's shot, and Sport's beside it.
+    @MainActor
+    func testTheStripStartsWhereTheOtherTabsStart() throws {
+        #if os(iOS)
+        try padOnly()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            let app = try launch(orientation)
+            for section in ["recorded", "scheduled", "recurring"] {
+                let pill = app.buttons["recordings.section.\(section)"]
+                XCTAssertTrue(pill.waitForExistence(timeout: 10), "the \(section) pill")
+                if section != "recorded" {
+                    pill.tap()
+                    XCTAssertTrue(waitUntil { pill.isSelected }, "\(section) shown")
+                }
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertEqual(pill.frame.minY, 100, accuracy: 1, "\(name(orientation)), \(section): the strip at y 100")
+                attach(app, "1200-recordings-top-\(section)-\(device)-\(name(orientation))")
+            }
+            let sport = app.buttons["Sport"]
+            if sport.exists {
+                sport.tap()
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "1200-sport-top-\(device)-\(name(orientation))")
+            }
+            app.terminate()
+        }
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
     /// R6, 1.17.0: the recording card now opens only for a recording with nothing to play yet (31, recording without a
     /// start to play from): no Watch, Delete; a tap outside closes it. (1.11.0's four one-width buttons belonged to a
     /// finished recording's card, which a tap now plays instead.)

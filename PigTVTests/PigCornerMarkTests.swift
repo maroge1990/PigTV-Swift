@@ -70,6 +70,21 @@ final class PigCornerMarkTests: XCTestCase {
         XCTAssertEqual(60 + PigTabRootLayout.topPadding(pageMinY: 60.4), 140, accuracy: 0.5)
     }
 
+    /// #441 (1.20.0; fails before: Recorded added its own 100 below the iPad's top inset, its strip near y 216): the iPad's
+    /// Recordings page adds no top of its own and is placed by `padTabRootTop`, whose padding puts its content at y 100 in
+    /// window points whatever the page's own top (the status bar and tab bar inset, or none).
+    func testTheIPadRecordingsStartAt100InTheWindow() throws {
+        XCTAssertEqual(RecordedLayout.top, 0, "no top of its own")
+        for pageMinY: CGFloat in [0, 24, 74, 116] {
+            XCTAssertEqual(pageMinY + PigTabRootLayout.topPadding(pageMinY: pageMinY, contentTop: CGFloat(PadMetrics.contentTop)),
+                           100, accuracy: 0.5, "a page from y \(pageMinY): the strip at y 100")
+        }
+        let recordings = try SourceFiles.text("RecordingsView.swift")
+        XCTAssertTrue(recordings.contains(#".padTabRootTop("recordings")"#), "the iPad's Recorded page is placed like Settings")
+        let recorded = try SourceFiles.text("RecordedPage.swift")
+        XCTAssertFalse(recorded.contains("static let top = CGFloat(PadMetrics.contentTop)"), "no screen-top constant under the inset")
+    }
+
     /// D4 (spec test): the splash's landing rect is the corner mark's frame on every tab root it can open on, and the flight
     /// ends at 66 high.
     func testTheSplashLandsOnTheCornerMarkOnEveryTabRoot() {

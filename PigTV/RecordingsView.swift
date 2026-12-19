@@ -405,6 +405,8 @@ struct RecordingsView: View {
     /// The iPad: a recording's details are its card.
     private var recordedPad: some View {
         recordedPage(openDetails: { padCard = .recording($0.id) })
+        // 1.20.0 (#441): the strip starts at y 100 in window points, measured from the screen's top like the other tabs.
+        .padTabRootTop("recordings")
         .pigPopUp(item: $padCard, afterClose: {
             guard let after = padAfter else { return }
             padAfter = nil

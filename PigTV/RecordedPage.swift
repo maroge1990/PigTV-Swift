@@ -21,7 +21,10 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     #else
     var margin: CGFloat { CGFloat(PadMetrics(width: Double(width), height: 0).margin) }
     static let gap: CGFloat = 16
-    static let top = CGFloat(PadMetrics.contentTop)
+    /// 1.20.0 (#441): nothing of its own. The page sits inside the top safe area, so `PadMetrics.contentTop` (100, from
+    /// the screen's top) added here came below the status bar and tab bar inset too and started the strip near y 216; the
+    /// host's `padTabRootTop` now puts the strip at y 100 in window points, as on Sport, TV Guide and Settings.
+    static let top: CGFloat = 0
     #endif
 
     #if os(tvOS)
