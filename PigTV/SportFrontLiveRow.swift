@@ -530,6 +530,10 @@ struct SportGameTileStyle: ButtonStyle {
     var press: Binding<SportListPress>? = nil
     @Environment(\.isFocused) private var focused
 
+    init(press: Binding<SportListPress>? = nil) {
+        self.press = press
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         #if os(tvOS)
