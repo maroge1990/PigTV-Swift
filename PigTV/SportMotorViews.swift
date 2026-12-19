@@ -365,7 +365,7 @@ struct F1TileRow: View {
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportPageMetrics.radius))
         .modifier(F1TileMenu(flow: flow, event: airing, finished: session.map { SportMotorText.finished($0, now: Date()) } ?? true,
-                             card: session?.card))
+                             card: session?.card, watching: event))
         .accessibilityIdentifier("f1.session.\(tile.id)")
     }
 
@@ -460,10 +460,15 @@ private struct F1TileMenu: ViewModifier {
     let finished: Bool
     /// #347: the session's front card id (its recording's game).
     var card: String? = nil
+    /// #384 (Codex sign-off of Apple 319): the session's event at now, for watching (a live overrun stretches the window
+    /// of a channel with no airing times of its own); `event`, the session's own airing, stays for every recording
+    /// action. Judged on `event` alone, such a tile lost its hold menu once past its estimated end.
+    var watching: SportEvent? = nil
 
     func body(content: Content) -> some View {
-        if let flow, let event, event.best != nil, SportCardRules.hold(event, finished: finished, now: Date()).offersAnything {
-            content.contextMenu { SportCardMenu(flow: flow, game: nil, event: event, card: card) }
+        if let flow, let event, event.best != nil,
+           SportCardRules.hold(watching: watching ?? event, recording: event, finished: finished, now: Date()).offersAnything {
+            content.contextMenu { SportCardMenu(flow: flow, game: nil, event: event, card: card, watchEvent: watching) }
         } else {
             content
         }

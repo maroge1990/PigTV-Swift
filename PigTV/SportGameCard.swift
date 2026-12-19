@@ -282,18 +282,22 @@ struct SportCardMenu: View {
     var team: String? = nil
     /// #347: a sport page item's front card id (an F1 session, a fixture or a cricket match with no `game`).
     var card: String? = nil
+    /// #384: the event to watch when it is not `event` (an F1 session's live overrun, its untimed channels' window
+    /// stretched to now): Watch another channel and Choose quality use it; every recording action keeps `event`.
+    var watchEvent: SportEvent? = nil
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.sportMenuGate) private var gate
 
     var body: some View {
         let now = Date()
         let shown = SportCardRules.menuEvent(game: game, event: event)
-        let hold = SportCardRules.hold(game: game, event: event, now: now)
+        let hold = SportCardRules.menuHold(game: game, event: event, watchEvent: watchEvent, now: now)
         if let shown, SportHoldMenu.twoRowsHere {
+            let watching = watchEvent ?? shown
             // 1.12.1 (items E and F): the Apple TV and iPad: Record (or Change recording) and Choose quality, no header.
             let items = hold.record ? flow.menuItems(shown, game: game, team: team, card: card, now: now) : []
-            let feeds = SportHoldMenu.feedsOnAir(shown, now: now)
-            let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: shown)
+            let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
+            let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: watching)
             ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
                 Button(row.title, systemImage: row.systemImage) {
                     let open: @MainActor () -> Void
@@ -301,7 +305,7 @@ struct SportCardMenu: View {
                     case .record, .changeRecording:
                         open = { flow.record(shown, game: game, team: team, card: card) }
                     case .chooseQuality:
-                        open = { presenter?.open(shown, .quality, gameID: game?.id ?? card) }
+                        open = { presenter?.open(watching, .quality, gameID: game?.id ?? card) }
                     }
                     if let gate { gate(open) } else { open() }
                 }
@@ -315,7 +319,7 @@ struct SportCardMenu: View {
             // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
             if hold.watchAnother, SportPage.offersChoice, let presenter {
                 Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") {
-                    let open: @MainActor () -> Void = { presenter.open(shown, .channels, gameID: game?.id ?? card) }
+                    let open: @MainActor () -> Void = { presenter.open(watchEvent ?? shown, .channels, gameID: game?.id ?? card) }
                     if let gate { gate(open) } else { open() }
                 }
                     .accessibilityIdentifier("menu.watchAnother")

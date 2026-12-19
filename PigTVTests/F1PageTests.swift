@@ -350,5 +350,37 @@ extension F1PageTextTests {
         done.status = .done
         XCTAssertEqual(F1PageText.event(done, in: w, now: now).endTime, race.endTime, "only while the server says live")
     }
+
+    /// maroge1990/PigTV#384 (Codex sign-off of Apple 319, medium): a live overrun past the estimated end on two channels
+    /// with no airing times of their own. The tile's hold menu was judged on the session's own airing (kept for
+    /// recording), whose window had ended, so the tile had none (no Watch another channel) while Select still played.
+    /// Now it is watched on the stretched event and recorded on the airing.
+    func testALiveOverrunOnTwoUntimedChannelsKeepsItsHoldMenu() throws {
+        let start = now.timeIntervalSince1970 * 1000 - 3 * 3_600_000
+        let sky = SportEventChannel(sourceId: 1, rawID: "s", name: "Sky Sports F1")
+        let kayo = SportEventChannel(sourceId: 1, rawID: "k", name: "Kayo")
+        let race = F1Session(id: "race", name: "Race", startTime: start, endTime: start + 2 * 3_600_000, status: .live,
+                             channels: [sky, kayo])
+        let w = F1Weekend(round: 21, rounds: 25, name: "Mexico City Grand Prix", circuit: nil, city: nil, country: nil,
+                          phase: .during, info: nil, sessions: [race])
+        let airing = F1PageText.event(race, in: w)
+        let watching = F1PageText.event(race, in: w, now: now)
+        let finished = SportMotorText.finished(race, now: now)
+        XCTAssertFalse(finished, "the server says live")
+        XCTAssertFalse(SportCardRules.hold(airing, finished: finished, now: now).offersAnything,
+                       "the airing alone: no menu (the tile's rule before #384)")
+
+        let hold = SportCardRules.hold(watching: watching, recording: airing, finished: finished, now: now)
+        XCTAssertTrue(hold.offersAnything, "the tile has its hold menu")
+        XCTAssertTrue(hold.watchAnother, "Watch another channel: live on two channel names")
+        XCTAssertEqual(hold.record, SportCardRules.hold(airing, now: now).record, "the RECORD section is the airing's")
+        XCTAssertFalse(hold.remind, "live: no Remind me")
+        XCTAssertEqual(SportCardRules.menuHold(game: nil, event: airing, watchEvent: watching, now: now), hold,
+                       "the menu shows what the tile's gate decided")
+        XCTAssertEqual(SportCardRules.menuHold(game: nil, event: airing, watchEvent: nil, now: now),
+                       SportCardRules.hold(game: nil, event: airing, now: now), "without a watch event, as before")
+        XCTAssertFalse(SportCardRules.hold(watching: watching, recording: airing, finished: true, now: now).offersAnything,
+                       "a finished session still has none")
+    }
 }
 

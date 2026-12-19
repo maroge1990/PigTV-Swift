@@ -698,9 +698,34 @@ final class BrowseModel: ObservableObject {
         // Codex sign-off: only the `/recordings` answer is waited for, never the scheduled list after it.
         if let inFlight = recordingsInFlight { _ = await inFlight.files.value }
         if let at = recordingsPublishedAt, now().timeIntervalSince(at) < maxAge { return recordings }
-        _ = await beginRecordingsLoad(quietly: true).files.value
+        if recordingsInFlight != nil {
+            // maroge1990/PigTV#384 (Codex sign-off of Apple 315–318, medium): the load in flight has published its
+            // `/recordings` answer and is still waiting for the scheduled list; joining it handed back that answer, older
+            // than `maxAge`, so the press chose nothing. The file list is asked for again on its own instead, the
+            // scheduled list still never waited for.
+            _ = await refreshRecordingFiles().value
+        } else {
+            _ = await beginRecordingsLoad(quietly: true).files.value
+        }
         if let at = recordingsPublishedAt, now().timeIntervalSince(at) < maxAge { return recordings }
         return nil
+    }
+
+    /// #384: a `/recordings` read on its own (no scheduled list), for a choice whose load in flight has only a stale file
+    /// list; presses meanwhile join it. Published as a load's file list is (`fetchRecordingFiles`).
+    private var recordingFilesRead: (id: UUID, task: Task<Error?, Never>)?
+
+    private func refreshRecordingFiles() -> Task<Error?, Never> {
+        if let recordingFilesRead { return recordingFilesRead.task }
+        let id = UUID()
+        let began = Date()
+        let task = Task<Error?, Never> {
+            let failure = await self.fetchRecordingFiles(began: began)
+            if self.recordingFilesRead?.id == id { self.recordingFilesRead = nil }
+            return failure
+        }
+        recordingFilesRead = (id, task)
+        return task
     }
 
     func loadFavouritesIfStale(maxAge: TimeInterval = appearMaxAge) async {

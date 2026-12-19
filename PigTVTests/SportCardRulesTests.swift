@@ -353,6 +353,38 @@ final class SportCardRulesTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(joinedAt), 1)
     }
 
+    /// maroge1990/PigTV#384 (Codex sign-off of Apple 315–318, medium): a press once the recordings answer is over 5 s old
+    /// while the same load's scheduled list is still out. Joining that load handed back its stale file list, so the press
+    /// chose nothing; now it asks for `/recordings` again on its own (never waiting for the scheduled list) and chooses
+    /// from that answer.
+    func testAPressAfterAStaleAnswerReadsTheRecordingsAgainWhileTheScheduledListIsOut() async throws {
+        let calls = Locked(0)
+        let http = try LocalHTTPServer { request in
+            switch request.path {
+            case "/api/recordings":
+                calls.value += 1
+                let id = calls.value == 1 ? 7 : 8
+                return .json(#"[{"id":\#(id),"title":"Packers v Bears","status":"completed","gameId":"espn:football/nfl:405"}]"#)
+            case "/api/recordings/scheduled": var r = LocalHTTPServer.Response.json("[]"); r.delay = 4; return r
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1),
+                                 accountID: 1)
+        let first = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge)
+        XCTAssertEqual(first?.map(\.id), [7])
+        XCTAssertEqual(http.requests(path: "/api/recordings/scheduled").count, 1, "the load's scheduled list is out")
+        // The first answer reads as over 5 s old; once the second `/recordings` request has gone, the clock is real.
+        let aged = { calls.value >= 2 ? Date() : Date().addingTimeInterval(10) }
+        let pressedAt = Date()
+        let second = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge, now: aged)
+        XCTAssertEqual(calls.value, 2, "a new /recordings request for the second press")
+        XCTAssertEqual(second?.map(\.id), [8], "chosen from the new answer, not nothing nor the stale list")
+        XCTAssertLessThan(Date().timeIntervalSince(pressedAt), 2, "it waited for the scheduled list (4 s)")
+        XCTAssertEqual(http.requests(path: "/api/recordings/scheduled").count, 1, "no second scheduled read")
+    }
+
     /// Codex sign-off: a finished card pressed just before the session changes (signed out, another account or server)
     /// presents nothing once its recordings arrive.
     func testAPressIsDroppedWhenTheSessionChangesDuringTheFetch() async throws {

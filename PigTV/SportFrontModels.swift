@@ -539,6 +539,26 @@ nonisolated enum SportCardRules {
         done ? Hold() : hold(event, now: now)
     }
 
+    /// maroge1990/PigTV#384 (Codex sign-off of Apple 319, medium): a game watched on one event and recorded on another (an
+    /// F1 session in a live overrun: `F1PageText.event(_:in:now:)` stretches the window of a channel with no airing times,
+    /// while recording keeps the session's own airing). Whether it is live, and Watch another channel, come from
+    /// `watching`; the RECORD section (and Remind me, before it airs) from `recording`.
+    static func hold(watching: SportEvent, recording: SportEvent, finished done: Bool, now: Date) -> Hold {
+        guard !done else { return Hold() }
+        let airing = hold(recording, now: now)
+        guard let live = playable(watching, now: now) else { return airing }
+        return Hold(watchAnother: ChannelGrouping.group(live).count > 1, record: airing.record)
+    }
+
+    /// `SportCardMenu`'s sections: with a `watchEvent` (#384), watched on it and recorded on the menu's event; else
+    /// `hold(game:event:now:)`.
+    static func menuHold(game: SportsGame?, event: SportEvent?, watchEvent: SportEvent?, now: Date) -> Hold {
+        if let watchEvent, let shown = menuEvent(game: game, event: event) {
+            return hold(watching: watchEvent, recording: shown, finished: false, now: now)
+        }
+        return hold(game: game, event: event, now: now)
+    }
+
     /// A game known only by its event (a fixture with no C-R card): the same rule.
     static func select(_ event: SportEvent, now: Date) -> Select {
         guard event.best != nil else { return .none }
