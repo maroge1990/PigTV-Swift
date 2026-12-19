@@ -400,7 +400,7 @@ private struct PigPopUpRoot: ViewModifier {
     private func noteBar() {
         #if DEBUG
         host.tabBarPictured = tabBar.image != nil
-        host.tabBarFrame = tabBar.image != nil ? tabBar.frame : .zero
+        host.tabBarFrame = tabBar.image != nil ? tabBar.shownFrame : .zero
         host.tabBarMiss = tabBar.miss
         #endif
     }
@@ -459,12 +459,18 @@ final class PigPopUpTabBarStandIn {
         let format = UIGraphicsImageRendererFormat()
         format.scale = window.traitCollection.displayScale
         format.opaque = false
+        // Mac gate (1.18.1, T3): the floating bar is a full-width strip drawn black outside its capsule. The whole bar is
+        // drawn and the page shows only its capsule (`PigPopUpTabBarPicture`'s mask). Codex check of 664 (medium): a
+        // floating bar whose capsule is not found is left as it is (sharp under the scrim), never pictured whole.
+        let shape = Self.capsule(in: found)
+        guard shape != nil || found is UITabBar else { miss = popUpUp ? "nocapsule" : ""; return }
         var drawn = false
         let picture = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
             drawn = found.drawHierarchy(in: bounds, afterScreenUpdates: false)
         }
         guard drawn else { miss = "nodraw"; return }
         miss = ""
+        capsule = shape
         frame = found.convert(bounds, to: window)
         bar = found
         alpha = found.alpha
@@ -508,6 +514,7 @@ final class PigPopUpTabBarStandIn {
         bar?.alpha = alpha
         bar = nil
         image = nil
+        capsule = nil
     }
 
     /// The tab bar of the TabView under the key window's root (the iPad's tabs, `LibraryView`). Mac gate (1.18.1): on
@@ -532,6 +539,27 @@ final class PigPopUpTabBarStandIn {
             level = level.flatMap(\.subviews)
         }
         return nil
+    }
+
+    /// The floating bar's capsule, in the bar's points: only it is shown (the strip around it draws black).
+    private(set) var capsule: CGRect?
+    /// What is shown of the picture, in window points.
+    var shownFrame: CGRect { capsule.map { $0.offsetBy(dx: frame.minX, dy: frame.minY) } ?? frame }
+
+    /// The floating bar's capsule (iPadOS 26 and later), in the bar's points: its tabs (the item cells, found by their
+    /// class) and the capsule's 4 pt edge above and below; nil on a plain bar or when no tab is laid out.
+    private static func capsule(in bar: UIView) -> CGRect? {
+        guard !(bar is UITabBar) else { return nil }
+        var cells: [UIView] = []
+        var level = bar.subviews
+        for _ in 0..<8 where !level.isEmpty {
+            cells += level.filter { String(describing: type(of: $0)).hasSuffix("TabBarItemCell") && !$0.isHidden && !$0.bounds.isEmpty }
+            level = level.flatMap(\.subviews)
+        }
+        guard !cells.isEmpty else { return nil }
+        let tabs = cells.map { $0.convert($0.bounds, to: bar) }.reduce(CGRect.null) { $0.union($1) }
+        // the capsule is the tabs' own width, 4 pt taller above and below
+        return tabs.insetBy(dx: 0, dy: -4).intersection(bar.bounds)
     }
 
     /// UI tests: why the last look found no picture to take.
@@ -568,6 +596,15 @@ private struct PigPopUpTabBarPicture: View {
                 Image(uiImage: image)
                     .resizable()
                     .frame(width: frame.width, height: frame.height)
+                    .mask(alignment: .topLeading) {
+                        if let capsule = standIn.capsule {
+                            Capsule()
+                                .frame(width: capsule.width, height: capsule.height)
+                                .offset(x: capsule.minX, y: capsule.minY)
+                        } else {
+                            Rectangle()
+                        }
+                    }
                     .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
                     .onAppear { standIn.pictureShown() }
             }

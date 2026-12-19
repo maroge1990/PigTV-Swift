@@ -465,6 +465,8 @@ final class IPadPopUpMotionUITests: XCTestCase {
             let picture = CGRect(x: drawn[0], y: drawn[1], width: drawn[2], height: drawn[3])
             XCTAssertTrue(picture.insetBy(dx: -2, dy: -2).contains(strip), "the tabs \(strip) are inside the picture \(picture)")
             XCTAssertLessThanOrEqual(picture.height, strip.height + 24, "the picture is the strip, not a bigger view (\(picture))")
+            // Codex check of 663 (medium): and no wider than the tabs with the capsule's edge (a window-wide parent fails)
+            XCTAssertLessThanOrEqual(picture.width, strip.width + 24, "the picture is the capsule, not a wider view (\(picture))")
             XCTAssertEqual(picture.midX, strip.midX, accuracy: 4, "the picture is centred on the tabs")
         }
         tabs[2].tap()
