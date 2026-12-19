@@ -52,10 +52,13 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
 }
 
 /// A card's surface: the league's colour fading into the raised surface, the rose follow tint over a followed team's
-/// game (S4), the card's corner.
+/// game (S4), the card's corner. #424 (1.19.0): the sport's line art over it, lower right and faded, under the card's
+/// text (the card's clip shape cuts it at the corner; on a live card it sits behind the scores).
 struct SportHomeCardSurface: View {
     let league: String?
     var followed = false
+    /// `SportHomeRules.lineArt`: nil draws none.
+    var art: String? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -68,6 +71,7 @@ struct SportHomeCardSurface: View {
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             if followed { shape.fill(Color.pigSelection) }
+            if let art { SportLineArt(sport: art).clipShape(shape) }
         }
         .accessibilityHidden(true)
     }
@@ -234,7 +238,12 @@ struct SportHomeGameCard: View {
         }
         .padding(metrics.padding)
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
-        .background { SportHomeCardSurface(league: game.league, followed: game.followed == true) }
+        .background {
+            SportHomeCardSurface(league: game.league, followed: game.followed == true,
+                                 art: SportHomeRules.lineArt(league: game.league,
+                                                             sport: SportFrontLayout.sport(of: game.league, in: front),
+                                                             compact: false))
+        }
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 
@@ -256,6 +265,8 @@ struct SportHomeCatchUpCard: View {
     let logo: String?
     let client: APIClient?
     let metrics: SportHomeCardMetrics
+    /// #424: the sport's line art (`SportHomeRules.lineArt`); the Sport home passes it, other pages draw none.
+    var art: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -276,7 +287,7 @@ struct SportHomeCatchUpCard: View {
         }
         .padding(metrics.padding)
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
-        .background { SportHomeCardSurface(league: card.league) }
+        .background { SportHomeCardSurface(league: card.league, art: art) }
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 
@@ -348,6 +359,7 @@ struct SportHomeLiveTile: View {
         .padding(.horizontal, metrics.padding)
         .padding(.vertical, metrics.padding * 0.6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // #424: a compact tile draws no line art (`SportHomeRules.lineArt(compact: true)`).
         .background { SportHomeCardSurface(league: game.league, followed: game.followed == true) }
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }

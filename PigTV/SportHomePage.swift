@@ -418,7 +418,10 @@ struct SportHomePage: View {
         return Button {
             SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, app: app)
         } label: {
-            SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics)
+            SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics,
+                                 art: SportHomeRules.lineArt(league: card.league,
+                                                             sport: card.league.map { SportFrontLayout.sport(of: $0, in: front) },
+                                                             compact: false))
         }
         .buttonStyle(SportGameTileStyle())
         #if os(tvOS)

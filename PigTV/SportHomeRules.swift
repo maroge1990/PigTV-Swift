@@ -133,6 +133,16 @@ nonisolated enum SportHomeRules {
     /// A card's focus and accessibility key.
     static func cardID(_ column: Column, _ id: String) -> String { "sport.home.\(column.rawValue).\(id)" }
 
+    // MARK: Line art (#424 item 5)
+
+    /// The sport whose line art a home card draws (`SportLineArt`, lower right, faded, under the text, clipped by the
+    /// card's shape): every one of the 14 catalogue sports, found from the card's sport or else its league. None on a
+    /// compact live tile (the All live games pop-up's), none for a sport with no drawing or a card with no league.
+    static func lineArt(league: String?, sport: String? = nil, compact: Bool) -> String? {
+        guard !compact else { return nil }
+        return SportLineArtRules.sport(sport: sport, league: league)
+    }
+
     // MARK: Marks
 
     /// Q1 (A): "will record" is the rose ring (`PigRecordingMark`), recording now the rose dot; never red, never words.

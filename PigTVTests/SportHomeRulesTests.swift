@@ -277,6 +277,31 @@ final class SportHomeRulesTests: XCTestCase {
                                       + SportHomeLayout.button) + 2 * SportHomeLayout.cardGap + SportHomeLayout.bottom, 1276)
     }
 
+    // MARK: Line art (#424 item 5)
+
+    /// Every home card draws its sport's line art (all 14 sports, through the league); a compact live tile draws none.
+    /// Fails before 1.19.0: no card drew line art (no `lineArt` rule; `SportHomeCardSurface` drew only the tint).
+    func testHomeCardsDrawTheirSportsLineArtAndCompactTilesNone() throws {
+        let leagues = ["AFL": "Australian football", "EPL": "Football", "BBL": "Cricket", "NRL": "Rugby league",
+                       "Super Rugby": "Rugby union", "NBA": "Basketball", "NFL": "American football", "NHL": "Ice hockey",
+                       "MLB": "Baseball", "F1": "Motorsport", "ATP Tour": "Tennis", "PGA Tour": "Golf", "UFC": "Combat",
+                       "Super Netball": "Netball"]
+        XCTAssertEqual(Set(leagues.values), Set(SportLineArtData.strokes.keys), "all 14 drawings are reachable")
+        for (league, sport) in leagues {
+            XCTAssertEqual(SportHomeRules.lineArt(league: league, compact: false), sport, league)
+            XCTAssertNil(SportHomeRules.lineArt(league: league, compact: true), "\(league): a compact tile draws none")
+        }
+        XCTAssertNil(SportHomeRules.lineArt(league: nil, compact: false), "a recording whose game has gone: no league")
+        XCTAssertNil(SportHomeRules.lineArt(league: "Darts", compact: false), "a sport with no drawing")
+        // The page passes the answer's sport (the league itself when the answer names none): the league still decides.
+        let f = try front()
+        let packers = try XCTUnwrap(f.game(Self.packersLive))
+        XCTAssertEqual(SportHomeRules.lineArt(league: packers.league, sport: SportFrontLayout.sport(of: packers.league, in: f),
+                                              compact: false), "American football")
+        XCTAssertEqual(SportHomeRules.lineArt(league: "EPL", sport: "Cricket", compact: false), "Cricket",
+                       "a sport with a drawing wins")
+    }
+
     // MARK: The sparse home (#426 item 7)
 
     /// Mark's rule: no Catch up -> Live now takes two lanes (up to 6) when more than one lane's worth is live; else Live
