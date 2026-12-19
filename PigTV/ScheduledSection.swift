@@ -85,6 +85,7 @@ struct RecordingsScheduledSection: View {
     @State private var choosing: ScheduledRecording?
     /// The row whose action was chosen: focus leaves it for the next row (then the previous) once it has gone.
     @State private var removing: String?
+    @State private var afterToast: String?
     #if os(tvOS)
     @FocusState private var focus: String?
     #endif
@@ -113,6 +114,7 @@ struct RecordingsScheduledSection: View {
             }
         }
         .onChange(of: bookings.map(\.id)) { old, new in moveFocus(old: old, new: new) }
+        .onChange(of: presenter.pendingUndo == nil) { _, gone in refocusAfterToast(gone) }
         .pigPopUp(item: $request, afterClose: runAfter) { asked in
             BookingOptionsCard(request: asked, client: model.client, pick: { picked($0, asked) }, close: { request = nil })
                 .pigPopUpPresentation(width: .narrow)
@@ -321,6 +323,16 @@ struct RecordingsScheduledSection: View {
         action()
     }
 
+    /// Mac gate (1.18.1): the Undo toast takes focus when it appears; when it goes, focus comes back to the row chosen
+    /// after the removal (else the focus engine falls to the tab bar).
+    private func refocusAfterToast(_ gone: Bool) {
+        #if os(tvOS)
+        guard gone, let target = afterToast else { return }
+        afterToast = nil
+        Task { if focus == nil { focus = target } }
+        #endif
+    }
+
     /// Focus after a removal: the next row, else the previous (TV).
     private func moveFocus(old: [Int], new: [Int]) {
         #if os(tvOS)
@@ -331,6 +343,7 @@ struct RecordingsScheduledSection: View {
         removing = nil
         guard let from, removed.contains(from),
               let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from) else { return }
+        afterToast = target
         Task { focus = target }
         #else
         removing = nil
@@ -451,6 +464,7 @@ struct RecordingsRecurringSection: View {
     @State private var request: RuleRequest?
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
     @State private var removing: String?
+    @State private var afterToast: String?
     #if os(tvOS)
     @FocusState private var focus: String?
     #endif
@@ -482,6 +496,7 @@ struct RecordingsRecurringSection: View {
             }
         }
         .onChange(of: groups.flatMap { $0.rules.map(\.id) }) { old, new in moveFocus(old: old, new: new) }
+        .onChange(of: presenter.pendingUndo == nil) { _, gone in refocusAfterToast(gone) }
         .pigPopUp(item: $request, afterClose: runAfter) { asked in
             RuleOptionsCard(request: asked, client: model.client, stop: { stopPicked(asked) }, close: { request = nil })
                 .pigPopUpPresentation(width: .narrow)
@@ -613,6 +628,15 @@ struct RecordingsRecurringSection: View {
         action()
     }
 
+    /// Mac gate (1.18.1): as in Scheduled, focus comes back to the row chosen after a removal once the toast has gone.
+    private func refocusAfterToast(_ gone: Bool) {
+        #if os(tvOS)
+        guard gone, let target = afterToast else { return }
+        afterToast = nil
+        Task { if focus == nil { focus = target } }
+        #endif
+    }
+
     private func moveFocus(old: [Int], new: [Int]) {
         #if os(tvOS)
         let order = old.map { "r:\($0)" }
@@ -622,6 +646,7 @@ struct RecordingsRecurringSection: View {
         removing = nil
         guard let from, removed.contains(from),
               let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from) else { return }
+        afterToast = target
         Task { focus = target }
         #else
         removing = nil

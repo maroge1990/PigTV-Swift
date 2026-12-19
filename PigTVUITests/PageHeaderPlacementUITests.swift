@@ -108,7 +108,10 @@ final class PageHeaderPlacementUITests: XCTestCase {
             XCTAssertEqual(frame.midY, bar.frame.midY, accuracy: 1, "\(name): the pig is not centred on the tab bar \(bar.frame)")
             XCTAssertEqual(corner.value as? String, "shown", "\(name): the pig is not shown with the bar")
             if let reference { XCTAssertEqual(frame, reference, "\(name): the pig moved") } else { reference = frame }
-            XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "\(name): a header row")
+            // 1.17.0 (Mock 12): Recordings' own header is its title and the section strip, in the page's first row.
+            if name != "Recordings" {
+                XCTAssertFalse(app.staticTexts.matching(identifier: "page.header.title").firstMatch.exists, "\(name): a header row")
+            }
             if let key = keys[name] {
                 let top = app.descendants(matching: .any)["page.top.\(key)"]
                 XCTAssertTrue(top.waitForExistence(timeout: 10), "\(name): no content top")

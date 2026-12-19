@@ -1792,6 +1792,10 @@ final class BrowseModel: ObservableObject {
         do {
             switch kind {
             case .recording:
+                #if DEBUG
+                // UI tests (Mac gate, 1.18.1): no server; the toast's end deletes it from the fixture's library.
+                if isFixture { recordings.removeAll { $0.id == id }; actionMessage = "Recording deleted."; return .done }
+                #endif
                 let result: ActionResult = try await client.request("recordings/\(id)", method: "DELETE")
                 guard result.success else { throw PigTVError.message("The server did not confirm the change.") }
                 actionMessage = "Recording deleted."

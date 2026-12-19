@@ -118,6 +118,10 @@ struct RecordedPage<Other: View>: View {
     @State private var askingReview = false
     @State private var gate = RecordedRules.HoldGate()
     @State private var watchPress: UUID?
+    /// Mac gate (1.18.1): the last library card focused (a pop-up holds focus while its Delete runs), and the card to
+    /// focus once the Undo toast, which takes focus, has gone.
+    @State private var lastCard: String?
+    @State private var afterToast: String?
     #if os(tvOS)
     @FocusState private var focus: String?
     #endif
@@ -267,16 +271,25 @@ struct RecordedPage<Other: View>: View {
             if case .group(let id) = panel, !new.contains(id) { panel = nil }
             #if os(tvOS)
             // Default (brief): after a removal focus goes to the next card, else the previous one.
-            if let focused = focus, focused.hasPrefix("l:") {
+            if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
                 let removed = Set(old).subtracting(new)
                 let order = old
                 if let target = RecordedRules.focusAfterRemoval(order: order, removed: removed, focused: String(focused.dropFirst(2))),
                    target != String(focused.dropFirst(2)) {
+                    afterToast = "l:" + target
                     Task { focus = "l:" + target }
                 }
             }
             #endif
         }
+        #if os(tvOS)
+        .onChange(of: focus) { _, now in if let now, now.hasPrefix("l:") { lastCard = now } }
+        .onChange(of: presenter.pendingUndo == nil) { _, gone in
+            guard gone, let target = afterToast else { return }
+            afterToast = nil
+            Task { if focus == nil { focus = target } }
+        }
+        #endif
         .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }
         .pigPopUp(item: $choice, afterClose: runAfter) { asked in
             RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })

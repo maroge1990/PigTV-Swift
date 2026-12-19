@@ -83,18 +83,21 @@ final class RecordedDeleteTests: XCTestCase {
         let markedWhenTold = Locked(false)
         BrowseModel.keptForReplay = {
             told.value += 1
-            if !model.removalLog.inFlight.isEmpty, told.value == 2 { markedWhenTold.value = true }
+            // Each tell follows its own flight's marker: by the nth, at most 2 - n are still in flight.
+            if model.removalLog.inFlight.count > 2 - told.value { markedWhenTold.value = true }
         }
         defer { BrowseModel.keptForReplay = nil }
         model.publishesTopShelf = false
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
-        model.markSigningOut()
+        NoAnswerProtocol.lost.value = []
+        // As AppModel.logout(): commit, mark, then retire the session's model, in one main-actor turn (Codex check of 659,
+        // medium): each delete's lost answer reaches the retired model, which starts no reads and keeps it logged.
         presenter.commitPendingUndo()
-        // Sign out then retires the session's model (AppModel.clearSession): its reads of the lost deletes stop, so each
-        // flight ends (before, the test never retired it, and the reads went on).
-        await waitUntil { model.actionError != nil }
+        model.markSigningOut()
         model.retirePrivateCaches()
         await waitUntil { model.removalLog.inFlight.isEmpty && told.value >= 2 }
+        XCTAssertEqual(Set(NoAnswerProtocol.lost.value.filter { $0.hasPrefix("DELETE") }), ["DELETE /api/recordings/40", "DELETE /api/recordings/41"],
+                       "both deletes were sent and lost on the way")
         let scope = try XCTUnwrap(model.removalScope)
         XCTAssertEqual(Set(model.removalLog.pending(scope: scope).map(\.id)), [40, 41], "both kept for the next sign-in")
         XCTAssertGreaterThanOrEqual(told.value, 2, "the next session is told once each flight ends (in flight: \(model.removalLog.inFlight), error: \(model.actionError ?? "none"), pending: \(model.recordingStore.pendingRemovals))")
@@ -170,6 +173,10 @@ final class RecordedDeleteTests: XCTestCase {
 private final class NoAnswerProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
+    static let lost = Locked<[String]>([])
+    override func startLoading() {
+        Self.lost.value.append("\(request.httpMethod ?? "") \(request.url?.path ?? "")")
+        client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+    }
     override func stopLoading() {}
 }

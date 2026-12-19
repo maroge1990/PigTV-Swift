@@ -70,13 +70,17 @@ final class RecordingsUITests: XCTestCase {
     /// From the tab bar it goes down first (left and right there would change the tab).
     private func walk(_ app: XCUIApplication, to target: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(target.waitForExistence(timeout: 10), "no \(target.identifier)", file: file, line: line)
+        var last = "", verticalStuck = false
         for _ in 0..<30 where !target.hasFocus {
             let at = focused(app)
+            // A press up or down that moved nothing (a short last row has no card under this one): go along first.
+            verticalStuck = !verticalStuck && !last.isEmpty && at.identifier == last
+            last = at.identifier
             if !at.exists || !Self.onPage(at.identifier) {
                 XCUIRemote.shared.press(.down)
             } else {
                 let a = at.frame, b = target.frame
-                if abs(a.midY - b.midY) > max(30, b.height / 2) {
+                if abs(a.midY - b.midY) > max(30, b.height / 2), !verticalStuck {
                     XCUIRemote.shared.press(a.midY < b.midY ? .down : .up)
                 } else {
                     XCUIRemote.shared.press(a.midX < b.midX ? .right : .left)
