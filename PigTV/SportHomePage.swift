@@ -421,7 +421,8 @@ struct SportHomePage: View {
             SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics,
                                  art: SportHomeRules.lineArt(league: card.league,
                                                              sport: card.league.map { SportFrontLayout.sport(of: $0, in: front) },
-                                                             compact: false))
+                                                             compact: false),
+                                 checksContrast: true)
         }
         .buttonStyle(SportGameTileStyle())
         #if os(tvOS)

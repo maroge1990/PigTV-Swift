@@ -125,13 +125,25 @@ struct SportBadge: View {
     var disc: (text: String, color: String?)? = nil
     /// #334: the letters on the monogram disc in place of the name's initials (the player's live games: the team code).
     var monogram: String? = nil
+    /// #425 (1.19.0): on a Sport home card, a logo below 3:1 against the card gets a subtle neutral backing
+    /// (`PigLogoContrast`); off elsewhere.
+    var checksContrast = false
     @State private var decoded: DecodedLogo?
+    @State private var backing: PigLogoContrast.Backing?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if SportFrontText.badgeShowsLogo(logo: logo, decoded: decoded != nil), let decoded {
-                Image(uiImage: decoded.image).resizable().scaledToFit()
-                    .frame(width: size, height: size)
+                if let backing {
+                    Image(uiImage: decoded.image).resizable().scaledToFit()
+                        .padding(size * PigLogoContrast.backingInset)
+                        .frame(width: size, height: size)
+                        .background(PigLogoContrast.colour(backing), in: Circle())
+                } else {
+                    Image(uiImage: decoded.image).resizable().scaledToFit()
+                        .frame(width: size, height: size)
+                }
             } else if let disc {
                 Text(disc.text).font(.system(size: size * 0.34, weight: .heavy)).foregroundStyle(Color.pigOnStatus)
                     .minimumScaleFactor(0.6)
@@ -147,10 +159,29 @@ struct SportBadge: View {
         .accessibilityHidden(true)
         .task(id: logo) {
             decoded = nil
+            backing = nil
             guard let logo, let client, let key = client.artworkKey(logo) else { return }
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
+            if checksContrast, let image = result?.image.cgImage {
+                backing = Self.backing(image, league: league, dark: scheme == .dark)
+            }
             decoded = result
         }
+    }
+
+    /// #425: the backing a badge needs on a Sport home card (`SportHomeCardSurface`: the raised surface, or the surface
+    /// in light appearance, with the league's colour at about the strength it has beside the badge). A 24 x 24 draw.
+    static func backing(_ image: CGImage, league: String, dark: Bool) -> PigLogoContrast.Backing? {
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        func rgb(_ name: String) -> PigLogoContrast.RGB? {
+            guard let colour = UIColor(named: name, in: .main, compatibleWith: traits) else { return nil }
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            guard colour.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+            return PigLogoContrast.RGB(red: Double(red), green: Double(green), blue: Double(blue))
+        }
+        guard let base = rgb(dark ? "PigRaised" : "PigSurface") else { return nil }
+        let card = rgb(SportFrontText.leagueColorName(league)).map { PigLogoContrast.blend($0, over: base, amount: 0.2) } ?? base
+        return PigLogoContrast.backing(badge: PigLogoContrast.averageOpaque(image), card: card)
     }
 }

@@ -143,6 +143,8 @@ struct SportHomeSideRow: View {
     let metrics: SportHomeCardMetrics
     /// #432 item 15: a Live now card's rows fill its height (`SportHomeCardMetrics.liveBadge`).
     var fills = false
+    /// #425: the Sport home's cards back a badge that would vanish on the card (`PigLogoContrast`).
+    var checksContrast = false
 
     private var badgeSize: CGFloat { fills ? metrics.liveBadge : metrics.badge }
     private var nameSize: CGFloat { fills ? metrics.liveName : metrics.name }
@@ -150,7 +152,8 @@ struct SportHomeSideRow: View {
 
     var body: some View {
         HStack(spacing: metrics.padding * 0.55) {
-            SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram)
+            SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram,
+                       checksContrast: checksContrast)
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
             if followed {
                 Image(systemName: "star.fill").font(.system(size: nameSize * 0.6)).foregroundStyle(Color.pigAccentText)
@@ -225,7 +228,7 @@ struct SportHomeGameCard: View {
                         SportHomeSideRow(name: side.name, logo: side.cachedLogo, league: game.league,
                                          monogram: side.abbreviation, followed: stars.contains(index),
                                          score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
-                                         client: client, metrics: metrics, fills: kind == .live)
+                                         client: client, metrics: metrics, fills: kind == .live, checksContrast: true)
                     }
                 }
             } else {
@@ -267,6 +270,8 @@ struct SportHomeCatchUpCard: View {
     let metrics: SportHomeCardMetrics
     /// #424: the sport's line art (`SportHomeRules.lineArt`); the Sport home passes it, other pages draw none.
     var art: String? = nil
+    /// #425: back a badge that would vanish on the card; the Sport home passes true.
+    var checksContrast = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -276,7 +281,8 @@ struct SportHomeCatchUpCard: View {
                 VStack(alignment: .leading, spacing: metrics.padding * 0.7) {
                     ForEach(0..<2, id: \.self) { index in
                         SportHomeSideRow(name: card.sides[index].name, logo: card.sides[index].cachedLogo,
-                                         league: card.league ?? "", client: client, metrics: metrics)
+                                         league: card.league ?? "", client: client, metrics: metrics,
+                                         checksContrast: checksContrast)
                     }
                 }
             } else {

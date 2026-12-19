@@ -30,6 +30,104 @@ enum PigContrast {
     }
 }
 
+/// #425 (1.19.0, pack §8): a team badge that would vanish on its card. The server sends ESPN's dark-background logo where
+/// there is one; when a decoded badge's average opaque colour still has a WCAG contrast below 3:1 against the card's
+/// surface (Swansea's black crest on a near-black card), that badge alone gets a subtle neutral backing. Never a white
+/// disc on every badge. Pure (PigLogoContrastTests).
+nonisolated enum PigLogoContrast {
+    /// An sRGB colour, components 0...1 (gamma-encoded, as an asset catalogue or a decoded PNG holds them).
+    struct RGB: Equatable, Sendable {
+        var red: Double
+        var green: Double
+        var blue: Double
+    }
+
+    /// WCAG 2's minimum for graphics (1.4.11 non-text contrast).
+    static let minimum: Double = 3
+    /// A pixel counts toward a badge's colour at half opacity or more (the clear field round a crest does not).
+    static let opaqueAlpha: UInt8 = 128
+
+    /// WCAG 2 relative luminance.
+    static func luminance(_ colour: RGB) -> Double {
+        func linear(_ value: Double) -> Double {
+            let v = min(1, max(0, value))
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(colour.red) + 0.7152 * linear(colour.green) + 0.0722 * linear(colour.blue)
+    }
+
+    /// WCAG 2 contrast ratio, 1...21, either order.
+    static func ratio(_ a: RGB, _ b: RGB) -> Double {
+        let (first, second) = (luminance(a), luminance(b))
+        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    }
+
+    /// The average colour of the opaque pixels in straight (not premultiplied) RGBA bytes; nil when none is opaque.
+    static func averageOpaque(rgba bytes: [UInt8]) -> RGB? {
+        var sum = (red: 0.0, green: 0.0, blue: 0.0), count = 0.0
+        var index = 0
+        while index + 3 < bytes.count {
+            if bytes[index + 3] >= opaqueAlpha {
+                sum.red += Double(bytes[index]); sum.green += Double(bytes[index + 1]); sum.blue += Double(bytes[index + 2])
+                count += 1
+            }
+            index += 4
+        }
+        guard count > 0 else { return nil }
+        return RGB(red: sum.red / count / 255, green: sum.green / count / 255, blue: sum.blue / count / 255)
+    }
+
+    /// A decoded badge's average opaque colour: drawn small (`side` x `side`, sRGB) and un-premultiplied.
+    static func averageOpaque(_ image: CGImage, side: Int = 24) -> RGB? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = context.data else { return nil }
+        let raw = data.bindMemory(to: UInt8.self, capacity: side * side * 4)
+        var bytes = [UInt8](UnsafeBufferPointer(start: raw, count: side * side * 4))
+        var index = 0
+        while index + 3 < bytes.count {
+            let alpha = Double(bytes[index + 3])
+            if alpha > 0 {
+                for channel in 0..<3 {
+                    bytes[index + channel] = UInt8(min(255, (Double(bytes[index + channel]) * 255 / alpha).rounded()))
+                }
+            }
+            index += 4
+        }
+        return averageOpaque(rgba: bytes)
+    }
+
+    /// `top` laid over `base` at `amount` (0...1).
+    static func blend(_ top: RGB, over base: RGB, amount: Double) -> RGB {
+        let a = min(1, max(0, amount))
+        return RGB(red: base.red + (top.red - base.red) * a, green: base.green + (top.green - base.green) * a,
+                   blue: base.blue + (top.blue - base.blue) * a)
+    }
+
+    /// What goes behind a badge: nothing when its contrast against the card is 3:1 or more (or its colour is unknown);
+    /// below that a light backing on a dark card, a dark one on a light card.
+    enum Backing: Equatable, Sendable { case light, dark }
+
+    static func backing(badge: RGB?, card: RGB) -> Backing? {
+        guard let badge, ratio(badge, card) < minimum else { return nil }
+        return luminance(card) < 0.18 ? .light : .dark
+    }
+
+    /// The backing's colour: a subtle neutral disc (never the rose, never solid white).
+    static func colour(_ backing: Backing) -> Color {
+        switch backing {
+        case .light: Color(white: 0.9).opacity(0.55)
+        case .dark: Color(white: 0.1).opacity(0.5)
+        }
+    }
+
+    /// How far into a badge's frame the logo sits when it has a backing (the disc shows round it).
+    static let backingInset: CGFloat = 0.12
+}
+
 private struct PigContrastBorder<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.colorSchemeContrast) private var contrast
