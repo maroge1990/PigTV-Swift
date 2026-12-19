@@ -132,6 +132,32 @@ private struct GuideTestScreen: View {
     }
 }
 
+/// maroge1990/PigTV#412 (UI tests, DEBUG only): with PIGTV_UI_TEST_GAME_LINK=<game id> on the `front` screen, each Darwin
+/// notification `name` the test runner posts delivers `pigtv://game?id=<game id>` through `AppModel.open`, as the Top
+/// Shelf carousel's game button does, at the moment the test has put the page where it wants it (another tab, a list
+/// open). Without the variable nothing is observed.
+@MainActor
+enum UITestGameLink {
+    nonisolated static let name = "au.markrogers.PigTV.uiTest.gameLink"
+    private static weak var model: AppModel?
+    private static var observing = false
+
+    static func attach(_ model: AppModel) {
+        guard let id = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GAME_LINK"], !id.isEmpty else { return }
+        self.model = model
+        guard !observing else { return }
+        observing = true
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { UITestGameLink.deliver() } }
+        }, name as CFString, nil, .deliverImmediately)
+    }
+
+    private static func deliver() {
+        guard let id = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GAME_LINK"], !id.isEmpty else { return }
+        model?.open(PigTVLink.gameURL(id: id))
+    }
+}
+
 // C-R (#21, D-39, Apple 89): the app on the Home fixture with the server's Sport front page, opening where the app opens
 // (Sport), on the server's own answer given base64 in PIGTV_UI_TEST_FRONT_JSON (PigTVTests/Fixtures/sport-front-0381.json).
 // C-S (Apple 90): with PIGTV_UI_TEST_CRICKET_JSON (the Cricket page's answer, base64) the server also has the Cricket
@@ -158,6 +184,7 @@ private struct SportFrontTestScreen: View {
             #endif
             .preferredColorScheme(fixtureScheme)
             .task {
+                UITestGameLink.attach(model) // #412: PIGTV_UI_TEST_GAME_LINK
                 if let pages = Self.pages { injectPages(pages); return }
                 model.injectHomeFixture(sportFront: true, cricket: Self.cricket != nil)
                 guard let browse = model.browse,

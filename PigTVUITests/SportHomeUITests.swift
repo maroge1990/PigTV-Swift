@@ -7,7 +7,9 @@ import XCTest
 // the first live game; Catch up is newest first and says what is left; Live now's "All live games" button (1.19.0, #432
 // A2: under the cards, the heading no longer a target) opens All live games, which holds focus until Menu returns it to
 // the button; a hold on a card opens its menu where a press acts; the tab bar's
-// clock shows on every tab. Screenshots (sport-home-*) go to the attachments (T3).
+// clock shows on every tab. #412: a Top Shelf game link (PIGTV_UI_TEST_GAME_LINK, sent by a Darwin notification) lands
+// on its card, or opens All live games on it, replacing a list already open. Screenshots (sport-home-*) go to the
+// attachments (T3).
 final class SportHomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -42,11 +44,13 @@ final class SportHomeUITests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: rows).base64EncodedString()
     }
 
-    private func launch(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> XCUIApplication {
+    /// `link` (#412): the game a Top Shelf link names, delivered each time the test calls `sendGameLink()`.
+    private func launch(link: String? = nil, _ change: (inout [String: Any]) -> Void = { _ in }) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-front-0381.json")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         change(&json)
         let app = XCUIApplication()
+        if let link { app.launchEnvironment["PIGTV_UI_TEST_GAME_LINK"] = link }
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: json).base64EncodedString()
@@ -238,6 +242,140 @@ final class SportHomeUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { clock.value as? String == "shown" }, "shown with the tab bar: \(String(describing: clock.value))")
         XCTAssertGreaterThan(clock.frame.minX, 1600, "still top right: \(clock.frame)")
         attach(app, "sport-home-clock-guide")
+    }
+
+    // MARK: Top Shelf links (maroge1990/PigTV#412)
+
+    private static let nba = "espn:basketball/nba:1"
+
+    /// The extra live games `moreLive` adds, in Live now's order after the fixture's two (the followed Packers, then the
+    /// NBA game): index 0 is the third live game, 1 the fourth.
+    private static func extraLive(_ index: Int) -> String { "espn:basketball/nba:\(100 + index)" }
+
+    /// `count` more live games: copies of the fixture's NBA game, unfollowed, each a minute earlier than the one before,
+    /// so Live now (followed first, then the latest start first) lists them after it in `extraLive` order.
+    private static func moreLive(_ count: Int) -> (inout [String: Any]) -> Void {
+        { json in
+            var games = json["games"] as? [[String: Any]] ?? []
+            guard let nba = games.first(where: { $0["id"] as? String == SportHomeUITests.nba }),
+                  let start = (nba["start"] as? NSNumber)?.doubleValue else { return }
+            for index in 0..<count {
+                var game = nba
+                game["id"] = SportHomeUITests.extraLive(index)
+                game["start"] = start - Double(index + 1) * 60_000
+                game["followed"] = false
+                games.append(game)
+            }
+            json["games"] = games
+        }
+    }
+
+    /// The Top Shelf link the app was launched with (`launch(link:)`), delivered now as the carousel's game button does
+    /// (`UITestGameLink`, a Darwin notification the app's DEBUG build observes).
+    private func sendGameLink() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("au.markrogers.PigTV.uiTest.gameLink" as CFString), nil, nil, true)
+    }
+
+    /// Down from a card of `column` to its button under the cards (focus can report on the button or its label).
+    private func toLaneButton(_ app: XCUIApplication, _ column: String) {
+        let button = app.descendants(matching: .any)["sport.home.button.\(column)"].firstMatch
+        let onButton = { self.focused(app).identifier == "sport.home.button.\(column)" || button.hasFocus }
+        for _ in 0..<6 where !onButton() { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(waitUntil(3, onButton), "focus on the \(column) button: \(focused(app).identifier)")
+    }
+
+    /// The All live games list is showing, focused on `game`'s tile, which is inside the card (scrolled into view).
+    private func assertLiveListFocused(on game: String, _ app: XCUIApplication, _ why: String) {
+        let card = listCard(app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "\(why): All live games opened")
+        let heading = app.descendants(matching: .any)["sport.list.heading"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "\(why): the list's heading")
+        XCTAssertTrue(heading.label.contains("Live now"), "\(why): the Live now list: \(heading.label)")
+        let tile = app.buttons["sport.home.list.game.\(game)"]
+        XCTAssertTrue(waitUntil(8) { tile.hasFocus }, "\(why): focus on \(game): \(focused(app).identifier)")
+        XCTAssertTrue(card.frame.insetBy(dx: -24, dy: -24).contains(tile.frame),
+                      "\(why): the tile \(tile.frame) is on screen inside the card \(card.frame)")
+    }
+
+    /// #412 (1): a link to Live now's second card, sent while the TV Guide is up: Sport comes back with focus on that
+    /// card. The link outranks the first arrival's move to the first live game (SportHomeRules.arrivalFocus).
+    @MainActor
+    func testATopShelfLinkToTheSecondLiveCardFromAnotherTabFocusesIt() throws {
+        let app = try launch(link: Self.nba)
+        let any = app.descendants(matching: .any)
+        let card = any["sport.home.liveNow"].buttons["sport.front.game.\(Self.nba)"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the NBA game is a Live now card")
+        let packers = toFirstLive(app)
+        XCTAssertLessThan(packers.frame.minY, card.frame.minY, "the NBA game is the second live card")
+        let barFocus = app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<8 where !barFocus.exists { XCUIRemote.shared.press(.up); usleep(300_000) }
+        XCTAssertTrue(barFocus.exists, "focus in the tab bar: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(any["page.top.guide"].waitForExistence(timeout: 10), "the TV Guide")
+
+        sendGameLink()
+        XCTAssertTrue(waitUntil(10) { card.hasFocus }, "back on Sport, focus on the linked card: \(focused(app).identifier)")
+        XCTAssertFalse(packers.hasFocus, "not moved on to the first live game")
+        XCTAssertFalse(listCard(app).exists, "no list opened for a card the home shows")
+        attach(app, "sport-home-link-card")
+    }
+
+    /// #412 (2): a link to the fourth live game (past Live now's three cards): All live games opens, focused on it.
+    @MainActor
+    func testATopShelfLinkToTheFourthLiveGameOpensAllLiveGamesOnIt() throws {
+        let fourth = Self.extraLive(1)
+        let app = try launch(link: fourth, Self.moreLive(2))
+        _ = toFirstLive(app)
+        let liveNow = app.descendants(matching: .any)["sport.home.liveNow"]
+        XCTAssertTrue(liveNow.buttons["sport.front.game.\(Self.extraLive(0))"].exists, "the third live game is a card")
+        XCTAssertFalse(app.buttons["sport.front.game.\(fourth)"].exists, "the fourth live game has no card on the home")
+
+        sendGameLink()
+        assertLiveListFocused(on: fourth, app, "a link to the fourth live game")
+        attach(app, "sport-home-link-list")
+    }
+
+    /// #412 (3): a link to a Live now game while Coming up's list (Upcoming) is open: that list is replaced by All live
+    /// games, focused on the game.
+    @MainActor
+    func testATopShelfLinkWhileComingUpIsOpenReplacesItWithAllLiveGames() throws {
+        let fourth = Self.extraLive(1)
+        let app = try launch(link: fourth, Self.moreLive(2))
+        let any = app.descendants(matching: .any)
+        _ = toFirstLive(app)
+        let chiefs = any["sport.home.comingUp"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(chiefs.waitForExistence(timeout: 5), "the Chiefs in Coming up")
+        walk(app, to: chiefs)
+        toLaneButton(app, "comingUp")
+        XCUIRemote.shared.press(.select)
+        let upcoming = any["sport.upcoming"].firstMatch
+        XCTAssertTrue(upcoming.waitForExistence(timeout: 5), "Coming up's list is open")
+
+        sendGameLink()
+        XCTAssertTrue(upcoming.waitForNonExistence(timeout: 5), "the Coming up list was replaced")
+        assertLiveListFocused(on: fourth, app, "a link while Coming up is open")
+        attach(app, "sport-home-link-replaces-list")
+    }
+
+    /// #412 (4): a link to a Live now game off screen in All live games while that list is already open: focus moves
+    /// to it, scrolled into view.
+    @MainActor
+    func testATopShelfLinkToAnOffScreenGameWhileAllLiveGamesIsOpenFocusesIt() throws {
+        let last = Self.extraLive(29)
+        let app = try launch(link: last, Self.moreLive(30))
+        _ = toFirstLive(app)
+        toLaneButton(app, "liveNow")
+        XCUIRemote.shared.press(.select)
+        let card = listCard(app)
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "All live games opened")
+        sleep(1)
+        let tile = app.buttons["sport.home.list.game.\(last)"]
+        XCTAssertFalse(tile.exists && card.frame.contains(tile.frame), "the last live game starts off screen: \(tile.frame)")
+
+        sendGameLink()
+        assertLiveListFocused(on: last, app, "a link while All live games is open")
+        attach(app, "sport-home-link-open-list")
     }
 }
 #endif
