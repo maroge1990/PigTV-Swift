@@ -346,10 +346,8 @@ struct SportUpcomingCard: View {
             header(all: all, chosen: chosen)
             if rows.isEmpty, let paging, paging.hasMore {
                 // #437: nothing passes the filters yet, but later pages may hold some: they load while this shows.
-                ProgressView()
+                moreLoader(paging, identifier: "sport.upcoming.loading")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .task(id: paging.items.count) { await paging.loadMore() }
-                    .accessibilityIdentifier("sport.upcoming.loading")
             } else if rows.isEmpty {
                 // Words only, no hint line (the empty-states standard).
                 Text(SportHomeRules.Column.comingUp.emptyWords)
@@ -483,11 +481,9 @@ struct SportUpcomingCard: View {
     @ViewBuilder
     private func pagingFooter(_ paging: SportUpcomingLoader) -> some View {
         if paging.hasMore {
-            ProgressView()
+            moreLoader(paging, identifier: "sport.upcoming.more")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, PigSpacing.s)
-                .task(id: paging.items.count) { await paging.loadMore() }
-                .accessibilityIdentifier("sport.upcoming.more")
         } else if !paging.complete {
             Text(SportUpcomingPaging.incompleteWords)
                 .font(.system(size: SportScheduleRowMetrics.detail))
@@ -497,6 +493,30 @@ struct SportUpcomingCard: View {
                 .padding(.horizontal, SportScheduleRowMetrics.padding)
                 .padding(.vertical, PigSpacing.s)
                 .accessibilityIdentifier("sport.upcoming.incomplete")
+        }
+    }
+
+    /// #437 (Codex R1, medium): the next page's spinner, which asks for it while in view, keyed by the query and the
+    /// cursor (`moreKey`): a page of cards already listed that moves the cursor on asks again, a repeated cursor has ended
+    /// the paging. A later page that failed: the quiet line and Try again in its place.
+    @ViewBuilder
+    private func moreLoader(_ paging: SportUpcomingLoader, identifier: String) -> some View {
+        if paging.moreFailed {
+            HStack(spacing: PigSpacing.m) {
+                Text(SportUpcomingPaging.incompleteWords)
+                    .font(.system(size: SportScheduleRowMetrics.detail))
+                    .foregroundStyle(Color.pigSecondary)
+                    .lineLimit(1)
+                Button(PageWords.tryAgain) { Task { await paging.retryMore() } }
+                    .buttonStyle(PigPrimaryButtonStyle())
+                    .accessibilityIdentifier("sport.upcoming.retry")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("\(identifier).failed")
+        } else {
+            ProgressView()
+                .task(id: paging.moreKey) { await paging.loadMore() }
+                .accessibilityIdentifier(identifier)
         }
     }
 

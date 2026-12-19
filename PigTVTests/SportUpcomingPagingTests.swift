@@ -280,6 +280,91 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertEqual(SportUpcomingPaging.incompleteWords, "Some games could not be loaded")
     }
 
+    // MARK: Codex R1 (medium): the load-more trigger, a repeated cursor, a failed or missing later page
+
+    /// A page of cards already listed that moves the cursor on: the trigger's key changes (the old key, the unique-item
+    /// count, did not: a permanent spinner), so the next page is asked for and its card listed.
+    func testAPageOfDuplicatesThatMovesTheCursorOnStillLoadsTheNext() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = Server { _, cursor in
+            switch cursor {
+            case nil: return Self.page([a], next: "c2")
+            case "c2": return Self.page([a], next: "c3")
+            default: return Self.page([b])
+            }
+        }
+        let loader = server.loader()
+        let query = SportUpcomingQuery(scope: .following)
+        await loader.start(query)
+        XCTAssertEqual(loader.moreKey, SportUpcomingMoreKey(query: query, cursor: "c2"))
+        await loader.loadMore()
+        XCTAssertEqual(loader.items.map(\.id), ["a"], "nothing new on that page")
+        XCTAssertEqual(loader.moreKey, SportUpcomingMoreKey(query: query, cursor: "c3"), "the trigger fires again")
+        await loader.loadMore()
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertNil(loader.moreKey, "the last page: no trigger")
+    }
+
+    /// A cursor given again (the server going round) ends the paging instead of asking the same pages for ever.
+    func testARepeatedCursorEndsThePaging() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let server = Server { _, _ in Self.page([a], next: "c2") }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertFalse(loader.hasMore, "c2 again: the end")
+        XCTAssertNil(loader.moreKey)
+        await loader.loadMore()
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, "c2"])
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+    }
+
+    /// A later page that fails shows Try again (no spinner left turning): nothing is asked until it is pressed, and then
+    /// the same cursor is asked again.
+    func testAFailedLaterPageWaitsForTryAgain() async {
+        var fail = true
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = Server { _, cursor in
+            guard cursor != nil else { return Self.page([a], next: "c2") }
+            if fail { throw PigTVError.http(503) }
+            return Self.page([b])
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertTrue(loader.moreFailed)
+        XCTAssertTrue(loader.hasMore, "the cursor is kept")
+        XCTAssertEqual(loader.phase, .loaded, "the pages so far stay")
+        await loader.loadMore()
+        XCTAssertEqual(server.calls.count, 2, "nothing asked until Try again")
+        fail = false
+        await loader.retryMore()
+        XCTAssertFalse(loader.moreFailed)
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, "c2", "c2"])
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertFalse(loader.hasMore)
+    }
+
+    /// A later page answered 404 (the route gone): `/front`'s Upcoming, as for a first page's 404.
+    func testALaterPagesNotFoundFallsBackToTheFrontPage() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let server = Server { _, cursor in
+            if cursor != nil { throw PigTVError.http(404) }
+            return Self.page([a], next: "c2")
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertEqual(loader.phase, .fallback)
+        XCTAssertFalse(loader.paged, "the front page's rows")
+        XCTAssertFalse(loader.hasMore)
+        XCTAssertFalse(loader.moreFailed)
+        await loader.start(SportUpcomingQuery(scope: .all))
+        XCTAssertEqual(server.calls.count, 2, "not asked again")
+    }
+
     // MARK: Rows
 
     func testScheduleAndCalendarRowsHaveTheirDatesAndNoAction() {

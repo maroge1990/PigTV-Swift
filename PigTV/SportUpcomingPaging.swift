@@ -212,10 +212,18 @@ extension SportUpcomingPaging {
     }
 }
 
+/// #437 (Codex R1, medium): what the list's load-more trigger is keyed by: the query and the cursor it asks for next, so
+/// a page that adds nothing new (only cards already listed) but moves the cursor on still asks for the next one.
+nonisolated struct SportUpcomingMoreKey: Hashable, Sendable {
+    let query: SportUpcomingQuery
+    let cursor: String
+}
+
 /// Upcoming's pages for one query (`SportUpcomingCard` keeps one for its scope and one for a followed team): the first
 /// page on `start`, the next on `loadMore` until `nextCursor` is null. A 404 (or no `sportUpcoming` flag, `fetch` nil)
 /// is `fallback`: the pop-up keeps `/front`'s near window. A cursor the server refuses restarts from the first page,
-/// once per query.
+/// once per query. Codex R1 (medium): a cursor already asked for ends the paging (never a loop); a later page that fails
+/// is `moreFailed` (the list's Try again, `retryMore`); a later page's 404 is `fallback` too.
 @MainActor
 final class SportUpcomingLoader: ObservableObject {
     enum Phase: Equatable, Sendable {
@@ -229,11 +237,15 @@ final class SportUpcomingLoader: ObservableObject {
     @Published private(set) var complete = true
     @Published private(set) var nextCursor: String? = nil
     @Published private(set) var loadingMore = false
+    /// #437 (Codex R1, medium): a later page failed: no more is asked until `retryMore` (the list shows Try again).
+    @Published private(set) var moreFailed = false
     private(set) var query: SportUpcomingQuery?
     private let fetch: Fetch?
     /// Bumped by every first page: an answer for an earlier one is dropped.
     private var generation = 0
     private var restartedForCursor = false
+    /// The cursors this query's pages have asked for: one given again ends the paging.
+    private var asked: Set<String> = []
 
     init(fetch: Fetch?) {
         self.fetch = fetch
@@ -244,6 +256,12 @@ final class SportUpcomingLoader: ObservableObject {
     var paged: Bool { phase == .loaded }
     /// A later page is there to load.
     var hasMore: Bool { phase == .loaded && nextCursor != nil }
+    /// #437 (Codex R1, medium): the load-more trigger's identity (nil when there is nothing more): the query and the
+    /// cursor to ask for, never the count of items (which a page of cards already listed leaves as it was).
+    var moreKey: SportUpcomingMoreKey? {
+        guard hasMore, let query, let nextCursor else { return nil }
+        return SportUpcomingMoreKey(query: query, cursor: nextCursor)
+    }
 
     /// The fetch for this server: the route when it has `sportUpcoming` (or, in a Debug build, the UI tests' pages),
     /// else nil (today's Upcoming).
@@ -269,22 +287,33 @@ final class SportUpcomingLoader: ObservableObject {
         await firstPage()
     }
 
-    /// The next page, when there is one and none is on its way.
+    /// The next page, when there is one, none is on its way and the last one did not fail (`retryMore`).
     func loadMore() async {
-        guard let fetch, let query, phase == .loaded, !loadingMore, let cursor = nextCursor else { return }
+        guard let fetch, let query, phase == .loaded, !loadingMore, !moreFailed, let cursor = nextCursor else { return }
         let mine = generation
         loadingMore = true
+        asked.insert(cursor)
         do {
             let page = try await fetch(query, cursor)
             guard mine == generation else { return }
             items = SportUpcomingPaging.merged(items, page.items)
-            nextCursor = page.nextCursor
+            // Codex R1 (medium): a cursor already asked for would ask the same pages for ever: the paging ends there.
+            nextCursor = page.nextCursor.flatMap { asked.contains($0) ? nil : $0 }
             complete = complete && page.complete
             loadingMore = false
         } catch {
             guard mine == generation else { return }
             loadingMore = false
             if UserMessage.isCancellation(error) { return }
+            if SportUpcomingPaging.isMissing(error) {
+                // Codex R1 (medium): the route has gone (an older server answering now): `/front`'s Upcoming, as a
+                // first page's 404.
+                phase = .fallback
+                items = []
+                nextCursor = nil
+                complete = true
+                return
+            }
             if SportUpcomingPaging.isBadCursor(error) {
                 if restartedForCursor {
                     nextCursor = nil
@@ -294,8 +323,16 @@ final class SportUpcomingLoader: ObservableObject {
                 }
                 return
             }
-            // Any other failure keeps the cursor: the list's end coming into view again tries once more.
+            // Codex R1 (medium): any other failure keeps the cursor and shows Try again (`retryMore`).
+            moreFailed = true
         }
+    }
+
+    /// #437 (Codex R1, medium): the list's Try again after a later page failed: asks for that page again.
+    func retryMore() async {
+        guard moreFailed else { return }
+        moreFailed = false
+        await loadMore()
     }
 
     private func firstPage() async {
@@ -307,6 +344,8 @@ final class SportUpcomingLoader: ObservableObject {
         nextCursor = nil
         complete = true
         loadingMore = false
+        moreFailed = false
+        asked = []
         do {
             let page = try await fetch(query, nil)
             guard mine == generation else { return }
