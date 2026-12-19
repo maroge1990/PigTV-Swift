@@ -288,6 +288,9 @@ nonisolated struct SportUpcomingProbe: Hashable, Sendable {
 nonisolated struct SportUpcomingMoreKey: Hashable, Sendable {
     let query: SportUpcomingQuery
     let cursor: String
+    /// Codex fix check (medium): which first page this cursor came from, so a restarted list whose new first page gives
+    /// the same opaque cursor back still asks for it (the trigger's identity changes with every first page that lands).
+    var revision: Int = 0
 }
 
 /// Upcoming's pages for one query (`SportUpcomingCard` keeps one for its scope and one for a followed team): the first
@@ -321,6 +324,8 @@ final class SportUpcomingLoader: ObservableObject {
     private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
     private var asked: Set<String> = []
+    /// Codex fix check (medium): bumped by every first page that lands (a restart's included): part of `moreKey`.
+    private(set) var revision = 0
 
     init(fetch: Fetch?) {
         self.fetch = fetch
@@ -335,7 +340,7 @@ final class SportUpcomingLoader: ObservableObject {
     /// cursor to ask for, never the count of items (which a page of cards already listed leaves as it was).
     var moreKey: SportUpcomingMoreKey? {
         guard hasMore, let query, let nextCursor else { return nil }
-        return SportUpcomingMoreKey(query: query, cursor: nextCursor)
+        return SportUpcomingMoreKey(query: query, cursor: nextCursor, revision: revision)
     }
 
     /// The fetch for this server: the route when it has `sportUpcoming` (or, in a Debug build, the UI tests' pages),
@@ -442,6 +447,7 @@ final class SportUpcomingLoader: ObservableObject {
             nextCursor = page.nextCursor
             complete = page.complete
             asked = []
+            revision += 1
             loadingMore = false
             phase = .loaded
         } catch {
@@ -491,6 +497,7 @@ final class SportUpcomingLoader: ObservableObject {
             items = SportUpcomingPaging.merged([], page.items)
             nextCursor = page.nextCursor
             complete = page.complete
+            revision += 1
             phase = .loaded
         } catch {
             guard mine == generation else { return }
@@ -525,7 +532,10 @@ nonisolated extension SportScheduleRules {
                 item = SportUpcomingItem(game: card, source: .scoreboard)
             }
             guard !item.planned, item.game.nextRound == true else { return item }
-            return SportUpcomingItem(game: item.game, source: .schedule, listed: item.listed, timeValid: item.timeValid)
+            // Codex fix check (low): a planned item matched to a next-round placeholder keeps its own time validity (a
+            // day-only fixture stays day-only).
+            return SportUpcomingItem(game: item.game, source: .schedule, listed: item.listed,
+                                     timeValid: item.timeValid && original.timeValid)
         }
         let near = resolved.filter { !$0.planned }.map { byID[$0.id] ?? $0.game }
             .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) }

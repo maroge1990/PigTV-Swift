@@ -359,6 +359,11 @@ struct SportUpcomingCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("sport.upcoming.empty")
             } else {
+                if pages.firstPageFailed {
+                    // Codex fix check (medium): the season's pages failed while the near window still has rows: say so,
+                    // with Try again, above them.
+                    firstPageRetry
+                }
                 columnHeadings
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {

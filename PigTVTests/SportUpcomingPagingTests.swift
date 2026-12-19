@@ -433,6 +433,22 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertEqual(after.first?.mark, .willRecord, "the front page's copy (its recording) is the one shown")
     }
 
+    /// Codex fix check (low; fails before: the time showed): a day-only schedule item (`timeValid: false`) matched to the
+    /// front page's next-round placeholder of the same id stays a planned row with the date only.
+    func testADayOnlyItemMatchedToANextRoundPlaceholderKeepsTheDateOnly() throws {
+        let id = "espn:football/nfl:9002"
+        let start = Self.nowMs + 21 * Self.day
+        let tbd = Self.item(Self.scheduleJSON(id, start: start, extra: ["timeValid": false]))
+        var placeholderJSON = Self.scoreboardJSON(id, start: start)
+        placeholderJSON["nextRound"] = true
+        let placeholder: SportsGame = try Self.decode(placeholderJSON)
+        let rows = SportScheduleRules.rows(.following, upcoming: [tbd], frontGames: [placeholder], events: [], context: context,
+                                           mark: { _ in nil }, eventMark: { _ in nil })
+        XCTAssertEqual(rows.map(\.id), [id])
+        XCTAssertEqual(rows.first?.planned, .schedule, "a next round: planned")
+        XCTAssertEqual(rows.first?.time, "", "time to be decided: the date only")
+    }
+
     // MARK: The team filter's follow
 
     func testTheTeamFilterAsksForTheFollowsOwnName() throws {
@@ -674,5 +690,25 @@ final class SportUpcomingPagingTests: XCTestCase {
         let gone = Server { _, _ in throw PigTVError.http(404) }.loader()
         await gone.start(SportUpcomingQuery(scope: .following))
         XCTAssertFalse(gone.firstPageFailed, "a 404 is /front's Upcoming, not a failure")
+    }
+
+    // MARK: Codex fix check of the R2 fixes
+
+    /// Fails before: the restarted list's new first page gave the refused cursor's value back, the trigger's identity was
+    /// unchanged and the footer's finished task never asked again (the spinner stayed).
+    func testARestartedFirstPageGivingTheSameCursorStillTriggersTheNextPage() {
+        let query = SportUpcomingQuery(scope: .following)
+        let first = SportUpcomingMoreKey(query: query, cursor: "c2", revision: 1)
+        let afterRestart = SportUpcomingMoreKey(query: query, cursor: "c2", revision: 2)
+        XCTAssertNotEqual(first, afterRestart, "a new first page is a new trigger, whatever its cursor")
+        XCTAssertEqual(first, SportUpcomingMoreKey(query: query, cursor: "c2", revision: 1))
+    }
+
+    /// Fails before: the list showed the near window's rows alone when the season's first page failed (no Try again).
+    func testAFailedFirstPageWithNearRowsStillOffersTryAgain() throws {
+        let views = try SourceFiles.text("SportScheduleViews.swift")
+        let rowsBranch = try XCTUnwrap(views.range(of: "if pages.firstPageFailed {\n"))
+        let headings = try XCTUnwrap(views.range(of: "columnHeadings\n                ScrollViewReader"))
+        XCTAssertLessThan(rowsBranch.lowerBound, headings.lowerBound, "Try again above the rows")
     }
 }
