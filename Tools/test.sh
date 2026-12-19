@@ -10,6 +10,15 @@
 #   sh Tools/test.sh cloud    the Xcode Cloud workflow's Test - iOS: the XcodeCloud plan (unit and UI tests, its skips) on
 #                             one iPhone (PIGTV_IPHONE_SIM, default iPhone 17e). Not part of `all`; run it before a tf tag
 #                             (1.16.0: tf/648 and tf/651 failed iPhone UI tests no tier ran)
+#   sh Tools/test.sh changed  the changed-area gate (Mark, 19 Dec): the contract checks and every unit test on the Apple TV,
+#                             then only the UI suites the change touched, per simulator, as PIGTV_SEL_TVOS, PIGTV_SEL_IPHONE
+#                             and PIGTV_SEL_IPAD name them (Tools/test-impact.py select; "*" = that platform's whole set,
+#                             empty = none). The iPhone runs Xcode Cloud's plan. Every platform runs even after a failure, and
+#                             each suite's result is printed (IMPACT-RESULT lines) so the next run can resume. Tools/mac-gate.sh
+#                             changed computes the selection.
+#   sh Tools/test.sh record   the test impact map: every UI suite alone with code coverage, on each of PIGTV_RECORD_PLATFORMS
+#                             (default "tvos iphone ipad"), merged into build/impact/map.json (Tools/mac-gate.sh record brings
+#                             it back as Tools/test-impact-map.json). Hours long; not a gate.
 #   sh Tools/test.sh all      push, then visual: the full UI run. CI does not run it (D-49); Tools/testflight.sh requires it
 #                             to have passed for the exact commit it uploads (see the marker below)
 #   sh Tools/test.sh perf     the speed tests only (#362): GuidePerfUITests and the 1,000-channel tab switch; prints their
@@ -168,6 +177,103 @@ profile_ui() {
     if [ "$RC" != 0 ]; then tail -40 "$RUN/profile-output.log"; exit "$RC"; fi
 }
 
+# The changed tier and the record tier (Mark, 19 Dec 2026: the app's gate runs what a change touched, as the server's
+# D-82 does). The suites come from Tools/test-impact.py.
+IPHONE_DEST() { echo "platform=iOS Simulator,name=$(pick_sim "${PIGTV_IPHONE_SIM:-}" "iPhone 17e" iPhone)"; }
+IPAD_DEST() { echo "platform=iOS Simulator,name=$(pick_sim "${PIGTV_IPAD_SIM:-}" "" iPad)"; }
+
+# $1 platform, $2 result bundle: one IMPACT-RESULT line per suite that ran (pass/fail), read from the bundle.
+impact_results() {
+    [ -d "$2" ] || { echo "IMPACT-RESULT $1 unknown"; return 0; }
+    xcrun xcresulttool get test-results tests --path "$2" 2>/dev/null | /usr/bin/python3 -c '
+import json, sys
+platform = sys.argv[1]
+res = {}
+def walk(node, suite):
+    kind = node.get("nodeType")
+    if kind == "Test Suite": suite = node.get("name")
+    if kind == "Test Case" and suite:
+        r = node.get("result", "")
+        res.setdefault(suite, set()).add("fail" if r == "Failed" else "pass")
+    for child in node.get("children", []): walk(child, suite)
+for node in json.load(sys.stdin).get("testNodes", []): walk(node, None)
+for suite, rs in sorted(res.items()):
+    print("IMPACT-RESULT %s %s %s" % (platform, "fail" if "fail" in rs else "pass", suite))
+' "$1" || echo "IMPACT-RESULT $1 unknown"
+}
+
+# $1 platform, $2 destination, $3 plan, $4 selection ("*" or suite names), $5 the full set's xcodebuild arguments.
+changed_ui() {
+    [ -n "$4" ] || { echo "== $1: no UI suite touched"; return 0; }
+    rm -rf "build/changed-$1.xcresult"
+    if [ "$4" = "*" ]; then
+        echo "== $1: every UI suite (the selection could not judge)"
+        # shellcheck disable=SC2086
+        set -- "$1" "$2" "$3" "$4" $5
+    else
+        echo "== $1 UI suites: $4"
+        ARGS=""; for s in $4; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
+        # shellcheck disable=SC2086
+        set -- "$1" "$2" "$3" "$4" $ARGS
+    fi
+    P="$1"; D="$2"; PLAN="$3"; shift 4
+    RC=0
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" \
+        -resultBundlePath "build/changed-$P.xcresult" test "$@" || RC=$?
+    impact_results "$P" "build/changed-$P.xcresult"
+    xcrun simctl shutdown all >/dev/null 2>&1 || true
+    return $RC
+}
+
+changed_tier() {
+    FAILED=0
+    echo "== build for testing"
+    xc build-for-testing
+    echo "== contract checks"
+    sh Tools/test-contracts.sh || FAILED=1
+    echo "== unit tests"
+    # shellcheck disable=SC2086
+    xc test-without-building $UNIT || FAILED=1
+    echo "== selector tests"
+    /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
+    # The Apple TV's full set is the push tier's (regression; the screenshot suites run when the change touches them).
+    TVFULL="-only-testing:PigTVUITests"; for s in $VISUAL $PERF; do TVFULL="$TVFULL -skip-testing:PigTVUITests/$s"; done
+    changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$TVFULL" || FAILED=1
+    # The iPhone's full set is Xcode Cloud's whole plan (the cloud tier); a selection runs under that plan too, so Cloud's
+    # skips and its missing sources apply.
+    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "" || FAILED=1
+    IPFULL="-only-testing:PigTVUITests"; for s in $PERF; do IPFULL="$IPFULL -skip-testing:PigTVUITests/$s"; done
+    changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$IPFULL" || FAILED=1
+    [ $FAILED = 0 ] && echo "== changed: passed"
+    return $FAILED
+}
+
+record_tier() {
+    COMMIT="${PIGTV_COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
+    rm -rf build/impact; mkdir -p build/impact
+    for P in ${PIGTV_RECORD_PLATFORMS:-tvos iphone ipad}; do
+        case "$P" in tvos) D="$DEST" ;; iphone) D="$(IPHONE_DEST)" ;; ipad) D="$(IPAD_DEST)" ;; *) echo "record: unknown platform $P" >&2; return 2 ;; esac
+        echo "== record $P on $D"
+        mkdir -p "build/impact/$P"
+        xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$D" -enableCodeCoverage YES build-for-testing
+        for S in $(/usr/bin/python3 Tools/test-impact.py suites --platform "$P"); do
+            B="build/impact/$P/$S.xcresult"
+            if xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$D" -enableCodeCoverage YES \
+                -resultBundlePath "$B" test-without-building "-only-testing:PigTVUITests/$S" >/dev/null 2>&1 \
+                && xcrun xccov view --report --json "$B" > "build/impact/$P/$S.json" 2>/dev/null; then
+                echo "-- $P $S recorded"
+            else
+                echo '{"failed": true}' > "build/impact/$P/$S.json"
+                echo "-- $P $S FAILED (it will always run until recorded again)"
+            fi
+            rm -rf "$B"
+        done
+        xcrun simctl shutdown all >/dev/null 2>&1 || true
+        /usr/bin/python3 Tools/test-impact.py merge --platform "$P" --dir "build/impact/$P" --map build/impact/map.json --commit "$COMMIT"
+    done
+    echo "== record: done"
+}
+
 if [ "$TIER" = ios ]; then ios_unit; echo "== ios: passed"; exit 0; fi
 if [ "$TIER" = cloud ]; then
     IPHONE="$(pick_sim "${PIGTV_IPHONE_SIM:-}" "iPhone 17e" iPhone)"
@@ -178,6 +284,8 @@ if [ "$TIER" = cloud ]; then
         -resultBundlePath build/cloud.xcresult test
     echo "== cloud: passed"; exit 0
 fi
+if [ "$TIER" = changed ]; then changed_tier; exit $?; fi
+if [ "$TIER" = record ]; then record_tier; exit $?; fi
 echo "== build for testing"
 xc build-for-testing
 case "$TIER" in
@@ -187,7 +295,7 @@ case "$TIER" in
     all)    fast; regression_ui; visual_ui ;;
     perf)   perf_ui ;;
     profile) profile_ui ;;
-    *)      echo "usage: sh Tools/test.sh fast|push|visual|all|perf|profile|ios|cloud" >&2; exit 2 ;;
+    *)      echo "usage: sh Tools/test.sh fast|push|changed|visual|all|perf|profile|ios|cloud|record" >&2; exit 2 ;;
 esac
 # The full UI run counts for TestFlight only on a clean, committed tree (tracked files; build/ is ignored).
 if [ "$TIER" = all ] && command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1 \

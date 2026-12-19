@@ -78,7 +78,15 @@ app while `GuidePerfUITests.testProfileScenarios` presses down 40, up 40 and rig
 thread's on-CPU ms per press by phase, top-of-stack symbol and nearest app frame, and the samples as `PROFILE-DATA` base64 for
 summarising again off the Mac (`python3 Tools/profile-summary.py samples.json.gz - 40,40,10`); the trace is deleted; in no other
 tier; the figures include the XCUITest accessibility queries and Debug-only work), `ios` (#53: the unit tests, and `TouchPlayerButtonsUITests`, on one iPad simulator, then one iPhone
-simulator, one at a time; in no other tier; `PIGTV_IPAD_SIM` / `PIGTV_IPHONE_SIM` name the devices). TestFlight builds come only
+simulator, one at a time; in no other tier; `PIGTV_IPAD_SIM` / `PIGTV_IPHONE_SIM` name the devices), `changed` (the push
+gate since 19 Dec 2026: contracts, every unit test and the selector's own tests on the Apple TV, then the UI suites
+`Tools/test-impact.py select` picked for the Apple TV, the iPhone under the XcodeCloud plan, and the iPad; each platform runs
+even after another fails, and prints IMPACT-RESULT lines that `mac-gate.sh` keeps in `build/impact-state.json` so the next run
+on a later commit resumes), `record` (the map: each UI suite alone with code coverage per platform; `xccov` says which app
+files it ran; a suite that fails there has no entry and always runs; `mac-gate.sh record` writes `Tools/test-impact-map.json`).
+The selector fails open (no map, a map over 60 commits old, the project file beyond build numbers and file entries, test
+plans, gate scripts, assets, plists, Shared/Top Shelf, the UI tests' helpers: the whole set) and is tested by
+`Tools/test_impact_test.py`. TestFlight builds come only
 from Xcode Cloud `tf/` tags (D-64); `Tools/testflight.sh` is retired and the `.ui-full-passed` marker a clean `all` still writes
 is only a record. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
 

@@ -25,10 +25,12 @@ system setting). Simulators are named, not UDIDs (they differ per Mac); the 26.5
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 sh Tools/test.sh fast      # contract checks, then the unit tests: while developing (~1 min after the build)
-sh Tools/test.sh push      # fast, then the regression UI tests: on the MacBook before every push (D-77)
+sh Tools/test.sh push      # fast, then the regression UI tests (the changed tier's fallback; a resumable full run)
+sh Tools/mac-gate.sh changed  # THE push gate (Mark, 19 Dec): contracts, every unit test, then only the UI suites the change touched on Apple TV, iPhone (Cloud's plan) and iPad; resumes a failed run
+sh Tools/mac-gate.sh record   # record the test impact map (Tools/test-impact-map.json; hours, in a free Mac slot); commit it (test-only)
 sh Tools/test.sh visual    # screenshot/appearance UI tests: before a release or a brand change
 sh Tools/test.sh all       # fast, regression and visual; a pass on a clean tree writes .ui-full-passed (the commit)
-sh Tools/test.sh cloud     # the Xcode Cloud plan on an iPhone, as Cloud's Test - iOS: before every tf tag (1.16.0)
+sh Tools/test.sh cloud     # the Xcode Cloud plan on an iPhone, as Cloud's Test - iOS: once before every tf tag (1.16.0)
 sh Tools/test.sh perf      # only the speed suites (GuidePerfUITests' GUIDE-SCROLL lines, the 1,000-channel tab switch; TESTING.md)
 
 xcodebuild test -project PigTV.xcodeproj -scheme PigTV \
@@ -86,9 +88,15 @@ commit and build number; the MacBook gate before every push (D-77). Session star
 server's `AGENTS.md` › Session checklist (issues first; the end-of-session docs check; ask Mark about pushed-but-open issues).
 
 1. Before every commit: `sh Tools/test.sh fast` passes, plus the iOS build when shared code changed. Before every
-   push the MacBook gate runs (`ssh mac`, tree rsynced to `~/pigtv-build/`, never git in the Mac's checkouts): unit
-   tests for Apple TV, iPad and iPhone, the interface tests and the speed tests (D-77). If it can't run, say so; if the
-   MacBook can't be reached, ask Mark and do not push ungated.
+   push the MacBook gate runs (`ssh mac`, tree rsynced to `~/pigtv-build/`, never git in the Mac's checkouts) (D-77). If it
+   can't run, say so; if the MacBook can't be reached, ask Mark and do not push ungated. **What it runs (Mark, 19 Dec
+   2026):** `sh Tools/mac-gate.sh changed`: the contract checks and every unit test, then only the UI suites the change
+   touched (`Tools/test-impact.py`: the suites that ran a changed file in the last recording, per Apple TV, iPhone and
+   iPad; it falls back to a platform's whole set when it can't judge). After a failure, fix and run `changed` again: it
+   reruns the failures and what the fix touched, and reuses what passed. Before a `tf/` tag: `sh Tools/mac-gate.sh cloud`
+   once on the tagged commit (Xcode Cloud's iPhone plan; the full Apple TV run caught none of Cloud's failures, which were
+   all iPhone). The 45-minute `all` runs only for a Mac upload (`Tools/testflight.sh` needs it) when Cloud can't build.
+   Re-record the map (`mac-gate.sh record`) when `select` says it is too old (60 commits) or a big change lands.
 2. A commit that changes app code runs `sh Tools/bump-build.sh` (`CURRENT_PROJECT_VERSION`, both app targets) and its
    subject starts with the build number (`63: what changed`); Settings → Version identifies the installed copy.
 3. Commits write `Refs maroge1990/PigTV#n`, never `Fixes`/`Closes`; issues close as the server's `AGENTS.md` › Work

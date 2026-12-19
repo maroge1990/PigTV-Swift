@@ -1,7 +1,14 @@
 #!/bin/sh
 # Push gate for the Apple client (D-77), run on the MacBook from here: Tools/test.sh <tier> there, then clean up.
 #
-#   sh Tools/mac-gate.sh [tier]              tier = fast | push (default) | visual | all | perf | profile | ios | cloud; tests the commit (HEAD, via git archive)
+#   sh Tools/mac-gate.sh [tier]              tier = fast | push (default) | changed | visual | all | perf | profile | ios | cloud | record;
+#                                            tests the commit (HEAD, via git archive)
+#   sh Tools/mac-gate.sh changed [--worktree]  the changed-area gate before every push (Mark, 19 Dec 2026): the selection
+#                                    comes from Tools/test-impact.py here (printed into the log), the Mac runs Tools/test.sh
+#                                    changed. A commit run leaves build/impact-state.json; the next changed run on a
+#                                    descendant reruns its failures and what changed since, and reuses what passed.
+#   sh Tools/mac-gate.sh record       record the test impact map at HEAD (hours; every UI suite alone with coverage on the
+#                                    Apple TV, the iPhone and the iPad) into Tools/test-impact-map.json, to commit.
 #   sh Tools/mac-gate.sh [tier] --worktree   test the working tree (tracked + untracked) for a pre-commit run
 #   sh Tools/mac-gate.sh push --only "PigTVTests/CacheTests"   rerun just those tests (xcodebuild -only-testing ids)
 #   sh Tools/mac-gate.sh visual --shots <dir>   and copy the screenshots back: the UI tests save to PIGTV_SCREENSHOT_DIR
@@ -21,8 +28,8 @@ while [ $# -gt 0 ]; do
         --only) ONLY="${2:-}"; shift ;;
         --shots) SHOTS="${2:-}"; shift; [ -n "$SHOTS" ] || { echo "mac-gate: --shots needs a folder" >&2; exit 2; } ;;
         --dest) DEST="${2:-}"; shift ;;
-        fast|push|visual|all|perf|profile|ios|cloud) TIER="$1" ;;
-        *) echo "usage: sh Tools/mac-gate.sh [fast|push|visual|all|perf|profile|ios|cloud] [--worktree] [--only \"Target/Suite ...\"] [--shots <dir>] [--dest \"<destination>\"]" >&2; exit 2 ;;
+        fast|push|changed|visual|all|perf|profile|ios|cloud|record) TIER="$1" ;;
+        *) echo "usage: sh Tools/mac-gate.sh [fast|push|changed|visual|all|perf|profile|ios|cloud|record] [--worktree] [--only \"Target/Suite ...\"] [--shots <dir>] [--dest \"<destination>\"]" >&2; exit 2 ;;
     esac
     shift
 done
@@ -34,6 +41,18 @@ mac() { ssh $SSH_OPTS "$HOST" "$@"; }
 if ! mac true 2>/dev/null; then echo "mac-gate: cannot reach the Mac (host '$HOST'; set PIGTV_MAC_HOST / PIGTV_MAC_SSH_OPTS)" >&2; exit 3; fi
 
 if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-parse --short HEAD)"; fi
+[ "$TIER" = record ] && [ "$MODE" = worktree ] && { echo "mac-gate: record maps a commit: commit first (no --worktree)" >&2; exit 2; }
+# changed: the selection, made here where the git history is; the state of the last commit run lets this one resume.
+SEL_ENV=""; SEL_TEXT=""
+if [ "$TIER" = changed ] && [ -z "$ONLY" ]; then
+    WT=""; [ "$MODE" = worktree ] && WT="--worktree"
+    STATE_ARG=""; [ -f build/impact-state.json ] && STATE_ARG="--state build/impact-state.json"
+    # shellcheck disable=SC2086
+    SEL_TEXT="$(python3 Tools/test-impact.py select $WT $STATE_ARG --format text 2>&1)" || SEL_TEXT="selection failed: every suite runs"
+    # shellcheck disable=SC2086
+    SEL_ENV="$(python3 Tools/test-impact.py select $WT $STATE_ARG --format env 2>/dev/null | tr '\n' ' ')" || SEL_ENV=""
+    printf '%s\n' "$SEL_TEXT"
+fi
 [ -n "$ONLY" ] && TIER="$TIER+only"
 mkdir -p .gate-logs
 LOG=".gate-logs/$(date -u +%Y%m%dT%H%M%SZ)-$REPO-${TIER%%+*}.log"
@@ -69,6 +88,7 @@ START=$(date +%s)
         git archive HEAD | mac "tar -x -C $G/src"
     fi
     echo "== run on the Mac: ${ONLY:+only $ONLY, else }Tools/test.sh ${TIER%%+*}"
+    [ -n "$SEL_TEXT" ] && printf '== selection\n%s\n' "$SEL_TEXT"
     # Numbers only, so they need no quoting on the way.
     BUDGETS="$(env | grep -E '^PIGTV_GUIDEPERF_[A-Z_]+=[0-9.]+$' | tr '\n' ' ')"
     # The script goes over first as a file, then runs with its stdin from /dev/null: fed on ssh's stdin, anything in a tier
@@ -109,7 +129,7 @@ fi
 exit $RC
 REMOTE
     SHOTS_G=""; [ -n "$SHOTS" ] && SHOTS_G="$G/shots"
-    mac "$BUDGETS REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
+    mac "$BUDGETS $SEL_ENV PIGTV_COMMIT=$(git rev-parse HEAD) REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
 } >"$LOG" 2>&1
 RC=$?
 SECS=$(( $(date +%s) - START ))
@@ -134,6 +154,44 @@ if [ "${TIER%%+*}" = perf ] && [ -z "$ONLY" ]; then
         PERF_NOTE="mac-gate: PERF OUTPUT NOT COPIED BACK. It is still on the Mac: $HOST:$(echo "$WHERE" | sed 's|^\$HOME|~|')"
     fi
     [ -n "$PERF_NOTE" ] && echo "$PERF_NOTE" >> "$LOG"
+fi
+
+# record: the map comes back before the cleanup deletes build/.
+MAP_NOTE=""
+if [ "${TIER%%+*}" = record ]; then
+    if mac "cat $G/src/build/impact/map.json" > Tools/test-impact-map.json.new 2>/dev/null && [ -s Tools/test-impact-map.json.new ]; then
+        mv Tools/test-impact-map.json.new Tools/test-impact-map.json
+        MAP_NOTE="map: Tools/test-impact-map.json (commit it: test-only, no build number)"
+    else
+        rm -f Tools/test-impact-map.json.new
+        MAP_NOTE="mac-gate: NO MAP came back (the record run stopped early?)"
+    fi
+    echo "$MAP_NOTE" >> "$LOG"
+fi
+
+# changed: each suite's result, for the next run to resume from (a commit run only: a dirty tree is no commit).
+if [ "${TIER%%+*}" = changed ] && [ -z "$ONLY" ] && [ "$MODE" = commit ]; then
+    mkdir -p build
+    python3 - "$LOG" "$(git rev-parse HEAD)" build/impact-state.json "$SEL_ENV" <<'PY' || true
+import json, os, re, sys
+log, commit, out, sel = sys.argv[1:5]
+text = open(log, encoding="utf-8", errors="replace").read()
+state = {"commit": commit}
+for p in ("tvos", "iphone", "ipad"):
+    rows = re.findall(r"^IMPACT-RESULT %s (pass|fail) (\S+)$" % p, text, re.M)
+    unknown = re.search(r"^IMPACT-RESULT %s unknown$" % p, text, re.M)
+    m = re.search(r"PIGTV_SEL_%s='([^']*)'" % p.upper(), sel)
+    selected = (m.group(1).split() if m and m.group(1) != "*" else None)
+    passed = {s for r, s in rows if r == "pass"}
+    failed = {s for r, s in rows if r == "fail"}
+    if unknown or (selected is not None and set(selected) - passed - failed):
+        failed |= set(selected or []) - passed  # selected but no result: not known good
+    # what this run reused from the last one (unchanged since it passed there) stays known good
+    m = re.search(r"PIGTV_REUSED_%s='([^']*)'" % p.upper(), sel)
+    reused = set(m.group(1).split()) if m and selected is not None else set()
+    state[p] = {"passed": sorted((passed | reused) - failed), "failed": sorted(failed)}
+json.dump(state, open(out, "w"), indent=1)
+PY
 fi
 
 # --shots: the screenshots come back (also after a failed run: they show what failed), before the cleanup.
@@ -165,4 +223,5 @@ echo "mac-gate $REPO $WHAT $TIER: $RES in ${SECS}s ${COUNTS:+($COUNTS)}"
 echo "log: $LOG"
 [ -n "$PERF_NOTE" ] && echo "$PERF_NOTE" >&2
 [ -n "$SHOTS_NOTE" ] && echo "$SHOTS_NOTE"
+[ -n "$MAP_NOTE" ] && echo "$MAP_NOTE"
 exit $RC
