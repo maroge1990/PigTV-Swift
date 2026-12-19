@@ -100,6 +100,15 @@ nonisolated enum PigFocusLift {
         }
     }
 
+    /// #422 (1.19.0): the "focus room" a focusable list or grid inside a card or pane keeps on each side, so the focused
+    /// item's lift and its ring are never cut by the scroll view or the pane edge, nor cross the card's edge: the ring's
+    /// outset plus the most the item grows on an edge (for an item `width` points wide) plus 1 pt of background. Pure.
+    func focusRoom(forWidth width: CGFloat) -> CGFloat {
+        guard self != .cell else { return PigFocus.ringOutset }
+        let growth = width > Self.wide ? min(maxGrowth, Self.wideGrowth) : maxGrowth
+        return PigFocus.ringOutset + growth + 1
+    }
+
     /// The scale for an item `width` points wide: the kind's scale, capped so no edge grows more than its points.
     func scale(forWidth width: CGFloat) -> CGFloat {
         guard width > 0 else { return 1 }
