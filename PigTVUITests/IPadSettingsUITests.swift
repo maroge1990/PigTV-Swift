@@ -69,8 +69,8 @@ final class IPadSettingsUITests: XCTestCase {
         app.buttons["settings.sport.delay.more"].tap()
         XCTAssertTrue(waitUntil(5) { value.label.contains("40 seconds") }, "+10 changed the delay in place: \(value.label)")
         XCTAssertFalse(app.buttons["settings.back"].exists, "no other page opened")
-        XCTAssertTrue(app.buttons["settings.sport.spoilerFree"].exists || app.switches["settings.sport.spoilerFree"].exists,
-                      "still the Sport page")
+        // 1.19.0 (#405): Hide scores is the app-drawn switch, a toggle to accessibility (not a button or a system switch).
+        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch.exists, "still the Sport page")
         XCTAssertFalse(app.buttons["settings.sport.delay"].exists, "no Score delay row that opens a page")
         #else
         throw XCTSkip("iPad layout only")
