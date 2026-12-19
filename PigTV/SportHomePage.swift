@@ -3,7 +3,7 @@ import SwiftUI
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a
 // row). A heading reads "Live now 15"; 1.19.0 (#432, A2/B2) the full-width button under each lane opens its full list:
-// Catch up's "All recordings" the Recordings tab, "All live games" the All live games pop-up, "View coming up" the
+// Catch up's "All recordings" the Recordings tab, "All live games" the All live games pop-up, "All coming up" the
 // Upcoming pop-up (1.15.0, Mock 6: `SportUpcomingCard`). Four cards a lane on a 13-inch iPad in landscape. No banners, no "Live and
 // starting soon" row, no sport chips (the sport pages keep their code; the iPhone keeps its page). A card is one target:
 // press acts by its context (`SportGamePress`; a recording plays as Recordings does), hold opens its menu
@@ -374,7 +374,7 @@ struct SportHomePage: View {
         .accessibilityIdentifier("sport.home.heading.\(column.rawValue)")
     }
 
-    /// #432 (A2, B2): "All recordings", "All live games", "View coming up": full lane width, the cards' corner.
+    /// #432 (A2, B2): "All recordings", "All live games", "All coming up": full lane width, the cards' corner.
     private func laneButton(_ column: SportHomeRules.Column) -> some View {
         Button { open(column) } label: { Text(column.buttonTitle).lineLimit(1) }
             .buttonStyle(SportHomeLaneButtonStyle(height: CGFloat(SportHomeLayout.button)))

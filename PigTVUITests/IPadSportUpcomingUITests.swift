@@ -53,9 +53,9 @@ final class IPadSportUpcomingUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = try launch()
             let any = app.descendants(matching: .any)
-            // #432 (B2): the "View coming up" bar under the lane opens Upcoming.
+            // #432 (B2): the "All coming up" bar under the lane opens Upcoming.
             let button = any["sport.home.button.comingUp"].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 15), "the View coming up button")
+            XCTAssertTrue(button.waitForExistence(timeout: 15), "the All coming up button")
             button.tap()
             // In the PadCard the card is found by its header (the pad.card container stands for its contents).
             let card = any["sport.upcoming.range"].firstMatch
