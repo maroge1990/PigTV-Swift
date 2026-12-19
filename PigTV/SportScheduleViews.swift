@@ -172,6 +172,11 @@ struct SportUpcomingCard: View {
     /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
     @State private var scrolledToArrival = false
     @FocusState private var focus: String?
+    /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
+    /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
+    /// both stay `fallback` and the rows come from the front page's cards, as before.
+    @StateObject private var pages: SportUpcomingLoader
+    @StateObject private var teamPages: SportUpcomingLoader
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
@@ -187,8 +192,18 @@ struct SportUpcomingCard: View {
         self.menuThen = menuThen
         self.closeThen = closeThen
         _scope = State(initialValue: resume?.scope ?? .following)
-        _filter = State(initialValue: resume?.filter ?? SportScheduleRules.Filter())
+        #if DEBUG
+        // #437 (T3): the UI tests open Upcoming with a team chosen (PIGTV_UI_TEST_UPCOMING_TEAM).
+        let opening = resume?.filter
+            ?? SportScheduleRules.Filter(team: SportUpcomingFixture.team)
+        #else
+        let opening = resume?.filter ?? SportScheduleRules.Filter()
+        #endif
+        _filter = State(initialValue: opening)
         _events = ObservedObject(wrappedValue: browse.sport)
+        let fetch = SportUpcomingLoader.fetch(for: browse.client)
+        _pages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
+        _teamPages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
     }
 
     private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
@@ -209,18 +224,55 @@ struct SportUpcomingCard: View {
         return PigScheduleMark.state(status: schedule.status) ?? .willRecord
     }
 
-    private var allRows: [SportScheduleRules.Row] {
+    /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
+    /// of `sports/upcoming` has come.
+    private var frontRows: [SportScheduleRules.Row] {
         SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), allCards: front.games,
                                 events: scope == .all ? events.events : [], context: context,
                                 mark: { mark($0) }, eventMark: { eventMark($0) })
     }
 
+    /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
+    private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
+        SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games,
+                                events: scope == .all ? events.events : [], context: context,
+                                mark: { mark($0) }, eventMark: { eventMark($0) })
+    }
+
+    /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
+    /// has come, else the front page's.
+    private var allRows: [SportScheduleRules.Row] {
+        pages.paged ? pagedRows(pages) : frontRows
+    }
+
+    /// #437: the scope's query (a new scope starts again from the first page).
+    private var pagesQuery: SportUpcomingQuery { SportUpcomingQuery(scope: scope) }
+
+    /// #437: the team filter's query when it names a followed team (the server's `team=` takes the follow's name); nil
+    /// otherwise (the filter then works on the scope's pages, as before).
+    private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row]) -> SportUpcomingQuery? {
+        guard pages.paged, let team = chosen.team,
+              let name = SportUpcomingPaging.followName(team: team, games: all.compactMap(\.game), follows: front.follows)
+        else { return nil }
+        return SportUpcomingQuery(scope: scope, team: name)
+    }
+
     var body: some View {
         let all = allRows
         let chosen = SportScheduleRules.normalized(filter, rows: all)
-        let rows = SportScheduleRules.filtered(all, chosen)
+        let team = teamQuery(chosen, all: all)
+        // #437: a followed team's own pages once they have come (every remaining game of its season); until then, or
+        // when they hold nothing, the scope's rows filtered here.
+        let byTeam = team != nil && teamPages.paged && teamPages.query == team && !teamPages.items.isEmpty
+        let paging: SportUpcomingLoader? = byTeam ? teamPages : (pages.paged ? pages : nil)
+        let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : all, chosen)
         let open = panel.flatMap { id in rows.first { $0.id == id } }
-        content(all: all, rows: rows, chosen: chosen, open: open)
+        content(all: all, rows: rows, chosen: chosen, open: open, paging: paging)
+            .task(id: pagesQuery) { await pages.start(pagesQuery) }
+            .task(id: team) {
+                guard let team else { return }
+                await teamPages.start(team)
+            }
             .onChange(of: rows.map(\.id)) { old, new in
                 #if os(tvOS)
                 if let target = SportScheduleRules.focusAfterRefresh(focused: focus, old: old, new: new) { focus = target }
@@ -242,10 +294,10 @@ struct SportUpcomingCard: View {
 
     @ViewBuilder
     private func content(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
-                         open: SportScheduleRules.Row?) -> some View {
+                         open: SportScheduleRules.Row?, paging: SportUpcomingLoader?) -> some View {
         #if os(tvOS)
         ZStack(alignment: .trailing) {
-            list(all: all, rows: rows, chosen: chosen)
+            list(all: all, rows: rows, chosen: chosen, paging: paging)
                 .opacity(open == nil ? 1 : 0.45)
                 .disabled(open != nil)
             if let open {
@@ -271,7 +323,7 @@ struct SportUpcomingCard: View {
         #else
         GeometryReader { proxy in
             ZStack(alignment: .trailing) {
-                list(all: all, rows: rows, chosen: chosen)
+                list(all: all, rows: rows, chosen: chosen, paging: paging)
                     .opacity(open == nil ? 1 : 0.45)
                     .allowsHitTesting(open == nil)
                 if let open {
@@ -288,10 +340,17 @@ struct SportUpcomingCard: View {
         #endif
     }
 
-    private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter) -> some View {
+    private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
+                      paging: SportUpcomingLoader?) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             header(all: all, chosen: chosen)
-            if rows.isEmpty {
+            if rows.isEmpty, let paging, paging.hasMore {
+                // #437: nothing passes the filters yet, but later pages may hold some: they load while this shows.
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task(id: paging.items.count) { await paging.loadMore() }
+                    .accessibilityIdentifier("sport.upcoming.loading")
+            } else if rows.isEmpty {
                 // Words only, no hint line (the empty-states standard).
                 Text(SportHomeRules.Column.comingUp.emptyWords)
                     .font(.system(size: SportScheduleRowMetrics.title)).foregroundStyle(Color.pigSecondary)
@@ -306,6 +365,7 @@ struct SportUpcomingCard: View {
                                 rowButton(row).id(row.id)
                                 if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
                             }
+                            if let paging { pagingFooter(paging) }
                         }
                         // #422 (1.19.0): the focus room inside the scroll view, so the focused row's ring is never cut.
                         .padding(.horizontal, SportUpcomingMetrics.listInset)
@@ -418,6 +478,28 @@ struct SportUpcomingCard: View {
         .accessibilityHidden(true)
     }
 
+    /// #437: the list's end: while a later page is there, a spinner that loads it once it comes near (and again after
+    /// each page, while it is still in view); at the last page, the quiet line when some games could not be loaded.
+    @ViewBuilder
+    private func pagingFooter(_ paging: SportUpcomingLoader) -> some View {
+        if paging.hasMore {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, PigSpacing.s)
+                .task(id: paging.items.count) { await paging.loadMore() }
+                .accessibilityIdentifier("sport.upcoming.more")
+        } else if !paging.complete {
+            Text(SportUpcomingPaging.incompleteWords)
+                .font(.system(size: SportScheduleRowMetrics.detail))
+                .foregroundStyle(Color.pigSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SportScheduleRowMetrics.padding)
+                .padding(.vertical, PigSpacing.s)
+                .accessibilityIdentifier("sport.upcoming.incomplete")
+        }
+    }
+
     // MARK: Rows
 
     private func rowButton(_ row: SportScheduleRules.Row) -> some View {
@@ -434,7 +516,10 @@ struct SportUpcomingCard: View {
         #if os(tvOS)
         .focused($focus, equals: row.id)
         #endif
-        .contextMenu { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+        .contextMenu {
+            // #437: a planned row (no listing yet) has no record or watch action, so no menu.
+            if row.planned == nil { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+        }
         .environment(\.sportMenuGate) { action in
             if let menuThen { menuThen(place, action) } else { closeThen(action) }
         }
@@ -464,6 +549,8 @@ struct SportUpcomingCard: View {
     #endif
 
     private func press(_ row: SportScheduleRules.Row) {
+        // #437 (C-AC): a season-schedule or calendar row shows its date and time only; nothing to record or watch yet.
+        guard row.planned == nil else { return }
         if row.multiSession {
             withAnimation(PigMotion.standard) { panel = row.id }
             return

@@ -1,0 +1,350 @@
+import XCTest
+@testable import PigTV
+
+/// #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season, paged. The page loader (first
+/// page, next by cursor, stop at null, dedupe across pages, a new query starts again, 404 or no flag keeps today's
+/// Upcoming, a refused cursor restarts once), the decoding of `schedule` and `calendar` cards (missing optionals,
+/// `timeValid: false`) and their rows. Before 1.20.0 none of these existed (these tests do not compile on 1.19.0).
+@MainActor
+final class SportUpcomingPagingTests: XCTestCase {
+    /// Fri 5 Mar 2027 09:00 Sydney (AEDT, UTC+11).
+    static let now = Date(timeIntervalSince1970: 1_804_197_600)
+    static let sydney = TimeZone(identifier: "Australia/Sydney")!
+    static let hour: Double = 3_600_000
+    static let day: Double = 24 * hour
+    static var nowMs: Double { now.timeIntervalSince1970 * 1000 }
+
+    private var context: SportScheduleRules.Context {
+        SportScheduleRules.Context(labels: ["F1": "Formula 1"], timeZone: Self.sydney, now: Self.now,
+                                   sport: { $0 == "F1" ? "Motor racing" : $0 == "NFL" ? "American football" : $0 })
+    }
+
+    // MARK: Fixtures
+
+    private static func decode<T: Decodable>(_ json: Any, as type: T.Type = T.self) throws -> T {
+        try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// A C-AC `schedule` card as the contract draws it: no progress, availability, airings or competitor ids.
+    private static func scheduleJSON(_ id: String, start: Double, sides: [(String, String?)] = [("Packers", "/api/logo/espn-gb"), ("Bears", nil)],
+                                     extra: [String: Any] = [:]) -> [String: Any] {
+        var json: [String: Any] = [
+            "source": "schedule", "listed": false, "id": id, "league": "NFL", "start": start, "end": NSNull(),
+            "status": "scheduled", "freshness": "unavailable", "title": sides.map(\.0).joined(separator: " v "),
+            "competitors": sides.enumerated().map { index, side -> [String: Any] in
+                var out: [String: Any] = ["name": side.0, "abbreviation": String(side.0.prefix(3)).uppercased(),
+                                          "homeAway": index == 0 ? "home" : "away"]
+                out["logo"] = side.1 ?? NSNull()
+                return out
+            },
+            "venue": NSNull(), "followed": true, "followedSides": [0], "competitionLogo": "/api/logo/nfl", "channels": [Any](),
+        ]
+        for (key, value) in extra { json[key] = value }
+        return json
+    }
+
+    private static func calendarJSON(_ id: String, title: String, start: Double, end: Double?) -> [String: Any] {
+        ["source": "calendar", "listed": false, "id": id, "league": "F1", "title": title, "start": start,
+         "end": end ?? NSNull(), "status": "scheduled", "competitors": [Any](), "venue": NSNull(), "followed": true,
+         "competitionLogo": "/api/logo/f1", "channels": [Any]()]
+    }
+
+    /// A near-window card: a full C-O card (`/front`'s own), with its channel.
+    private static func scoreboardJSON(_ id: String, start: Double, followed: Bool = true) -> [String: Any] {
+        ["source": "scoreboard", "listed": true, "id": id, "league": "NFL", "title": "Chiefs v Bills", "start": start,
+         "end": NSNull(), "competitors": [["id": "12", "name": "Chiefs", "logo": NSNull()], ["id": "2", "name": "Bills", "logo": NSNull()]],
+         "status": "scheduled", "freshness": "fresh", "progress": [String: Any](), "availability": "matched",
+         "broadcastStatus": "scheduled",
+         "channels": [["sourceId": 1, "id": "pos_5", "name": "ESPN HD", "start": start, "end": start + 3 * hour]],
+         "events": [[String: Any]](), "canWatch": false, "followed": followed]
+    }
+
+    private static func item(_ json: [String: Any]) -> SportUpcomingItem { try! decode(json) }
+
+    private static func schedule(_ id: String, start: Double) -> SportUpcomingItem { item(scheduleJSON(id, start: start)) }
+
+    private static func page(_ items: [SportUpcomingItem], next: String? = nil, complete: Bool = true) -> SportUpcomingPage {
+        SportUpcomingPage(items: items, nextCursor: next, complete: complete)
+    }
+
+    /// A server answering from `answer`, recording every ask.
+    private final class Server {
+        var calls: [(query: SportUpcomingQuery, cursor: String?)] = []
+        var answer: (SportUpcomingQuery, String?) throws -> SportUpcomingPage
+
+        init(_ answer: @escaping (SportUpcomingQuery, String?) throws -> SportUpcomingPage) { self.answer = answer }
+
+        @MainActor func loader() -> SportUpcomingLoader {
+            SportUpcomingLoader(fetch: { query, cursor in
+                self.calls.append((query, cursor))
+                return try self.answer(query, cursor)
+            })
+        }
+    }
+
+    // MARK: Decoding
+
+    func testAScheduleCardWithoutTheScoreboardFieldsDecodesAsAPlannedGame() throws {
+        let start = Self.nowMs + 21 * Self.day
+        let item: SportUpcomingItem = try Self.decode(Self.scheduleJSON("espn:football/nfl:9001", start: start))
+        XCTAssertEqual(item.source, .schedule)
+        XCTAssertTrue(item.planned)
+        XCTAssertFalse(item.listed)
+        XCTAssertTrue(item.timeValid, "absent timeValid: the time is known")
+        XCTAssertEqual(item.id, "espn:football/nfl:9001")
+        XCTAssertEqual(item.game.start, start)
+        XCTAssertNil(item.game.end)
+        XCTAssertEqual(item.game.competitors.map(\.name), ["Packers", "Bears"])
+        XCTAssertEqual(item.game.competitors.first?.cachedLogo, "/api/logo/espn-gb")
+        XCTAssertEqual(item.game.competitors.first?.abbreviation, "PAC")
+        XCTAssertEqual(Set(item.game.competitors.map(\.id)).count, 2, "each side has its own id")
+        XCTAssertTrue(item.game.channels.isEmpty)
+        XCTAssertEqual(item.game.followed, true)
+        XCTAssertEqual(item.game.followedSides, [0])
+        XCTAssertEqual(item.game.cachedCompetitionLogo, "/api/logo/nfl")
+        XCTAssertNil(item.game.venueName)
+    }
+
+    func testTimeToBeDecidedAndMissingOptionalsNeverFailTheCard() throws {
+        var json = Self.scheduleJSON("espn:football/nfl:9002", start: Self.nowMs + 28 * Self.day)
+        for key in ["end", "venue", "followedSides", "competitionLogo", "title", "freshness", "status", "channels", "listed"] {
+            json.removeValue(forKey: key)
+        }
+        json["timeValid"] = false
+        json["somethingNew"] = ["nested": 1]
+        json["followed"] = "yes"  // of another type: absent
+        let item: SportUpcomingItem = try Self.decode(json)
+        XCTAssertFalse(item.timeValid)
+        XCTAssertFalse(item.listed, "no channels: not listed")
+        XCTAssertEqual(item.game.title, "Packers v Bears", "a missing title is the two sides")
+        XCTAssertEqual(item.game.status, "scheduled")
+        XCTAssertNil(item.game.followed)
+        XCTAssertNil(item.game.cachedCompetitionLogo)
+    }
+
+    func testACalendarCardIsTheEventWithItsDates() throws {
+        let start = Self.nowMs + 14 * Self.day
+        let item: SportUpcomingItem = try Self.decode(Self.calendarJSON("cal:F1:600", title: "Monaco Grand Prix",
+                                                                        start: start, end: start + 2 * Self.day))
+        XCTAssertEqual(item.source, .calendar)
+        XCTAssertTrue(item.planned)
+        XCTAssertEqual(item.game.title, "Monaco Grand Prix")
+        XCTAssertTrue(item.game.competitors.isEmpty)
+        XCTAssertEqual(item.game.end, start + 2 * Self.day)
+    }
+
+    func testANearWindowCardDecodesAsTheFrontPagesCard() throws {
+        let json = Self.scoreboardJSON("espn:football/nfl:406", start: Self.nowMs + Self.hour)
+        let item: SportUpcomingItem = try Self.decode(json)
+        let card: SportsGame = try Self.decode(json)
+        XCTAssertEqual(item.game, card)
+        XCTAssertEqual(item.source, .scoreboard)
+        XCTAssertFalse(item.planned)
+        XCTAssertTrue(item.listed)
+    }
+
+    func testAPageSkipsABadItemAndReadsItsDefaults() throws {
+        let json: [String: Any] = [
+            "now": Self.nowMs, "timezone": "Australia/Sydney", "spoilerFree": false, "horizon": Self.nowMs + 72 * Self.hour,
+            "items": [Self.scheduleJSON("espn:football/nfl:9001", start: Self.nowMs + 21 * Self.day), ["source": "schedule"], 42],
+            "nextCursor": NSNull(), "another": true,
+        ]
+        let page: SportUpcomingPage = try Self.decode(json)
+        XCTAssertEqual(page.items.map(\.id), ["espn:football/nfl:9001"], "an item with no id is skipped, never the page")
+        XCTAssertTrue(page.complete, "absent: complete")
+        XCTAssertNil(page.nextCursor)
+        XCTAssertEqual(page.horizon, Self.nowMs + 72 * Self.hour)
+        let next: SportUpcomingPage = try Self.decode(["items": [Any](), "complete": false, "nextCursor": "abc"])
+        XCTAssertFalse(next.complete)
+        XCTAssertEqual(next.nextCursor, "abc")
+    }
+
+    func testTheQueryNamesTheScopeTheTeamAndTheCursor() {
+        XCTAssertEqual(SportUpcomingQuery(scope: .following).items(cursor: nil), [URLQueryItem(name: "scope", value: "following")])
+        XCTAssertEqual(SportUpcomingQuery(scope: .all, team: "Green Bay Packers").items(cursor: "c2"),
+                       [URLQueryItem(name: "scope", value: "all"), URLQueryItem(name: "team", value: "Green Bay Packers"),
+                        URLQueryItem(name: "cursor", value: "c2")])
+        XCTAssertEqual(SportUpcomingPaging.path, "sports/upcoming")
+    }
+
+    // MARK: The loader
+
+    func testTheFirstPageThenTheNextByCursorAndNoMoreAtNull() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = Server { _, cursor in cursor == nil ? Self.page([a], next: "c2") : Self.page([b]) }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(loader.phase, .loaded)
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertTrue(loader.hasMore)
+        await loader.loadMore()
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertFalse(loader.hasMore, "null: the last page")
+        await loader.loadMore()
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, "c2"], "nothing asked past the last page")
+        XCTAssertEqual(server.calls.map { $0.query.scope }, [.following, .following])
+    }
+
+    func testACardOnTwoPagesIsListedOnce() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let moved = Self.schedule("a", start: Self.nowMs + 5 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = Server { _, cursor in cursor == nil ? Self.page([a, a], next: "c2") : Self.page([moved, b]) }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        await loader.loadMore()
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertEqual(SportUpcomingPaging.merged([a], [moved, b]).map(\.id), ["a", "b"])
+    }
+
+    func testANewTeamOrScopeStartsAgainFromTheFirstPage() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let t = Self.schedule("t", start: Self.nowMs + 60 * Self.day)
+        let server = Server { query, cursor in
+            query.team == nil ? Self.page([a], next: cursor == nil ? "c2" : nil) : Self.page([t])
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(server.calls.count, 2, "the same query, loaded, is not asked again")
+        await loader.start(SportUpcomingQuery(scope: .following, team: "Green Bay Packers"))
+        XCTAssertEqual(loader.items.map(\.id), ["t"], "the earlier query's pages are gone")
+        XCTAssertEqual(server.calls.last?.cursor, nil)
+        XCTAssertEqual(server.calls.last?.query.team, "Green Bay Packers")
+        await loader.start(SportUpcomingQuery(scope: .all, team: "Green Bay Packers"))
+        XCTAssertEqual(server.calls.last?.query.scope, .all)
+        XCTAssertNil(server.calls.last?.cursor)
+    }
+
+    func testAServerWithoutTheRouteOrTheFlagKeepsTodaysUpcoming() async {
+        let server = Server { _, _ in throw PigTVError.http(404) }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(loader.phase, .fallback)
+        XCTAssertFalse(loader.paged)
+        await loader.start(SportUpcomingQuery(scope: .all))
+        XCTAssertEqual(server.calls.count, 1, "a 404 is not asked again")
+
+        let off = SportUpcomingLoader(fetch: nil)
+        XCTAssertEqual(off.phase, .fallback)
+        await off.start(SportUpcomingQuery(scope: .following))
+        XCTAssertFalse(off.paged)
+        XCTAssertTrue(off.items.isEmpty)
+    }
+
+    func testAnotherFailureIsNotPagedAndIsAskedAgain() async {
+        var fail = true
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let server = Server { _, _ in
+            if fail { throw PigTVError.http(503) }
+            return Self.page([a])
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(loader.phase, .failed)
+        XCTAssertFalse(loader.paged, "the front page's rows stay")
+        fail = false
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertEqual(loader.phase, .loaded)
+    }
+
+    func testARefusedCursorRestartsFromTheFirstPageOnce() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let server = Server { _, cursor in
+            if cursor != nil { throw PigTVError.http(400) }
+            return Self.page([a], next: "stale")
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, "stale", nil], "restarted from the first page")
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertTrue(loader.hasMore)
+        await loader.loadMore()
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, "stale", nil, "stale"], "only once")
+        XCTAssertFalse(loader.hasMore, "a second refusal stops the paging")
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+    }
+
+    func testIncompleteIsKeptAcrossPages() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
+        let server = Server { _, cursor in cursor == nil ? Self.page([a], next: "c2", complete: false) : Self.page([b]) }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        await loader.loadMore()
+        XCTAssertFalse(loader.complete)
+        XCTAssertEqual(SportUpcomingPaging.incompleteWords, "Some games could not be loaded")
+    }
+
+    // MARK: Rows
+
+    func testScheduleAndCalendarRowsHaveTheirDatesAndNoAction() {
+        let tbd = Self.item(Self.scheduleJSON("espn:football/nfl:9002", start: Self.nowMs + 21 * Self.day,
+                                              extra: ["timeValid": false]))
+        let timed = Self.schedule("espn:football/nfl:9001", start: Self.nowMs + 14 * Self.day)
+        let gp = Self.item(Self.calendarJSON("cal:F1:600", title: "Monaco Grand Prix", start: Self.nowMs + 14 * Self.day + Self.hour,
+                                             end: Self.nowMs + 16 * Self.day))
+        let rows = SportScheduleRules.rows(.following, upcoming: [tbd, gp, timed], frontGames: [], events: [], context: context,
+                                           mark: { _ in .willRecord }, eventMark: { _ in nil })
+        XCTAssertEqual(rows.map(\.id), ["espn:football/nfl:9001", "cal:F1:600", "espn:football/nfl:9002"], "soonest first")
+        let dated = rows[2]
+        XCTAssertEqual(dated.planned, .schedule)
+        XCTAssertEqual(dated.day, "Fri 26 Mar")
+        XCTAssertEqual(dated.time, "", "time to be decided: the date only")
+        XCTAssertTrue(SportScheduleRules.speech(dated).hasPrefix("Fri 26 Mar, Packers v Bears"), SportScheduleRules.speech(dated))
+        XCTAssertNil(dated.mark, "nothing to record yet")
+        XCTAssertTrue(dated.sessions.isEmpty)
+        XCTAssertEqual(dated.teams, ["Packers", "Bears"], "the team filter has its sides")
+        XCTAssertFalse(rows[0].time.isEmpty, "a known time is shown")
+        let calendar = rows[1]
+        XCTAssertEqual(calendar.planned, .calendar)
+        XCTAssertEqual(calendar.title, "Monaco Grand Prix")
+        XCTAssertEqual(calendar.day, "Fri 19 Mar")
+        XCTAssertEqual(calendar.time, "")
+        XCTAssertEqual(calendar.subtitle, "19–21 Mar")
+        XCTAssertEqual(calendar.art, .logo("/api/logo/f1"))
+    }
+
+    func testTheNearWindowUsesTheFrontPagesCardAndLeavesOutALiveOne() throws {
+        let id = "espn:football/nfl:406"
+        let near = Self.item(Self.scoreboardJSON(id, start: Self.nowMs + Self.hour))
+        var fresh = Self.scoreboardJSON(id, start: Self.nowMs + Self.hour)
+        fresh["recording"] = ["scheduleId": 7, "status": "scheduled"]
+        let front: SportsGame = try Self.decode(fresh)
+        var liveJSON = Self.scoreboardJSON("espn:football/nfl:407", start: Self.nowMs - Self.hour)
+        liveJSON["status"] = "live"
+        let live = Self.item(liveJSON)
+        let rows = SportScheduleRules.rows(.following, upcoming: [near, live], frontGames: [front], events: [], context: context,
+                                           mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        XCTAssertEqual(rows.map(\.id), [id], "nothing live in Upcoming")
+        XCTAssertEqual(rows.first?.mark, .willRecord, "the front page's copy (its recording) is the one shown")
+        XCTAssertNil(rows.first?.planned)
+        XCTAssertEqual(rows.first?.sessions.count, 1)
+    }
+
+    // MARK: The team filter's follow
+
+    func testTheTeamFilterAsksForTheFollowsOwnName() throws {
+        let follows: [SportFront.Follow] = try Self.decode([
+            ["league": "NFL", "name": "Green Bay Packers", "logo": "/api/logo/espn-gb", "state": "next"],
+            ["league": "NFL", "name": "Kansas City Chiefs", "logo": NSNull(), "state": "none"],
+            ["league": "AFL", "name": "Collingwood", "logo": NSNull(), "state": "none"],
+        ])
+        let packers = Self.schedule("p", start: Self.nowMs + Self.day).game
+        let chiefs = Self.item(Self.scheduleJSON("k", start: Self.nowMs + Self.day, sides: [("Chiefs", nil), ("Bills", nil)])).game
+        var afl = Self.scheduleJSON("c", start: Self.nowMs + Self.day, sides: [("Collingwood", nil), ("Carlton", nil)])
+        afl["league"] = "AFL"
+        let pies = Self.item(afl).game
+        let games = [packers, chiefs, pies]
+        XCTAssertEqual(SportUpcomingPaging.followName(team: "Packers", games: games, follows: follows), "Green Bay Packers", "by logo")
+        XCTAssertEqual(SportUpcomingPaging.followName(team: "Chiefs", games: games, follows: follows), "Kansas City Chiefs",
+                       "the one follow whose name holds it")
+        XCTAssertEqual(SportUpcomingPaging.followName(team: "Collingwood", games: games, follows: follows), "Collingwood")
+        XCTAssertNil(SportUpcomingPaging.followName(team: "Bears", games: games, follows: follows), "not followed")
+        XCTAssertNil(SportUpcomingPaging.followName(team: "Carlton", games: games, follows: follows))
+    }
+}

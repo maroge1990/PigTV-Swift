@@ -1,0 +1,389 @@
+import Foundation
+import Combine
+
+// #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season. `GET sports/upcoming` answers a
+// page at a time, in start order: the near window (`/front`'s own cards, with their channels and recording state), then
+// a followed team's season schedule (`schedule` cards: no channels yet, date and time only, no action) and a followed
+// driver's or player's series or tour calendar (`calendar` cards: the event's name and dates). The pop-up loads the next
+// page (`nextCursor`) as the list's end comes near and stops at null; the team filter asks the server (`team=`) for every
+// remaining game of a followed team. A server without the flag, or one that answers 404, keeps today's Upcoming built
+// from `/front`. The Sport home's Coming up lane is unchanged (its near window from `/front`).
+
+/// One item of `GET sports/upcoming`: a C-O card and what C-AC adds (`source`, `listed`, `timeValid`).
+nonisolated struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendable {
+    enum Source: String, Equatable, Sendable {
+        case scoreboard, schedule, calendar
+    }
+
+    let game: SportsGame
+    /// Absent or unknown: a near-window card (`scoreboard`).
+    let source: Source
+    /// The guide lists an airing (`channels` not empty).
+    let listed: Bool
+    /// False when ESPN gives only the day (time to be decided): the date alone is shown.
+    let timeValid: Bool
+
+    var id: String { game.id }
+
+    /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false), no record or watch
+    /// action, until listings exist.
+    var planned: Bool { source != .scoreboard }
+
+    init(game: SportsGame, source: Source = .scoreboard, listed: Bool? = nil, timeValid: Bool = true) {
+        self.game = game
+        self.source = source
+        self.listed = listed ?? !game.channels.isEmpty
+        self.timeValid = timeValid
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case source, listed, timeValid
+        case id, league, title, start, end, session, status, freshness, competitors, venue, followed, followedSides
+        case competitionLogo, channels, stage
+    }
+
+    /// A lenient competitor of a schedule card (`name`, `abbreviation`, `logo`, `homeAway`; no `id`).
+    private struct Side: Decodable, Sendable {
+        let id: String?
+        let name: String
+        let logo: String?
+        let abbreviation: String?
+
+        enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = try c.decode(String.self, forKey: .name).trimmingCharacters(in: .whitespacesAndNewlines)
+            id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? nil
+            logo = (try? c.decodeIfPresent(String.self, forKey: .logo)) ?? nil
+            abbreviation = ((try? c.decodeIfPresent(String.self, forKey: .abbreviation)) ?? nil)
+                .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        }
+    }
+
+    /// A full C-O card decodes as one; a schedule or calendar card, which leaves out what only a scoreboard card has
+    /// (progress, availability, airings, competitor ids), is built from what it has. Unknown or missing optional fields
+    /// never fail the item; one without an id, a league or a start does (the page skips it).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = ((try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil).flatMap(Source.init(rawValue:)) ?? .scoreboard
+        timeValid = ((try? c.decodeIfPresent(Bool.self, forKey: .timeValid)) ?? nil) ?? true
+        let game: SportsGame
+        if let full = try? SportsGame(from: decoder) {
+            game = full
+        } else {
+            let id = try c.decode(String.self, forKey: .id)
+            let league = try c.decode(String.self, forKey: .league)
+            let start = try c.decode(Double.self, forKey: .start)
+            let sides = ((try? c.decodeIfPresent(LossyList<Side>.self, forKey: .competitors)) ?? nil)?.items ?? []
+            let competitors = sides.enumerated().map { index, side in
+                SportsGame.Competitor(id: side.id ?? "\(id)#\(index)", name: side.name, logo: side.logo,
+                                      abbreviation: side.abbreviation)
+            }
+            let named = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = named?.isEmpty == false ? named! : competitors.map(\.name).joined(separator: " v ")
+            game = SportsGame(
+                id: id, league: league, title: title, start: start,
+                end: (try? c.decodeIfPresent(Double.self, forKey: .end)) ?? nil,
+                session: (try? c.decodeIfPresent(String.self, forKey: .session)) ?? nil,
+                circuit: nil, format: nil, competitors: competitors,
+                status: ((try? c.decodeIfPresent(String.self, forKey: .status)) ?? nil) ?? "scheduled",
+                freshness: ((try? c.decodeIfPresent(String.self, forKey: .freshness)) ?? nil) ?? "unavailable",
+                progress: SportsGame.Progress(clock: nil, period: nil, half: nil, day: nil, overs: nil),
+                scores: nil, situation: nil, breakLabel: nil, availability: "unmatched", broadcastStatus: "unavailable",
+                channels: ((try? c.decodeIfPresent(LossyList<SportEventChannel>.self, forKey: .channels)) ?? nil)?.items ?? [],
+                events: [], canWatch: false, dataSource: nil,
+                followed: (try? c.decodeIfPresent(Bool.self, forKey: .followed)) ?? nil,
+                followedSides: (try? c.decodeIfPresent([Int].self, forKey: .followedSides)) ?? nil,
+                stage: (try? c.decodeIfPresent(Lenient<String>.self, forKey: .stage)) ?? nil,
+                venue: (try? c.decodeIfPresent(Lenient<SportsGame.Venue>.self, forKey: .venue)) ?? nil,
+                competitionLogo: (try? c.decodeIfPresent(Lenient<String>.self, forKey: .competitionLogo)) ?? nil)
+        }
+        self.game = game
+        listed = ((try? c.decodeIfPresent(Bool.self, forKey: .listed)) ?? nil) ?? !game.channels.isEmpty
+    }
+}
+
+/// One page of `GET sports/upcoming`: `{ now, timezone, spoilerFree, horizon, complete, items, nextCursor }`.
+nonisolated struct SportUpcomingPage: Decodable, Equatable, Sendable {
+    var now: Double? = nil
+    var timezone: String? = nil
+    /// The end of the near window (ms).
+    var horizon: Double? = nil
+    /// False when a season schedule or calendar could not be read: some games may be missing.
+    var complete: Bool = true
+    var items: [SportUpcomingItem] = []
+    /// The next page's cursor (opaque), nil on the last page.
+    var nextCursor: String? = nil
+
+    init(items: [SportUpcomingItem], nextCursor: String? = nil, complete: Bool = true) {
+        self.items = items
+        self.nextCursor = nextCursor
+        self.complete = complete
+    }
+
+    private enum CodingKeys: String, CodingKey { case now, timezone, horizon, complete, items, nextCursor }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        now = (try? c.decodeIfPresent(Double.self, forKey: .now)) ?? nil
+        timezone = (try? c.decodeIfPresent(String.self, forKey: .timezone)) ?? nil
+        horizon = (try? c.decodeIfPresent(Double.self, forKey: .horizon)) ?? nil
+        complete = ((try? c.decodeIfPresent(Bool.self, forKey: .complete)) ?? nil) ?? true
+        items = ((try? c.decodeIfPresent(LossyList<SportUpcomingItem>.self, forKey: .items)) ?? nil)?.items ?? []
+        nextCursor = ((try? c.decodeIfPresent(String.self, forKey: .nextCursor)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+/// What a page is asked for: Following or All events, and a followed team's name (`team=`, as the account's follows
+/// give it) when the team filter names one.
+nonisolated struct SportUpcomingQuery: Equatable, Hashable, Sendable {
+    var scope: SportScheduleRules.Scope
+    var team: String? = nil
+
+    /// The route's query: `scope`, `team` when set, `cursor` for a page after the first.
+    func items(cursor: String?) -> [URLQueryItem] {
+        var out = [URLQueryItem(name: "scope", value: scope.rawValue)]
+        if let team { out.append(URLQueryItem(name: "team", value: team)) }
+        if let cursor { out.append(URLQueryItem(name: "cursor", value: cursor)) }
+        return out
+    }
+}
+
+/// The paging's pure rules (`SportUpcomingPagingTests`).
+nonisolated enum SportUpcomingPaging {
+    /// The route (C-AC), under `/api`.
+    static let path = "sports/upcoming"
+
+    /// The quiet line under the list when `complete` is false.
+    static let incompleteWords = "Some games could not be loaded"
+
+    /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
+    /// is never listed twice).
+    static func merged(_ earlier: [SportUpcomingItem], _ page: [SportUpcomingItem]) -> [SportUpcomingItem] {
+        var seen = Set(earlier.map(\.id))
+        var out = earlier
+        for item in page where seen.insert(item.id).inserted { out.append(item) }
+        return out
+    }
+
+    /// The follow name the server's `team=` takes for a team the filter names (a competitor's name, "Packers"): the
+    /// account's follow in the same league with that name, else with the same logo, else the one follow there whose name
+    /// holds it ("Green Bay Packers"). Nil when the team is not followed (the filter then works on the loaded pages).
+    static func followName(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> String? {
+        for game in games {
+            guard let side = game.competitors.first(where: { $0.name == team }) else { continue }
+            let here = follows.filter { $0.league == game.league }
+            if let exact = here.first(where: { $0.name.caseInsensitiveCompare(team) == .orderedSame }) { return exact.name }
+            if let logo = side.cachedLogo, let same = here.first(where: { $0.cachedLogo == logo }) { return same.name }
+            let holding = here.filter { $0.name.localizedCaseInsensitiveContains(team) }
+            if holding.count == 1 { return holding[0].name }
+        }
+        return nil
+    }
+}
+
+extension SportUpcomingPaging {
+    /// An older server: the route is not there.
+    @MainActor static func isMissing(_ error: Error) -> Bool {
+        if case .http(404)? = error as? PigTVError { return true }
+        return false
+    }
+
+    /// A cursor the server no longer takes (400 `badCursor`; a GET's 400 reaches here as `http(400)`).
+    @MainActor static func isBadCursor(_ error: Error) -> Bool {
+        if case .http(400)? = error as? PigTVError { return true }
+        if case .serverMessage(_, status: 400)? = error as? PigTVError { return true }
+        return false
+    }
+}
+
+/// Upcoming's pages for one query (`SportUpcomingCard` keeps one for its scope and one for a followed team): the first
+/// page on `start`, the next on `loadMore` until `nextCursor` is null. A 404 (or no `sportUpcoming` flag, `fetch` nil)
+/// is `fallback`: the pop-up keeps `/front`'s near window. A cursor the server refuses restarts from the first page,
+/// once per query.
+@MainActor
+final class SportUpcomingLoader: ObservableObject {
+    enum Phase: Equatable, Sendable {
+        case idle, loading, loaded, fallback, failed
+    }
+
+    typealias Fetch = @MainActor (SportUpcomingQuery, String?) async throws -> SportUpcomingPage
+
+    @Published private(set) var phase: Phase
+    @Published private(set) var items: [SportUpcomingItem] = []
+    @Published private(set) var complete = true
+    @Published private(set) var nextCursor: String? = nil
+    @Published private(set) var loadingMore = false
+    private(set) var query: SportUpcomingQuery?
+    private let fetch: Fetch?
+    /// Bumped by every first page: an answer for an earlier one is dropped.
+    private var generation = 0
+    private var restartedForCursor = false
+
+    init(fetch: Fetch?) {
+        self.fetch = fetch
+        phase = fetch == nil ? .fallback : .idle
+    }
+
+    /// The server's pages are what Upcoming shows.
+    var paged: Bool { phase == .loaded }
+    /// A later page is there to load.
+    var hasMore: Bool { phase == .loaded && nextCursor != nil }
+
+    /// The fetch for this server: the route when it has `sportUpcoming` (or, in a Debug build, the UI tests' pages),
+    /// else nil (today's Upcoming).
+    static func fetch(for client: APIClient) -> Fetch? {
+        #if DEBUG
+        if SportUpcomingFixture.pages != nil {
+            return { query, cursor in try SportUpcomingFixture.page(query, cursor: cursor) }
+        }
+        #endif
+        guard client.info?.features.sportUpcoming == true else { return nil }
+        return { query, cursor in
+            try await client.decodedOffMain(SportUpcomingPaging.path, query: query.items(cursor: cursor))
+        }
+    }
+
+    /// Loads `query`'s first page (a changed scope or team starts again from it); the same query, loaded or loading,
+    /// is left as it is.
+    func start(_ query: SportUpcomingQuery) async {
+        guard fetch != nil, phase != .fallback else { return }
+        if query == self.query, phase == .loaded || phase == .loading { return }
+        self.query = query
+        restartedForCursor = false
+        await firstPage()
+    }
+
+    /// The next page, when there is one and none is on its way.
+    func loadMore() async {
+        guard let fetch, let query, phase == .loaded, !loadingMore, let cursor = nextCursor else { return }
+        let mine = generation
+        loadingMore = true
+        do {
+            let page = try await fetch(query, cursor)
+            guard mine == generation else { return }
+            items = SportUpcomingPaging.merged(items, page.items)
+            nextCursor = page.nextCursor
+            complete = complete && page.complete
+            loadingMore = false
+        } catch {
+            guard mine == generation else { return }
+            loadingMore = false
+            if UserMessage.isCancellation(error) { return }
+            if SportUpcomingPaging.isBadCursor(error) {
+                if restartedForCursor {
+                    nextCursor = nil
+                } else {
+                    restartedForCursor = true
+                    await firstPage()
+                }
+                return
+            }
+            // Any other failure keeps the cursor: the list's end coming into view again tries once more.
+        }
+    }
+
+    private func firstPage() async {
+        guard let fetch, let query else { return }
+        generation += 1
+        let mine = generation
+        phase = .loading
+        items = []
+        nextCursor = nil
+        complete = true
+        loadingMore = false
+        do {
+            let page = try await fetch(query, nil)
+            guard mine == generation else { return }
+            items = SportUpcomingPaging.merged([], page.items)
+            nextCursor = page.nextCursor
+            complete = page.complete
+            phase = .loaded
+        } catch {
+            guard mine == generation else { return }
+            if UserMessage.isCancellation(error) {
+                // Asked again when the list next appears.
+                phase = .idle
+                self.query = nil
+                return
+            }
+            phase = SportUpcomingPaging.isMissing(error) ? .fallback : .failed
+        }
+    }
+}
+
+// MARK: Rows
+
+nonisolated extension SportScheduleRules {
+    /// Upcoming from the server's pages: the near window's cards as `rows(_:cards:…)` lists them (the front page's own
+    /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row; All events'
+    /// guide events), then each season-schedule and calendar card as a planned row. Soonest first.
+    static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame], events: [SportEvent],
+                     context: Context, mark: (SportsGame) -> PigRecordingState?,
+                     eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
+        let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // A weekly league's next round (no press or hold action on the home either) is listed as a planned row.
+        let resolved = items.map { item -> SportUpcomingItem in
+            guard !item.planned, item.game.nextRound == true else { return item }
+            return SportUpcomingItem(game: item.game, source: .schedule, listed: item.listed, timeValid: item.timeValid)
+        }
+        let near = resolved.filter { !$0.planned }.map { byID[$0.id] ?? $0.game }
+            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) }
+        var out = rows(scope, cards: near, allCards: frontGames, events: events, context: context, mark: mark,
+                       eventMark: eventMark)
+        let shown = Set(out.map(\.id) + out.flatMap { $0.sessions.compactMap { $0.game?.id } })
+        out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context) }
+        return out.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+    }
+
+    /// A season-schedule card (the day and its time, the day alone when the time is to be decided) or a calendar card
+    /// (the event's name, its first day, its dates under the title). No sessions, no mark: nothing to record until it is
+    /// listed.
+    static func plannedRow(_ item: SportUpcomingItem, context: Context) -> Row? {
+        guard item.planned, let base = row([item.game], context: context, mark: { _ in nil }) else { return nil }
+        let game = item.game
+        let when = SportHomeRules.when(game.start, calendar: context.calendar)
+        let kind: Planned = item.source == .calendar ? .calendar : .schedule
+        var time = item.timeValid ? when.time : ""
+        var subtitle = base.subtitle
+        if kind == .calendar {
+            time = ""
+            let first = Date(timeIntervalSince1970: game.start / 1000)
+            let last = Date(timeIntervalSince1970: max(game.start, game.end ?? game.start) / 1000)
+            let dates = range(from: first, to: last, timeZone: context.timeZone, spaced: false)
+            subtitle = [dates, base.subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        return Row(id: game.id, start: game.start, day: when.day, time: time, live: false, art: base.art,
+                   title: base.title, subtitle: subtitle?.isEmpty == false ? subtitle : nil, followed: base.followed,
+                   competition: base.competition, league: base.league, sport: base.sport, teams: base.teams, mark: nil,
+                   sessions: [], game: game, event: nil, planned: kind)
+    }
+}
+
+#if DEBUG
+/// #437 (T3): Upcoming's pages for the UI tests, offline: PIGTV_UI_TEST_UPCOMING_JSON (base64) is
+/// `{ "<scope>": [page, …], "<scope>|team:<follow name>": [page, …] }`, each page's `nextCursor` the next page's index
+/// ("1", "2") or null. A query with no key answers 404 (an older server: today's Upcoming).
+enum SportUpcomingFixture {
+    static let pages: [String: [SportUpcomingPage]]? = {
+        guard let base64 = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_JSON"],
+              let data = Data(base64Encoded: base64) else { return nil }
+        return try? JSONDecoder().decode([String: [SportUpcomingPage]].self, from: data)
+    }()
+
+    /// PIGTV_UI_TEST_UPCOMING_TEAM: Upcoming opens with this team chosen in its team filter.
+    static let team: String? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
+
+    static func key(_ query: SportUpcomingQuery) -> String {
+        query.team.map { "\(query.scope.rawValue)|team:\($0)" } ?? query.scope.rawValue
+    }
+
+    static func page(_ query: SportUpcomingQuery, cursor: String?) throws -> SportUpcomingPage {
+        guard let list = pages?[key(query)] else { throw PigTVError.http(404) }
+        let index = cursor.flatMap { Int($0) } ?? 0
+        guard list.indices.contains(index) else { throw PigTVError.http(400) }
+        return list[index]
+    }
+}
+#endif

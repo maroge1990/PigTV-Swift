@@ -61,6 +61,10 @@ struct ServerInfo: Decodable {
         // 1.16.0 (C-U `teamIds`, server 1160): follows and team rules carry ESPN team ids, and `GET sports/names/search`
         // answers (Settings › Sport's Add favourite). Without it nothing new is sent and Add favourite is not offered.
         var sportTeamIds: Bool? = nil
+        // 1.20.0 (C-AC, server 3.14.0, #437): `GET sports/upcoming`, the account's coming games to the end of each
+        // followed season, paged by cursor (Upcoming loads more as it scrolls). Without it Upcoming keeps `/front`'s
+        // near window.
+        var sportUpcoming: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.

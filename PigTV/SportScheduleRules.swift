@@ -69,9 +69,16 @@ nonisolated enum SportScheduleRules {
         /// The C-R card behind it, when there is one; else the C-I event.
         let game: SportsGame?
         let event: SportEvent?
+        /// #437 (1.20.0, C-AC): a season-schedule or calendar card past the near window (no listing yet): date and time
+        /// only, no record or watch action, no hold menu. Nil for a card or event that can be acted on.
+        var planned: Planned? = nil
 
         var multiSession: Bool { sessions.count > 1 }
     }
+
+    /// #437: what a planned row is: a followed team's season game (`schedule`) or an event of a followed driver's or
+    /// player's calendar (`calendar`: F1, tennis, golf).
+    enum Planned: Equatable, Sendable { case schedule, calendar }
 
     /// What the row builders need besides the item.
     struct Context: Sendable {
@@ -446,7 +453,8 @@ nonisolated enum SportScheduleRules {
 
     /// What VoiceOver reads for a row.
     static func speech(_ row: Row, search: Bool = false) -> String {
-        var parts = [row.live ? "Live now" : "\(row.day), \(row.time)", row.title]
+        // #437: a planned row whose time is to be decided (or a calendar event) has the day alone.
+        var parts = [row.live ? "Live now" : [row.day, row.time].filter { !$0.isEmpty }.joined(separator: ", "), row.title]
         if let subtitle = row.subtitle { parts.append(subtitle) }
         parts.append(row.competition)
         if row.followed { parts.append("Following") }
