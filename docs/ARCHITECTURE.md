@@ -679,7 +679,7 @@ controls are not used for live play.
   show `SettingsSportHomePage` (`SettingsSportHomeView.swift`, 1.16.0 Mock 8): Scores (Hide scores, Score delay), **My
   sports** as the Board D2 tile grid since 1.19.0 (#436: a tile per catalogue sport, four to a row, its switch on when
   followed; a press follows or stops following, with Undo; holding a followed tile opens Choose competitions; the TV and
-  the iPad can no longer reorder sports) and My favourites. The iPhone shows the section after Appearance
+  the iPad can no longer reorder sports: Mark, 19 Dec, back in a later build, maroge1990/PigTV#438) and My favourites. The iPhone shows the section after Appearance
   (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide scores", a
   row per followed sport (its leagues and names) and "Add a sport"; its sports, and a sport's leagues on its page, always
   show the system reorder handle and are dragged by it, saved at the drop (`setSportOrder`): the Form is always in edit
