@@ -270,16 +270,21 @@ final class RecordingsUITests: XCTestCase {
     func testCancellingAOneOffMovesFocusToTheNextRow() throws {
         let app = launchSection("scheduled", schedules: "team", clash: true)
         XCTAssertTrue(app.buttons["scheduled.row.92"].waitForExistence(timeout: 10))
+        // The rows in their order on screen: focus goes to the one after 92, else the one before.
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scheduled.row.'")).allElementsBoundByIndex
+            .sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }.map(\.identifier)
+        let index = try XCTUnwrap(rows.firstIndex(of: "scheduled.row.92"))
+        let expected = try XCTUnwrap(index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil, "\(rows)")
         open(app, row: "scheduled.row.92", popUp: "scheduled.options")
         let cancel = app.buttons["scheduled.option.cancel"]
         XCTAssertEqual(cancel.label, "Cancel recording")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["scheduled.row.92"].waitForNonExistence(timeout: 3), "the booking did not go")
-        // The toast holds the request back for 10 s, then goes; focus comes back to a row, never the tab bar.
+        // Mac gate (Codex check of 660): the toast takes focus; it holds the request back for 10 s, then goes with no
+        // press; focus comes back to the next row, never the tab bar.
+        _ = undoWithFocus(app)
         XCTAssertTrue(app.descendants(matching: .any)["undo.toast"].waitForNonExistence(timeout: 15), "the toast stayed")
-        let at = focused(app).identifier
-        XCTAssertTrue(at.hasPrefix("scheduled.row."), "focus after removal: \(at)")
-        XCTAssertNotEqual(at, "scheduled.row.92")
+        XCTAssertTrue(waitUntil(3) { app.buttons[expected].hasFocus }, "focus after removal: \(focused(app).identifier), not \(expected)")
     }
 
     /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first ("Stop recording X?", Stop recording / Keep
@@ -383,6 +388,8 @@ final class RecordingsUITests: XCTestCase {
         _ = undoWithFocus(app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["recurring.row.8"].waitForExistence(timeout: 3), "Undo did not bring the rule back")
+        // Mac gate (Codex check of 660): focus goes to the rule Undo brought back, not the tab bar.
+        XCTAssertTrue(waitUntil(3) { app.buttons["recurring.row.8"].hasFocus }, "focus after Undo: \(focused(app).identifier)")
         XCTAssertEqual(count(app, "recurring"), 2)
         XCTAssertEqual(count(app, "scheduled"), 2)
     }
@@ -517,12 +524,10 @@ final class RecordingsUITests: XCTestCase {
         hold(app, target)
         pick(app, "recorded.hold.delete")
         XCTAssertTrue(target.waitForNonExistence(timeout: 3), "the card did not go")
-        var reached = waitUntil(3) { next.hasFocus }
-        if !reached {
-            // The toast took focus: when it goes, focus is back on the page, on the next card.
-            XCTAssertTrue(any["undo.toast"].waitForNonExistence(timeout: 14), "the toast never went")
-            reached = waitUntil(3) { next.hasFocus }
-        }
+        // Mac gate (Codex check of 660): the toast takes focus; when it goes, with no press, focus is on the next card.
+        _ = undoWithFocus(app)
+        XCTAssertTrue(any["undo.toast"].waitForNonExistence(timeout: 14), "the toast never went")
+        let reached = waitUntil(3) { next.hasFocus }
         attach(app, "recorded-focus-after-delete")
         XCTAssertTrue(reached, "focus is not on the next card: \(focused(app).identifier)")
     }

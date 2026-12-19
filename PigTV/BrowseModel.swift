@@ -1735,7 +1735,11 @@ final class BrowseModel: ObservableObject {
                     self.recordingStore.tombstones[bookings] = Date()
                     self.recordingStore.pendingRemovals.insert(bookings)
                 }
-                await self.loadRecordings()
+                if self.fixtureDeletesInMemory(kind, key: key) {
+                    // UI tests: settled here, with no refresh (Codex check of 660, medium)
+                } else {
+                    await self.loadRecordings()
+                }
                 // 1.12.0 (item 1, fix 3): a Record waiting on this cancel goes on, with the lists read after it.
                 self.answerRemovalWaiters(key, .done)
                 reported?(.done)
@@ -1776,6 +1780,19 @@ final class BrowseModel: ObservableObject {
             recordingStore.pendingRemovals.insert(op.key)
             sendRemoval(op.kind, id: op.id, logged: op)
         }
+    }
+
+    /// UI tests (Mac gate, 1.18.1): a recording's delete is settled in memory (the fixture has no server to read
+    /// again). Never in a release build.
+    private func fixtureDeletesInMemory(_ kind: PendingRemoval.Kind, key: String) -> Bool {
+        #if DEBUG
+        guard isFixture, kind == .recording else { return false }
+        recordingStore.tombstones[key] = nil
+        recordingStore.pendingRemovals.remove(key)
+        return true
+        #else
+        return false
+        #endif
     }
 
     /// `unknown`: no answer came (a transport error or a timeout): the server may or may not have done it.

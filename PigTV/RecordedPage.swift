@@ -121,7 +121,7 @@ struct RecordedPage<Other: View>: View {
     /// Mac gate (1.18.1): the last library card focused (a pop-up holds focus while its Delete runs), and the card to
     /// focus once the Undo toast, which takes focus, has gone.
     @State private var lastCard: String?
-    @State private var afterToast: String?
+    @State private var afterToast: FocusAfterToast.Saved?
     #if os(tvOS)
     @FocusState private var focus: String?
     #endif
@@ -276,7 +276,9 @@ struct RecordedPage<Other: View>: View {
                 let order = old
                 if let target = RecordedRules.focusAfterRemoval(order: order, removed: removed, focused: String(focused.dropFirst(2))),
                    target != String(focused.dropFirst(2)) {
-                    afterToast = "l:" + target
+                    afterToast = presenter.pendingUndo.map {
+                        .init(toast: $0.id, removed: focused, target: "l:" + target, order: old.map { "l:" + $0 })
+                    }
                     Task { focus = "l:" + target }
                 }
             }
@@ -284,10 +286,13 @@ struct RecordedPage<Other: View>: View {
         }
         #if os(tvOS)
         .onChange(of: focus) { _, now in if let now, now.hasPrefix("l:") { lastCard = now } }
-        .onChange(of: presenter.pendingUndo == nil) { _, gone in
-            guard gone, let target = afterToast else { return }
+        .onChange(of: presenter.lastUndoEnd) { _, end in
+            // Mac gate (1.18.1, Codex check of 660): `FocusAfterToast`.
+            guard let end, let saved = afterToast, saved.toast == end.id else { return }
             afterToast = nil
-            Task { if focus == nil { focus = target } }
+            guard let target = FocusAfterToast.target(saved, toast: end.id, undone: end.undone, hadFocus: end.hadFocus,
+                                                      shown: library.map { "l:" + $0.id }) else { return }
+            Task { focus = target }
         }
         #endif
         .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }

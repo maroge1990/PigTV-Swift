@@ -232,6 +232,21 @@ final class AppPresenter {
     static let undoWindow: Duration = .seconds(10)
     /// The toast on screen, if any.
     private(set) var pendingUndo: PendingUndo?
+    /// Mac gate (1.18.1, Codex check of 660): how the last toast ended (by Undo or not) and whether its Undo still had
+    /// focus then; a page puts focus back only for its own toast, and only when the viewer had not moved on.
+    struct UndoEnd: Equatable {
+        let id: UUID
+        let undone: Bool
+        let hadFocus: Bool
+    }
+    private(set) var lastUndoEnd: UndoEnd?
+    /// The toast's Undo has focus now (the toast reports it).
+    @ObservationIgnored var undoButtonFocused = false
+
+    private func ended(_ pending: PendingUndo, undone: Bool) {
+        lastUndoEnd = UndoEnd(id: pending.id, undone: undone, hadFocus: undoButtonFocused)
+        undoButtonFocused = false
+    }
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
     /// The clock (tests inject one).
     @ObservationIgnored var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -308,6 +323,7 @@ final class AppPresenter {
         undoTimer = nil
         clearUndoReservation()
         let undone = pendingUndo?.undone
+        if let pending = pendingUndo { ended(pending, undone: true) }
         pendingUndo = nil
         undone?()
     }
@@ -324,6 +340,7 @@ final class AppPresenter {
         undoTimer?.cancel()
         undoTimer = nil
         clearUndoReservation()
+        ended(pending, undone: false)
         pendingUndo = nil
         pending.commit()
     }
@@ -479,6 +496,7 @@ struct UndoToast: View {
             .accessibilityIdentifier("undo.toast")
             #if os(tvOS)
             .focusSection()
+            .onChange(of: focused) { _, now in presenter.undoButtonFocused = now }
             // Apple 128: a claim made while the toast slides in, with the focus engine still leaving the row that
             // went, can be dropped on a slow device (CI's runner). Claim until it takes, for at most a second.
             .task(id: pending.id) {
