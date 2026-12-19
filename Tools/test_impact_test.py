@@ -123,6 +123,39 @@ class SelectTests(unittest.TestCase):
         r = run(["docs/x.md"], state=state, since_state=[])
         self.assertEqual(r["tvos"]["run"], ["SportUITests"], "a failure runs until it passes")
 
+    def test_a_since_change_that_needs_everything_runs_everything_even_after_a_revert(self):
+        # Round 2: a fixture edit failed the gate; the next commit reverts it, so the map diff is empty again.
+        state = {"tvos": {"passed": ["GuideUITests"], "failed": ["SportUITests"]}}
+        # (select passes since=None when the project file changed since beyond its numbers)
+        for since in (["PigTVTests/Fixtures/sport.json"], ["PigTV/New.swift"], None):
+            r = run(["docs/x.md"], state=state, since_state=since)
+            self.assertEqual(r["tvos"]["mode"], "full", since)
+
+    def test_an_app_change_since_the_last_run_reuses_no_pass(self):
+        # Round 2: A made Guide.swift call Sport.swift (unknown to the map for GuideUITests); B breaks Sport.swift.
+        state = {"tvos": {"passed": ["GuideUITests", "SportUITests"], "failed": []}}
+        r = run(["PigTV/Guide.swift", "PigTV/Sport.swift"], state=state, since_state=["PigTV/Sport.swift"])
+        self.assertEqual(r["tvos"]["run"], ["GuideUITests", "SportUITests"])
+        self.assertEqual(r["tvos"].get("reused"), [])
+
+    def test_a_suite_that_skips_everywhere_on_a_device_is_selected_only_by_its_own_file(self):
+        m = {"version": 1, "commit": "abc", "platforms": dict(MAP["platforms"])}
+        m["platforms"]["iphone"] = {"files": ["PigTV/Sport.swift", "PigTV/App.swift"],
+                                    "suites": {"IPadSportUITests": "skip", "SplashUITests": ["PigTV/App.swift"]}}
+        r = run(["PigTV/Sport.swift"], mapping=m)
+        self.assertEqual(r["iphone"]["mode"], "none")
+        self.assertEqual(r["iphone"]["skip_ok"], ["IPadSportUITests"])
+        self.assertEqual(run(["PigTVUITests/IPadSportUITests.swift"], mapping=m)["iphone"]["run"], ["IPadSportUITests"])
+        self.assertIn("PIGTV_SKIPOK_IPHONE='IPadSportUITests'", ti.env_lines(run(["docs/x.md"], mapping=m)))
+
+    def test_a_commit_run_reads_the_suites_of_the_commit(self):
+        try:
+            head = ti.git("rev-parse", "HEAD").strip()
+        except Exception:
+            self.skipTest("not a git checkout")
+        self.assertEqual(set(ti.ui_suites(rev=head)), set(ti.ui_suites()) | set(ti.ui_suites(rev=head)))
+        self.assertIn("SportFrontUITests", ti.ui_suites(rev=head))
+
     def test_the_real_suites_parse_by_platform(self):
         s = ti.ui_suites()
         self.assertEqual(s["SportFrontUITests"]["os"], {"tvOS"})

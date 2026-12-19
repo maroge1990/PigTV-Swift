@@ -84,7 +84,9 @@ gate since 19 Dec 2026: contracts, every unit test and the selector's own tests 
 even after another fails, and prints IMPACT-RESULT lines that `mac-gate.sh` keeps in `build/impact-state.json` so the next run
 on a later commit resumes), `record` (the map: each UI suite alone with code coverage per platform; `xccov` says which app
 files it ran; a suite that fails there has no entry and always runs; `mac-gate.sh record` writes `Tools/test-impact-map.json`).
-The selector fails open (no map, a map over 60 commits old, the project file beyond build numbers and file entries, test
+A platform's whole set is every UI suite but the speed suites; the iOS unit tests run on the iPhone and the iPad every
+time under the full plan. A selected suite that leaves no pass (skipped only, unless the map saw it skip on that device, or
+no result) fails the gate; resume reuses a pass only when no app source changed since it. The selector fails open (no map, a map over 60 commits old, the project file beyond build numbers and file entries, test
 plans, gate scripts, assets, plists, Shared/Top Shelf, the UI tests' helpers: the whole set) and is tested by
 `Tools/test_impact_test.py`. TestFlight builds come only
 from Xcode Cloud `tf/` tags (D-64); `Tools/testflight.sh` is retired and the `.ui-full-passed` marker a clean `all` still writes

@@ -48,12 +48,26 @@ if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-pa
 # changed: the selection, made here where the git history is; the state of the last commit run lets this one resume.
 SEL_ENV=""; SEL_TEXT=""
 if [ "$TIER" = changed ] && [ -z "$ONLY" ]; then
-    WT="--head $SHA"; [ "$MODE" = worktree ] && WT="--worktree"
     STATE_ARG=""; [ -f build/impact-state.json ] && STATE_ARG="--state build/impact-state.json"
-    # shellcheck disable=SC2086
-    SEL_TEXT="$(python3 Tools/test-impact.py select $WT $STATE_ARG --format text 2>&1)" || SEL_TEXT="selection failed: every suite runs"
-    # shellcheck disable=SC2086
-    SEL_ENV="$(python3 Tools/test-impact.py select $WT $STATE_ARG --format env 2>/dev/null | tr '\n' ' ')" || SEL_ENV=""
+    mkdir -p build
+    # Codex round 2 (high): a commit run selects with the commit's own selector, map and UI tests (not the working tree),
+    # and the log and the Mac get the same one selection (--env-out).
+    if [ "$MODE" = worktree ]; then
+        SELECTOR=Tools/test-impact.py; WT="--worktree"
+    else
+        SELECTOR=build/impact-select.py; WT="--head $SHA"
+        git show "$SHA:Tools/test-impact.py" > "$SELECTOR" 2>/dev/null || SELECTOR=""
+    fi
+    rm -f build/impact-select.env
+    if [ -n "$SELECTOR" ]; then
+        # shellcheck disable=SC2086
+        SEL_TEXT="$(python3 "$SELECTOR" select $WT $STATE_ARG --format text --env-out build/impact-select.env 2>&1)" \
+            || SEL_TEXT="selection failed: every suite runs ($SEL_TEXT)"
+    else
+        SEL_TEXT="no selector in $SHA: every suite runs"
+    fi
+    # No selection file = every platform's whole set (test.sh's default for an unset PIGTV_SEL_*).
+    [ -s build/impact-select.env ] && SEL_ENV="$(tr '\n' ' ' < build/impact-select.env)"
     printf '%s\n' "$SEL_TEXT"
 fi
 [ -n "$ONLY" ] && TIER="$TIER+only"

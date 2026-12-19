@@ -54,37 +54,48 @@ def git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
 
 
-def ui_suites(root=ROOT):
-    """{suite: {"file": path, "os": set of "tvOS"/"iOS"}} from PigTVUITests/*.swift, following #if os(...) blocks."""
-    out = {}
+def _ui_sources(root, rev):
+    """(name, text) of PigTVUITests/*.swift: from commit `rev` when given (Codex round 2: a commit run reads the commit,
+    not the working tree), else from the folder."""
+    if rev:
+        names = [n.split("/")[-1] for n in git("ls-tree", "--name-only", rev, "PigTVUITests/").splitlines()]
+        for name in sorted(n for n in names if n.endswith(".swift")):
+            yield name, git("show", "%s:PigTVUITests/%s" % (rev, name))
+        return
     folder = os.path.join(root, "PigTVUITests")
     for name in sorted(os.listdir(folder)):
-        if not name.endswith(".swift"):
-            continue
+        if name.endswith(".swift"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                yield name, f.read()
+
+
+def ui_suites(root=ROOT, rev=None):
+    """{suite: {"file": path, "os": set of "tvOS"/"iOS"}} from PigTVUITests/*.swift, following #if os(...) blocks."""
+    out = {}
+    for name, text in _ui_sources(root, rev):
         stack = []  # each entry: set of OSes allowed by that #if branch
-        with open(os.path.join(folder, name), encoding="utf-8") as f:
-            for line in f:
-                s = line.strip()
-                m = re.match(r"#if\s+os\((\w+)\)\s*$", s)
-                if m:
-                    stack.append({"cond": m.group(1), "neg": False})
-                    continue
-                if s.startswith("#if"):
-                    stack.append({"cond": None, "neg": False})
-                    continue
-                if s.startswith("#else") and stack:
-                    stack[-1]["neg"] = not stack[-1]["neg"]
-                    continue
-                if s.startswith("#endif") and stack:
-                    stack.pop()
-                    continue
-                m = re.search(r"\bclass\s+(\w+)\s*:\s*XCTestCase\b", s)
-                if m:
-                    oses = {"tvOS", "iOS"}
-                    for frame in stack:
-                        if frame["cond"] in ("tvOS", "iOS"):
-                            oses &= ({frame["cond"]} if not frame["neg"] else {"tvOS", "iOS"} - {frame["cond"]})
-                    out[m.group(1)] = {"file": "PigTVUITests/" + name, "os": oses}
+        for line in text.splitlines():
+            s = line.strip()
+            m = re.match(r"#if\s+os\((\w+)\)\s*$", s)
+            if m:
+                stack.append({"cond": m.group(1), "neg": False})
+                continue
+            if s.startswith("#if"):
+                stack.append({"cond": None, "neg": False})
+                continue
+            if s.startswith("#else") and stack:
+                stack[-1]["neg"] = not stack[-1]["neg"]
+                continue
+            if s.startswith("#endif") and stack:
+                stack.pop()
+                continue
+            m = re.search(r"\bclass\s+(\w+)\s*:\s*XCTestCase\b", s)
+            if m:
+                oses = {"tvOS", "iOS"}
+                for frame in stack:
+                    if frame["cond"] in ("tvOS", "iOS"):
+                        oses &= ({frame["cond"]} if not frame["neg"] else {"tvOS", "iOS"} - {frame["cond"]})
+                out[m.group(1)] = {"file": "PigTVUITests/" + name, "os": oses}
     return out
 
 
@@ -92,11 +103,14 @@ def platform_suites(platform, suites):
     return sorted(s for s, v in suites.items() if PLATFORM_OS[platform] in v["os"] and s not in NEVER)
 
 
-def load_map(path):
+def load_map(path, rev=None):
     try:
-        with open(path, encoding="utf-8") as f:
-            m = json.load(f)
-    except (OSError, ValueError):
+        if rev:
+            m = json.loads(git("show", "%s:%s" % (rev, os.path.relpath(os.path.abspath(path), ROOT))))
+        else:
+            with open(path, encoding="utf-8") as f:
+                m = json.load(f)
+    except (OSError, ValueError, subprocess.CalledProcessError):
         return None
     if not isinstance(m, dict) or m.get("version") != MAP_VERSION or not isinstance(m.get("platforms"), dict):
         return None
@@ -127,8 +141,10 @@ def plan(changed, mapping, suites, project_ok=True, state=None, since_state=None
     for p in PLATFORMS:
         allp = platform_suites(p, suites)
         result[p] = _plan_one(p, allp, changed, mapping, suites, project_ok)
-        if state and since_state is not None and mapping and result[p]["mode"] != "full":
+        if state and result[p]["mode"] != "full":
             _resume(result[p], p, allp, since_state, mapping, suites, state.get(p) or {})
+        pm = ((mapping or {}).get("platforms") or {}).get(p) or {}
+        result[p]["skip_ok"] = sorted(s for s, v in (pm.get("suites") or {}).items() if v == "skip")
     return result
 
 
@@ -172,7 +188,7 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
         if re.match(r"^PigTV/.*\.swift$", f):
             if f in known_here:
                 for s, files in pm["suites"].items():
-                    if files is not None and f in files:
+                    if isinstance(files, list) and f in files:
                         add(s, f)
                 continue
             if f in known_any:
@@ -182,6 +198,8 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
         return full("%s is outside what the map can judge" % f)
     # A suite the map does not know, or whose recording failed, always runs where it compiles.
     for s in allp:
+        if pm["suites"].get(s) == "skip":
+            continue  # it skips every test on this device (an iPad suite on the iPhone): only its own file selects it
         if s not in pm["suites"]:
             why.setdefault(s, []).append("(new suite: not in the map)")
         elif pm["suites"][s] is None:
@@ -193,8 +211,13 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
 
 def _resume(entry, p, allp, since, mapping, suites, last):
     """Drops from entry['run'] the suites that passed in the last run and that nothing changed since touches."""
-    again = _plan_one(p, allp, since, mapping, suites, True)
-    if again["mode"] == "full":
+    # Codex round 2 (high): a change since the last run that this map cannot judge (unknown, or one that runs the whole
+    # set: a fixture, the project file, a new file) makes this run full, whatever the map-relative diff now says (a
+    # revert to the map's state must not drop a known failure).
+    again = _plan_one(p, allp, since, mapping, suites, True) if since is not None and mapping else None
+    if again is None or again["mode"] == "full":
+        entry.update({"mode": "full", "run": allp, "why": {},
+                      "reason": "since the last run: %s" % (again["reason"] if again else "an unknown change")})
         return
     touched = set(again["run"])
     passed = set(last.get("passed") or [])
@@ -204,7 +227,10 @@ def _resume(entry, p, allp, since, mapping, suites, last):
     for s in sorted((failed | touched) - set(entry["run"])):
         entry["why"].setdefault(s, []).append("(failed in the last run)" if s in failed else "(changed since the last run)")
     run = set(entry["run"]) | failed | touched
-    keep = sorted(s for s in run if s in touched or s in failed or s not in passed)
+    # Codex round 2 (high): the map is older than the last run, so a change since then to app code may reach a suite
+    # through code the map never saw it run. Passes are reused only when nothing since changed the app's sources.
+    app_changed = any(re.match(r"^(PigTV|Shared|PigTVTopShelf)/", f) for f in since)
+    keep = sorted(s for s in run if s in touched or s in failed or s not in passed or app_changed)
     entry["reused"] = sorted(run - set(keep))
     entry["run"] = keep
     entry["mode"] = "selected" if keep else "none"
@@ -226,13 +252,17 @@ def project_ok(base, worktree, head="HEAD"):
 
 
 def cmd_select(a):
-    mapping = load_map(a.map)
-    suites = ui_suites()
-    changed, ok, since, state = None, True, None, None
-    base = a.base or (mapping or {}).get("commit")
     head = a.head
     if a.worktree and head != "HEAD":
         sys.exit("select: --worktree diffs the working tree, so --head must be HEAD")
+    rev = None if a.worktree else head
+    mapping = load_map(a.map, rev)
+    try:
+        suites = ui_suites(rev=rev)
+    except subprocess.CalledProcessError:
+        sys.exit("select: cannot read the UI tests at %s" % head)
+    changed, ok, since, state = None, True, None, None
+    base = a.base or (mapping or {}).get("commit")
     try:
         if base:
             git("merge-base", "--is-ancestor", base, head)
@@ -255,11 +285,11 @@ def cmd_select(a):
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
             state, since = None, None
     result = plan(changed, mapping, suites, ok, state, since)
+    if a.env_out:
+        with open(a.env_out, "w", encoding="utf-8") as f:
+            f.write(env_lines(result))
     if a.format == "env":
-        for p in PLATFORMS:
-            r = result[p]
-            print("PIGTV_SEL_%s='%s'" % (p.upper(), "*" if r["mode"] == "full" else " ".join(r["run"])))
-            print("PIGTV_REUSED_%s='%s'" % (p.upper(), " ".join(r.get("reused") or [])))
+        sys.stdout.write(env_lines(result))
         return
     if a.format == "json":
         print(json.dumps(result, indent=1, sort_keys=True))
@@ -272,6 +302,16 @@ def cmd_select(a):
                 print("  %s  <- %s" % (s, ", ".join(r["why"].get(s, ["(failed in the last run)"])[:4])))
             if r.get("reused"):
                 print("  reused from the last run: %s" % " ".join(r["reused"]))
+
+
+def env_lines(result):
+    out = []
+    for p in PLATFORMS:
+        r = result[p]
+        out.append("PIGTV_SEL_%s='%s'" % (p.upper(), "*" if r["mode"] == "full" else " ".join(r["run"])))
+        out.append("PIGTV_REUSED_%s='%s'" % (p.upper(), " ".join(r.get("reused") or [])))
+        out.append("PIGTV_SKIPOK_%s='%s'" % (p.upper(), " ".join(r.get("skip_ok") or [])))
+    return "\n".join(out) + "\n"
 
 
 def cmd_suites(a):
@@ -291,6 +331,9 @@ def cmd_merge(a):
             report = json.load(f)
         if report.get("failed"):
             entry["suites"][suite] = None
+            continue
+        if report.get("skipped"):
+            entry["suites"][suite] = "skip"
             continue
         covered, seen = set(), 0
         for target in report.get("targets", []):
@@ -346,6 +389,7 @@ def main(argv=None):
     s.add_argument("--head", default="HEAD", help="the commit to select for (mac-gate.sh passes the one it tests)")
     s.add_argument("--state")
     s.add_argument("--format", default="text", choices=["text", "env", "json"])
+    s.add_argument("--env-out", help="also write the env lines of this same selection to this file")
     s.set_defaults(fn=cmd_select)
     m = sub.add_parser("merge")
     m.add_argument("--platform", required=True, choices=PLATFORMS)

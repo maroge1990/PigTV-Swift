@@ -208,25 +208,49 @@ for suite, rs in sorted(res.items()):
 }
 
 # $1 platform, $2 destination, $3 plan, $4 selection ("*" or suite names), $5 the full set's xcodebuild arguments,
-# $6 more arguments that always run there (the iOS unit tests; Codex round 1: iOS-only unit tests must run every push).
+# $6 suites that may skip every test here (PIGTV_SKIPOK_*: the map saw them skip on this device).
+# Codex round 2 (medium): a selection must leave evidence. Every selected suite needs a pass or a failure in the result
+# bundle; one that only skipped (unless the map says it skips here), or that has no result, fails the gate. The whole set
+# ("*") is judged by xcodebuild's exit code, as the push tier always was.
 changed_ui() {
-    [ -n "$4" ] || [ -n "$6" ] || { echo "== $1: no UI suite touched"; return 0; }
+    [ -n "$4" ] || { echo "== $1: no UI suite touched"; return 0; }
     rm -rf "build/changed-$1.xcresult"
     if [ "$4" = "*" ]; then
-        echo "== $1: every UI suite (the selection could not judge)${6:+, and the unit tests}"
+        echo "== $1: every UI suite (the selection could not judge)"
         # shellcheck disable=SC2086
-        set -- "$1" "$2" "$3" "$4" $5 $6
+        set -- "$1" "$2" "$3" "$4" "$6" $5
     else
-        echo "== $1 UI suites: ${4:-none}${6:+, and the unit tests}"
+        echo "== $1 UI suites: $4"
         ARGS=""; for s in $4; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
         # shellcheck disable=SC2086
-        set -- "$1" "$2" "$3" "$4" $ARGS $6
+        set -- "$1" "$2" "$3" "$4" "$6" $ARGS
     fi
-    P="$1"; D="$2"; PLAN="$3"; shift 4
+    P="$1"; D="$2"; PLAN="$3"; SEL="$4"; SKIPOK="$5"; shift 5
     RC=0
     xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" \
         -resultBundlePath "build/changed-$P.xcresult" test "$@" || RC=$?
-    impact_results "$P" "build/changed-$P.xcresult" "$RC"
+    RES="$(impact_results "$P" "build/changed-$P.xcresult" "$RC")"
+    printf '%s\n' "$RES"
+    xcrun simctl shutdown all >/dev/null 2>&1 || true
+    if [ "$SEL" != "*" ] && [ "$RC" = 0 ]; then
+        for s in $SEL; do
+            V="$(printf '%s\n' "$RES" | sed -n "s/^IMPACT-RESULT $P \([a-z]*\) $s\$/\1/p" | head -1)"
+            case "$V" in
+                pass|fail) ;;
+                unverified) case " $SKIPOK " in *" $s "*) ;; *) echo "== $P: $s left no pass (skipped only): the gate fails"; RC=1 ;; esac ;;
+                *) echo "== $P: $s has no result in the bundle: the gate fails"; RC=1 ;;
+            esac
+        done
+    fi
+    return $RC
+}
+
+# $1 platform, $2 destination: the whole unit target under the full plan (Codex round 2: the cloud plan leaves some out).
+ios_units() {
+    echo "== $1 unit tests"
+    # shellcheck disable=SC2086
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$2" test $UNIT
+    RC=$?
     xcrun simctl shutdown all >/dev/null 2>&1 || true
     return $RC
 }
@@ -242,17 +266,20 @@ changed_tier() {
     xc test-without-building $UNIT || FAILED=1
     echo "== selector tests"
     /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
-    # The Apple TV's full set is the push tier's (regression; the screenshot suites run when the change touches them).
-    TVFULL="-only-testing:PigTVUITests"; for s in $VISUAL $PERF; do TVFULL="$TVFULL -skip-testing:PigTVUITests/$s"; done
-    changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$TVFULL" "" || FAILED=1
-    # The iPhone's full set is Xcode Cloud's whole plan (the cloud tier); a selection runs under that plan too, so Cloud's
-    # skips and its missing sources apply.
-    # Its whole plan already holds the unit tests; a selection adds them (Cloud's plan, so its skips apply).
-    IPHONE_UNITS="-only-testing:PigTVTests"; [ "${PIGTV_SEL_IPHONE-*}" = "*" ] && IPHONE_UNITS=""
-    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "" "$IPHONE_UNITS" || FAILED=1
-    IPFULL="-only-testing:PigTVUITests"; for s in $PERF; do IPFULL="$IPFULL -skip-testing:PigTVUITests/$s"; done
-    # shellcheck disable=SC2086
-    changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$IPFULL" "$UNIT" || FAILED=1
+    # The player suites need the local review movie; without it they would only skip.
+    if [ ! -f /private/tmp/pig-deep-media/review.mp4 ] && command -v ffmpeg >/dev/null 2>&1; then
+        zsh Tools/generate-brand-review-media.sh >/dev/null 2>&1 || echo "(review media not generated; the player suites will skip)"
+    fi
+    # Every platform's whole set is every suite but the speed suites (Codex round 2: the fallback must hold every suite a
+    # narrower selection could pick, the screenshot suites too).
+    ALL="-only-testing:PigTVUITests"; for s in $PERF; do ALL="$ALL -skip-testing:PigTVUITests/$s"; done
+    changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$ALL" "${PIGTV_SKIPOK_TVOS-}" || FAILED=1
+    # The iPhone: the whole unit target under the full plan, then the UI suites under Xcode Cloud's plan (its skips and
+    # missing sources apply, as on Cloud).
+    ios_units iphone "$(IPHONE_DEST)" || FAILED=1
+    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "$ALL" "${PIGTV_SKIPOK_IPHONE-}" || FAILED=1
+    ios_units ipad "$(IPAD_DEST)" || FAILED=1
+    changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$ALL" "${PIGTV_SKIPOK_IPAD-}" || FAILED=1
     [ $FAILED = 0 ] && echo "== changed: passed"
     return $FAILED
 }
@@ -270,7 +297,16 @@ record_tier() {
             if xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$D" -enableCodeCoverage YES \
                 -resultBundlePath "$B" test-without-building "-only-testing:PigTVUITests/$S" >/dev/null 2>&1 \
                 && xcrun xccov view --report --json "$B" > "build/impact/$P/$S.json" 2>/dev/null; then
-                echo "-- $P $S recorded"
+                V="$(impact_results "$P" "$B" 0 | sed -n "s/^IMPACT-RESULT $P \([a-z]*\) $S\$/\1/p" | head -1)"
+                if [ "$V" = unverified ]; then
+                    echo '{"skipped": true}' > "build/impact/$P/$S.json"   # skips every test on this device
+                    echo "-- $P $S skips here"
+                elif [ "$V" = pass ]; then
+                    echo "-- $P $S recorded"
+                else
+                    echo '{"failed": true}' > "build/impact/$P/$S.json"
+                    echo "-- $P $S has no clear result (it will always run)"
+                fi
             else
                 echo '{"failed": true}' > "build/impact/$P/$S.json"
                 echo "-- $P $S FAILED (it will always run until recorded again)"
