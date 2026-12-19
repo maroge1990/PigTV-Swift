@@ -318,20 +318,24 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 7, comingUp: 2, rows: 3),
                        [Lane(column: .liveNow, span: 2, limit: 6), Lane(column: .comingUp, span: 1, limit: 3)])
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 4, comingUp: 0, rows: 3),
-                       [Lane(column: .liveNow, span: 2, limit: 6), Lane(column: .comingUp, span: 1, limit: 3)])
+                       [Lane(column: .liveNow, span: 3, limit: 9)], "only live games: Live now fills the page")
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 3, comingUp: 8, rows: 3),
                        [Lane(column: .liveNow, span: 1, limit: 3), Lane(column: .comingUp, span: 2, limit: 6)],
                        "3 or fewer live: Coming up grows")
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 5, rows: 3),
-                       [Lane(column: .liveNow, span: 1, limit: 3), Lane(column: .comingUp, span: 2, limit: 6)],
-                       "only games to come: the six-slot grid")
+                       [Lane(column: .comingUp, span: 3, limit: 9)], "only games to come: Coming up fills the page")
         // Four rows (13-inch iPad): one lane holds 4, two hold 8.
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 5, comingUp: 1, rows: 4).first,
                        Lane(column: .liveNow, span: 2, limit: 8))
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 4, comingUp: 1, rows: 4).first,
                        Lane(column: .liveNow, span: 1, limit: 4))
+        // Mark, 19 Dec 2026: only one lane left fills the page, every slot (fails before: Live now kept its lane with its
+        // words and Coming up stopped at 6, or 8 on four rows).
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 12, rows: 4), [Lane(column: .comingUp, span: 3, limit: 12)])
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 1, rows: 3), [Lane(column: .comingUp, span: 3, limit: 9)])
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 10, comingUp: 0, rows: 4), [Lane(column: .liveNow, span: 3, limit: 12)])
         // Every plan is three card widths.
-        for plan in [(0, 7, 2), (0, 2, 7), (1, 1, 1), (0, 0, 3)] {
+        for plan in [(0, 7, 2), (0, 2, 7), (1, 1, 1), (0, 0, 3), (0, 3, 0)] {
             XCTAssertEqual(SportHomeRules.lanes(catchUp: plan.0, live: plan.1, comingUp: plan.2, rows: 3).map(\.span).reduce(0, +), 3)
         }
     }

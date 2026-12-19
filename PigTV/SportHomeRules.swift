@@ -98,12 +98,18 @@ nonisolated enum SportHomeRules {
     /// #426 item 7 (Mark 19 Dec 2026; pack §4): the home's lanes, three card widths in all. With nothing to catch up on,
     /// the Catch up lane goes: Live now takes two lanes (up to two lanes' worth of cards, 6 on three rows) when it has
     /// more than one lane holds; else Live now stays one lane (its words when nothing is live) and Coming up takes two
-    /// (up to 6). So "only games to come" is a six-slot Coming up grid. With anything to catch up on, or nothing at all
+    /// (up to 6). Only one lane with anything in it (Mark, 19 Dec 2026: "it should fill the entire page"): that lane takes
+    /// all three widths and every slot, 3 x `rows` (9, or 12 on a four-row iPad), its button full width under it, so
+    /// "only games to come" is the whole page of Coming up (and only live games the whole page of Live now). With anything to catch up on, or nothing at all
     /// (the page's empty state, or each lane's words), the three lanes of one width each. `rows`: cards in one lane.
     static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int) -> [Lane] {
         func one(_ column: Column) -> Lane { Lane(column: column, span: 1, limit: rows) }
         func two(_ column: Column) -> Lane { Lane(column: column, span: 2, limit: 2 * rows) }
+        func three(_ column: Column) -> Lane { Lane(column: column, span: 3, limit: 3 * rows) }
         guard catchUp == 0, live + comingUp > 0 else { return [one(.catchUp), one(.liveNow), one(.comingUp)] }
+        // Mark, 19 Dec 2026: with only one lane left it fills the page, every slot (9, or 12 on a four-row iPad)
+        if live == 0 { return [three(.comingUp)] }
+        if comingUp == 0 { return [three(.liveNow)] }
         if live > rows { return [two(.liveNow), one(.comingUp)] }
         return [one(.liveNow), two(.comingUp)]
     }

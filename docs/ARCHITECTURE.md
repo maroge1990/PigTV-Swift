@@ -554,7 +554,7 @@ controls are not used for live play.
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
   landscape, decided from the room: `SportHomeRules.rows`; with nothing to catch up on, Live now or Coming up takes
-  two lanes: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
+  two lanes, and the only lane left fills the page, every slot: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
   full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). Pure
   rules in `SportHomeRules` (column choice and order, the card cut, marks, scores under the spoiler rules, the Top
   Shelf reveal, first focus); cards in `SportHomeCards`. A card's surface (`SportHomeCardSurface`): a Live now or
