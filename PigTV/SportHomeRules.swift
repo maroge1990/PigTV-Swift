@@ -143,7 +143,8 @@ nonisolated enum SportHomeRules {
 
     /// The sport whose line art a home card draws (`SportLineArt`, lower right, faded, under the text, clipped by the
     /// card's shape): every one of the 14 catalogue sports, found from the card's sport or else its league. None on a
-    /// compact live tile (the All live games pop-up's), none for a sport with no drawing or a card with no league.
+    /// compact tile, none for a sport with no drawing or a card with no league. 1.20.0 (L2b): the All live games pop-up
+    /// draws the Live now card (`SportLiveGridTile`), so it draws the line art too.
     static func lineArt(league: String?, sport: String? = nil, compact: Bool) -> String? {
         guard !compact else { return nil }
         return SportLineArtRules.sport(sport: sport, league: league)

@@ -41,8 +41,6 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     #endif
     /// A failed refresh's slim notice above the columns.
     static let notice: CGFloat = 44
-    /// The iPad All live games card's tile height (SportPadHomeList).
-    static let padListRow: Double = 96
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
@@ -494,36 +492,42 @@ struct SportHomePage: View {
             #else
             PadCard(width: .wide, hug: false, close: { list = nil }) { upcoming }
             #endif
-        } else if let front = model.front {
+        } else if shown == .live, let front = model.front {
+            // 1.20.0 (L2b): All live games is the home's Live now card at fixed sizes in an even 3-column grid
+            // (`SportLiveGridRules`), the next row cut through its badges.
             let all = listBase(shown, front: front)
             let games = listGames(shown, front: front)
-            let title = shown == .live ? SportHomeRules.Column.liveNow.title : SportHomeRules.Column.comingUp.title
+            let title = SportHomeRules.Column.liveNow.title
             let pills = SportHomeListPills(sports: SportHomeRules.sports(all, in: front), sport: $sport, order: $order)
             #if os(tvOS)
-            SportTVListCard(kicker: "", title: title, items: games, live: { SportFrontText.showsLive($0) },
-                            upcoming: { !SportFrontText.showsLive($0) }, start: { $0.start },
-                            row: { game in listTile(game, front: front, upcoming: shown == .comingUp) },
-                            count: SportHomeRules.gamesCount(games.count), accessory: AnyView(pills), unbounded: true,
-                            arriveAt: arrival)
+            let grid = SportLiveGridRules.tv(count: games.count)
+            SportLiveGridTVCard(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
+                                grid: grid, arriveAt: arrival) { game in
+                listTile(game, front: front, grid: grid)
+            }
             #else
-            PadCard(width: .wide, hug: false, close: { list = nil }) {
-                SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
-                                 arriveAt: arrival) { game in
-                    listTile(game, front: front, upcoming: shown == .comingUp)
+            // The grid's sizes and height come from the window the card is centred in (PadCard's own room).
+            GeometryReader { proxy in
+                let grid = SportLiveGridRules.pad(screenWidth: Double(proxy.size.width),
+                                                  screenHeight: Double(proxy.size.height), count: games.count)
+                PadCard(width: .wide, close: { list = nil }) {
+                    SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
+                                     grid: grid, arriveAt: arrival) { game in
+                        listTile(game, front: front, grid: grid)
+                    }
                 }
             }
+            .ignoresSafeArea(.container)
             #endif
         }
     }
 
-    private func listTile(_ game: SportsGame, front: SportFront, upcoming: Bool) -> some View {
+    private func listTile(_ game: SportsGame, front: SportFront, grid: SportLiveGridRules.Grid) -> some View {
         let mark = mark(game)
-        #if os(tvOS)
-        let metrics = SportHomeCardMetrics(width: CGFloat(SportListCardRules.Layout(columns: SportListCardRules.maxColumns, rows: 1, width: SportListCardRules.wideWidth, scrolls: false).columnWidth), height: CGFloat(SportListCardRules.row))
-        #else
-        let metrics = SportHomeCardMetrics(width: 300, height: CGFloat(SportHomeLayout.padListRow))
-        #endif
-        let kind: SportHomeList = upcoming ? .comingUp : .live
+        let metrics = SportHomeCardMetrics(width: CGFloat(grid.columnWidth), height: CGFloat(grid.sizes.tileHeight),
+                                           fixed: grid.sizes)
+        let kind: SportHomeList = .live
+        let probe = SportLiveGridProbe.prefix(game.id)
         // #429 (1.19.0): a hold never also presses the tile (`tilePress`); the menu opens over the list, and an action
         // that opens another pop-up brings the list back, on this tile, once that pop-up has gone.
         return Button {
@@ -532,8 +536,8 @@ struct SportHomePage: View {
             pendingReturn = nil
             list = nil
         } label: {
-            SportHomeLiveTile(game: game, front: front, labels: model.labels, hidden: hidden, now: Date(),
-                              client: browse.client, metrics: metrics, mark: mark, upcoming: upcoming)
+            SportLiveGridTile(game: game, front: front, labels: model.labels, hidden: hidden, now: Date(),
+                              client: browse.client, metrics: metrics, sizes: grid.sizes, mark: mark, probe: probe)
         }
         .buttonStyle(SportGameTileStyle(press: $tilePress))
         .contextMenu { SportCardMenu(flow: flow, game: game) }
@@ -543,6 +547,7 @@ struct SportHomePage: View {
             list = nil
         }
         .accessibilityIdentifier("sport.home.list.game.\(game.id)")
+        .sportLiveGridProbes(probe)
     }
 
     /// `keepPlace`: #429's return to Upcoming keeps its scope and filters; any other opening starts afresh.
@@ -618,8 +623,9 @@ struct SportHomePage: View {
 // Mock 5 B's pills (`SportHomeListPills`) are the shared Sport list filter's since 1.19.0 (#433): SportListFilter.swift.
 
 #if os(iOS)
-/// The iPad's All live games card: the header (title, count, pills), then three columns of tiles; past five rows it
-/// scrolls inside the card.
+/// The iPad's All live games card: the header (title, count, pills), then the even 3-column grid of the home's Live
+/// now cards at fixed sizes (1.20.0, L2b: `SportLiveGridRules.pad`); the card hugs the grid, whose visible height ends
+/// partway through the next row's badges when it scrolls.
 /// #429 (1.19.0 Codex R1, medium): `arriveAt`, the held row a hold-menu action's return (or a Top Shelf link) brings
 /// the list back on, is scrolled into view once the reopened list has laid out (`SportListReturn.scrollTarget`).
 struct SportPadHomeList<Tile: View>: View {
@@ -627,25 +633,36 @@ struct SportPadHomeList<Tile: View>: View {
     let count: String
     let pills: SportHomeListPills
     let games: [SportsGame]
+    let grid: SportLiveGridRules.Grid
     var arriveAt: SportsGame.ID? = nil
     @ViewBuilder let tile: (SportsGame) -> Tile
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PadMetrics.gap * 2) {
+        VStack(alignment: .leading, spacing: CGFloat(SportLiveGridRules.padHeaderGap)) {
             HStack(alignment: .firstTextBaseline, spacing: PadMetrics.gap) {
                 Text(title).font(.system(size: PigPadType.title, weight: .heavy)).accessibilityAddTraits(.isHeader)
                 Text(count).font(.system(size: PigPadType.cardTitle)).foregroundStyle(Color.pigSecondary)
                 Spacer(minLength: PadMetrics.gap)
                 pills
             }
+            .frame(height: CGFloat(SportLiveGridRules.padHeader))
             .accessibilityIdentifier("sport.list.heading")
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PadMetrics.gap), count: 3),
-                              spacing: PadMetrics.gap) {
-                        ForEach(games) { game in tile(game).frame(height: CGFloat(SportHomeLayout.padListRow)).id(game.id) }
+                    // As the Recordings Library: fixed, even columns with the Library's gap.
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(CGFloat(grid.columnWidth)), spacing: CGFloat(grid.gap),
+                                                                 alignment: .top),
+                                             count: SportLiveGridRules.columns),
+                              alignment: .leading, spacing: CGFloat(grid.gap)) {
+                        ForEach(games) { game in
+                            tile(game)
+                                .frame(width: CGFloat(grid.columnWidth), height: CGFloat(grid.sizes.tileHeight))
+                                .id(game.id)
+                        }
                     }
                 }
+                .frame(height: CGFloat(grid.visibleHeight), alignment: .top)
+                .accessibilityIdentifier("sport.list.scroll")
                 .scrollIndicators(.hidden)
                 .onAppear {
                     // After the reopened list's first layout, so a row below the fold is there to scroll to.

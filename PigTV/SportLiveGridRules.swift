@@ -1,0 +1,145 @@
+import Foundation
+import CoreGraphics
+
+// 1.20.0 (L2b, Mark's decision): the Sport home's All live games pop-up on the Apple TV and the iPad draws each game as
+// the home's Live now card (its team tint, line art and star) at fixed point sizes, never derived from the card's or
+// the pop-up's size: badge / team name / score 52 / 29 / 40 on the Apple TV, 46 / 25 / 36 on a 13-inch iPad, 40 / 22 / 32
+// on an 11-inch (the split is `PadMetrics.size`, as every iPad rule decides it). The games sit in an even 3-column grid,
+// as the Recordings Library's, with its gap; the grid's visible height ends partway through the next row's badges (the
+// middle of its first badge), the cue that it scrolls. Pure (SportLiveGridRulesTests); drawn by `SportLiveGridTile`,
+// `SportLiveGridTVCard` and the iPad's `SportPadHomeList`.
+nonisolated enum SportLiveGridRules {
+    enum Device: String, Equatable, Sendable, CaseIterable {
+        case tv, pad13, pad11
+    }
+
+    /// A tile's fixed sizes (points). Only `badge`, `name` and `score` are Mark's (L2b); the rest is the tile's own
+    /// fixed frame round them (the top line, the padding, the gaps), so no size follows the tile's width or height.
+    struct Sizes: Equatable, Sendable {
+        let badge: Double
+        let name: Double
+        let score: Double
+        /// The top line's text (competition, live status).
+        let topLine: Double
+        let padding: Double
+        /// Between the top line and the first side.
+        let topGap: Double
+        /// Between the two sides.
+        let sideGap: Double
+
+        /// The top line's fixed height (its text with room for the line's leading).
+        var topLineHeight: Double { (topLine * 1.3).rounded() }
+        /// A side row is as tall as its badge (the name and the score are shorter: `SportLiveGridRulesTests`).
+        var sideHeight: Double { badge }
+        /// The tile: padding, top line, gap, two sides with their gap, padding.
+        var tileHeight: Double { 2 * padding + topLineHeight + topGap + 2 * sideHeight + sideGap }
+        /// The first side's badge top inside the tile.
+        var badgeTop: Double { padding + topLineHeight + topGap }
+        /// How much of the next row shows below the last whole one: down to the middle of its first badge.
+        var cut: Double { badgeTop + badge / 2 }
+    }
+
+    static func sizes(_ device: Device) -> Sizes {
+        switch device {
+        case .tv: Sizes(badge: 52, name: 29, score: 40, topLine: 23, padding: 24, topGap: 10, sideGap: 10)
+        case .pad13: Sizes(badge: 46, name: 25, score: 36, topLine: 15, padding: 20, topGap: 8, sideGap: 8)
+        case .pad11: Sizes(badge: 40, name: 22, score: 32, topLine: 14, padding: 18, topGap: 8, sideGap: 6)
+        }
+    }
+
+    /// The iPad's size from its window (`PadMetrics.size`: a longer side of 1300 pt or more is the 13-inch).
+    static func padDevice(width: Double, height: Double) -> Device {
+        PadMetrics(width: width, height: height).size == .large ? .pad13 : .pad11
+    }
+
+    // MARK: The grid
+
+    static let columns = 3
+
+    /// The Recordings Library's gap (`RecordedLayout.gap`): 40 on the Apple TV, 16 on the iPad.
+    static func gap(_ device: Device) -> Double { device == .tv ? 40 : 16 }
+
+    /// Apple TV: the card is the full list's widest (1680) with its side and end padding; the header (title, count,
+    /// pills) is 64 high, 24 above the grid; the card keeps 60 pt clear above and below on the 1080 pt screen.
+    static let tvCardWidth: Double = SportListCardRules.wideWidth
+    static let tvSidePadding: Double = SportListCardRules.sidePadding
+    static let tvEndPadding: Double = SportListCardRules.endPadding
+    static let tvHeader: Double = 64
+    static let tvHeaderGap: Double = 24
+    static let tvScreenHeight: Double = 1080
+    static let tvScreenMargin: Double = 60
+
+    /// iPad: the header is a touch target high (44), two grid gaps (16) above the grid, in a wide `PadCard`.
+    static let padHeader: Double = PadMetrics.minTarget
+    static let padHeaderGap: Double = 2 * PadMetrics.gap
+
+    struct Grid: Equatable, Sendable {
+        let device: Device
+        let sizes: Sizes
+        /// The grid's width inside the card's padding.
+        let width: Double
+        let gap: Double
+        /// Apple TV: the focus room the scrolling grid keeps round its tiles (#422); none on the iPad.
+        let inset: Double
+        let columnWidth: Double
+        let rows: Int
+        /// The scroll view's height: every row, or the whole rows that fit and the next one down to its badges.
+        let visibleHeight: Double
+        let scrolls: Bool
+    }
+
+    /// Rows of three, filled across.
+    static func rows(_ count: Int) -> Int { count <= 0 ? 0 : (count + columns - 1) / columns }
+
+    /// Three even columns in `width` (less `inset` a side), `gap` between them, whole points.
+    static func columnWidth(width: Double, gap: Double, inset: Double = 0) -> Double {
+        max(0, ((width - 2 * inset - Double(columns - 1) * gap) / Double(columns)).rounded(.down))
+    }
+
+    /// Every row with the inset above and below.
+    static func fullHeight(rows: Int, sizes: Sizes, gap: Double, inset: Double = 0) -> Double {
+        guard rows > 0 else { return 0 }
+        return 2 * inset + Double(rows) * sizes.tileHeight + Double(rows - 1) * gap
+    }
+
+    /// The grid's visible height in `room`: every row when they fit; else the inset, as many whole rows as fit (at
+    /// least one) and the next row down to the middle of its first badges, so the cut runs through them.
+    static func visibleHeight(rows: Int, sizes: Sizes, gap: Double, room: Double, inset: Double = 0) -> Double {
+        let full = fullHeight(rows: rows, sizes: sizes, gap: gap, inset: inset)
+        guard full > room, rows > 1 else { return full }
+        let step = sizes.tileHeight + gap
+        let fitting = Int(((room - inset - sizes.cut) / step).rounded(.down))
+        let whole = min(rows - 1, max(1, fitting))
+        return inset + Double(whole) * step + sizes.cut
+    }
+
+    static func grid(_ device: Device, width: Double, room: Double, count: Int) -> Grid {
+        let fixed = Self.sizes(device)
+        let between = Self.gap(device)
+        let inset = device == .tv
+            ? Double(PigFocusLift.tile.focusRoom(forWidth: CGFloat(Self.columnWidth(width: width, gap: between)))) : 0
+        let rowCount = Self.rows(count)
+        let visible = Self.visibleHeight(rows: rowCount, sizes: fixed, gap: between, room: room, inset: inset)
+        return Grid(device: device, sizes: fixed, width: width, gap: between, inset: inset,
+                    columnWidth: Self.columnWidth(width: width, gap: between, inset: inset), rows: rowCount,
+                    visibleHeight: visible,
+                    scrolls: visible < Self.fullHeight(rows: rowCount, sizes: fixed, gap: between, inset: inset))
+    }
+
+    /// The Apple TV's grid: room is the screen less its clear margins, the card's end padding and the header.
+    static var tvRoom: Double { tvScreenHeight - 2 * tvScreenMargin - 2 * tvEndPadding - tvHeader - tvHeaderGap }
+
+    static func tv(count: Int) -> Grid {
+        grid(.tv, width: tvCardWidth - 2 * tvSidePadding, room: tvRoom, count: count)
+    }
+
+    /// The iPad's grid in a wide `PadCard` on a `width` x `height` window: the card's width and tallest height
+    /// (`PadCardWidth.fitted`, `PadCardMetrics.maxHeight`) less its padding and the header.
+    static func pad(screenWidth width: Double, screenHeight height: Double, count: Int) -> Grid {
+        let padding = Double(PadCardMetrics.padding)
+        let cardWidth = PadCardWidth.wide.fitted(screen: width)
+        let room = PadCardMetrics.maxHeight(screen: height) - 2 * padding - padHeader - padHeaderGap
+        return Self.grid(Self.padDevice(width: width, height: height), width: cardWidth - 2 * padding, room: room,
+                         count: count)
+    }
+}

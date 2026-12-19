@@ -67,7 +67,8 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
 **UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideGridNavigationUITests`,
 `RecordingsUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
 appearance: `BrandDepthUITests`, `TabFlashUITests`, `BrandSplashUITests`, `TopShelfCardsUITests`, `PigTVUITests`,
-`PigTVUITestsLaunchTests`). `BrandDepthUITests`' two player checks need `Tools/generate-brand-review-media.sh` (ffmpeg); the
+`PigTVUITestsLaunchTests`, `SportLiveGridShotsUITests`: All live games on the Apple TV and the 13- and 11-inch iPad, its
+tiles' parts as frames in points with `PIGTV_UI_TEST_FRAME_PROBE=1`). `BrandDepthUITests`' two player checks need `Tools/generate-brand-review-media.sh` (ffmpeg); the
 visual tier runs it when ffmpeg is installed, and they skip otherwise.
 The MacBook is the test gate (D-77): `sh Tools/mac-gate.sh <tier> [--worktree]` runs `Tools/test.sh <tier>` there. GitHub CI is
 non-blocking and not watched, and runs none of the UI tiers (D-49). Tiers: `fast` (build, the contract script once, the unit

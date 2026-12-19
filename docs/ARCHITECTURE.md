@@ -565,11 +565,16 @@ controls are not used for live play.
   give way to a coloured alternate, greys become charcoal or grey, colours are muted into plum (36 %, reds 28 %) under a
   luminance ceiling (0.045) and over a floor (0.016), a clash moves the unfollowed side to its alternate or charcoal, and
   a side with no colour takes the league's (plum with no league). Neither side with a colour, a single event (F1, UFC,
-  tennis, golf), a Catch up card and the All live games tiles keep the league gradient (with the rose tint on a followed
-  game); the line art (#424) draws over either. Catch up is built from the shared recordings list; Live now
+  tennis, golf) and a Catch up card keep the league gradient (with the rose tint on a followed game); the line art
+  (#424) draws over either. Catch up is built from the shared recordings list; Live now
   and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
-  `exact`), hold is `SportCardMenu`. All live games and All coming up open the centred full list (`SportTVListCard` with
-  `unbounded`, the iPad's `SportPadHomeList` in a `PadCard`), one `SportHomeListRequest` per opening. The Apple TV's
+  `exact`), hold is `SportCardMenu`. All live games and All coming up open centred pop-ups, one `SportHomeListRequest`
+  per opening. All live games (1.20.0, L2b) draws each game as the Live now card (`SportLiveGridTile`: tints, line art,
+  star) at fixed sizes, never from the card's or pop-up's size (badge / name / score: Apple TV 52 / 29 / 40, 13-inch
+  iPad 46 / 25 / 36, 11-inch 40 / 22 / 32, split by `PadMetrics.size`), in an even 3-column grid with the Recordings
+  Library's gap whose visible height ends through the next row's first badges (`SportLiveGridRules`; the TV's
+  `SportLiveGridTVCard`, the iPad's `SportPadHomeList` in a hugging `PadCard`). UI tests read the tiles' parts as
+  frames with `PIGTV_UI_TEST_FRAME_PROBE=1` (DEBUG, `SportLiveGridProbe`). The Apple TV's
   clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The banner carousel, live row and sport
   chips below stay for the iPhone (and the code for the older layouts); no TV or iPad control opens a sport page.
 - **Front page, followed teams (D-84, Apple 421)**: `SportFrontTVPage` (tvOS, and the iPad in regular width at touch

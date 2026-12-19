@@ -12,6 +12,9 @@ import SwiftUI
 nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
     let width: CGFloat
     let height: CGFloat
+    /// 1.20.0 (L2b): the All live games pop-up's fixed sizes (`SportLiveGridRules.sizes`): its badge, name, score, top
+    /// line and padding never follow the tile's size. nil: every size from `base`, as before.
+    var fixed: SportLiveGridRules.Sizes? = nil
 
     var base: CGFloat { min(height, width * 0.62) }
     #if os(tvOS)
@@ -20,8 +23,14 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
     #else
     private static let floor: CGFloat = PigPadType.small
     #endif
-    var padding: CGFloat { (base * 0.085).rounded() }
-    var topLine: CGFloat { max(Self.floor, (base * 0.075).rounded()) }
+    var padding: CGFloat {
+        if let fixed { return CGFloat(fixed.padding) }
+        return (base * 0.085).rounded()
+    }
+    var topLine: CGFloat {
+        if let fixed { return CGFloat(fixed.topLine) }
+        return max(Self.floor, (base * 0.075).rounded())
+    }
     var name: CGFloat { max(Self.floor, (base * 0.11).rounded()) }
     var score: CGFloat { max(Self.floor, (base * 0.14).rounded()) }
     var title: CGFloat { max(Self.floor, (base * 0.115).rounded()) }
@@ -46,9 +55,18 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
     #endif
     /// The height each of a Live now card's two side rows has.
     var liveRow: CGFloat { max(0, min((height - 2 * padding - topLine * 1.25) / 2, width * 0.16)) }
-    var liveBadge: CGFloat { Self.fillsLiveRows ? max(badge, (liveRow * 0.74).rounded()) : badge }
-    var liveName: CGFloat { Self.fillsLiveRows ? max(name, (liveRow * 0.385).rounded()) : name }
-    var liveScore: CGFloat { Self.fillsLiveRows ? max(score, (liveRow * 0.59).rounded()) : score }
+    var liveBadge: CGFloat {
+        if let fixed { return CGFloat(fixed.badge) }
+        return Self.fillsLiveRows ? max(badge, (liveRow * 0.74).rounded()) : badge
+    }
+    var liveName: CGFloat {
+        if let fixed { return CGFloat(fixed.name) }
+        return Self.fillsLiveRows ? max(name, (liveRow * 0.385).rounded()) : name
+    }
+    var liveScore: CGFloat {
+        if let fixed { return CGFloat(fixed.score) }
+        return Self.fillsLiveRows ? max(score, (liveRow * 0.59).rounded()) : score
+    }
 }
 
 /// A card's surface: the league's colour fading into the raised surface, the rose follow tint over a followed team's
@@ -174,6 +192,9 @@ struct SportHomeSideRow: View {
     /// #425 (1.19.0 Codex R1): the card's fill (a two-sided game card's team tints): the badge is judged against the
     /// colour drawn under it (`SportCardTint.surface`, at the badge's place in the card's `SportHomeCardSpace`).
     var fill: SportCardTint.Fill = .league
+    /// 1.20.0 (L2b, UI tests only): the badge's, name's and score's frames go out as "<probe>.badge" etc.
+    /// (`SportLiveGridProbe`); nil reports none.
+    var probe: String? = nil
     /// Where this row sits in its card (`SportHomeCardSpace`), once laid out.
     @State private var place: CGRect?
 
@@ -193,7 +214,9 @@ struct SportHomeSideRow: View {
         HStack(spacing: metrics.padding * 0.55) {
             SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram,
                        checksContrast: checksContrast, surface: surface)
+                .sportLiveGridProbe(probe.map { "\($0).badge" })
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
+                .sportLiveGridProbe(probe.map { "\($0).name" })
             if followed {
                 Image(systemName: "star.fill").font(.system(size: nameSize * 0.6)).foregroundStyle(Color.pigAccentText)
                     .accessibilityHidden(true)
@@ -206,6 +229,7 @@ struct SportHomeSideRow: View {
                 }
                 Text(score.value).font(.system(size: scoreSize, weight: .heavy)).pigFigures().lineLimit(1)
                     .fixedSize().layoutPriority(1)
+                    .sportLiveGridProbe(probe.map { "\($0).score" })
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SportHomeCardSpace.name)) } action: { frame in
@@ -377,53 +401,6 @@ struct SportHomeCatchUpCard: View {
                 .accessibilityHidden(true)
             }
         }
-    }
-}
-
-/// Live now's compact tile in the All live games pop-up (Mock 5 B): the top line (competition, red live status), then
-/// the two sides with their scores; a single event's title.
-struct SportHomeLiveTile: View {
-    let game: SportsGame
-    let front: SportFront
-    let labels: [String: String]
-    let hidden: Bool
-    let now: Date
-    let client: APIClient?
-    let metrics: SportHomeCardMetrics
-    let mark: PigRecordingState?
-    /// The Coming up list's tiles say the day and time in place of the live status and scores.
-    var upcoming = false
-
-    var body: some View {
-        let top = SportHomeRules.topLine(game, labels: labels)
-        let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
-        let scores = upcoming ? nil : SportHomeRules.scores(game, in: front, hidden: hidden)
-        let when = SportHomeRules.when(game.start)
-        VStack(alignment: .leading, spacing: metrics.padding * 0.4) {
-            SportHomeTopLine(left: top.competition,
-                             right: upcoming ? "\(when.day) \(when.time)"
-                                 : SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now),
-                             live: !upcoming, mark: mark, metrics: metrics)
-            if game.competitors.count == 2 {
-                ForEach(0..<2, id: \.self) { index in
-                    let side = game.competitors[index]
-                    SportHomeSideRow(name: side.name, logo: side.cachedLogo, league: game.league, monogram: side.abbreviation,
-                                     followed: stars.contains(index),
-                                     score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
-                                     client: client, metrics: metrics)
-                }
-            } else {
-                let lines = SportHomeRules.eventLines(game)
-                SportHomeEventLines(title: lines.title, subtitle: lines.subtitle, logo: game.cachedCompetitionLogo,
-                                    client: client, metrics: metrics)
-            }
-        }
-        .padding(.horizontal, metrics.padding)
-        .padding(.vertical, metrics.padding * 0.6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // #424: a compact tile draws no line art (`SportHomeRules.lineArt(compact: true)`).
-        .background { SportHomeCardSurface(league: game.league, followed: game.followed == true) }
-        .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
 }
 
