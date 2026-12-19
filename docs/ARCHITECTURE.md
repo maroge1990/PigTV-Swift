@@ -683,8 +683,17 @@ controls are not used for live play.
 - **What the account follows, synced through the server (D-41).** Only with `sportFollows`. The Apple TV and the iPad
   show `SettingsSportHomePage` (`SettingsSportHomeView.swift`, 1.16.0 Mock 8): Scores (Hide scores, Score delay), **My
   sports** as the Board D2 tile grid since 1.19.0 (#436: a tile per catalogue sport, four to a row, its switch on when
-  followed; a press follows or stops following, with Undo; holding a followed tile opens Choose competitions; the TV and
-  the iPad can no longer reorder sports: Mark, 19 Dec, back in a later build, maroge1990/PigTV#438) and My favourites. The iPhone shows the section after Appearance
+  followed) with Mark's D1 since 1.20.0 (#438): the followed tiles lead in the account's order (the Sport home's), the
+  others follow in the catalogue's (`SettingsSportHome.tiles`). Holding a followed tile lifts it, always on (`SportTileReorder`,
+  pure): on the TV Left/Right move it one place and Up/Down one row, Select drops it and Back puts it back; on the iPad
+  it follows the finger (a long press sequenced before a drag in the grid's coordinate space) and lifting the finger drops
+  it. Its landing place is an empty well (`settings.sport.tile.well`), the other followed tiles make room, the tiles not
+  followed dim and are never passed; a drop saves at once through `setSportOrder` (the order alone, as the iPhone's
+  drag); VoiceOver has Move earlier / Move later. Pressing a followed tile (it shows a chevron) opens its sport pop-up
+  (`SettingsCompetitionsPopUp`): Following first (off stops following at once with the Undo toast), then its competitions
+  (no search). Pressing a tile not followed follows it with its first competition, joining the end of the followed tiles,
+  and opens its competitions at once when the catalogue has more than one (`opensCompetitions`). The T3 shots' hook
+  `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The iPhone shows the section after Appearance
   (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide scores", a
   row per followed sport (its leagues and names) and "Add a sport"; its sports, and a sport's leagues on its page, always
   show the system reorder handle and are dragged by it, saved at the drop (`setSportOrder`): the Form is always in edit

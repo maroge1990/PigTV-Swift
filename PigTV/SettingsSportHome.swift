@@ -3,8 +3,9 @@ import Combine
 
 // 1.16.0 (SPEC-sport-home.md › Settings › Sport, Mock 8; Team pop-up, Mock 9; Choose competitions, Mock 10; Add favourite,
 // Mock 11; Consistency review Q1, Q2, Q4, Q5): Settings › Sport on the Apple TV and the iPad. Scores (Hide scores, Score
-// delay), My sports (#435, #436 Board D2: a tile per catalogue sport, a press follows or stops, a hold opens a followed
-// sport's Choose competitions; was My competitions with rows and "+ Add sport") and My favourites (a 3-column grid
+// delay), My sports (#435, #436 Board D2: a tile per catalogue sport; #438 D1, 1.20.0: the followed tiles first in the
+// account's order, a hold lifts one to move it (`SportTileReorder`), a press opens a followed sport's pop-up or follows
+// one not followed; was My competitions with rows and "+ Add sport") and My favourites (a 3-column grid
 // of the followed teams and people across sports, the rose ring on one whose Record all games is on, "+ Add favourite" with
 // the server's `sportTeamIds`). What the page and its pop-ups say and do is decided here (pure, `SettingsSportHomeTests`);
 // the views are `SettingsSportHomeView.swift`. The iPhone keeps its Settings › Sport (`SportSettingsSection`).
@@ -16,8 +17,9 @@ nonisolated enum SettingsSportHome {
     static let mySports = "My sports"
 
     /// #436 (1.19.0, Board D2): "My sports" is the catalogue's sport tiles, 4 to a row on the Apple TV and the iPad: no
-    /// "+ Add sport", no rows, no extra pop-up. A press follows or stops following at once (stopping offers Undo, no
-    /// question); holding a followed tile opens its Choose competitions; holding one not followed does nothing.
+    /// "+ Add sport", no rows. #438 (1.20.0, D1): a press on a followed tile opens its pop-up (Following, then its
+    /// competitions); a press on one not followed follows it; holding a followed tile lifts it to move; holding one not
+    /// followed does nothing.
     static let tileColumns = 4
 
     /// One tile: a catalogue sport, whether it is followed, and (followed) its small grey line's two forms: the
@@ -37,16 +39,21 @@ nonisolated enum SettingsSportHome {
         }
     }
 
-    /// The tiles in the catalogue's order; a followed sport the catalogue does not list (not read yet) after them.
-    static func tiles(catalog: SportCatalog, follows: SportFollows?) -> [SportTile] {
-        let listed = catalog.sports.map(\.sport)
-        let extra = (follows?.sports ?? []).map(\.sport).filter { !listed.contains($0) }
-        return (listed + extra).map { sport in
-            guard let entry = follows?.entry(sport) else { return SportTile(sport: sport, followed: false) }
-            return SportTile(sport: sport, followed: true, names: tileNames(entry, catalog: catalog),
-                             count: tileCount(entry, catalog: catalog))
+    /// #438 (1.20.0, D1): the followed tiles first, in the account's order (the Sport home's; a followed sport the
+    /// catalogue does not list yet among them), then the others in the catalogue's order. `order` (a lifted tile's move,
+    /// or a dropped order while it saves) is shown in place of the account's (`SportFollowLogic.orderSports`).
+    static func tiles(catalog: SportCatalog, follows: SportFollows?, order: [String]? = nil) -> [SportTile] {
+        let shown = follows.map { follows in order.map { SportFollowLogic.orderSports(follows, $0) } ?? follows }
+        let followed = (shown?.sports ?? []).map { entry in
+            SportTile(sport: entry.sport, followed: true, names: tileNames(entry, catalog: catalog),
+                      count: tileCount(entry, catalog: catalog))
         }
+        let others = catalog.sports.map(\.sport).filter { shown?.entry($0) == nil }.map { SportTile(sport: $0, followed: false) }
+        return followed + others
     }
+
+    /// The followed sports in the order the tiles show them (what a lift starts from).
+    static func followedOrder(_ tiles: [SportTile]) -> [String] { tiles.filter(\.followed).map(\.sport) }
 
     /// The followed competitions by label, in the account's order ("AFL", "BBL, International (men)").
     static func tileNames(_ entry: SportFollows.Entry, catalog: SportCatalog) -> String {
@@ -61,34 +68,44 @@ nonisolated enum SettingsSportHome {
         return "\(on) of \(all) \(all == 1 ? "competition" : "competitions")"
     }
 
-    /// What a press on a tile does.
+    /// What a press on a tile does (#438, 1.20.0, D1).
     enum TilePress: Equatable, Sendable {
-        /// Follow the sport, with its first competition on (`SportFollowLogic.addSport`).
-        case follow(String)
-        /// Stop following it at once, with the Undo toast.
-        case stop(String)
+        /// Follow the sport, with its first competition on (`SportFollowLogic.addSport`; it joins the end of the followed
+        /// tiles); `opensCompetitions`: then open its pop-up at once (`opensCompetitions(_:catalog:)`).
+        case follow(String, opensCompetitions: Bool)
+        /// A followed sport: open its pop-up (Following, then its competitions).
+        case open(String)
         /// Nothing can be changed (offline, or the follows not read).
         case ignored
     }
 
-    static func tilePress(_ sport: String, follows: SportFollows?, canEdit: Bool) -> TilePress {
+    static func tilePress(_ sport: String, follows: SportFollows?, catalog: SportCatalog, canEdit: Bool) -> TilePress {
         guard canEdit, let follows else { return .ignored }
-        return follows.entry(sport) == nil ? .follow(sport) : .stop(sport)
+        guard follows.entry(sport) == nil else { return .open(sport) }
+        return .follow(sport, opensCompetitions: opensCompetitions(sport, catalog: catalog))
     }
 
-    /// What a hold on a tile opens: a followed sport's Choose competitions; nothing for one not followed.
+    /// #438 (D1): a sport newly followed from its tile opens its competitions pop-up at once when the catalogue has more
+    /// than one for it (AFL, Football, Cricket, Rugby league, Rugby union, Basketball, Motorsport, Tennis, Golf today);
+    /// a one-competition sport (American football, Ice hockey, Baseball, Combat, Netball) just follows.
+    static func opensCompetitions(_ sport: String, catalog: SportCatalog) -> Bool {
+        (catalog.sport(sport)?.leagues.count ?? 0) > 1
+    }
+
+    /// What a hold on a tile does (#438, D1): a followed tile lifts, to move; one not followed does nothing.
     enum TileHold: Equatable, Sendable {
-        case competitions(String)
+        case lift(String)
         case nothing
     }
 
     static func tileHold(_ sport: String, follows: SportFollows?) -> TileHold {
-        follows?.entry(sport) != nil ? .competitions(sport) : .nothing
+        follows?.entry(sport) != nil ? .lift(sport) : .nothing
     }
 
-    /// Apple TV: holding Select on a tile must not also fire its press. A Button's press comes on Select's release, also
-    /// after a hold was recognised, so the release that ends a hold is dropped; a press long after (the release never
-    /// came as a press) acts as usual.
+    /// Apple TV: holding Select on a tile not followed must not also fire its press (follow it). A Button's press comes
+    /// on Select's release, also after a hold was recognised, so the release that ends a hold is dropped; a press long
+    /// after (the release never came as a press) acts as usual. A followed tile's hold lifts it, and its release is the
+    /// lift's (`SportTileReorder.press`).
     struct TileHoldGuard: Equatable, Sendable {
         static let releaseWindow: TimeInterval = 10
         private(set) var held: String?
@@ -108,26 +125,39 @@ nonisolated enum SettingsSportHome {
             return now.timeIntervalSince(heldAt) > Self.releaseWindow
         }
 
-        /// The pop-up the hold opened has closed (its release was taken by the pop-up): nothing is held.
+        /// A pop-up has closed, or the hold lifted a tile (its release is the lift's): nothing is held.
         mutating func reset() {
             held = nil
             heldAt = nil
         }
     }
 
-    /// Choose competitions (opened from a tile): a sport's last competition can't be switched off there (stop following
-    /// from the tile). Every other row switches.
+    /// The sport pop-up (opened by a followed tile's press): a sport's last competition can't be switched off there (stop
+    /// following with its Following switch). Every other row switches.
     static func canSwitch(_ row: CompetitionRow, entry: SportFollows.Entry?) -> Bool {
         !(row.on && entry?.leagues == [row.league])
     }
 
     /// 1.19.0 (Mac gate): where Choose competitions puts focus on the Apple TV: the first row that can be switched (the
     /// sport's last competition is disabled and cannot take focus), else the first row. Nil with no rows.
+    /// #438 (1.20.0): the sport pop-up's rows, for the Apple TV's focus: Following, then a competition by its league.
+    enum PopUpFocus: Hashable, Sendable {
+        case following
+        case competition(String)
+    }
+
+    /// #438 (1.20.0): the sport pop-up's first focus: its Following switch when the account can edit (always switchable),
+    /// else `firstFocusable`'s row (706).
+    static func popUpStartFocus(_ rows: [CompetitionRow], entry: SportFollows.Entry?, canEdit: Bool) -> PopUpFocus? {
+        canEdit ? .following : firstFocusable(rows, entry: entry, canEdit: canEdit).map { .competition($0) }
+    }
+
     static func firstFocusable(_ rows: [CompetitionRow], entry: SportFollows.Entry?, canEdit: Bool) -> String? {
         (canEdit ? rows.first { canSwitch($0, entry: entry) } : nil)?.league ?? rows.first?.league
     }
 
-    static func lastCompetitionHint(_ sport: String) -> String { "To stop following \(sport), press its tile." }
+    /// #438 (1.20.0): the last competition's hint names the pop-up's Following switch (the tile's press opens the pop-up).
+    static func lastCompetitionHint(_ sport: String) -> String { "To stop following \(sport), switch Following off." }
 
     /// A sport row's right side: its competitions by label, in the account's order ("Premier League, Champions League").
     /// The row draws it on one line and truncates it.
@@ -441,14 +471,12 @@ nonisolated enum SettingsSportHome {
         var id: String { league }
     }
 
-    /// The sport's catalogue competitions in the catalogue's order, those matching `search` (label or name, any case
-    /// or accent; empty: all).
-    static func competitionRows(_ sport: String, catalog: SportCatalog, follows: SportFollows?, search: String = "") -> [CompetitionRow] {
+    /// The sport's catalogue competitions in the catalogue's order. #438 (1.20.0, D1): the pop-up's search is gone.
+    static func competitionRows(_ sport: String, catalog: SportCatalog, follows: SportFollows?) -> [CompetitionRow] {
         let followed = Set(follows?.entry(sport)?.leagues ?? [])
-        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (catalog.sport(sport)?.leagues ?? []).filter { league in
-            q.isEmpty || [league.label, league.league].contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        }.map { CompetitionRow(league: $0.league, label: $0.label, on: followed.contains($0.league)) }
+        return (catalog.sport(sport)?.leagues ?? []).map {
+            CompetitionRow(league: $0.league, label: $0.label, on: followed.contains($0.league))
+        }
     }
 
     /// What a competition's switch did once its save's turn came: the competition followed, unfollowed, or (it was the

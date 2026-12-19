@@ -4,9 +4,11 @@ import Combine
 // 1.16.0 (SPEC-sport-home.md Mocks 8-11): Settings › Sport on the Apple TV and the iPad, and its three pop-ups (the team,
 // Choose competitions, Add favourite), each centred over the S16 backdrop (`pigPopUp`): no Done, Back (TV) or a tap
 // outside (iPad) closes it, and on the TV focus goes back to the row or card that opened it. Every on/off is a switch
-// (#405). Act, then Undo (Q4): Favourite off, Record all games off, a sport's last competition off and Add favourite's off
+// (#405). Act, then Undo (Q4): Favourite off, Record all games off, a sport's Following off and Add favourite's off
 // act at once with the Undo toast; on the TV the pop-up closes first (the toast is under its cover), as Upcoming's cancel.
-// What it says and decides is `SettingsSportHome`.
+// #438 (1.20.0, D1): My sports' followed tiles lead in the account's order and move with a hold (`SportTileReorder`); a
+// followed tile's press opens its sport pop-up (Following, then its competitions). What it says and decides is
+// `SettingsSportHome`.
 
 /// The pop-up open over Settings › Sport.
 enum SettingsSportPopUp: Identifiable, Hashable {
@@ -101,6 +103,17 @@ nonisolated enum SettingsSportHomeMetrics {
 
     /// #436: a sport tile not followed is drawn slightly muted (Board D2).
     static let tileMuted: Double = 0.6
+    /// #438 (1.20.0, D1): while a followed tile is lifted, the tiles not followed dim further (they can't be passed).
+    static let tileDimmed: Double = 0.3
+    /// #438: how far a lifted tile rises over its landing place (the empty well under it). On the iPad it follows the
+    /// finger, drawn over the grid, and its place shows the well alone.
+    #if os(tvOS)
+    static let liftRaise: CGFloat = 12
+    #else
+    static let liftRaise: CGFloat = 0
+    #endif
+    /// #438: the tile grid's own space (the iPad's drag is measured in it).
+    static let tileSpace = "settings.sport.tiles"
 
     /// The pop-up lists' rows' inset each side: the focus room on the TV; #434: on the iPad the switch rows sit inside
     /// the card's content edge (`SettingsPadPopUp.rowInset`).
@@ -188,15 +201,31 @@ struct SettingsSportHomePage: View {
     @State private var popUp: SettingsSportPopUp?
     /// What runs once the pop-up has gone (an action that offers Undo).
     @State private var afterClose: (@MainActor () -> Void)?
+    /// #438 (1.20.0, D1): the followed tile lifted to move (nil: none), and the order dropped, shown until its save
+    /// answers so the tiles do not jump back while it is sent.
+    @State private var reorder: SportTileReorder?
+    @State private var savingOrder: [String]?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if DEBUG
+    /// The T3 shots' hook (`PIGTV_UI_TEST_SPORT_LIFTED`): its tile was lifted as the fixture's follows arrived.
+    @State private var fixtureLifted = false
+    #endif
     #if os(tvOS)
     @State private var route: SportSettingsRoute?
-    /// #436: a hold on a tile is not also its press (Select's release after the hold).
+    /// #436: a hold on a tile not followed is not also its press (Select's release after the hold).
     @State private var holdGuard = SettingsSportHome.TileHoldGuard()
+    /// #438: the focused tile, kept on the lifted one while it moves.
+    @FocusState private var focusedTile: String?
     #else
     /// R9 (iPad): an older server's name picker opens as a step in place of the page.
     @Environment(\.settingsSteps) private var steps
-    /// #436: the tile under the iPad's pointer (its secondary click opens Choose competitions).
-    @State private var pointerTile: String?
+    /// #438: the finger on the lifted tile in the grid's space (nil: no finger, it rests at its landing place), the
+    /// point of the tile it holds, and the grid's width.
+    @State private var dragAt: CGPoint?
+    @State private var grab: CGSize = .zero
+    @State private var gridWidth: CGFloat = 0
+    /// #438: a lift's drag is under way (reset by SwiftUI on a cancel too, which puts the tile back).
+    @GestureState private var dragging = false
     #endif
 
     init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
@@ -231,7 +260,7 @@ struct SettingsSportHomePage: View {
             #endif
             .pigPopUp(item: $popUp, afterClose: runAfterClose) { shown in popUpCard(shown) }
             #if os(tvOS)
-            // #436: the pop-up a hold opened took Select's release: nothing is held once it has gone.
+            // #436: a pop-up takes Select's release: nothing is held once it has gone.
             .onChange(of: popUp) { _, now in if now == nil { holdGuard.reset() } }
             #endif
             .task { await model.loadRecording() }
@@ -245,7 +274,13 @@ struct SettingsSportHomePage: View {
                 // The offline fixtures apply theirs after the page has appeared.
                 if model.isFixture { delay.useFixture() }
                 closeIfGone(follows)
+                putDownIfGone(follows)
+                #if DEBUG
+                liftForShots(follows)
+                #endif
             }
+            // #438: a lift that leaves the page is put back, nothing saved.
+            .onDisappear { putBack() }
     }
 
     // MARK: Pop-ups
@@ -327,12 +362,13 @@ struct SettingsSportHomePage: View {
             statusLines
             if let follows = model.follows {
                 heading("Scores", id: "settings.sport.heading.scores")
-                spoilerRow(follows.spoilerFree)
-                if delay.shown { scoreDelayRow }
+                // #438: while a tile is lifted only it takes focus (the directions move it, not the focus).
+                spoilerRow(follows.spoilerFree).disabled(reorder != nil)
+                if delay.shown { scoreDelayRow.disabled(reorder != nil) }
                 sportsHeading.padding(.top, PigSpacing.s)
                 sportTiles(follows)
                 heading("My favourites", id: "settings.sport.heading.favourites").padding(.top, PigSpacing.s)
-                favourites(follows)
+                favourites(follows).disabled(reorder != nil)
             } else {
                 loadingOrFailed
             }
@@ -443,11 +479,12 @@ struct SettingsSportHomePage: View {
         heading(SettingsSportHome.mySports, id: "settings.sport.heading.competitions")
     }
 
-    /// The catalogue's sports as tiles, 4 to a row (Board D2): a press follows or stops following, a hold on a followed
-    /// tile opens its Choose competitions. Words only when there is nothing to draw (the catalogue not read yet).
+    /// The catalogue's sports as tiles, 4 to a row (Board D2). #438 (1.20.0, D1): the followed tiles first, in the
+    /// account's order; a press on a followed tile opens its pop-up, on one not followed follows it; holding a followed
+    /// tile lifts it to move. Words only when there is nothing to draw (the catalogue not read yet).
     @ViewBuilder
     private func sportTiles(_ follows: SportFollows) -> some View {
-        let tiles = SettingsSportHome.tiles(catalog: model.catalog, follows: follows)
+        let tiles = SettingsSportHome.tiles(catalog: model.catalog, follows: follows, order: reorder?.order ?? savingOrder)
         let columns = SettingsSportHome.tileColumns
         if tiles.isEmpty {
             noSports
@@ -468,22 +505,37 @@ struct SettingsSportHomePage: View {
                     .focusSection()
                 }
             }
-            // #422: the focused tile's lift and ring stay inside the page.
+            // #422: the focused tile's lift and ring stay inside the page; #438: and a lifted tile's rise.
             .padding(.horizontal, M.gridRoom).padding(.vertical, M.gridRoom)
             .focusSection()
+            // #438: the other followed tiles make room as the lifted one moves (none under Reduce Motion).
+            .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
+            .onChange(of: focusedTile) { _, now in
+                if let moving = reorder?.moving, now != moving { focusedTile = moving }
+            }
             #else
+            let lifted = reorder?.moving.flatMap { moving in tiles.first { $0.sport == moving } }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: columns), alignment: .leading,
                       spacing: M.gridGap) {
                 ForEach(tiles) { sportTile($0) }
             }
+            .coordinateSpace(name: M.tileSpace)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            // #438: the lifted tile over the grid, under the finger (at rest: over its landing place's well).
+            .overlay(alignment: .topLeading) {
+                if let lifted { floatingTile(lifted) }
+            }
+            .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
+            .onChange(of: dragging) { _, now in if !now { dragLetGo() } }
             #endif
         }
     }
 
     /// One tile: the sport (up to two lines), its one small grey line when followed (the names when they fit on one
-    /// line, else "N of M competitions"), the switch, the sport's line art in the corner; a tile not followed is muted.
-    private func sportTile(_ tile: SettingsSportHome.SportTile) -> some View {
-        let face = VStack(alignment: .leading, spacing: PigSpacing.xs) {
+    /// line, else "N of M competitions"), the switch, and a followed tile's chevron (its press opens the pop-up, #438);
+    /// the sport's line art in the corner; a tile not followed is muted, and dims further while another is lifted.
+    private func tileFace(_ tile: SettingsSportHome.SportTile, dimmed: Bool) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xs) {
             Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2)
                 .multilineTextAlignment(.leading)
             if tile.followed, let names = tile.names, let count = tile.count {
@@ -494,74 +546,279 @@ struct SettingsSportHomePage: View {
                 .font(M.tileLine).foregroundStyle(Color.pigSecondary)
             }
             Spacer(minLength: 0)
-            // #405: the app's switch at each platform's size (the iPad's was the TV's drawn at three quarters).
-            PigSwitch(on: tile.followed)
+            HStack(spacing: PigSpacing.s) {
+                // #405: the app's switch at each platform's size (the iPad's was the TV's drawn at three quarters).
+                PigSwitch(on: tile.followed)
+                Spacer(minLength: 0)
+                if tile.followed {
+                    Image(systemName: "chevron.right").font(M.tileLine).foregroundStyle(Color.pigSecondary)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .padding(M.tilePadding)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: M.tileHeight)
         .background { SportLineArt(sport: SportLineArtRules.sport(sport: tile.sport, league: nil, catalog: model.catalog)) }
-        .opacity(tile.followed ? 1 : M.tileMuted)
+        .opacity(dimmed ? M.tileDimmed : tile.followed ? 1 : M.tileMuted)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+    }
+
+    /// One tile in the grid. #438: the lifted one rises over its landing place's well (the TV), or leaves the well alone
+    /// in its place while it follows the finger (the iPad); the others wait.
+    private func sportTile(_ tile: SettingsSportHome.SportTile) -> some View {
+        let lifted = reorder?.moving == tile.sport
+        let waiting = reorder != nil && !lifted
+        let face = tileFace(tile, dimmed: waiting && !tile.followed)
+        let read = SportTileAccessibility(tile: tile, lifted: lifted, earlier: moveAction(tile, by: -1),
+                                          later: moveAction(tile, by: 1))
         #if os(tvOS)
         return Button { pressTile(tile.sport) } label: { face }
             .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+            .focused($focusedTile, equals: tile.sport)
+            // The hold lifts a followed tile; the Button keeps the plain press (its pop-up, a follow, or while lifted
+            // the drop: the hold's own release is not the drop).
             .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in holdTile(tile.sport) })
-            .disabled(!model.canEdit)
-            .modifier(SportTileAccessibility(tile: tile, choose: { popUp = .competitions(tile.sport) }))
+            .disabled(!model.canEdit || waiting)
+            .modifier(SportReorderLift(lit: lifted))
+            .onMoveCommand(perform: lifted ? { step($0) } : nil)
+            // Back while lifted puts the tile back and stays on the page.
+            .onExitCommand(perform: lifted ? { putBack() } : nil)
+            .modifier(read)
+            .background { if lifted { SportTileWell().offset(y: M.liftRaise) } }
+            .offset(y: lifted ? -M.liftRaise : 0)
+            .zIndex(lifted ? 1 : 0)
         #else
         return face
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+            // The lifted tile is drawn over the grid (`floatingTile`); its own place keeps the gesture alive.
+            .opacity(lifted ? 0 : 1)
             .onTapGesture { pressTile(tile.sport) }
-            .onLongPressGesture(minimumDuration: SportReorder.holdSeconds) { holdTile(tile.sport) }
-            // Pointer and keyboard users have no touch and hold: a secondary click on a followed tile (only while the
-            // pointer is over it, so a finger's hold stays the pop-up's) opens Choose competitions; VoiceOver and Full
-            // Keyboard Access have the named action.
-            .onHover { inside in
-                if inside { pointerTile = tile.sport } else if pointerTile == tile.sport { pointerTile = nil }
-            }
-            .modifier(SportTilePointerMenu(enabled: tile.followed && pointerTile == tile.sport) {
-                popUp = .competitions(tile.sport)
-            })
+            .gesture(liftDrag(tile.sport))
             .allowsHitTesting(model.canEdit)
-            .modifier(SportTileAccessibility(tile: tile, choose: { popUp = .competitions(tile.sport) }, press: { pressTile(tile.sport) }))
+            .modifier(read.pressing { pressTile(tile.sport) })
+            .background { if lifted { SportTileWell() } }
         #endif
     }
 
-    /// A press on a tile: follow at once, or stop following at once with the Undo toast ("Stopped following Cricket ·
-    /// Undo"), no question. On the TV the release that ends a hold is not a press.
+    /// A press on a tile (#438, D1): a followed sport's pop-up (Following, then its competitions); a sport not followed
+    /// is followed at once with its first competition, and its competitions pop-up opens when it has more than one. On
+    /// the TV the release that ends a hold is not a press, and while a tile is lifted the press is its drop.
     private func pressTile(_ sport: String) {
         #if os(tvOS)
+        if reorder != nil {
+            pressWhileLifted()
+            return
+        }
         guard holdGuard.press(sport, now: Date()) else { return }
+        #else
+        guard reorder == nil else { return }
         #endif
         let model = model, presenter = app.presenter
-        switch SettingsSportHome.tilePress(sport, follows: model.follows, canEdit: model.canEdit) {
-        case .follow(let sport):
+        switch SettingsSportHome.tilePress(sport, follows: model.follows, catalog: model.catalog, canEdit: model.canEdit) {
+        case .open(let sport):
+            popUp = .competitions(sport)
+        case .follow(let sport, let opensCompetitions):
             Task {
                 guard await model.followSportNow(sport) else { return }
                 SettingsSportUndo.restoredByTile(sport, presenter: presenter)
-            }
-        case .stop(let sport):
-            Task {
-                guard let removed = await model.stopFollowingNow(sport) else { return }
-                SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter)
+                // Opened once the sport is followed (a pop-up whose sport is not followed closes, `closeIfGone`).
+                if opensCompetitions, popUp == nil { popUp = .competitions(sport) }
             }
         case .ignored:
             break
         }
     }
 
-    /// A hold on a tile: a followed sport's Choose competitions (Back or a tap outside returns to the tiles); nothing
-    /// for a sport not followed.
+    #if os(tvOS)
+    /// A hold on a tile: a followed tile lifts; nothing for one not followed, and its release is not a press. (The
+    /// iPad's hold is the start of its drag, `liftDrag`.)
     private func holdTile(_ sport: String) {
-        #if os(tvOS)
-        let hold = holdGuard.hold(sport, follows: model.follows, now: Date())
-        #else
-        let hold = SettingsSportHome.tileHold(sport, follows: model.follows)
-        #endif
-        if case .competitions(let sport) = hold { popUp = .competitions(sport) }
+        guard reorder == nil else { return }
+        guard case .lift(let sport) = holdGuard.hold(sport, follows: model.follows, now: Date()) else { return }
+        // The lift's own release is the lift's (`SportTileReorder.press`), not the guard's.
+        holdGuard.reset()
+        lift(sport)
     }
+    #endif
+
+    // MARK: Moving a tile (#438, D1)
+
+    /// The followed sports in the order the tiles show them now.
+    private var shownOrder: [String] {
+        SettingsSportHome.followedOrder(SettingsSportHome.tiles(catalog: model.catalog, follows: model.follows, order: savingOrder))
+    }
+
+    /// Lifts a followed sport's tile (one at a time, and only while changes can be saved). -> whether it lifted.
+    @discardableResult
+    private func lift(_ sport: String) -> Bool {
+        guard reorder == nil, model.canEdit, model.entry(sport) != nil else { return false }
+        var next = SportTileReorder(order: shownOrder)
+        guard next.begin(sport) else { return false }
+        reorder = next
+        #if os(tvOS)
+        focusedTile = sport
+        #else
+        dragAt = nil
+        grab = .zero
+        #endif
+        return true
+    }
+
+    /// The order dropped, saved at once through the Sport home order's save (`setSportOrder`), and shown until it answers.
+    private func commit(_ save: [String]?) {
+        guard let save else { return }
+        savingOrder = save
+        let model = model
+        Task {
+            await model.setSportOrder(save)
+            if savingOrder == save { savingOrder = nil }
+        }
+    }
+
+    /// Back (the TV), a drag the system cancelled (the iPad), or the page gone: the tile goes back; nothing is saved.
+    private func putBack() {
+        guard var current = reorder else { return }
+        #if os(tvOS)
+        // Back in a row it may have left: the focus follows it there.
+        if let moving = current.moving { focusedTile = moving }
+        #else
+        dragAt = nil
+        #endif
+        current.cancel()
+        reorder = nil
+    }
+
+    /// The lifted sport is no longer followed (changed on another device): it is put back.
+    private func putDownIfGone(_ follows: SportFollows?) {
+        if let moving = reorder?.moving, follows?.entry(moving) == nil { putBack() }
+    }
+
+    /// VoiceOver and Full Keyboard Access: "Move earlier" / "Move later" on a followed tile, saved at once (nil: not
+    /// offered, at an end or for a tile not followed).
+    private func moveAction(_ tile: SettingsSportHome.SportTile, by step: Int) -> (() -> Void)? {
+        guard tile.followed, model.canEdit, reorder == nil,
+              SportTileReorder.moved(shownOrder, tile.sport, by: step) != nil else { return nil }
+        let sport = tile.sport
+        return { moveTile(sport, by: step) }
+    }
+
+    private func moveTile(_ sport: String, by step: Int) {
+        guard reorder == nil, model.canEdit else { return }
+        commit(SportTileReorder.moved(shownOrder, sport, by: step))
+    }
+
+    #if os(tvOS)
+    /// Select while a tile is lifted: the hold's release once, else the drop (saved when the order changed).
+    private func pressWhileLifted() {
+        guard var current = reorder else { return }
+        switch current.press() {
+        case .release:
+            reorder = current
+        case .drop(let save):
+            reorder = nil
+            commit(save)
+        }
+    }
+
+    /// A direction while a tile is lifted: Left and Right one place, Up and Down one row (not past the followed tiles).
+    private func step(_ direction: MoveCommandDirection) {
+        guard var current = reorder else { return }
+        switch direction {
+        case .left: current.move(.left)
+        case .right: current.move(.right)
+        case .up: current.move(.up)
+        case .down: current.move(.down)
+        default: return
+        }
+        reorder = current
+    }
+    #else
+    /// The iPad's hold-then-drag on a tile: the hold lifts a followed tile, the drag moves it, lifting the finger drops it.
+    private func liftDrag(_ sport: String) -> some Gesture {
+        LongPressGesture(minimumDuration: SportReorder.holdSeconds)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(M.tileSpace)))
+            .updating($dragging) { value, state, _ in
+                if case .second(true, _) = value { state = true }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag) = value else { return }
+                dragged(sport, to: drag?.location, from: drag?.startLocation)
+            }
+            .onEnded { value in
+                guard case .second(true, _) = value else { return }
+                dropDragged()
+            }
+    }
+
+    /// The finger at `location` (the grid's space): the lifted tile follows it, and its landing place is the place under
+    /// the tile's centre (among the followed tiles).
+    private func dragged(_ sport: String, to location: CGPoint?, from start: CGPoint?) {
+        if reorder == nil, !lift(sport) { return }
+        guard reorder?.moving == sport, let location, var current = reorder else { return }
+        let width = Double(gridWidth), columns = SettingsSportHome.tileColumns
+        let gap = Double(M.gridGap), height = Double(M.tileHeight)
+        if dragAt == nil, let landing = current.landing {
+            let origin = SportTileReorder.origin(of: landing, width: width, columns: columns, tileHeight: height, gap: gap)
+            let held = start ?? location
+            grab = CGSize(width: held.x - CGFloat(origin.x), height: held.y - CGFloat(origin.y))
+        }
+        dragAt = location
+        let tileWidth = SportTileReorder.tileWidth(width: width, columns: columns, gap: gap)
+        let centreX = Double(location.x - grab.width) + tileWidth / 2
+        let centreY = Double(location.y - grab.height) + height / 2
+        let index = SportTileReorder.index(x: centreX, y: centreY, width: width, columns: columns, tileHeight: height,
+                                           gap: gap, count: current.order.count)
+        if current.place(at: index) { reorder = current }
+    }
+
+    /// The finger lifted: the tile drops at its landing place (saved when the order changed).
+    private func dropDragged() {
+        guard var current = reorder else { return }
+        let save = current.drop()
+        reorder = nil
+        dragAt = nil
+        commit(save)
+    }
+
+    /// The drag's state reset. When the system cancelled it (no `onEnded`, which drops and clears the lift first) the
+    /// tile goes back; checked on the next turn, once `onEnded` has had its say.
+    private func dragLetGo() {
+        Task { @MainActor in
+            if reorder != nil { putBack() }
+        }
+    }
+
+    /// The lifted tile drawn over the grid: under the finger, or at rest over its landing place.
+    private func floatingTile(_ tile: SettingsSportHome.SportTile) -> some View {
+        let width = Double(gridWidth), columns = SettingsSportHome.tileColumns
+        let gap = Double(M.gridGap), height = Double(M.tileHeight)
+        let rest = SportTileReorder.origin(of: reorder?.landing ?? 0, width: width, columns: columns, tileHeight: height, gap: gap)
+        let x = dragAt.map { Double($0.x - grab.width) } ?? rest.x
+        let y = dragAt.map { Double($0.y - grab.height) } ?? rest.y
+        return tileFace(tile, dimmed: false)
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+            .frame(width: CGFloat(SportTileReorder.tileWidth(width: width, columns: columns, gap: gap)), height: M.tileHeight)
+            .modifier(SportTileLiftLook(lit: true))
+            .offset(x: CGFloat(x), y: CGFloat(y))
+            // It follows the finger at once; only its neighbours glide.
+            .transaction { $0.animation = nil }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+
+    #if DEBUG
+    /// The T3 shots (`PIGTV_UI_TEST_SPORT_LIFTED=<sport>`): the fixture's page opens with that followed tile lifted.
+    private func liftForShots(_ follows: SportFollows?) {
+        guard model.isFixture, !fixtureLifted, let sport = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SPORT_LIFTED"],
+              follows?.entry(sport) != nil else { return }
+        fixtureLifted = true
+        // `$follows` publishes before the model holds the new value: lift once it does.
+        Task { @MainActor in lift(sport) }
+    }
+    #endif
 
     // MARK: My favourites
 
@@ -967,11 +1224,12 @@ struct SettingsTeamPopUp: View {
     }
 }
 
-// MARK: Choose competitions (Mock 10)
+// MARK: The sport pop-up (Mock 10; #438 D1)
 
-/// A sport's catalogue competitions, each with its switch; a press saves at once. #436 (Board D2): opened by holding a
-/// followed sport's tile; the sport's last competition can't be switched off here (a sport keeps at least one, the
-/// server's rule): its tile's press stops following the sport.
+/// A followed sport's pop-up, opened by its tile's press (#438, 1.20.0, D1): a "Following" switch first (off stops
+/// following at once, with the Undo toast; on the TV the pop-up closes first), then the sport's catalogue competitions,
+/// each with its switch, saved at once. The sport's last competition can't be switched off here (a sport keeps at least
+/// one, the server's rule): Following stops the sport. No search (D1).
 struct SettingsCompetitionsPopUp: View {
     @ObservedObject var model: SportFollowSettingsModel
     let sport: String
@@ -979,18 +1237,31 @@ struct SettingsCompetitionsPopUp: View {
     let me: String?
     let presenter: AppPresenter
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
-    @State private var search = ""
     #if os(tvOS)
-    @FocusState private var focus: String?
+    @FocusState private var focus: Row?
+    #endif
+
+    /// The pop-up's rows, for the TV's focus: Following, then a competition by its league.
+    typealias Row = SettingsSportHome.PopUpFocus
+
+    #if os(tvOS)
+    /// Where the TV's focus starts (`SettingsSportHome.popUpStartFocus`).
+    private func startFocus(_ rows: [SettingsSportHome.CompetitionRow]) -> Row? {
+        SettingsSportHome.popUpStartFocus(rows, entry: model.entry(sport), canEdit: model.canEdit)
+    }
     #endif
 
     var body: some View {
-        let rows = SettingsSportHome.competitionRows(sport, catalog: model.catalog, follows: model.follows, search: search)
+        let rows = SettingsSportHome.competitionRows(sport, catalog: model.catalog, follows: model.follows)
         VStack(alignment: .leading, spacing: M.popUpSpacing) {
             Text(sport).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("settings.competitions.title")
-            SettingsSearchField(prompt: "Search competitions", text: $search, id: "settings.competitions.search")
+            SettingsSwitchRow(title: "Following", on: model.entry(sport) != nil, enabled: model.canEdit,
+                              id: "settings.competitions.following") { stopFollowing() }
+                #if os(tvOS)
+                .focused($focus, equals: .following)
+                #endif
             if rows.isEmpty {
                 Text(SportNameSearchModel.noneWords).font(M.small).foregroundStyle(Color.pigSecondary)
                     .accessibilityIdentifier("settings.competitions.none")
@@ -1003,7 +1274,7 @@ struct SettingsCompetitionsPopUp: View {
                                               id: "settings.competitions.\(row.league)",
                                               hint: last ? SettingsSportHome.lastCompetitionHint(sport) : nil) { press(row) }
                                 #if os(tvOS)
-                                .focused($focus, equals: row.league)
+                                .focused($focus, equals: .competition(row.league))
                                 #endif
                         }
                     }
@@ -1019,16 +1290,29 @@ struct SettingsCompetitionsPopUp: View {
         }
         .settingsPopUpCard()
         #if os(tvOS)
-        // 1.19.0 (Mac gate): a disabled row (the sport's last competition, #436) cannot take focus, so focus starts on the
-        // first row that can be switched; with none, nothing in the card was focused and the remote had nowhere to go.
-        .defaultFocus($focus, SettingsSportHome.firstFocusable(rows, entry: model.entry(sport), canEdit: model.canEdit))
+        // #438 (1.20.0): focus starts on Following, the first row, which can always be switched when the account can edit.
+        // 1.19.0 (Mac gate, 706) otherwise: a disabled row (the sport's last competition, #436) cannot take focus, so the
+        // first row that can be switched, else the first row.
+        .defaultFocus($focus, startFocus(rows))
         .task {
             try? await Task.sleep(for: .milliseconds(250))
-            if focus == nil { focus = SettingsSportHome.firstFocusable(rows, entry: model.entry(sport), canEdit: model.canEdit) }
+            if focus == nil { focus = startFocus(rows) }
         }
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.competitions")
+    }
+
+    /// Following off: the sport stops at once, no question (Q4: act, then Undo), as the tile's press did in 1.19.0. On the
+    /// TV the pop-up closes first (the toast is under its cover); on the iPad it closes as the sport goes (`closeIfGone`).
+    private func stopFollowing() {
+        let model = model, presenter = presenter, sport = sport
+        SettingsSportUndo.act(closeThen) {
+            Task {
+                guard let removed = await model.stopFollowingNow(sport) else { return }
+                SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter)
+            }
+        }
     }
 
     /// Codex R1 (H1): the press is queued as the competition and the state asked for; the save decides, on the follows it
@@ -1159,15 +1443,26 @@ struct SettingsAddFavouritePopUp: View {
     }
 }
 
-// MARK: The sport tiles' parts (#436)
+// MARK: The sport tiles' parts (#436, #438)
 
-/// A sport tile as VoiceOver (and the UI tests) read it: the sport, On (with its competitions) or Off, a toggle; a
-/// followed tile also has the named action "Choose competitions" (VoiceOver, Full Keyboard Access: the hold's route).
+/// A sport tile as VoiceOver (and the UI tests) read it: the sport, On (with its competitions) or Off. #438 (1.20.0, D1):
+/// a tile not followed is a toggle (its press follows it); a followed one is a button (its press opens its pop-up) with
+/// the named actions "Move earlier" and "Move later" (VoiceOver, Full Keyboard Access: the hold's move), and reads as
+/// selected while it is lifted (the UI tests find the lift so).
 private struct SportTileAccessibility: ViewModifier {
     let tile: SettingsSportHome.SportTile
-    let choose: () -> Void
+    let lifted: Bool
+    let earlier: (() -> Void)?
+    let later: (() -> Void)?
     /// Touch: the tile is no Button, so its press is the default action.
     var press: (() -> Void)? = nil
+
+    /// The same, with the touch tile's press as its default action.
+    func pressing(_ action: @escaping () -> Void) -> SportTileAccessibility {
+        var next = self
+        next.press = action
+        return next
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -1176,9 +1471,11 @@ private struct SportTileAccessibility: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tile.sport)
             .accessibilityValue(value)
-            .accessibilityAddTraits(.isToggle)
+            .accessibilityAddTraits(tile.followed ? .isButton : .isToggle)
+            .accessibilityAddTraits(lifted ? .isSelected : [])
             .accessibilityActions {
-                if tile.followed { Button("Choose competitions", action: choose) }
+                if let earlier { Button("Move earlier", action: earlier) }
+                if let later { Button("Move later", action: later) }
             }
             .accessibilityIdentifier(tile.identifier)
         if let press {
@@ -1189,19 +1486,43 @@ private struct SportTileAccessibility: ViewModifier {
     }
 }
 
-#if os(iOS)
-/// The iPad's secondary click on a followed tile under the pointer: Choose competitions (#436, Fable's build notes).
-private struct SportTilePointerMenu: ViewModifier {
-    let enabled: Bool
-    let choose: () -> Void
+/// #438 (D1): the lifted tile's landing place, an empty well (a recessed fill, never an outline: S7) the size of a tile.
+/// The UI tests find it by its identifier.
+private struct SportTileWell: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+            .fill(Color.pigFillSecondary)
+            .accessibilityElement()
+            .accessibilityLabel("Landing place")
+            .accessibilityIdentifier("settings.sport.tile.well")
+    }
+}
 
-    @ViewBuilder
+#if os(iOS)
+/// #438 (D1): the iPad's lifted tile, as the TV's lift (`SportReorderLift`): the rose ring, a deeper shadow and a
+/// slight scale (none under Reduce Motion). Touch draws no focus, so this is the lift's only look.
+private struct SportTileLiftLook: ViewModifier {
+    /// The tile is lifted (lit) to move.
+    let lit: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+
+    private static let ringWidth: CGFloat = 3
+    private static let scale: CGFloat = 1.04
+    private static let shadowRadius: CGFloat = 14
+    private static let shadowY: CGFloat = 12
+
     func body(content: Content) -> some View {
-        if enabled {
-            content.contextMenu { Button("Choose competitions", action: choose) }
-        } else {
-            content
-        }
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+                    .strokeBorder(Color.pigAccent, lineWidth: lit ? Self.ringWidth : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .shadow(color: lit ? Color.pigShadow.opacity(scheme == .dark ? 0.6 : 0.28) : .clear,
+                    radius: lit ? Self.shadowRadius : 0, y: lit ? Self.shadowY : 0)
+            .scaleEffect(lit && !reduceMotion ? Self.scale : 1)
     }
 }
 #endif

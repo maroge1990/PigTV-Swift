@@ -180,15 +180,24 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in `PigTV/`
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
 - `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
-- `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2): Settings › Sport shows Hide scores, My sports as
-  tiles (one per catalogue sport, four to a row in the catalogue's order, followed ones On with their competitions), My
-  favourites and + Add favourite; holding a followed tile opens Choose competitions with focus on a competition and Menu
-  returns to the tile; a tile not followed ignores the hold, a press follows it and a press again stops following at once
-  with the Undo toast. The TV and the iPad no longer reorder sports (the iPhone still drags them).
+- `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2; 1.20.0 #438 D1): Settings › Sport shows Hide
+  scores, My sports as tiles (one per catalogue sport, four to a row: the followed in the account's order, then the rest
+  in the catalogue's; followed ones On with their competitions), My favourites and + Add favourite; pressing a followed
+  tile opens its pop-up with focus on Following and Menu returns to the tile; a tile not followed ignores the hold, a
+  press follows it (a sport with several competitions opens them at once, joining the end of the followed tiles), and
+  its pop-up's Following off stops following at once with the Undo toast; holding a followed tile lifts it (selected,
+  over the `settings.sport.tile.well`), Right moves it one place but never past a tile not followed, Select drops it
+  (saved) and Back restores the order.
+- `SportReorderShotsUITests` (visual tier, #438): T3 shots of the tiles at rest, a tile lifted (the TV's own hold; on
+  the iPad the page's `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` hook) and the sport pop-up, on the TV and the iPad (13-inch
+  landscape, 11-inch upright: run it on each). Unit: `SportTileReorderTests` (one place Left/Right, one row Up/Down, the
+  others make room, a shorter last row, the release is not the drop, Back restores, the iPad's place under the finger,
+  Move earlier/later).
 - `SettingsSportPopUpsUITests` / `IPadSettingsSportPopUpsUITests` (push tier, 1.16.0 Mocks 9-11, Q4): the team pop-up opens
   on Favourite and Menu returns to its card; Favourite off unfollows at once with the Undo toast (Undo focused on the TV);
-  Record all games on, and off with Undo; a sport's last competition can't be switched off (its tile's press stops
-  following the sport, with Undo); the iPad's rows are the app's switch (`PigSwitch`, read On/Off, the whole row tapped); Add
+  Record all games on, and off with Undo; a sport's last competition can't be switched off (its pop-up's Following stops
+  the sport, with Undo); on the iPad a followed tile's tap opens its pop-up, a tap on a sport with several competitions
+  follows it and opens them, and a hold-and-drag moves a followed tile (never one not followed); the iPad's rows are the app's switch (`PigSwitch`, read On/Off, the whole row tapped); Add
   favourite opens on its search; without the server's `sportTeamIds` (`PIGTV_UI_TEST_NO_TEAM_IDS=1`) + Add favourite asks which
   sport, then opens its name picker. On the iPad a tap outside closes a pop-up and Add favourite finds Sydney FC twice
   (A-League, League Cup). Unit: `SettingsSportHomeTests` (the page and pop-up rules, the ids on the PUT and the rule, the
@@ -200,6 +209,8 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   takes it over, aliases only from ESPN games in the card's id space) and `SettingsSportStopTests` (local server: a
   sport stopped and its Undo are the plain follows PUT, with no rule keys and no rule request; an older server keeps the
   sport while a team rule of it is on, read fresh and unfiltered just before the PUT, or says it could not check the rules)
+  (#438: a dropped move is one order-only PUT and the tiles lead in it, Back sends nothing; #439: a stop confirmed by the
+  read after a lost answer clears "Not saved")
   and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first, by the answered id, even when the
   list read after it fails, in the same change before the list is read again; a dormant answer is not saved).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).

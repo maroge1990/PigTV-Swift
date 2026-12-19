@@ -21,7 +21,7 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        XCTAssertTrue(app.toggles["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         return app
     }
 
@@ -124,25 +124,31 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { arsenal.value as? String == "Records every game" }, "Undo did not bring the rule back")
     }
 
-    /// Mock 10, #436 (Board D2): holding a followed sport's tile opens Choose competitions; a switch saves at once, but
-    /// the sport's last competition can't be switched off there. Pressing the tile stops following at once, with Undo.
+    /// Mock 10, #438 (1.20.0, D1): pressing a followed sport's tile opens its pop-up, focus on Following; a competition's
+    /// switch saves at once, but the sport's last competition can't be switched off there. Following off stops following
+    /// at once (the pop-up closes first), with Undo.
     @MainActor
-    func testTheLastCompetitionStaysOnAndTheTileStopsTheSport() throws {
+    func testTheLastCompetitionStaysOnAndFollowingOffStopsTheSport() throws {
         let app = launch()
         let any = app.descendants(matching: .any)
-        let cricket = app.toggles["settings.sport.tile.Cricket"]
+        let cricket = app.descendants(matching: .any)["settings.sport.tile.Cricket"]
         reach(cricket, in: app)
-        XCUIRemote.shared.press(.select, forDuration: 1.2)
+        XCUIRemote.shared.press(.select)
+        let following = any["settings.competitions.following"]
         let only = any["settings.competitions.Cricket"]
         let bbl = any["settings.competitions.BBL"]
-        XCTAssertTrue(bbl.waitForExistence(timeout: 5), "the hold did not open Choose competitions")
-        XCTAssertTrue(waitUntil(5) { bbl.hasFocus || only.hasFocus }, "focus is not on a competition: \(focused(app).identifier)")
+        XCTAssertTrue(bbl.waitForExistence(timeout: 5), "the press did not open the sport pop-up")
+        XCTAssertTrue(waitUntil(5) { following.hasFocus }, "focus is not on Following: \(focused(app).identifier)")
         XCTAssertEqual(only.value as? String, "On")
         XCTAssertFalse(only.isEnabled, "the sport's last competition can't be switched off here")
         XCTAssertEqual(bbl.value as? String, "Off")
-        XCTAssertEqual(cricket.value as? String ?? "", "On, International (men)", "the hold did not also press the tile")
-        if !bbl.hasFocus { XCUIRemote.shared.press(.down) }
-        XCTAssertTrue(waitUntil(5) { bbl.hasFocus })
+        XCTAssertEqual(cricket.value as? String ?? "", "On, International (men)", "the press changed nothing")
+        // Following, then International (men) (not enabled, so passed over), then BBL.
+        for _ in 0..<3 where !bbl.hasFocus {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(1) { bbl.hasFocus }
+        }
+        XCTAssertTrue(bbl.hasFocus, "focus: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(waitUntil(5) { bbl.value as? String == "On" }, "BBL was not added")
         XCTAssertTrue(waitUntil(5) { only.isEnabled }, "with two on, either can go")
@@ -152,7 +158,10 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { cricket.hasFocus }, "Menu did not return to the tile: \(focused(app).identifier)")
         XCTAssertFalse(only.exists, "the pop-up closed")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { cricket.value as? String == "Off" }, "a press did not stop following Cricket")
+        XCTAssertTrue(waitUntil(5) { following.hasFocus }, "the pop-up again, on Following: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { cricket.value as? String == "Off" }, "Following off did not stop following Cricket")
+        XCTAssertFalse(following.exists, "the pop-up closed first")
         let undo = app.buttons["undo.toast.undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Stopped following Cricket"].exists)
@@ -260,6 +269,63 @@ final class IPadSettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { !liverpool.exists }, "Liverpool is still a favourite")
         app.buttons["undo.toast.undo"].tap()
         XCTAssertTrue(liverpool.waitForExistence(timeout: 5), "Undo did not bring Liverpool back")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// #438 (1.20.0, D1): a followed tile's tap opens its pop-up (Following first, no search); a tap on Tennis (three
+    /// competitions) follows it and opens its competitions at once; Following off stops it at once with Undo.
+    @MainActor
+    func testATapOpensAFollowedSportsPopUpAndFollowsAndOpensASportWithSeveral() throws {
+        #if os(iOS)
+        let app = try launch()
+        let football = element(app, "settings.sport.tile.Football")
+        visible(app, football)
+        football.tap()
+        let following = element(app, "settings.competitions.following")
+        XCTAssertTrue(following.waitForExistence(timeout: 5), "a followed tile's tap did not open its pop-up")
+        XCTAssertEqual(following.value as? String, "On")
+        XCTAssertEqual(element(app, "settings.competitions.Premier League").value as? String, "On")
+        XCTAssertFalse(element(app, "settings.competitions.search").exists, "#438 (D1): no search")
+        tapOutside(app)
+        XCTAssertTrue(waitUntil(5) { !following.exists }, "a tap outside did not close the pop-up")
+
+        let tennis = element(app, "settings.sport.tile.Tennis")
+        tennis.tap()
+        XCTAssertTrue(following.waitForExistence(timeout: 5), "Tennis was not followed and opened")
+        XCTAssertEqual(element(app, "settings.competitions.Grand Slams").value as? String, "On", "its first competition on")
+        XCTAssertTrue(waitUntil(5) { tennis.value as? String == "On, Grand Slams" }, "Tennis is followed")
+        following.tap() // #405: the whole row is the switch
+        XCTAssertTrue(element(app, "undo.toast").waitForExistence(timeout: 5), "no Undo toast")
+        XCTAssertTrue(waitUntil(5) { tennis.value as? String == "Off" }, "Following off did not stop Tennis")
+        XCTAssertTrue(waitUntil(5) { !following.exists }, "the pop-up closes as its sport goes")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// #438 (D1): holding a followed tile lifts it; dragging it onto Cricket's place and lifting the finger drops it there
+    /// (saved), Cricket now first. A tile not followed is never lifted.
+    @MainActor
+    func testHoldAndDragMovesAFollowedTileAndNeverOneNotFollowed() throws {
+        #if os(iOS)
+        let app = try launch()
+        let football = element(app, "settings.sport.tile.Football")
+        let cricket = element(app, "settings.sport.tile.Cricket")
+        visible(app, cricket)
+        XCTAssertLessThan(football.frame.minX, cricket.frame.minX, "the account's order: Football, then Cricket")
+        football.press(forDuration: 1.0, thenDragTo: cricket)
+        XCTAssertTrue(waitUntil(5) { football.frame.minX > cricket.frame.minX }, "the drag did not move Football after Cricket")
+        XCTAssertFalse(football.isSelected, "lifting the finger dropped it")
+        XCTAssertFalse(element(app, "settings.sport.tile.well").exists, "no well once dropped")
+        XCTAssertFalse(element(app, "settings.competitions").exists, "the drag opens no pop-up")
+
+        let rugby = element(app, "settings.sport.tile.Rugby league")
+        rugby.press(forDuration: 1.0, thenDragTo: cricket)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(cricket.frame.minX, rugby.frame.minX, "a tile not followed is never lifted or moved")
+        XCTAssertEqual(rugby.value as? String, "Off", "nor followed by the hold")
         #else
         throw XCTSkip("iPad layout only")
         #endif

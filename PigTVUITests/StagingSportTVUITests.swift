@@ -255,9 +255,10 @@ final class StagingSportTVUITests: XCTestCase {
         XCTAssertTrue(sportItem.waitForExistence(timeout: 20) && focus(app, on: sportItem, presses: 12),
                       "no Sport item in Settings: \(focused(app).identifier)")
         press(.select)
-        // #436 (Board D2): My sports is a tile per sport; a press would follow or stop following, so this read-only walk
-        // only ever holds a followed tile (its Choose competitions), never presses one.
-        let rows = app.toggles.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.' AND value BEGINSWITH 'On'"))
+        // #436 (Board D2): My sports is a tile per sport. #438 (1.20.0, D1): a press on a tile not followed would follow
+        // it and a hold on a followed one lifts it to move, so this read-only walk only ever presses a followed tile (its
+        // pop-up, which changes nothing).
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.' AND value BEGINSWITH 'On'"))
         guard rows.firstMatch.waitForExistence(timeout: 20) else {
             XCTFail("no Sport page in Settings")
             note("staging-sport-log", log.joined(separator: "\n"))
@@ -282,8 +283,8 @@ final class StagingSportTVUITests: XCTestCase {
         log.append("settings: rows \(rows.allElementsBoundByIndex.map(\.identifier)), spoilerFree "
                    + "\(app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch.value ?? "?"), failed \(any["settings.sport.failed"].exists)")
         attach(app, "settings-sport")
-        XCUIRemote.shared.press(.select, forDuration: 1.2)
-        // 1.16.0 (Mock 10), #436: holding a followed sport's tile opens Choose competitions.
+        press(.select)
+        // 1.16.0 (Mock 10), #438: pressing a followed sport's tile opens its pop-up (Following, then its competitions).
         if app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 10) {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "settings-sport-first-sport")
