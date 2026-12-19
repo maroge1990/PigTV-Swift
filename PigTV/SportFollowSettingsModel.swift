@@ -278,8 +278,11 @@ final class SportFollowSettingsModel: ObservableObject {
     /// checks that the list says what it wanted.
     @discardableResult
     /// `check` (optional) runs on the list just read, before `next`: false sends nothing (it has said why).
+    /// `kept` (optional) runs on the list the server answered, just before it is shown (before any further await), so
+    /// what the change leaves behind (a stop's Undo snapshot) is in place by the time a press can see it.
     func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
               check: (@MainActor (SportFollows) async -> Bool)? = nil,
+              kept: (@MainActor (SportFollows) -> Void)? = nil,
               done: @escaping @MainActor () -> String = { "" }) async -> Bool {
         pending += 1
         let previous = queue
@@ -307,6 +310,7 @@ final class SportFollowSettingsModel: ObservableObject {
             // 1.6.1 (A2, Codex round 1): a change the list read just now already holds sends nothing
             if !self.isFixture, order == nil, SportFollowsPatch.between(current, body) == nil { return true }
             if self.isFixture {
+                kept?(body)
                 self.follows = body
                 self.showDone(done())
                 return true
@@ -324,6 +328,7 @@ final class SportFollowSettingsModel: ObservableObject {
                                                                ?? SportFollowsPatch())
                 }
                 self.answers += 1
+                kept?(answer)
                 self.follows = answer
                 self.keepCopy()
                 self.showDone(done())
@@ -903,16 +908,24 @@ final class SportFollowSettingsModel: ObservableObject {
                 return false
             }
         }
+        // 1.19.0 Codex R2 (high): the stop's snapshot is kept the moment the server confirms it, before the tile shows
+        // Off (the names and suggestions are read after that), so a press in that window restores the entry.
         let known = await save({ state in
             guard let index = state.sports.firstIndex(where: { $0.sport == sport }) else { return nil }
             decided.value = SettingsSportHome.RemovedSport(entry: state.sports[index], index: index)
             return SportFollowLogic.removeSport(state, sport)
-        }, check: check)
+        }, check: check, kept: { [self] answer in
+            if answer.entry(sport) == nil, let removed = decided.value { keepStopped(removed) }
+        })
         if blocked.value == true {
             message = unreadable.value == true ? SettingsSportHome.rulesUnreadable : SettingsSportHome.updateToStop(sport)
             return nil
         }
-        guard known, !offline, let removed = decided.value, entry(sport) == nil else { return nil }
+        guard known, !offline, let removed = decided.value, entry(sport) == nil else {
+            // no Undo is offered: nothing may be left behind for a later press
+            if let removed = decided.value { forgetStopped(removed) }
+            return nil
+        }
         return removed
     }
 

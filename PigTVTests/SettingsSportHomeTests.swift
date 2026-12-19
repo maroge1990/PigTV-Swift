@@ -1254,6 +1254,8 @@ final class SettingsSportStopTests: XCTestCase {
         /// Whether the Arsenal team rule is on.
         let ruleOn = Locked(true)
         let rulesStatus = Locked(200)
+        /// While true, the suggestions read (one of the refreshes after a PUT) waits.
+        let suggestionsHeld = Locked(false)
     }
 
     private func http(_ server: Server) throws -> LocalHTTPServer {
@@ -1273,7 +1275,9 @@ final class SettingsSportStopTests: XCTestCase {
                 server.follows.value = String(decoding: data, as: UTF8.self)
                 return .json(server.follows.value)
             case ("GET", "/api/sports/suggestions"):
-                return .json(#"{"suggestions":[]}"#)
+                var answer = LocalHTTPServer.Response.json(#"{"suggestions":[]}"#)
+                answer.held = server.suggestionsHeld
+                return answer
             case ("GET", "/api/recordings/rules"):
                 guard server.rulesStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.rulesStatus.value) }
                 return .json(#"[{"id":7,"kind":"team","match":"Arsenal","sport":"Football","enabled":\#(server.ruleOn.value),"createdByName":"mark"}]"#)
@@ -1332,6 +1336,44 @@ final class SettingsSportStopTests: XCTestCase {
             XCTAssertFalse(server.log.value.contains { $0.hasPrefix("PUT /api/recordings") || $0.hasPrefix("POST /api/recordings")
                 || $0.hasPrefix("DELETE /api/recordings") }, "no rule is changed by the app: \(server.log.value)")
         }
+    }
+
+    private func loadedModel(_ http: LocalHTTPServer) async throws -> SportFollowSettingsModel {
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: true), accountID: 1)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        _ = await model.load()
+        XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"])
+        return model
+    }
+
+    /// Fails before the 1.19.0 Codex R2 fix (high): the stop's PUT showed the tile Off and then waited for the names and
+    /// suggestions, and only after those did the page keep the Undo snapshot. A press as soon as the tile was Off found
+    /// none and followed Football afresh (its first competition, no Arsenal); the stop's Undo was then dismissed, so
+    /// Arsenal was gone. The snapshot is kept as the server confirms the stop, before the tile shows Off.
+    func testAPressAsSoonAsTheTileIsOffRestoresTheStoppedSport() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await loadedModel(http)
+        server.suggestionsHeld.value = true
+        let stop = Task { await model.stopFollowingNow("Football") }
+        var waited = 0
+        while model.entry("Football") != nil, waited < 500 {
+            try await Task.sleep(for: .milliseconds(10))
+            waited += 1
+        }
+        XCTAssertNil(model.entry("Football"), "the tile is Off")
+        XCTAssertNotNil(model.stoppedSports["Football"], "the snapshot is kept before the refreshes after the PUT")
+        let press = Task { await model.followSportNow("Football") }
+        try await Task.sleep(for: .milliseconds(100))
+        server.suggestionsHeld.value = false
+        let removed = await stop.value
+        let followed = await press.value
+        XCTAssertNotNil(removed)
+        XCTAssertTrue(followed)
+        XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"], "the stopped entry is back, not a fresh follow")
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
+        XCTAssertTrue(model.stoppedSports.isEmpty, "restored: the snapshot goes")
     }
 
     /// Codex fix check (#408): an older server (no `sportTeamIds`) books every competition for a team rule whose maker

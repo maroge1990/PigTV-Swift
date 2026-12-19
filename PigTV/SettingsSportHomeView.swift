@@ -150,8 +150,10 @@ enum SettingsSportUndo {
 
     /// 1.19.0 Codex R1 (medium): the stopped entry is kept while the toast is open, so the tile's press restores it (and
     /// ends the toast: `restoredByTile`).
+    /// 1.19.0 Codex R2 (high): the model keeps the entry as soon as the stop is confirmed (`stopFollowingNow`); a tile
+    /// press that has already brought it back leaves no Undo to offer.
     static func stoppedFollowing(_ removed: SettingsSportHome.RemovedSport, model: SportFollowSettingsModel, presenter: AppPresenter) {
-        model.keepStopped(removed)
+        guard model.stoppedSports[removed.entry.sport] == removed else { return }
         presenter.offerUndo(SettingsSportHome.stoppedFollowing(removed.entry.sport), key: "sport:\(removed.entry.sport)",
                             undone: { Task { await model.restoreSport(removed) } }, commit: { model.forgetStopped(removed) })
     }
