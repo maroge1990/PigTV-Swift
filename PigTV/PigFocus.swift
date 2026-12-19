@@ -58,6 +58,8 @@ nonisolated enum PigFocusLift {
     /// Rows of a short list that clips (the Sport banner's): a 1 pt lift and a tight shadow, so the ring (4 pt), lift and
     /// shadow stay inside the list's 6 pt of room on every side (SportBannerTests).
     case listRow
+    /// #405: a half of the two-way choice (Upcoming: Following / All events): a 1.03 lift.
+    case choice
 
     /// Wider than this, an item is a full-width row whatever its kind.
     static let wide: CGFloat = 800
@@ -70,6 +72,7 @@ nonisolated enum PigFocusLift {
         case .tile: 1.08
         case .control: 1.06
         case .row, .listRow: 1.02
+        case .choice: 1.03
         case .cell: 1
         }
     }
@@ -81,13 +84,14 @@ nonisolated enum PigFocusLift {
         case .control: 6
         case .row: 4
         case .listRow: 1
+        case .choice: 3
         case .cell: 0
         }
     }
     var shadowRadius: CGFloat {
         switch self {
         case .card, .control, .tile: 18
-        case .row, .cell: 10
+        case .row, .cell, .choice: 10
         case .listRow: 3
         }
     }
@@ -95,7 +99,7 @@ nonisolated enum PigFocusLift {
         switch self {
         case .card, .control: 10
         case .tile: 12
-        case .row, .cell: 4
+        case .row, .cell, .choice: 4
         case .listRow: 1
         }
     }

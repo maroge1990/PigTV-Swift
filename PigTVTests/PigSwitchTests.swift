@@ -74,7 +74,7 @@ final class PigSwitchTests: XCTestCase {
     /// The view draws the roles above: the off fill with its edge inside, the rose, the white knob, the cross-fade and the
     /// slide (`pigAnimation`, none under Reduce Motion), the disabled dimming from the environment, and no focus of its own.
     func testTheSwitchDrawsItsRoles() throws {
-        let source = code(try SourceFiles.text("PigSwitch.swift"))
+        let source = Self.code(try SourceFiles.text("PigSwitch.swift"))
         let view = try XCTUnwrap(source.range(of: "struct PigSwitch: View {")).upperBound
         let body = String(source[view...].prefix(1800))
         for part in ["Color.pigSwitchOffFill", "strokeBorder(Color.pigSwitchOffEdge, lineWidth: PigSwitchMetrics.offEdgeWidth)",
@@ -131,13 +131,13 @@ final class PigSwitchTests: XCTestCase {
             XCTAssertFalse(part.contains(".toggleStyle("), "\(screen.file): a system toggle style")
         }
         for name in try SourceFiles.swiftFiles() {
-            XCTAssertFalse(code(try SourceFiles.text(name)).contains("SettingsSwitchGlyph"), "\(name): the old TV-only glyph")
+            XCTAssertFalse(Self.code(try SourceFiles.text(name)).contains("SettingsSwitchGlyph"), "\(name): the old TV-only glyph")
         }
     }
 
     /// Settings › Sport's iPad rows are the app's switch row (the whole row tapped), read as a switch with its value.
     func testSettingsSportsSwitchRowsAreTheAppSwitchOnEveryPlatform() throws {
-        let source = code(try SourceFiles.text("SettingsSportHomeView.swift"))
+        let source = Self.code(try SourceFiles.text("SettingsSportHomeView.swift"))
         let start = try XCTUnwrap(source.range(of: "struct SettingsSwitchRow: View {")).upperBound
         let end = try XCTUnwrap(source.range(of: "\n}\n", range: start..<source.endIndex)).lowerBound
         let row = String(source[start..<end])
@@ -151,7 +151,7 @@ final class PigSwitchTests: XCTestCase {
 
     /// Add favourite's results: the switch says on or off; the row has no tint for it (it had `pigSelection`).
     func testAddFavouriteResultsShowTheSwitchAndNoRowTint() throws {
-        let source = code(try SourceFiles.text("SettingsSportHomeView.swift"))
+        let source = Self.code(try SourceFiles.text("SettingsSportHomeView.swift"))
         let start = try XCTUnwrap(source.range(of: "private func row(_ result: SportNameSearch.Result)")).upperBound
         let end = try XCTUnwrap(source.range(of: "private func toggle(", range: start..<source.endIndex)).lowerBound
         let row = String(source[start..<end])
@@ -163,7 +163,7 @@ final class PigSwitchTests: XCTestCase {
     // MARK: Helpers
 
     /// The file's code without `//` comments.
-    func code(_ text: String) -> String {
+    static func code(_ text: String) -> String {
         text.components(separatedBy: "\n").map { line in
             line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
         }.joined(separator: "\n")

@@ -222,6 +222,7 @@ final class BrandRulesTests: XCTestCase {
         "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeHeadingStyle",
         "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
+        "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
         "RecordedRowStyle", // 1.17.0: the Recordings pop-ups' and panels' rows
     ]
@@ -237,6 +238,7 @@ final class BrandRulesTests: XCTestCase {
         "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
         "SportHomeLaneButtonStyle": "#432 A2-btnfocus (Mark 19 Dec 2026): the primary action's colours, translucent white at rest and rose when focused",
         "SportGameTileStyle": "build 2 D13 (M3 A, Mark 11 Dec): a game tile lifts in place on its own card fill (scale and shadow)",
+        "PigChoiceHalfStyle": "#405 (Mark 19 Dec 2026): a focused half not chosen takes white 16 %, the chosen half keeps its solid fill; never rose",
     ]
 
     func testEachFocusStylePassesItsRealFocusStateAndTakesTheFill() throws {
@@ -1041,6 +1043,7 @@ final class BrandRulesTests: XCTestCase {
         "SportMetrics.swift": "QualityBadge: the unmeasured quality's dashed edge (D-65), a measurement cue, not a state",
         "SportFrontLiveRow.swift": "the live tile's hairline edge in the light appearance (a surface boundary, not a state)",
         "PigSwitch.swift": "#405 (Mark, 19 Dec 2026): the off switch's track edge, drawn inside it (the control's boundary)",
+        "PigChoice.swift": "#405 (Mark, 19 Dec 2026): the two-way choice's track edge (the control's boundary, not a state)",
     ]
 
     // S1 / N2 (D-85): no LIVE badge words. "Live" is a red dot and sentence-case words (PigLiveLabel).

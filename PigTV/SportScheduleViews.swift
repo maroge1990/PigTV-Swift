@@ -366,7 +366,7 @@ struct SportUpcomingCard: View {
         .accessibilityIdentifier("sport.upcoming.heading")
     }
 
-    /// Following / All events: two halves of one capsule, the chosen one filled.
+    /// Following / All events: the app's two-way choice (#405, `PigTwoWayChoice`), the chosen half solid.
     private var scopeSwitch: some View {
         scopeCapsule
             #if os(tvOS)
@@ -375,24 +375,9 @@ struct SportUpcomingCard: View {
     }
 
     private var scopeCapsule: some View {
-        HStack(spacing: 0) {
-            ForEach(SportScheduleRules.Scope.allCases, id: \.self) { choice in
-                Button {
-                    scope = choice
-                } label: {
-                    Text(choice.title).font(.system(size: SportUpcomingMetrics.pill, weight: .semibold)).lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, SportUpcomingMetrics.pillInset)
-                        .frame(minHeight: SportUpcomingMetrics.pillHeight)
-                        .background(scope == choice ? Color.pigFillSecondary : Color.clear, in: Capsule())
-                }
-                .buttonStyle(SportHomeHeadingStyle())
-                .accessibilityAddTraits(scope == choice ? .isSelected : [])
-                .accessibilityIdentifier("sport.upcoming.scope.\(choice.rawValue)")
-            }
-        }
-        .padding(PigSpacing.xxs)
-        .background(Color.pigRaised, in: Capsule())
+        PigTwoWayChoice(options: SportScheduleRules.Scope.allCases.map {
+            PigChoiceOption(value: $0, title: $0.title, identifier: "sport.upcoming.scope.\($0.rawValue)")
+        }, selection: $scope)
     }
 
     /// A filter: the shared Sport list pill and menu (#433, `SportListFilterPill`): its "All …" first, then each choice;

@@ -861,6 +861,15 @@ with `PigTV/BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in 
   TV Guide › Categories (TV and iPad), Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
   switch are one control, Remove beside it; it was the system's green Toggle). Labs and the rules draw it on the iPhone
   too; the iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
+- **One two-way choice (#405, 1.19.0):** `PigTwoWayChoice` (`PigChoice.swift`), first on Upcoming's Following / All
+  events: two halves in a track (`pigChoiceTrack`, white 8 % on dark, with a 1 pt `pigChoiceLine` edge, white 16 %),
+  4 pt inside it and 6 pt apart. The chosen half is solid `pigChoiceChosen` (#F5F1F4) with `pigChoiceChosenText`
+  (#1B1320) semibold words; the other has no fill and `pigChoiceText` (#D7CFDC) regular words; never rose. Halves: TV 24
+  pt words, 12 x 24 padding; touch 19 pt, 10 x 19 (`PigChoiceMetrics`, `PigChoiceLook`). On the TV each half is a focus
+  stop (`PigChoiceHalfStyle`: the shared ring and a 1.03 lift, `PigFocusLift.choice`); a focused half that is not chosen
+  takes `pigChoiceLine` and white words, the chosen one stays white, and Select chooses. Disabled: 38 %. Each half keeps
+  its identifier and the selected trait. The light appearance mirrors it (black 6 % / 12 %, a dark chosen half).
+  `PigChoiceTests`.
 - **Television text is 23 pt or more (brand 1.8 §15, #279, Apple 199):** `PigType.caption`, `kicker` and `secondary` are
   23 on tvOS (touch unchanged) and keep their rank by weight, colour and case; the player's tuning card and channel rows,
   the guide's time line and time header are 23 too. A scale factor goes through `pigMinimumScale(_:size:)`, which never
