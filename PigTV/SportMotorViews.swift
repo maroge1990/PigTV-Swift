@@ -464,10 +464,14 @@ private struct F1TileMenu: ViewModifier {
     /// of a channel with no airing times of its own); `event`, the session's own airing, stays for every recording
     /// action. Judged on `event` alone, such a tile lost its hold menu once past its estimated end.
     var watching: SportEvent? = nil
+    @Environment(\.sportPresenter) private var presenter
 
     func body(content: Content) -> some View {
+        // 1.20.0 (Codex R1 of #384): on the Apple TV and iPad, also when Choose quality is its only row (the rows
+        // `SportCardMenu` draws from `watching`).
         if let flow, let event, event.best != nil,
-           SportCardRules.hold(watching: watching ?? event, recording: event, finished: finished, now: Date()).offersAnything {
+           SportCardRules.tileOffersMenu(watching: watching ?? event, recording: event, finished: finished,
+                                         choosesQuality: SportHoldMenu.twoRowsHere && presenter != nil, now: Date()) {
             content.contextMenu { SportCardMenu(flow: flow, game: nil, event: event, card: card, watchEvent: watching) }
         } else {
             content

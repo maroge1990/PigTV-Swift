@@ -382,5 +382,43 @@ extension F1PageTextTests {
         XCTAssertFalse(SportCardRules.hold(watching: watching, recording: airing, finished: true, now: now).offersAnything,
                        "a finished session still has none")
     }
+
+    /// 1.20.0 (Codex R1 of #384, medium): the same overrun on two untimed feeds of one channel name (Sky Sports F1 HD and
+    /// UHD). They are one channel (no Watch another channel) and the airing has ended (no RECORD), so the tile had no hold
+    /// menu, though on the Apple TV and iPad the menu's Choose quality would offer both. The tile now offers its menu
+    /// wherever Choose quality is drawn, on the menu's own quality rows.
+    func testALiveOverrunOnSameNameHDAndUHDFeedsOffersChooseQuality() throws {
+        let start = now.timeIntervalSince1970 * 1000 - 3 * 3_600_000
+        let uhd = SportEventChannel(sourceId: 1, rawID: "u", name: "Sky Sports F1 UHD", quality: .uhd)
+        let hd = SportEventChannel(sourceId: 1, rawID: "h", name: "Sky Sports F1 HD", quality: .hd)
+        let race = F1Session(id: "race", name: "Race", startTime: start, endTime: start + 2 * 3_600_000, status: .live,
+                             channels: [uhd, hd])
+        let w = F1Weekend(round: 21, rounds: 25, name: "Mexico City Grand Prix", circuit: nil, city: nil, country: nil,
+                          phase: .during, info: nil, sessions: [race])
+        let airing = F1PageText.event(race, in: w)
+        let watching = F1PageText.event(race, in: w, now: now)
+        let finished = SportMotorText.finished(race, now: now)
+        XCTAssertFalse(SportCardRules.hold(watching: watching, recording: airing, finished: finished, now: now).offersAnything,
+                       "one channel name, the airing over: no section of its own (the tile's rule before)")
+
+        let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
+        XCTAssertEqual(feeds.map(\.rawID), ["u", "h"], "both feeds air the overrun")
+        XCTAssertEqual(SportHoldMenu.rows(recordItems: [], qualityRows: SportHoldMenu.qualityRows(feeds, event: watching)),
+                       [.chooseQuality], "the TV and iPad menu: Choose quality, nothing to record")
+        XCTAssertTrue(SportCardRules.tileOffersMenu(watching: watching, recording: airing, finished: finished,
+                                                    choosesQuality: true, now: now), "the tile offers its menu")
+        XCTAssertFalse(SportCardRules.tileOffersMenu(watching: watching, recording: airing, finished: finished,
+                                                     choosesQuality: false, now: now),
+                       "the iPhone (no Choose quality): still nothing to offer")
+        XCTAssertFalse(SportCardRules.tileOffersMenu(watching: watching, recording: airing, finished: true,
+                                                     choosesQuality: true, now: now), "a finished session still has none")
+        let one = F1Session(id: "race", name: "Race", startTime: start, endTime: start + 2 * 3_600_000, status: .live,
+                            channels: [uhd])
+        let single = F1Weekend(round: 21, rounds: 25, name: "Mexico City Grand Prix", circuit: nil, city: nil, country: nil,
+                               phase: .during, info: nil, sessions: [one])
+        XCTAssertFalse(SportCardRules.tileOffersMenu(watching: F1PageText.event(one, in: single, now: now),
+                                                     recording: F1PageText.event(one, in: single), finished: false,
+                                                     choosesQuality: true, now: now), "one feed: no choice, no menu")
+    }
 }
 
