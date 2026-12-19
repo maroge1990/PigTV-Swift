@@ -175,7 +175,10 @@ final class SportCardTintTests: XCTestCase {
     /// top-left and bottom-right corners (in points, whatever the card's shape).
     func testTheDiagonalIsCSSsGradientLine() {
         let flat = Tint.diagonal(width: 100, height: 100, degrees: 90)
-        XCTAssertEqual(flat, Tint.Diagonal(startX: 0, startY: 0.5, endX: 1, endY: 0.5))
+        // (cos 90 degrees is not exactly 0 in floating point: compared to within 1e-9)
+        for (got, want) in [(flat.startX, 0.0), (flat.startY, 0.5), (flat.endX, 1.0), (flat.endY, 0.5)] {
+            XCTAssertEqual(got, want, accuracy: 1e-9)
+        }
         let down = Tint.diagonal(width: 100, height: 100, degrees: 180)
         XCTAssertEqual(down.startX, 0.5, accuracy: 1e-9)
         XCTAssertEqual(down.startY, 0, accuracy: 1e-9)

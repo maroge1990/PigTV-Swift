@@ -51,6 +51,7 @@ final class SportListFilterTests: XCTestCase {
         let body = String(pills[start...])
         XCTAssertEqual(body.components(separatedBy: "SportListFilterPill(").count - 1, 2, "All live games' two pills")
         XCTAssertNil(body.range(of: Self.menu, options: .regularExpression), "no menu of its own")
-        XCTAssertFalse(try SourceFiles.text("SportHomePage.swift").contains("struct SportHomeListPills"), "one definition")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertFalse(home.contains("struct SportHomeListPills"), "one definition")
     }
 }
