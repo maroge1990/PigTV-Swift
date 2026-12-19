@@ -22,10 +22,13 @@ enum SettingsSportPopUp: Identifiable, Hashable {
 nonisolated enum SettingsSportHomeMetrics {
     #if os(tvOS)
     static let gridGap: CGFloat = 24
-    static let cardHeight: CGFloat = 150
     static let cardPadding: CGFloat = 18
-    static let cardSpacing: CGFloat = 10
+    static let cardSpacing: CGFloat = 18
     static let badge: CGFloat = 64
+    /// #427: one line of the card's name and of its small grey line (23 pt text).
+    static let nameLine: CGFloat = 29
+    static let smallLine: CGFloat = 29
+    static let textSpacing: CGFloat = 3
     static let ring: CGFloat = 22
     static let ringInset: CGFloat = 14
     static let popUpWidth: CGFloat = 960
@@ -36,6 +39,7 @@ nonisolated enum SettingsSportHomeMetrics {
     static let listHeight: CGFloat = 560
     static let mark: CGFloat = 22
     static let cardName: Font = .system(size: PigType.body, weight: .bold)
+    static let cardLine: Font = .system(size: PigType.secondary)
     static let popUpTitle: Font = .system(size: PigType.sectionTitle, weight: .heavy)
     static let popUpSubtitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
     static let addSport: Font = .system(size: PigType.caption, weight: .bold)
@@ -43,10 +47,14 @@ nonisolated enum SettingsSportHomeMetrics {
     static let rowTitle: Font = .system(size: PigType.body, weight: .bold)
     #else
     static let gridGap: CGFloat = 12
-    static let cardHeight: CGFloat = 96
     static let cardPadding: CGFloat = 10
-    static let cardSpacing: CGFloat = 6
+    static let cardSpacing: CGFloat = 12
     static let badge: CGFloat = 40
+    /// #427: one line of the card's name (15 pt) and of its small grey line (13 pt), at fixed sizes so the card's fixed
+    /// height holds them.
+    static let nameLine: CGFloat = 19
+    static let smallLine: CGFloat = 17
+    static let textSpacing: CGFloat = 2
     static let ring: CGFloat = 14
     static let ringInset: CGFloat = 8
     static let popUpWidth: CGFloat = 640
@@ -56,7 +64,8 @@ nonisolated enum SettingsSportHomeMetrics {
     static let rowSpacing: CGFloat = 6
     static let listHeight: CGFloat = 420
     static let mark: CGFloat = 14
-    static let cardName: Font = .subheadline.weight(.bold)
+    static let cardName: Font = .system(size: PigPadType.table, weight: .bold)
+    static let cardLine: Font = .system(size: PigPadType.meta)
     static let popUpTitle: Font = .system(size: PigPadType.heading, weight: .heavy)
     static let popUpSubtitle: Font = .system(size: PigPadType.table, weight: .semibold)
     static let addSport: Font = .subheadline.weight(.semibold)
@@ -81,6 +90,23 @@ nonisolated enum SettingsSportHomeMetrics {
     #else
     static let listRoom: CGFloat = 0
     #endif
+
+    /// #427 (1.19.0): every My favourites card is one fixed height (it was a minimum, so a card with a badge, a two-line
+    /// name or a second line grew), made of fixed slots: the badge's slot (kept with no badge) beside the name's two
+    /// lines and the small grey line's space. Pure.
+    static func fixedCardHeight(badge: CGFloat, padding: CGFloat, nameLine: CGFloat, smallLine: CGFloat,
+                                spacing: CGFloat) -> CGFloat {
+        2 * padding + max(badge, textHeight(nameLine: nameLine, smallLine: smallLine, spacing: spacing))
+    }
+
+    /// The card's text slots: the name's two lines, then the small line.
+    static func textHeight(nameLine: CGFloat, smallLine: CGFloat, spacing: CGFloat) -> CGFloat {
+        2 * nameLine + spacing + smallLine
+    }
+
+    static let cardText: CGFloat = textHeight(nameLine: nameLine, smallLine: smallLine, spacing: textSpacing)
+    static let cardHeight: CGFloat = fixedCardHeight(badge: badge, padding: cardPadding, nameLine: nameLine,
+                                                     smallLine: smallLine, spacing: textSpacing)
 }
 
 private typealias M = SettingsSportHomeMetrics
@@ -575,19 +601,27 @@ struct SettingsSportHomePage: View {
 
     private func favouriteCard(_ favourite: SettingsSportHome.Favourite) -> some View {
         Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
-            VStack(spacing: M.cardSpacing) {
-                if let logo = favourite.logo {
-                    SportBadge(name: favourite.name, logo: logo, league: "", client: model.client, size: M.badge)
+            // #427 (Board D renders): fixed slots in a fixed height: the badge's slot (kept with no badge), then the
+            // name (up to two lines) over the small grey line's space.
+            HStack(alignment: .center, spacing: M.cardSpacing) {
+                ZStack {
+                    if let logo = favourite.logo {
+                        SportBadge(name: favourite.name, logo: logo, league: "", client: model.client, size: M.badge)
+                    }
                 }
-                Text(favourite.name).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
-                    .multilineTextAlignment(.center)
-                // Codex R1 (H2): the same name followed twice (both Sydney FCs): which one this card is.
-                if let competition = favourite.competition {
-                    Text(competition).font(M.small).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                .frame(width: M.badge, height: M.badge)
+                VStack(alignment: .leading, spacing: M.textSpacing) {
+                    Text(favourite.name).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    // Codex R1 (H2): the same name followed twice (both Sydney FCs): which one this card is.
+                    Text(favourite.competition ?? "").font(M.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
+                .frame(maxWidth: .infinity, minHeight: M.cardText, maxHeight: M.cardText, alignment: .leading)
+                .padding(.trailing, M.ring)
             }
             .padding(M.cardPadding)
-            .frame(maxWidth: .infinity, minHeight: M.cardHeight)
+            .frame(maxWidth: .infinity)
+            .frame(height: M.cardHeight)
             .overlay(alignment: .topTrailing) {
                 // Q1: the rose ring while Record all games is on.
                 if favourite.records {
@@ -614,7 +648,8 @@ struct SettingsSportHomePage: View {
     private var addFavouriteCard: some View {
         Button(action: addFavourite) {
             Text("+ Add favourite").font(M.cardName).foregroundStyle(Color.pigText)
-                .frame(maxWidth: .infinity, minHeight: M.cardHeight)
+                .frame(maxWidth: .infinity)
+                .frame(height: M.cardHeight)
                 #if os(iOS)
                 .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                 #endif
