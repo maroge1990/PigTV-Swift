@@ -206,7 +206,7 @@ final class SportCardTintTests: XCTestCase {
         func decode(_ json: String) throws -> SportsGame.Competitor {
             try JSONDecoder().decode(SportsGame.Competitor.self, from: Data(json.utf8))
         }
-        let cards = try decode(#"{"id":"22","name":"Cardinals","logo":null,"color":"97233f","alternateColor":"#FFB612"}"#)
+        let cards = try decode(##"{"id":"22","name":"Cardinals","logo":null,"color":"97233f","alternateColor":"#FFB612"}"##)
         XCTAssertEqual(cards.color, "97233f")
         XCTAssertEqual(cards.alternateColor, "ffb612")
         let old = try decode(#"{"id":"22","name":"Cardinals","logo":null}"#)
