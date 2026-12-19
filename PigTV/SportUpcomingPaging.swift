@@ -515,8 +515,15 @@ nonisolated extension SportScheduleRules {
                      context: Context, mark: (SportsGame) -> PigRecordingState?,
                      eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
         let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Codex R2 (medium): every item is resolved against the front page's cards first (ids match by contract:
+        // `espn:<path>:<eventId>`): a season-schedule card that has since come into the near window, with its channels,
+        // is the front page's card (recordable), never a planned row, while the pop-up stays open.
         // A weekly league's next round (no press or hold action on the home either) is listed as a planned row.
-        let resolved = items.map { item -> SportUpcomingItem in
+        let resolved = items.map { original -> SportUpcomingItem in
+            var item = original
+            if item.planned, let card = byID[item.id] {
+                item = SportUpcomingItem(game: card, source: .scoreboard)
+            }
             guard !item.planned, item.game.nextRound == true else { return item }
             return SportUpcomingItem(game: item.game, source: .schedule, listed: item.listed, timeValid: item.timeValid)
         }

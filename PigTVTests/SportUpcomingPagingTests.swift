@@ -411,6 +411,28 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertEqual(rows.first?.sessions.count, 1)
     }
 
+    /// Codex R2 (medium): a season-schedule card loaded while the pop-up is open whose game has since come into the near
+    /// window with its channels: the front page's fresh card (the same id by contract) makes it an actionable row with
+    /// its session and mark, never a planned (unrecordable) one.
+    func testAScheduleItemThatEntersTheNearWindowBecomesActionable() throws {
+        let id = "espn:football/nfl:9001"
+        let start = Self.nowMs + 2 * Self.hour
+        let planned = Self.item(Self.scheduleJSON(id, start: start))
+        XCTAssertTrue(planned.planned)
+        let before = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [], events: [], context: context,
+                                             mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        XCTAssertEqual(before.first?.planned, .schedule, "not listed yet: planned")
+        var listedJSON = Self.scoreboardJSON(id, start: start)
+        listedJSON["recording"] = ["scheduleId": 9, "status": "scheduled"]
+        let listed: SportsGame = try Self.decode(listedJSON)
+        let after = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [listed], events: [], context: context,
+                                            mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        XCTAssertEqual(after.map(\.id), [id], "one row")
+        XCTAssertNil(after.first?.planned, "the front page's listed game: actionable")
+        XCTAssertEqual(after.first?.sessions.count, 1, "its airing")
+        XCTAssertEqual(after.first?.mark, .willRecord, "the front page's copy (its recording) is the one shown")
+    }
+
     // MARK: The team filter's follow
 
     func testTheTeamFilterAsksForTheFollowsOwnName() throws {
