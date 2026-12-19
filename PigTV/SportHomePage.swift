@@ -140,26 +140,25 @@ struct SportHomePage: View {
     }
 
     /// #437 (1.20.0 Codex R1, high): Upcoming's one-item question while the front page's near window has nothing coming
-    /// up; nil before the first answer or while Coming up has cards.
-    private var upcomingProbe: SportUpcomingQuery? {
+    /// up; nil before the first answer or while Coming up has cards. Codex R2 (high): keyed by the `/front` answer too, so
+    /// each successful refresh while the window stays empty asks again.
+    private var upcomingProbe: SportUpcomingProbe? {
         guard let front = model.front else { return nil }
-        return SportUpcomingPaging.probe(comingUp: SportHomeRules.comingUp(front).count)
+        return SportUpcomingPaging.probe(comingUp: SportHomeRules.comingUp(front).count, refreshedAt: model.updatedAt)
     }
 
-    /// Asks Upcoming (C-AC) for its first item. A server without `sportUpcoming` (no fetch), a 404 or any failure: nothing
-    /// later (the lane as before); a cancelled ask (the window changed again) leaves the answer to the next one.
-    private func probeUpcoming(_ query: SportUpcomingQuery?) async {
-        guard let query, let fetch = SportUpcomingLoader.fetch(for: browse.client) else {
+    /// Asks Upcoming (C-AC) for its first item. A server without `sportUpcoming` (no fetch): nothing later (the lane as
+    /// before). Codex R2 (high): the entry goes only on a definite "nothing" (an empty complete page, or a 404); a failed
+    /// ask or an incomplete empty page keeps it (`SportUpcomingPaging.keepsEntry`). A cancelled ask (the window changed
+    /// again) leaves the answer to the next one; with cards in Coming up the answer is not used and is left as it was.
+    private func probeUpcoming(_ probe: SportUpcomingProbe?) async {
+        guard let fetch = SportUpcomingLoader.fetch(for: browse.client) else {
             laterUpcoming = false
             return
         }
-        do {
-            let page = try await fetch(query, nil)
-            laterUpcoming = SportUpcomingPaging.holdsLater(page)
-        } catch {
-            if UserMessage.isCancellation(error) { return }
-            laterUpcoming = false
-        }
+        guard let probe else { return }
+        guard let answer = await SportUpcomingPaging.probeAnswer(probe.query, fetch: fetch) else { return }
+        laterUpcoming = SportUpcomingPaging.keepsEntry(answer)
     }
 
     var body: some View {
@@ -181,7 +180,8 @@ struct SportHomePage: View {
         // Catch up is this login's recordings: read when the page appears (the shared list, if not fresh).
         .task { await browse.loadRecordingsIfStale(quietly: true) }
         .onChange(of: f1.hidesSpoilers) { Task { await model.load() } }
-        // #437 (Codex R1, high): asked again whenever the near window empties (or fills: then nothing is asked).
+        // #437 (Codex R1, high): asked again whenever the near window empties (or fills: then nothing is asked); Codex R2
+        // (high): and on each successful /front refresh while it stays empty.
         .task(id: upcomingProbe) { await probeUpcoming(upcomingProbe) }
         .sportRecordFlow(flow, app: app)
         .pigPopUp(item: $list, afterClose: afterListClosed) { shown in

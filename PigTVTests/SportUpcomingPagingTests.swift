@@ -506,4 +506,78 @@ final class SportUpcomingPagingTests: XCTestCase {
                        "the lanes, not the page's empty state")
         XCTAssertTrue(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: false))
     }
+
+    // MARK: Codex R2 (high): a probe that failed never hides Upcoming
+
+    private static let probeQuery = SportUpcomingQuery(scope: .following, limit: 1)
+
+    private static func probe(_ fetch: @escaping SportUpcomingLoader.Fetch) async -> SportUpcomingPaging.ProbeAnswer? {
+        await SportUpcomingPaging.probeAnswer(probeQuery, fetch: fetch)
+    }
+
+    /// A timeout or a 503 says nothing about later games: Coming up and its "All coming up" button stay (R1 hid them,
+    /// and never asked again while the near window stayed empty).
+    func testAFailedProbeKeepsUpcomingsEntry() async {
+        let timedOut = await Self.probe { _, _ in throw URLError(.timedOut) }
+        XCTAssertEqual(timedOut, SportUpcomingPaging.ProbeAnswer.failed)
+        let busy = await Self.probe { _, _ in throw PigTVError.http(503) }
+        XCTAssertEqual(busy, SportUpcomingPaging.ProbeAnswer.failed)
+        XCTAssertTrue(SportUpcomingPaging.keepsEntry(.failed), "a failure keeps the lane and its button")
+        let cancelled = await Self.probe { _, _ in throw CancellationError() }
+        XCTAssertNil(cancelled, "a cancelled ask leaves the answer to the next probe")
+    }
+
+    /// Only a definite "nothing" hides it: an empty page that is complete, or a 404 (an older server).
+    func testAnEmptyCompleteProbeOrA404HidesUpcomingsEntry() async throws {
+        let empty = await Self.probe { _, _ in Self.page([], complete: true) }
+        XCTAssertEqual(empty, SportUpcomingPaging.ProbeAnswer.page(Self.page([], complete: true)))
+        XCTAssertFalse(SportUpcomingPaging.keepsEntry(try XCTUnwrap(empty)), "nothing later, for certain")
+        let gone = await Self.probe { _, _ in throw PigTVError.http(404) }
+        XCTAssertEqual(gone, SportUpcomingPaging.ProbeAnswer.missing)
+        XCTAssertFalse(SportUpcomingPaging.keepsEntry(.missing))
+        let later = await Self.probe { _, _ in Self.page([Self.schedule("a", start: Self.nowMs + 9 * Self.day)]) }
+        XCTAssertTrue(SportUpcomingPaging.keepsEntry(try XCTUnwrap(later)))
+    }
+
+    /// An empty page with `complete: false` (a season could not be read): later games may be there, so the entry stays.
+    func testAnEmptyIncompleteProbeKeepsUpcomingsEntry() async throws {
+        let answer = await Self.probe { _, _ in Self.page([], complete: false) }
+        XCTAssertTrue(SportUpcomingPaging.keepsEntry(try XCTUnwrap(answer)))
+    }
+
+    /// Each successful /front refresh while the near window stays empty is a new probe (R1's never changed, so a failed
+    /// probe was never asked again); the same answer is the same probe; cards in Coming up: no probe.
+    func testEachFrontRefreshWithAnEmptyNearWindowProbesAgain() {
+        let first = Date(timeIntervalSince1970: 1_804_197_600)
+        let second = first.addingTimeInterval(60)
+        let before = SportUpcomingPaging.probe(comingUp: 0, refreshedAt: first)
+        XCTAssertEqual(before?.query, Self.probeQuery)
+        XCTAssertEqual(before, SportUpcomingPaging.probe(comingUp: 0, refreshedAt: first), "the same answer: not asked again")
+        XCTAssertNotEqual(before, SportUpcomingPaging.probe(comingUp: 0, refreshedAt: second), "a refresh asks again")
+        XCTAssertNil(SportUpcomingPaging.probe(comingUp: 2, refreshedAt: second), "Coming up has cards: nothing asked")
+    }
+
+    /// Inside the pop-up a failed first page (with no rows from the near window) offers Try again, which asks again.
+    func testAFailedFirstPageOffersTryAgain() async {
+        var fail = true
+        let a = Self.schedule("a", start: Self.nowMs + 9 * Self.day)
+        let server = Server { _, _ in
+            if fail { throw PigTVError.http(503) }
+            return Self.page([a])
+        }
+        let loader = server.loader()
+        XCTAssertFalse(loader.firstPageFailed, "nothing asked yet")
+        await loader.start(SportUpcomingQuery(scope: .following))
+        XCTAssertTrue(loader.firstPageFailed)
+        fail = false
+        await loader.retryFirstPage()
+        XCTAssertFalse(loader.firstPageFailed)
+        XCTAssertEqual(loader.phase, .loaded)
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertEqual(server.calls.map { $0.cursor }, [nil, nil])
+
+        let gone = Server { _, _ in throw PigTVError.http(404) }.loader()
+        await gone.start(SportUpcomingQuery(scope: .following))
+        XCTAssertFalse(gone.firstPageFailed, "a 404 is /front's Upcoming, not a failure")
+    }
 }

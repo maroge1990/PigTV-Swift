@@ -347,6 +347,11 @@ struct SportUpcomingCard: View {
                 // #437: nothing passes the filters yet, but later pages may hold some: they load while this shows.
                 moreLoader(paging, identifier: "sport.upcoming.loading")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if rows.isEmpty, pages.firstPageFailed {
+                // #437 (Codex R2, high): the first page failed and the near window has nothing to show: the quiet line
+                // and Try again (never "Nothing coming up" when nothing is known).
+                firstPageRetry
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if rows.isEmpty {
                 // Words only, no hint line (the empty-states standard).
                 Text(SportHomeRules.Column.comingUp.emptyWords)
@@ -517,6 +522,22 @@ struct SportUpcomingCard: View {
                 .task(id: paging.moreKey) { await paging.loadMore() }
                 .accessibilityIdentifier(identifier)
         }
+    }
+
+    /// #437 (Codex R2, high): the first page failed with no rows to show: the R1 quiet line and Try again, which asks for
+    /// the first page again.
+    private var firstPageRetry: some View {
+        HStack(spacing: PigSpacing.m) {
+            Text(SportUpcomingPaging.incompleteWords)
+                .font(.system(size: SportScheduleRowMetrics.detail))
+                .foregroundStyle(Color.pigSecondary)
+                .lineLimit(1)
+            Button(PageWords.tryAgain) { Task { await pages.retryFirstPage() } }
+                .buttonStyle(PigPrimaryButtonStyle())
+                .accessibilityIdentifier("sport.upcoming.retry")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.upcoming.failed")
     }
 
     // MARK: Rows

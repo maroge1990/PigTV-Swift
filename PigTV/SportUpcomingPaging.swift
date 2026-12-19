@@ -176,6 +176,34 @@ nonisolated enum SportUpcomingPaging {
     /// The probe's answer: Upcoming holds something later in the season.
     static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
 
+    /// #437 (Codex R2, high): the probe's identity: its query and the `/front` answer it was asked for (`updatedAt`, set
+    /// by each successful refresh), so every refresh while the near window stays empty asks again (a probe that failed
+    /// is never the last word). Nil when the lane has cards.
+    static func probe(comingUp: Int, refreshedAt: Date?) -> SportUpcomingProbe? {
+        probe(comingUp: comingUp).map { SportUpcomingProbe(query: $0, refreshedAt: refreshedAt) }
+    }
+
+    /// #437 (Codex R2, high): what the Sport home's probe heard.
+    enum ProbeAnswer: Equatable, Sendable {
+        /// A page came (its items and `complete` decide).
+        case page(SportUpcomingPage)
+        /// 404: the route is not there (an older server).
+        case missing
+        /// Any other failure (a timeout, a 503): nothing is known.
+        case failed
+    }
+
+    /// #437 (Codex R2, high): on a server with `sportUpcoming`, Upcoming's entry (Coming up and its "All coming up"
+    /// button) stays unless the server said for certain there is nothing: a page with no items that is complete, or a
+    /// 404. A failure, or an empty page with `complete: false` (a season could not be read), keeps it.
+    static func keepsEntry(_ answer: ProbeAnswer) -> Bool {
+        switch answer {
+        case .page(let page): return holdsLater(page) || !page.complete
+        case .missing: return false
+        case .failed: return true
+        }
+    }
+
     /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
     /// is never listed twice).
     static func merged(_ earlier: [SportUpcomingItem], _ page: [SportUpcomingItem]) -> [SportUpcomingItem] {
@@ -235,6 +263,24 @@ extension SportUpcomingPaging {
         if case .serverMessage(_, status: 400)? = error as? PigTVError { return true }
         return false
     }
+
+    /// #437 (Codex R2, high): asks the probe's page and says what was heard; nil when the ask was cancelled (a newer
+    /// probe has the answer).
+    @MainActor static func probeAnswer(_ query: SportUpcomingQuery, fetch: SportUpcomingLoader.Fetch) async -> ProbeAnswer? {
+        do {
+            return .page(try await fetch(query, nil))
+        } catch {
+            if UserMessage.isCancellation(error) { return nil }
+            return isMissing(error) ? .missing : .failed
+        }
+    }
+}
+
+/// #437 (Codex R2, high): the Sport home's probe task identity (`SportUpcomingPaging.probe(comingUp:refreshedAt:)`).
+nonisolated struct SportUpcomingProbe: Hashable, Sendable {
+    let query: SportUpcomingQuery
+    /// When the `/front` answer on screen arrived (`SportFrontModel.updatedAt`).
+    let refreshedAt: Date?
 }
 
 /// #437 (Codex R1, medium): what the list's load-more trigger is keyed by: the query and the cursor it asks for next, so
@@ -358,6 +404,16 @@ final class SportUpcomingLoader: ObservableObject {
         guard moreFailed else { return }
         moreFailed = false
         await loadMore()
+    }
+
+    /// #437 (Codex R2, high): the first page failed (not a 404): the pop-up, with no rows to show, offers Try again.
+    var firstPageFailed: Bool { phase == .failed && query != nil }
+
+    /// #437 (Codex R2, high): the pop-up's Try again after the first page failed: asks for it again.
+    func retryFirstPage() async {
+        guard firstPageFailed else { return }
+        restartedForCursor = false
+        await firstPage()
     }
 
     private func firstPage() async {
