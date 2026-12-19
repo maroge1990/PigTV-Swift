@@ -202,6 +202,7 @@ for node in json.load(sys.stdin).get("testNodes", []): walk(node, None, False)
 for suite, rs in sorted(res.items()):
     if "Failed" in rs: verdict = "fail"
     elif clean and "Passed" in rs and rs <= {"Passed", "Skipped"}: verdict = "pass"
+    elif clean and rs == {"Skipped"}: verdict = "skip"  # every case skipped, in a run that ended cleanly
     else: verdict = "unverified"
     print("IMPACT-RESULT %s %s %s" % (platform, verdict, suite))
 ' "$1" "$3" || echo "IMPACT-RESULT $1 unknown"
@@ -237,7 +238,8 @@ changed_ui() {
             V="$(printf '%s\n' "$RES" | sed -n "s/^IMPACT-RESULT $P \([a-z]*\) $s\$/\1/p" | head -1)"
             case "$V" in
                 pass|fail) ;;
-                unverified) case " $SKIPOK " in *" $s "*) ;; *) echo "== $P: $s left no pass (skipped only): the gate fails"; RC=1 ;; esac ;;
+                skip) case " $SKIPOK " in *" $s "*) ;; *) echo "== $P: $s left no pass (skipped only): the gate fails"; RC=1 ;; esac ;;
+                unverified) echo "== $P: $s did not finish cleanly: the gate fails"; RC=1 ;;
                 *) echo "== $P: $s has no result in the bundle: the gate fails"; RC=1 ;;
             esac
         done
@@ -255,6 +257,13 @@ ios_units() {
     return $RC
 }
 
+# The local review movie the player suites play (Tools/generate-brand-review-media.sh, ffmpeg).
+review_media() {
+    [ -f /private/tmp/pig-deep-media/review.mp4 ] && return 0
+    command -v ffmpeg >/dev/null 2>&1 || return 1
+    zsh Tools/generate-brand-review-media.sh >/dev/null 2>&1 && [ -f /private/tmp/pig-deep-media/review.mp4 ]
+}
+
 changed_tier() {
     FAILED=0
     echo "== build for testing"
@@ -266,10 +275,8 @@ changed_tier() {
     xc test-without-building $UNIT || FAILED=1
     echo "== selector tests"
     /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
-    # The player suites need the local review movie; without it they would only skip.
-    if [ ! -f /private/tmp/pig-deep-media/review.mp4 ] && command -v ffmpeg >/dev/null 2>&1; then
-        zsh Tools/generate-brand-review-media.sh >/dev/null 2>&1 || echo "(review media not generated; the player suites will skip)"
-    fi
+    # The player suites need the local review movie; without it they would only skip (and a selected one fails).
+    review_media || echo "(review media not generated; a selected player suite will fail for want of it)"
     # Every platform's whole set is every suite but the speed suites (Codex round 2: the fallback must hold every suite a
     # narrower selection could pick, the screenshot suites too).
     ALL="-only-testing:PigTVUITests"; for s in $PERF; do ALL="$ALL -skip-testing:PigTVUITests/$s"; done
@@ -285,6 +292,8 @@ changed_tier() {
 }
 
 record_tier() {
+    # Codex fix check (high): the player suites' review movie first, so they record what they cover instead of a skip.
+    review_media || { echo "record: the review movie could not be made: the player suites would record as skips" >&2; return 1; }
     COMMIT="${PIGTV_COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
     rm -rf build/impact; mkdir -p build/impact
     for P in ${PIGTV_RECORD_PLATFORMS:-tvos iphone ipad}; do
@@ -298,8 +307,8 @@ record_tier() {
                 -resultBundlePath "$B" test-without-building "-only-testing:PigTVUITests/$S" >/dev/null 2>&1 \
                 && xcrun xccov view --report --json "$B" > "build/impact/$P/$S.json" 2>/dev/null; then
                 V="$(impact_results "$P" "$B" 0 | sed -n "s/^IMPACT-RESULT $P \([a-z]*\) $S\$/\1/p" | head -1)"
-                if [ "$V" = unverified ]; then
-                    echo '{"skipped": true}' > "build/impact/$P/$S.json"   # skips every test on this device
+                if [ "$V" = skip ]; then
+                    echo '{"skipped": true}' > "build/impact/$P/$S.json"   # every case skipped on this device
                     echo "-- $P $S skips here"
                 elif [ "$V" = pass ]; then
                     echo "-- $P $S recorded"

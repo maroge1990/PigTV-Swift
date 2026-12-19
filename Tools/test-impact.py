@@ -28,7 +28,8 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+# mac-gate.sh runs the commit's own copy of this file from a temporary folder and names the checkout.
+ROOT = os.environ.get("PIGTV_REPO_ROOT") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULT_MAP = os.path.join(ROOT, "Tools", "test-impact-map.json")
 MAP_VERSION = 1
 PLATFORMS = ("tvos", "iphone", "ipad")
@@ -251,6 +252,20 @@ def project_ok(base, worktree, head="HEAD"):
     return project_change_is_harmless(d)
 
 
+def read_state(path, head, worktree):
+    """(state, files changed since its run or None, bad): bad when the file exists but cannot be placed before head."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            state = json.load(f)
+        git("merge-base", "--is-ancestor", state["commit"], head)
+        since = changed_files(state["commit"], worktree, head)
+        if not project_ok(state["commit"], worktree, head):
+            since = None
+        return state, since, False
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return None, None, True
+
+
 def cmd_select(a):
     head = a.head
     if a.worktree and head != "HEAD":
@@ -261,7 +276,7 @@ def cmd_select(a):
         suites = ui_suites(rev=rev)
     except subprocess.CalledProcessError:
         sys.exit("select: cannot read the UI tests at %s" % head)
-    changed, ok, since, state = None, True, None, None
+    changed, ok, since, state, state_bad = None, True, None, None, False
     base = a.base or (mapping or {}).get("commit")
     try:
         if base:
@@ -275,16 +290,14 @@ def cmd_select(a):
     except (subprocess.CalledProcessError, ValueError):
         changed = None
     if a.state and os.path.exists(a.state):
-        try:
-            with open(a.state, encoding="utf-8") as f:
-                state = json.load(f)
-            git("merge-base", "--is-ancestor", state["commit"], head)
-            since = changed_files(state["commit"], a.worktree, head)
-            if not project_ok(state["commit"], a.worktree, head):
-                since = None
-        except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
-            state, since = None, None
+        state, since, state_bad = read_state(a.state, head, a.worktree)
     result = plan(changed, mapping, suites, ok, state, since)
+    if state_bad:
+        # Codex fix check (high): a state file whose run cannot be placed before this commit (history rewritten, a
+        # damaged file) may hold failures this selection would drop: run everything rather than guess.
+        for p in PLATFORMS:
+            result[p].update({"mode": "full", "run": platform_suites(p, suites), "why": {}, "reused": [],
+                              "reason": "the last run's state cannot be checked against this commit"})
     if a.env_out:
         with open(a.env_out, "w", encoding="utf-8") as f:
             f.write(env_lines(result))

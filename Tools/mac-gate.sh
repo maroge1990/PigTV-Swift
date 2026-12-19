@@ -49,25 +49,32 @@ if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-pa
 SEL_ENV=""; SEL_TEXT=""
 if [ "$TIER" = changed ] && [ -z "$ONLY" ]; then
     STATE_ARG=""; [ -f build/impact-state.json ] && STATE_ARG="--state build/impact-state.json"
-    mkdir -p build
+    # Codex fix check (high): this run's own folder for the selector and its selection, so another gate started from
+    # this checkout cannot swap them.
+    SELDIR="$(mktemp -d "${TMPDIR:-/tmp}/pigtv-select.XXXXXX")" || { echo "mac-gate: no temporary folder" >&2; exit 1; }
+    trap 'rm -rf "$SELDIR"' EXIT
     # Codex round 2 (high): a commit run selects with the commit's own selector, map and UI tests (not the working tree),
     # and the log and the Mac get the same one selection (--env-out).
     if [ "$MODE" = worktree ]; then
         SELECTOR=Tools/test-impact.py; WT="--worktree"
     else
-        SELECTOR=build/impact-select.py; WT="--head $SHA"
+        SELECTOR="$SELDIR/impact-select.py"; WT="--head $SHA"
         git show "$SHA:Tools/test-impact.py" > "$SELECTOR" 2>/dev/null || SELECTOR=""
     fi
-    rm -f build/impact-select.env
+    SEL_OK=0
     if [ -n "$SELECTOR" ]; then
+        # The extracted selector finds the checkout from its own folder; tell it where the checkout is.
         # shellcheck disable=SC2086
-        SEL_TEXT="$(python3 "$SELECTOR" select $WT $STATE_ARG --format text --env-out build/impact-select.env 2>&1)" \
-            || SEL_TEXT="selection failed: every suite runs ($SEL_TEXT)"
+        if SEL_TEXT="$(PIGTV_REPO_ROOT="$(pwd)" python3 "$SELECTOR" select $WT $STATE_ARG --format text --env-out "$SELDIR/select.env" 2>&1)"; then
+            SEL_OK=1
+        else
+            SEL_TEXT="selection failed: every suite runs ($SEL_TEXT)"
+        fi
     else
         SEL_TEXT="no selector in $SHA: every suite runs"
     fi
-    # No selection file = every platform's whole set (test.sh's default for an unset PIGTV_SEL_*).
-    [ -s build/impact-select.env ] && SEL_ENV="$(tr '\n' ' ' < build/impact-select.env)"
+    # Only a selector that finished gives a selection; else every platform's whole set (test.sh's default).
+    [ $SEL_OK = 1 ] && [ -s "$SELDIR/select.env" ] && SEL_ENV="$(tr '\n' ' ' < "$SELDIR/select.env")"
     printf '%s\n' "$SEL_TEXT"
 fi
 [ -n "$ONLY" ] && TIER="$TIER+only"
@@ -89,6 +96,7 @@ KEEP_BUILD=0
 cleanup() {
     # the build folders and DerivedData this run made, the simulators, then the lock; build/ stays when it holds a perf
     # output that could not be copied back (KEEP_BUILD=1)
+    [ -n "${SELDIR:-}" ] && rm -rf "$SELDIR"
     KEEP=""; [ "$KEEP_BUILD" = 1 ] || KEEP="$G/src/build"
     mac "export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; xcrun simctl shutdown all >/dev/null 2>&1; rm -rf $KEEP $G/src/DerivedData $G/dd; for d in \$HOME/Library/Developer/Xcode/DerivedData/PigTV-*; do grep -q \"$G/src\" \"\$d/info.plist\" 2>/dev/null && rm -rf \"\$d\"; done; rm -rf $B/gate.lock" >/dev/null 2>&1
 }
@@ -195,13 +203,13 @@ log, commit, out, sel = sys.argv[1:5]
 text = open(log, encoding="utf-8", errors="replace").read()
 state = {"commit": commit}
 for p in ("tvos", "iphone", "ipad"):
-    rows = re.findall(r"^IMPACT-RESULT %s (pass|fail|unverified) (\S+)$" % p, text, re.M)
+    rows = re.findall(r"^IMPACT-RESULT %s (pass|fail|skip|unverified) (\S+)$" % p, text, re.M)
     unknown = re.search(r"^IMPACT-RESULT %s unknown$" % p, text, re.M)
     m = re.search(r"PIGTV_SEL_%s='([^']*)'" % p.upper(), sel)
     selected = (m.group(1).split() if m and m.group(1) != "*" else None)
     passed = {s for r, s in rows if r == "pass"}
     # unverified (skipped only, or the run stopped early): neither passed nor reusable, so it runs again next time
-    failed = {s for r, s in rows if r in ("fail", "unverified")}
+    failed = {s for r, s in rows if r in ("fail", "skip", "unverified")}
     if unknown or (selected is not None and set(selected) - passed - failed):
         failed |= set(selected or []) - passed  # selected but no result: not known good
     # what this run reused from the last one (unchanged since it passed there) stays known good

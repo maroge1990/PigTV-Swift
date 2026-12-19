@@ -169,6 +169,26 @@ class SelectTests(unittest.TestCase):
         self.assertIsNone(ti._relative("/r/src/PigTVTests/X.swift", "/r/src"))
 
 
+class StateTests(unittest.TestCase):
+    def test_a_state_file_that_cannot_be_placed_before_the_commit_is_bad(self):
+        import json, tempfile
+        try:
+            head = ti.git("rev-parse", "HEAD").strip()
+        except Exception:
+            self.skipTest("not a git checkout")
+        with tempfile.TemporaryDirectory() as d:
+            st = os.path.join(d, "state.json")
+            for body in ({"commit": "0" * 40, "tvos": {"failed": ["X"]}}, {"tvos": {}}, "not json"):
+                with open(st, "w") as f:
+                    f.write(body if isinstance(body, str) else json.dumps(body))
+                self.assertEqual(ti.read_state(st, head, False), (None, None, True), body)
+            with open(st, "w") as f:
+                json.dump({"commit": head, "tvos": {"passed": [], "failed": []}}, f)
+            state, since, bad = ti.read_state(st, head, False)
+            self.assertFalse(bad)
+            self.assertEqual(since, [])
+
+
 class MergeTests(unittest.TestCase):
     def test_a_report_without_usable_coverage_is_unknown_not_empty(self):
         import json, tempfile
