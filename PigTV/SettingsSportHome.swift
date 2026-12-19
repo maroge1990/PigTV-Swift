@@ -495,6 +495,16 @@ nonisolated enum SettingsSportHome {
         return next
     }
 
+    /// #436 (1.19.0 Codex R1, medium): a tile pressed on a sport not followed. While the Undo of that sport's stop is
+    /// open (`stopped`, kept until it ends), the press is that Undo: the entry comes back as it was (its competitions,
+    /// favourites and ids, at its place), never a fresh one with only the first competition (whose Undo would then find
+    /// the sport followed and do nothing, losing them). Otherwise the first competition on (`SportFollowLogic.addSport`).
+    static func followingSport(_ state: SportFollows, _ sport: String, stopped: RemovedSport?,
+                               catalog: SportCatalog) -> SportFollows {
+        if let stopped, stopped.entry.sport == sport { return restoringSport(state, stopped) }
+        return SportFollowLogic.addSport(state, sport, catalog: catalog)
+    }
+
     static func unfollowed(_ name: String) -> String { "Unfollowed \(name)" }
     static func stoppedRecording(_ name: String) -> String { "Stopped recording \(name) games" }
     static func stoppedFollowing(_ sport: String) -> String { "Stopped following \(sport)" }

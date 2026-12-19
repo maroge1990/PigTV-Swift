@@ -148,9 +148,17 @@ enum SettingsSportUndo {
                             undone: { Task { await model.restore(removed) } }, commit: {})
     }
 
+    /// 1.19.0 Codex R1 (medium): the stopped entry is kept while the toast is open, so the tile's press restores it (and
+    /// ends the toast: `restoredByTile`).
     static func stoppedFollowing(_ removed: SettingsSportHome.RemovedSport, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        model.keepStopped(removed)
         presenter.offerUndo(SettingsSportHome.stoppedFollowing(removed.entry.sport), key: "sport:\(removed.entry.sport)",
-                            undone: { Task { await model.restoreSport(removed) } }, commit: {})
+                            undone: { Task { await model.restoreSport(removed) } }, commit: { model.forgetStopped(removed) })
+    }
+
+    /// The sport's tile followed it again: its stop's Undo, if still open, has nothing left to do and goes.
+    static func restoredByTile(_ sport: String, presenter: AppPresenter) {
+        presenter.commitPendingUndo(key: "sport:\(sport)")
     }
 
     /// Codex R1 (M4): Undo of Add favourite's off puts back exactly the name and ids that went (never a competition).
@@ -528,7 +536,10 @@ struct SettingsSportHomePage: View {
         let model = model, presenter = app.presenter
         switch SettingsSportHome.tilePress(sport, follows: model.follows, canEdit: model.canEdit) {
         case .follow(let sport):
-            Task { await model.followSportNow(sport) }
+            Task {
+                guard await model.followSportNow(sport) else { return }
+                SettingsSportUndo.restoredByTile(sport, presenter: presenter)
+            }
         case .stop(let sport):
             Task {
                 guard let removed = await model.stopFollowingNow(sport) else { return }

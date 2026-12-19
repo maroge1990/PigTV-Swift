@@ -1021,6 +1021,48 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket", "Rugby league"], "back in its place")
     }
 
+    /// Fails before the 1.19.0 Codex R1 fix (medium): a tile pressed on a sport whose stop's Undo was still open followed
+    /// it afresh with only its first competition, and the Undo then found the sport followed and did nothing, so its
+    /// competitions, favourites and ids were lost. While that Undo is open the press restores the stopped entry.
+    func testATilePressWhileItsStopsUndoIsOpenRestoresTheEntry() {
+        let catalog = SportFollowFixtures.catalog
+        let entry = SportFollowFixtures.follows.sports[0]
+        let stopped = SettingsSportHome.RemovedSport(entry: entry, index: 0)
+        let state = SportFollowLogic.removeSport(SportFollowFixtures.follows, "Football")
+        let pressed = SettingsSportHome.followingSport(state, "Football", stopped: stopped, catalog: catalog)
+        XCTAssertEqual(pressed, SportFollowFixtures.follows, "the entry as it was, at its place")
+        XCTAssertEqual(SettingsSportHome.restoringSport(pressed, stopped), pressed, "the Undo afterwards changes nothing")
+        let fresh = SettingsSportHome.followingSport(state, "Football", stopped: nil, catalog: catalog)
+        XCTAssertEqual(fresh.entry("Football")?.leagues, ["Premier League"], "no open Undo: the first competition, as before")
+        XCTAssertEqual(SettingsSportHome.followingSport(state, "Rugby league", stopped: stopped, catalog: catalog).entry("Rugby league")?.leagues,
+                       ["NRL"], "another sport's Undo is not this tile's")
+    }
+
+    /// The model: stop Football (Undo open), press its tile, and Football is back with both competitions, Arsenal and
+    /// Liverpool and Arsenal's id; the Undo then does nothing. Once the toast has ended, a press follows afresh.
+    func testTheModelsTilePressRestoresTheStoppedSportWhileItsUndoIsOpen() async throws {
+        let owner = Owner()
+        let model = try fixtureModel(rules: [], owner: owner)
+        let original = try XCTUnwrap(model.entry("Football"))
+        let stopped = await model.stopFollowingNow("Football")
+        let removed = try XCTUnwrap(stopped)
+        model.keepStopped(removed)
+        let followed = await model.followSportNow("Football")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(model.entry("Football"), original, "competitions, favourites and ids back")
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
+        XCTAssertTrue(model.stoppedSports.isEmpty, "restored: the snapshot goes")
+        let undone = await model.restoreSport(removed)
+        XCTAssertTrue(undone)
+        XCTAssertEqual(model.entry("Football"), original, "Undo afterwards: nothing harmful")
+
+        let again = await model.stopFollowingNow("Football")
+        model.keepStopped(try XCTUnwrap(again))
+        model.forgetStopped(try XCTUnwrap(again))
+        _ = await model.followSportNow("Football")
+        XCTAssertEqual(model.entry("Football")?.leagues, ["Premier League"], "the toast ended: a fresh follow, as before")
+    }
+
     private let sydneyA = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")
     private let sydneyB = SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")
 

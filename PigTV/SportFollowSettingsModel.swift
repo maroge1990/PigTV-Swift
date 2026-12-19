@@ -840,17 +840,34 @@ final class SportFollowSettingsModel: ObservableObject {
     @discardableResult
     func restoreSport(_ removed: SettingsSportHome.RemovedSport) async -> Bool {
         let known = await save({ SettingsSportHome.restoringSport($0, removed) })
-        return known && !offline && entry(removed.entry.sport) != nil
+        let back = known && !offline && entry(removed.entry.sport) != nil
+        if back { forgetStopped(removed) }
+        return back
+    }
+
+    /// 1.19.0 Codex R1 (medium): the sports stopped whose Undo is open, by sport (`SettingsSportUndo.stoppedFollowing`
+    /// keeps one until its toast ends or the sport is back), so the tile's press restores the entry (`followingSport`).
+    private(set) var stoppedSports: [String: SettingsSportHome.RemovedSport] = [:]
+
+    func keepStopped(_ removed: SettingsSportHome.RemovedSport) { stoppedSports[removed.entry.sport] = removed }
+
+    /// The Undo of `removed` has ended (or the sport is back): a later press follows it afresh.
+    func forgetStopped(_ removed: SettingsSportHome.RemovedSport) {
+        if stoppedSports[removed.entry.sport] == removed { stoppedSports[removed.entry.sport] = nil }
     }
 
     /// #436 (Board D2): a sport tile pressed while not followed: the sport followed at once with its first competition
     /// on (`SportFollowLogic.addSport`, today's rule); the tile's line says what was switched on, so no words. -> whether
     /// it is followed now.
+    /// 1.19.0 Codex R1 (medium): while its stop's Undo is open, the stopped entry comes back instead (`followingSport`);
+    /// its snapshot is kept until the sport is followed again (a press that was not saved can be tried again, or Undone).
     @discardableResult
     func followSportNow(_ sport: String) async -> Bool {
         guard canEdit else { message = Self.cannotChange; return false }
-        await save { [catalog] in SportFollowLogic.addSport($0, sport, catalog: catalog) }
+        let stopped = stoppedSports[sport]
+        await save { [catalog] in SettingsSportHome.followingSport($0, sport, stopped: stopped, catalog: catalog) }
         let followed = entry(sport) != nil
+        if followed, let stopped { forgetStopped(stopped) }
         if followed { PigHaptic.play(.follow) }
         return followed
     }
