@@ -925,7 +925,11 @@ final class SportFollowSettingsModel: ObservableObject {
             decided.value = SettingsSportHome.RemovedSport(entry: state.sports[index], index: index)
             return SportFollowLogic.removeSport(state, sport)
         }, check: check, kept: { [self] answer in
-            if answer.entry(sport) == nil, let removed = decided.value { keepStopped(removed) }
+            guard answer.entry(sport) == nil, let removed = decided.value else { return }
+            keepStopped(removed)
+            // #439 (1.20.0): a stop whose answer was lost but which the read again confirms is kept: the "Not saved" line
+            // that loss wrote is wrong beside its Undo toast, so it goes (as an answered stop clears the line).
+            message = SettingsSportHome.messageAfterConfirmedStop(message)
         })
         if blocked.value == true {
             message = unreadable.value == true ? SettingsSportHome.rulesUnreadable : SettingsSportHome.updateToStop(sport)

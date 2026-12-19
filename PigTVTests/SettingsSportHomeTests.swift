@@ -1471,6 +1471,34 @@ final class SettingsSportStopTests: XCTestCase {
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
     }
 
+    /// Fails before #439 (1.20.0): a stop whose PUT answer was lost but which the recovery read confirmed kept its Undo
+    /// (1.19.0) yet left the save's "Not saved" line beside the "Stopped following Football · Undo" toast. The confirmed
+    /// stop clears it; a stop the server refused keeps it.
+    func testAStopConfirmedByTheRecoveryReadClearsNotSaved() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await loadedModel(http)
+        server.putAnswerLost.value = true
+        let stopped = await model.stopFollowingNow("Football")
+        XCTAssertNotNil(stopped, "the read again found the sport stopped")
+        XCTAssertNil(model.entry("Football"))
+        XCTAssertEqual(model.message, "", "no stale Not saved beside the Undo toast")
+
+        server.putAnswerLost.value = false
+        server.putStatus.value = 500
+        let refused = await model.stopFollowingNow("Cricket")
+        XCTAssertNil(refused, "the server refused the stop")
+        XCTAssertNotNil(model.entry("Cricket"))
+        XCTAssertTrue(model.message.hasPrefix("Not saved"), "a stop that was not saved still says so: \(model.message)")
+    }
+
+    func testOnlyANotSavedLineGoesOnceAStopIsConfirmed() {
+        XCTAssertEqual(SettingsSportHome.messageAfterConfirmedStop("Not saved: the change was cancelled."), "")
+        XCTAssertEqual(SettingsSportHome.messageAfterConfirmedStop(""), "")
+        XCTAssertEqual(SettingsSportHome.messageAfterConfirmedStop("Scores are hidden."), "Scores are hidden.")
+    }
+
     /// Fails before the 1.19.0 Codex R2 fix (medium): the presenter ends the toast as Undo is pressed, and an Undo that
     /// was not saved (the sport still stopped on the server) left its snapshot with no toast timer to clear it, so a
     /// later ordinary press revived Football's old competitions and Arsenal (and their rules). The Undo now uses the

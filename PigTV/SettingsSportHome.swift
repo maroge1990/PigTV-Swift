@@ -587,6 +587,12 @@ nonisolated enum SettingsSportHome {
         return SportFollowLogic.addSport(state, sport, catalog: catalog)
     }
 
+    /// #439 (1.20.0): the page's line once a stop is confirmed (its PUT answered, or its answer lost and the read again
+    /// found the sport stopped): a "Not saved" line goes, since the stop was saved; any other line stays.
+    static func messageAfterConfirmedStop(_ message: String) -> String {
+        message.hasPrefix("Not saved") ? "" : message
+    }
+
     static func unfollowed(_ name: String) -> String { "Unfollowed \(name)" }
     static func stoppedRecording(_ name: String) -> String { "Stopped recording \(name) games" }
     static func stoppedFollowing(_ sport: String) -> String { "Stopped following \(sport)" }
