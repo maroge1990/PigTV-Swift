@@ -270,8 +270,29 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertNil(ids[1].logo, "not a string: none, and the id still reads")
         XCTAssertNil(ids[1].shortName, "blank: none")
         XCTAssertEqual(ids[0], SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL"), "not part of the id's identity")
-        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ids[0])) as? [String: Any]
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ids[0].sent)) as? [String: Any]
         XCTAssertEqual(Set(sent?.keys.map { $0 } ?? []), ["name", "espnId", "league"], "the PUT takes name, espnId and league only")
+    }
+
+    /// Fails before the 1.19.0 Codex R1 fix (low): `SportTeamID`'s encoding was the PUT's (name, espnId, league), and the
+    /// last-copy cache encodes the follows with it, so an offline restart lost every badge and short name. The cache now
+    /// keeps them, and the PUT body (`SportFollowsPatch`) still sends only the three keys.
+    func testTheCacheKeepsTheLogoAndShortNameAndThePutSendsOnlyThreeKeys() throws {
+        let swans = SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL", logo: "/api/logo/espn-18", shortName: "Swans")
+        let follows = SportFollows(sports: [.init(sport: "Australian football", leagues: ["AFL"], teams: ["Sydney Swans"], teamIds: [swans])])
+        let cached = try JSONDecoder().decode(SportFollows.self, from: JSONEncoder().encode(follows))
+        XCTAssertEqual(cached.sports[0].teamIds.first?.logo, "/api/logo/espn-18", "the cache keeps the badge")
+        XCTAssertEqual(cached.sports[0].teamIds.first?.shortName, "Swans", "the cache keeps the short name")
+        let bare = SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL")
+        let bareJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(bare)) as? [String: Any]
+        XCTAssertEqual(Set(bareJSON?.keys.map { $0 } ?? []), ["name", "espnId", "league"], "none: no key (not null)")
+
+        let patch = try XCTUnwrap(SportFollowsPatch.between(SportFollows(), follows, teamIds: true))
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? [String: Any]
+        let put = (body?["sports"] as? [[String: Any]])?.first?["teamIds"] as? [[String: Any]]
+        XCTAssertEqual(put?.count, 1)
+        XCTAssertEqual(Set(put?.first?.keys.map { $0 } ?? []), ["name", "espnId", "league"], "the PUT takes name, espnId and league only")
+        XCTAssertEqual(put?.first?["espnId"] as? String, "18")
     }
 
     /// Fails before 1.19.0: a new follow had no logo (only the front page's follows, by exact name, gave one) and showed

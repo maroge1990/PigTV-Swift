@@ -77,7 +77,9 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
 /// number is read too).
 /// #431 (1.19.0): the follows' GET may also carry the club's roster badge (`logo`, a `/api/logo/` path) and ESPN's
 /// short display name (`shortName`); both optional (an older server leaves them out), read leniently, never sent back
-/// (the PUT's `teamIds` take name, espnId and league only) and no part of the id's identity (`==`, `hash`).
+/// (the PUT's `teamIds` take name, espnId and league only: `sent`) and no part of the id's identity (`==`, `hash`).
+/// 1.19.0 Codex R1 (low): `Encodable` keeps them (the last-copy cache encodes the follows, so an offline restart still
+/// has the badges and short names); only `sent` is the PUT's shape.
 nonisolated struct SportTeamID: Codable, Hashable, Sendable {
     var name: String
     var espnId: String
@@ -109,13 +111,25 @@ nonisolated struct SportTeamID: Codable, Hashable, Sendable {
         shortName = shortText.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// The C-U PUT shape: name, espnId and league only.
+    /// Every field (the cache's shape); a logo or short name only when there is one.
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(name, forKey: .name)
         try c.encode(espnId, forKey: .espnId)
         try c.encode(league, forKey: .league)
+        try c.encodeIfPresent(logo, forKey: .logo)
+        try c.encodeIfPresent(shortName, forKey: .shortName)
     }
+
+    /// The C-U PUT shape of one id: name, espnId and league only.
+    nonisolated struct Sent: Encodable, Equatable, Sendable {
+        let name: String
+        let espnId: String
+        let league: String
+    }
+
+    /// This id as a PUT sends it.
+    var sent: Sent { Sent(name: name, espnId: espnId, league: league) }
 
     static func == (a: SportTeamID, b: SportTeamID) -> Bool {
         a.name == b.name && a.espnId == b.espnId && a.league == b.league

@@ -1246,12 +1246,13 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
         return patch.spoilerFree == nil && patch.sports == nil ? nil : patch
     }
 
-    /// One sport as sent: its ids only with the flag (and only those of names it follows).
+    /// One sport as sent: its ids only with the flag (and only those of names it follows), each as name, espnId and
+    /// league (`SportTeamID.Sent`; 1.19.0 Codex R1: the id's own encoding keeps the logo and short name for the cache).
     private struct Sent: Encodable {
         let sport: String
         let leagues: [String]
         let teams: [String]
-        let teamIds: [SportTeamID]?
+        let teamIds: [SportTeamID.Sent]?
     }
 
     private enum CodingKeys: String, CodingKey { case spoilerFree, sports }
@@ -1260,7 +1261,7 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(spoilerFree, forKey: .spoilerFree)
         if let sports {
-            let sent = sports.map { Sent(sport: $0.sport, leagues: $0.leagues, teams: $0.teams, teamIds: teamIds ? $0.sentTeamIds : nil) }
+            let sent = sports.map { Sent(sport: $0.sport, leagues: $0.leagues, teams: $0.teams, teamIds: teamIds ? $0.sentTeamIds.map(\.sent) : nil) }
             try c.encode(sent, forKey: .sports)
         }
     }
