@@ -75,15 +75,22 @@ nonisolated struct SportFollows: Codable, Equatable, Sendable {
 
 /// 1.16.0 (C-U `teamIds`): one followed name's ESPN team in one catalogue league. `espnId` is digits, sent as a string (a
 /// number is read too).
+/// #431 (1.19.0): the follows' GET may also carry the club's roster badge (`logo`, a `/api/logo/` path) and ESPN's
+/// short display name (`shortName`); both optional (an older server leaves them out), read leniently, never sent back
+/// (the PUT's `teamIds` take name, espnId and league only) and no part of the id's identity (`==`, `hash`).
 nonisolated struct SportTeamID: Codable, Hashable, Sendable {
     var name: String
     var espnId: String
     var league: String
+    var logo: String? = nil
+    var shortName: String? = nil
 
-    init(name: String, espnId: String, league: String) {
+    init(name: String, espnId: String, league: String, logo: String? = nil, shortName: String? = nil) {
         self.name = name
         self.espnId = espnId
         self.league = league
+        self.logo = logo
+        self.shortName = shortName
     }
 
     init(from decoder: Decoder) throws {
@@ -95,9 +102,32 @@ nonisolated struct SportTeamID: Codable, Hashable, Sendable {
         } else {
             espnId = String(try c.decode(Int.self, forKey: .espnId))
         }
+        // Absent, null, empty or of another type: none.
+        let logoText: String? = try? c.decodeIfPresent(String.self, forKey: .logo)
+        logo = logoText.flatMap { $0.isEmpty ? nil : $0 }
+        let shortText: String? = try? c.decodeIfPresent(String.self, forKey: .shortName)
+        shortName = shortText.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    private enum CodingKeys: String, CodingKey { case name, espnId, league }
+    /// The C-U PUT shape: name, espnId and league only.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(espnId, forKey: .espnId)
+        try c.encode(league, forKey: .league)
+    }
+
+    static func == (a: SportTeamID, b: SportTeamID) -> Bool {
+        a.name == b.name && a.espnId == b.espnId && a.league == b.league
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(espnId)
+        hasher.combine(league)
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, espnId, league, logo, shortName }
 }
 
 /// 1.16.0: `GET /api/sports/names/search?q=` (2-60 characters): names across every catalogue league, teams first, then

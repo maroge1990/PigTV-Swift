@@ -256,6 +256,60 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertNil(SettingsSportHome.sharingCards([nameRule], entry: entry, name: "Arsenal", team: arsenalLeague))
     }
 
+    // MARK: #431 (1.19.0): the card's logo and one display name per club
+
+    func testTheFollowsCarryALogoAndShortNameThatAreNeverSentBack() throws {
+        let follows = try decode(SportFollows.self, #"""
+        {"spoilerFree":false,"sports":[{"sport":"Australian football","leagues":["AFL"],"teams":["Sydney Swans"],
+          "teamIds":[{"name":"Sydney Swans","espnId":"18","league":"AFL","logo":"/api/logo/espn-18","shortName":"Swans"},
+                     {"name":"Sydney Swans","espnId":"19","league":"AFLW","logo":7,"shortName":" "}]}]}
+        """#)
+        let ids = follows.sports[0].teamIds
+        XCTAssertEqual(ids[0].logo, "/api/logo/espn-18")
+        XCTAssertEqual(ids[0].shortName, "Swans")
+        XCTAssertNil(ids[1].logo, "not a string: none, and the id still reads")
+        XCTAssertNil(ids[1].shortName, "blank: none")
+        XCTAssertEqual(ids[0], SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL"), "not part of the id's identity")
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ids[0])) as? [String: Any]
+        XCTAssertEqual(Set(sent?.keys.map { $0 } ?? []), ["name", "espnId", "league"], "the PUT takes name, espnId and league only")
+    }
+
+    /// Fails before 1.19.0: a new follow had no logo (only the front page's follows, by exact name, gave one) and showed
+    /// the stored name, whichever source added it.
+    func testTheCardTakesItsClubsLogoAndShortNameFromTheFollows() throws {
+        let frontPage = try decode(SportFront.Follow.self,
+                                   #"{"league":"AFL","name":"Sydney Swans","logo":"/api/logo/front-swans","state":"next","gameId":null,"start":null,"sport":"Australian football"}"#)
+        let swans = SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL", logo: "/api/logo/espn-18", shortName: "Swans")
+        let follows = SportFollows(sports: [.init(sport: "Australian football", leagues: ["AFL"], teams: ["Sydney Swans", "Collingwood"],
+                                                  teamIds: [swans])])
+        let cards = SettingsSportHome.favourites(follows, logos: [frontPage]) { _, _, _ in false }
+        XCTAssertEqual(cards[0].logo, "/api/logo/espn-18", "the follows' roster badge comes first")
+        XCTAssertEqual(cards[0].title, "Swans", "ESPN's short name")
+        XCTAssertEqual(cards[0].name, "Sydney Swans", "the stored identity is unchanged")
+        XCTAssertEqual(cards[1].title, "Collingwood", "no short name: the stored name")
+        XCTAssertNil(cards[1].logo)
+        var older = follows
+        older.sports[0].teamIds = [SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL")]
+        XCTAssertEqual(SettingsSportHome.favourites(older, logos: [frontPage]) { _, _, _ in false }[0].logo, "/api/logo/front-swans",
+                       "an older server: the front page's, as before")
+    }
+
+    /// The Add favourite result's logo is kept, so the card shows it right after adding (before the follows carry it).
+    func testANewFavouriteShowsItsSearchResultsLogoAtOnce() {
+        let result = SportNameSearch.Result(name: "Sydney Swans", espnId: "18", league: "AFL", sport: "Australian football",
+                                            logo: "/api/logo/espn-18")
+        let added = SportFollows(sports: [.init(sport: "Australian football", leagues: ["AFL"], teams: ["Sydney Swans"],
+                                                teamIds: [SportTeamID(name: "Sydney Swans", espnId: "18", league: "AFL")])])
+        let kept = [SettingsSportHome.keptLogoKey(result): "/api/logo/espn-18"]
+        XCTAssertEqual(SettingsSportHome.favourites(added, logos: [], kept: kept) { _, _, _ in false }.first?.logo, "/api/logo/espn-18")
+        XCTAssertNil(SettingsSportHome.favourites(added, logos: []) { _, _, _ in false }.first?.logo)
+        let cup = SportNameSearch.Result(name: "Arsenal", espnId: "359", league: "FA Cup", sport: "Football")
+        XCTAssertEqual(SettingsSportHome.keptLogoKey(cup), SettingsSportHome.keptLogoKey(sport: "Football", team: arsenalLeague, name: "Arsenal"),
+                       "a football club's logo is filed under the club, whichever competition it was added from")
+        let person = SportNameSearch.Result(name: "Oscar Piastri", espnId: nil, league: "F1", sport: "Motorsport")
+        XCTAssertEqual(SettingsSportHome.keptLogoKey(person), "Motorsport|name:oscar piastri")
+    }
+
     // MARK: Codex R2 (H2, M3, M4)
 
     func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {

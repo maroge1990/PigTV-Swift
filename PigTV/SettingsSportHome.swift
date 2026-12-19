@@ -36,6 +36,11 @@ nonisolated enum SettingsSportHome {
         var teamID: SportTeamID? = nil
         var competition: String? = nil
         var teamIDs: [SportTeamID] = []
+        /// #431: ESPN's short display name for the club (from the follows), shown in place of the stored name.
+        var shortName: String? = nil
+        /// #431: the card's one display name: ESPN's short name when the follows carry it, else the stored name. The
+        /// stored name (`name`) stays the identity every action uses.
+        var title: String { shortName ?? name }
         var id: String { teamID.map { "\(sport)|\(name)|\($0.espnId)|\($0.league)" } ?? "\(sport)|\(name)" }
         /// The UI tests' name for the card (its competition added only when the name has two cards).
         var identifier: String {
@@ -48,22 +53,44 @@ nonisolated enum SettingsSportHome {
     /// that card's Record all games rule is on (`teamRule`).
     /// #428: one card per club (`clubs`), never one per stored id: a club followed in three competitions is one card,
     /// whose actions take every one of its ids.
-    static func favourites(_ follows: SportFollows, logos: [SportFront.Follow], label: (String) -> String = { $0 },
+    /// #431: the card's logo is its club's roster badge from the follows (`teamIds[].logo`), else the logo the Add
+    /// favourite result had when it was added on this device (`kept`, by `keptLogoKey`), else the Sport front page's
+    /// follow of that name (`logos`); its display name is `shortName` from the follows when there is one.
+    static func favourites(_ follows: SportFollows, logos: [SportFront.Follow], kept: [String: String] = [:],
+                           label: (String) -> String = { $0 },
                            records: (_ sport: String, _ name: String, _ team: SportTeamID?) -> Bool) -> [Favourite] {
         follows.sports.flatMap { entry in
             SettingsSportLogos.names(entry, follows: logos).flatMap { named -> [Favourite] in
-                let clubs = clubs(entry.ids(of: named.name), sport: entry.sport)
-                guard clubs.count > 1 else {
-                    let ids = clubs.first ?? []
-                    return [Favourite(sport: entry.sport, name: named.name, logo: named.logo,
-                                      records: records(entry.sport, named.name, ids.first), teamID: ids.first, teamIDs: ids)]
+                let found = Self.clubs(entry.ids(of: named.name), sport: entry.sport)
+                var cards: [(ids: [SportTeamID], competition: String?)] = []
+                if found.count > 1 {
+                    for ids in found { cards.append((ids: ids, competition: label(ids[0].league))) }
+                } else {
+                    cards.append((ids: found.first ?? [], competition: nil))
                 }
-                return clubs.map { ids in
-                    Favourite(sport: entry.sport, name: named.name, logo: named.logo, records: records(entry.sport, named.name, ids[0]),
-                              teamID: ids[0], competition: label(ids[0].league), teamIDs: ids)
+                return cards.map { card -> Favourite in
+                    let ids = card.ids, competition = card.competition
+                    let logo = ids.compactMap { SportBanners.cached($0.logo) }.first
+                        ?? kept[keptLogoKey(sport: entry.sport, team: ids.first, name: named.name)]
+                        ?? named.logo
+                    return Favourite(sport: entry.sport, name: named.name, logo: logo,
+                                     records: records(entry.sport, named.name, ids.first), teamID: ids.first,
+                                     competition: competition, teamIDs: ids, shortName: ids.compactMap(\.shortName).first)
                 }
             }
         }
+    }
+
+    /// #431: where a logo kept from an Add favourite result is filed: its club (as `sameTeam`: the ESPN id in the
+    /// shared-id sports, id + league elsewhere), or the name for a result with no ESPN id.
+    static func keptLogoKey(sport: String, team: SportTeamID?, name: String) -> String {
+        guard let team else { return "\(sport)|name:\(name.lowercased())" }
+        return idsShared(sport) ? "\(sport)|espn:\(team.espnId)" : "\(sport)|espn:\(team.espnId)|\(team.league)"
+    }
+
+    /// The key of an Add favourite result's logo (`keptLogoKey`).
+    static func keptLogoKey(_ result: SportNameSearch.Result) -> String {
+        keptLogoKey(sport: result.sport, team: result.teamID, name: result.name)
     }
 
     /// #428 (1.19.0): a name's ids grouped by club, in the order they were followed: ESPN numbers a club once across a

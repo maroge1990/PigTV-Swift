@@ -235,8 +235,10 @@ struct SettingsSportHomePage: View {
     private func popUpContent(_ shown: SettingsSportPopUp) -> some View {
         switch shown {
         case .team(let sport, let name, let team):
-            SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, team: team, logo: logo(sport, name),
-                              games: frontGames, me: app.user?.username, presenter: app.presenter, closeThen: closeThen)
+            let shown = card(sport, name, team)
+            SettingsTeamPopUp(model: model, browse: browse, sport: sport, name: name, team: team, logo: shown?.logo,
+                              title: shown?.title ?? name, games: frontGames, me: app.user?.username, presenter: app.presenter,
+                              closeThen: closeThen)
         case .competitions(let sport):
             SettingsCompetitionsPopUp(model: model, sport: sport, me: app.user?.username, presenter: app.presenter,
                                       closeThen: closeThen)
@@ -283,9 +285,9 @@ struct SettingsSportHomePage: View {
         }
     }
 
-    private func logo(_ sport: String, _ name: String) -> String? {
-        guard let entry = model.entry(sport) else { return nil }
-        return SettingsSportLogos.names(entry, follows: frontFollows).first { SportFollowLogic.same($0.name, name) }?.logo
+    /// #431: the card a team pop-up was opened from, as My favourites draws it (its logo and display name).
+    private func card(_ sport: String, _ name: String, _ team: SportTeamID?) -> SettingsSportHome.Favourite? {
+        model.favourites(logos: frontFollows).first { $0.sport == sport && $0.name == name && $0.teamID == team }
     }
 
     // MARK: Content
@@ -606,12 +608,13 @@ struct SettingsSportHomePage: View {
             HStack(alignment: .center, spacing: M.cardSpacing) {
                 ZStack {
                     if let logo = favourite.logo {
-                        SportBadge(name: favourite.name, logo: logo, league: "", client: model.client, size: M.badge)
+                        SportBadge(name: favourite.title, logo: logo, league: "", client: model.client, size: M.badge)
                     }
                 }
                 .frame(width: M.badge, height: M.badge)
                 VStack(alignment: .leading, spacing: M.textSpacing) {
-                    Text(favourite.name).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
+                    // #431: one display name per club (ESPN's short name when the follows carry it).
+                    Text(favourite.title).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
                         .multilineTextAlignment(.leading)
                     // Codex R1 (H2): the same name followed twice (both Sydney FCs): which one this card is.
                     Text(favourite.competition ?? "").font(M.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
@@ -639,7 +642,7 @@ struct SettingsSportHomePage: View {
         .buttonStyle(.plain)
         #endif
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([favourite.name, favourite.competition, favourite.sport].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([favourite.title, favourite.competition, favourite.sport].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(favourite.records ? "Records every game" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(favourite.identifier)
@@ -845,6 +848,8 @@ struct SettingsTeamPopUp: View {
     /// Codex R1 (H2): the card's team (nil: a name with no ESPN id). Its rule, unfollow and Record all games are its own.
     let team: SportTeamID?
     let logo: String?
+    /// #431: the card's display name (ESPN's short name when the follows carry it); `name` stays the identity.
+    let title: String
     let games: [SportsGame]
     /// This account: a name rule shared with another card that another account made is theirs to change (Codex R2, H2).
     let me: String?
@@ -905,10 +910,10 @@ struct SettingsTeamPopUp: View {
     private var header: some View {
         HStack(spacing: PigSpacing.l) {
             if let logo {
-                SportBadge(name: name, logo: logo, league: "", client: model.client, size: M.popUpBadge)
+                SportBadge(name: title, logo: logo, league: "", client: model.client, size: M.popUpBadge)
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text(name).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(2)
+                Text(title).font(M.popUpTitle).foregroundStyle(Color.pigText).lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("settings.team.name")
                 Text(subtitle).font(M.popUpSubtitle).foregroundStyle(Color.pigAccentText).lineLimit(1)

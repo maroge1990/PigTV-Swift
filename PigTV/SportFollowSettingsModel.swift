@@ -47,6 +47,9 @@ final class SportFollowSettingsModel: ObservableObject {
     @Published private(set) var pending = 0
     /// Rules being switched (sport|name), so a second press waits for the first.
     @Published private(set) var ruleBusy: Set<String> = []
+    /// #431 (1.19.0): the logos of the Add favourite results followed on this device (`SettingsSportHome.keptLogoKey`),
+    /// so a new favourite's card shows its badge at once, before (or without) the follows carrying it.
+    @Published private(set) var keptLogos: [String: String] = [:]
 
     var canEdit: Bool { follows != nil && !offline }
 
@@ -718,10 +721,11 @@ final class SportFollowSettingsModel: ObservableObject {
         teamRule(sport, name, team: team)?.isOn == true
     }
 
-    /// The My favourites cards, with the follows' teams' logos (`logos`) and their rings.
+    /// The My favourites cards, with the follows' teams' logos (`logos`), the Add favourite results' (`keptLogos`) and
+    /// their rings.
     func favourites(logos: [SportFront.Follow]) -> [SettingsSportHome.Favourite] {
         guard let follows else { return [] }
-        return SettingsSportHome.favourites(follows, logos: logos, label: { self.label($0) }) { sport, name, team in
+        return SettingsSportHome.favourites(follows, logos: logos, kept: keptLogos, label: { self.label($0) }) { sport, name, team in
             self.recordsAll(sport, name, team: team)
         }
     }
@@ -848,6 +852,8 @@ final class SportFollowSettingsModel: ObservableObject {
         guard on else { return await unfavourite(result) != nil }
         guard canEdit, let follows else { message = Self.cannotChange; return false }
         if let error = SettingsSportHome.adding(follows, result, catalog: catalog).error { message = error; return false }
+        // #431: the result's logo is kept for the new card (the follows' own may come later, or not from an older server).
+        if let logo = SportBanners.cached(result.logo) { keptLogos[SettingsSportHome.keptLogoKey(result)] = logo }
         await save({ [catalog = self.catalog] state in
             let next = SettingsSportHome.adding(state, result, catalog: catalog)
             return next.error == nil ? next.state : nil
