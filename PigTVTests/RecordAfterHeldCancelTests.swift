@@ -474,4 +474,29 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         await rig.settle()
         XCTAssertEqual(rig.order(), ["POST /api/recordings/scheduled/7/cancel"], "only the cancel, once its Undo runs out")
     }
+
+    /// maroge1990/PigTV#407: a session press (create-only) made inside a cancel's Undo, the Undo running out while the
+    /// press-time read is out. The press reserves nothing (unlike the Record pop-up's press,
+    /// `testRecordPressedAsTheUndoRunsOutStillEndsScheduled`), so the Undo's end sends the cancel on its own; the read then
+    /// answers with that cancel in flight, and the press waits (Cancelling…), sending nothing of its own: no Record, no
+    /// move, no second cancel.
+    func testASessionPressWaitsWhenTheUndoRunsOutDuringItsRead() async throws {
+        let rig = try await rig()
+        defer { rig.http.stop() }
+        rig.presenter.sleep = { _ in try await Task.sleep(for: .milliseconds(150)) } // the Undo's end, soon after the press
+        rig.dvr.deleteDelay.value = 1.5 // the cancel that end sends is still unanswered when the press's read answers
+        let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
+        rig.browse.cancelWithUndo(item, presenter: rig.presenter)
+        let request = try rig.request()
+        let kayo = try rig.airing(request, "kayo2")
+        rig.dvr.scheduledDelay.value = 0.6 // the press-time read answers after the Undo has run out
+
+        let made = await rig.browse.record(request, airing: kayo, before: nil, after: nil, keepsBooking: true)
+        XCTAssertFalse(made)
+        XCTAssertEqual(rig.browse.actionError, PageWords.cancellingEarlierText, "it waits for the cancel")
+        XCTAssertNil(rig.presenter.pendingUndo, "the Undo ran out on its own: the press never held it")
+        await rig.settle()
+        XCTAssertEqual(rig.order(), ["POST /api/recordings/scheduled/7/cancel"], "only the Undo's own cancel, once")
+        XCTAssertFalse(rig.dvr.made.value, "no Record was made")
+    }
 }
