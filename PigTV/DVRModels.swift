@@ -422,14 +422,15 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
 
     var isOn: Bool { enabled != false }
     /// 1.16.0 (Q2): what a team rule covers: the account's followed competitions of its sport ("Your football
-    /// competitions"), never "All competitions". Nil for other kinds.
+    /// competitions"), never "All competitions". Nil for other kinds. 1.20.0 (#440): the sport keeps its own capitals
+    /// ("Your Australian Football competitions"), never lowercased.
     var coverage: String? {
         guard kind == "team" else { return nil }
         return Self.coverage(sport: sport)
     }
     static func coverage(sport: String?) -> String {
         guard let sport = sport?.trimmingCharacters(in: .whitespaces), !sport.isEmpty else { return "Your competitions" }
-        return "Your \(sport.lowercased()) competitions"
+        return "Your \(sport) competitions"
     }
     var summary: String {
         switch kind {

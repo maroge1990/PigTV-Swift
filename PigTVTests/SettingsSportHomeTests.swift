@@ -842,11 +842,13 @@ final class SettingsSportHomeTests: XCTestCase {
     // MARK: Wording and the menu
 
     func testATeamRulesCoverageIsTheSportsOwnCompetitions() throws {
-        XCTAssertEqual(RecordingRule.coverage(sport: "Football"), "Your football competitions")
+        XCTAssertEqual(RecordingRule.coverage(sport: "Football"), "Your Football competitions")
         XCTAssertEqual(RecordingRule.coverage(sport: nil), "Your competitions")
         let rule = try decode(RecordingRule.self, #"{"id":7,"kind":"team","match":"Arsenal","sport":"Rugby league"}"#)
-        XCTAssertEqual(rule.coverage, "Your rugby league competitions")
+        XCTAssertEqual(rule.coverage, "Your Rugby league competitions")
         XCTAssertNotEqual(rule.coverage, "All competitions")
+        // #440 (fails before 1.20.0: "Your australian football competitions"): the sport keeps its own capitals.
+        XCTAssertEqual(RecordingRule.coverage(sport: "Australian Football"), "Your Australian Football competitions")
         XCTAssertEqual(SettingsSportHome.unfollowed("Arsenal"), "Unfollowed Arsenal")
         XCTAssertEqual(SettingsSportHome.stoppedRecording("Arsenal"), "Stopped recording Arsenal games")
     }

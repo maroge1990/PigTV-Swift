@@ -173,7 +173,7 @@ final class ScheduledRulesTests: XCTestCase {
     }
 
     func testCoverageNeverAllCompetitions() {
-        XCTAssertEqual(ScheduledRules.coverage(rule(1, "team", "Arsenal", sport: "Football")), "Your football competitions")
+        XCTAssertEqual(ScheduledRules.coverage(rule(1, "team", "Arsenal", sport: "Football")), "Your Football competitions")
         XCTAssertEqual(ScheduledRules.coverage(rule(1, "team", "Arsenal")), "Your competitions")
         XCTAssertEqual(ScheduledRules.coverage(rule(2, "series", "Gruen", newOnly: true)), "New episodes")
         XCTAssertEqual(ScheduledRules.coverage(rule(4, "series", "Q+A")), "Every episode")

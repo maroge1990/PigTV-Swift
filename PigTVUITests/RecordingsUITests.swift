@@ -357,7 +357,7 @@ final class RecordingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["recurring.row.9"].exists, "a rule that is off is not recurring")
         XCTAssertTrue(any["recurring.group.teams"].exists && any["recurring.group.series"].exists, "both groups")
         XCTAssertLessThan(any["recurring.group.teams"].frame.minY, any["recurring.group.series"].frame.minY, "Sports teams first")
-        XCTAssertTrue(app.buttons["recurring.row.8"].label.contains("Your australian football competitions"), app.buttons["recurring.row.8"].label)
+        XCTAssertTrue(app.buttons["recurring.row.8"].label.contains("Your Australian Football competitions"), app.buttons["recurring.row.8"].label)
         XCTAssertFalse(app.buttons["recurring.row.8"].label.contains("All competitions"))
         XCTAssertTrue(app.buttons["recurring.row.7"].label.contains("New episodes"), app.buttons["recurring.row.7"].label)
         XCTAssertTrue(app.buttons["recurring.row.8"].label.contains("Tomorrow"), "the next recording")
