@@ -94,6 +94,13 @@ final class SportLiveGridShotsUITests: XCTestCase {
         }
     }
 
+    /// Top to bottom (rows within 1 pt are one row), then left to right.
+    private static func readingOrder(_ a: (prefix: String, frame: CGRect), _ b: (prefix: String, frame: CGRect)) -> Bool {
+        let dy: CGFloat = a.frame.minY - b.frame.minY
+        if abs(dy) > 1 { return a.frame.minY < b.frame.minY }
+        return a.frame.minX < b.frame.minX
+    }
+
     private static func rect(_ frame: CGRect) -> [String: Double] {
         ["x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width), "height": Double(frame.height)]
     }
@@ -111,10 +118,14 @@ final class SportLiveGridShotsUITests: XCTestCase {
         let scroll = any["sport.list.scroll"].firstMatch.frame
 
         // The tiles (their probes' cards), top to bottom, left to right.
-        let cards = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.live.grid.' AND identifier ENDSWITH '.card'"))
+        // Mac gate: split into typed steps (one chained expression was too slow for the type checker).
+        let probes: [XCUIElement] = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.live.grid.' AND identifier ENDSWITH '.card'"))
             .allElementsBoundByIndex
-            .map { (prefix: String($0.identifier.dropLast(".card".count)), frame: $0.frame) }
-            .sorted { abs($0.frame.minY - $1.frame.minY) > 1 ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
+        let found: [(prefix: String, frame: CGRect)] = probes.map { element in
+            let prefix: String = String(element.identifier.dropLast(5)) // ".card"
+            return (prefix: prefix, frame: element.frame)
+        }
+        let cards = found.sorted(by: Self.readingOrder)
         XCTAssertGreaterThanOrEqual(cards.count, 6, "\(device): the probes are up (PIGTV_UI_TEST_FRAME_PROBE)")
         guard cards.count >= 4 else { return }
 
