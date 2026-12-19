@@ -778,14 +778,16 @@ struct SettingsSwitchRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        .disabled(!enabled)
         .pigSwitchAccessibility(title, on: on, hint: hint)
         .accessibilityIdentifier(id)
+        // 1.19.0 (Mac gate): outside the row's one accessibility element, so VoiceOver and the UI tests read a locked row
+        // (the sport's last competition, #436) as dimmed; inside it, only the button was.
+        .disabled(!enabled)
         #else
         PigTouchSwitchRow(on: on, action: action) { label }
-            .disabled(!enabled)
             .pigSwitchAccessibility(title, on: on, hint: hint)
             .accessibilityIdentifier(id)
+            .disabled(!enabled)
         #endif
     }
 }
@@ -1017,10 +1019,12 @@ struct SettingsCompetitionsPopUp: View {
         }
         .settingsPopUpCard()
         #if os(tvOS)
-        .defaultFocus($focus, rows.first?.league)
+        // 1.19.0 (Mac gate): a disabled row (the sport's last competition, #436) cannot take focus, so focus starts on the
+        // first row that can be switched; with none, nothing in the card was focused and the remote had nowhere to go.
+        .defaultFocus($focus, SettingsSportHome.firstFocusable(rows, entry: model.entry(sport), canEdit: model.canEdit))
         .task {
             try? await Task.sleep(for: .milliseconds(250))
-            if focus == nil { focus = rows.first?.league }
+            if focus == nil { focus = SettingsSportHome.firstFocusable(rows, entry: model.entry(sport), canEdit: model.canEdit) }
         }
         #endif
         .accessibilityElement(children: .contain)
@@ -1127,14 +1131,14 @@ struct SettingsAddFavouritePopUp: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        .disabled(!model.canEdit)
         .pigSwitchAccessibility("\(result.name), \(competition)", on: on)
         .accessibilityIdentifier(id)
+        .disabled(!model.canEdit)
         #else
         return PigTouchSwitchRow(on: on, action: { toggle(result, on: !on) }) { label }
-            .disabled(!model.canEdit)
             .pigSwitchAccessibility("\(result.name), \(competition)", on: on)
             .accessibilityIdentifier(id)
+            .disabled(!model.canEdit)
         #endif
     }
 

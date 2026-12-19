@@ -485,6 +485,22 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.lastCompetitionHint("Cricket"), "To stop following Cricket, press its tile.")
     }
 
+    /// 1.19.0 (Mac gate, SettingsSportPopUpsUITests): Choose competitions put focus on its first row, which is disabled
+    /// when it is the sport's last competition, so on the Apple TV nothing in the card had focus. Focus goes to the first
+    /// row that can be switched. Fails before: there was no such rule (the first row, locked, was asked for).
+    func testChooseCompetitionsFocusesTheFirstRowThatCanBeSwitched() {
+        let one = SportFollows(sports: [.init(sport: "Cricket", leagues: ["Cricket"])])
+        let rows = SettingsSportHome.competitionRows("Cricket", catalog: catalog, follows: one)
+        XCTAssertEqual(rows.first?.league, "Cricket", "the locked last competition is the first row")
+        XCTAssertEqual(SettingsSportHome.firstFocusable(rows, entry: one.entry("Cricket"), canEdit: true), rows[1].league)
+        let two = SportFollows(sports: [.init(sport: "Cricket", leagues: ["Cricket", "BBL"])])
+        let twoRows = SettingsSportHome.competitionRows("Cricket", catalog: catalog, follows: two)
+        XCTAssertEqual(SettingsSportHome.firstFocusable(twoRows, entry: two.entry("Cricket"), canEdit: true), "Cricket")
+        XCTAssertEqual(SettingsSportHome.firstFocusable(rows, entry: one.entry("Cricket"), canEdit: false), "Cricket",
+                       "nothing can be switched (read-only): the first row, as before")
+        XCTAssertNil(SettingsSportHome.firstFocusable([], entry: nil, canEdit: true))
+    }
+
     // MARK: Codex R2 (H2, M3, M4)
 
     func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {

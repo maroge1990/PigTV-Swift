@@ -121,6 +121,12 @@ nonisolated enum SettingsSportHome {
         !(row.on && entry?.leagues == [row.league])
     }
 
+    /// 1.19.0 (Mac gate): where Choose competitions puts focus on the Apple TV: the first row that can be switched (the
+    /// sport's last competition is disabled and cannot take focus), else the first row. Nil with no rows.
+    static func firstFocusable(_ rows: [CompetitionRow], entry: SportFollows.Entry?, canEdit: Bool) -> String? {
+        (canEdit ? rows.first { canSwitch($0, entry: entry) } : nil)?.league ?? rows.first?.league
+    }
+
     static func lastCompetitionHint(_ sport: String) -> String { "To stop following \(sport), press its tile." }
 
     /// A sport row's right side: its competitions by label, in the account's order ("Premier League, Champions League").
