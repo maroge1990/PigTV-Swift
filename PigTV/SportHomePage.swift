@@ -70,6 +70,12 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     }
 
     var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight)) }
+
+    /// #426: a lane `span` cards wide (its button is as wide); in portrait a section is the full width.
+    func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
+
+    /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait.
+    func across(span: Int) -> Int { stacked ? SportHomeRules.perColumn : span }
 }
 
 /// Which full list is up.
@@ -216,20 +222,29 @@ struct SportHomePage: View {
             SportFollowEmpty(app: app, settings: browse.sportFollowsEnabled)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            let sections = Group {
-                section(.catchUp, count: catchUp.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(catchUp, limit: layout.rows)) { recording in
-                        catchUpCard(recording, front: front, layout: layout)
+            // #426 item 7: the sparse home's lanes (no Catch up: Live now or Coming up takes two).
+            let lanes = SportHomeRules.lanes(catchUp: catchUp.count, live: live.count, comingUp: comingUp.count,
+                                             rows: layout.rows)
+            let limit = { (column: SportHomeRules.Column) in lanes.first { $0.column == column }?.limit ?? 0 }
+            let sections = ForEach(lanes, id: \.column) { lane in
+                switch lane.column {
+                case .catchUp:
+                    section(lane, count: catchUp.count, layout: layout, front: front) {
+                        laneCards(catchUp, lane: lane, layout: layout) { recording in
+                            catchUpCard(recording, front: front, layout: layout)
+                        }
                     }
-                }
-                section(.liveNow, count: live.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(live, limit: layout.rows)) { game in
-                        gameCard(game, kind: .live, front: front, layout: layout, now: now)
+                case .liveNow:
+                    section(lane, count: live.count, layout: layout, front: front) {
+                        laneCards(live, lane: lane, layout: layout) { game in
+                            gameCard(game, kind: .live, front: front, layout: layout, now: now)
+                        }
                     }
-                }
-                section(.comingUp, count: comingUp.count, layout: layout, front: front) {
-                    ForEach(SportHomeRules.shown(comingUp, limit: layout.rows)) { game in
-                        gameCard(game, kind: .comingUp, front: front, layout: layout, now: now)
+                case .comingUp:
+                    section(lane, count: comingUp.count, layout: layout, front: front) {
+                        laneCards(comingUp, lane: lane, layout: layout) { game in
+                            gameCard(game, kind: .comingUp, front: front, layout: layout, now: now)
+                        }
                     }
                 }
             }
@@ -255,7 +270,7 @@ struct SportHomePage: View {
             .onDisappear { arrived = false }
             #endif
             .onChange(of: model.reveal, initial: true) { _, value in
-                reveal(value, live: live, comingUp: comingUp, limits: (layout.rows, layout.rows))
+                reveal(value, live: live, comingUp: comingUp, limits: (limit(.liveNow), limit(.comingUp)))
             }
         }
     }
@@ -290,24 +305,39 @@ struct SportHomePage: View {
         model.revealed()
     }
 
-    private func section<Cards: View>(_ column: SportHomeRules.Column, count: Int, layout: SportHomeLayout,
+    /// A lane's cards in rows (`SportHomeRules.grid`): one a row in a column, two in a two-lane column (#426), three
+    /// across in portrait.
+    private func laneCards<Item: Identifiable, Card: View>(_ items: [Item], lane: SportHomeRules.Lane,
+                                                           layout: SportHomeLayout,
+                                                           @ViewBuilder card: @escaping (Item) -> Card) -> some View {
+        let rows = SportHomeRules.grid(items, limit: lane.limit, across: layout.across(span: lane.span))
+        return VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
+            ForEach(rows.indices, id: \.self) { index in
+                HStack(alignment: .top, spacing: CGFloat(layout.gap)) {
+                    ForEach(rows[index]) { item in card(item) }
+                }
+            }
+        }
+    }
+
+    private func section<Cards: View>(_ lane: SportHomeRules.Lane, count: Int, layout: SportHomeLayout,
                                       front: SportFront, @ViewBuilder cards: () -> Cards) -> some View {
-        VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
+        let column = lane.column
+        let width = CGFloat(layout.laneWidth(span: lane.span))
+        return VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
             heading(column, count: count, note: column == .liveNow && front.scoresUnavailable)
                 .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
             if count == 0 {
                 Text(column.emptyWords).font(.system(size: layout.metrics.name)).foregroundStyle(Color.pigSecondary)
-                    .frame(width: CGFloat(layout.cardWidth), alignment: .topLeading)
+                    .frame(width: width, alignment: .topLeading)
                     .accessibilityIdentifier("sport.home.\(column.rawValue).empty")
-            } else if layout.stacked {
-                HStack(alignment: .top, spacing: CGFloat(layout.gap)) { cards() }
             } else {
-                VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) { cards() }
+                cards()
             }
             // #432 (A2, B2): the lane's button under its cards, at the lane's width; an empty lane has none (its words).
             if SportHomeRules.opens(count: count) { laneButton(column) }
         }
-        .frame(width: layout.stacked ? nil : CGFloat(layout.cardWidth), alignment: .topLeading)
+        .frame(width: layout.stacked ? nil : width, alignment: .topLeading)
         #if os(tvOS)
         .focusSection()
         #endif

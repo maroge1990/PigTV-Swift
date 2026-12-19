@@ -86,6 +86,36 @@ nonisolated enum SportHomeRules {
     /// The home's cut: the first three (or the lane's `limit`).
     static func shown<Item>(_ items: [Item], limit: Int = perColumn) -> [Item] { Array(items.prefix(limit)) }
 
+    // MARK: Lanes (#426 item 7, the sparse home)
+
+    /// One lane of the home: its column, how many card widths it takes (1 or 2) and how many cards it shows.
+    struct Lane: Equatable, Sendable {
+        let column: Column
+        let span: Int
+        let limit: Int
+    }
+
+    /// #426 item 7 (Mark 19 Dec 2026; pack §4): the home's lanes, three card widths in all. With nothing to catch up on,
+    /// the Catch up lane goes: Live now takes two lanes (up to two lanes' worth of cards, 6 on three rows) when it has
+    /// more than one lane holds; else Live now stays one lane (its words when nothing is live) and Coming up takes two
+    /// (up to 6). So "only games to come" is a six-slot Coming up grid. With anything to catch up on, or nothing at all
+    /// (the page's empty state, or each lane's words), the three lanes of one width each. `rows`: cards in one lane.
+    static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int) -> [Lane] {
+        func one(_ column: Column) -> Lane { Lane(column: column, span: 1, limit: rows) }
+        func two(_ column: Column) -> Lane { Lane(column: column, span: 2, limit: 2 * rows) }
+        guard catchUp == 0, live + comingUp > 0 else { return [one(.catchUp), one(.liveNow), one(.comingUp)] }
+        if live > rows { return [two(.liveNow), one(.comingUp)] }
+        return [one(.liveNow), two(.comingUp)]
+    }
+
+    /// A lane's cards in rows of `across` (a two-lane column fills left to right, then down; an iPad in portrait three
+    /// across), the lane's cut first.
+    static func grid<Item>(_ items: [Item], limit: Int, across: Int) -> [[Item]] {
+        let cut = Self.shown(items, limit: limit)
+        let step = max(1, across)
+        return stride(from: 0, to: cut.count, by: step).map { Array(cut[$0..<min($0 + step, cut.count)]) }
+    }
+
     /// A lane's button (#432) opens its full list only when it has something in it.
     static func opens(count: Int) -> Bool { count > 0 }
 
