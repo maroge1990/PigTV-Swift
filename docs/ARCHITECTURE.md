@@ -557,7 +557,16 @@ controls are not used for live play.
   two lanes: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
   full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). Pure
   rules in `SportHomeRules` (column choice and order, the card cut, marks, scores under the spoiler rules, the Top
-  Shelf reveal, first focus); cards in `SportHomeCards`. Catch up is built from the shared recordings list; Live now
+  Shelf reveal, first focus); cards in `SportHomeCards`. A card's surface (`SportHomeCardSurface`): a Live now or
+  Coming up card with two sides draws the team colours (1.19.0, #421; C-O `competitors[].color`/`alternateColor`), the
+  first side's tint on the left and the second's on the right along a 107.6 degree diagonal (solid 0-40 % and
+  60-100 %, blended between) under a #211B2B shade from the top (0) to the bottom (38 %), its words white in light mode
+  too, and no rose tint (the star marks the followed side). The colour rule is pure, `SportCardTint`: grey primaries
+  give way to a coloured alternate, greys become charcoal or grey, colours are muted into plum (36 %, reds 28 %) under a
+  luminance ceiling (0.045) and over a floor (0.016), a clash moves the unfollowed side to its alternate or charcoal, and
+  a side with no colour takes the league's (plum with no league). Neither side with a colour, a single event (F1, UFC,
+  tennis, golf), a Catch up card and the All live games tiles keep the league gradient (with the rose tint on a followed
+  game); the line art (#424) draws over either. Catch up is built from the shared recordings list; Live now
   and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
   `exact`), hold is `SportCardMenu`. All live games and All coming up open the centred full list (`SportTVListCard` with
   `unbounded`, the iPad's `SportPadHomeList` in a `PadCard`), one `SportHomeListRequest` per opening. The Apple TV's

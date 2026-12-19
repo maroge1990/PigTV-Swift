@@ -168,17 +168,32 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
     /// C-O (live switcher L5, 14 Dec 2026, additive): ESPN's `team.shortDisplayName` ("Eagles", "Man City"), for the
     /// player's Live games rows. Absent when none or from an older server; empty or of another type is left out.
     var shortName: String? = nil
+    /// C-O (#421, 1.19.0, additive): ESPN's team colour and alternate colour, six hex digits without "#" ("97233f"), for
+    /// the Sport home cards' team tint (`SportCardTint`). Absent when ESPN gives none or from an older server; one that
+    /// is not six hex digits (or of another type) is left out, never the competitor. Stored lower-case.
+    var color: String? = nil
+    var alternateColor: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation, record, shortName }
+    enum CodingKeys: String, CodingKey { case id, name, logo, abbreviation, record, shortName, color, alternateColor }
 
     init(id: String, name: String, logo: String?, abbreviation: String? = nil, record: String? = nil,
-         shortName: String? = nil) {
+         shortName: String? = nil, color: String? = nil, alternateColor: String? = nil) {
       self.id = id
       self.name = name
       self.logo = logo
       self.abbreviation = abbreviation
       self.record = record
       self.shortName = shortName
+      self.color = color
+      self.alternateColor = alternateColor
+    }
+
+    /// Six hex digits (an optional leading "#" and surrounding spaces dropped), lower-case; nil for anything else.
+    static func hexColour(_ raw: String?) -> String? {
+      guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+      if text.hasPrefix("#") { text.removeFirst() }
+      guard text.count == 6, text.allSatisfy(\.isHexDigit) else { return nil }
+      return text.lowercased()
     }
 
     /// The Live games rows' name (L1): the short name, else the abbreviation, else the name.
@@ -198,6 +213,8 @@ nonisolated struct SportsGame: Decodable, Identifiable, Equatable, Sendable {
       let short = ((try? c.decodeIfPresent(String.self, forKey: .shortName)) ?? nil)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       shortName = short?.isEmpty == false ? short : nil
+      color = Self.hexColour((try? c.decodeIfPresent(String.self, forKey: .color)) ?? nil)
+      alternateColor = Self.hexColour((try? c.decodeIfPresent(String.self, forKey: .alternateColor)) ?? nil)
     }
     /// Only use cached same-server logos. Never fetch source URLs from a card.
     var cachedLogo: String? {

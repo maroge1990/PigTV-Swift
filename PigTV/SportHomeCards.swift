@@ -53,28 +53,54 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
 
 /// A card's surface: the league's colour fading into the raised surface, the rose follow tint over a followed team's
 /// game (S4), the card's corner. #424 (1.19.0): the sport's line art over it, lower right and faded, under the card's
-/// text (the card's clip shape cuts it at the corner; on a live card it sits behind the scores).
+/// text (the card's clip shape cuts it at the corner; on a live card it sits behind the scores). #421 (1.19.0): a Sport
+/// home game card with two sides passes `fill: .sides`: the first side's tint on the left and the second's on the right
+/// along the 107.6 degree diagonal (solid 0-40 % and 60-100 %, blended between), the plum shade from the top (0) to the
+/// bottom (38 %) over them, and no rose tint (`SportCardTint`).
 struct SportHomeCardSurface: View {
     let league: String?
     var followed = false
     /// `SportHomeRules.lineArt`: nil draws none.
     var art: String? = nil
+    /// #421: `.league` is the league gradient above; `.sides` the team tints.
+    var fill: SportCardTint.Fill = .league
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let base = scheme == .light ? Color.pigSurface : Color.pigRaised
         ZStack {
-            shape.fill(base)
-            if let league {
-                shape.fill(LinearGradient(colors: [Color(SportFrontText.leagueColorName(league)).opacity(0.32), .clear],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            switch fill {
+            case .sides(let first, let second):
+                GeometryReader { proxy in
+                    let line = SportCardTint.diagonal(width: Double(proxy.size.width), height: Double(proxy.size.height))
+                    shape.fill(LinearGradient(stops: [.init(color: first.color, location: 0),
+                                                      .init(color: first.color, location: SportCardTint.firstSolid),
+                                                      .init(color: second.color, location: SportCardTint.secondSolid),
+                                                      .init(color: second.color, location: 1)],
+                                              startPoint: UnitPoint(x: line.startX, y: line.startY),
+                                              endPoint: UnitPoint(x: line.endX, y: line.endY)))
+                }
+                shape.fill(LinearGradient(colors: [SportCardTint.shade.color.opacity(0),
+                                                   SportCardTint.shade.color.opacity(SportCardTint.shadeOpacity)],
+                                          startPoint: .top, endPoint: .bottom))
+            case .league:
+                shape.fill(base)
+                if let league {
+                    shape.fill(LinearGradient(colors: [Color(SportFrontText.leagueColorName(league)).opacity(0.32), .clear],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                if followed { shape.fill(Color.pigSelection) }
             }
-            if followed { shape.fill(Color.pigSelection) }
             if let art { SportLineArt(sport: art).clipShape(shape) }
         }
         .accessibilityHidden(true)
     }
+}
+
+extension SportCardTint.RGB {
+    /// The colour in sRGB.
+    var color: Color { Color(red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
 }
 
 /// A competition's or series' logo (F1, UFC, a tour), from the logo cache; nothing while it loads or when it fails
@@ -207,11 +233,13 @@ struct SportHomeGameCard: View {
     let client: APIClient?
     let metrics: SportHomeCardMetrics
     let mark: PigRecordingState?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let top = SportHomeRules.topLine(game, labels: labels)
         let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
         let scores = kind == .live ? SportHomeRules.scores(game, in: front, hidden: hidden) : nil
+        let look = SportCardTint.look(game, followedSides: stars)
         VStack(alignment: .leading, spacing: 0) {
             if kind == .live {
                 SportHomeTopLine(left: top.competition,
@@ -242,12 +270,16 @@ struct SportHomeGameCard: View {
         .padding(metrics.padding)
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
         .background {
-            SportHomeCardSurface(league: game.league, followed: game.followed == true,
+            SportHomeCardSurface(league: game.league, followed: look.rose,
                                  art: SportHomeRules.lineArt(league: game.league,
                                                              sport: SportFrontLayout.sport(of: game.league, in: front),
-                                                             compact: false))
+                                                             compact: false),
+                                 fill: look.fill)
         }
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        // #421: team tints are dark (made for white text), so a tinted card's words are white in light mode too, as the
+        // banners' team-coloured tops are.
+        .environment(\.colorScheme, look.fill == .league ? scheme : .dark)
     }
 
     private var comingUpBottom: some View {
