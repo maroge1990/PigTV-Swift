@@ -858,7 +858,8 @@ struct SettingsTeamPopUp: View {
 
     /// The sport, and the competition when the name is followed with more than one team (which Sydney FC).
     private var subtitle: String {
-        guard let team, (model.entry(sport)?.ids(of: name).count ?? 0) > 1 else { return sport }
+        // #428: two clubs of the name, not one club in two competitions.
+        guard let team, SettingsSportHome.clubCount(model.entry(sport), name: name) > 1 else { return sport }
         return "\(sport) · \(model.label(team.league))"
     }
 

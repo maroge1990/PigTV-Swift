@@ -26,6 +26,8 @@ nonisolated enum SettingsSportHome {
     /// rose ring when its Record all games rule is on (Q1). Codex R1 (H2): a name followed with two ESPN teams (both
     /// Sydney FCs) is two cards, one per team, each with its competition (`competition`) so they can be told apart; a
     /// card's `teamID` is the team it acts on (nil: a name with no id, matched by name as before).
+    /// #428 (1.19.0): a card is a club, not a stored id: `teamIDs` are every competition's id of the club (Arsenal in the
+    /// Premier League, FA Cup and Champions League is one card), `teamID` the first of them.
     struct Favourite: Equatable, Identifiable, Sendable {
         let sport: String
         let name: String
@@ -33,6 +35,7 @@ nonisolated enum SettingsSportHome {
         let records: Bool
         var teamID: SportTeamID? = nil
         var competition: String? = nil
+        var teamIDs: [SportTeamID] = []
         var id: String { teamID.map { "\(sport)|\(name)|\($0.espnId)|\($0.league)" } ?? "\(sport)|\(name)" }
         /// The UI tests' name for the card (its competition added only when the name has two cards).
         var identifier: String {
@@ -43,21 +46,45 @@ nonisolated enum SettingsSportHome {
     /// Every followed name across sports, in the account's sport order and each sport's own order (teams and people
     /// alike); a name with two or more ESPN teams once per team, in the order the ids were followed. `records`: whether
     /// that card's Record all games rule is on (`teamRule`).
+    /// #428: one card per club (`clubs`), never one per stored id: a club followed in three competitions is one card,
+    /// whose actions take every one of its ids.
     static func favourites(_ follows: SportFollows, logos: [SportFront.Follow], label: (String) -> String = { $0 },
                            records: (_ sport: String, _ name: String, _ team: SportTeamID?) -> Bool) -> [Favourite] {
         follows.sports.flatMap { entry in
             SettingsSportLogos.names(entry, follows: logos).flatMap { named -> [Favourite] in
-                let ids = entry.ids(of: named.name)
-                guard ids.count > 1 else {
+                let clubs = clubs(entry.ids(of: named.name), sport: entry.sport)
+                guard clubs.count > 1 else {
+                    let ids = clubs.first ?? []
                     return [Favourite(sport: entry.sport, name: named.name, logo: named.logo,
-                                      records: records(entry.sport, named.name, ids.first), teamID: ids.first)]
+                                      records: records(entry.sport, named.name, ids.first), teamID: ids.first, teamIDs: ids)]
                 }
-                return ids.map { id in
-                    Favourite(sport: entry.sport, name: named.name, logo: named.logo,
-                              records: records(entry.sport, named.name, id), teamID: id, competition: label(id.league))
+                return clubs.map { ids in
+                    Favourite(sport: entry.sport, name: named.name, logo: named.logo, records: records(entry.sport, named.name, ids[0]),
+                              teamID: ids[0], competition: label(ids[0].league), teamIDs: ids)
                 }
             }
         }
+    }
+
+    /// #428 (1.19.0): a name's ids grouped by club, in the order they were followed: ESPN numbers a club once across a
+    /// sport's competitions in `sharedIdSports` (Arsenal is 359 in every football competition), and per league
+    /// elsewhere (NBA 5 is not WNBA 5), as `sameTeam`. Two clubs of one name (the two Sydney FCs) stay two.
+    static func clubs(_ ids: [SportTeamID], sport: String) -> [[SportTeamID]] {
+        var clubs: [[SportTeamID]] = []
+        for id in ids {
+            if let i = clubs.firstIndex(where: { sameTeam($0[0], espnId: id.espnId, league: id.league, sport: sport) }) {
+                if !clubs[i].contains(id) { clubs[i].append(id) }
+            } else {
+                clubs.append([id])
+            }
+        }
+        return clubs
+    }
+
+    /// How many clubs a followed name is (its cards; at least one).
+    static func clubCount(_ entry: SportFollows.Entry?, name: String) -> Int {
+        guard let entry else { return 1 }
+        return max(1, clubs(entry.ids(of: name), sport: entry.sport).count)
     }
 
     /// Codex R1/R2 (H2): the team rule of a favourite card, by identity: the sport's rule whose `espnId` is the card's
@@ -101,8 +128,10 @@ nonisolated enum SettingsSportHome {
         guard let team, let shared = teamRule(rules, sport: entry.sport, name: name, team: team), shared.espnId == nil else {
             return nil
         }
-        let others = entry.ids(of: name).filter { other in
-            other != team && teamRule(rules, sport: entry.sport, name: name, team: other)?.id == shared.id
+        // #428: the card's own club's other competitions are the card itself, never another card.
+        let others = clubs(entry.ids(of: name), sport: entry.sport).map { $0[0] }.filter { other in
+            !sameTeam(team, espnId: other.espnId, league: other.league, sport: entry.sport)
+                && teamRule(rules, sport: entry.sport, name: name, team: other)?.id == shared.id
         }
         return others.isEmpty ? nil : others
     }
@@ -284,11 +313,12 @@ nonisolated enum SettingsSportHome {
         return (next, Removed(sport: sport, name: stored, ids: gone))
     }
 
-    /// A team card's Favourite off: its team unfollowed (nil: the name, which has no id).
+    /// A team card's Favourite off: its team unfollowed (nil: the name, which has no id). #428: the card is a club, so
+    /// every competition's id of that club goes (`sameTeam`), never another club of the name.
     static func removingTeam(_ state: SportFollows, sport: String, name: String,
                              team: SportTeamID?) -> (state: SportFollows, removed: Removed)? {
         removingTeams(state, sport: sport, name: name) { id in
-            team.map { id.espnId == $0.espnId && id.league == $0.league } ?? true
+            team.map { sameTeam($0, espnId: id.espnId, league: id.league, sport: sport) } ?? true
         }
     }
 

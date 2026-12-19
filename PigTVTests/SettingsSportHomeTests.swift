@@ -196,6 +196,66 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.restoring(both.state, both.removed), one.state)
     }
 
+    // MARK: #428 (1.19.0): one card per club
+
+    private let arsenalLeague = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+    private let arsenalCup = SportTeamID(name: "Arsenal", espnId: "359", league: "League Cup")
+    private let arsenalEurope = SportTeamID(name: "Arsenal", espnId: "359", league: "Champions League")
+
+    /// Fails before 1.19.0: one card per stored id (ESPN id + competition) drew Arsenal three times.
+    func testAClubInThreeCompetitionsIsOneCard() {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League", "League Cup", "Champions League"],
+                                                  teams: ["Arsenal"], teamIds: [arsenalLeague, arsenalCup, arsenalEurope])])
+        let cards = SettingsSportHome.favourites(follows, logos: []) { _, _, _ in false }
+        XCTAssertEqual(cards.count, 1)
+        XCTAssertEqual(cards.first?.teamIDs, [arsenalLeague, arsenalCup, arsenalEurope], "every competition's id is the card's")
+        XCTAssertEqual(cards.first?.teamID, arsenalLeague)
+        XCTAssertNil(cards.first?.competition, "one card of the name: no competition to tell it apart")
+        XCTAssertEqual(cards.first?.identifier, "settings.sport.favourite.Football.Arsenal")
+        XCTAssertEqual(SettingsSportHome.clubCount(follows.sports[0], name: "Arsenal"), 1)
+    }
+
+    func testTwoDifferentSydneyFCsWithOneNameAreStillTwoCards() {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["A-League", "League Cup"], teams: ["Sydney FC"],
+                                                  teamIds: [sydneyA, sydneyB])])
+        let cards = SettingsSportHome.favourites(follows, logos: []) { _, _, _ in false }
+        XCTAssertEqual(cards.map(\.teamIDs), [[sydneyA], [sydneyB]])
+        XCTAssertEqual(cards.map(\.competition), ["A-League", "League Cup"])
+        XCTAssertEqual(SettingsSportHome.clubCount(follows.sports[0], name: "Sydney FC"), 2)
+    }
+
+    func testOutsideTheSharedSportsOneIdInTwoLeaguesIsTwoClubs() {
+        let nba = SportTeamID(name: "Fives", espnId: "5", league: "NBA")
+        let wnba = SportTeamID(name: "Fives", espnId: "5", league: "WNBA")
+        XCTAssertEqual(SettingsSportHome.clubs([nba, wnba], sport: "Basketball"), [[nba], [wnba]])
+        XCTAssertEqual(SettingsSportHome.clubs([arsenalLeague, sydneyA, arsenalCup], sport: "Football"),
+                       [[arsenalLeague, arsenalCup], [sydneyA]], "in the order followed")
+    }
+
+    /// Favourite off on the one card takes every competition's id of the club (and the name with its last), never the
+    /// other club of the name; Undo puts them all back.
+    func testFavouriteOffTakesEveryCompetitionOfTheClub() throws {
+        let follows = SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League", "League Cup", "A-League"],
+                                                  teams: ["Arsenal", "Sydney FC"],
+                                                  teamIds: [arsenalLeague, arsenalCup, sydneyA, sydneyB])])
+        let off = try XCTUnwrap(SettingsSportHome.removingTeam(follows, sport: "Football", name: "Arsenal", team: arsenalLeague))
+        XCTAssertEqual(off.state.sports[0].teams, ["Sydney FC"], "the club's last id gone: the name goes")
+        XCTAssertEqual(off.state.sports[0].teamIds, [sydneyA, sydneyB])
+        XCTAssertEqual(off.removed.ids, [arsenalLeague, arsenalCup])
+        XCTAssertEqual(Set(SettingsSportHome.restoring(off.state, off.removed).sports[0].teamIds), Set(follows.sports[0].teamIds),
+                       "Undo puts every one back")
+        let one = try XCTUnwrap(SettingsSportHome.removingTeam(follows, sport: "Football", name: "Sydney FC", team: sydneyA))
+        XCTAssertEqual(one.state.sports[0].ids(of: "Sydney FC"), [sydneyB], "the other Sydney FC stays")
+    }
+
+    /// A club's name rule is not "shared" with its own other competitions (they are the same card).
+    func testAClubsOwnCompetitionsNeverShareItsNameRule() {
+        let entry = SportFollows.Entry(sport: "Football", leagues: ["Premier League", "League Cup"], teams: ["Arsenal"],
+                                       teamIds: [arsenalLeague, arsenalCup])
+        let nameRule = RecordingRule(id: 2, kind: "team", match: "Arsenal", enabled: true, sport: "Football")
+        XCTAssertNil(SettingsSportHome.sharingCards([nameRule], entry: entry, name: "Arsenal", team: arsenalLeague))
+    }
+
     // MARK: Codex R2 (H2, M3, M4)
 
     func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {
@@ -782,8 +842,8 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertFalse(model.recordsAll("Football", "Sydney FC", team: sydneyB))
     }
 
-    /// Codex fix check: one club followed in two competitions is two cards with one recording control (one rule per sport
-    /// and id on the server).
+    /// Codex fix check: one club followed in two competitions has one recording control (one rule per sport and id on the
+    /// server). #428 (1.19.0): and it is one card (it was two).
     func testOneClubInTwoCompetitionsSharesOneRecordingControl() async throws {
         let owner = Owner()
         let league = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
@@ -792,7 +852,7 @@ final class SettingsSportHomeModelTests: XCTestCase {
         model.setFixture(SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League", "Champions League"],
                                                      teams: ["Arsenal"], teamIds: [league, cup])]),
                          catalog: SportFollowFixtures.catalog, rules: [], teamIds: true)
-        XCTAssertEqual(model.favourites(logos: []).map(\.teamID), [league, cup], "two cards")
+        XCTAssertEqual(model.favourites(logos: []).map(\.teamIDs), [[league, cup]], "one card with both competitions")
         await model.startRecording("Football", "Arsenal", team: cup)
         XCTAssertEqual(owner.recordingStore.rules.count, 1)
         XCTAssertTrue(model.recordsAll("Football", "Arsenal", team: league), "the other card shows the same rule")
