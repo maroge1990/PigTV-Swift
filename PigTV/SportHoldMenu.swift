@@ -165,6 +165,14 @@ nonisolated struct SportListReturn: Equatable, Sendable {
         if played || listUp { return .drop }
         return covered ? .wait : .reopen
     }
+
+    /// 1.19.0 Codex R1 (medium): the row a reopened iPad list (All live games, Upcoming) scrolls into view once it has
+    /// laid out: the held row (`row`, the page's arrival) when the list shows it; nil: none, the list starts at its top.
+    /// The Apple TV moves focus there instead (its lists' default focus).
+    static func scrollTarget(_ row: String?, in ids: [String]) -> String? {
+        guard let row, ids.contains(row) else { return nil }
+        return row
+    }
 }
 
 extension SportHoldMenu {

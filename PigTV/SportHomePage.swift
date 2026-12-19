@@ -507,7 +507,8 @@ struct SportHomePage: View {
                             arriveAt: arrival)
             #else
             PadCard(width: .wide, hug: false, close: { list = nil }) {
-                SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games) { game in
+                SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
+                                 arriveAt: arrival) { game in
                     listTile(game, front: front, upcoming: shown == .comingUp)
                 }
             }
@@ -608,11 +609,14 @@ struct SportHomePage: View {
 #if os(iOS)
 /// The iPad's All live games card: the header (title, count, pills), then three columns of tiles; past five rows it
 /// scrolls inside the card.
+/// #429 (1.19.0 Codex R1, medium): `arriveAt`, the held row a hold-menu action's return (or a Top Shelf link) brings
+/// the list back on, is scrolled into view once the reopened list has laid out (`SportListReturn.scrollTarget`).
 struct SportPadHomeList<Tile: View>: View {
     let title: String
     let count: String
     let pills: SportHomeListPills
     let games: [SportsGame]
+    var arriveAt: SportsGame.ID? = nil
     @ViewBuilder let tile: (SportsGame) -> Tile
 
     var body: some View {
@@ -624,13 +628,20 @@ struct SportPadHomeList<Tile: View>: View {
                 pills
             }
             .accessibilityIdentifier("sport.list.heading")
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PadMetrics.gap), count: 3),
-                          spacing: PadMetrics.gap) {
-                    ForEach(games) { game in tile(game).frame(height: CGFloat(SportHomeLayout.padListRow)) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PadMetrics.gap), count: 3),
+                              spacing: PadMetrics.gap) {
+                        ForEach(games) { game in tile(game).frame(height: CGFloat(SportHomeLayout.padListRow)).id(game.id) }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .onAppear {
+                    // After the reopened list's first layout, so a row below the fold is there to scroll to.
+                    guard let target = SportListReturn.scrollTarget(arriveAt, in: games.map(\.id)) else { return }
+                    Task { @MainActor in proxy.scrollTo(target, anchor: .center) }
                 }
             }
-            .scrollIndicators(.hidden)
         }
     }
 }

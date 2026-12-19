@@ -162,4 +162,21 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertTrue(home.contains("pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)"))
         XCTAssertTrue(home.contains("if let back { awaitReturn(back) }"), "the list comes back after the action")
     }
+
+    /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
+    /// neither All live games nor Upcoming came back on it (both reopened at the top, the held row below the fold). Both
+    /// iPad lists now get the target and scroll it into view; a row the list no longer shows scrolls nowhere. (The
+    /// scroll itself needs a simulator check: hold a row below the fold, open Record, go Back.)
+    func testBothIPadListsScrollBackToTheHeldRow() throws {
+        let ids = (1...20).map { "g\($0)" }
+        XCTAssertEqual(SportListReturn.scrollTarget("g17", in: ids), "g17", "the held row, below the fold")
+        XCTAssertNil(SportListReturn.scrollTarget("g99", in: ids), "gone from the list: the top")
+        XCTAssertNil(SportListReturn.scrollTarget(nil, in: ids), "no return: the top")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("arriveAt: arrival) { game in"), "All live games on the iPad gets the target")
+        XCTAssertTrue(home.contains("SportListReturn.scrollTarget(arriveAt, in: games.map(\\.id))"), "and scrolls to it")
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains("return SportListReturn.scrollTarget(row?.id, in: rows.map(\\.id))"), "Upcoming finds its row")
+        XCTAssertTrue(upcoming.contains(".onAppear { scrollToArrival(rows, proxy: proxy) }"), "and the iPad scrolls to it")
+    }
 }

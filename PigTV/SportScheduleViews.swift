@@ -169,6 +169,8 @@ struct SportUpcomingCard: View {
     @State private var busy: Set<String> = []
     /// #429: the rows' press as their style saw it (a hold never also presses a row).
     @State private var rowPress = SportListPress()
+    /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
+    @State private var scrolledToArrival = false
     @FocusState private var focus: String?
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
@@ -297,22 +299,31 @@ struct SportUpcomingCard: View {
                     .accessibilityIdentifier("sport.upcoming.empty")
             } else {
                 columnHeadings
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        ForEach(rows) { row in
-                            rowButton(row)
-                            if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                            ForEach(rows) { row in
+                                rowButton(row).id(row.id)
+                                if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
+                            }
                         }
+                        // #422 (1.19.0): the focus room inside the scroll view, so the focused row's ring is never cut.
+                        .padding(.horizontal, SportUpcomingMetrics.listInset)
+                        .padding(.vertical, max(PigSpacing.xs, SportUpcomingMetrics.listInset))
+                        #if os(tvOS)
+                        .focusSection()
+                        #endif
                     }
-                    // #422 (1.19.0): the focus room inside the scroll view, so the focused row's ring is never cut.
-                    .padding(.horizontal, SportUpcomingMetrics.listInset)
-                    .padding(.vertical, max(PigSpacing.xs, SportUpcomingMetrics.listInset))
-                    #if os(tvOS)
-                    .focusSection()
+                    .scrollIndicators(.hidden)
+                    .accessibilityIdentifier("sport.upcoming.scroll")
+                    #if os(iOS)
+                    // #429 (1.19.0 Codex R1, medium): back after a hold-menu action (or from a Top Shelf link), the iPad
+                    // scrolls the held row into view once the list has laid out; on All events its row may come only
+                    // with the events' answer, so a later list scrolls once too.
+                    .onAppear { scrollToArrival(rows, proxy: proxy) }
+                    .onChange(of: rows.map(\.id)) { _, _ in scrollToArrival(rows, proxy: proxy) }
                     #endif
                 }
-                .scrollIndicators(.hidden)
-                .accessibilityIdentifier("sport.upcoming.scroll")
             }
         }
     }
@@ -433,11 +444,24 @@ struct SportUpcomingCard: View {
 
     /// Where focus arrives: the linked game's row (or the weekend holding it), else the first row.
     private func arrival(_ rows: [SportScheduleRules.Row]) -> String? {
-        if let arriveAt, let row = rows.first(where: { $0.id == arriveAt || $0.sessions.contains { $0.game?.id == arriveAt } }) {
-            return row.id
-        }
-        return rows.first?.id
+        arrivalRow(rows) ?? rows.first?.id
     }
+
+    /// The linked (or held) game's row, or the weekend holding it; nil when the list does not show it.
+    private func arrivalRow(_ rows: [SportScheduleRules.Row]) -> String? {
+        guard let arriveAt else { return nil }
+        let row = rows.first { $0.id == arriveAt || $0.sessions.contains { $0.game?.id == arriveAt } }
+        return SportListReturn.scrollTarget(row?.id, in: rows.map(\.id))
+    }
+
+    #if os(iOS)
+    /// #429 (Codex R1): the arrival row scrolled into view once (after the list's layout: the next turn of the main actor).
+    private func scrollToArrival(_ rows: [SportScheduleRules.Row], proxy: ScrollViewProxy) {
+        guard !scrolledToArrival, let target = arrivalRow(rows) else { return }
+        scrolledToArrival = true
+        Task { @MainActor in proxy.scrollTo(target, anchor: .center) }
+    }
+    #endif
 
     private func press(_ row: SportScheduleRules.Row) {
         if row.multiSession {
