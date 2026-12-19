@@ -714,13 +714,16 @@ final class BrowseModel: ObservableObject {
     /// #384: a `/recordings` read on its own (no scheduled list), for a choice whose load in flight has only a stale file
     /// list; presses meanwhile join it. Published as a load's file list is (`fetchRecordingFiles`).
     private var recordingFilesRead: (id: UUID, task: Task<Error?, Never>)?
+    /// 1.20.0 (Codex R1 of #384): one publication order for every `/recordings` read (`fetchRecordingFiles`).
+    private var recordingFileTickets = ScheduleTickets()
 
     private func refreshRecordingFiles() -> Task<Error?, Never> {
         if let recordingFilesRead { return recordingFilesRead.task }
         let id = UUID()
         let began = Date()
+        let ticket = recordingFileTickets.ask()
         let task = Task<Error?, Never> {
-            let failure = await self.fetchRecordingFiles(began: began)
+            let failure = await self.fetchRecordingFiles(began: began, ticket: ticket)
             if self.recordingFilesRead?.id == id { self.recordingFilesRead = nil }
             return failure
         }
@@ -779,7 +782,8 @@ final class BrowseModel: ObservableObject {
         lastLoads["recordings"] = began
         recordingsLoading = true
         if !quietly { recordingsBusy = true }
-        let files = Task { await self.fetchRecordingFiles(began: began) }
+        let ticket = recordingFileTickets.ask()
+        let files = Task { await self.fetchRecordingFiles(began: began, ticket: ticket) }
         let task = Task {
             await self.fetchRecordings(quietly: quietly, began: began, files: files)
             if self.recordingsInFlight?.id == id { self.recordingsInFlight = nil }
@@ -791,11 +795,17 @@ final class BrowseModel: ObservableObject {
 
     /// `/recordings`: published, and timed, when its own answer arrives (#345, Codex sign-off), not after the scheduled
     /// list's. Its error when it failed (the whole load's), else nil.
-    private func fetchRecordingFiles(began: Date) async -> Error? {
+    /// 1.20.0 (Codex R1 of #384, medium): every `/recordings` read (a load's, or a press's file-only read) takes a
+    /// `recordingFileTickets` number when it is asked for, and an answer asked before the last one published is dropped
+    /// before it touches the list, the Watched overrides or `recordingsPublishedAt`: a file-only read overtaken by a newer
+    /// refresh (one that has since settled a delete's tombstone) never brings the deleted recording back or stamps the
+    /// list fresh. Nil then too: a newer answer is already published.
+    private func fetchRecordingFiles(began: Date, ticket: Int) async -> Error? {
         // Codex check of 410: nothing on a retired session's token, whoever asked.
         guard !isRetired else { return CancellationError() }
         do {
             let loaded: [Recording] = try await client.decodedOffMain("recordings")
+            guard recordingFileTickets.publish(ticket) else { return nil }
             // Apple 125: nothing the server confirmed removed comes back from a list fetched before (or around) it.
             var files = loaded.filter { recordingStore.tombstones[RecordingsHome.key($0)] == nil }
             // 1.5.0: a list read before a Watched send landed keeps the pressed state; one begun after settles it.

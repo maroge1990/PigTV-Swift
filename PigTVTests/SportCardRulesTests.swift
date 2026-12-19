@@ -385,6 +385,58 @@ final class SportCardRulesTests: XCTestCase {
         XCTAssertEqual(http.requests(path: "/api/recordings/scheduled").count, 1, "no second scheduled read")
     }
 
+    /// 1.20.0 (Codex R1 of #384, medium): the press's file-only `/recordings` read, asked before a recording was deleted,
+    /// answers after a newer refresh has published the list without it. It was published on its own slot, so the deleted
+    /// recording came back and the list was stamped fresh again; now every `/recordings` answer asked before the last one
+    /// published is dropped. (The normal case, a file-only read that is the newest, is the test above.)
+    func testAnOlderFileOnlyReadNeverRepublishesOverANewerRefresh() async throws {
+        let calls = Locked(0)
+        let scheduledCalls = Locked(0)
+        let both = #"[{"id":7,"title":"Packers v Bears","status":"completed","gameId":"espn:football/nfl:405"},"#
+            + #"{"id":8,"title":"Lions v Vikings","status":"completed"}]"#
+        let http = try LocalHTTPServer { request in
+            switch request.path {
+            case "/api/recordings":
+                calls.value += 1
+                switch calls.value {
+                case 1: return .json(both)
+                case 2: var r = LocalHTTPServer.Response.json(both); r.delay = 3; return r // the press's read, slow
+                default: return .json(#"[{"id":8,"title":"Lions v Vikings","status":"completed"}]"#) // 7 deleted since
+                }
+            case "/api/recordings/scheduled":
+                scheduledCalls.value += 1
+                var r = LocalHTTPServer.Response.json("[]")
+                if scheduledCalls.value == 1 { r.delay = 1 } // the first load stays in flight for the press
+                return r
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1),
+                                 accountID: 1)
+        let first = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge)
+        XCTAssertEqual(first?.map(\.id), [7, 8])
+        // A press that finds the answer over 5 s old, the first load still waiting for its scheduled list: its own
+        // `/recordings` read (the 2nd), answered in 3 s.
+        let press = Task { await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge,
+                                                        now: { Date().addingTimeInterval(10) }) }
+        let deadline = Date().addingTimeInterval(2)
+        while calls.value < 2, Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(calls.value, 2, "the press asked for /recordings on its own")
+        // A refresh asked after it (after a delete, say) answers first, without 7.
+        await browse.loadRecordings(startedAfter: Date())
+        XCTAssertEqual(calls.value, 3)
+        XCTAssertEqual(browse.recordings.map(\.id), [8], "the newer refresh is published")
+        let stamped = try XCTUnwrap(browse.recordingsPublishedAt)
+        _ = await press.value
+        XCTAssertEqual(browse.recordings.map(\.id), [8], "the older answer never brings 7 back")
+        XCTAssertEqual(browse.recordingsPublishedAt, stamped, "nor stamps the list fresh again")
+        // The next read is published as usual.
+        await browse.loadRecordings()
+        XCTAssertEqual(calls.value, 4)
+        XCTAssertGreaterThan(try XCTUnwrap(browse.recordingsPublishedAt), stamped, "a newer answer still publishes")
+    }
+
     /// Codex sign-off: a finished card pressed just before the session changes (signed out, another account or server)
     /// presents nothing once its recordings arrive.
     func testAPressIsDroppedWhenTheSessionChangesDuringTheFetch() async throws {
