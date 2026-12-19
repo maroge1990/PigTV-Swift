@@ -580,12 +580,14 @@ struct SettingsSportHomePage: View {
             // The hold lifts a followed tile; the Button keeps the plain press (its pop-up, a follow, or while lifted
             // the drop: the hold's own release is not the drop).
             .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in holdTile(tile.sport) })
-            .disabled(!model.canEdit || waiting)
             .modifier(SportReorderLift(lit: lifted))
             .onMoveCommand(perform: lifted ? { step($0) } : nil)
             // Back while lifted puts the tile back and stays on the page.
             .onExitCommand(perform: lifted ? { putBack() } : nil)
             .modifier(read)
+            // Codex (rebase round 1, as 706 did for the competition rows): outside the tile's one accessibility element,
+            // so VoiceOver and the UI tests read a waiting tile (or any, read-only) as dimmed, not as actionable.
+            .disabled(!model.canEdit || waiting)
             .background { if lifted { SportTileWell().offset(y: M.liftRaise) } }
             .offset(y: lifted ? -M.liftRaise : 0)
             .zIndex(lifted ? 1 : 0)

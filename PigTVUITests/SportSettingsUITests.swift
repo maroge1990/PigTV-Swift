@@ -260,6 +260,9 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { football.isSelected }, "the hold did not lift Football")
         XCTAssertTrue(well.exists, "the landing place's well")
         XCTAssertFalse(any["settings.competitions"].exists, "a hold opens no pop-up")
+        // Codex (rebase round 1): a waiting tile reads as dimmed; the lifted one stays enabled.
+        XCTAssertFalse(cricket.isEnabled, "a waiting tile is disabled")
+        XCTAssertTrue(football.isEnabled, "the lifted tile stays enabled")
         attach(app, "settings-sport-tile-lifted")
         XCUIRemote.shared.press(.right)
         XCTAssertTrue(waitUntil(5) { football.frame.minX > cricket.frame.minX }, "Right did not move Football past Cricket")
