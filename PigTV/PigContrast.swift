@@ -42,6 +42,17 @@ nonisolated enum PigLogoContrast {
         var blue: Double
     }
 
+    /// A team tint's colour (`SportCardTint.surface`), as this rule reads colours.
+    static func rgb(_ tint: SportCardTint.RGB) -> RGB {
+        RGB(red: Double(tint.r) / 255, green: Double(tint.g) / 255, blue: Double(tint.b) / 255)
+    }
+
+    /// A league-gradient card's estimate beside the badge (`SportHomeCardSurface`'s `.league` fill): the surface
+    /// (`base`) with the league's colour at about the strength it has there; the surface alone with no league colour.
+    static func leagueCard(_ league: RGB?, base: RGB) -> RGB {
+        league.map { blend($0, over: base, amount: 0.2) } ?? base
+    }
+
     /// WCAG 2's minimum for graphics (1.4.11 non-text contrast).
     static let minimum: Double = 3
     /// A pixel counts toward a badge's colour at half opacity or more (the clear field round a crest does not).

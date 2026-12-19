@@ -220,4 +220,21 @@ nonisolated enum SportCardTint {
         let ux = dx * half / width, uy = dy * half / height
         return Diagonal(startX: 0.5 - ux, startY: 0.5 - uy, endX: 0.5 + ux, endY: 0.5 + uy)
     }
+
+    /// #425 (1.19.0 Codex R1, medium): the colour a `.sides` card draws at a point (`x`, `y` in unit coordinates of a
+    /// `width` x `height` card), as `SportHomeCardSurface` paints it: the diagonal's two tints there (solid to
+    /// `firstSolid`, from `secondSolid`, blended between), then the shade at that height (0 at the top, `shadeOpacity` at
+    /// the bottom). A badge's contrast is judged against it (`PigLogoContrast`). Nil for `.league` (the caller's
+    /// league-gradient estimate).
+    static func surface(_ fill: Fill, x: Double, y: Double, width: Double, height: Double) -> RGB? {
+        guard case .sides(let first, let second) = fill else { return nil }
+        let line = diagonal(width: width, height: height)
+        let sx = line.startX * width, sy = line.startY * height
+        let ex = line.endX * width - sx, ey = line.endY * height - sy
+        let length = ex * ex + ey * ey
+        let along = length > 0 ? min(1, max(0, ((x * width - sx) * ex + (y * height - sy) * ey) / length)) : 0
+        let blend = min(1, max(0, (along - firstSolid) / (secondSolid - firstSolid)))
+        let colour = mix(second.channels.map(Double.init), first, weight: blend)
+        return mix(shade.channels.map(Double.init), colour, weight: shadeOpacity * min(1, max(0, y)))
+    }
 }

@@ -53,6 +53,31 @@ final class PigLogoContrastTests: XCTestCase {
         XCTAssertNil(PigLogoContrast.backing(badge: colour, card: darkCard))
     }
 
+    /// Fails before the 1.19.0 Codex R1 fix (medium): the backing was decided against the league gradient's estimate
+    /// even on a card drawing its sides' team tints, so a badge that clears 3:1 against the league colour but not
+    /// against the tint under it went unbacked. The decision now takes the colour drawn at the badge's place
+    /// (`SportCardTint.surface`: the tint there under the shade at that height); the league estimate only when the card
+    /// is untinted.
+    func testABadgeThatFailsOnItsTeamTintGetsTheBackingThoughItPassesOnTheLeagueColour() throws {
+        let fill = SportCardTint.fill(sides: [.init(color: "FFCD00"), .init(color: "0B3D91")], league: "EPL")
+        guard case .sides(let gold, _) = fill else { return XCTFail("two team colours tint the card") }
+        // A badge on the first row, at the card's left (iPad landscape 432 x 185): inside the first side's band.
+        let tinted = try XCTUnwrap(SportCardTint.surface(fill, x: 0.1, y: 0.4, width: 432, height: 185))
+        let shaded = PigLogoContrast.rgb(tinted)
+        XCTAssertLessThan(PigLogoContrast.luminance(shaded), PigLogoContrast.luminance(PigLogoContrast.rgb(gold)),
+                          "the shade darkens the tint at that height")
+        let league = try XCTUnwrap(SportCardTint.RGB(hex: SportCardTint.leagueHex("EPL")))
+        let leagueCard = PigLogoContrast.leagueCard(PigLogoContrast.rgb(league), base: darkCard)
+        let badge = PigLogoContrast.RGB(red: 0.46, green: 0.46, blue: 0.46)
+        XCTAssertGreaterThanOrEqual(PigLogoContrast.ratio(badge, leagueCard), 3, "it passes against the league colour")
+        XCTAssertLessThan(PigLogoContrast.ratio(badge, shaded), 3, "and fails against its side's team tint")
+        XCTAssertNil(PigLogoContrast.backing(badge: badge, card: leagueCard), "judged on the league colour: unbacked (the bug)")
+        XCTAssertEqual(PigLogoContrast.backing(badge: badge, card: shaded), .light, "judged on the drawn tint: backed")
+        XCTAssertNil(SportCardTint.surface(.league, x: 0.1, y: 0.4, width: 432, height: 185), "untinted: the league estimate")
+        let right = try XCTUnwrap(SportCardTint.surface(fill, x: 0.95, y: 0.1, width: 432, height: 185))
+        XCTAssertNotEqual(right, tinted, "the second side's tint at the right")
+    }
+
     /// A 4 x 4 badge: the inner 2 x 2 opaque in the colour, the ring round it clear (and coloured, to prove it is left out).
     private static func sample(red: UInt8, green: UInt8, blue: UInt8) -> [UInt8] {
         var bytes: [UInt8] = []

@@ -171,15 +171,28 @@ struct SportHomeSideRow: View {
     var fills = false
     /// #425: the Sport home's cards back a badge that would vanish on the card (`PigLogoContrast`).
     var checksContrast = false
+    /// #425 (1.19.0 Codex R1): the card's fill (a two-sided game card's team tints): the badge is judged against the
+    /// colour drawn under it (`SportCardTint.surface`, at the badge's place in the card's `SportHomeCardSpace`).
+    var fill: SportCardTint.Fill = .league
+    /// Where this row sits in its card (`SportHomeCardSpace`), once laid out.
+    @State private var place: CGRect?
 
     private var badgeSize: CGFloat { fills ? metrics.liveBadge : metrics.badge }
     private var nameSize: CGFloat { fills ? metrics.liveName : metrics.name }
     private var scoreSize: CGFloat { fills ? metrics.liveScore : metrics.score }
 
+    /// The card's colour at the badge's centre (the row's leading edge, half a badge in, at the row's middle).
+    private var surface: PigLogoContrast.RGB? {
+        guard checksContrast, case .sides = fill, let place else { return nil }
+        let x = (place.minX + badgeSize / 2) / metrics.width, y = place.midY / metrics.height
+        return SportCardTint.surface(fill, x: Double(x), y: Double(y), width: Double(metrics.width),
+                                     height: Double(metrics.height)).map(PigLogoContrast.rgb)
+    }
+
     var body: some View {
         HStack(spacing: metrics.padding * 0.55) {
             SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram,
-                       checksContrast: checksContrast)
+                       checksContrast: checksContrast, surface: surface)
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
             if followed {
                 Image(systemName: "star.fill").font(.system(size: nameSize * 0.6)).foregroundStyle(Color.pigAccentText)
@@ -195,7 +208,16 @@ struct SportHomeSideRow: View {
                     .fixedSize().layoutPriority(1)
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SportHomeCardSpace.name)) } action: { frame in
+            guard checksContrast, case .sides = fill else { return }
+            place = frame
+        }
     }
+}
+
+/// #425 (Codex R1): a game card's coordinate space, in which its side rows find where their badges sit.
+nonisolated enum SportHomeCardSpace {
+    static let name = "sportHomeCard"
 }
 
 /// A single event: the competition's logo (when there is one) beside the title and subtitle.
@@ -256,7 +278,8 @@ struct SportHomeGameCard: View {
                         SportHomeSideRow(name: side.name, logo: side.cachedLogo, league: game.league,
                                          monogram: side.abbreviation, followed: stars.contains(index),
                                          score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
-                                         client: client, metrics: metrics, fills: kind == .live, checksContrast: true)
+                                         client: client, metrics: metrics, fills: kind == .live, checksContrast: true,
+                                         fill: look.fill)
                     }
                 }
             } else {
@@ -269,6 +292,7 @@ struct SportHomeGameCard: View {
         }
         .padding(metrics.padding)
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
+        .coordinateSpace(name: SportHomeCardSpace.name)
         .background {
             SportHomeCardSurface(league: game.league, followed: look.rose,
                                  art: SportHomeRules.lineArt(league: game.league,

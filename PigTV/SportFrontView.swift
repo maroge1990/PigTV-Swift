@@ -128,11 +128,17 @@ struct SportBadge: View {
     /// #425 (1.19.0): on a Sport home card, a logo below 3:1 against the card gets a subtle neutral backing
     /// (`PigLogoContrast`); off elsewhere.
     var checksContrast = false
+    /// #425 (1.19.0 Codex R1, medium): the card's colour under the badge, as drawn (a team-tinted card's tint and shade
+    /// there, `SportCardTint.surface`); nil: the league-gradient card's estimate (`leagueCard`).
+    var surface: PigLogoContrast.RGB? = nil
     @State private var decoded: DecodedLogo?
-    @State private var backing: PigLogoContrast.Backing?
+    /// The decoded badge's average opaque colour, kept by logo; the backing is decided against `surface` each draw, so a
+    /// change of card colour or appearance is never judged on an old card.
+    @State private var sample: PigLogoContrast.RGB?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let backing = checksContrast ? Self.backing(sample, surface: surface, league: league, dark: scheme == .dark) : nil
         Group {
             if SportFrontText.badgeShowsLogo(logo: logo, decoded: decoded != nil), let decoded {
                 if let backing {
@@ -159,20 +165,27 @@ struct SportBadge: View {
         .accessibilityHidden(true)
         .task(id: logo) {
             decoded = nil
-            backing = nil
+            sample = nil
             guard let logo, let client, let key = client.artworkKey(logo) else { return }
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
-            if checksContrast, let image = result?.image.cgImage {
-                backing = Self.backing(image, league: league, dark: scheme == .dark)
-            }
+            // A 24 x 24 draw, once per logo.
+            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.averageOpaque(image) }
             decoded = result
         }
     }
 
-    /// #425: the backing a badge needs on a Sport home card (`SportHomeCardSurface`: the raised surface, or the surface
-    /// in light appearance, with the league's colour at about the strength it has beside the badge). A 24 x 24 draw.
-    static func backing(_ image: CGImage, league: String, dark: Bool) -> PigLogoContrast.Backing? {
+    /// #425: the backing a badge (its `sample`) needs on a Sport home card: against the card's colour under it
+    /// (`surface`), else the league-gradient card's estimate (`SportHomeCardSurface`: the raised surface, or the surface
+    /// in light appearance, with the league's colour at about the strength it has beside the badge).
+    static func backing(_ sample: PigLogoContrast.RGB?, surface: PigLogoContrast.RGB?, league: String,
+                        dark: Bool) -> PigLogoContrast.Backing? {
+        guard let sample, let card = surface ?? leagueCard(league, dark: dark) else { return nil }
+        return PigLogoContrast.backing(badge: sample, card: card)
+    }
+
+    /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).
+    static func leagueCard(_ league: String, dark: Bool) -> PigLogoContrast.RGB? {
         let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
         func rgb(_ name: String) -> PigLogoContrast.RGB? {
             guard let colour = UIColor(named: name, in: .main, compatibleWith: traits) else { return nil }
@@ -181,7 +194,6 @@ struct SportBadge: View {
             return PigLogoContrast.RGB(red: Double(red), green: Double(green), blue: Double(blue))
         }
         guard let base = rgb(dark ? "PigRaised" : "PigSurface") else { return nil }
-        let card = rgb(SportFrontText.leagueColorName(league)).map { PigLogoContrast.blend($0, over: base, amount: 0.2) } ?? base
-        return PigLogoContrast.backing(badge: PigLogoContrast.averageOpaque(image), card: card)
+        return PigLogoContrast.leagueCard(rgb(SportFrontText.leagueColorName(league)), base: base)
     }
 }
