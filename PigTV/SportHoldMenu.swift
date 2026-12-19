@@ -173,6 +173,32 @@ nonisolated struct SportListReturn: Equatable, Sendable {
         guard let row, ids.contains(row) else { return nil }
         return row
     }
+
+    /// How All live games opens again (`reopen`): with this sport filter (nil: All sports), on `row` (nil: the top).
+    enum Reopen: Equatable, Sendable {
+        case open(sport: String?, row: String?)
+        /// No live games left: the list stays closed.
+        case skip
+    }
+
+    /// 1.19.0 Codex R2 (medium): All live games reopened against the latest front data, not as it closed (a refresh
+    /// while Record or Choose quality was up did not reach the closed list): a sport filter whose games have all ended
+    /// goes (All sports), no live games at all keeps the list closed, and a held row that has gone lands on the first.
+    /// `sport` the filter it closed with; `available` the sports among its games now (`SportHomeRules.sports`); `rows`
+    /// its rows' ids under a filter. Upcoming keeps itself in step (its own filters, an empty state, a gone row's
+    /// neighbour), so it reopens on its held row as before.
+    func reopen(sport: String?, available: [String], rows: (String?) -> [String]) -> Reopen {
+        let all = rows(nil)
+        let filter: String?
+        switch SportHomeRules.listAfterRefresh(sport: sport, available: available, count: all.count) {
+        case .close: return .skip
+        case .allSports: filter = nil
+        case .keep: filter = sport
+        }
+        let ids = filter == nil ? all : rows(filter)
+        guard let first = ids.first else { return .skip }
+        return .open(sport: filter, row: Self.scrollTarget(row, in: ids) ?? first)
+    }
 }
 
 extension SportHoldMenu {

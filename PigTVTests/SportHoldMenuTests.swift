@@ -179,4 +179,30 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertTrue(upcoming.contains("return SportListReturn.scrollTarget(row?.id, in: rows.map(\\.id))"), "Upcoming finds its row")
         XCTAssertTrue(upcoming.contains(".onAppear { scrollToArrival(rows, proxy: proxy) }"), "and the iPad scrolls to it")
     }
+
+    /// Fails before the 1.19.0 Codex R2 fix (medium): the front page's refresh reconciled All live games only while it was
+    /// open, so when the chosen sport's last game ended while Record or Choose quality was up, the return reopened the
+    /// list with that stale filter (the TV drew a zero-row list with neither card nor filter; the iPad an empty one while
+    /// other sports were live). The return now reconciles against the latest data before it reopens.
+    func testAllLiveGamesReopensAgainstTheLatestFrontData() throws {
+        let live = ["Football": ["f1", "f2"], "Cricket": ["c1"]]
+        let rows: ([String: [String]]) -> (String?) -> [String] = { games in
+            { sport in sport.map { games[$0] ?? [] } ?? games.keys.sorted().flatMap { games[$0] ?? [] } }
+        }
+        let back = SportListReturn(list: "live", row: "f2")
+        XCTAssertEqual(back.reopen(sport: "Football", available: ["Cricket", "Football"], rows: rows(live)),
+                       .open(sport: "Football", row: "f2"), "nothing changed: the filter and the held row")
+        let footballOver = ["Cricket": ["c1"]]
+        XCTAssertEqual(back.reopen(sport: "Football", available: ["Cricket"], rows: rows(footballOver)),
+                       .open(sport: nil, row: "c1"), "its sport has ended: All sports, on the first row")
+        XCTAssertEqual(back.reopen(sport: "Football", available: [], rows: rows([:])), .skip, "no live games: stays closed")
+        XCTAssertEqual(back.reopen(sport: nil, available: [], rows: rows([:])), .skip)
+        let heldOver = ["Football": ["f1"], "Cricket": ["c1"]]
+        XCTAssertEqual(back.reopen(sport: "Football", available: ["Cricket", "Football"], rows: rows(heldOver)),
+                       .open(sport: "Football", row: "f1"), "the held game has ended: the first row of the filter")
+        XCTAssertEqual(back.reopen(sport: nil, available: ["Cricket", "Football"], rows: rows(heldOver)),
+                       .open(sport: nil, row: "c1"), "All sports: the first row")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("guard case .open(let filter, let row) = back.reopen("), "the home's return uses it")
+    }
 }

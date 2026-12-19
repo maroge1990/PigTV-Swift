@@ -595,7 +595,18 @@ struct SportHomePage: View {
                 case .reopen:
                     returning = nil
                     guard let shown = SportHomeList(rawValue: back.list) else { return }
-                    arrival = back.row
+                    if shown == .live {
+                        // 1.19.0 Codex R2 (medium): against the latest front data (`SportListReturn.reopen`).
+                        guard let front = model.front else { return }
+                        let base = listBase(.live, front: front)
+                        let rows: (String?) -> [String] = { SportHomeRules.filtered(base, sport: $0, order: order, in: front).map(\.id) }
+                        guard case .open(let filter, let row) = back.reopen(sport: sport, available: SportHomeRules.sports(base, in: front),
+                                                                            rows: rows) else { return }
+                        sport = filter
+                        arrival = row
+                    } else {
+                        arrival = back.row
+                    }
                     openList(shown, keepPlace: shown == .comingUp)
                     return
                 }
