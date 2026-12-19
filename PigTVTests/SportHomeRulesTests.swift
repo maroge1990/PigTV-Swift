@@ -358,7 +358,7 @@ final class SportHomeRulesTests: XCTestCase {
     func testEachLaneEndsWithItsButton() {
         XCTAssertEqual(SportHomeRules.Column.catchUp.buttonTitle, "All recordings")
         XCTAssertEqual(SportHomeRules.Column.liveNow.buttonTitle, "All live games", "no count on the live button")
-        XCTAssertEqual(SportHomeRules.Column.comingUp.buttonTitle, "View upcoming", "A2's label")
+        XCTAssertEqual(SportHomeRules.Column.comingUp.buttonTitle, "View coming up", "item 17: one name, Coming up (placeholder until Mark picks)")
         XCTAssertEqual(SportHomeRules.buttonID(.liveNow), "sport.home.button.liveNow")
         XCTAssertFalse(SportHomeRules.opens(count: 0), "an empty lane has its words and no button")
         #if os(tvOS)

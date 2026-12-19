@@ -555,11 +555,11 @@ controls are not used for live play.
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
   landscape, decided from the room: `SportHomeRules.rows`; with nothing to catch up on, Live now or Coming up takes
   two lanes: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
-  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, View upcoming). Pure
+  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, View coming up). Pure
   rules in `SportHomeRules` (column choice and order, the card cut, marks, scores under the spoiler rules, the Top
   Shelf reveal, first focus); cards in `SportHomeCards`. Catch up is built from the shared recordings list; Live now
   and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
-  `exact`), hold is `SportCardMenu`. All live games and View upcoming open the centred full list (`SportTVListCard` with
+  `exact`), hold is `SportCardMenu`. All live games and View coming up open the centred full list (`SportTVListCard` with
   `unbounded`, the iPad's `SportPadHomeList` in a `PadCard`), one `SportHomeListRequest` per opening. The Apple TV's
   clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The banner carousel, live row and sport
   chips below stay for the iPhone (and the code for the older layouts); no TV or iPad control opens a sport page.

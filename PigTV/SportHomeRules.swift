@@ -38,7 +38,7 @@ nonisolated enum SportHomeRules {
             switch self {
             case .catchUp: "All recordings"
             case .liveNow: "All live games"
-            case .comingUp: "View upcoming"
+            case .comingUp: "View coming up"
             }
         }
 
