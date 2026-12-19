@@ -287,6 +287,10 @@ struct SettingsSportHomePage: View {
             }
             // #438: a lift that leaves the page is put back, nothing saved.
             .onDisappear { putBack() }
+            // #438 (Codex fix check of 728, medium): changes can no longer be saved (a failed save left the page offline):
+            // the lifted tile, disabled now, could take neither its drop nor Back, and the TV's Settings menu stayed
+            // locked; it is put back.
+            .onChange(of: model.canEdit) { _, can in if !can { putBack() } }
     }
 
     // MARK: Pop-ups

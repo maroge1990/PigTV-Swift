@@ -155,4 +155,19 @@ final class SportTileReorderTests: XCTestCase {
         ])
         XCTAssertEqual(SettingsSportHome.tiles(catalog: catalog, follows: saved).map(\.sport), ["Cricket", "Football", "Rugby league"])
     }
+
+    /// 1.20.0 (Mac gate, then Codex fix check of 728): on the TV the Settings menu takes no focus while a tile is lifted,
+    /// and the lock is let go with the lift: a lift ends when changes can no longer be saved (a failed save left the page
+    /// offline, the lifted tile disabled), so the menu never stays locked.
+    func testALiftHoldsTheSettingsMenuOnlyWhileItLasts() throws {
+        let page = try SourceFiles.text("SettingsSportHomeView.swift")
+        XCTAssertTrue(page.contains(".onChange(of: reorder != nil) { _, lifted in holdFocus?.hold(lifted) }"),
+                      "the page holds the menu while a tile is lifted")
+        XCTAssertTrue(page.contains(".onDisappear { holdFocus?.hold(false) }"), "and lets go when it closes")
+        XCTAssertTrue(page.contains(".onChange(of: model.canEdit) { _, can in if !can { putBack() } }"),
+                      "a lift ends when changes can no longer be saved")
+        let settings = try SourceFiles.text("SettingsView.swift")
+        XCTAssertTrue(settings.contains(".disabled(menuLocked)"), "the TV's menu takes no focus while held")
+        XCTAssertTrue(settings.contains(".environment(\\.settingsHoldFocus, SettingsFocusHold { menuLocked = $0 })"))
+    }
 }
