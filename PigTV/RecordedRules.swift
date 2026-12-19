@@ -7,6 +7,10 @@ import Foundation
 // Select several, and where focus goes after a removal. The iPhone keeps its own page (RecordingsView's stack).
 
 nonisolated enum RecordedRules {
+    /// The review question's message lists each part on its own line. A dialog's message may run to several lines; its
+    /// buttons never do (WatchOnTests: no button label is newline-joined).
+    static let messageLineBreak = "\n"
+
     // MARK: The section strip
 
     /// Recorded / Scheduled N / Recurring N. 1.17.0: Scheduled and Recurring open today's Scheduled page and rules list.

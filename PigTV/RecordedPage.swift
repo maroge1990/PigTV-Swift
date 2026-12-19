@@ -256,7 +256,7 @@ struct RecordedPage<Other: View>: View {
                         .padding(.vertical, PigSpacing.l)
                         .padding(.trailing, layout.margin)
                         .padding(.top, RecordedLayout.top)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .pigSlide(from: .trailing)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -304,7 +304,7 @@ struct RecordedPage<Other: View>: View {
             // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
             if model.isFixture {
                 Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.system(size: PigType.caption)).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("fixture.cancels")
             }
         }
@@ -357,7 +357,7 @@ struct RecordedPage<Other: View>: View {
         .padding(.horizontal, layout.margin)
         .padding(.top, RecordedLayout.top)
         #if os(tvOS)
-        .onExitCommand(perform: selecting ? cancelSelecting : nil)
+        .onExitCommand(perform: selecting ? { cancelSelecting() } : nil)
         #endif
     }
 
@@ -421,7 +421,7 @@ struct RecordedPage<Other: View>: View {
                 } message: {
                     Text(reviewing.map { RecordedRules.partLine(name: $0.title, channel: $0.channel_name,
                                                                 day: $0.started.map { RecordingsTV.date(of: $0, now: Date()) }) }
-                        .joined(separator: "\n"))
+                        .joined(separator: RecordedRules.messageLineBreak))
                 }
             } else if hasContent && section == .recorded {
                 RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
@@ -821,8 +821,9 @@ struct RecordedCard: View {
         .clipShape(shape)
         .opacity(state == .watched && selected == nil ? 0.6 : 1)
         .overlay {
+            // #344 / S7 (Mac gate, 1.18.1): chosen is a tint, never an outline (the tick says it too).
             if selected == true {
-                shape.strokeBorder(Color.pigAccent, lineWidth: max(3, metrics.bar))
+                shape.fill(Color.pigSelection).allowsHitTesting(false)
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -1178,7 +1179,7 @@ struct RecordedGroupPanel: View {
                     Spacer(minLength: PigSpacing.s)
                     switch state {
                     case .recording:
-                        Circle().fill(Color.pigDanger).frame(width: 10, height: 10).accessibilityHidden(true)
+                        PigRecordingMark(state: .recording).accessibilityHidden(true)
                         Text(RecordedRules.recordingWord).foregroundStyle(Color.pigLiveText).fontWeight(.semibold)
                     case .unwatched:
                         Text(RecordedRules.unwatchedWord).foregroundStyle(Color.pigAccentText).fontWeight(.bold)

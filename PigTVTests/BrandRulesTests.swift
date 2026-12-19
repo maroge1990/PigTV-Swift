@@ -222,6 +222,7 @@ final class BrandRulesTests: XCTestCase {
         "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeHeadingStyle",
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
+        "RecordedRowStyle", // 1.17.0: the Recordings pop-ups' and panels' rows
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [

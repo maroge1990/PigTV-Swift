@@ -110,6 +110,8 @@ struct RecordingView: View {
     @State private var watchPress: UUID?
     /// 1.17.0 (Codex R2 high): Delete of one still recording asks "Stop and delete …?" first.
     @State private var askingStop = false
+    /// 1.17.0 (Codex R2 high): a recording still being made asks before Delete (its capture stops and is erased).
+    private var deleteAsksFirst: Bool { item.status == "recording" }
     @Environment(\.dismiss) private var dismiss
     @FocusState private var playFocused: Bool
     #if os(iOS)
@@ -358,7 +360,7 @@ struct RecordingView: View {
             // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes.
             // 1.17.0 (Codex R2 high): one still recording asks first (its capture stops and is erased).
             Button {
-                if item.status == "recording" { askingStop = true; return }
+                if deleteAsksFirst { askingStop = true; return }
                 model.deleteWithUndo(item, presenter: presenter)
                 dismiss()
             } label: { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }

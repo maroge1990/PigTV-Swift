@@ -6,7 +6,8 @@ import XCTest
 /// delete of several (`deleteSeveralWithUndo` did not exist).
 @MainActor
 final class RecordedDeleteTests: XCTestCase {
-    private func server(_ log: Locked<[String]>) throws -> LocalHTTPServer {
+    /// `listed`: what GET /api/recordings answers after a delete (the server's library: a refused one is still in it).
+    private func server(_ log: Locked<[String]>, listed: String = "[]") throws -> LocalHTTPServer {
         try LocalHTTPServer { request in
             log.value.append("\(request.method) \(request.path)")
             switch (request.method, request.path) {
@@ -14,7 +15,9 @@ final class RecordedDeleteTests: XCTestCase {
                 return .json(#"{"success":true}"#)
             case ("DELETE", "/api/recordings/43"):
                 return .json(#"{"error":"Share offline"}"#, status: 500)
-            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"):
+            case ("GET", "/api/recordings"):
+                return .json(listed)
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings/rules"):
                 return .json("[]")
             default:
                 return .notFound
@@ -67,9 +70,13 @@ final class RecordedDeleteTests: XCTestCase {
     /// Codex fix checks (medium): a delete still on its way at Sign out, left with no answer, stays in the removal log
     /// and the session signed in next is told to send it (before, it was dropped with its retired model).
     func testADeleteLeftWithNoAnswerAtSignOutIsKeptForTheNextSession() async throws {
-        let log = Locked<[String]>([])
-        let http = try server(log)
-        let model = try model(http)
+        // Mac gate (1.18.1): "no answer" is a request that is lost on its way (a stopped local server could leave it
+        // waiting on the simulator, so nothing ended within the test's wait).
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [NoAnswerProtocol.self]
+        let model = BrowseModel(client: APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                                                  session: URLSession(configuration: configuration), accountID: 1), accountID: 1)
+        model.removalLog = PendingRemovalLog(defaults: defaults)
         model.recordings = try [40, 41].map(recording)
         let presenter = presenter()
         let told = Locked(0)
@@ -79,14 +86,18 @@ final class RecordedDeleteTests: XCTestCase {
             if !model.removalLog.inFlight.isEmpty, told.value == 2 { markedWhenTold.value = true }
         }
         defer { BrowseModel.keptForReplay = nil }
+        model.publishesTopShelf = false
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
-        http.stop() // no answer
         model.markSigningOut()
         presenter.commitPendingUndo()
+        // Sign out then retires the session's model (AppModel.clearSession): its reads of the lost deletes stop, so each
+        // flight ends (before, the test never retired it, and the reads went on).
+        await waitUntil { model.actionError != nil }
+        model.retirePrivateCaches()
         await waitUntil { model.removalLog.inFlight.isEmpty && told.value >= 2 }
         let scope = try XCTUnwrap(model.removalScope)
         XCTAssertEqual(Set(model.removalLog.pending(scope: scope).map(\.id)), [40, 41], "both kept for the next sign-in")
-        XCTAssertGreaterThanOrEqual(told.value, 2, "the next session is told once each flight ends")
+        XCTAssertGreaterThanOrEqual(told.value, 2, "the next session is told once each flight ends (in flight: \(model.removalLog.inFlight), error: \(model.actionError ?? "none"), pending: \(model.recordingStore.pendingRemovals))")
         XCTAssertFalse(markedWhenTold.value, "told after the flights' markers are cleared, so a replay does not skip them")
     }
 
@@ -112,7 +123,8 @@ final class RecordedDeleteTests: XCTestCase {
     func testABatchWithOneRefusalSaysWhichWhateverTheOrder() async throws {
         for order in [[43, 40], [40, 43]] {
             let log = Locked<[String]>([])
-            let http = try server(log)
+            // Mac gate (1.18.1): the library read after 40's delete still has 43, as the server keeps it.
+            let http = try server(log, listed: #"[{"id":43,"title":"Day 43","status":"completed"}]"#)
             defer { http.stop() }
             let model = try model(http)
             model.recordings = try order.map(recording)
@@ -152,4 +164,12 @@ final class RecordedDeleteTests: XCTestCase {
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
         XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted with its file")
     }
+}
+
+/// Every request is lost on its way: no answer (URLError), as a server that went away mid-request.
+private final class NoAnswerProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
+    override func stopLoading() {}
 }
