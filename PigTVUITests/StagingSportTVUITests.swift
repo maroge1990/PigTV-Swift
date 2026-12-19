@@ -255,7 +255,9 @@ final class StagingSportTVUITests: XCTestCase {
         XCTAssertTrue(sportItem.waitForExistence(timeout: 20) && focus(app, on: sportItem, presses: 12),
                       "no Sport item in Settings: \(focused(app).identifier)")
         press(.select)
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.row.'"))
+        // #436 (Board D2): My sports is a tile per sport; a press would follow or stop following, so this read-only walk
+        // only ever holds a followed tile (its Choose competitions), never presses one.
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.' AND value BEGINSWITH 'On'"))
         guard rows.firstMatch.waitForExistence(timeout: 20) else {
             XCTFail("no Sport page in Settings")
             note("staging-sport-log", log.joined(separator: "\n"))
@@ -264,12 +266,15 @@ final class StagingSportTVUITests: XCTestCase {
         // Into the page with Right: steering by frames would move down the menu, and the page follows the menu.
         press(.right)
         Thread.sleep(forTimeInterval: 1)
-        // Read-only: Down to the first sport row and select only that, never the switches above it.
-        for _ in 0..<15 where focused(app).identifier.hasPrefix("settings.sport.") && !focused(app).identifier.hasPrefix("settings.sport.row.") {
+        // Read-only: Down to the tiles, then Right to the first followed one; never a press on a switch or a tile.
+        for _ in 0..<15 where focused(app).identifier.hasPrefix("settings.sport.") && !focused(app).identifier.hasPrefix("settings.sport.tile.") {
             press(.down)
         }
-        guard focused(app).identifier.hasPrefix("settings.sport.row.") else {
-            XCTFail("could not reach a sport row in Settings › Sport: focus on \(focused(app).identifier)")
+        for _ in 0..<14 where focused(app).identifier.hasPrefix("settings.sport.tile.") && !((focused(app).value as? String) ?? "").hasPrefix("On") {
+            press(.right)
+        }
+        guard focused(app).identifier.hasPrefix("settings.sport.tile."), ((focused(app).value as? String) ?? "").hasPrefix("On") else {
+            XCTFail("could not reach a followed sport's tile in Settings › Sport: focus on \(focused(app).identifier)")
             note("staging-sport-log", log.joined(separator: "\n"))
             return
         }
@@ -277,8 +282,8 @@ final class StagingSportTVUITests: XCTestCase {
         log.append("settings: rows \(rows.allElementsBoundByIndex.map(\.identifier)), spoilerFree "
                    + "\(app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch.value ?? "?"), failed \(any["settings.sport.failed"].exists)")
         attach(app, "settings-sport")
-        press(.select)
-        // 1.16.0 (Mock 10): a sport row opens Choose competitions.
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
+        // 1.16.0 (Mock 10), #436: holding a followed sport's tile opens Choose competitions.
         if app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 10) {
             Thread.sleep(forTimeInterval: 1)
             attach(app, "settings-sport-first-sport")

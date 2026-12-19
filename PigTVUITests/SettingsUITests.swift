@@ -65,7 +65,7 @@ final class SettingsUITests: XCTestCase {
         let tops = items.map(\.frame.minY)
         XCTAssertEqual(tops, tops.sorted(), "the menu reads Sport, TV Guide, Account, Appearance, Labs, Diagnostics, About")
         // The fixture opened Sport: its page is beside the menu.
-        let football = app.buttons["settings.sport.row.Football"]
+        let football = app.buttons["settings.sport.tile.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10))
         XCTAssertGreaterThan(football.frame.minX, items[0].frame.maxX, "the page is beside the menu, not below it")
         intoTheMenu(app)
@@ -166,19 +166,17 @@ final class SettingsUITests: XCTestCase {
         let scores = app.staticTexts["settings.sport.heading.scores"]
         let yourSport = app.staticTexts["settings.sport.heading.competitions"]
         XCTAssertTrue(scores.exists && yourSport.exists, app.debugDescription)
-        let football = app.buttons["settings.sport.row.Football"]
-        // 1.16.0 (Mock 8): a sport row lists its competitions; the followed names are My favourites.
-        XCTAssertEqual(football.value as? String, "Premier League, Champions League", "the competitions")
-        // Codex round 1 (M1): the row reads its displayed number, in the account's order.
-        XCTAssertTrue(football.label.hasPrefix("1, Football"), football.label)
-        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].label.hasPrefix("2, Cricket"),
-                      app.buttons["settings.sport.row.Cricket"].label)
+        let football = app.buttons["settings.sport.tile.Football"]
+        // 1.16.0 (Mock 8), 1.19.0 (#436): a followed sport's tile reads its competitions; the followed names are My favourites.
+        XCTAssertEqual(football.value as? String, "On, Premier League, Champions League", "the competitions")
+        XCTAssertEqual(football.label, "Football")
+        XCTAssertEqual(yourSport.label, "My sports", "#435")
         XCTAssertFalse(app.staticTexts["settings.sport.delay.value"].exists, "Score delay's stepper is one level down")
         let delayRow = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delayRow.waitForExistence(timeout: 5))
         XCTAssertLessThan(scores.frame.maxY, hide.frame.minY, "Scores comes first")
         XCTAssertGreaterThan(delayRow.frame.minY, hide.frame.maxY, "Score delay follows Hide scores")
-        XCTAssertGreaterThan(yourSport.frame.minY, delayRow.frame.maxY, "then My competitions")
+        XCTAssertGreaterThan(yourSport.frame.minY, delayRow.frame.maxY, "then My sports")
         XCTAssertGreaterThan(football.frame.minY, yourSport.frame.maxY)
         // README departure 3: no "Sport" page title beside the menu (the selected menu row says it).
         let pageTitles = app.staticTexts.matching(NSPredicate(format: "label == 'Sport'")).allElementsBoundByIndex

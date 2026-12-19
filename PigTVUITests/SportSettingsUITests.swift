@@ -1,8 +1,8 @@
 import XCTest
 
 #if os(tvOS)
-// #200 (C-U): Settings › Sport on the offline fixture (PIGTV_UI_TEST_SCREEN=settings-sport): the section shows a
-// suggestion, the spoiler-free switch and the followed sports, and a sport opens its page with the remote.
+// #200 (C-U): Settings › Sport on the offline fixture (PIGTV_UI_TEST_SCREEN=settings-sport): the spoiler-free switch,
+// the sport tiles (#436) and the favourites; a followed sport's tile opens its competitions with a hold.
 // PIGTV_SCREENSHOT_DIR (passed as TEST_RUNNER_PIGTV_SCREENSHOT_DIR) also saves the screenshots there.
 final class SportSettingsUITests: XCTestCase {
     private func focused(_ app: XCUIApplication) -> XCUIElement {
@@ -20,8 +20,9 @@ final class SportSettingsUITests: XCTestCase {
         }
     }
 
-    /// 1.16.0 (Mock 8, Mock 10): Scores, My competitions (each sport's competitions) and My favourites; a sport opens Choose
-    /// competitions with focus on its first competition, and Menu returns focus to the sport.
+    /// 1.16.0 (Mock 8, Mock 10), 1.19.0 (#436, Board D2): Scores, My sports (a tile per catalogue sport, followed ones
+    /// on with their competitions) and My favourites; holding a followed tile opens Choose competitions with focus on a
+    /// competition, and Menu returns focus to the tile.
     @MainActor
     func testTheSectionShowsTheFollowsAndOpensASport() throws {
         continueAfterFailure = false
@@ -32,15 +33,18 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
         let any = app.descendants(matching: .any)
-        let football = app.buttons["settings.sport.row.Football"]
+        let football = app.buttons["settings.sport.tile.Football"]
         XCTAssertTrue(football.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].exists)
-        XCTAssertEqual(football.value as? String, "Premier League, Champions League", "its competitions")
+        XCTAssertEqual(football.value as? String, "On, Premier League, Champions League", "followed, with its competitions")
+        XCTAssertEqual(app.buttons["settings.sport.tile.Cricket"].value as? String, "On, International (men)")
+        XCTAssertEqual(app.buttons["settings.sport.tile.Rugby league"].value as? String, "Off", "every catalogue sport is a tile")
+        XCTAssertEqual(app.buttons["settings.sport.tile.Tennis"].value as? String, "Off")
+        XCTAssertFalse(app.buttons["settings.sport.add"].exists, "#436: no + Add sport")
+        XCTAssertFalse(app.buttons["settings.sport.row.Football"].exists, "#436: no sport rows")
         XCTAssertFalse(app.buttons["settings.sport.suggestion.add.League Cup"].exists, "1.16.0: no suggestions on this page")
         let spoilers = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         XCTAssertTrue(spoilers.exists)
         XCTAssertEqual(spoilers.value as? String, "On")
-        XCTAssertTrue(app.buttons["settings.sport.add"].exists, "+ Add sport")
         for id in ["Football.Arsenal", "Football.Liverpool", "Cricket.Australia"] {
             XCTAssertTrue(any["settings.sport.favourite.\(id)"].exists, "the favourite \(id)")
         }
@@ -49,16 +53,9 @@ final class SportSettingsUITests: XCTestCase {
 
         // D-44 batch 6: the Sport page sits beside the Settings menu; #279 (Apple 201): pressing the menu's Sport item opens
         // it and moves focus inside.
-        var reached = false
-        for _ in 0..<14 {
-            if football.hasFocus { reached = true; break }
-            XCUIRemote.shared.press(focused(app).identifier == "settings.menu.sport" ? .select
-                                    : focused(app).identifier.hasPrefix("settings.menu.") ? .up : .down)
-            _ = waitUntil(1) { football.hasFocus }
-        }
-        XCTAssertTrue(reached, "focus never reached Football: \(focused(app).identifier)")
+        reachTile(app, "Football")
         attach(app, "settings-sport-section")
-        XCUIRemote.shared.press(.select)
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
 
         let first = any["settings.competitions.Premier League"]
         XCTAssertTrue(first.waitForExistence(timeout: 5), "Choose competitions did not open")
@@ -66,11 +63,34 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertEqual(first.value as? String, "On")
         XCTAssertEqual(any["settings.competitions.A-League"].value as? String, "Off")
         XCTAssertTrue(any["settings.competitions.search"].exists, "Search competitions")
+        XCTAssertEqual(football.value as? String, "On, Premier League, Champions League", "the hold did not also press the tile")
         attach(app, "settings-sport-competitions")
 
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { football.hasFocus }, "Menu did not return to Football: \(focused(app).identifier)")
         XCTAssertFalse(first.exists, "the pop-up closed")
+    }
+
+    /// Down from the tab bar into the page (Select on the menu's Sport), then across the tiles by their frames, until
+    /// `sport`'s tile has focus.
+    @MainActor
+    private func reachTile(_ app: XCUIApplication, _ sport: String) {
+        let target = app.buttons["settings.sport.tile.\(sport)"]
+        for _ in 0..<20 {
+            if target.hasFocus { break }
+            let now = focused(app)
+            let id = now.identifier
+            let press: XCUIRemote.Button
+            if id == "settings.menu.sport" { press = .select }
+            else if id.hasPrefix("settings.menu.") { press = .up }
+            else if id.hasPrefix("settings.sport.tile.") {
+                let at = now.frame, goal = target.frame
+                press = goal.minY > at.maxY ? .down : goal.maxY < at.minY ? .up : goal.midX > at.midX ? .right : .left
+            } else { press = .down }
+            XCUIRemote.shared.press(press)
+            _ = waitUntil(1) { target.hasFocus }
+        }
+        XCTAssertTrue(target.hasFocus, "focus never reached \(sport): \(focused(app).identifier)")
     }
 
     /// 1.3.1 (Mark's photo): with a full account the page scrolls, and the tab bar stays on screen over it: nothing of the
@@ -86,8 +106,9 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
         app.launch()
         let first = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
-        let last = app.buttons["settings.sport.row.Golf"]
-        XCTAssertTrue(app.buttons["settings.sport.row.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        // #436: the page's last control is My favourites' "+ Add favourite", under the tiles and the favourites.
+        let last = app.buttons["settings.sport.favourite.add"]
+        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         walk(app, to: first)
         Thread.sleep(forTimeInterval: 1) // the focus move settles
         attach(app, "settings-sport-many-top")
@@ -146,72 +167,57 @@ final class SportSettingsUITests: XCTestCase {
         return drawn ? pixels : nil
     }
 
-    // MARK: Build 2 D10/D14: moving a sport (hold Select, Up/Down, Select drops, Menu cancels)
+    // MARK: #436 (Board D2): the sport tiles (a press follows or stops, a hold opens a followed sport's competitions)
 
-    /// Opens Settings › Sport on the fixture (Football, then Cricket) and focuses Cricket, the second sport.
     @MainActor
-    private func launchOnCricket() -> XCUIApplication {
+    private func launchOnTiles() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        let football = app.buttons["settings.sport.row.Football"]
-        let cricket = app.buttons["settings.sport.row.Cricket"]
-        XCTAssertTrue(football.waitForExistence(timeout: 10), app.debugDescription)
-        for _ in 0..<16 {
-            if cricket.hasFocus { break }
-            let id = focused(app).identifier
-            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up : .down)
-            _ = waitUntil(1) { cricket.hasFocus }
-        }
-        XCTAssertTrue(cricket.hasFocus, "focus never reached Cricket: \(focused(app).identifier)")
-        XCTAssertTrue(label(app, "Football").hasPrefix("1, Football"))
-        XCTAssertTrue(label(app, "Cricket").hasPrefix("2, Cricket"))
-        XCTAssertFalse(app.staticTexts["settings.sport.reorderHint"].exists, "1.4.2 (item 11): no hint under the list")
+        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         return app
     }
 
-    private func label(_ app: XCUIApplication, _ sport: String) -> String {
-        app.buttons["settings.sport.row.\(sport)"].label
-    }
-
-    /// Hold Select on the second sport, Up, Select: it is first now, saved, and its page did not open.
+    /// A tile not followed: a hold does nothing (no pop-up, still off); a press follows it with its first competition;
+    /// a press again stops following at once with the Undo toast, no question; Undo brings it back.
     @MainActor
-    func testHoldUpAndSelectMovesTheSecondSportFirst() throws {
+    func testATilesPressFollowsAndStopsWithUndoAndItsHoldDoesNothingWhenNotFollowed() throws {
         continueAfterFailure = false
-        let app = launchOnCricket()
+        let app = launchOnTiles()
+        let rugby = app.buttons["settings.sport.tile.Rugby league"]
+        reachTile(app, "Rugby league")
         XCUIRemote.shared.press(.select, forDuration: 1.2)
-        XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1), "the hold opened Choose competitions")
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "Up did not move Cricket: \(label(app, "Cricket"))")
-        XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"), "the other row renumbers live")
-        attach(app, "settings-sport-reorder-lifted")
+        XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1),
+                       "a hold on a sport not followed opened Choose competitions")
+        XCTAssertEqual(rugby.value as? String, "Off", "the hold did not also press the tile")
         XCUIRemote.shared.press(.select)
-        XCTAssertFalse(app.descendants(matching: .any)["settings.competitions"].waitForExistence(timeout: 1), "Select drops the sport, it does not open it")
-        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "the drop did not keep the order")
-        XCTAssertTrue(label(app, "Football").hasPrefix("2, Football"))
-        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].hasFocus, "focus stays on the sport moved")
-        // Dropped: Down now moves focus, not the sport.
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(3) { app.buttons["settings.sport.row.Football"].hasFocus }, "focus: \(focused(app).identifier)")
-        XCTAssertTrue(label(app, "Cricket").hasPrefix("1, Cricket"))
+        XCTAssertTrue(waitUntil(5) { rugby.value as? String == "On, NRL" }, "a press did not follow: \(rugby.value ?? "")")
+        attach(app, "settings-sport-tile-followed")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { rugby.value as? String == "Off" }, "a press did not stop following")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "no question")
+        let undo = app.buttons["undo.toast.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Stopped following Rugby league"].exists)
+        XCTAssertTrue(waitUntil(5) { undo.hasFocus }, "Undo is not focused: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { rugby.value as? String == "On, NRL" }, "Undo did not bring Rugby league back")
     }
 
-    /// Hold, Up, Menu: the old order comes back and Settings stays open.
+    /// Four tiles to a row, the cards' corner radius: the fixture's four catalogue sports are one row, left to right in
+    /// the catalogue's order.
     @MainActor
-    func testMenuCancelsTheMoveAndStaysInSettings() throws {
+    func testTheTilesAreFourToARowInTheCataloguesOrder() throws {
         continueAfterFailure = false
-        let app = launchOnCricket()
-        XCUIRemote.shared.press(.select, forDuration: 1.2)
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("1, Cricket") }, "Up did not move Cricket: \(label(app, "Cricket"))")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil(3) { self.label(app, "Cricket").hasPrefix("2, Cricket") }, "Menu did not put Cricket back")
-        XCTAssertTrue(label(app, "Football").hasPrefix("1, Football"))
-        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].exists, "Menu left Settings › Sport")
-        XCTAssertTrue(app.buttons["settings.sport.row.Cricket"].hasFocus, "focus stays on the sport")
-        attach(app, "settings-sport-reorder-cancelled")
+        let app = launchOnTiles()
+        let tiles = ["Football", "Cricket", "Rugby league", "Tennis"].map { app.buttons["settings.sport.tile.\($0)"] }
+        for tile in tiles { XCTAssertTrue(tile.exists, "missing \(tile)") }
+        let rows = Set(tiles.map { Int($0.frame.minY.rounded()) })
+        XCTAssertEqual(rows.count, 1, "one row of four: \(tiles.map(\.frame))")
+        XCTAssertEqual(tiles.map(\.frame.minX), tiles.map(\.frame.minX).sorted(), "the catalogue's order")
+        attach(app, "settings-sport-tiles")
     }
 }
 #endif

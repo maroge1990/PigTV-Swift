@@ -21,12 +21,12 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        XCTAssertTrue(app.buttons["settings.sport.row.Football"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         return app
     }
 
     /// From the menu into the page, then about the page until `target` has focus (Down through the rows, then across the
-    /// favourites' grid by its frames).
+    /// sport tiles and the favourites' grid by their frames).
     @MainActor
     private func reach(_ target: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<30 {
@@ -36,7 +36,7 @@ final class SettingsSportPopUpsUITests: XCTestCase {
             let press: XCUIRemote.Button
             if id == "settings.menu.sport" { press = .select }
             else if id.hasPrefix("settings.menu.") { press = .up }
-            else if id.hasPrefix("settings.sport.favourite.") {
+            else if id.hasPrefix("settings.sport.favourite.") || id.hasPrefix("settings.sport.tile.") {
                 let at = now.frame, goal = target.frame
                 press = goal.minY > at.maxY ? .down : goal.maxY < at.minY ? .up : goal.midX > at.midX ? .right : .left
             } else { press = .down }
@@ -124,35 +124,41 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { arsenal.value as? String == "Records every game" }, "Undo did not bring the rule back")
     }
 
-    /// Mock 10: a competition's switch saves at once; the last one off stops following the sport (row gone, pop-up closed).
+    /// Mock 10, #436 (Board D2): holding a followed sport's tile opens Choose competitions; a switch saves at once, but
+    /// the sport's last competition can't be switched off there. Pressing the tile stops following at once, with Undo.
     @MainActor
-    func testTheLastCompetitionOffRemovesTheSport() throws {
+    func testTheLastCompetitionStaysOnAndTheTileStopsTheSport() throws {
         let app = launch()
         let any = app.descendants(matching: .any)
-        let cricket = app.buttons["settings.sport.row.Cricket"]
+        let cricket = app.buttons["settings.sport.tile.Cricket"]
         reach(cricket, in: app)
-        XCUIRemote.shared.press(.select)
+        XCUIRemote.shared.press(.select, forDuration: 1.2)
         let only = any["settings.competitions.Cricket"]
-        XCTAssertTrue(waitUntil(5) { only.hasFocus }, "focus is not on the first competition: \(focused(app).identifier)")
+        let bbl = any["settings.competitions.BBL"]
+        XCTAssertTrue(bbl.waitForExistence(timeout: 5), "the hold did not open Choose competitions")
+        XCTAssertTrue(waitUntil(5) { bbl.hasFocus || only.hasFocus }, "focus is not on a competition: \(focused(app).identifier)")
         XCTAssertEqual(only.value as? String, "On")
-        XCTAssertEqual(any["settings.competitions.BBL"].value as? String, "Off")
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(5) { any["settings.competitions.BBL"].hasFocus })
+        XCTAssertFalse(only.isEnabled, "the sport's last competition can't be switched off here")
+        XCTAssertEqual(bbl.value as? String, "Off")
+        XCTAssertEqual(cricket.value as? String ?? "", "On, International (men)", "the hold did not also press the tile")
+        if !bbl.hasFocus { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(waitUntil(5) { bbl.hasFocus })
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { any["settings.competitions.BBL"].value as? String == "On" }, "BBL was not added")
+        XCTAssertTrue(waitUntil(5) { bbl.value as? String == "On" }, "BBL was not added")
+        XCTAssertTrue(waitUntil(5) { only.isEnabled }, "with two on, either can go")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { any["settings.competitions.BBL"].value as? String == "Off" }, "BBL was not removed")
-        XCUIRemote.shared.press(.up)
-        XCTAssertTrue(waitUntil(5) { only.hasFocus })
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { !cricket.exists }, "the sport's last competition off did not remove Cricket")
+        XCTAssertTrue(waitUntil(5) { bbl.value as? String == "Off" }, "BBL was not removed")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(5) { cricket.hasFocus }, "Menu did not return to the tile: \(focused(app).identifier)")
         XCTAssertFalse(only.exists, "the pop-up closed")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { cricket.value as? String == "Off" }, "a press did not stop following Cricket")
         let undo = app.buttons["undo.toast.undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Stopped following Cricket"].exists)
         XCTAssertTrue(waitUntil(5) { undo.hasFocus }, "Undo is not focused: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(cricket.waitForExistence(timeout: 5), "Undo did not bring Cricket back")
+        XCTAssertTrue(waitUntil(5) { (cricket.value as? String ?? "").hasPrefix("On") }, "Undo did not bring Cricket back")
     }
 
     /// Mock 11: Add favourite opens with focus on its search, and Menu returns to its card.
@@ -213,7 +219,8 @@ final class IPadSettingsSportPopUpsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
-        XCTAssertTrue(app.buttons["settings.sport.row.Football"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.tile.Football"].firstMatch.waitForExistence(timeout: 15),
+                      app.debugDescription)
         sleep(2) // the fixture's follows apply after the page appears
         return app
     }

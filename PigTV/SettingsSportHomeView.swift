@@ -42,7 +42,11 @@ nonisolated enum SettingsSportHomeMetrics {
     static let cardLine: Font = .system(size: PigType.secondary)
     static let popUpTitle: Font = .system(size: PigType.sectionTitle, weight: .heavy)
     static let popUpSubtitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let addSport: Font = .system(size: PigType.caption, weight: .bold)
+    /// #436: the sport tiles (Board D2: four to a row).
+    static let tileHeight: CGFloat = 164
+    static let tilePadding: CGFloat = 18
+    static let tileTitle: Font = .system(size: PigType.cardTitle, weight: .bold)
+    static let tileLine: Font = .system(size: PigType.secondary)
     static let small: Font = .system(size: PigType.caption)
     static let rowTitle: Font = .system(size: PigType.body, weight: .bold)
     #else
@@ -68,7 +72,12 @@ nonisolated enum SettingsSportHomeMetrics {
     static let cardLine: Font = .system(size: PigPadType.meta)
     static let popUpTitle: Font = .system(size: PigPadType.heading, weight: .heavy)
     static let popUpSubtitle: Font = .system(size: PigPadType.table, weight: .semibold)
-    static let addSport: Font = .subheadline.weight(.semibold)
+    /// #436: the sport tiles (Board D2: four to a row); the TV's switch drawn at three quarters.
+    static let tileHeight: CGFloat = 140
+    static let tilePadding: CGFloat = 14
+    static let tileTitle: Font = .system(size: PigPadType.cardTitle, weight: .bold)
+    static let tileLine: Font = .system(size: PigPadType.label)
+    static let tileSwitchScale: CGFloat = 0.75
     static let small: Font = .footnote
     static let rowTitle: Font = .body.weight(.semibold)
     #endif
@@ -90,6 +99,9 @@ nonisolated enum SettingsSportHomeMetrics {
     #else
     static let listRoom: CGFloat = 0
     #endif
+
+    /// #436: a sport tile not followed is drawn slightly muted (Board D2).
+    static let tileMuted: Double = 0.6
 
     /// The pop-up lists' rows' inset each side: the focus room on the TV; #434: on the iPad the switch rows sit inside
     /// the card's content edge (`SettingsPadPopUp.rowInset`).
@@ -169,14 +181,13 @@ struct SettingsSportHomePage: View {
     @State private var afterClose: (@MainActor () -> Void)?
     #if os(tvOS)
     @State private var route: SportSettingsRoute?
-    /// Build 2 D10/D14 (kept): hold Select on a sport to move it, Up/Down, Select drops it (saved), Menu puts it back.
-    @State private var reorder: SportReorder?
-    @State private var savingOrder: [String]?
-    @FocusState private var focusedSport: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// #436: a hold on a tile is not also its press (Select's release after the hold).
+    @State private var holdGuard = SettingsSportHome.TileHoldGuard()
     #else
-    /// R9 (iPad): Add a sport opens as a step in place of the page.
+    /// R9 (iPad): an older server's name picker opens as a step in place of the page.
     @Environment(\.settingsSteps) private var steps
+    /// #436: the tile under the iPad's pointer (its secondary click opens Choose competitions).
+    @State private var pointerTile: String?
     #endif
 
     init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
@@ -199,10 +210,6 @@ struct SettingsSportHomePage: View {
         let drawsTitle = showsTitle
         #endif
         SettingsPageBody(title: title, showsTitle: drawsTitle) { content }
-            #if os(iOS)
-            // #317: the sports always show their reorder handles (the drop is saved at once).
-            .environment(\.editMode, .constant(.active))
-            #endif
             #if os(tvOS)
             .detailCover(item: $route) { route in
                 switch route {
@@ -214,6 +221,10 @@ struct SettingsSportHomePage: View {
             }
             #endif
             .pigPopUp(item: $popUp, afterClose: runAfterClose) { shown in popUpCard(shown) }
+            #if os(tvOS)
+            // #436: the pop-up a hold opened took Select's release: nothing is held once it has gone.
+            .onChange(of: popUp) { _, now in if now == nil { holdGuard.reset() } }
+            #endif
             .task { await model.loadRecording() }
             .task { await delay.load() }
             .task { await browse.loadRecordingsIfStale(quietly: true) }
@@ -307,25 +318,16 @@ struct SettingsSportHomePage: View {
             statusLines
             if let follows = model.follows {
                 heading("Scores", id: "settings.sport.heading.scores")
-                spoilerRow(follows.spoilerFree).disabled(reorder != nil)
-                if delay.shown { scoreDelayRow.disabled(reorder != nil) }
-                competitionsHeading.padding(.top, PigSpacing.s)
-                ForEach(Array(shownSports(follows).enumerated()), id: \.element.sport) { index, entry in
-                    sportRow(entry, number: index + 1)
-                }
-                if follows.sports.isEmpty { noSports }
+                spoilerRow(follows.spoilerFree)
+                if delay.shown { scoreDelayRow }
+                sportsHeading.padding(.top, PigSpacing.s)
+                sportTiles(follows)
                 heading("My favourites", id: "settings.sport.heading.favourites").padding(.top, PigSpacing.s)
-                favourites(follows).disabled(reorder != nil)
+                favourites(follows)
             } else {
                 loadingOrFailed
             }
         }
-        // D14: the other rows slide past the moving sport (0.3 s); none under Reduce Motion.
-        .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
-        .onChange(of: focusedSport) { _, now in
-            if let moving = reorder?.moving, now != moving { focusedSport = moving }
-        }
-        .onDisappear { reorder = nil }
         #else
         Section { statusLines }
         if let follows = model.follows {
@@ -335,12 +337,10 @@ struct SettingsSportHomePage: View {
                 if delay.shown { SportScoreDelayRow(delay: delay) }
             } header: { heading("Scores", id: "settings.sport.heading.scores") }
             Section {
-                ForEach(Array(follows.sports.enumerated()), id: \.element.sport) { index, entry in
-                    sportRow(entry, number: index + 1)
-                }
-                .onMove(perform: model.canEdit ? { from, to in Task { await model.moveSports(from: from, to: to) } } : nil)
-                if follows.sports.isEmpty { noSports.listRowBackground(Color.clear) }
-            } header: { competitionsHeading }
+                sportTiles(follows)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            } header: { sportsHeading }
             Section {
                 favourites(follows)
                     .listRowBackground(Color.clear)
@@ -380,7 +380,7 @@ struct SettingsSportHomePage: View {
         }
     }
 
-    /// Words only (the empty-states standard): "+ Add sport" in the heading above is the action.
+    /// Words only (the empty-states standard): no sport to draw a tile for yet (the catalogue not read).
     private var noSports: some View {
         Text(PageWords.noSportsTitle).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
             .accessibilityIdentifier("settings.sport.empty")
@@ -427,144 +427,132 @@ struct SettingsSportHomePage: View {
     }
     #endif
 
-    // MARK: My competitions
+    // MARK: My sports (#436, Board D2: the sport tiles)
 
-    private var competitionsHeading: some View {
-        HStack(alignment: .center, spacing: PigSpacing.m) {
-            heading(SettingsSportHome.mySports, id: "settings.sport.heading.competitions")
-            Spacer(minLength: PigSpacing.m)
-            addSportButton
-        }
-        .textCase(nil)
+    /// "My sports" (#435). No "+ Add sport" (#436): every sport is a tile below.
+    private var sportsHeading: some View {
+        heading(SettingsSportHome.mySports, id: "settings.sport.heading.competitions")
     }
 
-    private var addSportButton: some View {
-        Button(action: addSport) {
-            Text("+ Add sport").font(M.addSport).foregroundStyle(Color.pigAccentText).lineLimit(1)
-                #if os(tvOS)
-                .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.xs)
-                #else
-                .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
-                .background(Color.pigAccent.opacity(0.14), in: Capsule())
-                .frame(minHeight: CGFloat(PadMetrics.minTarget))
-                .contentShape(Rectangle())
+    /// The catalogue's sports as tiles, 4 to a row (Board D2): a press follows or stops following, a hold on a followed
+    /// tile opens its Choose competitions. Words only when there is nothing to draw (the catalogue not read yet).
+    @ViewBuilder
+    private func sportTiles(_ follows: SportFollows) -> some View {
+        let tiles = SettingsSportHome.tiles(catalog: model.catalog, follows: follows)
+        let columns = SettingsSportHome.tileColumns
+        if tiles.isEmpty {
+            noSports
+        } else {
+            #if os(tvOS)
+            // Rows of four, each a focus section across the page (as My favourites), so Down reaches the next row, also
+            // a shorter last one.
+            VStack(alignment: .leading, spacing: M.gridGap) {
+                ForEach(Array(stride(from: 0, to: tiles.count, by: columns)), id: \.self) { start in
+                    HStack(spacing: M.gridGap) {
+                        ForEach(tiles[start..<min(start + columns, tiles.count)]) { tile in
+                            sportTile(tile).frame(maxWidth: .infinity)
+                        }
+                        ForEach(0..<(columns - min(columns, tiles.count - start)), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
+                        }
+                    }
+                    .focusSection()
+                }
+            }
+            // #422: the focused tile's lift and ring stay inside the page.
+            .padding(.horizontal, M.gridRoom).padding(.vertical, M.gridRoom)
+            .focusSection()
+            #else
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: columns), alignment: .leading,
+                      spacing: M.gridGap) {
+                ForEach(tiles) { sportTile($0) }
+            }
+            #endif
+        }
+    }
+
+    /// One tile: the sport (up to two lines), its one small grey line when followed (the names when they fit on one
+    /// line, else "N of M competitions"), the switch, the sport's line art in the corner; a tile not followed is muted.
+    private func sportTile(_ tile: SettingsSportHome.SportTile) -> some View {
+        let face = VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2)
+                .multilineTextAlignment(.leading)
+            if tile.followed, let names = tile.names, let count = tile.count {
+                ViewThatFits(in: .horizontal) {
+                    Text(names).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    Text(count).lineLimit(1).truncationMode(.tail)
+                }
+                .font(M.tileLine).foregroundStyle(Color.pigSecondary)
+            }
+            Spacer(minLength: 0)
+            SettingsSwitchGlyph(on: tile.followed)
+                #if os(iOS)
+                .scaleEffect(M.tileSwitchScale, anchor: .bottomLeading)
                 #endif
+                .accessibilityHidden(true)
         }
+        .padding(M.tilePadding)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: M.tileHeight)
+        .background { SportLineArt(sport: SportLineArtRules.sport(sport: tile.sport, league: nil, catalog: model.catalog)) }
+        .opacity(tile.followed ? 1 : M.tileMuted)
+        .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         #if os(tvOS)
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+        return Button { pressTile(tile.sport) } label: { face }
+            .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+            .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in holdTile(tile.sport) })
+            .disabled(!model.canEdit)
+            .modifier(SportTileAccessibility(tile: tile, choose: { popUp = .competitions(tile.sport) }))
         #else
-        .buttonStyle(.plain)
-        #endif
-        .disabled(!model.canEdit || model.unfollowedSports.isEmpty)
-        .accessibilityLabel("Add a sport")
-        .accessibilityIdentifier("settings.sport.add")
-    }
-
-    private func addSport() {
-        #if os(tvOS)
-        route = .addSport
-        #else
-        steps?.open(.addSport)
-        #endif
-    }
-
-    /// A followed sport: its name, then its competitions (secondary, truncated) and ›. A press opens Choose competitions.
-    private func sportRow(_ entry: SportFollows.Entry, number: Int) -> some View {
-        let text = SettingsSportHome.competitions(entry, catalog: model.catalog)
-        #if os(tvOS)
-        let lifted = reorder?.moving == entry.sport
-        return Button { press(entry.sport) } label: {
-            HStack(spacing: PigSpacing.l) {
-                Text(entry.sport).font(SettingsSportType.tileTitle).foregroundStyle(Color.pigText).lineLimit(1)
-                    .layoutPriority(1)
-                Spacer(minLength: PigSpacing.m)
-                Text(text).font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.right").font(SettingsSportType.rowDetail).foregroundStyle(Color.pigSecondary)
-                    .accessibilityHidden(true)
+        return face
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+            .onTapGesture { pressTile(tile.sport) }
+            .onLongPressGesture(minimumDuration: SportReorder.holdSeconds) { holdTile(tile.sport) }
+            // Pointer and keyboard users have no touch and hold: a secondary click on a followed tile (only while the
+            // pointer is over it, so a finger's hold stays the pop-up's) opens Choose competitions; VoiceOver and Full
+            // Keyboard Access have the named action.
+            .onHover { inside in
+                if inside { pointerTile = tile.sport } else if pointerTile == tile.sport { pointerTile = nil }
             }
-            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
-            .frame(maxWidth: .infinity, minHeight: SettingsSportMetrics.rowHeight, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-        .focused($focusedSport, equals: entry.sport)
-        .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in lift(entry.sport) })
-        .disabled(reorder != nil && !lifted)
-        .modifier(SportReorderLift(lit: lifted))
-        .zIndex(lifted ? 1 : 0)
-        .onMoveCommand(perform: lifted ? { direction in step(direction) } : nil)
-        .onExitCommand(perform: lifted ? { cancelMove() } : nil)
-        .accessibilityLabel(SettingsSportHome.rowLabel(entry, number: number))
-        .accessibilityValue(text)
-        .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
-        #else
-        return Button { popUp = .competitions(entry.sport) } label: {
-            HStack(spacing: PigSpacing.m) {
-                Text(entry.sport).font(.headline).foregroundStyle(Color.primary).lineLimit(1).layoutPriority(1)
-                Spacer(minLength: 8)
-                Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .listRowBackground(Color.pigRaised)
-        .accessibilityLabel(SettingsSportHome.rowLabel(entry, number: number))
-        .accessibilityValue(text)
-        .accessibilityIdentifier("settings.sport.row.\(entry.sport)")
+            .modifier(SportTilePointerMenu(enabled: tile.followed && pointerTile == tile.sport) {
+                popUp = .competitions(tile.sport)
+            })
+            .allowsHitTesting(model.canEdit)
+            .modifier(SportTileAccessibility(tile: tile, choose: { popUp = .competitions(tile.sport) }, press: { pressTile(tile.sport) }))
         #endif
     }
 
-    #if os(tvOS)
-    private func shownSports(_ follows: SportFollows) -> [SportFollows.Entry] {
-        guard let order = reorder?.order ?? savingOrder else { return follows.sports }
-        return SportFollowLogic.orderSports(follows, order).sports
-    }
-
-    private func lift(_ sport: String) {
-        guard reorder == nil, model.canEdit, let follows = model.follows else { return }
-        let order = shownSports(follows).map(\.sport)
-        var next = SportReorder(order: order)
-        guard let index = order.firstIndex(of: sport), next.begin(index) else { return }
-        reorder = next
-        focusedSport = sport
-    }
-
-    /// Select on a sport: Choose competitions, or while one is lifted, the drop (the hold's own release is not the drop).
-    private func press(_ sport: String) {
-        guard var current = reorder else { popUp = .competitions(sport); return }
-        switch current.press() {
-        case .release:
-            reorder = current
-        case .drop(let save):
-            reorder = nil
-            guard let save else { return }
-            savingOrder = save
+    /// A press on a tile: follow at once, or stop following at once with the Undo toast ("Stopped following Cricket ·
+    /// Undo"), no question. On the TV the release that ends a hold is not a press.
+    private func pressTile(_ sport: String) {
+        #if os(tvOS)
+        guard holdGuard.press(sport, now: Date()) else { return }
+        #endif
+        let model = model, presenter = app.presenter
+        switch SettingsSportHome.tilePress(sport, follows: model.follows, canEdit: model.canEdit) {
+        case .follow(let sport):
+            Task { await model.followSportNow(sport) }
+        case .stop(let sport):
             Task {
-                await model.setSportOrder(save)
-                if savingOrder == save { savingOrder = nil }
+                guard let removed = await model.stopFollowingNow(sport) else { return }
+                SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter)
             }
+        case .ignored:
+            break
         }
     }
 
-    private func step(_ direction: MoveCommandDirection) {
-        guard var current = reorder else { return }
-        switch direction {
-        case .up: current.move(.up)
-        case .down: current.move(.down)
-        default: return
-        }
-        reorder = current
+    /// A hold on a tile: a followed sport's Choose competitions (Back or a tap outside returns to the tiles); nothing
+    /// for a sport not followed.
+    private func holdTile(_ sport: String) {
+        #if os(tvOS)
+        let hold = holdGuard.hold(sport, follows: model.follows, now: Date())
+        #else
+        let hold = SettingsSportHome.tileHold(sport, follows: model.follows)
+        #endif
+        if case .competitions(let sport) = hold { popUp = .competitions(sport) }
     }
-
-    private func cancelMove() {
-        guard var current = reorder else { return }
-        current.cancel()
-        reorder = nil
-    }
-    #endif
 
     // MARK: My favourites
 
@@ -971,8 +959,9 @@ struct SettingsTeamPopUp: View {
 
 // MARK: Choose competitions (Mock 10)
 
-/// A sport's catalogue competitions, each with its switch; a press saves at once. The sport's last one off stops
-/// following the sport (the server keeps at least one league per sport): the pop-up closes, with Undo.
+/// A sport's catalogue competitions, each with its switch; a press saves at once. #436 (Board D2): opened by holding a
+/// followed sport's tile; the sport's last competition can't be switched off here (a sport keeps at least one, the
+/// server's rule): its tile's press stops following the sport.
 struct SettingsCompetitionsPopUp: View {
     @ObservedObject var model: SportFollowSettingsModel
     let sport: String
@@ -999,8 +988,10 @@ struct SettingsCompetitionsPopUp: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: M.rowSpacing) {
                         ForEach(rows) { row in
-                            SettingsSwitchRow(title: row.label, on: row.on, enabled: model.canEdit,
-                                              id: "settings.competitions.\(row.league)") { press(row) }
+                            let last = !SettingsSportHome.canSwitch(row, entry: model.entry(sport))
+                            SettingsSwitchRow(title: row.label, on: row.on, enabled: model.canEdit && !last,
+                                              id: "settings.competitions.\(row.league)",
+                                              hint: last ? SettingsSportHome.lastCompetitionHint(sport) : nil) { press(row) }
                                 #if os(tvOS)
                                 .focused($focus, equals: row.league)
                                 #endif
@@ -1029,24 +1020,11 @@ struct SettingsCompetitionsPopUp: View {
     }
 
     /// Codex R1 (H1): the press is queued as the competition and the state asked for; the save decides, on the follows it
-    /// reads, whether that is an ordinary change or the sport's last competition (the sport stopped; its team rules book
-    /// nothing meanwhile, the server's Q2). A press that looks like the last closes the pop-up first (TV: the toast is under its cover); one that
-    /// turns out to be the last closes it when the sport goes. Either way the Undo comes once the pop-up has gone.
+    /// reads. #436: never the sport's last competition off (`keepsLast`), even one only the save finds was the last (two
+    /// quick offs): that press changes nothing, and the sport stays followed.
     private func press(_ row: SettingsSportHome.CompetitionRow) {
-        let model = model, sport = sport, league = row.league, on = !row.on, me = me, presenter = presenter
-        let closeThen = closeThen
-        let run: @MainActor () -> Void = {
-            Task {
-                let change = await model.setCompetition(sport, league, on: on, me: me)
-                guard case .some(.stopSport(let removed)) = change else { return }
-                closeThen { SettingsSportUndo.stoppedFollowing(removed, model: model, presenter: presenter) }
-            }
-        }
-        if !on, model.entry(sport)?.leagues == [league] {
-            closeThen(run)
-        } else {
-            run()
-        }
+        let model = model, sport = sport, league = row.league, on = !row.on, me = me
+        Task { _ = await model.setCompetition(sport, league, on: on, me: me, keepsLast: true) }
     }
 }
 
@@ -1179,3 +1157,50 @@ struct SettingsAddFavouritePopUp: View {
         }
     }
 }
+
+// MARK: The sport tiles' parts (#436)
+
+/// A sport tile as VoiceOver (and the UI tests) read it: the sport, On (with its competitions) or Off, a toggle; a
+/// followed tile also has the named action "Choose competitions" (VoiceOver, Full Keyboard Access: the hold's route).
+private struct SportTileAccessibility: ViewModifier {
+    let tile: SettingsSportHome.SportTile
+    let choose: () -> Void
+    /// Touch: the tile is no Button, so its press is the default action.
+    var press: (() -> Void)? = nil
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let value = tile.followed ? (["On"] + [tile.names].compactMap { $0 }).joined(separator: ", ") : "Off"
+        let read = content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(tile.sport)
+            .accessibilityValue(value)
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityActions {
+                if tile.followed { Button("Choose competitions", action: choose) }
+            }
+            .accessibilityIdentifier(tile.identifier)
+        if let press {
+            read.accessibilityAddTraits(.isButton).accessibilityAction(.default, press)
+        } else {
+            read
+        }
+    }
+}
+
+#if os(iOS)
+/// The iPad's secondary click on a followed tile under the pointer: Choose competitions (#436, Fable's build notes).
+private struct SportTilePointerMenu: ViewModifier {
+    let enabled: Bool
+    let choose: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.contextMenu { Button("Choose competitions", action: choose) }
+        } else {
+            content
+        }
+    }
+}
+#endif

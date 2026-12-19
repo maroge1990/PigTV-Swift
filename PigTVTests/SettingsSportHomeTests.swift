@@ -326,6 +326,104 @@ final class SettingsSportHomeTests: XCTestCase {
                        "the sport; no league line, except to tell one name's two clubs apart")
     }
 
+    // MARK: #436 (1.19.0, Board D2): My sports is the sport tiles
+
+    private let wideCatalog = SportCatalog(sports: [
+        .init(sport: "Australian football", leagues: [.init(league: "AFL"), .init(league: "AFLW")]),
+        .init(sport: "Football", leagues: [.init(league: "Premier League"), .init(league: "A-League"), .init(league: "League Cup")]),
+        .init(sport: "Cricket", leagues: [.init(league: "Cricket", label: "International (men)"), .init(league: "BBL")]),
+        .init(sport: "Motorsport", leagues: [.init(league: "F1", label: "Formula 1"), .init(league: "MotoGP")])
+    ])
+
+    /// Fails before 1.19.0: there were no tiles (followed sports were rows, the others behind "+ Add sport").
+    func testEverySportIsATileInTheCataloguesOrderFourToARow() {
+        XCTAssertEqual(SettingsSportHome.tileColumns, 4, "the D2 tweak: four to a row on the Apple TV and the iPad")
+        let follows = SportFollows(sports: [.init(sport: "Cricket", leagues: ["BBL"]), .init(sport: "Netball", leagues: ["Super Netball"]),
+                                            .init(sport: "Australian football", leagues: ["AFL"])])
+        let tiles = SettingsSportHome.tiles(catalog: wideCatalog, follows: follows)
+        XCTAssertEqual(tiles.map(\.sport), ["Australian football", "Football", "Cricket", "Motorsport", "Netball"],
+                       "the catalogue's order; a followed sport it does not list (not read yet) after them")
+        XCTAssertEqual(tiles.map(\.followed), [true, false, true, false, true])
+        XCTAssertNil(tiles[1].names, "a tile not followed has no line")
+        XCTAssertNil(tiles[1].line { _ in true })
+        XCTAssertEqual(tiles[0].identifier, "settings.sport.tile.Australian football")
+        XCTAssertEqual(SettingsSportHome.tiles(catalog: wideCatalog, follows: nil).map(\.followed), [false, false, false, false])
+    }
+
+    /// The followed tile's one grey line: the competitions' names when they fit on one line, else "N of M competitions"
+    /// (the full line, the D2 tweak).
+    func testAFollowedTilesLineIsTheNamesWhenTheyFitElseTheCount() throws {
+        let follows = SportFollows(sports: [.init(sport: "Motorsport", leagues: ["F1"]),
+                                            .init(sport: "Football", leagues: ["Premier League", "League Cup"])])
+        let tiles = SettingsSportHome.tiles(catalog: wideCatalog, follows: follows)
+        let f1 = try XCTUnwrap(tiles.first { $0.sport == "Motorsport" })
+        XCTAssertEqual(f1.line { $0.count <= 20 }, "Formula 1", "the catalogue's label")
+        let football = try XCTUnwrap(tiles.first { $0.sport == "Football" })
+        XCTAssertEqual(football.names, "Premier League, League Cup")
+        XCTAssertEqual(football.line { $0.count <= 20 }, "2 of 3 competitions", "too long for one line: the count")
+        XCTAssertEqual(football.line { _ in true }, "Premier League, League Cup")
+        let unread = SportFollows.Entry(sport: "Netball", leagues: ["Super Netball", "ANZ"])
+        XCTAssertEqual(SettingsSportHome.tileCount(unread, catalog: wideCatalog), "2 competitions", "no catalogue: the count alone")
+        XCTAssertEqual(SettingsSportHome.tileCount(.init(sport: "Netball", leagues: ["Super Netball"]), catalog: SportCatalog()),
+                       "1 competition")
+    }
+
+    /// A press follows a sport not followed (its first competition on) or stops a followed one at once (Undo, no
+    /// question); a hold opens a followed sport's Choose competitions and does nothing on one not followed.
+    func testAPressFollowsOrStopsAndAHoldOpensOnlyAFollowedSportsCompetitions() {
+        let follows = SportFollows(sports: [.init(sport: "Cricket", leagues: ["BBL"])])
+        XCTAssertEqual(SettingsSportHome.tilePress("Cricket", follows: follows, canEdit: true), .stop("Cricket"))
+        XCTAssertEqual(SettingsSportHome.tilePress("Football", follows: follows, canEdit: true), .follow("Football"))
+        XCTAssertEqual(SettingsSportHome.tilePress("Football", follows: follows, canEdit: false), .ignored, "nothing can be changed")
+        XCTAssertEqual(SettingsSportHome.tilePress("Football", follows: nil, canEdit: true), .ignored, "the follows not read")
+        XCTAssertEqual(SettingsSportHome.tileHold("Cricket", follows: follows), .competitions("Cricket"))
+        XCTAssertEqual(SettingsSportHome.tileHold("Football", follows: follows), .nothing, "never follow-and-open")
+        let followed = SportFollowLogic.addSport(follows, "Football", catalog: wideCatalog)
+        XCTAssertEqual(followed.entry("Football")?.leagues, ["Premier League"], "a new sport starts with its first competition on")
+        let stopped = SportFollowLogic.removeSport(follows, "Cricket")
+        XCTAssertEqual(SettingsSportHome.restoringSport(stopped, .init(entry: follows.sports[0], index: 0)), follows,
+                       "Undo puts it back as it was")
+        XCTAssertEqual(SettingsSportHome.stoppedFollowing("Cricket"), "Stopped following Cricket")
+    }
+
+    /// Apple TV: the release that ends a hold is not a press; a later press, or one on another tile, is.
+    func testAHoldNeverAlsoFiresThePress() {
+        let follows = SportFollows(sports: [.init(sport: "Cricket", leagues: ["BBL"])])
+        let now = Date(timeIntervalSince1970: 1_000)
+        var guardState = SettingsSportHome.TileHoldGuard()
+        XCTAssertTrue(guardState.press("Cricket", now: now), "a plain press acts")
+        XCTAssertEqual(guardState.hold("Cricket", follows: follows, now: now), .competitions("Cricket"))
+        XCTAssertFalse(guardState.press("Cricket", now: now.addingTimeInterval(0.4)), "the hold's own release")
+        XCTAssertTrue(guardState.press("Cricket", now: now.addingTimeInterval(2)), "the next press acts")
+        XCTAssertEqual(guardState.hold("Football", follows: follows, now: now), .nothing, "a hold on a sport not followed")
+        XCTAssertFalse(guardState.press("Football", now: now.addingTimeInterval(0.6)), "and its release does not follow it")
+        _ = guardState.hold("Cricket", follows: follows, now: now)
+        XCTAssertTrue(guardState.press("Football", now: now.addingTimeInterval(0.5)), "another tile's press acts")
+        _ = guardState.hold("Cricket", follows: follows, now: now)
+        guardState.reset()
+        XCTAssertTrue(guardState.press("Cricket", now: now.addingTimeInterval(1)), "the pop-up closed: nothing is held")
+        _ = guardState.hold("Cricket", follows: follows, now: now)
+        XCTAssertTrue(guardState.press("Cricket", now: now.addingTimeInterval(SettingsSportHome.TileHoldGuard.releaseWindow + 1)),
+                      "a press long after (its release never came as a press) acts")
+    }
+
+    /// Choose competitions from a tile: the sport's last competition can't be switched off (unfollow from the tile), even
+    /// when only the save finds it was the last.
+    func testTheLastCompetitionCannotBeSwitchedOffInThePopUp() throws {
+        let one = SportFollows(sports: [.init(sport: "Cricket", leagues: ["Cricket"])])
+        let rows = SettingsSportHome.competitionRows("Cricket", catalog: catalog, follows: one)
+        XCTAssertEqual(rows.map { SettingsSportHome.canSwitch($0, entry: one.entry("Cricket")) }, [false, true],
+                       "the last one on is locked; one off can go on")
+        let two = SportFollows(sports: [.init(sport: "Cricket", leagues: ["Cricket", "BBL"])])
+        let twoRows = SettingsSportHome.competitionRows("Cricket", catalog: catalog, follows: two)
+        XCTAssertEqual(twoRows.map { SettingsSportHome.canSwitch($0, entry: two.entry("Cricket")) }, [true, true])
+        XCTAssertNil(SettingsSportHome.competitionChange(one, sport: "Cricket", league: "Cricket", on: false, keepsLast: true),
+                     "never the sport stopped from the pop-up")
+        let removed = try XCTUnwrap(SettingsSportHome.competitionChange(two, sport: "Cricket", league: "BBL", on: false, keepsLast: true))
+        XCTAssertEqual(removed.change, .remove)
+        XCTAssertEqual(SettingsSportHome.lastCompetitionHint("Cricket"), "To stop following Cricket, press its tile.")
+    }
+
     // MARK: Codex R2 (H2, M3, M4)
 
     func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {
@@ -879,6 +977,27 @@ final class SettingsSportHomeModelTests: XCTestCase {
         let back = await model.restoreSport(stopped)
         XCTAssertTrue(back)
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "back in its place")
+    }
+
+    /// #436 (Board D2): a tile's press follows a sport with its first competition, or stops a followed one at once (no
+    /// question; its team rules left alone), and Undo puts it back in its place.
+    func testATilesPressFollowsOrStopsAtOnceAndUndoPutsItBack() async throws {
+        let owner = Owner()
+        let rules = [RecordingRule(id: 7, kind: "team", match: "Australia", enabled: true, sport: "Cricket", createdByName: "mark")]
+        let model = try fixtureModel(rules: rules, owner: owner)
+        let followed = await model.followSportNow("Rugby league")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(model.entry("Rugby league")?.leagues, ["NRL"], "its first competition on")
+        let stopped = await model.stopFollowingNow("Cricket")
+        let removed = try XCTUnwrap(stopped)
+        XCTAssertNil(model.entry("Cricket"))
+        XCTAssertEqual(removed.index, 1)
+        XCTAssertEqual(owner.recordingStore.rules.map(\.isOn), [true], "no rule is switched by the app")
+        let again = await model.stopFollowingNow("Cricket")
+        XCTAssertNil(again, "already stopped: no second Undo")
+        let back = await model.restoreSport(removed)
+        XCTAssertTrue(back)
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket", "Rugby league"], "back in its place")
     }
 
     private let sydneyA = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")

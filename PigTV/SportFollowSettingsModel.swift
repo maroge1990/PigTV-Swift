@@ -781,7 +781,8 @@ final class SportFollowSettingsModel: ObservableObject {
     /// competitions is followed they book nothing (the server, Q2). An older server (no `sportTeamIds`) books every
     /// competition for them, so there the stop waits while one of this account's (`me`) records. -> what was kept; nil
     /// when nothing was (or nothing needed changing).
-    func setCompetition(_ sport: String, _ league: String, on: Bool, me: String?) async -> SettingsSportHome.CompetitionChange? {
+    func setCompetition(_ sport: String, _ league: String, on: Bool, me: String?,
+                        keepsLast: Bool = false) async -> SettingsSportHome.CompetitionChange? {
         guard canEdit else { message = Self.cannotChange; return nil }
         let decided = SaveDecision<SettingsSportHome.CompetitionChange>()
         let blocked = SaveDecision<Bool>()
@@ -792,7 +793,7 @@ final class SportFollowSettingsModel: ObservableObject {
         var check: (@MainActor (SportFollows) async -> Bool)?
         if !hasTeamIds, rulesAvailable, !on {
             check = { [self] state in
-                guard case .some(.stopSport) = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on)?.change
+                guard case .some(.stopSport) = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on, keepsLast: keepsLast)?.change
                 else { return true }
                 let read: [RecordingRule]
                 if isFixture {
@@ -812,7 +813,7 @@ final class SportFollowSettingsModel: ObservableObject {
             }
         }
         let known = await save({ state in
-            guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on) else { return nil }
+            guard let next = SettingsSportHome.competitionChange(state, sport: sport, league: league, on: on, keepsLast: keepsLast) else { return nil }
             decided.value = next.change
             return next.state
         }, check: check)
@@ -840,6 +841,62 @@ final class SportFollowSettingsModel: ObservableObject {
     func restoreSport(_ removed: SettingsSportHome.RemovedSport) async -> Bool {
         let known = await save({ SettingsSportHome.restoringSport($0, removed) })
         return known && !offline && entry(removed.entry.sport) != nil
+    }
+
+    /// #436 (Board D2): a sport tile pressed while not followed: the sport followed at once with its first competition
+    /// on (`SportFollowLogic.addSport`, today's rule); the tile's line says what was switched on, so no words. -> whether
+    /// it is followed now.
+    @discardableResult
+    func followSportNow(_ sport: String) async -> Bool {
+        guard canEdit else { message = Self.cannotChange; return false }
+        await save { [catalog] in SportFollowLogic.addSport($0, sport, catalog: catalog) }
+        let followed = entry(sport) != nil
+        if followed { PigHaptic.play(.follow) }
+        return followed
+    }
+
+    /// #436 (Board D2): a followed sport's tile pressed: the sport stopped at once, no question (Q4: act, then Undo),
+    /// decided on the follows the save reads. Its team rules are left alone (while none of its competitions is followed
+    /// they book nothing, Q2, and they resume with the Undo). An older server (no `sportTeamIds`) books every
+    /// competition for them, so there the stop waits while a team rule of the sport records (as Choose competitions'
+    /// last competition did, Codex fix check #408). -> the entry and its place for Undo; nil when nothing was stopped.
+    func stopFollowingNow(_ sport: String) async -> SettingsSportHome.RemovedSport? {
+        guard canEdit else { message = Self.cannotChange; return nil }
+        let decided = SaveDecision<SettingsSportHome.RemovedSport>()
+        let blocked = SaveDecision<Bool>()
+        let unreadable = SaveDecision<Bool>()
+        var check: (@MainActor (SportFollows) async -> Bool)?
+        if !hasTeamIds, rulesAvailable {
+            check = { [self] state in
+                guard state.entry(sport) != nil else { return true }
+                let read: [RecordingRule]
+                if isFixture {
+                    read = ruleStore.rules
+                } else {
+                    do {
+                        read = try await client.request("recordings/rules")
+                    } catch {
+                        unreadable.value = true
+                        blocked.value = true
+                        return false
+                    }
+                }
+                guard SettingsSportHome.stopWouldWiden(sport, rules: read) else { return true }
+                blocked.value = true
+                return false
+            }
+        }
+        let known = await save({ state in
+            guard let index = state.sports.firstIndex(where: { $0.sport == sport }) else { return nil }
+            decided.value = SettingsSportHome.RemovedSport(entry: state.sports[index], index: index)
+            return SportFollowLogic.removeSport(state, sport)
+        }, check: check)
+        if blocked.value == true {
+            message = unreadable.value == true ? SettingsSportHome.rulesUnreadable : SettingsSportHome.updateToStop(sport)
+            return nil
+        }
+        guard known, !offline, let removed = decided.value, entry(sport) == nil else { return nil }
+        return removed
     }
 
     /// Add favourite: whether a search row is followed (`SettingsSportHome.isFavourite`).
