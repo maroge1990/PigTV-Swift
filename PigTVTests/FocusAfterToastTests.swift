@@ -26,6 +26,14 @@ final class FocusAfterToastTests: XCTestCase {
         XCTAssertNil(FocusAfterToast.target(nil, toast: toast, undone: false, hadFocus: true, shown: ["s:1"]))
     }
 
+    /// Codex check of 661: Undo whose item stays hidden goes to the saved neighbour before any other; and the last item
+    /// removed (no neighbour) is still focused when Undo brings it back.
+    func testUndoFallsBackToTheNeighbourThenTheLastItemComesBack() {
+        XCTAssertEqual(FocusAfterToast.target(saved, toast: toast, undone: true, hadFocus: true, shown: ["s:1", "s:3", "s:4"]), "s:3")
+        let only = FocusAfterToast.Saved(toast: toast, removed: "r:8", target: nil, order: ["r:8"])
+        XCTAssertEqual(FocusAfterToast.target(only, toast: toast, undone: true, hadFocus: true, shown: ["r:8"]), "r:8")
+    }
+
     func testANeighbourGoneMeanwhileGivesTheNearestStillShown() {
         XCTAssertEqual(FocusAfterToast.target(saved, toast: toast, undone: false, hadFocus: true, shown: ["s:1", "s:4"]), "s:4")
         XCTAssertEqual(FocusAfterToast.target(saved, toast: toast, undone: false, hadFocus: true, shown: ["s:1"]), "s:1")

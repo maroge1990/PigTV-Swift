@@ -272,14 +272,17 @@ struct RecordedPage<Other: View>: View {
             #if os(tvOS)
             // Default (brief): after a removal focus goes to the next card, else the previous one.
             if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
+                let id = String(focused.dropFirst(2))
                 let removed = Set(old).subtracting(new)
-                let order = old
-                if let target = RecordedRules.focusAfterRemoval(order: order, removed: removed, focused: String(focused.dropFirst(2))),
-                   target != String(focused.dropFirst(2)) {
-                    afterToast = presenter.pendingUndo.map {
-                        .init(toast: $0.id, removed: focused, target: "l:" + target, order: old.map { "l:" + $0 })
+                if removed.contains(id) {
+                    let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)
+                    // Codex check of 661: saved with no neighbour too (Undo brings it back), and the first removal under a
+                    // toast keeps its record (a later change of the library cannot replace it).
+                    if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
+                        afterToast = .init(toast: toast, removed: focused, target: target.map { "l:" + $0 },
+                                           order: old.map { "l:" + $0 })
                     }
-                    Task { focus = "l:" + target }
+                    if let target { Task { focus = "l:" + target } }
                 }
             }
             #endif

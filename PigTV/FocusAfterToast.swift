@@ -9,16 +9,19 @@ nonisolated enum FocusAfterToast {
     struct Saved: Equatable, Sendable {
         let toast: UUID
         let removed: String
-        let target: String
+        /// The neighbour chosen at the removal; nil when nothing else was left.
+        let target: String?
         /// The items in order when it was removed.
         let order: [String]
     }
 
-    /// nil: leave focus where it is.
+    /// nil: leave focus where it is. After Undo: the item it brought back, else the neighbour; else the neighbour; else
+    /// the nearest item still shown (around the first choice), else the first shown.
     static func target(_ saved: Saved?, toast: UUID, undone: Bool, hadFocus: Bool, shown: [String]) -> String? {
         guard let saved, saved.toast == toast, hadFocus, !shown.isEmpty else { return nil }
-        let want = undone ? saved.removed : saved.target
-        if shown.contains(want) { return want }
+        let choices = (undone ? [saved.removed, saved.target] : [saved.target]).compactMap { $0 }
+        if let chosen = choices.first(where: shown.contains) { return chosen }
+        let want = choices.first ?? saved.removed
         let present = Set(shown)
         if let index = saved.order.firstIndex(of: want) {
             if let next = saved.order[(index + 1)...].first(where: present.contains) { return next }

@@ -226,6 +226,8 @@ final class PigPopUpHost {
     @ObservationIgnored var tabBarPictured = false
     /// UI tests (Codex review of 1.18.1, medium): where the picture is drawn, in window points (`barFrame=x,y,w,h`).
     @ObservationIgnored var tabBarFrame: CGRect = .zero
+    /// UI tests (Mac gate, 1.18.1): why no picture was taken, when none was (`barMiss=`).
+    @ObservationIgnored var tabBarMiss = ""
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -247,6 +249,7 @@ final class PigPopUpHost {
             + " dim=\(figure(dim * PigPopUpMotion.backdrop(stage)))"
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
             + " bar=\(tabBarPictured ? "picture" : "system")"
+            + " barMiss=\(tabBarMiss.isEmpty ? "-" : tabBarMiss)"
             + " barFrame=\([tabBarFrame.minX, tabBarFrame.minY, tabBarFrame.width, tabBarFrame.height].map { String(Int($0.rounded())) }.joined(separator: ","))"
     }
     #endif
@@ -398,6 +401,7 @@ private struct PigPopUpRoot: ViewModifier {
         #if DEBUG
         host.tabBarPictured = tabBar.image != nil
         host.tabBarFrame = tabBar.image != nil ? tabBar.frame : .zero
+        host.tabBarMiss = tabBar.miss
         #endif
     }
     #endif
@@ -417,7 +421,7 @@ final class PigPopUpTabBarStandIn {
     /// Where the bar is, in window points.
     private(set) var frame: CGRect = .zero
     /// The bar hidden while its picture stands in, and its alpha before.
-    @ObservationIgnored private weak var bar: UITabBar?
+    @ObservationIgnored private weak var bar: UIView?
     @ObservationIgnored private var alpha: CGFloat = 1
     /// The bar's return once the pop-up has gone, a beat later: a pop-up that replaces another (a card's Record) opens
     /// after the first has gone, and the picture then stays rather than the bar being drawn again while UIKit may still
@@ -444,10 +448,12 @@ final class PigPopUpTabBarStandIn {
             }
             return
         }
-        guard let found = Self.systemBar(), let window = found.window else { return }
+        guard let found = Self.systemBar() else { miss = popUpUp ? "nobar:" + Self.describeRoot() : ""; return }
+        guard let window = found.window else { miss = popUpUp ? "nowindow" : ""; return }
         let bounds = found.bounds
         let shown = !found.isHidden && found.alpha > 0 && bounds.width > 0 && bounds.height > 0
         guard PigPopUpMotion.tabBarStandsIn(popUpUp: popUpUp, reduceTransparency: reduceTransparency, barShown: shown) else {
+            miss = popUpUp ? "hidden:\(found.isHidden ? 1 : 0)/\(String(format: "%.2f", found.alpha))/\(Int(bounds.width))x\(Int(bounds.height))" : ""
             return
         }
         let format = UIGraphicsImageRendererFormat()
@@ -457,7 +463,8 @@ final class PigPopUpTabBarStandIn {
         let picture = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
             drawn = found.drawHierarchy(in: bounds, afterScreenUpdates: false)
         }
-        guard drawn else { return }
+        guard drawn else { miss = "nodraw"; return }
+        miss = ""
         frame = found.convert(bounds, to: window)
         bar = found
         alpha = found.alpha
@@ -503,14 +510,41 @@ final class PigPopUpTabBarStandIn {
         image = nil
     }
 
-    /// The tab bar of the TabView under the key window's root (the iPad's tabs, `LibraryView`).
-    private static func systemBar() -> UITabBar? {
+    /// The tab bar of the TabView under the key window's root (the iPad's tabs, `LibraryView`). Mac gate (1.18.1): on
+    /// iPadOS 26 and later the bar drawn at the top is the tab container's floating bar, a view of its own, and the
+    /// controller's `tabBar` is in no window; the floating bar is found by its class, the outermost one shown.
+    private static func systemBar() -> UIView? {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .compactMap { $0.keyWindow }
             .first
-        guard let root = window?.rootViewController else { return nil }
-        return tabs(in: root)?.tabBar
+        guard let root = window?.rootViewController, let tabs = tabs(in: root) else { return nil }
+        if tabs.tabBar.window != nil { return tabs.tabBar }
+        return floatingBar(in: tabs.view)
+    }
+
+    private static func floatingBar(in view: UIView) -> UIView? {
+        var level = [view]
+        for _ in 0..<12 where !level.isEmpty {
+            if let found = level.first(where: { String(describing: type(of: $0)).hasSuffix("FloatingTabBar") && $0.window != nil }) {
+                return found
+            }
+            level = level.flatMap(\.subviews)
+        }
+        return nil
+    }
+
+    /// UI tests: why the last look found no picture to take.
+    @ObservationIgnored private(set) var miss = ""
+
+    private static func describeRoot() -> String {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.compactMap { $0.keyWindow }.first
+        guard let root = window?.rootViewController else { return "noroot" }
+        func walk(_ c: UIViewController, _ depth: Int) -> [String] {
+            guard depth < 4 else { return [] }
+            return [String(describing: type(of: c))] + c.children.flatMap { walk($0, depth + 1) }
+        }
+        return walk(root, 0).prefix(8).joined(separator: ">")
     }
 
     private static func tabs(in controller: UIViewController) -> UITabBarController? {

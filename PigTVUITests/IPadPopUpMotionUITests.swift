@@ -447,21 +447,23 @@ final class IPadPopUpMotionUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.2)
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(waitUntil(5) { self.probe(app)["bar"] == "picture" }, "pictured again after the turns: \(probe(app))")
-        let bar = app.tabBars.firstMatch
-        let frame = bar.frame
         let drawn = (probe(app)["barFrame"] ?? "").split(separator: ",").compactMap { Double($0) }
         XCTAssertEqual(drawn.count, 4, "\(probe(app))")
-        if drawn.count == 4 {
-            XCTAssertEqual(drawn[0], Double(frame.minX), accuracy: 2, "the picture's x is the bar's")
-            XCTAssertEqual(drawn[1], Double(frame.minY), accuracy: 2, "its y")
-            XCTAssertEqual(drawn[2], Double(frame.width), accuracy: 2, "its width (\(frame))")
-        }
         attachTopBand(app, "402-topbar-\(device)-turned-open")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
         XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "a tap outside closes it")
         sleep(1)
-        let tab = bar.buttons.element(boundBy: 0)
-        XCTAssertTrue(tab.isHittable, "the bar is back and answers a tap")
+        // Mac gate (1.18.1): the bar is measured once it is back (hidden under its picture, it is not in the accessibility
+        // tree). On iPadOS 26 and later the bar is the floating bar's strip (not a TabBar element): its tabs are buttons,
+        // each inside the picture's place, and they answer a tap.
+        for name in ["TV Guide", "Recordings"] {
+            let tab = app.buttons[name].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 3) && tab.isHittable, "the bar is back and answers a tap (\(name))")
+            if drawn.count == 4 {
+                let picture = CGRect(x: drawn[0], y: drawn[1], width: drawn[2], height: drawn[3])
+                XCTAssertTrue(picture.insetBy(dx: -2, dy: -2).contains(tab.frame), "\(name) \(tab.frame) is inside the picture \(picture)")
+            }
+        }
         app.terminate()
         #else
         throw XCTSkip("iPad layout only")

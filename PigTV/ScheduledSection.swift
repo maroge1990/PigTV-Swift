@@ -342,10 +342,13 @@ struct RecordingsScheduledSection: View {
         guard !removed.isEmpty else { return }
         let from = focus ?? removing
         removing = nil
-        guard let from, removed.contains(from),
-              let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from) else { return }
-        afterToast = presenter.pendingUndo.map { .init(toast: $0.id, removed: from, target: target, order: order) }
-        Task { focus = target }
+        guard let from, removed.contains(from) else { return }
+        let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from)
+        // Codex check of 661: saved with no neighbour too (Undo brings it back); the first removal under a toast keeps it.
+        if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
+            afterToast = .init(toast: toast, removed: from, target: target, order: order)
+        }
+        if let target { Task { focus = target } }
         #else
         removing = nil
         #endif
@@ -647,10 +650,13 @@ struct RecordingsRecurringSection: View {
         guard !removed.isEmpty else { return }
         let from = focus ?? removing
         removing = nil
-        guard let from, removed.contains(from),
-              let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from) else { return }
-        afterToast = presenter.pendingUndo.map { .init(toast: $0.id, removed: from, target: target, order: order) }
-        Task { focus = target }
+        guard let from, removed.contains(from) else { return }
+        let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from)
+        // Codex check of 661: saved with no neighbour too (Undo brings it back); the first removal under a toast keeps it.
+        if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
+            afterToast = .init(toast: toast, removed: from, target: target, order: order)
+        }
+        if let target { Task { focus = target } }
         #else
         removing = nil
         #endif
