@@ -258,10 +258,31 @@ nonisolated enum SettingsSportHome {
     /// and off all use it.
     /// Server 1099: a dormant rule (`RecordingRule.dormant`) is no rule here, so the ring is off and Record on asks (the
     /// server hands it over, on); an id rule is the card's only in the card's id space (`isRule`).
-    static func teamRule(_ rules: [RecordingRule], sport: String, name: String, team: SportTeamID?) -> RecordingRule? {
+    /// 1.19.0 Codex R2 (medium): `aliases`, the card's club's other stored names (`storedAliases`: one club followed under
+    /// two names is one card), are looked at after its own name: a name rule under the name whose card merged away is
+    /// still this card's rule (the server books it), so the ring shows it and Record on/off manage it.
+    static func teamRule(_ rules: [RecordingRule], sport: String, name: String, team: SportTeamID?,
+                         aliases: [String] = []) -> RecordingRule? {
         let teamRules = rules.filter { $0.kind == "team" && $0.sport == sport && $0.dormant != true }
         if let team, let exact = teamRules.first(where: { isRule($0, of: team, name: name) }) { return exact }
-        return teamRules.first { $0.espnId == nil && SportFollowLogic.same($0.match, name) }
+        for match in [name] + aliases {
+            if let byName = teamRules.first(where: { $0.espnId == nil && SportFollowLogic.same($0.match, match) }) { return byName }
+        }
+        return nil
+    }
+
+    /// 1.19.0 Codex R2 (medium): the other names the card's club (`team`) is stored under in its sport, in follow order:
+    /// those whose ids are this club and only this club (a name that is also another club, the two Sydney FCs, keeps its
+    /// name rule to itself, as `sharingCards` decides). None for a card with no id.
+    static func storedAliases(of team: SportTeamID?, entry: SportFollows.Entry?, name: String) -> [String] {
+        guard let team, let entry else { return [] }
+        var seen = Set([SportFollowLogic.personKey(name)])
+        return entry.teams.filter { other in
+            let ids = entry.ids(of: other)
+            guard ids.contains(where: { sameTeam(team, espnId: $0.espnId, league: $0.league, sport: entry.sport) }),
+                  clubs(ids, sport: entry.sport).count == 1 else { return false }
+            return seen.insert(SportFollowLogic.personKey(other)).inserted
+        }
     }
 
     /// Server 1099 (C-U, as its SHARED_IDS): ESPN numbers a team once across these sports' competitions; in every other
@@ -289,7 +310,10 @@ nonisolated enum SettingsSportHome {
     /// ids covers every team of the name); nil when the card's rule is not shared (or it has none, or no id).
     static func sharingCards(_ rules: [RecordingRule], entry: SportFollows.Entry, name: String,
                              team: SportTeamID?) -> [SportTeamID]? {
-        guard let team, let shared = teamRule(rules, sport: entry.sport, name: name, team: team), shared.espnId == nil else {
+        // 1.19.0 Codex R2: a name rule under the club's other stored name is the card's own (no other card resolves it).
+        guard let team, let shared = teamRule(rules, sport: entry.sport, name: name, team: team,
+                                              aliases: storedAliases(of: team, entry: entry, name: name)),
+              shared.espnId == nil else {
             return nil
         }
         // #428: the card's own club's other competitions are the card itself, never another card.

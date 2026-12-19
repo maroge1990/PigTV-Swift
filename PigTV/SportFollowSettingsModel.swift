@@ -717,8 +717,11 @@ final class SportFollowSettingsModel: ObservableObject {
     }
 
     /// Codex R1 (H2): a favourite card's team rule, by identity (`SettingsSportHome.teamRule`).
+    /// 1.19.0 Codex R2 (medium): over the club's stored names (`storedAliases`), so the ring, Next recording and Record
+    /// on/off of a card merged from two names see a name rule saved under either.
     func teamRule(_ sport: String, _ name: String, team: SportTeamID?) -> RecordingRule? {
-        SettingsSportHome.teamRule(rules, sport: sport, name: name, team: team)
+        SettingsSportHome.teamRule(rules, sport: sport, name: name, team: team,
+                                   aliases: SettingsSportHome.storedAliases(of: team, entry: entry(sport), name: name))
     }
 
     /// Q1: a favourite's rose ring: its Record all games rule is on (and not being removed).
@@ -1099,7 +1102,8 @@ final class SportFollowSettingsModel: ObservableObject {
     /// id (nothing is requested).
     private func fixtureRecordAll(_ sport: String, _ name: String, team: SportTeamID? = nil) {
         guard let store = ruleOwner?.recordingStore else { return }
-        let current = SettingsSportHome.teamRule(store.rules, sport: sport, name: name, team: team)
+        let current = SettingsSportHome.teamRule(store.rules, sport: sport, name: name, team: team,
+                                                 aliases: SettingsSportHome.storedAliases(of: team, entry: entry(sport), name: name))
         switch SettingsSportHome.recordOn(current, team: team, sendsId: hasTeamIds) {
         case .none: break
         case .some(.enable(let id)):

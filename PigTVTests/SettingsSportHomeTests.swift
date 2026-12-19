@@ -1155,6 +1155,37 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertFalse(model.recordsAll("Football", "Arsenal", team: cup), "both cards are off")
     }
 
+    /// Fails before the 1.19.0 Codex R2 fix (medium): one club followed under two stored names is one card (round 1), but
+    /// its recording state came from the first name only, so an enabled name rule saved under the other name (which the
+    /// server still books) showed as Record all games off, and the switch offered a new rule instead of managing it. The
+    /// card's rule is now resolved over the club's stored names: its ring is on and Record off removes that rule.
+    func testANameRuleUnderAMergedCardsOtherNameIsTheCardsRule() throws {
+        let owner = Owner()
+        let league = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+        let cup = SportTeamID(name: "Arsenal FC", espnId: "359", league: "Champions League")
+        let rules = [RecordingRule(id: 9, kind: "team", match: "Arsenal FC", enabled: true, sport: "Football", createdByName: "mark")]
+        let model = try fixtureModel(rules: rules, owner: owner)
+        model.setFixture(SportFollows(sports: [.init(sport: "Football", leagues: ["Premier League", "Champions League"],
+                                                     teams: ["Arsenal", "Arsenal FC"], teamIds: [league, cup])]),
+                         catalog: SportFollowFixtures.catalog, rules: rules, teamIds: true)
+        let cards = model.favourites(logos: [])
+        XCTAssertEqual(cards.map(\.name), ["Arsenal"], "one card for the club")
+        let card = try XCTUnwrap(cards.first)
+        XCTAssertTrue(card.records, "the rule under the other name records it: the ring is on")
+        XCTAssertEqual(model.teamRule("Football", "Arsenal", team: card.teamID)?.id, 9)
+        XCTAssertNil(model.sharingCards("Football", "Arsenal", team: card.teamID), "the card's own rule, not a shared one")
+        XCTAssertTrue(model.stopRecordingWithUndo("Football", "Arsenal", team: card.teamID, presenter: AppPresenter()))
+        XCTAssertEqual(owner.removed, [9], "Record off manages that rule")
+        XCTAssertFalse(model.recordsAll("Football", "Arsenal", team: card.teamID))
+        // A name that is also another club keeps its name rule to itself (the two Sydney FCs).
+        let sydney = SettingsSportHome.storedAliases(of: sydneyA, entry: .init(sport: "Football", leagues: ["A-League"],
+                                                                             teams: ["Sydney", "Sydney FC"],
+                                                                             teamIds: [SportTeamID(name: "Sydney", espnId: "8200", league: "A-League"),
+                                                                                       sydneyA, sydneyB]),
+                                                     name: "Sydney")
+        XCTAssertEqual(sydney, [], "Sydney FC is two clubs: not an alias of one")
+    }
+
     /// Codex fix check: Record off does nothing (no Undo) while another rule would still record the card.
     func testRecordOffIsNotOfferedWhileAnotherRuleStillRecordsTheCard() throws {
         let owner = Owner()
