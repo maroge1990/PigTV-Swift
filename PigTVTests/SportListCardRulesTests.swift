@@ -50,8 +50,25 @@ final class SportListCardRulesTests: XCTestCase {
         XCTAssertTrue(sixteen.scrolls)
         XCTAssertEqual(sixteen.rows, 6)
         XCTAssertEqual(try XCTUnwrap(R.layout(count: 15)).gridHeight, 5 * 116 + 4 * R.rowGap)
-        XCTAssertEqual(sixteen.gridHeight, 5 * (116 + R.rowGap) + 58, "five rows and half the sixth")
+        XCTAssertEqual(sixteen.gridHeight, sixteen.focusRoom + 5 * (116 + R.rowGap) + 58,
+                       "the focus room above, five rows and half the sixth")
         XCTAssertEqual(R.row, 116, "the page's Sport game row, not the board's 104")
+    }
+
+    /// #422 (1.19.0): a scrolling grid (All live games past 15) keeps the tiles' focus room inside its scroll view, which
+    /// clips: the focused tile's ring and lift at the left, right and top edges were cut. Fails before 1.19.0: no
+    /// `focusRoom`, and the columns filled the scroll view's whole width.
+    func testAScrollingGridKeepsTheFocusRoomInsideItsScrollView() throws {
+        let sixteen = try XCTUnwrap(R.layout(count: 16, unbounded: true))
+        let tile = sixteen.columnWidth
+        let growth = Double(PigFocusLift.tile.scale(forWidth: CGFloat(tile)) - 1) * tile / 2
+        XCTAssertEqual(sixteen.focusRoom, Double(PigFocusLift.tile.focusRoom(forWidth: CGFloat(tile))),
+                       "the shared focus room for the tile's width")
+        XCTAssertGreaterThanOrEqual(sixteen.focusRoom, Double(PigFocus.ringOutset) + growth, "the ring and the lift fit")
+        let drawn = Double(sixteen.columns) * tile + Double(sixteen.columns - 1) * R.columnGap
+        XCTAssertLessThanOrEqual(drawn + 2 * sixteen.focusRoom, sixteen.width - 2 * R.sidePadding,
+                                 "the tiles and their room fit the card's inside")
+        XCTAssertEqual(try XCTUnwrap(R.layout(count: 15)).focusRoom, 0, "unscrolled, nothing clips: no room taken")
     }
 
     /// The columns share the card's inner width with one gap between them.

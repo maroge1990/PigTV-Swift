@@ -39,16 +39,29 @@ nonisolated enum SportListCardRules {
         /// Past 3 x 5: the grid scrolls inside the card.
         let scrolls: Bool
 
-        /// One column's width inside the card.
-        var columnWidth: Double {
-            let inner = width - 2 * SportListCardRules.sidePadding - Double(columns - 1) * SportListCardRules.columnGap
-            return (inner / Double(max(1, columns))).rounded(.down)
+        /// The columns' share of the card's inside, before any focus room.
+        private var inner: Double {
+            width - 2 * SportListCardRules.sidePadding - Double(columns - 1) * SportListCardRules.columnGap
         }
 
-        /// The grid's shown height: every row, or (scrolling) five rows and half of the sixth, the cut row as the cue.
+        /// #422 (1.19.0): the focus room the grid keeps round its tiles when it scrolls (the scroll view clips at its
+        /// edges, so the focused tile's lift and ring, `PigFocusLift.tile`, would be cut at the sides and the top). An
+        /// unscrolled grid is not clipped (the card's 40 pt sides hold the ring): none.
+        var focusRoom: Double {
+            guard scrolls else { return 0 }
+            return Double(PigFocusLift.tile.focusRoom(forWidth: CGFloat(inner / Double(max(1, columns)))))
+        }
+
+        /// One column's width inside the card (and inside the focus room).
+        var columnWidth: Double {
+            ((inner - 2 * focusRoom) / Double(max(1, columns))).rounded(.down)
+        }
+
+        /// The grid's shown height: every row, or (scrolling) the focus room above, five rows and half of the sixth, the
+        /// cut row as the cue.
         var gridHeight: Double {
             let row = SportListCardRules.row, gap = SportListCardRules.rowGap
-            if scrolls { return Double(SportListCardRules.rowsShown) * (row + gap) + row / 2 }
+            if scrolls { return focusRoom + Double(SportListCardRules.rowsShown) * (row + gap) + row / 2 }
             return Double(rows) * row + Double(max(0, rows - 1)) * gap
         }
     }

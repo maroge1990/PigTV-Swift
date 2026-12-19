@@ -42,7 +42,8 @@ struct SportTVListCard<Item: Identifiable, Row: View>: View {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
                 header(live: ordered.filter(live).count)
                 if layout.scrolls {
-                    ScrollView(.vertical) { grid(ordered, layout: layout) }
+                    // #422 (1.19.0): the tiles keep their focus room inside the scroll view, which clips.
+                    ScrollView(.vertical) { grid(ordered, layout: layout).padding(CGFloat(layout.focusRoom)) }
                         .frame(height: CGFloat(layout.gridHeight), alignment: .top)
                         .accessibilityIdentifier("sport.list.scroll")
                 } else {

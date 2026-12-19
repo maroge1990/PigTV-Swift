@@ -182,6 +182,28 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertEqual(row(ufc).sessions.map(\.name), ["Part 1", "Part 2"])
     }
 
+    // MARK: Focus room (#422)
+
+    /// #422 (1.19.0): Upcoming's rows filled the scroll view's whole width, so the focused row's lift and ring were cut at
+    /// its edges. The list (and the sessions panel) keep the shared focus room round their rows on the Apple TV; touch
+    /// draws no ring. Fails before 1.19.0: no `listInset` / `panelInset`.
+    func testTheListAndThePanelKeepTheFocusRoomRoundTheirRows() {
+        #if os(tvOS)
+        let rowWidth = SportScheduleRowMetrics.cardWidth - 2 * PigSpacing.xl
+        XCTAssertEqual(SportUpcomingMetrics.listInset, PigFocusLift.tile.focusRoom(forWidth: rowWidth))
+        let growth = (PigFocusLift.tile.scale(forWidth: rowWidth - 2 * SportUpcomingMetrics.listInset) - 1)
+            * (rowWidth - 2 * SportUpcomingMetrics.listInset) / 2
+        XCTAssertGreaterThanOrEqual(SportUpcomingMetrics.listInset, PigFocus.ringOutset + growth, "the ring and the lift fit")
+        let panelRow = SportScheduleRowMetrics.cardWidth * 0.5 - 2 * PigSpacing.l
+        XCTAssertEqual(SportUpcomingMetrics.panelInset, PigFocusLift.tile.focusRoom(forWidth: panelRow))
+        XCTAssertGreaterThan(SportUpcomingMetrics.panelInset, SportUpcomingMetrics.listInset,
+                             "the panel's narrower rows lift more, so they need more room")
+        #else
+        XCTAssertEqual(SportUpcomingMetrics.listInset, 0)
+        XCTAssertEqual(SportUpcomingMetrics.panelInset, 0)
+        #endif
+    }
+
     // MARK: Scopes, ordering and filters
 
     func testFollowingIsTheCardsAndAllEventsAddsGuideEventsNoCardCovers() {

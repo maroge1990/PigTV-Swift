@@ -286,7 +286,9 @@ struct SportUpcomingCard: View {
                             if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
                         }
                     }
-                    .padding(.vertical, PigSpacing.xs)
+                    // #422 (1.19.0): the focus room inside the scroll view, so the focused row's ring is never cut.
+                    .padding(.horizontal, SportUpcomingMetrics.listInset)
+                    .padding(.vertical, max(PigSpacing.xs, SportUpcomingMetrics.listInset))
                     #if os(tvOS)
                     .focusSection()
                     #endif
@@ -419,7 +421,8 @@ struct SportUpcomingCard: View {
         .font(.system(size: M.detail))
         .foregroundStyle(Color.pigSecondary)
         .lineLimit(1)
-        .padding(.horizontal, M.padding)
+        // In line with the rows, which sit inside the list's focus room.
+        .padding(.horizontal, M.padding + SportUpcomingMetrics.listInset)
         .accessibilityHidden(true)
     }
 
@@ -543,12 +546,21 @@ nonisolated enum SportUpcomingMetrics {
     static let pill: CGFloat = PigType.secondary
     static let pillHeight: CGFloat = 52
     static let pillInset: CGFloat = 22
+    /// #422 (1.19.0): the focus room the list keeps round its rows (each side, above the first, below the last), so the
+    /// focused row's lift and ring (`SportGameTileStyle`, `.tile`) are never cut by the scroll view: the shared
+    /// `PigFocusLift.focusRoom` for a row as wide as the card's inside.
+    static let listInset: CGFloat = PigFocusLift.tile.focusRoom(forWidth: SportScheduleRowMetrics.cardWidth - 2 * PigSpacing.xl)
+    /// The sessions panel's rows (half the card, less the panel's own padding): narrower, so a bigger lift and more room.
+    static let panelInset: CGFloat = PigFocusLift.tile.focusRoom(forWidth: SportScheduleRowMetrics.cardWidth * 0.5 - 2 * PigSpacing.l)
     #else
     static let title: CGFloat = PigPadType.title
     static let range: CGFloat = PigPadType.label
     static let pill: CGFloat = PigPadType.label
     static let pillHeight: CGFloat = 32
     static let pillInset: CGFloat = 12
+    /// Touch draws no focus ring or lift: no room.
+    static let listInset: CGFloat = 0
+    static let panelInset: CGFloat = 0
     #endif
 }
 
@@ -599,7 +611,9 @@ struct SportSessionsPanel: View {
                         if session.id != row.sessions.last?.id { Divider().overlay(Color.pigBorder) }
                     }
                 }
-                .padding(.vertical, PigSpacing.xs)
+                // #422 (1.19.0): the panel's rows keep their focus room inside its scroll view too.
+                .padding(.horizontal, SportUpcomingMetrics.panelInset)
+                .padding(.vertical, max(PigSpacing.xs, SportUpcomingMetrics.panelInset))
             }
             .scrollIndicators(.hidden)
         }
