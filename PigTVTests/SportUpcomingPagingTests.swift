@@ -433,6 +433,45 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertNil(SportUpcomingPaging.followName(team: "Carlton", games: games, follows: follows))
     }
 
+    /// Codex R1 (medium): "Panthers" in the NFL and the NRL, both followed: the team is resolved within the chosen sport
+    /// and league (never the first game anywhere with that side), and the league goes with it (`league=`) when one is
+    /// chosen. With neither chosen, which Panthers is meant cannot be told: the loaded pages are filtered instead.
+    func testTheTeamFilterResolvesTheTeamWithinTheChosenLeague() throws {
+        let follows: [SportFront.Follow] = try Self.decode([
+            ["league": "NFL", "name": "Carolina Panthers", "logo": NSNull(), "state": "none"],
+            ["league": "NRL", "name": "Penrith Panthers", "logo": NSNull(), "state": "none"],
+        ])
+        let nfl = Self.item(Self.scheduleJSON("espn:football/nfl:9201", start: Self.nowMs + 3 * Self.day,
+                                              sides: [("Panthers", nil), ("Bears", nil)]))
+        var nrlJSON = Self.scheduleJSON("espn:rugby-league/nrl:9301", start: Self.nowMs + 2 * Self.day,
+                                        sides: [("Panthers", nil), ("Eels", nil)])
+        nrlJSON["league"] = "NRL"
+        let nrl = Self.item(nrlJSON)
+        let rows = SportScheduleRules.rows(.following, upcoming: [nrl, nfl], frontGames: [], events: [], context: context,
+                                           mark: { _ in nil }, eventMark: { _ in nil })
+        let nrlRow = try XCTUnwrap(rows.first { $0.league == "NRL" })
+        let nflRow = try XCTUnwrap(rows.first { $0.league == "NFL" })
+        XCTAssertEqual(rows.first?.league, "NRL", "the NRL game comes first")
+        func query(_ filter: SportScheduleRules.Filter) -> SportUpcomingQuery? {
+            SportUpcomingPaging.teamQuery(scope: .following, filter: filter, rows: rows, follows: follows)
+        }
+
+        let inNFL = query(SportScheduleRules.Filter(sport: nflRow.sport, league: nflRow.competition, team: "Panthers"))
+        XCTAssertEqual(inNFL, SportUpcomingQuery(scope: .following, team: "Carolina Panthers", league: "NFL"),
+                       "the NFL's follow, never the NRL's listed first")
+        XCTAssertEqual(inNFL?.items(cursor: nil), [URLQueryItem(name: "scope", value: "following"),
+                                                   URLQueryItem(name: "league", value: "NFL"),
+                                                   URLQueryItem(name: "team", value: "Carolina Panthers")])
+        XCTAssertEqual(query(SportScheduleRules.Filter(sport: nrlRow.sport, league: nrlRow.competition, team: "Panthers")),
+                       SportUpcomingQuery(scope: .following, team: "Penrith Panthers", league: "NRL"))
+        XCTAssertEqual(query(SportScheduleRules.Filter(sport: nflRow.sport, team: "Panthers")),
+                       SportUpcomingQuery(scope: .following, team: "Carolina Panthers"),
+                       "the sport alone narrows it to one league; no league chosen, none sent")
+        XCTAssertNil(query(SportScheduleRules.Filter(team: "Panthers")), "two leagues' Panthers: the loaded pages")
+        XCTAssertNil(SportUpcomingPaging.followName(team: "Panthers", games: [nrl.game, nfl.game], follows: follows))
+        XCTAssertNil(query(SportScheduleRules.Filter(sport: nflRow.sport, league: nflRow.competition)), "no team chosen")
+    }
+
     // MARK: Codex R1 (high): Upcoming with an empty near window
 
     /// Nothing coming up in the next 72 hours: the Sport home asks Following's first page for one item; with cards in

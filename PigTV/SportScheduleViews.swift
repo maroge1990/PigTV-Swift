@@ -249,12 +249,11 @@ struct SportUpcomingCard: View {
     private var pagesQuery: SportUpcomingQuery { SportUpcomingQuery(scope: scope) }
 
     /// #437: the team filter's query when it names a followed team (the server's `team=` takes the follow's name); nil
-    /// otherwise (the filter then works on the scope's pages, as before).
+    /// otherwise (the filter then works on the scope's pages, as before). Codex R1 (medium): resolved within the chosen
+    /// sport and league, whose league goes with it (`league=`) when one is chosen.
     private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row]) -> SportUpcomingQuery? {
-        guard pages.paged, let team = chosen.team,
-              let name = SportUpcomingPaging.followName(team: team, games: all.compactMap(\.game), follows: front.follows)
-        else { return nil }
-        return SportUpcomingQuery(scope: scope, team: name)
+        guard pages.paged else { return nil }
+        return SportUpcomingPaging.teamQuery(scope: scope, filter: chosen, rows: all, follows: front.follows)
     }
 
     var body: some View {

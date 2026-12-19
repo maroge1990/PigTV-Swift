@@ -142,10 +142,14 @@ nonisolated struct SportUpcomingQuery: Equatable, Hashable, Sendable {
     var team: String? = nil
     /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home's probe asks for 1.
     var limit: Int? = nil
+    /// #437 (Codex R1, medium): `league=`, the canonical league (C-U) of the team's follow, when the league filter names
+    /// one (`SportUpcomingPaging.teamQuery`).
+    var league: String? = nil
 
-    /// The route's query: `scope`, `team` when set, `limit` when set, `cursor` for a page after the first.
+    /// The route's query: `scope`, `league` and `team` when set, `limit` when set, `cursor` for a page after the first.
     func items(cursor: String?) -> [URLQueryItem] {
         var out = [URLQueryItem(name: "scope", value: scope.rawValue)]
+        if let league { out.append(URLQueryItem(name: "league", value: league)) }
         if let team { out.append(URLQueryItem(name: "team", value: team)) }
         if let limit { out.append(URLQueryItem(name: "limit", value: String(limit))) }
         if let cursor { out.append(URLQueryItem(name: "cursor", value: cursor)) }
@@ -185,15 +189,36 @@ nonisolated enum SportUpcomingPaging {
     /// account's follow in the same league with that name, else with the same logo, else the one follow there whose name
     /// holds it ("Green Bay Packers"). Nil when the team is not followed (the filter then works on the loaded pages).
     static func followName(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> String? {
-        for game in games {
+        follow(team: team, games: games, follows: follows)?.name
+    }
+
+    /// The account's follow behind `followName`, with its league. Codex R1 (medium): nil too when the name is a side in
+    /// more than one league among `games` (two leagues' "Panthers"): which follow is meant cannot be told, so the filter
+    /// works on the loaded pages (`teamQuery` narrows `games` to the chosen sport and league first).
+    static func follow(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> SportFront.Follow? {
+        let playing = games.filter { game in game.competitors.contains { $0.name == team } }
+        guard Set(playing.map(\.league)).count == 1 else { return nil }
+        for game in playing {
             guard let side = game.competitors.first(where: { $0.name == team }) else { continue }
             let here = follows.filter { $0.league == game.league }
-            if let exact = here.first(where: { $0.name.caseInsensitiveCompare(team) == .orderedSame }) { return exact.name }
-            if let logo = side.cachedLogo, let same = here.first(where: { $0.cachedLogo == logo }) { return same.name }
+            if let exact = here.first(where: { $0.name.caseInsensitiveCompare(team) == .orderedSame }) { return exact }
+            if let logo = side.cachedLogo, let same = here.first(where: { $0.cachedLogo == logo }) { return same }
             let holding = here.filter { $0.name.localizedCaseInsensitiveContains(team) }
-            if holding.count == 1 { return holding[0].name }
+            if holding.count == 1 { return holding[0] }
         }
         return nil
+    }
+
+    /// #437 (Codex R1, medium): the team filter's query when it names a followed team: the team resolved among the rows
+    /// of the chosen sport and league only (never another league's side of the same name), the follow's own name as
+    /// `team=`, and its league as `league=` when the league filter names one. Nil when no team is chosen or it is not
+    /// (or not unambiguously) followed: the filter then works on the scope's pages.
+    static func teamQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter, rows: [SportScheduleRules.Row],
+                          follows: [SportFront.Follow]) -> SportUpcomingQuery? {
+        guard let team = filter.team else { return nil }
+        let within = SportScheduleRules.filtered(rows, SportScheduleRules.Filter(sport: filter.sport, league: filter.league))
+        guard let followed = follow(team: team, games: within.compactMap(\.game), follows: follows) else { return nil }
+        return SportUpcomingQuery(scope: scope, team: followed.name, league: filter.league == nil ? nil : followed.league)
     }
 }
 
@@ -428,8 +453,11 @@ enum SportUpcomingFixture {
     /// PIGTV_UI_TEST_UPCOMING_TEAM: Upcoming opens with this team chosen in its team filter.
     static let team: String? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
 
+    /// `<scope>`, `<scope>|team:<name>`, or with a league `<scope>|league:<league>|team:<name>` (the probe's `limit`
+    /// answers the same pages).
     static func key(_ query: SportUpcomingQuery) -> String {
-        query.team.map { "\(query.scope.rawValue)|team:\($0)" } ?? query.scope.rawValue
+        let league = query.league.map { "|league:\($0)" } ?? ""
+        return query.team.map { "\(query.scope.rawValue)\(league)|team:\($0)" } ?? query.scope.rawValue + league
     }
 
     static func page(_ query: SportUpcomingQuery, cursor: String?) throws -> SportUpcomingPage {
