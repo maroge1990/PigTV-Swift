@@ -171,17 +171,27 @@ nonisolated enum SettingsSportHome {
     /// #431: the card's logo is its club's roster badge from the follows (`teamIds[].logo`), else the logo the Add
     /// favourite result had when it was added on this device (`kept`, by `keptLogoKey`), else the Sport front page's
     /// follow of that name (`logos`); its display name is `shortName` from the follows when there is one.
+    /// 1.19.0 Codex R1 (medium): a club is one card across the sport, not only within one stored name: the same ESPN id
+    /// followed under two names (in two Football competitions) is the first name's card, carrying every id of the club
+    /// (`clubIds`); Favourite off takes it under every name (`removingTeam`). Two clubs that share a name stay two cards.
     static func favourites(_ follows: SportFollows, logos: [SportFront.Follow], kept: [String: String] = [:],
                            label: (String) -> String = { $0 },
                            records: (_ sport: String, _ name: String, _ team: SportTeamID?) -> Bool) -> [Favourite] {
-        follows.sports.flatMap { entry in
-            SettingsSportLogos.names(entry, follows: logos).flatMap { named -> [Favourite] in
+        follows.sports.flatMap { entry -> [Favourite] in
+            var carded: [SportTeamID] = []
+            return SettingsSportLogos.names(entry, follows: logos).flatMap { named -> [Favourite] in
                 let found = Self.clubs(entry.ids(of: named.name), sport: entry.sport)
                 var cards: [(ids: [SportTeamID], competition: String?)] = []
-                if found.count > 1 {
-                    for ids in found { cards.append((ids: ids, competition: label(ids[0].league))) }
-                } else {
-                    cards.append((ids: found.first ?? [], competition: nil))
+                if found.isEmpty {
+                    cards.append((ids: [], competition: nil))
+                }
+                for ids in found {
+                    // A club already carded under an earlier name is that card.
+                    if carded.contains(where: { sameTeam($0, espnId: ids[0].espnId, league: ids[0].league, sport: entry.sport) }) {
+                        continue
+                    }
+                    carded.append(ids[0])
+                    cards.append((ids: Self.clubIds(ids, entry: entry), competition: found.count > 1 ? label(ids[0].league) : nil))
                 }
                 return cards.map { card -> Favourite in
                     let ids = card.ids, competition = card.competition
@@ -221,6 +231,18 @@ nonisolated enum SettingsSportHome {
             }
         }
         return clubs
+    }
+
+    /// 1.19.0 Codex R1 (medium): every id of the club `ids` is (`sameTeam`) across the sport's followed names: `ids`
+    /// first, then those stored under another name, each once.
+    static func clubIds(_ ids: [SportTeamID], entry: SportFollows.Entry) -> [SportTeamID] {
+        guard let first = ids.first else { return ids }
+        var all = ids
+        for id in entry.sentTeamIds where !all.contains(id)
+            && sameTeam(first, espnId: id.espnId, league: id.league, sport: entry.sport) {
+            all.append(id)
+        }
+        return all
     }
 
     /// How many clubs a followed name is (its cards; at least one).
@@ -428,10 +450,16 @@ nonisolated enum SettingsSportHome {
     // MARK: Undo (Q4: act, then Undo)
 
     /// A name (or one of its ESPN teams) unfollowed, as Undo puts it back: exactly the name and the ids the save took.
+    /// 1.19.0 Codex R1 (medium): `others`, the same club's ids under its other stored names (Favourite off of a club
+    /// followed under two names takes both), put back with it.
     struct Removed: Equatable, Sendable {
         let sport: String
         let name: String
         let ids: [SportTeamID]
+        var others: [Removed] = []
+
+        /// This name's part, then each other name's.
+        var parts: [Removed] { [Removed(sport: sport, name: name, ids: ids)] + others.flatMap(\.parts) }
     }
 
     /// A sport stopped from Choose competitions, as Undo puts it back (its place in the order). Its team rules are left
@@ -460,24 +488,43 @@ nonisolated enum SettingsSportHome {
 
     /// A team card's Favourite off: its team unfollowed (nil: the name, which has no id). #428: the card is a club, so
     /// every competition's id of that club goes (`sameTeam`), never another club of the name.
+    /// 1.19.0 Codex R1 (medium): and under every other stored name the club is followed by (its id in another
+    /// competition saved under another spelling), each such name going once it has no id left (`Removed.others`).
     static func removingTeam(_ state: SportFollows, sport: String, name: String,
                              team: SportTeamID?) -> (state: SportFollows, removed: Removed)? {
-        removingTeams(state, sport: sport, name: name) { id in
-            team.map { sameTeam($0, espnId: id.espnId, league: id.league, sport: sport) } ?? true
+        guard let team else { return removingTeams(state, sport: sport, name: name) { _ in true } }
+        let matches: (SportTeamID) -> Bool = { sameTeam(team, espnId: $0.espnId, league: $0.league, sport: sport) }
+        let others = (state.entry(sport)?.teams ?? []).filter { stored in
+            !SportFollowLogic.same(stored, name) && state.entry(sport)?.ids(of: stored).contains(where: matches) == true
+        }
+        var next = state
+        var parts: [Removed] = []
+        for stored in [name] + others {
+            guard let removed = removingTeams(next, sport: sport, name: stored, matches: matches) else { continue }
+            next = removed.state
+            parts.append(removed.removed)
+        }
+        guard let first = parts.first else { return nil }
+        return (next, Removed(sport: first.sport, name: first.name, ids: first.ids, others: Array(parts.dropFirst())))
+    }
+
+    /// Whether what `removed` took is no longer followed in `state` (its save was kept): every name's part.
+    static func isGone(_ removed: Removed, in state: SportFollows?) -> Bool {
+        removed.parts.allSatisfy { part in
+            guard let entry = state?.entry(part.sport),
+                  let stored = entry.teams.first(where: { SportFollowLogic.same($0, part.name) }) else { return true }
+            let ids = entry.ids(of: stored)
+            return !part.ids.isEmpty && part.ids.allSatisfy { !ids.contains($0) }
         }
     }
 
-    /// Whether what `removed` took is no longer followed in `state` (its save was kept).
-    static func isGone(_ removed: Removed, in state: SportFollows?) -> Bool {
-        guard let entry = state?.entry(removed.sport),
-              let stored = entry.teams.first(where: { SportFollowLogic.same($0, removed.name) }) else { return true }
-        let ids = entry.ids(of: stored)
-        return !removed.ids.isEmpty && removed.ids.allSatisfy { !ids.contains($0) }
+    /// Undo of an unfollow: the name back at the end of its sport with its ids (once each). Nothing when the sport is no
+    /// longer followed or the name is followed again. 1.19.0 Codex R1: each of the club's other names too (`others`).
+    static func restoring(_ state: SportFollows, _ removed: Removed) -> SportFollows {
+        removed.parts.reduce(state) { restoringPart($0, $1) }
     }
 
-    /// Undo of an unfollow: the name back at the end of its sport with its ids (once each). Nothing when the sport is no
-    /// longer followed or the name is followed again.
-    static func restoring(_ state: SportFollows, _ removed: Removed) -> SportFollows {
+    private static func restoringPart(_ state: SportFollows, _ removed: Removed) -> SportFollows {
         guard let i = state.sports.firstIndex(where: { $0.sport == removed.sport }) else { return state }
         var next = state
         if !next.sports[i].teams.contains(where: { SportFollowLogic.same($0, removed.name) }) {

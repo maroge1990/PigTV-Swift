@@ -315,6 +315,46 @@ final class SettingsSportHomeTests: XCTestCase {
                        "an older server: the front page's, as before")
     }
 
+    /// Fails before the 1.19.0 Codex R1 fix (medium): favourites were grouped by club only within one stored name, and
+    /// Add favourite can keep one ESPN id under two names in two Football competitions, so that club had two cards and
+    /// Favourite off on one left the other followed. A club is one card across the sport; its Favourite off takes every
+    /// name and id of it (Undo puts them all back); two clubs that share a name stay two cards.
+    func testOneClubUnderTwoStoredNamesIsOneCardAndFavouriteOffTakesBoth() throws {
+        let arsenal = SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")
+        let arsenalCup = SportTeamID(name: "Arsenal FC", espnId: "359", league: "FA Cup")
+        let sydneyA = SportTeamID(name: "Sydney FC", espnId: "8200", league: "A-League")
+        let sydneyB = SportTeamID(name: "Sydney FC", espnId: "8201", league: "League Cup")
+        let follows = SportFollows(sports: [
+            .init(sport: "Football", leagues: ["Premier League", "FA Cup", "A-League", "League Cup"],
+                  teams: ["Arsenal", "Sydney FC", "Arsenal FC"], teamIds: [arsenal, sydneyA, sydneyB, arsenalCup]),
+            .init(sport: "Basketball", leagues: ["NBA", "WNBA"], teams: ["Cavaliers", "Fever"],
+                  teamIds: [SportTeamID(name: "Cavaliers", espnId: "5", league: "NBA"), SportTeamID(name: "Fever", espnId: "5", league: "WNBA")])
+        ])
+        let cards = SettingsSportHome.favourites(follows, logos: []) { _, _, _ in false }
+        XCTAssertEqual(cards.map(\.name), ["Arsenal", "Sydney FC", "Sydney FC", "Cavaliers", "Fever"],
+                       "one Arsenal card; the two Sydney FCs and NBA 5 / WNBA 5 are different clubs")
+        XCTAssertEqual(cards[0].teamIDs, [arsenal, arsenalCup], "the card carries the club's id under its other name")
+        XCTAssertNil(cards[0].competition, "one club of the name: no competition")
+        XCTAssertEqual(cards[1].teamIDs, [sydneyA])
+        XCTAssertEqual(cards[2].teamIDs, [sydneyB])
+
+        let off = try XCTUnwrap(SettingsSportHome.removingTeam(follows, sport: "Football", name: "Arsenal", team: arsenal))
+        XCTAssertEqual(off.state.entry("Football")?.teams, ["Sydney FC"], "both names of the club go")
+        XCTAssertEqual(off.state.entry("Football")?.teamIds, [sydneyA, sydneyB])
+        XCTAssertEqual(off.removed.name, "Arsenal")
+        XCTAssertEqual(off.removed.parts.map(\.name), ["Arsenal", "Arsenal FC"])
+        XCTAssertTrue(SettingsSportHome.isGone(off.removed, in: off.state))
+        let back = SettingsSportHome.restoring(off.state, off.removed)
+        XCTAssertEqual(back.entry("Football")?.teams, ["Sydney FC", "Arsenal", "Arsenal FC"], "Undo puts both names back")
+        XCTAssertEqual(Set(back.entry("Football")?.teamIds ?? []), Set([arsenal, arsenalCup, sydneyA, sydneyB]))
+        XCTAssertEqual(SettingsSportHome.favourites(back, logos: []) { _, _, _ in false }.filter { $0.sport == "Football" }.count, 3)
+
+        let fever = try XCTUnwrap(SettingsSportHome.removingTeam(follows, sport: "Basketball", name: "Cavaliers",
+                                                                 team: SportTeamID(name: "Cavaliers", espnId: "5", league: "NBA")))
+        XCTAssertEqual(fever.state.entry("Basketball")?.teams, ["Fever"], "WNBA 5 is another club: it stays")
+        XCTAssertTrue(fever.removed.others.isEmpty)
+    }
+
     /// The Add favourite result's logo is kept, so the card shows it right after adding (before the follows carry it).
     func testANewFavouriteShowsItsSearchResultsLogoAtOnce() {
         let result = SportNameSearch.Result(name: "Sydney Swans", espnId: "18", league: "AFL", sport: "Australian football",
