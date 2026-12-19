@@ -38,23 +38,37 @@ final class AppModelObservationTests: XCTestCase {
         window.rootViewController = UIHostingController(rootView: LibraryView(model: app, initialTab: "guide"))
         window.makeKeyAndVisible()
         self.window = window
-        let end = Date().addingTimeInterval(10)
-        while GuidePerf.bodyEvaluationsForTesting == 0 && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertGreaterThan(GuidePerf.bodyEvaluationsForTesting, 0, "the Guide is on screen")
+        try await until("the Guide is on screen") { GuidePerf.bodyEvaluationsForTesting > 0 }
+        // maroge1990/PigTV#419: the Guide's `.task` reads the favourites from the fixture's address (127.0.0.1:3000, nothing
+        // listens), and the refused read publishes `favouritesError` and `favouritesAnswered`, which GuideView reads. On a
+        // loaded simulator that answer came more than a second after the first screen's last redraw, so the quiet second
+        // below passed before it and the refusal's redraw landed in the channel change's window. Wait for the answer itself.
+        let browse = try XCTUnwrap(app.browse)
+        try await until("the Guide's favourites read has answered", timeout: 30) {
+            browse.library.favouritesAnswered && !browse.favouritesBusy
+        }
         try await settle()
         return app
     }
 
-    /// Until neither body has been evaluated for a whole second (up to 10 s): the first screen's own steps are done.
+    private func until(_ what: String, timeout: TimeInterval = 10, _ ok: @MainActor () -> Bool) async throws {
+        let end = Date().addingTimeInterval(timeout)
+        while !ok() && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(ok(), what)
+    }
+
+    /// Until neither body has been evaluated for a whole second: the first screen's own steps are done. #419: up to 30 s,
+    /// and a screen that never goes quiet fails here, as a setup fault, rather than being measured anyway.
     private func settle() async throws {
         var last = counts()
         var quietSince = Date()
-        let end = Date().addingTimeInterval(10)
+        let end = Date().addingTimeInterval(30)
         while Date() < end {
             try await Task.sleep(for: .milliseconds(100))
             let now = counts()
             if now != last { last = now; quietSince = Date() } else if Date().timeIntervalSince(quietSince) >= 1 { return }
         }
+        XCTFail("setup: the Guide and the tab bar never stayed unredrawn for a second within 30 s")
     }
 
     private func counts() -> [Int] { [GuidePerf.bodyEvaluationsForTesting, LibraryView.bodyEvaluationsForTesting] }
