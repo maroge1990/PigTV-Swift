@@ -3,13 +3,16 @@ import Combine
 
 // 1.16.0 (SPEC-sport-home.md › Settings › Sport, Mock 8; Team pop-up, Mock 9; Choose competitions, Mock 10; Add favourite,
 // Mock 11; Consistency review Q1, Q2, Q4, Q5): Settings › Sport on the Apple TV and the iPad. Scores (Hide scores, Score
-// delay), My competitions (one row per followed sport, its competitions, "+ Add sport") and My favourites (a 3-column grid
+// delay), My sports (#435; was My competitions: one row per followed sport, its competitions, "+ Add sport") and My favourites (a 3-column grid
 // of the followed teams and people across sports, the rose ring on one whose Record all games is on, "+ Add favourite" with
 // the server's `sportTeamIds`). What the page and its pop-ups say and do is decided here (pure, `SettingsSportHomeTests`);
 // the views are `SettingsSportHomeView.swift`. The iPhone keeps its Settings › Sport (`SportSettingsSection`).
 
 nonisolated enum SettingsSportHome {
-    // MARK: My competitions
+    // MARK: My sports
+
+    /// #435 (1.19.0, Mark): the followed sports' heading, everywhere the user sees it (was "My competitions").
+    static let mySports = "My sports"
 
     /// A sport row's right side: its competitions by label, in the account's order ("Premier League, Champions League").
     /// The row draws it on one line and truncates it.
@@ -41,6 +44,9 @@ nonisolated enum SettingsSportHome {
         /// #431: the card's one display name: ESPN's short name when the follows carry it, else the stored name. The
         /// stored name (`name`) stays the identity every action uses.
         var title: String { shortName ?? name }
+        /// #435 (1.19.0): the card's small grey line is its sport ("Australian football", "Cricket"); the league line
+        /// went. Only when one name is two clubs (the two Sydney FCs) the competition follows, to tell them apart.
+        var line: String { competition.map { "\(sport) · \($0)" } ?? sport }
         var id: String { teamID.map { "\(sport)|\(name)|\($0.espnId)|\($0.league)" } ?? "\(sport)|\(name)" }
         /// The UI tests' name for the card (its competition added only when the name has two cards).
         var identifier: String {

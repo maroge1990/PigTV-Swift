@@ -310,6 +310,22 @@ final class SettingsSportHomeTests: XCTestCase {
         XCTAssertEqual(SettingsSportHome.keptLogoKey(person), "Motorsport|name:oscar piastri")
     }
 
+    // MARK: #435 (1.19.0): "My sports", and each favourite's sport under its name
+
+    /// Fails before 1.19.0: the heading read "My competitions" and a card's small line was its competition (or none).
+    func testTheHeadingIsMySportsAndEachCardShowsItsSport() {
+        XCTAssertEqual(SettingsSportHome.mySports, "My sports")
+        let follows = SportFollows(sports: [
+            .init(sport: "Australian football", leagues: ["AFL"], teams: ["Sydney Swans"]),
+            .init(sport: "Cricket", leagues: ["Cricket"], teams: ["Australia"]),
+            .init(sport: "Football", leagues: ["Premier League", "A-League", "League Cup"], teams: ["Arsenal", "Sydney FC"],
+                  teamIds: [arsenalLeague, arsenalCup, sydneyA, sydneyB])
+        ])
+        let cards = SettingsSportHome.favourites(follows, logos: []) { _, _, _ in false }
+        XCTAssertEqual(cards.map(\.line), ["Australian football", "Cricket", "Football", "Football · A-League", "Football · League Cup"],
+                       "the sport; no league line, except to tell one name's two clubs apart")
+    }
+
     // MARK: Codex R2 (H2, M3, M4)
 
     func testAnIdRuleCountsWhateverItsNameAndANameRuleOnlyWithoutOne() {

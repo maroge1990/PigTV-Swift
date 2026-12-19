@@ -423,7 +423,7 @@ struct SettingsSportHomePage: View {
 
     private var competitionsHeading: some View {
         HStack(alignment: .center, spacing: PigSpacing.m) {
-            heading("My competitions", id: "settings.sport.heading.competitions")
+            heading(SettingsSportHome.mySports, id: "settings.sport.heading.competitions")
             Spacer(minLength: PigSpacing.m)
             addSportButton
         }
@@ -616,8 +616,8 @@ struct SettingsSportHomePage: View {
                     // #431: one display name per club (ESPN's short name when the follows carry it).
                     Text(favourite.title).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    // Codex R1 (H2): the same name followed twice (both Sydney FCs): which one this card is.
-                    Text(favourite.competition ?? "").font(M.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    // #435: the sport, in the small grey font (and the competition when the name is two clubs).
+                    Text(favourite.line).font(M.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, minHeight: M.cardText, maxHeight: M.cardText, alignment: .leading)
                 .padding(.trailing, M.ring)
