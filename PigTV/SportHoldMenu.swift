@@ -358,3 +358,19 @@ struct SportQualityCard: View {
         #endif
     }
 }
+
+// Mac gate (1.20.0): here, not in SportFrontModels.swift, which the contract checks compile without SportHoldMenu.
+nonisolated extension SportCardRules {
+    /// 1.20.0 (Codex R1 of #384, medium): whether an F1 session tile has a hold menu. Its sections (`hold(watching:…)`),
+    /// or, where the menu draws Choose quality (`choosesQuality`: the Apple TV and iPad, with a presenter), the same
+    /// quality rows `SportCardMenu` renders from `watching`: a live overrun on two untimed feeds of one channel name (Sky
+    /// Sports F1 HD and UHD) is one channel, so no Watch another channel, and its airing has ended, so no RECORD, yet it
+    /// has two qualities to choose. A finished session still has none.
+    static func tileOffersMenu(watching: SportEvent, recording: SportEvent, finished done: Bool, choosesQuality: Bool,
+                               now: Date) -> Bool {
+        if hold(watching: watching, recording: recording, finished: done, now: now).offersAnything { return true }
+        guard !done, choosesQuality else { return false }
+        let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
+        return FeedQualityLabel.isChoice(SportHoldMenu.qualityRows(feeds, event: watching))
+    }
+}
