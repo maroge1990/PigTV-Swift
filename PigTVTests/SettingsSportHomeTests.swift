@@ -1256,6 +1256,8 @@ final class SettingsSportStopTests: XCTestCase {
         let rulesStatus = Locked(200)
         /// While true, the suggestions read (one of the refreshes after a PUT) waits.
         let suggestionsHeld = Locked(false)
+        /// The follows PUT's status: not 200 refuses the change (nothing stored).
+        let putStatus = Locked(200)
     }
 
     private func http(_ server: Server) throws -> LocalHTTPServer {
@@ -1267,6 +1269,7 @@ final class SettingsSportStopTests: XCTestCase {
             case ("GET", "/api/sports/follows"):
                 return .json(server.follows.value)
             case ("PUT", "/api/sports/follows"):
+                guard server.putStatus.value == 200 else { return .json(#"{"error":"x"}"#, status: server.putStatus.value) }
                 let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
                 server.puts.value.append(body)
                 var stored = (try? JSONSerialization.jsonObject(with: Data(server.follows.value.utf8))) as? [String: Any] ?? [:]
@@ -1374,6 +1377,30 @@ final class SettingsSportStopTests: XCTestCase {
         XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"], "the stopped entry is back, not a fresh follow")
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
         XCTAssertTrue(model.stoppedSports.isEmpty, "restored: the snapshot goes")
+    }
+
+    /// Fails before the 1.19.0 Codex R2 fix (medium): the presenter ends the toast as Undo is pressed, and an Undo that
+    /// was not saved (the sport still stopped on the server) left its snapshot with no toast timer to clear it, so a
+    /// later ordinary press revived Football's old competitions and Arsenal (and their rules). The Undo now uses the
+    /// snapshot up: the later press is a fresh follow.
+    func testARefusedUndoLeavesNothingForALaterTilePress() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await loadedModel(http)
+        let stopped = await model.stopFollowingNow("Football")
+        let removed = try XCTUnwrap(stopped)
+        XCTAssertEqual(model.stoppedSports["Football"], removed, "kept while the Undo is open")
+        server.putStatus.value = 500
+        let back = await model.restoreSport(removed)
+        XCTAssertFalse(back, "the Undo was not saved")
+        XCTAssertNil(model.entry("Football"), "still stopped on the server")
+        XCTAssertTrue(model.stoppedSports.isEmpty, "the Undo used the snapshot up")
+        server.putStatus.value = 200
+        let followed = await model.followSportNow("Football")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(model.entry("Football")?.leagues, ["Premier League"], "a fresh follow: the first competition")
+        XCTAssertEqual(model.entry("Football")?.teams, [], "no favourite revived")
     }
 
     /// Codex fix check (#408): an older server (no `sportTeamIds`) books every competition for a team rule whose maker

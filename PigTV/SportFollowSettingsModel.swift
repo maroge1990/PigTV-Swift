@@ -842,16 +842,19 @@ final class SportFollowSettingsModel: ObservableObject {
 
     /// Undo of a sport stopped: the sport back in its place, as it was (its team rules book again on their own). ->
     /// whether it is back.
+    /// 1.19.0 Codex R2 (medium): the Undo uses the snapshot up as it starts (its toast has already gone), so one that is
+    /// not saved leaves nothing behind: a later tile press follows the sport afresh, never reviving its old competitions
+    /// and favourites (and so their recording rules) with no toast left to say so.
     @discardableResult
     func restoreSport(_ removed: SettingsSportHome.RemovedSport) async -> Bool {
+        forgetStopped(removed)
         let known = await save({ SettingsSportHome.restoringSport($0, removed) })
-        let back = known && !offline && entry(removed.entry.sport) != nil
-        if back { forgetStopped(removed) }
-        return back
+        return known && !offline && entry(removed.entry.sport) != nil
     }
 
     /// 1.19.0 Codex R1 (medium): the sports stopped whose Undo is open, by sport (`SettingsSportUndo.stoppedFollowing`
-    /// keeps one until its toast ends or the sport is back), so the tile's press restores the entry (`followingSport`).
+    /// keeps one until its toast ends, its Undo is pressed or the sport is back), so the tile's press restores the entry
+    /// (`followingSport`).
     private(set) var stoppedSports: [String: SettingsSportHome.RemovedSport] = [:]
 
     func keepStopped(_ removed: SettingsSportHome.RemovedSport) { stoppedSports[removed.entry.sport] = removed }
