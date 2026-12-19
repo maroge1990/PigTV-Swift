@@ -63,6 +63,24 @@ nonisolated enum SettingsSportHomeMetrics {
     static let small: Font = .footnote
     static let rowTitle: Font = .body.weight(.semibold)
     #endif
+
+    /// #422 (1.19.0): the focus room My favourites' grid keeps on each side: its cards lift as `.card`
+    /// (`PigSurfaceButtonStyle`'s) and are narrower than a full-width row, so the ring and the lift of a card in the first
+    /// or last column stay inside the page and are never cut by its scroll view. Touch draws no focus: none.
+    #if os(tvOS)
+    static let gridRoom: CGFloat = PigFocusLift.card.focusRoom(forWidth: 0)
+    #else
+    static let gridRoom: CGFloat = 0
+    #endif
+
+    /// #422 (audit): the room a pop-up's scrolling list (Choose competitions, Add favourite's results) keeps on each side
+    /// and above and below its rows: full-width rows lift as `.card` capped at a wide row's growth, and the list's scroll
+    /// view clips.
+    #if os(tvOS)
+    static let listRoom: CGFloat = PigFocusLift.card.focusRoom(forWidth: popUpWidth - 2 * PigSpacing.xl)
+    #else
+    static let listRoom: CGFloat = 0
+    #endif
 }
 
 private typealias M = SettingsSportHomeMetrics
@@ -542,6 +560,8 @@ struct SettingsSportHomePage: View {
                     .focusSection()
                 }
             }
+            // #422: the focused card's lift and ring stay inside the page (first and last column, last row).
+            .padding(.horizontal, M.gridRoom).padding(.bottom, M.gridRoom)
             .focusSection()
             #else
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: 3), alignment: .leading,
@@ -936,7 +956,8 @@ struct SettingsCompetitionsPopUp: View {
                                 #endif
                         }
                     }
-                    .padding(.vertical, PigSpacing.xs)
+                    // #422 (audit): the focused row's lift and ring are not cut by the list's scroll view.
+                    .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listRoom)
                     #if os(tvOS)
                     .focusSection()
                     #endif
@@ -1035,7 +1056,8 @@ struct SettingsAddFavouritePopUp: View {
                 VStack(alignment: .leading, spacing: M.rowSpacing) {
                     ForEach(search.results) { result in row(result) }
                 }
-                .padding(.vertical, PigSpacing.xs)
+                // #422 (audit): the focused row's lift and ring are not cut by the list's scroll view.
+                .padding(.vertical, max(PigSpacing.xs, M.listRoom)).padding(.horizontal, M.listRoom)
                 #if os(tvOS)
                 .focusSection()
                 #endif
