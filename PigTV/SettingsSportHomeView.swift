@@ -216,6 +216,8 @@ struct SettingsSportHomePage: View {
     @State private var holdGuard = SettingsSportHome.TileHoldGuard()
     /// #438: the focused tile, kept on the lifted one while it moves.
     @FocusState private var focusedTile: String?
+    /// #438: Settings' menu lock (`SettingsFocusHold`), held while a tile is lifted.
+    @Environment(\.settingsHoldFocus) private var holdFocus
     #else
     /// R9 (iPad): an older server's name picker opens as a step in place of the page.
     @Environment(\.settingsSteps) private var steps
@@ -262,6 +264,10 @@ struct SettingsSportHomePage: View {
             #if os(tvOS)
             // #436: a pop-up takes Select's release: nothing is held once it has gone.
             .onChange(of: popUp) { _, now in if now == nil { holdGuard.reset() } }
+            // #438 (1.20.0 Mac gate): while a tile is lifted the Settings menu takes no focus, so Left from a lifted tile
+            // with no tile to its left (the waiting ones are disabled) stays on the page; the menu's focus closed it.
+            .onChange(of: reorder != nil) { _, lifted in holdFocus?.hold(lifted) }
+            .onDisappear { holdFocus?.hold(false) }
             #endif
             .task { await model.loadRecording() }
             .task { await delay.load() }

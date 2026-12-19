@@ -181,8 +181,11 @@ final class SportUpcomingPagedUITests: XCTestCase {
         XCTAssertTrue(nine.waitForExistence(timeout: 10), "the team's game nine weeks ahead")
         XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).exists, "and two weeks ahead")
         XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
-        XCTAssertTrue(app.descendants(matching: .any)["sport.upcoming.filter.team"].label.contains("Packers"),
-                      "the team filter shows the team")
+        // tvOS: the pill's Menu carries no label of its own; its words are the text inside it (in the heading, not a row).
+        let heading = app.descendants(matching: .any)["sport.upcoming.heading"]
+        let chosen = heading.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Packers'"))
+        XCTAssertTrue(app.descendants(matching: .any)["sport.upcoming.filter.team"].exists && chosen.count > 0,
+                      "the team filter shows the team: \(heading.staticTexts.allElementsBoundByIndex.map(\.label))")
         sleep(1)
         attach(app, "sport-upcoming-paged-team")
     }

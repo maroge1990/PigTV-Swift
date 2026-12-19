@@ -211,6 +211,8 @@ struct LibrarySettings: View {
     @State private var tvDetail = SettingsTVDetail()
     /// A press asks the opened page's first control to take focus (`settingsFirstFocus()`); 0 once focus is inside.
     @State private var focusIntoPage = 0
+    /// #438 (1.20.0): the opened page holds the focus (a Sport tile lifted to move): the menu takes none until it lets go.
+    @State private var menuLocked = false
     #endif
 
     private var pages: [SettingsPage] {
@@ -354,6 +356,7 @@ struct LibrarySettings: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .focusSection()
                         .environment(\.settingsFocusIntoPage, focusIntoPage)
+                        .environment(\.settingsHoldFocus, SettingsFocusHold { menuLocked = $0 })
                         // Menu inside an open page: back to its row (focus memory), which shows the summary again.
                         .onExitCommand {
                             tvDetail.back()
@@ -488,6 +491,8 @@ struct LibrarySettings: View {
         }
         #if os(tvOS)
         .focusSection()
+        // #438 (1.20.0): nothing here takes focus while the page holds it (a Sport tile lifted to move).
+        .disabled(menuLocked)
         // Entering the menu lands on the page shown.
         .defaultFocus($focusedPage, page)
         .onChange(of: focusedPage) { _, focused in
@@ -738,11 +743,25 @@ struct SettingsSummaryView: View {
 
 private struct SettingsFocusIntoPageKey: EnvironmentKey { static let defaultValue = 0 }
 
+/// #438 (1.20.0 Mac gate): an Apple TV Settings page holds the focus while true (a Sport tile lifted to move): the menu
+/// beside it takes none, so a direction the page does not use never moves focus to the menu, whose focus closes the page.
+struct SettingsFocusHold {
+    let hold: @MainActor (Bool) -> Void
+}
+
+private struct SettingsFocusHoldKey: EnvironmentKey { static let defaultValue: SettingsFocusHold? = nil }
+
 extension EnvironmentValues {
     /// #279: non-zero while a press on the Apple TV's Settings menu asks the opened page to take focus.
     var settingsFocusIntoPage: Int {
         get { self[SettingsFocusIntoPageKey.self] }
         set { self[SettingsFocusIntoPageKey.self] = newValue }
+    }
+
+    /// #438: set beside the Apple TV's Settings menu; nil elsewhere.
+    var settingsHoldFocus: SettingsFocusHold? {
+        get { self[SettingsFocusHoldKey.self] }
+        set { self[SettingsFocusHoldKey.self] = newValue }
     }
 }
 

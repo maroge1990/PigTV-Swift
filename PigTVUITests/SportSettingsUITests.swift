@@ -281,7 +281,10 @@ final class SportSettingsUITests: XCTestCase {
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         XCTAssertTrue(waitUntil(5) { football.isSelected }, "the hold did not lift Football again")
         XCUIRemote.shared.press(.left)
-        XCTAssertTrue(waitUntil(5) { football.frame.minX < cricket.frame.minX }, "Left did not move Football back")
+        XCTAssertTrue(waitUntil(5) { football.exists && football.frame.minX < cricket.frame.minX }, "Left did not move Football back")
+        // 1.20.0 (Mac gate): Left from the first followed place (the waiting tiles disabled) moved the focus to the Settings
+        // menu, which closed the page; the menu takes no focus while a tile is lifted.
+        XCTAssertTrue(football.hasFocus, "the focus stays on the lifted tile: \(focused(app).identifier)")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { !football.isSelected }, "Back did not put Football down")
         XCTAssertTrue(waitUntil(5) { football.frame.minX > cricket.frame.minX }, "Back restores the order before the lift")
