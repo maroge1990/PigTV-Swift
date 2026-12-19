@@ -1186,6 +1186,24 @@ final class SettingsSportHomeModelTests: XCTestCase {
         XCTAssertEqual(sydney, [], "Sydney FC is two clubs: not an alias of one")
     }
 
+    /// Fails before the 1.19.0 Codex R2 fix check (medium): the aliases were told apart by `personKey` (accents folded),
+    /// but rules are matched by `same` (accents kept), so "Atletico Madrid" stored beside "Atlético Madrid" was dropped
+    /// and a name rule under it, which the server books, showed as Record all games off on the merged card.
+    func testAMergedCardKeepsASpellingThatDiffersOnlyByAnAccent() throws {
+        let owner = Owner()
+        let accented = SportTeamID(name: "Atlético Madrid", espnId: "1068", league: "Champions League")
+        let plain = SportTeamID(name: "Atletico Madrid", espnId: "1068", league: "Champions League")
+        let rules = [RecordingRule(id: 11, kind: "team", match: "Atletico Madrid", enabled: true, sport: "Football", createdByName: "mark")]
+        let model = try fixtureModel(rules: rules, owner: owner)
+        model.setFixture(SportFollows(sports: [.init(sport: "Football", leagues: ["Champions League"],
+                                                     teams: ["Atlético Madrid", "Atletico Madrid"], teamIds: [accented, plain])]),
+                         catalog: SportFollowFixtures.catalog, rules: rules, teamIds: true)
+        let card = try XCTUnwrap(model.favourites(logos: []).first)
+        XCTAssertEqual(card.name, "Atlético Madrid")
+        XCTAssertTrue(card.records, "the rule under the other spelling is on")
+        XCTAssertEqual(model.teamRule("Football", "Atlético Madrid", team: card.teamID)?.id, 11)
+    }
+
     /// Codex fix check: Record off does nothing (no Undo) while another rule would still record the card.
     func testRecordOffIsNotOfferedWhileAnotherRuleStillRecordsTheCard() throws {
         let owner = Owner()

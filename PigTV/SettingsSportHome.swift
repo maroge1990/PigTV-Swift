@@ -274,14 +274,19 @@ nonisolated enum SettingsSportHome {
     /// 1.19.0 Codex R2 (medium): the other names the card's club (`team`) is stored under in its sport, in follow order:
     /// those whose ids are this club and only this club (a name that is also another club, the two Sydney FCs, keeps its
     /// name rule to itself, as `sharingCards` decides). None for a card with no id.
+    /// 1.19.0 Codex R2 fix check (medium): names are told apart as `teamRule` matches them (`SportFollowLogic.same`), not
+    /// by `personKey`, which folds accents and punctuation: "Atletico Madrid" stored beside "Atlético Madrid" is an alias
+    /// of its own, so a name rule under that spelling is found.
     static func storedAliases(of team: SportTeamID?, entry: SportFollows.Entry?, name: String) -> [String] {
         guard let team, let entry else { return [] }
-        var seen = Set([SportFollowLogic.personKey(name)])
+        var seen = [name]
         return entry.teams.filter { other in
+            guard !seen.contains(where: { SportFollowLogic.same($0, other) }) else { return false }
             let ids = entry.ids(of: other)
             guard ids.contains(where: { sameTeam(team, espnId: $0.espnId, league: $0.league, sport: entry.sport) }),
                   clubs(ids, sport: entry.sport).count == 1 else { return false }
-            return seen.insert(SportFollowLogic.personKey(other)).inserted
+            seen.append(other)
+            return true
         }
     }
 
