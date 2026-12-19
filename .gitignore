@@ -11,3 +11,6 @@ CLAUDE.local.md
 # Written by Tools/mac-gate.sh
 .gate-log
 .gate-logs/
+
+# Python bytecode (Tools/test-impact.py)
+__pycache__/

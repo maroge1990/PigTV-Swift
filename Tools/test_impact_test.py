@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import sys
+sys.dont_write_bytecode = True
 """Tests for Tools/test-impact.py (python3 Tools/test_impact_test.py; the fast tier runs them)."""
 import importlib.util
 import os
@@ -57,8 +59,11 @@ class SelectTests(unittest.TestCase):
         r = run(["PigTV.xcodeproj/project.pbxproj"], project_ok=False)
         self.assertEqual(r["tvos"]["mode"], "full")
         self.assertTrue(ti.project_change_is_harmless("+\t\tCURRENT_PROJECT_VERSION = 705;\n-\t\tCURRENT_PROJECT_VERSION = 704;"))
-        self.assertTrue(ti.project_change_is_harmless("+\t\tAB12 /* New.swift in Sources */ = {isa = PBXBuildFile; };"))
+        self.assertFalse(ti.project_change_is_harmless("+\t\tAB12 /* New.swift in Sources */ = {isa = PBXBuildFile; };"))
         self.assertFalse(ti.project_change_is_harmless("+\t\tSWIFT_VERSION = 6.0;"))
+        self.assertFalse(ti.project_change_is_harmless(
+            '+\t\tAB12 /* Guide.swift in Sources */ = {isa = PBXBuildFile; settings = {COMPILER_FLAGS = "-DX"; }; };'))
+        self.assertFalse(ti.project_change_is_harmless('+\t\tEXCLUDED_SOURCE_FILE_NAMES = "Guide.swift";'))
 
     def test_shared_test_helpers_plans_scripts_and_assets_run_everything(self):
         for f in ["PigTVUITests/Waiting.swift", "XcodeCloud.xctestplan", "Tools/test.sh", "Tools/test-impact.py",
@@ -88,10 +93,12 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(r["iphone"]["mode"], "none")
         self.assertEqual(r["tvos"]["mode"], "none", "mapped, but no suite ran it")
 
-    def test_a_new_app_file_alone_runs_everything_but_beside_a_mapped_change_follows_it(self):
+    def test_a_new_app_file_runs_everything_even_beside_a_mapped_change(self):
         self.assertEqual(run(["PigTV/New.swift"])["tvos"]["mode"], "full")
-        r = run(["PigTV/New.swift", "PigTV/Guide.swift"])
-        self.assertEqual(r["tvos"]["run"], ["GuideUITests"])
+        self.assertEqual(run(["PigTV/New.swift", "PigTV/Guide.swift"])["tvos"]["mode"], "full")
+
+    def test_any_fixture_change_runs_everything(self):
+        self.assertEqual(run(["PigTVTests/Fixtures/sport-pages-d43.json"])["ipad"]["mode"], "full")
 
     def test_resume_reruns_failures_and_what_changed_since_and_reuses_the_rest(self):
         state = {"tvos": {"passed": ["GuideUITests"], "failed": ["SportUITests"]}}
@@ -105,6 +112,17 @@ class SelectTests(unittest.TestCase):
         r = run(["PigTV/App.swift"], state=state, since_state=["Tools/test.sh"])
         self.assertEqual(len(r["tvos"]["run"]), 3, "a change since that runs everything reuses nothing")
 
+    def test_resume_keeps_a_failure_and_what_changed_since_even_when_the_selection_drops_them(self):
+        # The fix reverted the only change that selected SportUITests: the map diff now selects nothing, but the
+        # failure and the suite the revert touched must still run.
+        state = {"tvos": {"passed": ["GuideUITests"], "failed": ["SportUITests"]}}
+        r = run(["docs/x.md"], state=state, since_state=["PigTV/Sport.swift"])
+        self.assertEqual(r["tvos"]["run"], ["SportUITests"])
+        r = run(["docs/x.md"], state=state, since_state=["PigTV/Guide.swift"])
+        self.assertEqual(r["tvos"]["run"], ["GuideUITests", "SportUITests"])
+        r = run(["docs/x.md"], state=state, since_state=[])
+        self.assertEqual(r["tvos"]["run"], ["SportUITests"], "a failure runs until it passes")
+
     def test_the_real_suites_parse_by_platform(self):
         s = ti.ui_suites()
         self.assertEqual(s["SportFrontUITests"]["os"], {"tvOS"})
@@ -116,6 +134,26 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(ti._relative("/r/src/PigTV/Guide.swift", "/r/src"), "PigTV/Guide.swift")
         self.assertIsNone(ti._relative("/elsewhere/PigTV/Guide.swift", "/r/src"))
         self.assertIsNone(ti._relative("/r/src/PigTVTests/X.swift", "/r/src"))
+
+
+class MergeTests(unittest.TestCase):
+    def test_a_report_without_usable_coverage_is_unknown_not_empty(self):
+        import json, tempfile
+        root = os.path.realpath(os.path.join(HERE, ".."))
+        with tempfile.TemporaryDirectory() as d:
+            good = {"targets": [{"name": "PigTV.app", "files": [
+                {"path": root + "/PigTV/Guide.swift", "coveredLines": 3},
+                {"path": root + "/PigTV/Sport.swift", "coveredLines": 0}]}]}
+            elsewhere = {"targets": [{"name": "PigTV.app", "files": [{"path": "/other/PigTV/Guide.swift", "coveredLines": 3}]}]}
+            nothing = {"targets": [{"name": "PigTV.app", "files": [{"path": root + "/PigTV/Guide.swift", "coveredLines": 0}]}]}
+            for name, rep in (("A", good), ("B", elsewhere), ("C", nothing), ("D", {"failed": True}), ("E", {"targets": []})):
+                with open(os.path.join(d, name + ".json"), "w") as f:
+                    json.dump(rep, f)
+            out = os.path.join(d, "map.json")
+            ti.main(["merge", "--platform", "tvos", "--dir", d, "--map", out])
+            with open(out) as f:
+                m = json.load(f)["platforms"]["tvos"]
+            self.assertEqual(m["suites"], {"A": ["PigTV/Guide.swift"], "B": None, "C": None, "D": None, "E": None})
 
 
 if __name__ == "__main__":

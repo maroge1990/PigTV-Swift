@@ -182,45 +182,51 @@ profile_ui() {
 IPHONE_DEST() { echo "platform=iOS Simulator,name=$(pick_sim "${PIGTV_IPHONE_SIM:-}" "iPhone 17e" iPhone)"; }
 IPAD_DEST() { echo "platform=iOS Simulator,name=$(pick_sim "${PIGTV_IPAD_SIM:-}" "" iPad)"; }
 
-# $1 platform, $2 result bundle: one IMPACT-RESULT line per suite that ran (pass/fail), read from the bundle.
+# $1 platform, $2 result bundle, $3 xcodebuild's exit code: one IMPACT-RESULT line per suite (pass / fail / unverified).
+# Codex round 1 (high): a pass needs every case passed or skipped with at least one passed, and a run that exited cleanly;
+# a suite of skips only, or any suite of a run that stopped with an error, is unverified (it runs again next time).
 impact_results() {
     [ -d "$2" ] || { echo "IMPACT-RESULT $1 unknown"; return 0; }
     xcrun xcresulttool get test-results tests --path "$2" 2>/dev/null | /usr/bin/python3 -c '
 import json, sys
-platform = sys.argv[1]
+platform, clean = sys.argv[1], sys.argv[2] == "0"
 res = {}
-def walk(node, suite):
+def walk(node, suite, ui):
     kind = node.get("nodeType")
+    if kind == "Unit test bundle" or kind == "UI test bundle": ui = node.get("name") == "PigTVUITests"
     if kind == "Test Suite": suite = node.get("name")
-    if kind == "Test Case" and suite:
-        r = node.get("result", "")
-        res.setdefault(suite, set()).add("fail" if r == "Failed" else "pass")
-    for child in node.get("children", []): walk(child, suite)
-for node in json.load(sys.stdin).get("testNodes", []): walk(node, None)
+    if kind == "Test Case" and suite and ui:
+        res.setdefault(suite, set()).add(node.get("result", ""))
+    for child in node.get("children", []): walk(child, suite, ui)
+for node in json.load(sys.stdin).get("testNodes", []): walk(node, None, False)
 for suite, rs in sorted(res.items()):
-    print("IMPACT-RESULT %s %s %s" % (platform, "fail" if "fail" in rs else "pass", suite))
-' "$1" || echo "IMPACT-RESULT $1 unknown"
+    if "Failed" in rs: verdict = "fail"
+    elif clean and "Passed" in rs and rs <= {"Passed", "Skipped"}: verdict = "pass"
+    else: verdict = "unverified"
+    print("IMPACT-RESULT %s %s %s" % (platform, verdict, suite))
+' "$1" "$3" || echo "IMPACT-RESULT $1 unknown"
 }
 
-# $1 platform, $2 destination, $3 plan, $4 selection ("*" or suite names), $5 the full set's xcodebuild arguments.
+# $1 platform, $2 destination, $3 plan, $4 selection ("*" or suite names), $5 the full set's xcodebuild arguments,
+# $6 more arguments that always run there (the iOS unit tests; Codex round 1: iOS-only unit tests must run every push).
 changed_ui() {
-    [ -n "$4" ] || { echo "== $1: no UI suite touched"; return 0; }
+    [ -n "$4" ] || [ -n "$6" ] || { echo "== $1: no UI suite touched"; return 0; }
     rm -rf "build/changed-$1.xcresult"
     if [ "$4" = "*" ]; then
-        echo "== $1: every UI suite (the selection could not judge)"
+        echo "== $1: every UI suite (the selection could not judge)${6:+, and the unit tests}"
         # shellcheck disable=SC2086
-        set -- "$1" "$2" "$3" "$4" $5
+        set -- "$1" "$2" "$3" "$4" $5 $6
     else
-        echo "== $1 UI suites: $4"
+        echo "== $1 UI suites: ${4:-none}${6:+, and the unit tests}"
         ARGS=""; for s in $4; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
         # shellcheck disable=SC2086
-        set -- "$1" "$2" "$3" "$4" $ARGS
+        set -- "$1" "$2" "$3" "$4" $ARGS $6
     fi
     P="$1"; D="$2"; PLAN="$3"; shift 4
     RC=0
     xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" \
         -resultBundlePath "build/changed-$P.xcresult" test "$@" || RC=$?
-    impact_results "$P" "build/changed-$P.xcresult"
+    impact_results "$P" "build/changed-$P.xcresult" "$RC"
     xcrun simctl shutdown all >/dev/null 2>&1 || true
     return $RC
 }
@@ -238,12 +244,15 @@ changed_tier() {
     /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
     # The Apple TV's full set is the push tier's (regression; the screenshot suites run when the change touches them).
     TVFULL="-only-testing:PigTVUITests"; for s in $VISUAL $PERF; do TVFULL="$TVFULL -skip-testing:PigTVUITests/$s"; done
-    changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$TVFULL" || FAILED=1
+    changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$TVFULL" "" || FAILED=1
     # The iPhone's full set is Xcode Cloud's whole plan (the cloud tier); a selection runs under that plan too, so Cloud's
     # skips and its missing sources apply.
-    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "" || FAILED=1
+    # Its whole plan already holds the unit tests; a selection adds them (Cloud's plan, so its skips apply).
+    IPHONE_UNITS="-only-testing:PigTVTests"; [ "${PIGTV_SEL_IPHONE-*}" = "*" ] && IPHONE_UNITS=""
+    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "" "$IPHONE_UNITS" || FAILED=1
     IPFULL="-only-testing:PigTVUITests"; for s in $PERF; do IPFULL="$IPFULL -skip-testing:PigTVUITests/$s"; done
-    changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$IPFULL" || FAILED=1
+    # shellcheck disable=SC2086
+    changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$IPFULL" "$UNIT" || FAILED=1
     [ $FAILED = 0 ] && echo "== changed: passed"
     return $FAILED
 }

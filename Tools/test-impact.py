@@ -104,14 +104,15 @@ def load_map(path):
 
 
 def project_change_is_harmless(diff_text):
-    """The project file changed only in build/version numbers and in .swift file entries (a file added or removed)."""
+    """The project file changed only in its build and version numbers (Codex round 1: anything else, file entries
+    included, can change what is compiled, so it runs the whole set)."""
     for line in diff_text.splitlines():
         if not line or line[0] not in "+-" or line.startswith(("+++", "---")):
             continue
         body = line[1:]
         if not body.strip():
             continue
-        if re.search(r"(CURRENT_PROJECT_VERSION|MARKETING_VERSION)\s*=", body) or re.search(r"\.swift\b", body):
+        if re.fullmatch(r"\s*(CURRENT_PROJECT_VERSION|MARKETING_VERSION)\s*=\s*[0-9.]+;\s*", body):
             continue
         return False
     return True
@@ -151,8 +152,6 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
         if suite in allp:
             why.setdefault(suite, []).append(f)
 
-    new_app_files = []
-    touched_mapped = False
     for f in changed:
         if f == "PigTV.xcodeproj/project.pbxproj":
             if not project_ok:
@@ -166,29 +165,21 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
                     add(s, f)
             continue  # a deleted test file selects nothing
         if re.match(r"^PigTVTests/Fixtures/", f):
-            base = os.path.basename(f)
-            hits = [s for s, v in suites.items() if s in allp and _mentions(v["file"], base)]
-            if not hits and not any(_mentions(v["file"], base) for v in suites.values()):
-                return full("fixture %s is read by no UI suite by name" % base)
-            for s in hits:
-                add(s, f)
-            continue
+            # Codex round 1: suites also load fixtures through shared helpers (PopUpSportFixture), so no name search.
+            return full("fixture %s changed (UI suites read fixtures through shared helpers)" % os.path.basename(f))
         if any(re.search(r, f) for r in IGNORED):
             continue
         if re.match(r"^PigTV/.*\.swift$", f):
             if f in known_here:
-                touched_mapped = True
                 for s, files in pm["suites"].items():
                     if files is not None and f in files:
                         add(s, f)
                 continue
             if f in known_any:
                 continue  # not compiled for this platform
-            new_app_files.append(f)
-            continue
+            # Codex round 1: a file no recording knows (new) can change behaviour anywhere.
+            return full("%s is new to the map" % f)
         return full("%s is outside what the map can judge" % f)
-    if new_app_files and not touched_mapped:
-        return full("new app file(s) %s and no mapped file changed with them" % ", ".join(new_app_files[:3]))
     # A suite the map does not know, or whose recording failed, always runs where it compiles.
     for s in allp:
         if s not in pm["suites"]:
@@ -200,14 +191,6 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
             "run": run, "why": why}
 
 
-def _mentions(path, needle):
-    try:
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            return needle in f.read()
-    except OSError:
-        return False
-
-
 def _resume(entry, p, allp, since, mapping, suites, last):
     """Drops from entry['run'] the suites that passed in the last run and that nothing changed since touches."""
     again = _plan_one(p, allp, since, mapping, suites, True)
@@ -215,24 +198,28 @@ def _resume(entry, p, allp, since, mapping, suites, last):
         return
     touched = set(again["run"])
     passed = set(last.get("passed") or [])
-    keep = [s for s in entry["run"] if s in touched or s not in passed]
-    reused = sorted(set(entry["run"]) - set(keep))
+    failed = set(last.get("failed") or []) & set(allp)
+    # Codex round 1 (high): the last run's failures and whatever changed since always run, even if this selection
+    # (diffed from the map) no longer names them; only confirmed passes nothing since touches are reused.
+    for s in sorted((failed | touched) - set(entry["run"])):
+        entry["why"].setdefault(s, []).append("(failed in the last run)" if s in failed else "(changed since the last run)")
+    run = set(entry["run"]) | failed | touched
+    keep = sorted(s for s in run if s in touched or s in failed or s not in passed)
+    entry["reused"] = sorted(run - set(keep))
     entry["run"] = keep
-    entry["reused"] = reused
-    if not keep:
-        entry["mode"] = "none"
+    entry["mode"] = "selected" if keep else "none"
 
 
-def changed_files(base, worktree):
-    files = set(x for x in git("diff", "--name-only", "%s..HEAD" % base).splitlines() if x)
+def changed_files(base, worktree, head="HEAD"):
+    files = set(x for x in git("diff", "--name-only", "%s..%s" % (base, head)).splitlines() if x)
     if worktree:
         files.update(x for x in git("diff", "--name-only", "HEAD").splitlines() if x)
         files.update(x for x in git("ls-files", "--others", "--exclude-standard").splitlines() if x)
     return sorted(files)
 
 
-def project_ok(base, worktree):
-    d = git("diff", "%s..HEAD" % base, "--", "PigTV.xcodeproj/project.pbxproj")
+def project_ok(base, worktree, head="HEAD"):
+    d = git("diff", "%s..%s" % (base, head), "--", "PigTV.xcodeproj/project.pbxproj")
     if worktree:
         d += git("diff", "HEAD", "--", "PigTV.xcodeproj/project.pbxproj")
     return project_change_is_harmless(d)
@@ -243,24 +230,27 @@ def cmd_select(a):
     suites = ui_suites()
     changed, ok, since, state = None, True, None, None
     base = a.base or (mapping or {}).get("commit")
+    head = a.head
+    if a.worktree and head != "HEAD":
+        sys.exit("select: --worktree diffs the working tree, so --head must be HEAD")
     try:
         if base:
-            git("merge-base", "--is-ancestor", base, "HEAD")
-            age = int(git("rev-list", "--count", "%s..HEAD" % base).strip())
+            git("merge-base", "--is-ancestor", base, head)
+            age = int(git("rev-list", "--count", "%s..%s" % (base, head)).strip())
             if mapping and not a.base and age > MAX_MAP_AGE:
                 mapping = None  # too old: record again
             else:
-                changed = changed_files(base, a.worktree)
-                ok = project_ok(base, a.worktree)
+                changed = changed_files(base, a.worktree, head)
+                ok = project_ok(base, a.worktree, head)
     except (subprocess.CalledProcessError, ValueError):
         changed = None
     if a.state and os.path.exists(a.state):
         try:
             with open(a.state, encoding="utf-8") as f:
                 state = json.load(f)
-            git("merge-base", "--is-ancestor", state["commit"], "HEAD")
-            since = changed_files(state["commit"], a.worktree)
-            if not project_ok(state["commit"], a.worktree):
+            git("merge-base", "--is-ancestor", state["commit"], head)
+            since = changed_files(state["commit"], a.worktree, head)
+            if not project_ok(state["commit"], a.worktree, head):
                 since = None
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError):
             state, since = None, None
@@ -302,7 +292,7 @@ def cmd_merge(a):
         if report.get("failed"):
             entry["suites"][suite] = None
             continue
-        covered = set()
+        covered, seen = set(), 0
         for target in report.get("targets", []):
             if not str(target.get("name", "")).endswith(".app"):
                 continue
@@ -311,9 +301,12 @@ def cmd_merge(a):
                 if not rel:
                     continue
                 allfiles.add(rel)
+                seen += 1
                 if fe.get("coveredLines", 0) > 0:
                     covered.add(rel)
-        entry["suites"][suite] = sorted(covered)
+        # Codex round 1: a report with no app file under this checkout, or that ran nothing, is unknown, not "touches
+        # nothing": the suite then always runs.
+        entry["suites"][suite] = sorted(covered) if seen and covered else None
     entry["files"] = sorted(allfiles)
     if not entry["files"]:
         sys.exit("merge: no app files in the reports under %s (was coverage on?)" % a.dir)
@@ -350,6 +343,7 @@ def main(argv=None):
     s.add_argument("--map", default=DEFAULT_MAP)
     s.add_argument("--base")
     s.add_argument("--worktree", action="store_true")
+    s.add_argument("--head", default="HEAD", help="the commit to select for (mac-gate.sh passes the one it tests)")
     s.add_argument("--state")
     s.add_argument("--format", default="text", choices=["text", "env", "json"])
     s.set_defaults(fn=cmd_select)

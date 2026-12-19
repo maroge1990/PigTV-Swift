@@ -40,12 +40,15 @@ mac() { ssh $SSH_OPTS "$HOST" "$@"; }
 
 if ! mac true 2>/dev/null; then echo "mac-gate: cannot reach the Mac (host '$HOST'; set PIGTV_MAC_HOST / PIGTV_MAC_SSH_OPTS)" >&2; exit 3; fi
 
-if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-parse --short HEAD)"; fi
+# Codex round 1 (high): one commit for the whole run. The selection, the export, the recorded map and the resume state all
+# name SHA, read once here, so a commit made while the Mac tests cannot take this run's results.
+SHA="$(git rev-parse HEAD)"
+if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-parse --short "$SHA")"; fi
 [ "$TIER" = record ] && [ "$MODE" = worktree ] && { echo "mac-gate: record maps a commit: commit first (no --worktree)" >&2; exit 2; }
 # changed: the selection, made here where the git history is; the state of the last commit run lets this one resume.
 SEL_ENV=""; SEL_TEXT=""
 if [ "$TIER" = changed ] && [ -z "$ONLY" ]; then
-    WT=""; [ "$MODE" = worktree ] && WT="--worktree"
+    WT="--head $SHA"; [ "$MODE" = worktree ] && WT="--worktree"
     STATE_ARG=""; [ -f build/impact-state.json ] && STATE_ARG="--state build/impact-state.json"
     # shellcheck disable=SC2086
     SEL_TEXT="$(python3 Tools/test-impact.py select $WT $STATE_ARG --format text 2>&1)" || SEL_TEXT="selection failed: every suite runs"
@@ -85,7 +88,7 @@ START=$(date +%s)
         rsync -a -e "ssh $SSH_OPTS" --exclude .git --exclude build --exclude DerivedData --exclude xcuserdata --exclude .gate-log \
             --exclude .gate-logs --exclude .claude --exclude node_modules ./ "$HOST:pigtv-build/gate-apple/src/" || exit 1
     else
-        git archive HEAD | mac "tar -x -C $G/src"
+        git archive "$SHA" | mac "tar -x -C $G/src"
     fi
     echo "== run on the Mac: ${ONLY:+only $ONLY, else }Tools/test.sh ${TIER%%+*}"
     [ -n "$SEL_TEXT" ] && printf '== selection\n%s\n' "$SEL_TEXT"
@@ -129,7 +132,7 @@ fi
 exit $RC
 REMOTE
     SHOTS_G=""; [ -n "$SHOTS" ] && SHOTS_G="$G/shots"
-    mac "$BUDGETS $SEL_ENV PIGTV_COMMIT=$(git rev-parse HEAD) REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
+    mac "$BUDGETS $SEL_ENV PIGTV_COMMIT=$SHA REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
 } >"$LOG" 2>&1
 RC=$?
 SECS=$(( $(date +%s) - START ))
@@ -172,18 +175,19 @@ fi
 # changed: each suite's result, for the next run to resume from (a commit run only: a dirty tree is no commit).
 if [ "${TIER%%+*}" = changed ] && [ -z "$ONLY" ] && [ "$MODE" = commit ]; then
     mkdir -p build
-    python3 - "$LOG" "$(git rev-parse HEAD)" build/impact-state.json "$SEL_ENV" <<'PY' || true
+    python3 - "$LOG" "$SHA" build/impact-state.json "$SEL_ENV" <<'PY' || true
 import json, os, re, sys
 log, commit, out, sel = sys.argv[1:5]
 text = open(log, encoding="utf-8", errors="replace").read()
 state = {"commit": commit}
 for p in ("tvos", "iphone", "ipad"):
-    rows = re.findall(r"^IMPACT-RESULT %s (pass|fail) (\S+)$" % p, text, re.M)
+    rows = re.findall(r"^IMPACT-RESULT %s (pass|fail|unverified) (\S+)$" % p, text, re.M)
     unknown = re.search(r"^IMPACT-RESULT %s unknown$" % p, text, re.M)
     m = re.search(r"PIGTV_SEL_%s='([^']*)'" % p.upper(), sel)
     selected = (m.group(1).split() if m and m.group(1) != "*" else None)
     passed = {s for r, s in rows if r == "pass"}
-    failed = {s for r, s in rows if r == "fail"}
+    # unverified (skipped only, or the run stopped early): neither passed nor reusable, so it runs again next time
+    failed = {s for r, s in rows if r in ("fail", "unverified")}
     if unknown or (selected is not None and set(selected) - passed - failed):
         failed |= set(selected or []) - passed  # selected but no result: not known good
     # what this run reused from the last one (unchanged since it passed there) stays known good
