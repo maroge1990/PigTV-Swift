@@ -1289,6 +1289,8 @@ final class SettingsSportStopTests: XCTestCase {
         let suggestionsHeld = Locked(false)
         /// The follows PUT's status: not 200 refuses the change (nothing stored).
         let putStatus = Locked(200)
+        /// While true, the follows PUT is stored but its answer is lost (the connection closes with none).
+        let putAnswerLost = Locked(false)
     }
 
     private func http(_ server: Server) throws -> LocalHTTPServer {
@@ -1307,7 +1309,9 @@ final class SettingsSportStopTests: XCTestCase {
                 if let sports = body["sports"] { stored["sports"] = sports }
                 let data = (try? JSONSerialization.data(withJSONObject: stored)) ?? Data()
                 server.follows.value = String(decoding: data, as: UTF8.self)
-                return .json(server.follows.value)
+                var saved = LocalHTTPServer.Response.json(server.follows.value)
+                saved.drop = server.putAnswerLost.value
+                return saved
             case ("GET", "/api/sports/suggestions"):
                 var answer = LocalHTTPServer.Response.json(#"{"suggestions":[]}"#)
                 answer.held = server.suggestionsHeld
@@ -1408,6 +1412,27 @@ final class SettingsSportStopTests: XCTestCase {
         XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"], "the stopped entry is back, not a fresh follow")
         XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
         XCTAssertTrue(model.stoppedSports.isEmpty, "restored: the snapshot goes")
+    }
+
+    /// Fails before the 1.19.0 Codex R2 fix check (high): a stop the server kept but whose answer was lost is confirmed
+    /// by the read that follows, yet that path showed the tile Off without keeping the snapshot, so the toast (offered
+    /// only while the snapshot is kept) never came and the next press followed Football afresh, losing Arsenal. The
+    /// recovery read keeps it as the answer would have.
+    func testAStopConfirmedByTheRecoveryReadKeepsItsUndo() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let model = try await loadedModel(http)
+        server.putAnswerLost.value = true
+        let stopped = await model.stopFollowingNow("Football")
+        let removed = try XCTUnwrap(stopped, "the read again found the sport stopped")
+        XCTAssertNil(model.entry("Football"))
+        XCTAssertEqual(model.stoppedSports["Football"], removed, "kept: the Undo toast is offered")
+        server.putAnswerLost.value = false
+        let followed = await model.followSportNow("Football")
+        XCTAssertTrue(followed)
+        XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"], "the press brings the stopped entry back")
+        XCTAssertEqual(model.follows?.sports.map(\.sport), ["Football", "Cricket"], "at its place")
     }
 
     /// Fails before the 1.19.0 Codex R2 fix (medium): the presenter ends the toast as Undo is pressed, and an Undo that

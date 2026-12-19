@@ -278,7 +278,8 @@ final class SportFollowSettingsModel: ObservableObject {
     /// checks that the list says what it wanted.
     @discardableResult
     /// `check` (optional) runs on the list just read, before `next`: false sends nothing (it has said why).
-    /// `kept` (optional) runs on the list the server answered, just before it is shown (before any further await), so
+    /// `kept` (optional) runs on the list the server answered (or, its answer lost, the list read again), just before it
+    /// is shown (before any further await), so
     /// what the change leaves behind (a stop's Undo snapshot) is in place by the time a press can see it.
     func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
               check: (@MainActor (SportFollows) async -> Bool)? = nil,
@@ -344,6 +345,9 @@ final class SportFollowSettingsModel: ObservableObject {
                 if let again: SportFollows = try? await self.client.request("sports/follows") {
                     self.answers += 1
                     if again.spoilerFree != current.spoilerFree { self.onSpoilerFreeChange?() }
+                    // 1.19.0 Codex R2 fix check (high): the change kept although its answer was lost is confirmed by this
+                    // read, so what it leaves behind (a stop's Undo snapshot) is kept here too, before it is shown.
+                    kept?(again)
                     self.follows = again
                     self.keepCopy()
                     readAgain = true
