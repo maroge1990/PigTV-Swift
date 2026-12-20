@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import PigTV
 
 /// 1.9.0 (iPad parity, part 2: the TV Guide; SPEC-1.9.0 G1–G4). Before 1.9.0 the iPad Guide had a header row, a details
@@ -233,6 +234,27 @@ final class GuidePadTests: XCTestCase {
         let phone = GuideGridMetrics()
         XCTAssertEqual(phone.channelWidth, 176, "the iPhone keeps its grid")
         XCTAssertEqual(phone.rowHeight, 80)
+    }
+
+    /// #449 (1.20.1): a category's lift in Settings › TV Guide is the whole row (from its ≡ at the leading edge, the row's
+    /// width and height) on a clear platter shaped as the row's rounded rect, with the app's lift (1.03, none under Reduce
+    /// Motion; the rose ring). Fails on 1.20.0: no lift preview was given (`CategoryDragPreview` did not exist), so UIKit
+    /// lifted the clear 44 × 52 handle on its default dark platter, the black box.
+    @MainActor
+    func testACategorysLiftIsTheWholeRowOnAClearPlatter() {
+        let handle = CGRect(x: 0, y: 0, width: 44, height: 52)
+        let row = CategoryDragPreview.rowRect(handle: handle, rowWidth: 400)
+        XCTAssertEqual(row, CGRect(x: 0, y: 0, width: 400, height: 52), "the whole row, not the 44 × 52 handle")
+        XCTAssertEqual(CategoryDragPreview.rowRect(handle: handle, rowWidth: 0).size, handle.size,
+                       "a width not measured yet: never narrower than the handle")
+        let parameters = CategoryDragPreview.parameters(row: row.size)
+        XCTAssertEqual(parameters.backgroundColor, UIColor.clear, "a clear platter, not the default dark one")
+        XCTAssertEqual(parameters.visiblePath?.bounds, CGRect(origin: .zero, size: row.size), "shown along the row")
+        XCTAssertEqual(parameters.shadowPath?.bounds, CGRect(origin: .zero, size: row.size), "shadowed along the row")
+        XCTAssertEqual(CategoryDragPreview.cornerRadius, PigRadius.card, "the row's own corners")
+        XCTAssertEqual(CategoryDragPreview.liftScale(reduceMotion: false), 1.03, "the app's lift, as SportReorderLift")
+        XCTAssertEqual(CategoryDragPreview.liftScale(reduceMotion: true), 1)
+        XCTAssertGreaterThan(CategoryDragPreview.ringWidth, 0, "the rose ring")
     }
     #endif
 }
