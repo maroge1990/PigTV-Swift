@@ -554,7 +554,9 @@ struct RecordingsRecurringSection: View {
         // when booked by any schedule, plain while not booked yet.
         // #450 (Codex R1, medium): booked as the scheduled list held here says, once one has been read (the rules'
         // `booked` is as old as the rules, which a cancel does not reload).
-        let nextMark = ScheduledRules.nextMark(rule, next: next, schedules: store.schedulesAskedAt == nil ? nil : model.schedules,
+        // #450 (Codex R2, medium): through `heldSchedules`, which the row observes (`schedulesRead`): a first read whose
+        // list is unchanged (empty) takes a stale ring away at once, not at an unrelated redraw.
+        let nextMark = ScheduledRules.nextMark(rule, next: next, schedules: store.heldSchedules,
                                                hidden: store.pendingRemovals.union(store.uncertainRemovals.keys))
         let hasNext = ScheduledRules.hasNext(rule, next: next)
         let coverage = ScheduledRules.coverage(rule)

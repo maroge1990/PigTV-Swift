@@ -173,6 +173,33 @@ final class ObservationTests: XCTestCase {
         XCTAssertEqual(browse.recordingChannels, ["A"])
     }
 
+    /// #450 (Codex R2, medium): a team rule's Next ring with the rules saying booked, then a first scheduled-list read that
+    /// answers empty, as the list stored (nothing else changes). The row (what it reads: `heldSchedules`) is told, and its
+    /// ring is gone. Later reads that find nothing new publish nothing. Fails on 751: the row switched to the list on
+    /// `schedulesAskedAt`, which is not observed, and the unchanged list was not assigned, so the row was never told
+    /// and kept the ring until an unrelated redraw (`schedulesRead`, `heldSchedules` did not exist).
+    func testAFirstEmptyScheduledReadTakesTheRingAwayAtOnce() async throws {
+        let browse = try makeBrowse()
+        let store = browse.recordingStore
+        let json = #"{"id":9,"kind":"team","match":"Arizona Cardinals","sport":"NFL","enabled":true,"nextGame":{"gameId":"espn:football/nfl:401772","start":1900000000000,"booked":true}}"#
+        let rule = try JSONDecoder().decode(RecordingRule.self, from: Data(json.utf8))
+        let row: @MainActor () -> PigRecordingState? = { ScheduledRules.nextMark(rule, next: nil, schedules: store.heldSchedules) }
+        XCTAssertEqual(row(), .willRecord, "no list read yet: the rules' booked")
+        XCTAssertEqual(store.schedules, [], "the stored list is empty, as the first answer will be")
+        let told = await Invalidations.during(observing: [store], reads: { _ = row() }) {
+            await browse.readSchedulesNow()
+        }
+        XCTAssertEqual(told, 1, "the first read re-evaluates the row though its list is unchanged")
+        XCTAssertNil(row(), "the ring is gone")
+        let again = await Invalidations.during(observing: [store], reads: { _ = row() }) {
+            await browse.readSchedulesNow()
+        }
+        XCTAssertEqual(again, 0, "a later read that finds nothing new publishes nothing")
+        let section = try SourceFiles.text("ScheduledSection.swift")
+        XCTAssertTrue(section.contains("schedules: store.heldSchedules,"))
+        XCTAssertFalse(section.contains("store.schedulesAskedAt == nil ? nil : model.schedules"))
+    }
+
     private func eventually(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         for _ in 0..<1000 { // up to 10 s: generous for a loaded simulator, instant when it holds
             if condition() { return }
