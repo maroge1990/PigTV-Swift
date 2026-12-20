@@ -285,8 +285,48 @@ final class SportHoldMenuTests: XCTestCase {
         // Both failure paths go through the gate, the press's generation taken before the await.
         let flow = try SourceFiles.text("SportGameCard.swift")
         XCTAssertTrue(flow.contains("let pressed = app.presenter.generation"))
-        let gated = "guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse) else { return }"
+        let gated = "guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,"
         XCTAssertEqual(flow.components(separatedBy: gated).count - 1, 2, "the quick Record and the team rule")
+    }
+
+    /// #452 (Codex fix check): the iPhone's channel picker (Watch another channel) opens through the screen's sport
+    /// presenter, not the app presenter. A quick Record's failure held back while the picker opened (still up when it
+    /// answers), or opened and closed again, is dropped; with the picker untouched since the press it shows as before.
+    /// Fails on 753: the gate compared only the app presenter's generation, so both late failures opened a stale Record
+    /// sheet (SportPresenter had no `generation`, the gate no `pages`).
+    func testALateHoldMenuFailureNeverOpensAroundTheChannelPicker() async throws {
+        let app = AppModel()
+        let pages = SportPresenter(app: app)
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        let picked = SportEvent(id: "e2", title: "Lions v Hawks", league: "AFL", startTime: 1, endTime: 2, channels: [])
+        let show: @MainActor (Int) -> Bool = { SportRecordFlow.lateFailureShows(pressed: app.presenter.generation, presenter: app.presenter, browse: browse,
+                                                      current: browse, pages: pages, pagesPressed: $0) }
+        // The quick Record is pressed; its failing answer is held while the viewer opens the picker.
+        let pressed = pages.generation
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        pages.open(picked, .channels)
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made)
+        XCTAssertFalse(show(pressed), "the picker is up: nothing opens behind it")
+        XCTAssertTrue(app.presenter.idle, "the app presenter never moved: its generation alone let it through")
+        // The picker closed again before the answer: still dropped.
+        pages.presented = nil
+        XCTAssertFalse(show(pressed), "opened and closed since the press: dropped")
+        // Untouched since the press: shown as before; no sport presenter on the screen: as before.
+        XCTAssertTrue(show(pages.generation))
+        XCTAssertTrue(SportRecordFlow.lateFailureShows(pressed: app.presenter.generation, presenter: app.presenter,
+                                                       browse: browse, current: browse))
+        // The menu hands its screen's presenter to the flow.
+        let flow = try SourceFiles.text("SportGameCard.swift")
+        XCTAssertTrue(flow.contains("let pagesPressed = pages?.generation"))
+        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else { return }").count - 1, 2)
+        XCTAssertTrue(flow.contains("flow.run(item, event: event, game: game, team: team, card: card, pages: pages)"))
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad

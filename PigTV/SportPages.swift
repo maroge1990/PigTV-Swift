@@ -43,7 +43,11 @@ struct SportPresentation: Identifiable {
 /// page has closed, since the player cannot present over a cover.
 @MainActor
 final class SportPresenter: ObservableObject {
-    @Published var presented: SportPresentation?
+    /// #452 (Codex fix check): `generation` moves on with every change (a picker opened, closed or replaced).
+    @Published var presented: SportPresentation? { didSet { generation += 1 } }
+    /// #452 (Codex fix check): moves on each time `presented` is set (opened, closed, replaced), so work started under
+    /// one state of the screen (a hold menu's quick Record) can tell whether it still owns it. Not drawn.
+    private(set) var generation = 0
     /// Apple 154 (152 Codex round 1): an answer being saved (no second one meanwhile), a failure to show, and the answers
     /// saved since the cards were drawn (game id -> its rule id, or nil once removed), so a card changes at once.
     @Published private(set) var futureSaving = false
