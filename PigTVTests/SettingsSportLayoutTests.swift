@@ -76,6 +76,22 @@ final class SettingsSportLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(SettingsSportHome.touchDragStart, 10, "small: a hold then a move still drags at once")
     }
 
+    /// #461 (1.21.0): a sport tile draws no switch on the iPad or the Apple TV; whether it is followed shows by its fade
+    /// alone (full when followed, muted when not, dimmer for one not followed while another is lifted). Fails before
+    /// 1.21.0: every tile drew `PigSwitch` (`M.tileFace` did not exist).
+    func testASportTileShowsNoSwitchAndFadesWhenNotFollowed() {
+        for followed in [true, false] {
+            for dimmed in [true, false] {
+                XCTAssertFalse(M.tileFace(followed: followed, dimmed: dimmed).showsSwitch, "no switch on a tile")
+            }
+        }
+        XCTAssertEqual(M.tileFace(followed: true, dimmed: false).opacity, 1, "a followed tile is drawn in full")
+        XCTAssertEqual(M.tileFace(followed: false, dimmed: false).opacity, M.tileMuted, "one not followed is faded")
+        XCTAssertLessThan(M.tileMuted, 1)
+        XCTAssertEqual(M.tileFace(followed: false, dimmed: true).opacity, M.tileDimmed, "dimmer while another is lifted")
+        XCTAssertLessThan(M.tileDimmed, M.tileMuted)
+    }
+
     /// #447 (1.20.1): Settings › Sport fills the iPad's landscape detail column (up to 1040; pages of text rows keep 680),
     /// its tiles stay four to a row (wider), and My favourites goes from three to four across when four cards fit. Fails
     /// before 1.20.1: every iPad Settings page was capped at 680 and the favourites were always three across

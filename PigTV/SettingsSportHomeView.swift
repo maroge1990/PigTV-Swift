@@ -105,6 +105,18 @@ nonisolated enum SettingsSportHomeMetrics {
     static let tileMuted: Double = 0.6
     /// #438 (1.20.0, D1): while a followed tile is lifted, the tiles not followed dim further (they can't be passed).
     static let tileDimmed: Double = 0.3
+
+    /// #461 (1.21.0): a sport tile's face on the iPad and the Apple TV. It draws no switch: its press already follows a
+    /// sport not followed and opens a followed one's pop-up (whose Following row stops it), so a tile not followed shows
+    /// so by its muted look alone, dimmer while another tile is lifted. Pure.
+    struct TileFace: Equatable, Sendable {
+        let showsSwitch: Bool
+        let opacity: Double
+    }
+
+    static func tileFace(followed: Bool, dimmed: Bool) -> TileFace {
+        TileFace(showsSwitch: false, opacity: dimmed ? tileDimmed : followed ? 1 : tileMuted)
+    }
     /// #438: how far a lifted tile rises over its landing place (the empty well under it). On the iPad it follows the
     /// finger, drawn over the grid, and its place shows the well alone.
     #if os(tvOS)
@@ -579,10 +591,12 @@ struct SettingsSportHomePage: View {
     }
 
     /// One tile: the sport (up to two lines), its one small grey line when followed (the names when they fit on one
-    /// line, else "N of M competitions"), the switch, and a followed tile's chevron (its press opens the pop-up, #438);
-    /// the sport's line art in the corner; a tile not followed is muted, and dims further while another is lifted.
+    /// line, else "N of M competitions"), and a followed tile's chevron (its press opens the pop-up, #438); the sport's
+    /// line art in the corner; a tile not followed is muted, and dims further while another is lifted. #461: no switch
+    /// (`M.tileFace`).
     private func tileFace(_ tile: SettingsSportHome.SportTile, dimmed: Bool) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+        let look = M.tileFace(followed: tile.followed, dimmed: dimmed)
+        return VStack(alignment: .leading, spacing: PigSpacing.xs) {
             Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2)
                 .multilineTextAlignment(.leading)
             if tile.followed, let names = tile.names, let count = tile.count {
@@ -594,8 +608,7 @@ struct SettingsSportHomePage: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: PigSpacing.s) {
-                // #405: the app's switch at each platform's size (the iPad's was the TV's drawn at three quarters).
-                PigSwitch(on: tile.followed)
+                if look.showsSwitch { PigSwitch(on: tile.followed) }
                 Spacer(minLength: 0)
                 if tile.followed {
                     Image(systemName: "chevron.right").font(M.tileLine).foregroundStyle(Color.pigSecondary)
@@ -607,7 +620,7 @@ struct SettingsSportHomePage: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: M.tileHeight)
         .background { SportLineArt(sport: SportLineArtRules.sport(sport: tile.sport, league: nil, catalog: model.catalog)) }
-        .opacity(dimmed ? M.tileDimmed : tile.followed ? 1 : M.tileMuted)
+        .opacity(look.opacity)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
@@ -1546,7 +1559,8 @@ struct SettingsAddFavouritePopUp: View {
 /// A sport tile as VoiceOver (and the UI tests) read it: the sport, On (with its competitions) or Off. #438 (1.20.0, D1):
 /// a tile not followed is a toggle (its press follows it); a followed one is a button (its press opens its pop-up) with
 /// the named actions "Move earlier" and "Move later" (VoiceOver, Full Keyboard Access: the hold's move), and reads as
-/// selected while it is lifted (the UI tests find the lift so).
+/// selected while it is lifted (the UI tests find the lift so). #461: the tile draws no switch now; this value still
+/// says whether it is followed.
 private struct SportTileAccessibility: ViewModifier {
     let tile: SettingsSportHome.SportTile
     let lifted: Bool
