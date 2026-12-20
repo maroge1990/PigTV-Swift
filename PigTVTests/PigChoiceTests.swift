@@ -75,9 +75,15 @@ final class PigChoiceTests: XCTestCase {
         XCTAssertEqual(PigChoiceMetrics.halfHeight, 32, "drawn as G3")
         XCTAssertEqual(SportUpcomingMetrics.pillHeight, 40, "drawn as G3")
         #endif
+        // tf/757 (Xcode Cloud run 431): a `try SourceFiles.text` inside an assertion turned the cloud's XCTSkip (no source
+        // tree on its test machine) into a failure. The scan comes last and reads the sources only where they are.
         let hitShape = ".contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))"
-        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("PigChoice.swift")).contains(hitShape), "the iPad halves")
-        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift")).contains(hitShape), "the iPad pills")
+        if let choice = SourceFiles.textIfAvailable("PigChoice.swift") {
+            XCTAssertTrue(PigSwitchTests.code(choice).contains(hitShape), "the iPad halves")
+        }
+        if let filter = SourceFiles.textIfAvailable("SportListFilter.swift") {
+            XCTAssertTrue(PigSwitchTests.code(filter).contains(hitShape), "the iPad pills")
+        }
     }
 
     func testEachHalfsLookByState() {
