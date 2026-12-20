@@ -552,11 +552,12 @@ struct SportHomePage: View {
                 listTile(game, front: front, grid: grid)
             }
             #else
-            // The grid's sizes and height come from the window the card is centred in (PadCard's own room).
+            // #454 (1.20.1, F1): the pop-up is the screen less 24 pt a side and draws its own card (`SportPadHomeList`);
+            // its sizes are Board F's fixed numbers, chosen by the window's size (`SportLiveGridRules.pad`).
             GeometryReader { proxy in
                 let grid = SportLiveGridRules.pad(screenWidth: Double(proxy.size.width),
                                                   screenHeight: Double(proxy.size.height), count: games.count)
-                PadCard(width: .wide, close: { list = nil }) {
+                PadCard(width: .wide, chrome: false, maxHeight: grid.popUpHeight, close: { list = nil }) {
                     SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
                                      grid: grid, arriveAt: arrival) { game in
                         listTile(game, front: front, grid: grid)
@@ -670,8 +671,8 @@ struct SportHomePage: View {
 
 #if os(iOS)
 /// The iPad's All live games card: the header (title, count, pills), then the even 3-column grid of the home's Live
-/// now cards at fixed sizes (1.20.0, L2b: `SportLiveGridRules.pad`); the card hugs the grid, whose visible height ends
-/// partway through the next row's badges when it scrolls.
+/// now cards at fixed sizes (1.20.0, L2b: `SportLiveGridRules.pad`). #454 (1.20.1, F1): the card is the screen less
+/// 24 pt a side; a list longer than it runs under its bottom edge, the cut row the only scroll cue.
 /// #429 (1.19.0 Codex R1, medium): `arriveAt`, the held row a hold-menu action's return (or a Top Shelf link) brings
 /// the list back on, is scrolled into view once the reopened list has laid out (`SportListReturn.scrollTarget`).
 struct SportPadHomeList<Tile: View>: View {
@@ -684,6 +685,9 @@ struct SportPadHomeList<Tile: View>: View {
     @ViewBuilder let tile: (SportsGame) -> Tile
 
     var body: some View {
+        // #454 (1.20.1, F1): the pop-up's own card at its fixed width, padding and corner; a list that scrolls runs under
+        // its bottom edge (no padding there), one that fits keeps the padding and the card gets shorter.
+        let shape = RoundedRectangle(cornerRadius: CGFloat(grid.popUpCorner), style: .continuous)
         VStack(alignment: .leading, spacing: CGFloat(SportLiveGridRules.padHeaderGap)) {
             HStack(alignment: .firstTextBaseline, spacing: PadMetrics.gap) {
                 Text(title).font(.system(size: PigPadType.title, weight: .heavy)).accessibilityAddTraits(.isHeader)
@@ -717,6 +721,12 @@ struct SportPadHomeList<Tile: View>: View {
                 }
             }
         }
+        .padding(.top, CGFloat(grid.popUpPadding))
+        .padding(.horizontal, CGFloat(grid.popUpPadding))
+        .padding(.bottom, grid.scrolls ? 0 : CGFloat(grid.popUpPadding))
+        .frame(width: CGFloat(grid.popUpWidth), alignment: .topLeading)
+        .background(Color.pigSurface, in: shape)
+        .clipShape(shape)
     }
 }
 #endif

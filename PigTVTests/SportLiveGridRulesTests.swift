@@ -11,14 +11,23 @@ final class SportLiveGridRulesTests: XCTestCase {
 
     // MARK: The size table
 
+    /// #454 (1.20.1, Board F, F1): the iPad's sizes are Board F's (13-inch 50 / 26 / 40, 11-inch 42 / 23 / 33) in the
+    /// home's card family; the Apple TV's are unchanged. Fails before 1.20.1: the iPad drew 46 / 25 / 36 and 40 / 22 / 32.
     func testEachDeviceDrawsItsFixedSizes() {
-        let table: [(R.Device, Double, Double, Double)] = [(.tv, 52, 29, 40), (.pad13, 46, 25, 36), (.pad11, 40, 22, 32)]
+        let table: [(R.Device, Double, Double, Double)] = [(.tv, 52, 29, 40), (.pad13, 50, 26, 40), (.pad11, 42, 23, 33)]
         for (device, badge, name, score) in table {
             let sizes = R.sizes(device)
             XCTAssertEqual(sizes.badge, badge, "\(device): badge")
             XCTAssertEqual(sizes.name, name, "\(device): team name")
             XCTAssertEqual(sizes.score, score, "\(device): score")
         }
+        let thirteen = R.sizes(.pad13), eleven = R.sizes(.pad11)
+        XCTAssertEqual([thirteen.topLine, thirteen.overs ?? 0, thirteen.padding, thirteen.side ?? 0, thirteen.bottom ?? 0, thirteen.tileHeight],
+                       [17, 15, 13, 18, 12, 190])
+        XCTAssertEqual([eleven.topLine, eleven.overs ?? 0, eleven.padding, eleven.side ?? 0, eleven.bottom ?? 0, eleven.tileHeight],
+                       [15.5, 13.5, 12, 16, 11, 186])
+        XCTAssertTrue(thirteen.spread && eleven.spread, "the home's card: rows evenly spaced")
+        XCTAssertFalse(R.sizes(.tv).spread, "the Apple TV's pop-up unchanged")
     }
 
     /// The 13-inch and 11-inch split is the iPad's own rule (`PadMetrics.size`), in either orientation and for a
@@ -66,15 +75,22 @@ final class SportLiveGridRulesTests: XCTestCase {
     func testATileIsItsFixedParts() {
         for device in R.Device.allCases {
             let s = R.sizes(device)
-            XCTAssertEqual(s.tileHeight, 2 * s.padding + s.topLineHeight + s.topGap + 2 * s.badge + s.sideGap, "\(device)")
-            XCTAssertEqual(s.badgeTop, s.padding + s.topLineHeight + s.topGap, "\(device)")
+            if s.spread {
+                // #454 (F1): the card's fixed height; the top line, the rows and the foot evenly spaced in it.
+                let gap = (s.tileHeight - s.padding - s.topLineHeight - (s.bottom ?? s.padding) - 2 * s.badge) / 3
+                XCTAssertGreaterThan(gap, 0, "\(device): room between the rows")
+                XCTAssertEqual(s.badgeTop, s.padding + s.topLineHeight + gap, accuracy: 0.001, "\(device)")
+            } else {
+                XCTAssertEqual(s.tileHeight, 2 * s.padding + s.topLineHeight + s.topGap + 2 * s.badge + s.sideGap, "\(device)")
+                XCTAssertEqual(s.badgeTop, s.padding + s.topLineHeight + s.topGap, "\(device)")
+            }
             XCTAssertGreaterThanOrEqual(s.topLineHeight, s.topLine * 1.2, "\(device): the top line's text fits")
             XCTAssertLessThanOrEqual(s.score * 1.2, s.sideHeight, "\(device): the score fits its row")
             XCTAssertLessThanOrEqual(s.name * 1.2, s.sideHeight, "\(device): the name fits its row")
         }
         XCTAssertEqual(R.sizes(.tv).tileHeight, 202)
-        XCTAssertEqual(R.sizes(.pad13).tileHeight, 168)
-        XCTAssertEqual(R.sizes(.pad11).tileHeight, 148)
+        XCTAssertEqual(R.sizes(.pad13).tileHeight, 190)
+        XCTAssertEqual(R.sizes(.pad11).tileHeight, 186)
     }
 
     // MARK: The 3-column grid
@@ -83,20 +99,21 @@ final class SportLiveGridRulesTests: XCTestCase {
         XCTAssertEqual(R.columns, 3)
         XCTAssertEqual([0, 1, 3, 4, 6, 7, 10].map(R.rows), [0, 1, 1, 2, 2, 3, 4], "rows of three, filled across")
         XCTAssertEqual(R.gap(.tv), 40, "the Library's Apple TV gap")
-        XCTAssertEqual(R.gap(.pad13), 16, "the Library's iPad gap")
-        XCTAssertEqual(R.gap(.pad11), 16)
+        XCTAssertEqual(R.gap(.pad13), 12, "#454 F1: the 13-inch pop-up's gap")
+        XCTAssertEqual(R.gap(.pad11), 11)
         #if os(tvOS)
         XCTAssertEqual(R.gap(.tv), Double(RecordedLayout.gap))
-        #else
-        XCTAssertEqual(R.gap(.pad13), Double(RecordedLayout.gap))
         #endif
-        XCTAssertEqual(R.columnWidth(width: 912, gap: 16), 293, "13-inch: the wide card's 912 inside")
-        XCTAssertEqual(R.columnWidth(width: 732, gap: 16), 233, "11-inch portrait: a 780 card")
-        // 13-inch landscape: the wide card (960) less its padding (24 a side), three columns of 293, 16 between.
+        XCTAssertEqual(R.columnWidth(width: 912, gap: 16), 293, "three even columns, whole points")
+        // #454 (F1) 13-inch landscape: the pop-up 1328 wide (the screen less 24 a side) less its padding (28 a side),
+        // three cards of 416, 12 between; 11-inch 1162 less 24 a side, cards of 364, 11 between.
         let pad = R.pad(screenWidth: 1376, screenHeight: 1032, count: 12)
-        XCTAssertEqual(pad.width, 912)
-        XCTAssertEqual(pad.columnWidth, 293)
+        XCTAssertEqual(pad.width, 1272)
+        XCTAssertEqual(pad.columnWidth, 416)
         XCTAssertEqual(pad.inset, 0, "no focus room on the iPad")
+        let eleven = R.pad(screenWidth: 1210, screenHeight: 834, count: 12)
+        XCTAssertEqual(eleven.width, 1114)
+        XCTAssertEqual(eleven.columnWidth, 364)
         // The Apple TV: the 1680 card less its 40 pt sides, the focus room round the grid, 40 between.
         let tv = R.tv(count: 12)
         XCTAssertEqual(tv.width, 1600)
@@ -110,33 +127,49 @@ final class SportLiveGridRulesTests: XCTestCase {
 
     // MARK: The next row cut through its badges
 
-    /// A list longer than the room shows the whole rows that fit and the next row down to the middle of its first
-    /// badges: the visible area's foot falls inside that row's badges, never between rows or below them.
+    /// The Apple TV: a list longer than the room shows the whole rows that fit and the next row down to the middle of
+    /// its first badges: the visible area's foot falls inside that row's badges, never between rows or below them.
     func testTheNextRowIsCutThroughItsBadges() {
-        let grids: [(String, R.Grid, Double)] = [
-            ("tv", R.tv(count: 30), R.tvRoom),
-            ("13-inch landscape", R.pad(screenWidth: 1376, screenHeight: 1032, count: 30), 724),
-            ("13-inch portrait", R.pad(screenWidth: 1032, screenHeight: 1376, count: 30), 1068),
-            ("11-inch landscape", R.pad(screenWidth: 1180, screenHeight: 820, count: 30), 512),
-            ("11-inch portrait", R.pad(screenWidth: 820, screenHeight: 1180, count: 30), 872),
-        ]
-        for (name, grid, room) in grids {
-            let s = grid.sizes
-            let step = s.tileHeight + grid.gap
-            XCTAssertTrue(grid.scrolls, "\(name): 30 games scroll")
-            XCTAssertLessThanOrEqual(grid.visibleHeight, room, "\(name): inside the room")
-            XCTAssertGreaterThan(grid.visibleHeight + step, room, "\(name): as many whole rows as fit")
-            // Where the foot falls in the next row.
-            let below = grid.visibleHeight - grid.inset
-            let whole = Int((below / step).rounded(.down))
-            XCTAssertGreaterThanOrEqual(whole, 1, "\(name): at least one whole row")
-            let intoRow = below - Double(whole) * step
-            XCTAssertGreaterThan(intoRow, s.badgeTop, "\(name): below the next row's badge tops")
-            XCTAssertLessThan(intoRow, s.badgeTop + s.badge, "\(name): above their feet")
-            XCTAssertEqual(intoRow, s.badgeTop + s.badge / 2, accuracy: 0.001, "\(name): through the badges' middle")
-        }
-        // The 13-inch in landscape: 3 whole rows of 168 with 16 between, then 71 of the fourth (20 + 20 + 8 + 23).
-        XCTAssertEqual(R.pad(screenWidth: 1376, screenHeight: 1032, count: 30).visibleHeight, 3 * 184 + 71)
+        let grid = R.tv(count: 30), room = R.tvRoom
+        let s = grid.sizes
+        let step = s.tileHeight + grid.gap
+        XCTAssertTrue(grid.scrolls, "30 games scroll")
+        XCTAssertLessThanOrEqual(grid.visibleHeight, room, "inside the room")
+        XCTAssertGreaterThan(grid.visibleHeight + step, room, "as many whole rows as fit")
+        let below = grid.visibleHeight - grid.inset
+        let whole = Int((below / step).rounded(.down))
+        XCTAssertGreaterThanOrEqual(whole, 1, "at least one whole row")
+        let intoRow = below - Double(whole) * step
+        XCTAssertEqual(intoRow, s.badgeTop + s.badge / 2, accuracy: 0.001, "through the badges' middle")
+    }
+
+    /// #454 (1.20.1, F1): the iPad pop-up is the screen less 24 pt a side (1328 x 984, 1162 x 786); a long list runs to
+    /// its bottom edge (the room under the top padding and the header), so 12 whole games and part of the next row show
+    /// on the 13-inch, 9 and part of the next on the 11-inch. Fails before 1.20.1: the pop-up was the wide PadCard (960
+    /// wide, under the tab line's room) and its grid stopped through the next row's badges.
+    func testTheIPadPopUpIsTheScreenLessItsMarginAndScrollsUnderItsFoot() {
+        let thirteen = R.pad(screenWidth: 1376, screenHeight: 1032, count: 30)
+        XCTAssertEqual([thirteen.popUpWidth, thirteen.popUpHeight, thirteen.popUpPadding, thirteen.popUpCorner],
+                       [1328, 984, 28, 32])
+        XCTAssertTrue(thirteen.scrolls)
+        XCTAssertEqual(thirteen.visibleHeight, 984 - 28 - R.padHeader - R.padHeaderGap, "to the pop-up's foot")
+        let step13 = thirteen.sizes.tileHeight + thirteen.gap
+        XCTAssertEqual(Int(thirteen.visibleHeight / step13), 4, "12 whole games (four rows of three)")
+        XCTAssertGreaterThan(thirteen.visibleHeight - 4 * step13, 0, "and part of the next row")
+
+        let eleven = R.pad(screenWidth: 1210, screenHeight: 834, count: 30)
+        XCTAssertEqual([eleven.popUpWidth, eleven.popUpHeight, eleven.popUpPadding, eleven.popUpCorner],
+                       [1162, 786, 24, 28])
+        let step11 = eleven.sizes.tileHeight + eleven.gap
+        XCTAssertEqual(Int(eleven.visibleHeight / step11), 3, "9 whole games")
+        XCTAssertGreaterThan(eleven.visibleHeight - 3 * step11, 0)
+
+        // A window smaller than the pop-up (portrait): no wider or taller than it less the margin, cards narrower.
+        let portrait = R.pad(screenWidth: 1032, screenHeight: 1376, count: 30)
+        XCTAssertEqual(portrait.popUpWidth, 1032 - 48)
+        XCTAssertEqual(portrait.popUpHeight, 984)
+        XCTAssertLessThanOrEqual(3 * portrait.columnWidth + 2 * portrait.gap, portrait.width)
+        XCTAssertEqual(portrait.sizes, R.sizes(.pad13), "the sizes never follow the frame")
     }
 
     func testAListThatFitsShowsEveryRowUncut() {
@@ -145,11 +178,11 @@ final class SportLiveGridRulesTests: XCTestCase {
         XCTAssertEqual(tv.visibleHeight, 2 * tv.inset + R.sizes(.tv).tileHeight)
         let pad = R.pad(screenWidth: 1376, screenHeight: 1032, count: 6)
         XCTAssertFalse(pad.scrolls)
-        XCTAssertEqual(pad.visibleHeight, 2 * 168 + 16)
+        XCTAssertEqual(pad.visibleHeight, 2 * 190 + 12, "the cards keep their height; the pop-up gets shorter")
         XCTAssertEqual(R.pad(screenWidth: 1376, screenHeight: 1032, count: 0).visibleHeight, 0)
         // Exactly the rows that fit with no next row: uncut.
         let four = R.pad(screenWidth: 1376, screenHeight: 1032, count: 12)
         XCTAssertEqual(four.rows, 4)
-        XCTAssertEqual(four.scrolls, R.fullHeight(rows: 4, sizes: four.sizes, gap: four.gap) > 724)
+        XCTAssertFalse(four.scrolls, "four rows of 190 fit the 13-inch pop-up")
     }
 }

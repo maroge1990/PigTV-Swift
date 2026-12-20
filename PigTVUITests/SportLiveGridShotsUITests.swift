@@ -9,6 +9,8 @@ import XCTest
 // the frames are read in points: the shot (live-grid-<device>) and its frames (live-grid-<device>-frames, JSON) go to
 // the attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder, for the build's measuring check (more
 // than 1 pt off is a miss). Visual tier.
+// #454 (1.20.1, Board F, F1): the iPad's sizes are 50 / 26 / 40 (13-inch) and 42 / 23 / 33 (11-inch), and its grid runs
+// under the pop-up's bottom edge (a row is cut there, not necessarily through its badges); the Apple TV's unchanged.
 final class SportLiveGridShotsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
@@ -22,7 +24,7 @@ final class SportLiveGridShotsUITests: XCTestCase {
 
     /// The spec's sizes (L2b): badge, team name, score.
     private static let sizes: [String: (badge: Double, name: Double, score: Double)] = [
-        "tv": (52, 29, 40), "ipad-13": (46, 25, 36), "ipad-11": (40, 22, 32),
+        "tv": (52, 29, 40), "ipad-13": (50, 26, 40), "ipad-11": (42, 23, 33),
     ]
 
     private var device: String {
@@ -178,7 +180,7 @@ final class SportLiveGridShotsUITests: XCTestCase {
         // The next row is cut through its badges: the grid's foot falls inside the first badge of the row it cuts.
         let cut = cards.first { $0.frame.minY < scroll.maxY - 1 && $0.frame.maxY > scroll.maxY + 1 }
         XCTAssertNotNil(cut, "\(device): a row is cut by the grid's foot \(scroll)")
-        if let cut {
+        if let cut, device == "tv" {
             let badge = any["\(cut.prefix).0.badge"].firstMatch.frame
             XCTAssertGreaterThan(scroll.maxY, badge.minY + 1, "\(device): the foot \(scroll.maxY) is below the badge's top \(badge)")
             XCTAssertLessThan(scroll.maxY, badge.maxY - 1, "\(device): and above its foot \(badge)")
