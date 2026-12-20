@@ -183,6 +183,15 @@ final class SettingsUITests: XCTestCase {
         XCTAssertGreaterThan(scores.frame.minY, favourites.frame.maxY, "Scores comes last")
         XCTAssertLessThan(scores.frame.maxY, hide.frame.minY, "Hide scores under Scores")
         XCTAssertGreaterThan(delayRow.frame.minY, hide.frame.maxY, "Score delay follows Hide scores")
+        // #447 (1.20.1): Select on the menu's Sport puts the focus on the first tile (the launch opens the page with the
+        // focus on the tab bar): Down into the page, Left to the menu, Up to its Sport row.
+        for _ in 0..<12 where focused(app).identifier != "settings.menu.sport" {
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id.hasPrefix("settings.menu.") ? .up : id.hasPrefix("settings.sport.") ? .left : .down)
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        XCTAssertEqual(focused(app).identifier, "settings.menu.sport", "the menu's Sport row")
+        XCUIRemote.shared.press(.select)
         XCTAssertTrue(waitUntil(5) { football.hasFocus }, "the focus arrives on the first tile: \(focused(app).identifier)")
         // README departure 3: no "Sport" page title beside the menu (the selected menu row says it).
         let pageTitles = app.staticTexts.matching(NSPredicate(format: "label == 'Sport'")).allElementsBoundByIndex

@@ -138,13 +138,16 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.maxX - 80, "the rows run off the right")
     }
 
-    /// Down from the tab bar into the page (Select on the menu's Sport) until `target` has focus.
+    /// Down from the tab bar into the page (Select on the menu's Sport) until `target` has focus. #447 (1.20.1): Down from
+    /// the Settings tab lands on the tile under it (the row's right end), so a tile target is reached by Left along the row.
     @MainActor
     private func walk(_ app: XCUIApplication, to target: XCUIElement) {
+        let toTile = target.identifier.hasPrefix("settings.sport.tile.")
         for _ in 0..<24 {
             if target.hasFocus { break }
             let id = focused(app).identifier
-            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up : .down)
+            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up
+                                    : toTile && id.hasPrefix("settings.sport.tile.") ? .left : .down)
             _ = waitUntil(1) { target.hasFocus }
         }
         XCTAssertTrue(target.hasFocus, "focus never reached \(target.identifier): \(focused(app).identifier)")
