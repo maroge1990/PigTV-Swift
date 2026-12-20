@@ -257,6 +257,136 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertTrue(source.contains("tabs.setTabBarHidden(true, animated: true)"), "the system's own hide, no picture")
     }
 
+    /// A view controller as `PigPopUpTabBarRule.first` walks it.
+    private final class FakeController {
+        let name: String
+        var children: [FakeController]
+        var presented: FakeController?
+        init(_ name: String, children: [FakeController] = [], presented: FakeController? = nil) {
+            self.name = name
+            self.children = children
+            self.presented = presented
+        }
+    }
+
+    private func firstTabs(_ roots: [FakeController]) -> String? {
+        PigPopUpTabBarRule.first(in: roots, children: { $0.children }, presented: { $0.presented }) {
+            $0.name.hasPrefix("tabs")
+        }?.name
+    }
+
+    /// #402 (1.21.0): the tab bar controller is found under any window's root (not only the key window's), down its
+    /// children and what each presents, a node before its children and those before what it presents; a presentation
+    /// that loops ends at the limit. Fails on 1.20.1: there was no `PigPopUpTabBarRule` (the walk was the key window's
+    /// root and its children only, so the second window and the presented container below were missed).
+    func testTheTabBarControllerIsFoundInAnyWindowAndWhatItPresents() {
+        XCTAssertNil(firstTabs([]))
+        let keyRoot = FakeController("key", children: [FakeController("page")])
+        XCTAssertEqual(firstTabs([keyRoot, FakeController("other", children: [FakeController("tabs.second-window")])]),
+                       "tabs.second-window", "a window that is not the key window")
+        let container = FakeController("container", children: [FakeController("tabs.presented")])
+        XCTAssertEqual(firstTabs([FakeController("root", presented: container)]), "tabs.presented", "under a presentation")
+        let both = FakeController("root", children: [FakeController("hosting", children: [FakeController("tabs.child")])],
+                                  presented: FakeController("tabs.over"))
+        XCTAssertEqual(firstTabs([both]), "tabs.child", "the TabView's own before what it presents")
+        let loop = FakeController("loop")
+        loop.presented = loop
+        XCTAssertNil(firstTabs([loop]), "a loop ends at the limit")
+    }
+
+    /// The real bar as `PigPopUpTabBar` drives it, by `PigPopUpTabBarRule.step`.
+    private struct FakeBar {
+        var hidden = false
+        var hid = false
+        var hides = 0
+        var shows = 0
+
+        @discardableResult
+        mutating func cover(_ covers: Bool, found: Bool = true) -> PigPopUpTabBarRule.Step {
+            let step = PigPopUpTabBarRule.step(covers: covers, found: found, barHidden: hidden, hid: hid)
+            switch step {
+            case .hide: hidden = true; hid = true; hides += 1
+            case .show: hidden = false; hid = false; shows += 1
+            case .none: break
+            }
+            return step
+        }
+    }
+
+    /// #402 (1.21.0): through a list, Record over it and both closing, the bar is hidden once and shown once (a repeated
+    /// ask changes nothing); hidden again if it came back while a pop-up is still up; a bar hidden by something else is
+    /// never shown by the host; and a cover looks again while the controller is not found, or to check a hide held, a
+    /// bounded number of times. Fails on 1.20.1: there was no `PigPopUpTabBarRule` (one look at the key window, never
+    /// again, so a miss on the iPad left the bar up).
+    func testTheBarIsHiddenOnceAndShownOnceAcrossNestedPopUps() async throws {
+        let host = host()
+        var bar = FakeBar()
+        var covers = host.coversTabBar
+        let changed = {
+            // As the root's onChange: only a change asks.
+            if host.coversTabBar != covers {
+                covers = host.coversTabBar
+                bar.cover(covers)
+            }
+        }
+        var log: [String] = []
+        presentList(host, owner: UUID()) { log.append($0) }
+        changed()
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        changed()
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        changed()
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        changed()
+        host.requestClose()
+        changed()
+        await settle()
+        changed()
+        XCTAssertEqual(bar.hides, 1, "one hide for the list and Record over it")
+        XCTAssertTrue(bar.hidden, "still hidden with the list up again")
+        host.requestClose()
+        changed()
+        await settle()
+        changed()
+        XCTAssertEqual([bar.hides, bar.shows], [1, 1], "shown once as the last one closes")
+        XCTAssertFalse(bar.hidden)
+        XCTAssertEqual(bar.cover(false), .none, "never shown twice")
+
+        var again = FakeBar()
+        again.cover(true)
+        XCTAssertEqual(again.cover(true), .none, "a repeated ask changes nothing")
+        again.hidden = false
+        XCTAssertEqual(again.cover(true), .hide, "back while a pop-up is up (the TabView's update): hidden again")
+        XCTAssertEqual(again.cover(false), .show)
+
+        var other = FakeBar(hidden: true)
+        XCTAssertEqual(other.cover(true), .none, "already hidden by something else (the slim Guide)")
+        XCTAssertEqual(other.cover(false), .none, "and left hidden: the host shows only a bar it hid")
+
+        var missing = FakeBar()
+        XCTAssertEqual(missing.cover(true, found: false), .none)
+        XCTAssertTrue(PigPopUpTabBarRule.checksAgain(covers: true, found: false, step: .none, attempt: 0), "not found: again")
+        XCTAssertTrue(PigPopUpTabBarRule.checksAgain(covers: true, found: true, step: .hide, attempt: 0), "a hide is checked")
+        XCTAssertFalse(PigPopUpTabBarRule.checksAgain(covers: true, found: true, step: .none, attempt: 1), "it held")
+        XCTAssertFalse(PigPopUpTabBarRule.checksAgain(covers: false, found: false, step: .none, attempt: 0), "nothing up")
+        XCTAssertFalse(PigPopUpTabBarRule.checksAgain(covers: true, found: false, step: .none,
+                                                      attempt: PigPopUpTabBarRule.attempts), "bounded")
+        guard let source = SourceFiles.textIfAvailable("PigPopUpHost.swift") else { return }
+        XCTAssertTrue(source.contains("if let tabs = current as? UITabBarController"), "found up a page's responder chain")
+        XCTAssertTrue(source.contains(".background { if host != nil { PigPopUpTabAnchor() } }"), "every covered page anchors")
+    }
+
+    /// #402 (1.21.0): while a pop-up is up the page's canvas is behind the blurred page and up under the status bar, and
+    /// the scrim ignores the safe area, so no grey strip of the window shows at the top. Fails on 1.20.1: no canvas
+    /// behind the page.
+    func testTheTopStripUnderThePopUpIsThePageNotTheWindow() throws {
+        let source = try SourceFiles.text("PigPopUpHost.swift")
+        XCTAssertTrue(source.contains(".background { if host.entry != nil { Color.pigCanvas.ignoresSafeArea() } }"))
+        XCTAssertTrue(source.contains("Color.pigMediaCanvas.opacity(PigPopUpMotion.dim(reduceTransparency: reduceTransparency)).ignoresSafeArea()"),
+                      "the scrim under the status bar too")
+    }
+
     // MARK: Appearance (#453, 1.20.1)
 
     /// #453: Dark to Light with Live now or Coming up up on the iPad: the pop-up is drawn in the site's copy of its

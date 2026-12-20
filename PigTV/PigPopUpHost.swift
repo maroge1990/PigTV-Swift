@@ -279,6 +279,10 @@ final class PigPopUpHost {
     @ObservationIgnored var cardWidth: PadCardWidth?
     /// #453 (UI tests): the appearance the card is drawn in, as the card reported it.
     @ObservationIgnored var cardScheme: ColorScheme?
+    /// #402 (1.21.0, UI tests): where the page's scrim and the blurred page start, in window points (0: up under the
+    /// status bar, so nothing of the window shows in the top strip).
+    @ObservationIgnored var scrimTop: CGFloat?
+    @ObservationIgnored var pageTop: CGFloat?
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -312,6 +316,12 @@ final class PigPopUpHost {
         line += " bar=\(Self.realTabBar)"
         // #402 (1.20.1): whether the host has the tab bar controller's bar hidden now (`PigPopUpTabBar`).
         line += " tabs=\(PigPopUpTabBar.hiddenNow.map { $0 ? "hidden" : "shown" } ?? "none")"
+        // #402 (1.21.0): for a run on a real iPad: how the tab bar controller was found (anchor: up a tab page's
+        // responder chain; windows: the walk of every scene's windows; none), how often the host hid and showed it,
+        // and where the scrim and the blurred page start (0: under the status bar too).
+        line += " tabsVia=\(PigPopUpTabBar.via) tabsHides=\(PigPopUpTabBar.hides) tabsShows=\(PigPopUpTabBar.shows)"
+        line += " scrimTop=\(scrimTop.map { String(format: "%.0f", $0) } ?? "none")"
+        line += " pageTop=\(pageTop.map { String(format: "%.0f", $0) } ?? "none")"
         #endif
         return line
     }
@@ -321,11 +331,8 @@ final class PigPopUpHost {
     /// not hidden, alpha 1 down to the window), `hidden:<hidden>/<alpha>`, or `none` (no bar in a window). Under a pop-up
     /// the bar stays itself, dimmed by the scrim; 1.18.1's picture of it hid the bar (alpha 0) and was taken out.
     private static var realTabBar: String {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .compactMap { $0.keyWindow }
-            .first
-        guard let root = window?.rootViewController, let tabs = tabs(in: root) else { return "none" }
+        // #402 (1.21.0): the controller the host hides, found as it finds it.
+        guard let tabs = PigPopUpTabBar.controller() else { return "none" }
         // iPadOS 26 and later: the bar drawn is the tab container's floating bar, and the controller's tabBar is in no window.
         guard let bar = tabs.tabBar.window != nil ? tabs.tabBar : floatingBar(in: tabs.view) else { return "none" }
         var hidden = false
@@ -337,10 +344,6 @@ final class PigPopUpHost {
             view = current.superview
         }
         return hidden || alpha < 0.99 ? "hidden:\(hidden ? 1 : 0)/\(String(format: "%.2f", alpha))" : "shown"
-    }
-
-    private static func tabs(in controller: UIViewController) -> UITabBarController? {
-        PigPopUpTabBar.tabs(in: controller)
     }
 
     private static func floatingBar(in view: UIView) -> UIView? {
@@ -470,6 +473,10 @@ private struct PigPopUpCoveredPage: ViewModifier {
 
     func body(content: Content) -> some View {
         content.accessibilityHidden(host?.blocksPage ?? false)
+            #if os(iOS)
+            // #402 (1.21.0): a tab's page is inside the TabView's controller, so it finds it up its responder chain.
+            .background { if host != nil { PigPopUpTabAnchor() } }
+            #endif
     }
 }
 
@@ -485,9 +492,16 @@ private struct PigPopUpRoot: ViewModifier {
             .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
                 $0.blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
             }
+            // #402 (1.21.0): behind the blurred page and up under the status bar, the page's canvas while a pop-up is up:
+            // an opaque blur stops at the page's frame, and the top strip then showed the window's grey through the
+            // scrim. No layout changes (a background).
+            .background { if host.entry != nil { Color.pigCanvas.ignoresSafeArea() } }
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
+            #if DEBUG
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { host.pageTop = $0 }
+            #endif
             #if os(iOS)
             // #402 (1.20.1): the real tab bar goes while a pop-up is up (a list and the one over it, #452) and comes
             // back as the last one starts to close.
@@ -511,6 +525,10 @@ private struct PigPopUpLayer: View {
             if host.entry != nil {
                 // #452: under a list, the page's backdrop stays open while the pop-up over the list comes and goes.
                 backdrop(host.backdropStage)
+                    #if DEBUG
+                    // #402 (1.21.0): the probe's scrimTop (0: the scrim reaches under the status bar).
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { host.scrimTop = $0 }
+                    #endif
             }
             // #452 (1.20.1): the list under (if any), then the pop-up on screen; each keeps its view (by its token) as it
             // moves between the two, so the list keeps its scroll and filters under the pop-up over it.
@@ -594,52 +612,168 @@ private struct PigPopUpLayer: View {
     #endif
 }
 
+/// #402 (1.21.0): `PigPopUpTabBar`'s decisions, pure (every platform, for the unit tests).
+nonisolated enum PigPopUpTabBarRule {
+    nonisolated enum Step: Equatable, Sendable { case hide, show, none }
+
+    /// How many times a cover looks again (the controller not found yet, or a hide to check it held).
+    static let attempts = 4
+    /// How long before each look again: after the hide's animation.
+    static let recheck: Duration = .milliseconds(250)
+
+    /// What to do with the bar now. `covers`: a pop-up is up (`PigPopUpHost.coversTabBar`); `found`: a tab bar controller
+    /// was found; `barHidden`: its bar is hidden now; `hid`: this hid it and has not shown it again. A bar hidden by
+    /// something else (the slim Guide) is left to it; one this hid that came back while a pop-up is still up is hidden
+    /// again; and it shows only a bar it hid, once.
+    static func step(covers: Bool, found: Bool, barHidden: Bool, hid: Bool) -> Step {
+        guard found else { return .none }
+        if covers { return barHidden ? .none : .hide }
+        return hid ? .show : .none
+    }
+
+    /// Whether to look again: a pop-up is still up, and the controller was not found or was just told to hide (checked
+    /// once the animation is over, in case the TabView's own update showed the bar again).
+    static func checksAgain(covers: Bool, found: Bool, step: Step, attempt: Int) -> Bool {
+        covers && attempt < attempts && (!found || step == .hide)
+    }
+
+    /// The first node that `matches`, depth first: each root in order, then a node before its children and then what it
+    /// presents. At most `limit` nodes are looked at.
+    static func first<Node>(in roots: [Node], children: (Node) -> [Node], presented: (Node) -> Node?, limit: Int = 500,
+                            where matches: (Node) -> Bool) -> Node? {
+        var pending = Array(roots.reversed())
+        var looked = 0
+        while looked < limit, let node = pending.popLast() {
+            looked += 1
+            if matches(node) { return node }
+            if let shown = presented(node) { pending.append(shown) }
+            pending.append(contentsOf: children(node).reversed())
+        }
+        return nil
+    }
+}
+
 #if os(iOS)
 /// #402 (1.20.1): the iPad's real tab bar goes while a hosted pop-up is up and comes back as the last one closes, by the
 /// system's own hide and show (`UITabBarController.setTabBarHidden(_:animated:)`, iPadOS 18 and later; on iPadOS 17 it
 /// stays as before, under the scrim). Never a picture of it: 1.18.1's drawn stand-in showed on a real iPad as a squared
 /// block with a black strip (any snapshot of the iPadOS 26 floating bar fails). It brings back only a bar it hid itself.
+/// #402 (1.21.0): on Mark's iPad the bar still showed, and 1.20.1 found the controller only by walking the key window's
+/// children (the simulator test used the same walk). It is now found up a tab page's responder chain
+/// (`PigPopUpTabAnchor`), else in every scene's windows and what they present; a cover looks again while it is not found
+/// or until its hide has held (`PigPopUpTabBarRule`), and the bar is shown again on the controller that hid it.
 @MainActor
 enum PigPopUpTabBar {
     /// The bar this hid, and has not shown again yet.
     private static var hid = false
+    /// The controller whose bar this hid.
+    private static weak var hidden: UITabBarController?
+    /// The TabView's controller, found up a tab page's responder chain.
+    private static weak var anchored: UITabBarController?
+    /// What the host wants now (`coversTabBar`).
+    private static var wanted = false
+    private static var check: Task<Void, Never>?
+    /// The probe (#402, 1.21.0): how the controller was last found, and how often this hid and showed the bar.
+    private(set) static var via = "none"
+    private(set) static var hides = 0
+    private(set) static var shows = 0
 
     /// The host's `coversTabBar` changed.
     static func cover(_ covers: Bool) {
-        guard #available(iOS 18.0, *), let tabs = controller() else { return }
-        if covers {
-            guard !tabs.isTabBarHidden else { return }
-            hid = true
-            tabs.setTabBarHidden(true, animated: true)
-        } else if hid {
-            hid = false
-            tabs.setTabBarHidden(false, animated: true)
+        wanted = covers
+        check?.cancel()
+        check = nil
+        apply(attempt: 0)
+    }
+
+    private static func apply(attempt: Int) {
+        guard #available(iOS 18.0, *) else { return }
+        // The controller that hid the bar has gone (and its bar with it).
+        if hid && hidden == nil { hid = false }
+        let found = hidden ?? controller()
+        let step = PigPopUpTabBarRule.step(covers: wanted, found: found != nil, barHidden: found?.isTabBarHidden ?? false,
+                                           hid: hid)
+        if let tabs = found {
+            switch step {
+            case .hide:
+                hid = true
+                hidden = tabs
+                hides += 1
+                tabs.setTabBarHidden(true, animated: true)
+            case .show:
+                hid = false
+                hidden = nil
+                shows += 1
+                tabs.setTabBarHidden(false, animated: true)
+            case .none:
+                break
+            }
+        }
+        guard PigPopUpTabBarRule.checksAgain(covers: wanted, found: found != nil, step: step, attempt: attempt) else { return }
+        check = Task { @MainActor in
+            try? await Task.sleep(for: PigPopUpTabBarRule.recheck)
+            guard !Task.isCancelled else { return }
+            apply(attempt: attempt + 1)
         }
     }
 
     /// UI tests: the tab bar controller's own reading (nil: none found, or before iPadOS 18).
     static var hiddenNow: Bool? {
-        guard #available(iOS 18.0, *), let tabs = controller() else { return nil }
+        guard #available(iOS 18.0, *), let tabs = hidden ?? controller() else { return nil }
         return tabs.isTabBarHidden
     }
 
-    /// The TabView's controller in the key window (a child of the hosting controller).
-    static func controller() -> UITabBarController? {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .compactMap { $0.keyWindow }
-            .first
-        guard let root = window?.rootViewController else { return nil }
-        return tabs(in: root)
+    /// A tab's page is in a window (`PigPopUpTabAnchor`): the first tab bar controller up its responder chain.
+    static func anchor(from view: UIView) {
+        var responder: UIResponder? = view
+        while let current = responder {
+            if let tabs = current as? UITabBarController {
+                anchored = tabs
+                return
+            }
+            responder = current.next
+        }
     }
 
-    static func tabs(in controller: UIViewController) -> UITabBarController? {
-        if let tabs = controller as? UITabBarController { return tabs }
-        for child in controller.children {
-            if let found = tabs(in: child) { return found }
+    /// The TabView's controller: the one a tab's page found up its responder chain while it is in a window, else the
+    /// first in any connected scene's windows (the active scene and the key window first), from each window's root down
+    /// its children and what each presents.
+    static func controller() -> UITabBarController? {
+        if let anchored, anchored.viewIfLoaded?.window != nil {
+            via = "anchor"
+            return anchored
         }
-        return nil
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let ordered = scenes.filter { $0.activationState == .foregroundActive }
+            + scenes.filter { $0.activationState != .foregroundActive }
+        let windows = ordered.flatMap { scene in scene.windows.filter(\.isKeyWindow) + scene.windows.filter { !$0.isKeyWindow } }
+        let found = PigPopUpTabBarRule.first(in: windows.compactMap(\.rootViewController), children: { $0.children },
+                                             presented: { $0.presentedViewController }) { $0 is UITabBarController }
+        via = found == nil ? "none" : "windows"
+        return found as? UITabBarController
     }
+}
+
+/// #402 (1.21.0): a tab page's hidden UIKit view (`pigPopUpCoveredPage` on the iPad): once in a window it finds the
+/// TabView's controller up its responder chain, which no walk down from a window can miss.
+private struct PigPopUpTabAnchor: UIViewRepresentable {
+    final class AnchorView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { PigPopUpTabBar.anchor(from: self) }
+        }
+    }
+
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.isHidden = true
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
+        return view
+    }
+
+    func updateUIView(_ uiView: AnchorView, context: Context) {}
 }
 #endif
 
