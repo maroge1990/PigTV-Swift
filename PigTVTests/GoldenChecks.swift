@@ -75,6 +75,9 @@ enum GoldenChecks {
         try expect(!recordings.isEmpty, "recordings: a list")
         _ = try decode(RecordingRule.self, "recordings-rule-series"); mark("recordings-rule-series")
         _ = try decode([RecordingRule].self, "recordings-rules"); mark("recordings-rules")
+        // #450 (server 3.15.0): a team rule with its team's next game
+        let nextRules = try decode([RecordingRule].self, "recordings-rules-next"); mark("recordings-rules-next")
+        try expect(nextRules.contains { $0.nextGame != nil }, "recordings-rules-next: a team rule's nextGame decodes")
         for name in ["recordings-schedule", "recordings-schedule-clash", "recordings-schedule-existing", "recordings-scheduled-cancel"] {
             _ = try decode(ScheduledRecording.self, name); mark(name)
         }
