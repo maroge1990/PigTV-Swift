@@ -571,6 +571,20 @@ final class RecordedRulesTests: XCTestCase {
             XCTAssertGreaterThan(peek, 0, "\(width): the next card still peeks")
         }
         XCTAssertEqual(RecordedLayout(width: 400, height: 932, fillsScreen: false).continueWhole, 1)
+        // #460 (Codex fix check, medium): below one minimum card and its peek the card keeps the minimum and the peek
+        // shrinks (320: content 280, card 237, not 203); narrower than one minimum card, one card the content's width.
+        // Fails before: Continue watching kept the 30 % peek and gave a 203-point card.
+        let narrow = RecordedLayout(width: 320, height: 932, fillsScreen: false)
+        let least = CGFloat(SportLiveGridRules.home(narrow.device).minimumWidth)
+        XCTAssertEqual(narrow.content, 280)
+        XCTAssertEqual(narrow.continueWidth, least, "the family's minimum, not 203")
+        XCTAssertGreaterThanOrEqual(narrow.cardWidth, least)
+        XCTAssertLessThanOrEqual(narrow.continueWidth, narrow.content)
+        let tiny = RecordedLayout(width: 260, height: 932, fillsScreen: false)
+        XCTAssertLessThan(tiny.content, least)
+        XCTAssertEqual(tiny.continueWidth, tiny.content, "one card as wide as the content")
+        XCTAssertEqual(tiny.cardWidth, tiny.content, "the library's one column too")
+        XCTAssertEqual(tiny.columns, 1)
         #else
         XCTAssertEqual(RecordedLayout(width: 1920, height: 893).columns, 3, "the Apple TV is always full screen")
         XCTAssertEqual(RecordedLayout(width: 1920, height: 893).continueWhole, 3)

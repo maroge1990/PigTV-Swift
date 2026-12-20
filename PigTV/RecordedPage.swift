@@ -72,14 +72,19 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     /// Continue watching: three whole cards and `continuePeek` of the next, at the hub's card height and family; in a
     /// narrow window as many whole cards (2, else 1) as keep the family's `minimumWidth`, still with the peek.
     var continueWhole: Int {
-        let least = CGFloat(fillsScreen ? 0 : hub.family?.minimumWidth ?? 0)
         for whole in stride(from: RecordedRules.continueWhole, to: 1, by: -1)
-        where Self.peekWidth(content: content, whole: whole) >= least {
+        where Self.peekWidth(content: content, whole: whole) >= continueLeast {
             return whole
         }
         return 1
     }
-    var continueWidth: CGFloat { Self.peekWidth(content: content, whole: continueWhole) }
+    /// The family's least card width in a narrow window (none full screen), never wider than the content.
+    private var continueLeast: CGFloat {
+        min(content, CGFloat(fillsScreen ? 0 : hub.family?.minimumWidth ?? 0))
+    }
+    /// #460 (Codex fix check, medium): one card never goes below the family's minimum for the peek's sake: the peek
+    /// shrinks or goes (a card as wide as the content at the least).
+    var continueWidth: CGFloat { max(Self.peekWidth(content: content, whole: continueWhole), continueLeast) }
     /// `whole` cards, their gaps and `continuePeek` of one more across `content`.
     static func peekWidth(content: CGFloat, whole: Int) -> CGFloat {
         let count = CGFloat(whole)
