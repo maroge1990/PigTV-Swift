@@ -224,6 +224,10 @@ struct SettingsSportHomePage: View {
     /// #438: the finger on the lifted tile in the grid's space (nil: no finger, it rests at its landing place), the
     /// point of the tile it holds, and the grid's width.
     @State private var dragAt: CGPoint?
+    /// #447 (1.20.1): the tile whose system long press lifted it, and where (the grid's space); nil when no hold of ours
+    /// is under way. Only that tile's recognizer moves, drops or puts back the lift (Codex: a second tile's hold must not
+    /// strand it).
+    @State private var holding: (sport: String, start: CGPoint)?
     @State private var grab: CGSize = .zero
     @State private var gridWidth: CGFloat = 0
     /// #447 (1.20.1): My favourites' grid width (its columns: three, or four when wide enough).
@@ -640,10 +644,12 @@ struct SettingsSportHomePage: View {
             // The lifted tile is drawn over the grid (`floatingTile`); its own place keeps the gesture alive.
             .opacity(lifted ? 0 : 1)
             .onTapGesture { pressTile(tile.sport) }
-            // #447 (1.20.1): simultaneous with the page's scroll, so a swipe that starts on a tile scrolls the page (the
-            // exclusive hold-then-drag, ending in a zero-distance drag, claimed every touch from the Form's pan). Its drag
-            // starts only once the finger moves, and the page stops scrolling while a tile is lifted (`scrollDisabled`).
-            .simultaneousGesture(liftDrag(tile.sport))
+            // #447 (1.20.1): a swipe that starts on a tile scrolls the page. The hold-then-drag is the system's long press
+            // (`SportTileHoldDrag`), which fails as soon as the finger moves before the hold, so the Form's pan takes the
+            // swipe; after the hold it follows the finger. A SwiftUI drag in the sequence, even a simultaneous one, kept
+            // the page still (tf/758 gate, iPad 13 and 11). The page stops scrolling while a tile is lifted
+            // (`scrollDisabled`).
+            .modifier(SportTileHoldDrag(fallback: liftDrag(tile.sport)) { state, point in held(tile.sport, state, at: point) })
             .allowsHitTesting(model.canEdit)
             .modifier(read.pressing { pressTile(tile.sport) })
             .background { if lifted { SportTileWell() } }
@@ -727,6 +733,9 @@ struct SettingsSportHomePage: View {
 
     /// Back (the TV), a drag the system cancelled (the iPad), or the page gone: the tile goes back; nothing is saved.
     private func putBack() {
+        #if !os(tvOS)
+        holding = nil // #447: whichever path puts the tile back ends the hold that lifted it
+        #endif
         guard var current = reorder else { return }
         #if os(tvOS)
         // Back in a row it may have left: the focus follows it there.
@@ -801,6 +810,30 @@ struct SettingsSportHomePage: View {
                 guard case .second(true, _) = value else { return }
                 dropDragged()
             }
+    }
+
+    /// #447 (1.20.1): the system long press on a tile (`SportTileHoldDrag`, iPadOS 18 and later), in the grid's space.
+    /// Its start lifts a followed tile; once the finger has moved `touchDragStart` the tile follows it; the release drops
+    /// it where it is, or puts it back when it never moved; a cancel puts it back.
+    private func held(_ sport: String, _ state: UIGestureRecognizer.State, at point: CGPoint) {
+        switch state {
+        case .began:
+            if holding == nil, lift(sport) { holding = (sport, point) }
+        case .changed:
+            guard let held = holding, held.sport == sport else { return }
+            if dragAt == nil, hypot(point.x - held.start.x, point.y - held.start.y) < CGFloat(SettingsSportHome.touchDragStart) { return }
+            dragged(sport, to: point, from: held.start)
+        case .ended:
+            guard holding?.sport == sport else { return }
+            holding = nil
+            if dragAt != nil { dropDragged() } else { putBack() }
+        case .cancelled, .failed:
+            guard holding?.sport == sport else { return }
+            holding = nil
+            putBack()
+        default:
+            break
+        }
     }
 
     /// The finger at `location` (the grid's space): the lifted tile follows it, and its landing place is the place under
@@ -1612,6 +1645,40 @@ private struct SportTileLiftLook: ViewModifier {
             .shadow(color: lit ? Color.pigShadow.opacity(scheme == .dark ? 0.6 : 0.28) : .clear,
                     radius: lit ? Self.shadowRadius : 0, y: lit ? Self.shadowY : 0)
             .scaleEffect(lit && !reduceMotion ? Self.scale : 1)
+    }
+}
+#endif
+
+#if os(iOS)
+/// #447 (1.20.1, tf/758): a sport tile's hold-then-drag as the system's long press (iPadOS 18 and later). It fails when the
+/// finger moves before the hold, so a swipe that starts on a tile scrolls the page; once held it reports the finger
+/// until the release, in the tile grid's space. It cancels the tile's tap, so the hold's release opens no pop-up.
+/// iPadOS 17 keeps the SwiftUI sequence (`fallback`).
+private struct SportTileHoldDrag<Fallback: Gesture>: ViewModifier {
+    let fallback: Fallback
+    let update: (UIGestureRecognizer.State, CGPoint) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(SportTileHold(update: update))
+        } else {
+            content.simultaneousGesture(fallback)
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct SportTileHold: UIGestureRecognizerRepresentable {
+    let update: (UIGestureRecognizer.State, CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let hold = UILongPressGestureRecognizer()
+        hold.minimumPressDuration = SportReorder.holdSeconds
+        return hold
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        update(recognizer.state, context.converter.location(in: .named(SettingsSportHomeMetrics.tileSpace)))
     }
 }
 #endif

@@ -337,9 +337,34 @@ if [ "$TIER" = cloud ]; then
     [ -n "$IPHONE" ] || { echo "no iPhone simulator found (set PIGTV_IPHONE_SIM)" >&2; exit 2; }
     echo "== the Xcode Cloud plan on iOS: $IPHONE"
     rm -rf build/cloud.xcresult
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
-        -resultBundlePath build/cloud.xcresult test
-    echo "== cloud: passed"; exit 0
+    # tf/757 (run 431): Xcode Cloud builds on one machine and tests on another with no source tree, so a source scan
+    # skips there; here it read the checkout and passed. As the cloud does: build a copy of the checkout, delete the
+    # copy's PigTV/ (where the scans look, by #filePath), then test without building. The checkout itself is never moved.
+    CLOUD="$(mktemp -d "${TMPDIR:-/tmp}/pigtv-cloud.XXXXXX")" || exit 1
+    trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true; rm -rf "$CLOUD"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    # The copy is written to an archive first, so a failed read stops the tier (a pipe reports only the extractor).
+    tar --exclude ./build --exclude ./.git -cf "$CLOUD/src.tar" . || { echo "cloud: archiving the checkout failed" >&2; exit 1; }
+    mkdir "$CLOUD/src" && tar -xf "$CLOUD/src.tar" -C "$CLOUD/src" || { echo "cloud: unpacking the copy failed" >&2; exit 1; }
+    rm -f "$CLOUD/src.tar"
+    # The server's golden answers, as ci_post_clone.sh fetches them for Xcode Cloud: the copy has no ../PigTV beside it,
+    # so the build is told where they are, and the tier fails without them rather than pass with GoldenChecks skipped.
+    GOLDEN="${PIGTV_GOLDEN_DIR:-$(cd .. && pwd)/PigTV/test/golden}"
+    [ -f "$GOLDEN/routes.json" ] || { echo "cloud: no golden answers at $GOLDEN (set PIGTV_GOLDEN_DIR)" >&2; exit 1; }
+    (cd "$CLOUD/src" && PIGTV_GOLDEN_DIR="$GOLDEN" xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
+        -destination "platform=iOS Simulator,name=$IPHONE" -derivedDataPath "$CLOUD/dd" build-for-testing) || exit $?
+    rm -rf "$CLOUD/src/PigTV"
+    [ ! -e "$CLOUD/src/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
+    ls "$CLOUD"/dd/Build/Products/*/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
+        || ls "$CLOUD"/dd/Build/Products/*/PigTV.app/PlugIns/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
+        || { echo "cloud: the test bundle has no golden answers" >&2; exit 1; }
+    RUNFILE="$(ls "$CLOUD"/dd/Build/Products/*XcodeCloud*.xctestrun 2>/dev/null | head -1)"
+    [ -n "$RUNFILE" ] || { echo "cloud: no XcodeCloud .xctestrun was built" >&2; exit 1; }
+    xcodebuild -quiet -destination "platform=iOS Simulator,name=$IPHONE" -resultBundlePath build/cloud.xcresult \
+        -xctestrun "$RUNFILE" test-without-building || exit $?
+    echo "== cloud: passed (without the source tree, as on Xcode Cloud)"; exit 0
 fi
 if [ "$TIER" = changed ]; then changed_tier; exit $?; fi
 if [ "$TIER" = record ]; then record_tier; exit $?; fi
