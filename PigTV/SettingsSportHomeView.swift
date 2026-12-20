@@ -999,11 +999,12 @@ struct SettingsSportHomePage: View {
     }
 
     /// #448 item 3: a favourite's badge chain: its league (its ESPN id's, else the front page's follow of the name), that
-    /// league's competition logo on the front page's cards, the sport's line art.
+    /// league's competition logo (#463: the follows' first, then the front page's cards'), the sport's line art.
     private func favouriteFallback(_ favourite: SettingsSportHome.Favourite) -> SportBadgeFallback {
         let league = favourite.teamID?.league
             ?? frontFollows.first { $0.name.caseInsensitiveCompare(favourite.name) == .orderedSame }?.league
-        return SportBadgeFallback(competitionLogo: SportHomeRules.competitionLogo(league: league, in: frontGames),
+        return SportBadgeFallback(competitionLogo: SportHomeRules.competitionLogo(league: league, name: favourite.name,
+                                                                                  follows: frontFollows, games: frontGames),
                                   sport: SportLineArtRules.sport(sport: favourite.sport, league: league), wide: 1)
     }
 

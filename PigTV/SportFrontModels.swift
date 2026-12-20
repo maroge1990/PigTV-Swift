@@ -58,8 +58,14 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
         var cachedLogo: String? {
             logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
         }
+        /// #463 (C-R since server 1131): the follow's competition's logo (F1's series logo for a driver), a logo-cache
+        /// path; nil from an older server or when none is known.
+        var competitionLogo: String? = nil
+        var cachedCompetitionLogo: String? {
+            competitionLogo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
+        }
 
-        enum CodingKeys: String, CodingKey { case league, name, logo, state, gameId, start, sport }
+        enum CodingKeys: String, CodingKey { case league, name, logo, state, gameId, start, sport, competitionLogo }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -70,6 +76,8 @@ nonisolated struct SportFront: Decodable, Equatable, Sendable {
             gameId = (try? c.decodeIfPresent(String.self, forKey: .gameId)) ?? nil
             start = (try? c.decodeIfPresent(Double.self, forKey: .start)) ?? nil
             sport = ((try? c.decodeIfPresent(String.self, forKey: .sport)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+            competitionLogo = ((try? c.decodeIfPresent(String.self, forKey: .competitionLogo)) ?? nil)
+                .flatMap { $0.isEmpty ? nil : $0 }
         }
     }
 

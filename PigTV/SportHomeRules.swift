@@ -173,6 +173,17 @@ nonisolated enum SportHomeRules {
             .compactMap(\.cachedCompetitionLogo).first
     }
 
+    /// #463: a favourite's competition logo: its own follow's (C-R `follows[].competitionLogo`, which the server fills
+    /// with no game in range: F1 between races), else another follow's of the same league, else the front page's cards'
+    /// (`competitionLogo(league:in:)`). nil: the line art.
+    static func competitionLogo(league: String?, name: String, follows: [SportFront.Follow], games: [SportsGame]) -> String? {
+        guard let league = league?.trimmingCharacters(in: .whitespaces), !league.isEmpty else { return nil }
+        let ofLeague = follows.filter { $0.league.caseInsensitiveCompare(league) == .orderedSame }
+        return ofLeague.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.cachedCompetitionLogo
+            ?? ofLeague.lazy.compactMap(\.cachedCompetitionLogo).first
+            ?? competitionLogo(league: league, in: games)
+    }
+
     // MARK: Marks
 
     /// Q1 (A): "will record" is the rose ring (`PigRecordingMark`), recording now the rose dot; never red, never words.

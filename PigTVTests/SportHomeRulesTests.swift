@@ -709,6 +709,30 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertNil(SportHomeRules.competitionLogo(league: nil, in: f.games))
     }
 
+    /// #463: a favourite with no badge of its own takes the competition logo its follow carries (C-R
+    /// `follows[].competitionLogo`), so an F1 driver has F1's logo with no race on the front page. Fails before
+    /// 1.21.0: the follows' logo was never decoded and only the front page's cards were looked at (line art).
+    func testAFavouritesCompetitionLogoComesFromTheFollowsBeforeTheCards() throws {
+        let follows = try JSONDecoder().decode([SportFront.Follow].self, from: Data(#"""
+        [{"league":"F1","name":"Max Verstappen","logo":null,"competitionLogo":"/api/logo/f1series","state":"none","gameId":null,"start":null},
+         {"league":"AFL","name":"Fremantle","logo":null,"competitionLogo":"/api/logo/afl","state":"none","gameId":null,"start":null},
+         {"league":"AFL","name":"Geelong","logo":null,"state":"none","gameId":null,"start":null},
+         {"league":"NBA","name":"Celtics","logo":null,"competitionLogo":"https://a.espncdn.com/nba.png","state":"none","gameId":null,"start":null}]
+        """#.utf8))
+        XCTAssertEqual(follows.first?.cachedCompetitionLogo, "/api/logo/f1series")
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: "F1", name: "Max Verstappen", follows: follows, games: []),
+                       "/api/logo/f1series", "no race on the front: the follow's")
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: "AFL", name: "Geelong", follows: follows, games: []),
+                       "/api/logo/afl", "its follow has none: another follow's of the league")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: "NBA", name: "Celtics", follows: follows, games: []),
+                     "never a raw address: the line art")
+        let f = try front(games: { Self.edit(&$0, Self.f1) { $0["competitionLogo"] = "/api/logo/f1cards" } })
+        let league = try XCTUnwrap(f.game(Self.f1)?.league)
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: league, name: "Lando Norris", follows: [], games: f.games),
+                       "/api/logo/f1cards", "no follow carries one (an older server): the front page's cards")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: nil, name: "Max Verstappen", follows: follows, games: f.games))
+    }
+
     // MARK: Apple TV clock (Q5 C)
 
     func testTheClockSitsTopRightCentredOnTheTabBar() {
