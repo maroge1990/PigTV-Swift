@@ -923,9 +923,10 @@ struct SettingsSportHomePage: View {
             // name (up to two lines) over the small grey line's space.
             HStack(alignment: .center, spacing: M.cardSpacing) {
                 ZStack {
-                    if let logo = favourite.logo {
-                        SportBadge(name: favourite.title, logo: logo, league: "", client: model.client, size: M.badge)
-                    }
+                    // #448 item 3 (1.20.1): no logo (a driver, a player): the competition's logo, else the sport's line
+                    // art, in the badge's square slot (never an empty slot, never initials).
+                    SportBadge(name: favourite.title, logo: favourite.logo, league: "", client: model.client, size: M.badge,
+                               fallback: favouriteFallback(favourite))
                 }
                 .frame(width: M.badge, height: M.badge)
                 VStack(alignment: .leading, spacing: M.textSpacing) {
@@ -962,6 +963,15 @@ struct SettingsSportHomePage: View {
         .accessibilityValue(favourite.records ? "Records every game" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(favourite.identifier)
+    }
+
+    /// #448 item 3: a favourite's badge chain: its league (its ESPN id's, else the front page's follow of the name), that
+    /// league's competition logo on the front page's cards, the sport's line art.
+    private func favouriteFallback(_ favourite: SettingsSportHome.Favourite) -> SportBadgeFallback {
+        let league = favourite.teamID?.league
+            ?? frontFollows.first { $0.name.caseInsensitiveCompare(favourite.name) == .orderedSame }?.league
+        return SportBadgeFallback(competitionLogo: SportHomeRules.competitionLogo(league: league, in: frontGames),
+                                  sport: SportLineArtRules.sport(sport: favourite.sport, league: league), wide: 1)
     }
 
     private var addFavouriteCard: some View {

@@ -464,7 +464,9 @@ struct SportHomePage: View {
 
     private func catchUpCard(_ recording: Recording, front: SportFront, layout: SportHomeLayout) -> some View {
         let card = SportHomeRules.catchUpCard(recording, front: front, labels: model.labels)
+        // #448 item 3: the game's competition logo, else its league's from the front page's cards.
         let logo = recording.gameId.flatMap { front.game($0) }?.cachedCompetitionLogo
+            ?? SportHomeRules.competitionLogo(league: card.league, in: front.games)
         let gameId = recording.gameId ?? ""
         return Button {
             SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, app: app)

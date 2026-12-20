@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import PigTV
 
 /// 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B, Q1, Q2, Q5): the Apple TV and iPad Sport home's three columns as pure
@@ -511,6 +512,51 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertNotNil(f.game(Self.nba), "a malformed logo drops the logo, never the card")
         XCTAssertNil(f.game(Self.nba)?.cachedCompetitionLogo)
         XCTAssertNil(f.game(Self.packersLive)?.cachedCompetitionLogo, "absent from an older server")
+    }
+
+    /// #448 item 3 (1.20.1): one fallback chain wherever a Sport home card or My favourites draws a badge: the team logo,
+    /// else the competition's logo, else our line art for the sport, never initials. Fails before 1.20.1: `SportBadge`
+    /// fell back to a monogram disc (no `SportBadgeRules`, no `SportBadgeFallback`), and My favourites drew nothing.
+    func testABadgeWithNoTeamLogoFallsBackToTheCompetitionThenTheLineArtNeverInitials() {
+        let full = SportBadgeFallback(competitionLogo: "/api/logo/f1", sport: "Motorsport")
+        func choice(_ logo: String?, decoded: Bool = false, failed: Bool = false, _ fallback: SportBadgeFallback?,
+                    competition: Bool = false, competitionFailed: Bool = false) -> SportBadgeRules.Choice {
+            SportBadgeRules.choice(logo: logo, decoded: decoded, failed: failed, fallback: fallback,
+                                   competitionDecoded: competition, competitionFailed: competitionFailed)
+        }
+        XCTAssertEqual(choice("/api/logo/a", decoded: true, full), .logo)
+        XCTAssertEqual(choice("/api/logo/a", full), .nothing, "loading: no flash of the next one")
+        XCTAssertEqual(choice("/api/logo/a", failed: true, full, competition: true), .competition, "a failed logo")
+        XCTAssertEqual(choice(nil, full, competition: true), .competition, "a driver: the F1 logo")
+        XCTAssertEqual(choice(nil, full, competitionFailed: true), .lineArt, "no competition logo: the line art")
+        XCTAssertEqual(choice(nil, SportBadgeFallback(competitionLogo: nil, sport: "Golf")), .lineArt, "golf")
+        XCTAssertEqual(choice(nil, SportBadgeFallback(competitionLogo: nil, sport: nil)), .nothing, "never initials")
+        XCTAssertEqual(choice(nil, nil), .monogram, "the sport pages keep their monogram")
+        XCTAssertEqual(full.wide, 1.6, "Board E: up to 1.6 badges wide")
+        // The line art as a badge: the whole drawing inside the badge's square.
+        for sport in ["Golf", "Motorsport", "Football"] {
+            let path = SportLineArtRules.badgePath(sport, side: 56)
+            XCTAssertNotNil(path, sport)
+            let box = path?.boundingRect ?? .zero
+            XCTAssertGreaterThanOrEqual(box.minX, 0, sport)
+            XCTAssertGreaterThanOrEqual(box.minY, 0, sport)
+            XCTAssertLessThanOrEqual(box.maxX, 56.001, sport)
+            XCTAssertLessThanOrEqual(box.maxY, 56.001, sport)
+            XCTAssertEqual(max(box.width, box.height), 56 * SportLineArtRules.badgeShare, accuracy: 0.5, sport)
+        }
+        XCTAssertNil(SportLineArtRules.badgePath("Curling", side: 56), "no drawing: nothing")
+    }
+
+    /// #448 item 3: a league's competition logo comes from the front page's cards of that league, never another's.
+    func testALeaguesCompetitionLogoComesFromItsCardsOnTheFront() throws {
+        let f = try front(games: {
+            Self.edit(&$0, Self.f1) { $0["competitionLogo"] = "/api/logo/f1series" }
+        })
+        let league = try XCTUnwrap(f.game(Self.f1)?.league)
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: league, in: f.games), "/api/logo/f1series")
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: league.lowercased(), in: f.games), "/api/logo/f1series")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: "NBA", in: f.games), "no NBA card carries one")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: nil, in: f.games))
     }
 
     // MARK: Apple TV clock (Q5 C)

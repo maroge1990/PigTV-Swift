@@ -164,6 +164,15 @@ nonisolated enum SportHomeRules {
         return SportLineArtRules.sport(sport: sport, league: league)
     }
 
+    /// #448 item 3 (1.20.1): a league's competition logo (C-R `competitionLogo`, a logo-cache path) from the front page's
+    /// cards of that league: the badge's stand-in for a side, driver or follow with no logo of its own. nil when no
+    /// card of the league carries one (never another league's).
+    static func competitionLogo(league: String?, in games: [SportsGame]) -> String? {
+        guard let league = league?.trimmingCharacters(in: .whitespaces), !league.isEmpty else { return nil }
+        return games.lazy.filter { $0.league.caseInsensitiveCompare(league) == .orderedSame }
+            .compactMap(\.cachedCompetitionLogo).first
+    }
+
     // MARK: Marks
 
     /// Q1 (A): "will record" is the rose ring (`PigRecordingMark`), recording now the rose dot; never red, never words.

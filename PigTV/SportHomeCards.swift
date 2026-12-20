@@ -179,22 +179,32 @@ struct SportCompetitionLogo: View {
     let client: APIClient?
     let height: CGFloat
     let maxWidth: CGFloat
+    /// #448 item 3: the sport's line art in its place when the logo cannot be had (nil: nothing, as before).
+    var fallbackArt: String? = nil
     @State private var decoded: DecodedLogo?
+    @State private var failed = false
 
     var body: some View {
         Group {
             if let decoded {
                 Image(uiImage: decoded.image).resizable().scaledToFit()
                     .frame(maxWidth: maxWidth, maxHeight: height)
+            } else if failed, let fallbackArt {
+                SportLineArtBadge(sport: fallbackArt, size: height)
             }
         }
         .accessibilityHidden(true)
         .task(id: logo) {
             decoded = nil
-            guard let client, let key = client.artworkKey(logo) else { return }
+            failed = false
+            guard let client, let key = client.artworkKey(logo) else {
+                failed = true
+                return
+            }
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
             decoded = result
+            failed = result == nil
         }
     }
 }
@@ -243,6 +253,8 @@ struct SportHomeSideRow: View {
     /// #425 (1.19.0 Codex R1): the card's fill (a two-sided game card's team tints): the badge is judged against the
     /// colour drawn under it (`SportCardTint.surface`, at the badge's place in the card's `SportHomeCardSpace`).
     var fill: SportCardTint.Fill = .league
+    /// #448 item 3: the badge's chain with no team logo (`SportBadgeFallback`); nil: the monogram as before.
+    var fallback: SportBadgeFallback? = nil
     /// 1.20.0 (L2b, UI tests only): the badge's, name's and score's frames go out as "<probe>.badge" etc.
     /// (`SportLiveGridProbe`); nil reports none.
     var probe: String? = nil
@@ -266,7 +278,7 @@ struct SportHomeSideRow: View {
     var body: some View {
         HStack(spacing: metrics.rowGap) {
             SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram,
-                       checksContrast: checksContrast, surface: surface)
+                       checksContrast: checksContrast, surface: surface, fallback: fallback)
                 .sportLiveGridProbe(probe.map { "\($0).badge" })
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
                 .sportLiveGridProbe(probe.map { "\($0).name" })
@@ -306,11 +318,16 @@ struct SportHomeEventLines: View {
     let metrics: SportHomeCardMetrics
     /// #448 (E2): a followed driver's or player's event: the rose star after the session line.
     var followed = false
+    /// #448 item 3: with no competition logo (or one that fails), the sport's line art in its slot.
+    var lineArt: String? = nil
 
     var body: some View {
         HStack(spacing: metrics.fixed?.spread == true ? metrics.rowGap : metrics.padding) {
             if let logo {
-                SportCompetitionLogo(logo: logo, client: client, height: metrics.logoHeight, maxWidth: metrics.logoWidth)
+                SportCompetitionLogo(logo: logo, client: client, height: metrics.logoHeight, maxWidth: metrics.logoWidth,
+                                     fallbackArt: lineArt)
+            } else if let lineArt {
+                SportLineArtBadge(sport: lineArt, size: metrics.logoHeight)
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 Text(title).font(.system(size: metrics.title, weight: .bold)).lineLimit(2).pigMinimumScale(0.85, size: metrics.title)
@@ -411,6 +428,9 @@ struct SportHomeCard: View {
     /// A recording's bar: the share watched (0: an empty track); nil draws no bar.
     var progress: Double? = nil
     var checksContrast = true
+    /// #448 item 3: the badges' chain with no team logo (the competition's logo, the sport's line art, never initials);
+    /// its `sport` is also a single event's line art when it has no competition logo.
+    var badgeFallback: SportBadgeFallback? = nil
     /// 1.20.0 (L2b, UI tests only): the side rows' probe prefix (`SportLiveGridProbe`).
     var probe: String? = nil
     @Environment(\.colorScheme) private var scheme
@@ -428,7 +448,7 @@ struct SportHomeCard: View {
                 row(sides, 1)
             case .event(let title, let subtitle, let logo, let followed):
                 SportHomeEventLines(title: title, subtitle: subtitle, logo: logo, client: client, metrics: metrics,
-                                    followed: followed)
+                                    followed: followed, lineArt: badgeFallback?.sport)
                     .frame(height: metrics.spread ? nil : 2 * metrics.liveBadge + metrics.sideGap, alignment: .leading)
             }
             Spacer(minLength: 0)
@@ -463,7 +483,8 @@ struct SportHomeCard: View {
             let side = sides[index]
             SportHomeSideRow(name: side.name, logo: side.logo, league: league ?? "", monogram: side.monogram,
                              followed: side.followed, score: side.score, client: client, metrics: metrics, fills: true,
-                             checksContrast: checksContrast, fill: fill, probe: probe.map { "\($0).\(index)" })
+                             checksContrast: checksContrast, fill: fill, fallback: badgeFallback,
+                             probe: probe.map { "\($0).\(index)" })
                 .frame(height: metrics.liveBadge)
         }
     }
@@ -505,12 +526,15 @@ struct SportHomeGameCard: View {
         let corner: SportHomeCorner = kind == .live
             ? .live(status: SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now), mark: mark)
             : .upcoming(day: when.day, time: when.time, mark: mark)
+        let art = SportHomeRules.lineArt(league: game.league, sport: SportFrontLayout.sport(of: game.league, in: front),
+                                         compact: false)
+        // #448 item 3: no team logo: the competition's (this game's, else its league's on the front), then the line art.
+        let fallback = SportBadgeFallback(competitionLogo: game.cachedCompetitionLogo
+                                            ?? SportHomeRules.competitionLogo(league: game.league, in: front.games),
+                                          sport: art)
         SportHomeCard(left: top.competition, corner: corner, content: content(stars: stars, scores: scores),
-                      league: game.league, client: client, metrics: metrics, fill: look.fill, rose: look.rose,
-                      art: SportHomeRules.lineArt(league: game.league,
-                                                  sport: SportFrontLayout.sport(of: game.league, in: front),
-                                                  compact: false),
-                      probe: probe)
+                      league: game.league, client: client, metrics: metrics, fill: look.fill, rose: look.rose, art: art,
+                      badgeFallback: fallback, probe: probe)
     }
 
     private func content(stars: [Int], scores: [SportHomeRules.Score]?) -> SportHomeCard.Content {
@@ -546,7 +570,8 @@ struct SportHomeCatchUpCard: View {
             : .event(title: card.title, subtitle: card.subtitle, logo: logo, followed: false)
         SportHomeCard(left: card.competition, corner: .length(card.length), content: content, league: card.league,
                       client: client, metrics: metrics, fill: card.fill, art: art,
-                      progress: SportHomeRules.barFraction(card.bottom), checksContrast: checksContrast)
+                      progress: SportHomeRules.barFraction(card.bottom), checksContrast: checksContrast,
+                      badgeFallback: SportBadgeFallback(competitionLogo: logo, sport: art))
     }
 }
 
