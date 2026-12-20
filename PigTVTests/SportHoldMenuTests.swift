@@ -237,6 +237,58 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertTrue(home.contains("guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,"))
     }
 
+    /// #452 (Codex R2, medium): a hold menu's quick Record (and the iPhone's team rule) whose failing answer is held back
+    /// until the viewer has opened another game's Record card. The late failure goes through `lateFailureShows`, which
+    /// refuses: the newer card stays, nothing queues behind it, the old game's error never shows. With nothing opened or
+    /// closed since the press, in the same session, it shows as before; a retired or switched session never. Fails on
+    /// 750: the failure checked only the session (the team rule not even that) and called `app.record` directly, which
+    /// closed the newer card and queued the old game's error.
+    func testALateHoldMenuFailureNeverReplacesANewerRecordCard() async throws {
+        let presenter = AppPresenter()
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        let older = recordCard("Swans v Cats", channel: "fox-old")
+        let newer = recordCard("Lions v Hawks", channel: "fox-new")
+        // The quick Record is pressed (nothing up); its failing answer is held until the viewer has moved on.
+        let pressed = presenter.generation
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        // Meanwhile another game's Record card opened.
+        presenter.present(.record(newer))
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made, "the Record failed")
+        if SportRecordFlow.lateFailureShows(pressed: pressed, presenter: presenter, browse: browse, current: browse) {
+            var failed = older
+            failed.error = "The recording could not be scheduled."
+            presenter.present(.record(failed))
+        }
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(newer).id, "the newer Record card stays")
+        XCTAssertNil(presenter.queued, "no error waits behind it")
+        // That card closed again before the answer: still refused (the screen changed since the press).
+        presenter.hostSet(nil)
+        presenter.didDismiss()
+        XCTAssertTrue(presenter.idle)
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: pressed, presenter: presenter, browse: browse, current: browse))
+        // Nothing opened or closed since the press, the same session: the page with its error, as before.
+        let quiet = AppPresenter()
+        XCTAssertTrue(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: browse))
+        // Another session now: never.
+        let other = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "u"))
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: other))
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: nil))
+        browse.retirePrivateCaches()
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: browse))
+        // Both failure paths go through the gate, the press's generation taken before the await.
+        let flow = try SourceFiles.text("SportGameCard.swift")
+        XCTAssertTrue(flow.contains("let pressed = app.presenter.generation"))
+        let gated = "guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse) else { return }"
+        XCTAssertEqual(flow.components(separatedBy: gated).count - 1, 2, "the quick Record and the team rule")
+    }
+
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
     /// neither All live games nor Upcoming came back on it (both reopened at the top, the held row below the fold). Both
     /// iPad lists now get the target and scroll it into view; a row the list no longer shows scrolls nowhere. (The

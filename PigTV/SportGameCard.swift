@@ -116,14 +116,18 @@ final class SportRecordFlow: ObservableObject {
         guard let app, let browse = app.browse,
               let request = browse.recordRequest(event: event, game: game, team: team, card: card),
               let first = request.airings.first else { return }
+        // #452 (Codex R2, medium): what was on screen at the press, so a failure that answers late opens its Record page
+        // only while that is still so (`lateFailureShows`).
+        let pressed = app.presenter.generation
         switch item {
         case .recordThis:
             // #357 (Codex review of 359-360): through the record page's own press, so the scheduled list is read at the
             // press (a superseded read once more), and nothing is sent without a usable answer.
             Task {
                 guard await browse.record(request, airing: first, before: nil, after: nil) else {
-                    // Signed out or switched meanwhile (#357): no page for a session that has gone.
-                    guard !browse.isRetired, app.browse === browse else { return }
+                    // Signed out or switched meanwhile (#357): no page for a session that has gone. #452 (Codex R2,
+                    // medium): nor over (or in place of) a pop-up opened or closed since the press.
+                    guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse) else { return }
                     app.record(event, game: game, error: browse.actionError ?? "The recording could not be scheduled.", card: card)
                     return
                 }
@@ -133,6 +137,8 @@ final class SportRecordFlow: ObservableObject {
                   let rule = RecordPlan.rule(.everyTeam(team), request: request, before: nil, after: nil) else { return }
             Task {
                 guard await browse.addRule(rule) else {
+                    // #452 (Codex R2, medium): the same session, with nothing opened or closed since the press.
+                    guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse) else { return }
                     app.record(event, game: game, team: team, error: browse.actionError ?? "The rule could not be added.", card: card)
                     return
                 }
@@ -140,6 +146,16 @@ final class SportRecordFlow: ObservableObject {
         default:
             app.record(event, game: game, team: team, card: card)
         }
+    }
+
+    /// #452 (Codex R2, medium): a hold menu's quick Record (or the iPhone's team rule) that failed opens the Record page
+    /// with its error only while the context it was pressed in still owns the screen: the same session (not signed out
+    /// or switched, #357), and nothing put up, closed or swapped by the app presenter since the press (`pressed`, its
+    /// `generation` then). Else the failure is dropped: it never closes or queues behind a newer pop-up (another game's
+    /// Record card opened meanwhile, whose choices would be lost).
+    static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?) -> Bool {
+        guard !browse.isRetired, current === browse else { return false }
+        return presenter.generation == pressed
     }
 }
 
