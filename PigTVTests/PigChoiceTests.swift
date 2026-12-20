@@ -49,7 +49,7 @@ final class PigChoiceTests: XCTestCase {
         }, selection: .constant(SportScheduleRules.Scope.following))
         XCTAssertEqual(height(choice), PigChoiceMetrics.height, accuracy: 0.5, "the track's outer edge")
         // On both platforms since the TV pill has its own style (#451 S5, `SportListFilterPillStyle`).
-        let pill = SportListFilterPill(all: "All sports", choices: ["Football"], value: nil, identifier: "pill") { _ in }
+        let pill = SportListFilterPill(kind: .sport, choices: ["Football"], value: nil, identifier: "pill") { _ in }
         XCTAssertEqual(height(pill), PigChoiceMetrics.height, accuracy: 0.5, "a pill is the choice's height")
         let pills = PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift"))
         XCTAssertTrue(pills.contains(".frame(height: SportUpcomingMetrics.pillHeight)"), "the pill's height, not a minimum")

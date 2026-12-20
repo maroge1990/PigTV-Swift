@@ -6,9 +6,46 @@ import SwiftUI
 // different drop-downs. The pill: the chosen value (or its "All …") and a chevron, a raised capsule on the iPad; the
 // menu: the "All …" first when the filter has one, then each choice, ✓ on the chosen one (S11). Recordings' filter keeps
 // its own panel (`RecordedFilterPanel`, not a drop-down: it does not fit this pill).
+// #451 (1.21.0, Mark): tvOS ignored 1.20.1's style on the system Menu, so the TV pill's words were unreadable. On the Apple
+// TV the pill is now a plain button in the S5 pill style that opens the app's own choice pop-up (the Recordings pop-ups'
+// rows, ✓ on the chosen one); the iPad keeps its Menu. Both say the filter's name at rest ("Sport", "League", "Team") and
+// the value once one is chosen ("NFL").
 
 /// The pill's words and the menu's rows. Pure; tested (`SportListFilterTests`).
 nonisolated enum SportListFilter {
+    /// #451 (1.21.0): which filter a pill is: its name (the pill's words at rest, the pop-up's title) and its "All …" (the
+    /// list's first row, which clears it; none for the order, which always has a value).
+    enum Kind: String, CaseIterable, Sendable {
+        case sport, league, team, order
+
+        var name: String {
+            switch self {
+            case .sport: "Sport"
+            case .league: "League"
+            case .team: "Team"
+            case .order: "Sort"
+            }
+        }
+
+        var all: String? {
+            switch self {
+            case .sport: "All sports"
+            case .league: "All leagues"
+            case .team: "All teams"
+            case .order: nil
+            }
+        }
+    }
+
+    /// #451 (1.21.0): how a platform presents the filter: the TV a button and the app's choice pop-up (tvOS draws a
+    /// Menu's label in its own grey whatever its style), the iPad the system Menu.
+    enum Presentation: Equatable, Sendable {
+        case menu
+        case buttonAndPopUp
+    }
+
+    static func presentation(tv: Bool) -> Presentation { tv ? .buttonAndPopUp : .menu }
+
     struct Option: Identifiable, Equatable, Sendable {
         let title: String
         /// nil: the filter's "All …".
@@ -30,50 +67,138 @@ nonisolated enum SportListFilter {
         return out
     }
 
-    /// The pill's words: the chosen value, else its "All …".
-    static func label(all: String?, value: String?) -> String { value ?? all ?? "" }
+    /// The pill's words, the same on the TV and the iPad: the chosen value, else the filter's name (#451, 1.21.0: before,
+    /// its "All …").
+    static func label(_ kind: Kind, value: String?) -> String { value ?? kind.name }
 }
 
-/// One filter: the pill and its menu (`SportListFilter`).
+/// One filter: the pill and its choices (`SportListFilter`): on the iPad the system Menu, on the Apple TV a button that
+/// opens the choice pop-up (`SportListFilterChoiceCard`, #451).
 struct SportListFilterPill: View {
-    /// "All sports"; nil for a filter that always has a value (the order).
-    let all: String?
+    let kind: SportListFilter.Kind
     let choices: [String]
     let value: String?
     let identifier: String
     let set: (String?) -> Void
+    #if os(tvOS)
+    /// The choice pop-up is up.
+    @State private var choosing = false
+    /// The row chosen in it, applied once it has gone: new words could swap the header's layout (`ViewThatFits`) and take
+    /// the pill, and the cover it presents, away while it is up.
+    @State private var picked: SportListFilter.Option?
+    #endif
+
+    private var options: [SportListFilter.Option] {
+        SportListFilter.options(all: kind.all, choices: choices, value: value)
+    }
+
+    private var words: some View {
+        HStack(spacing: PigSpacing.xs) {
+            Text(SportListFilter.label(kind, value: value)).lineLimit(1)
+            Image(systemName: "chevron.down").imageScale(.small)
+        }
+        .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
+    }
 
     var body: some View {
+        #if os(tvOS)
+        // #451 (1.21.0): a plain button (`SportListFilter.presentation(tv: true)`), so the S5 pill style draws it; the
+        // cover gives the focus back to it when the pop-up closes.
+        Button { choosing = true } label: { words }
+            .buttonStyle(SportListFilterPillStyle())
+            .accessibilityIdentifier(identifier)
+            .pigPopUp(isPresented: $choosing, afterClose: { applyPicked() }) {
+                SportListFilterChoiceCard(kind: kind, options: options, choose: { option in
+                    picked = option
+                    choosing = false
+                }, close: { choosing = false })
+                .pigPopUpPresentation(width: .narrow)
+            }
+        #else
         Menu {
-            ForEach(SportListFilter.options(all: all, choices: choices, value: value)) { option in
+            ForEach(options) { option in
                 Button { set(option.value) } label: {
                     if option.chosen { Label(option.title, systemImage: "checkmark") } else { Text(option.title) }
                 }
             }
         } label: {
-            HStack(spacing: PigSpacing.xs) {
-                Text(SportListFilter.label(all: all, value: value)).lineLimit(1)
-                Image(systemName: "chevron.down").imageScale(.small)
-            }
-            .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
-            #if !os(tvOS)
-            .foregroundStyle(Color.pigText)
-            .padding(.horizontal, SportUpcomingMetrics.pillInset)
-            // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
-            .frame(height: SportUpcomingMetrics.pillHeight)
-            .background(Color.pigRaised, in: Capsule())
-            // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
-            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
-            #endif
+            words
+                .foregroundStyle(Color.pigText)
+                .padding(.horizontal, SportUpcomingMetrics.pillInset)
+                // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
+                .frame(height: SportUpcomingMetrics.pillHeight)
+                .background(Color.pigRaised, in: Capsule())
+                // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
+                .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
         }
-        #if os(tvOS)
-        // #451 (1.20.1, S5): before, the TV drew the bare system Menu label (dim grey words on nothing at rest).
-        .menuStyle(.button)
-        .buttonStyle(SportListFilterPillStyle())
-        #endif
         .accessibilityIdentifier(identifier)
+        #endif
+    }
+
+    #if os(tvOS)
+    private func applyPicked() {
+        guard let option = picked else { return }
+        picked = nil
+        set(option.value)
+    }
+    #endif
+}
+
+#if os(tvOS)
+/// #451 (1.21.0): the Apple TV filter's choice pop-up, the Recordings pop-ups' list (`RecordedChoiceCard`,
+/// `RecordedRowStyle`): the filter's name, then its "All …" and each choice, ✓ on the chosen one (S11), focus arriving on
+/// it. Choosing closes it and applies the choice; Menu closes it as it was.
+struct SportListFilterChoiceCard: View {
+    let kind: SportListFilter.Kind
+    let options: [SportListFilter.Option]
+    let choose: (SportListFilter.Option) -> Void
+    let close: () -> Void
+    @FocusState private var focus: String?
+    @Environment(\.pigPopUpCover) private var cover
+
+    private var first: String? { (options.first(where: \.chosen) ?? options.first)?.id }
+
+    var body: some View {
+        let list = VStack(spacing: PigSpacing.s) {
+            ForEach(options) { option in
+                Button { choose(option) } label: {
+                    HStack {
+                        Text(option.title)
+                        Spacer(minLength: PigSpacing.m)
+                        if option.chosen { Image(systemName: "checkmark").foregroundStyle(Color.pigAccentText) }
+                    }
+                    .lineLimit(1)
+                }
+                .buttonStyle(RecordedRowStyle())
+                .focused($focus, equals: option.id)
+                .accessibilityAddTraits(option.chosen ? .isSelected : [])
+                .accessibilityIdentifier("sport.filter.option.\(option.id)")
+            }
+        }
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            Text(kind.name).font(.system(size: RecordedText.heading, weight: .heavy)).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            // A long list (a season's teams) scrolls inside the card.
+            ViewThatFits(in: .vertical) {
+                list
+                ScrollView(.vertical) { list.padding(.vertical, PigSpacing.xs) }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+            }
+            .focusSection()
+        }
+        .padding(RecordedHeaderMetrics.cardPadding)
+        .frame(width: RecordedHeaderMetrics.cardWidth)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        .defaultFocus($focus, first)
+        .onAppear { focus = first }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sport.filter.choices")
     }
 }
+#endif
 
 /// #451 (1.20.1, FIXES item 17, S5): how the Apple TV filter pill looks. At rest translucent white 10 %
 /// (`pigFillSecondary`) with white words; focused the rose (`pigAccent`) with dark words (`pigOnAccent`), the shared ring
@@ -114,8 +239,8 @@ extension SportListFilterLook.Ink {
 }
 
 #if os(tvOS)
-/// #451 (1.20.1, S5): the Apple TV filter pill (the Menu's label as a button): the choice's height, words and sides
-/// (`SportUpcomingMetrics`), at least the focus minimum, the shared focus treatment (`SportListFilterLook`).
+/// #451 (1.20.1, S5; 1.21.0 on a plain button, no longer a Menu's label): the Apple TV filter pill: the choice's height,
+/// words and sides (`SportUpcomingMetrics`), at least the focus minimum, the shared focus treatment (`SportListFilterLook`).
 struct SportListFilterPillStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
 
@@ -132,7 +257,7 @@ struct SportListFilterPillStyle: ButtonStyle {
 }
 #endif
 
-/// Mock 5 B's pills on All live games: "All sports ⌄" (or the sport chosen) and "Following first ⌄" (or "Start time"),
+/// Mock 5 B's pills on All live games: "Sport ⌄" (or the sport chosen, #451) and "Following first ⌄" (or "Start time"),
 /// drawn by the shared `SportListFilterPill` (#433).
 struct SportHomeListPills: View {
     let sports: [String]
@@ -141,10 +266,10 @@ struct SportHomeListPills: View {
 
     var body: some View {
         HStack(spacing: PigSpacing.s) {
-            SportListFilterPill(all: "All sports", choices: sports, value: sport, identifier: "sport.home.list.sport") {
+            SportListFilterPill(kind: .sport, choices: sports, value: sport, identifier: "sport.home.list.sport") {
                 sport = $0
             }
-            SportListFilterPill(all: nil, choices: SportHomeRules.Order.allCases.map(\.title), value: order.title,
+            SportListFilterPill(kind: .order, choices: SportHomeRules.Order.allCases.map(\.title), value: order.title,
                                 identifier: "sport.home.list.order") { title in
                 if let choice = SportHomeRules.Order.allCases.first(where: { $0.title == title }) { order = choice }
             }

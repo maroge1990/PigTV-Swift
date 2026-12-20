@@ -24,10 +24,58 @@ final class SportListFilterTests: XCTestCase {
         XCTAssertEqual(order.filter(\.chosen).map(\.value), [SportHomeRules.Order.startTime.title])
     }
 
-    func testThePillSaysTheChosenValueElseItsAll() {
-        XCTAssertEqual(SportListFilter.label(all: "All teams", value: nil), "All teams")
-        XCTAssertEqual(SportListFilter.label(all: "All teams", value: "Arsenal"), "Arsenal")
-        XCTAssertEqual(SportListFilter.label(all: nil, value: "Following first"), "Following first")
+    /// #451 (1.21.0, Mark): at rest the pill says the filter's name ("Sport", "League", "Team"), once a value is chosen the
+    /// value; one rule for the TV and the iPad (it takes no platform). The list still starts with the "All …" row that
+    /// clears it. Fails before 1.21.0: no `SportListFilter.Kind`, and the pill said "All sports" / "All leagues" / "All teams".
+    func testThePillSaysTheFiltersNameAtRestAndTheValueOnceChosen() {
+        let rest: [SportListFilter.Kind: String] = [.sport: "Sport", .league: "League", .team: "Team"]
+        for (kind, words) in rest {
+            XCTAssertEqual(SportListFilter.label(kind, value: nil), words, "\(kind) at rest")
+            XCTAssertFalse(SportListFilter.label(kind, value: nil).hasPrefix("All"), "never its All … on the pill")
+        }
+        XCTAssertEqual(SportListFilter.label(.sport, value: "American football"), "American football")
+        XCTAssertEqual(SportListFilter.label(.league, value: "NFL"), "NFL")
+        XCTAssertEqual(SportListFilter.label(.team, value: "Arsenal"), "Arsenal")
+        XCTAssertEqual(SportListFilter.label(.order, value: "Following first"), "Following first", "the order always has a value")
+        XCTAssertEqual(SportListFilter.Kind.sport.all, "All sports")
+        XCTAssertEqual(SportListFilter.Kind.league.all, "All leagues")
+        XCTAssertEqual(SportListFilter.Kind.team.all, "All teams")
+        XCTAssertNil(SportListFilter.Kind.order.all)
+        let teams = SportListFilter.options(all: SportListFilter.Kind.team.all, choices: ["Arsenal"], value: nil)
+        XCTAssertEqual(teams.map(\.title), ["All teams", "Arsenal"], "the list's first row still clears the filter")
+        // Both pop-ups pass the kind, so both say the name (the identifiers stay as the UI tests know them).
+        guard let upcoming = SourceFiles.textIfAvailable("SportScheduleViews.swift"),
+              let pills = SourceFiles.textIfAvailable("SportListFilter.swift") else { return }
+        for kind in [".sport", ".league", ".team"] {
+            XCTAssertTrue(upcoming.contains("filterMenu(\(kind), value: chosen."), "Coming up's \(kind) filter")
+        }
+        XCTAssertTrue(upcoming.contains("identifier: \"sport.upcoming.filter.\\(kind.rawValue)\""))
+        XCTAssertTrue(pills.contains("SportListFilterPill(kind: .sport, choices: sports, value: sport"), "All live games' Sport")
+        XCTAssertEqual(PigSwitchTests.code(pills).components(separatedBy: "SportListFilter.label(kind, value: value)").count - 1, 1,
+                       "one label for both platforms")
+    }
+
+    /// #451 (1.21.0, Mark): tvOS draws a Menu's label in its own grey whatever style it is given (1.20.1's
+    /// `.menuStyle(.button)` + pill style did nothing), so on the TV the filter is a plain button in the S5 pill style that
+    /// opens the app's own choice pop-up (`pigPopUp`, the Recordings pop-ups' rows, ✓ on the chosen one); the iPad keeps
+    /// the system Menu. Fails before 1.21.0: no `SportListFilter.Presentation`, and the TV pill was a `Menu`.
+    func testOnTheTVTheFilterIsAButtonAndPopUpNotAMenu() throws {
+        XCTAssertEqual(SportListFilter.presentation(tv: true), .buttonAndPopUp)
+        XCTAssertEqual(SportListFilter.presentation(tv: false), .menu)
+        let source = try SourceFiles.text("SportListFilter.swift")
+        let pill = try XCTUnwrap(source.range(of: "struct SportListFilterPill: View {")).upperBound
+        let end = try XCTUnwrap(source.range(of: "nonisolated enum SportListFilterLook {")).lowerBound
+        let tv = BrandRulesTests.tvOSCode(PigSwitchTests.code(String(source[pill..<end])))
+        XCTAssertNil(tv.range(of: Self.menu, options: .regularExpression), "no Menu on the TV")
+        XCTAssertFalse(tv.contains(".menuStyle("), "no Menu style on the TV")
+        for part in ["Button { choosing = true } label: { words }", ".buttonStyle(SportListFilterPillStyle())",
+                     ".pigPopUp(isPresented: $choosing, afterClose: { applyPicked() })",
+                     "SportListFilterChoiceCard(kind: kind, options: options", ".buttonStyle(RecordedRowStyle())",
+                     "Image(systemName: \"checkmark\")", ".defaultFocus($focus, first)"] {
+            XCTAssertTrue(tv.contains(part), "the TV pill and its pop-up: \(part)")
+        }
+        XCTAssertNotNil(PigSwitchTests.code(String(source[pill..<end])).range(of: Self.menu, options: .regularExpression),
+                        "the iPad keeps its Menu")
     }
 
     /// Item 17: one name for the list, the home column's.
@@ -61,8 +109,8 @@ final class SportListFilterTests: XCTestCase {
         }
         let pill = try XCTUnwrap(source.range(of: "struct SportListFilterPill: View {")).upperBound
         let body = String(source[pill..<start])
-        XCTAssertTrue(body.contains(".menuStyle(.button)") && body.contains(".buttonStyle(SportListFilterPillStyle())"),
-                      "the TV Menu draws its label with the pill style")
+        // #451 (1.21.0): the TV pill is a plain button in this style (tvOS ignored it on a Menu).
+        XCTAssertTrue(body.contains(".buttonStyle(SportListFilterPillStyle())"), "the TV button draws with the pill style")
         XCTAssertTrue(body.contains(".background(Color.pigRaised, in: Capsule())"), "the iPad keeps its raised capsule")
     }
 
@@ -72,7 +120,7 @@ final class SportListFilterTests: XCTestCase {
     /// Item 16: both pop-ups draw their filters with the one pill; Upcoming no longer draws "Upcoming" or a menu of its own.
     func testBothPopUpsUseTheSharedPill() throws {
         let upcoming = try SourceFiles.text("SportScheduleViews.swift")
-        XCTAssertTrue(upcoming.contains("SportListFilterPill(all: all, choices: choices, value: value"), "Upcoming's filters")
+        XCTAssertTrue(upcoming.contains("SportListFilterPill(kind: kind, choices: choices, value: value"), "Upcoming's filters")
         XCTAssertTrue(upcoming.contains("Text(SportScheduleRules.title)"), "the title")
         XCTAssertFalse(upcoming.contains("Text(\"Upcoming\")"), "never \"Upcoming\" on the pop-up")
         XCTAssertNil(upcoming.range(of: Self.menu, options: .regularExpression), "no menu of its own")

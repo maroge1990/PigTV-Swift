@@ -427,13 +427,13 @@ struct SportUpcomingCard: View {
                 .accessibilityIdentifier("sport.upcoming.range")
         }
         let filters = HStack(spacing: SportUpcomingMetrics.controlGap) {
-            filterMenu(all: "All sports", value: chosen.sport, choices: SportScheduleRules.sports(all), id: "sport") {
+            filterMenu(.sport, value: chosen.sport, choices: SportScheduleRules.sports(all)) {
                 filter.sport = $0
             }
-            filterMenu(all: "All leagues", value: chosen.league, choices: SportScheduleRules.leagues(all, chosen), id: "league") {
+            filterMenu(.league, value: chosen.league, choices: SportScheduleRules.leagues(all, chosen)) {
                 filter.league = $0
             }
-            filterMenu(all: "All teams", value: chosen.team, choices: SportScheduleRules.teams(all, chosen), id: "team") {
+            filterMenu(.team, value: chosen.team, choices: SportScheduleRules.teams(all, chosen)) {
                 filter.team = $0
             }
         }
@@ -478,11 +478,12 @@ struct SportUpcomingCard: View {
         }, selection: $scope)
     }
 
-    /// A filter: the shared Sport list pill and menu (#433, `SportListFilterPill`): its "All …" first, then each choice;
-    /// ✓ on the chosen one (S11).
-    private func filterMenu(all: String, value: String?, choices: [String], id: String,
+    /// A filter: the shared Sport list pill and its choices (#433, `SportListFilterPill`): its "All …" first, then each
+    /// choice; ✓ on the chosen one (S11). #451: the pill says the filter's name ("Sport") until a value is chosen.
+    private func filterMenu(_ kind: SportListFilter.Kind, value: String?, choices: [String],
                             set: @escaping (String?) -> Void) -> some View {
-        SportListFilterPill(all: all, choices: choices, value: value, identifier: "sport.upcoming.filter.\(id)", set: set)
+        SportListFilterPill(kind: kind, choices: choices, value: value, identifier: "sport.upcoming.filter.\(kind.rawValue)",
+                            set: set)
             #if os(tvOS)
             .opacity(panel == nil ? 1 : 0)
             #endif
