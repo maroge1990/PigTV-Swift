@@ -156,6 +156,19 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(set(ti.ui_suites(rev=head)), set(ti.ui_suites()) | set(ti.ui_suites(rev=head)))
         self.assertIn("SportFrontUITests", ti.ui_suites(rev=head))
 
+    def test_a_suite_the_platforms_plan_skips_whole_is_never_selected_there(self):
+        r = run(["PigTV/App.swift"], excluded={"iphone": {"SplashUITests"}})
+        self.assertEqual(r["iphone"]["mode"], "none")
+        self.assertEqual(r["tvos"]["run"], ["GuideUITests", "SplashUITests", "SportUITests"])
+
+    def test_the_cloud_plan_skips_player_slow_start_whole_on_the_iphone_only(self):
+        whole = ti.plan_skipped_suites(ti.ui_suites())
+        self.assertIn("PlayerSlowStartUITests", whole["iphone"])
+        self.assertIn("GuidePerfUITests", whole["iphone"])
+        self.assertNotIn("TabSwitchUITests", whole["iphone"], "only one of its two tests is skipped")
+        self.assertEqual(whole["tvos"], set())
+        self.assertEqual(whole["ipad"], set())
+
     def test_the_real_suites_parse_by_platform(self):
         s = ti.ui_suites()
         self.assertEqual(s["SportFrontUITests"]["os"], {"tvOS"})
