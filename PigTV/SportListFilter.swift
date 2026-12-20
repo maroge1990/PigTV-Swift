@@ -59,7 +59,8 @@ struct SportListFilterPill: View {
             #if !os(tvOS)
             .foregroundStyle(Color.pigText)
             .padding(.horizontal, SportUpcomingMetrics.pillInset)
-            .frame(minHeight: SportUpcomingMetrics.pillHeight)
+            // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
+            .frame(height: SportUpcomingMetrics.pillHeight)
             .background(Color.pigRaised, in: Capsule())
             #endif
         }

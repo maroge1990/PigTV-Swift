@@ -419,7 +419,7 @@ struct SportUpcomingCard: View {
                 .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
                 .accessibilityIdentifier("sport.upcoming.range")
         }
-        let filters = HStack(spacing: PigSpacing.s) {
+        let filters = HStack(spacing: SportUpcomingMetrics.controlGap) {
             filterMenu(all: "All sports", value: chosen.sport, choices: SportScheduleRules.sports(all), id: "sport") {
                 filter.sport = $0
             }
@@ -430,7 +430,8 @@ struct SportUpcomingCard: View {
                 filter.team = $0
             }
         }
-        let controls = HStack(spacing: PigSpacing.s) { scopeSwitch; filters }
+        // #451 (1.20.1, G3): 8 pt (iPad) / 14 pt (TV) between the controls.
+        let controls = HStack(spacing: SportUpcomingMetrics.controlGap) { scopeSwitch; filters }
         // Codex 1.15.0 (Mac run, medium): a narrow iPad window, or long chosen names, never push a filter out of the card:
         // the controls go under the title, then the filters under the scope, and last a filter's words are cut.
         return ViewThatFits(in: .horizontal) {
@@ -700,9 +701,8 @@ nonisolated enum SportUpcomingMetrics {
     #if os(tvOS)
     static let title: CGFloat = PigType.pageTitle
     static let range: CGFloat = PigType.cardTitle
-    static let pill: CGFloat = PigType.secondary
-    static let pillHeight: CGFloat = 52
-    static let pillInset: CGFloat = 22
+    /// #451 (1.20.1, G3): between the header controls (the choice and the pills).
+    static let controlGap: CGFloat = 14
     /// #422 (1.19.0): the focus room the list keeps round its rows (each side, above the first, below the last), so the
     /// focused row's lift and ring (`SportGameTileStyle`, `.tile`) are never cut by the scroll view: the shared
     /// `PigFocusLift.focusRoom` for a row as wide as the card's inside.
@@ -712,13 +712,16 @@ nonisolated enum SportUpcomingMetrics {
     #else
     static let title: CGFloat = PigPadType.title
     static let range: CGFloat = PigPadType.label
-    static let pill: CGFloat = PigPadType.label
-    static let pillHeight: CGFloat = 32
-    static let pillInset: CGFloat = 12
+    static let controlGap: CGFloat = 8
     /// Touch draws no focus ring or lift: no room.
     static let listInset: CGFloat = 0
     static let panelInset: CGFloat = 0
     #endif
+    /// #451 (1.20.1, Board G3): the filter pills are the two-way choice's height, words and sides (`PigChoiceMetrics`):
+    /// iPad 40 high, 17 pt, 16 pt sides; Apple TV 64, 24 pt, 23 pt. Before, iPad 32 / 14 pt beside a 19 pt choice.
+    static let pill: CGFloat = PigChoiceMetrics.text
+    static let pillHeight: CGFloat = PigChoiceMetrics.height
+    static let pillInset: CGFloat = PigChoiceMetrics.halfHorizontal
 }
 
 // MARK: Sessions panel (Mock 7)
