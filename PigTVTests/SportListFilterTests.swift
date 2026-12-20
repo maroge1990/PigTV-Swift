@@ -36,6 +36,36 @@ final class SportListFilterTests: XCTestCase {
         XCTAssertEqual(SportScheduleRules.title, SportHomeRules.Column.comingUp.title)
     }
 
+    /// #451 (1.20.1, FIXES item 17, S5): the Apple TV pill at rest is translucent white with white words, focused the rose
+    /// with dark words and a 1.05 lift; never rose at rest. Fails before 1.20.1: the TV pill had no style (the bare system
+    /// Menu label: dim grey words on nothing), and there was no `SportListFilterLook`.
+    func testTheTVPillIsTranslucentAtRestAndRoseWhenFocused() throws {
+        XCTAssertEqual(SportListFilterLook.fill(focused: false), .rest)
+        XCTAssertEqual(SportListFilterLook.ink(focused: false), .rest)
+        XCTAssertEqual(SportListFilterLook.fill(focused: true), .focus)
+        XCTAssertEqual(SportListFilterLook.ink(focused: true), .focus)
+        XCTAssertEqual(SportListFilterLook.Fill.rest.rawValue, "pigFillSecondary", "white 10 % on dark")
+        XCTAssertEqual(SportListFilterLook.Fill.focus.rawValue, "pigAccent")
+        XCTAssertEqual(SportListFilterLook.Ink.rest.rawValue, "pigText")
+        XCTAssertEqual(SportListFilterLook.Ink.focus.rawValue, "pigOnAccent", "dark words on the rose")
+        XCTAssertEqual(SportListFilterLook.lift.scale, 1.05)
+        let source = PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift"))
+        let start = try XCTUnwrap(source.range(of: "struct SportListFilterPillStyle: ButtonStyle {")).upperBound
+        let style = String(source[start...])
+        for part in [".frame(height: SportUpcomingMetrics.pillHeight)", ".pigTarget()",
+                     ".padding(.horizontal, SportUpcomingMetrics.pillInset)",
+                     ".background(SportListFilterLook.fill(focused: focused).color, in: Capsule())",
+                     ".foregroundStyle(SportListFilterLook.ink(focused: focused).color)",
+                     ".pigFocus(focused, in: Capsule(), lift: SportListFilterLook.lift)"] {
+            XCTAssertTrue(style.contains(part), "the TV pill style: \(part)")
+        }
+        let pill = try XCTUnwrap(source.range(of: "struct SportListFilterPill: View {")).upperBound
+        let body = String(source[pill..<start])
+        XCTAssertTrue(body.contains(".menuStyle(.button)") && body.contains(".buttonStyle(SportListFilterPillStyle())"),
+                      "the TV Menu draws its label with the pill style")
+        XCTAssertTrue(body.contains(".background(Color.pigRaised, in: Capsule())"), "the iPad keeps its raised capsule")
+    }
+
     /// A `Menu {` of its own (not `.contextMenu {`, the rows' hold menu).
     private static let menu = #"(?<![A-Za-z])Menu \{"#
 
