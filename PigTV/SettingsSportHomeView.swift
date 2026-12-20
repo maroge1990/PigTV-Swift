@@ -250,6 +250,11 @@ struct SettingsSportHomePage: View {
         let drawsTitle = showsTitle
         #endif
         SettingsPageBody(title: title, showsTitle: drawsTitle) { content }
+            #if os(iOS)
+            // #447 (1.20.1): while a tile is lifted the finger moves the tile, not the page (the tile's drag is
+            // simultaneous with the page's scroll, so a swipe from a tile scrolls when nothing is lifted).
+            .scrollDisabled(reorder != nil)
+            #endif
             #if os(tvOS)
             .detailCover(item: $route) { route in
                 switch route {
@@ -607,7 +612,10 @@ struct SettingsSportHomePage: View {
             // The lifted tile is drawn over the grid (`floatingTile`); its own place keeps the gesture alive.
             .opacity(lifted ? 0 : 1)
             .onTapGesture { pressTile(tile.sport) }
-            .gesture(liftDrag(tile.sport))
+            // #447 (1.20.1): simultaneous with the page's scroll, so a swipe that starts on a tile scrolls the page (the
+            // exclusive hold-then-drag, ending in a zero-distance drag, claimed every touch from the Form's pan). Its drag
+            // starts only once the finger moves, and the page stops scrolling while a tile is lifted (`scrollDisabled`).
+            .simultaneousGesture(liftDrag(tile.sport))
             .allowsHitTesting(model.canEdit)
             .modifier(read.pressing { pressTile(tile.sport) })
             .background { if lifted { SportTileWell() } }
@@ -748,9 +756,12 @@ struct SettingsSportHomePage: View {
     }
     #else
     /// The iPad's hold-then-drag on a tile: the hold lifts a followed tile, the drag moves it, lifting the finger drops it.
+    /// #447 (1.20.1): the drag begins once the finger has moved (`touchDragStart`), never at zero distance; a hold let go
+    /// without a move puts the tile back (`dragLetGo`).
     private func liftDrag(_ sport: String) -> some Gesture {
         LongPressGesture(minimumDuration: SportReorder.holdSeconds)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(M.tileSpace)))
+            .sequenced(before: DragGesture(minimumDistance: CGFloat(SettingsSportHome.touchDragStart),
+                                           coordinateSpace: .named(M.tileSpace)))
             .updating($dragging) { value, state, _ in
                 if case .second(true, _) = value { state = true }
             }

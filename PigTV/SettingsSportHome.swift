@@ -22,6 +22,11 @@ nonisolated enum SettingsSportHome {
     /// followed does nothing.
     static let tileColumns = 4
 
+    /// #447 (1.20.1): how far (pt) the finger moves on a lifted iPad tile before its drag begins. Never zero: a
+    /// zero-distance drag in the tile's hold-then-drag claimed every touch that began on a tile, so a swipe from a tile
+    /// never scrolled Settings › Sport.
+    static let touchDragStart: Double = 2
+
     /// One tile: a catalogue sport, whether it is followed, and (followed) its small grey line's two forms: the
     /// competitions' names (shown when they fit on one line) and the count ("3 of 19 competitions").
     struct SportTile: Equatable, Identifiable, Sendable {

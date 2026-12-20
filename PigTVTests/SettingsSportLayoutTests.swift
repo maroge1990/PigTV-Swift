@@ -66,4 +66,13 @@ final class SettingsSportLayoutTests: XCTestCase {
         XCTAssertEqual(M.listRoom, 0)
         #endif
     }
+
+    /// #447 (1.20.1): an iPad tile's drag begins only once the finger has moved, never at zero distance (a hold still
+    /// lifts first). Fails before 1.20.1: the drag's minimum was 0 (`touchDragStart` did not exist), and that drag claimed
+    /// every touch that began on a tile, so a swipe from a tile did not scroll the page (the iPad UI test
+    /// `testASwipeStartingOnASportTileScrollsThePage` is the end-to-end check).
+    func testATilesDragStartsOnlyOnceTheFingerMoves() {
+        XCTAssertGreaterThan(SettingsSportHome.touchDragStart, 0)
+        XCTAssertLessThanOrEqual(SettingsSportHome.touchDragStart, 10, "small: a hold then a move still drags at once")
+    }
 }
