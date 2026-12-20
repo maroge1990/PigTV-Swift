@@ -21,6 +21,15 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     var rows: Int = SportHomeRules.perColumn
     /// #448 (1.20.1, Board E2): the device's one card family (`SportLiveGridRules.home`); nil: sizes from the card.
     var family: SportLiveGridRules.Sizes? = nil
+    /// #448 (Codex R1, medium): the cards are at their least height (`minimumCardHeight`) and the lanes need more room
+    /// than the window has (a short iPad multitasking window): the page scrolls.
+    var scrolls = false
+
+    /// #448 (Codex R1, medium): a card is never shorter than its family's `minimumHeight` (both side rows whole), nor
+    /// than 120 pt with sizes derived from the card.
+    static func minimumCardHeight(_ family: SportLiveGridRules.Sizes?) -> Double {
+        max(120, family?.minimumHeight ?? 0)
+    }
 
     #if os(tvOS)
     static let margin: Double = 80
@@ -51,6 +60,7 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
                      device: SportLiveGridRules.Device? = nil) -> SportHomeLayout {
         let perColumn = Double(SportHomeRules.perColumn)
         let family = device.map(SportLiveGridRules.home)
+        let least = minimumCardHeight(family)
         if portrait {
             let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
@@ -58,8 +68,8 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
             // #432: and each section's button with the gap above it.
             let section = headingHeight + cardGap + cardGap + button
             let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap) / sections).rounded(.down)
-            return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
-                                   headingHeight: headingHeight, family: family)
+            return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(least, cardHeight), gap: gap,
+                                   headingHeight: headingHeight, family: family, scrolls: cardHeight < least)
         }
         let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
         // A lane: heading, gap, `rows` cards with gaps between, gap, button, the bottom margin.
@@ -67,9 +77,12 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
             let count = Double(rows)
             return ((height - headingHeight - bottom - button - (count + 1) * cardGap) / count).rounded(.down)
         }
-        let rows = SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
-        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight(rows)), gap: gap,
-                               headingHeight: headingHeight, rows: rows, family: family)
+        // #448 (Codex R1): four rows only when their cards keep the family's least height.
+        let rows = cardHeight(4) >= least ? SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
+            : SportHomeRules.perColumn
+        let fitted = cardHeight(rows)
+        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(least, fitted), gap: gap,
+                               headingHeight: headingHeight, rows: rows, family: family, scrolls: fitted < least)
     }
 
     /// #448 (E2): the lane's card at the device's one fixed set (Live now, Coming up and Catch up alike).
@@ -264,7 +277,14 @@ struct SportHomePage: View {
                     PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.front.stale")
                         .frame(height: SportHomeLayout.notice, alignment: .center)
                 }
-                if let front = model.front { columns(front, layout: layout, now: now) }
+                if let front = model.front {
+                    // #448 (Codex R1, medium): cards at their least height in a short window: the page scrolls.
+                    if layout.scrolls {
+                        ScrollView(.vertical) { columns(front, layout: layout, now: now) }
+                    } else {
+                        columns(front, layout: layout, now: now)
+                    }
+                }
             }
         }
         .padding(inset)

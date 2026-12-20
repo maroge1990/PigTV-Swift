@@ -55,6 +55,21 @@ nonisolated enum SportLiveGridRules {
         var spreadGap: Double { max(0, (tileHeight - padding - topLineHeight - (bottom ?? padding) - 2 * badge) / 3) }
         /// How much of the next row shows below the last whole one: down to the middle of its first badge.
         var cut: Double { badgeTop + badge / 2 }
+
+        /// #448 (Codex R1, medium): the least height a card of this set holds its top line and both side rows in: the
+        /// paddings, the top line and two badges, with `minimumSpreadGap` for each of a spread card's three gaps (else
+        /// the set's own gaps). The Sport home never makes its cards shorter (an 11-inch iPad's 138 pt with no gaps:
+        /// a short multitasking window gave them 120, which clipped the second row); the page scrolls instead.
+        var minimumHeight: Double {
+            padding + topLineHeight + 2 * badge + (bottom ?? padding) + (spread ? 3 * Self.minimumSpreadGap : topGap + sideGap)
+        }
+        static let minimumSpreadGap: Double = 4
+
+        /// #448 (Codex R1): whether a card `height` high shows both side rows whole (the top line, the two badges and
+        /// the paddings, as `SportHomeCard` lays them out: a spread card's gaps shrink to nothing first).
+        func rowsFit(height: Double) -> Bool {
+            height >= padding + topLineHeight + 2 * badge + (bottom ?? padding) + (spread ? 0 : topGap + sideGap)
+        }
     }
 
     static func sizes(_ device: Device) -> Sizes {

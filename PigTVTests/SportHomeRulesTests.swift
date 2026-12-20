@@ -492,6 +492,36 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertNil(SportHomeLayout.make(width: 1328, height: 932, portrait: false).metrics.fixed, "no device: derived")
     }
 
+    /// #448 (Codex R1, medium): in a short window (an iPad's 1/3 split, a short Stage Manager window) every device's card
+    /// keeps its family's least height, so both side rows are whole, and the page scrolls; a full screen is unchanged.
+    /// Fails on 747: the cards went down to 120 pt, under the 11-inch family's 138 with no gaps, so the second row was
+    /// clipped (`minimumHeight`, `rowsFit` and `scrolls` did not exist).
+    func testAHomeCardKeepsBothRowsInAShortWindow() {
+        XCTAssertFalse(SportLiveGridRules.home(.pad11).rowsFit(height: 120), "the 11-inch card at 120 pt clipped its second row")
+        XCTAssertTrue(SportLiveGridRules.home(.pad11).rowsFit(height: 138))
+        // Room (width, height) under the tab bar inside the margins: a 1/3 split 500 pt tall (upright), a short landscape
+        // window, a very short wide one.
+        let windows: [(width: Double, height: Double, portrait: Bool)] = [(335, 400, true), (660, 400, false), (1170, 300, false)]
+        for device in SportLiveGridRules.Device.allCases {
+            let set = SportLiveGridRules.home(device)
+            XCTAssertTrue(set.rowsFit(height: set.minimumHeight), "\(device): both rows fit at the least height")
+            XCTAssertGreaterThanOrEqual(set.minimumHeight, 120)
+            for window in windows {
+                let layout = SportHomeLayout.make(width: window.width, height: window.height, portrait: window.portrait,
+                                                  device: device)
+                let place = "\(device) \(window.width) x \(window.height)"
+                XCTAssertGreaterThanOrEqual(layout.cardHeight, set.minimumHeight, "\(place): never under the family's least")
+                XCTAssertTrue(set.rowsFit(height: layout.cardHeight), "\(place): both rows whole")
+                XCTAssertTrue(layout.scrolls, "\(place): the page scrolls instead")
+            }
+            let room = device == .tv ? (1760.0, 893.0) : (1170.0, 734.0)
+            let full = SportHomeLayout.make(width: room.0, height: room.1, portrait: false, device: device)
+            XCTAssertFalse(full.scrolls, "\(device): a full screen does not scroll")
+            XCTAssertTrue(set.rowsFit(height: full.cardHeight))
+        }
+        XCTAssertEqual(SportHomeLayout.minimumCardHeight(nil), 120, "derived sizes: 120 as before")
+    }
+
     /// #448 (E2): no words on a recording's foot, only the bar: an unwatched recording is an empty track.
     func testARecordingsFootIsTheBarAlone() {
         XCTAssertEqual(SportHomeRules.barFraction(.unwatched), 0)
