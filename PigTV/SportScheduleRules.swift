@@ -87,6 +87,9 @@ nonisolated enum SportScheduleRules {
         var now: Date = Date()
         /// The sport a league belongs to (`SportFrontLayout.sport(of:in:)`).
         var sport: @Sendable (String) -> String = { $0 }
+        /// #458: the household's followed competitions (the front page's `sports[].league`, where its cards come from).
+        /// All events keeps a guide event only in one of them; nil: not known, every league kept.
+        var followedLeagues: Set<String>? = nil
 
         var calendar: Calendar {
             var calendar = Calendar(identifier: .gregorian)
@@ -266,17 +269,20 @@ nonisolated enum SportScheduleRules {
 
     /// Following (pack §5.1): the front page's cards to come (`SportHomeRules.comingUp`, the household's competitions)
     /// that are a followed team's, driver's or player's (`followed`), an F1 weekend as one row, kept when any of its
-    /// sessions is. All events: every card to come (followed ones starred) and every guide event to come that no card
-    /// covers (replays left out). Soonest first.
+    /// sessions is. All events: every card to come (followed ones starred) and every guide event to come in a followed
+    /// competition that no card covers (replays left out). Soonest first.
     /// #423 (1.19.0): Following kept every card, so it listed every game in the followed competitions.
+    /// #458: All events listed every guide sport event, whatever its competition.
     static func rows(_ scope: Scope, cards: [SportsGame], allCards: [SportsGame], events: [SportEvent], context: Context,
                      mark: (SportsGame) -> PigRecordingState?, eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
         let kept = groups(cards).filter { scope == .all || followed($0) }
         var rows = kept.compactMap { row($0, context: context, mark: mark) }
         if scope == .all {
             let now = context.now.timeIntervalSince1970 * 1000
+            let followedLeagues = context.followedLeagues
             let extra = events.filter { event in
                 !event.isReplay && event.startTime > now && card(for: event, in: allCards) == nil
+                    && (followedLeagues?.contains(event.league) ?? true)
             }
             rows += extra.map { row($0, context: context, mark: eventMark($0)) }
         }

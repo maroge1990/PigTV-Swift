@@ -229,7 +229,8 @@ struct SportUpcomingCard: View {
     private var context: SportScheduleRules.Context {
         let front = front
         return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
-                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
+                                          sport: { SportFrontLayout.sport(of: $0, in: front) },
+                                          followedLeagues: Set(front.sports.map(\.league)))
     }
 
     private func mark(_ game: SportsGame) -> PigRecordingState? {

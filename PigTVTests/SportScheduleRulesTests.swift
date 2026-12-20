@@ -249,6 +249,25 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertEqual(all[1].art, .none)
     }
 
+    /// #458: All events adds a guide event only in one of the household's followed competitions (the front page's
+    /// leagues). Fails before 1.21.0: every guide sport event no card covered was listed (the unfollowed NBA game).
+    func testAllEventsKeepsGuideEventsOnlyInFollowedCompetitions() {
+        let start = Self.nowMs + 2 * Self.hour
+        let cards = [Self.game("g1", start: start, followed: true)]
+        let events = [Self.event("ci-epl", title: "Chelsea v Spurs", league: "EPL", start: start + Self.hour),
+                      Self.event("ci-nba", title: "Lakers v Celtics", league: "NBA", start: start + 2 * Self.hour)]
+        var followedOnly = context
+        followedOnly.followedLeagues = ["EPL"]
+        let all = SportScheduleRules.rows(.all, cards: cards, allCards: cards, events: events, context: followedOnly,
+                                          mark: { _ in nil }, eventMark: { _ in nil })
+        XCTAssertEqual(all.map(\.id), ["g1", "ci-epl"], "the unfollowed competition's event is left out")
+        var none = context
+        none.followedLeagues = []
+        XCTAssertEqual(SportScheduleRules.rows(.all, cards: [], allCards: [], events: events, context: none,
+                                               mark: { _ in nil }, eventMark: { _ in nil }).map(\.id), [],
+                       "no followed competition: no guide event")
+    }
+
     /// #423 (1.19.0, pack §5.1): Following is the followed teams', drivers' and players' games only; All events drops
     /// that. Fails before 1.19.0: Following returned every Coming-up card (the unfollowed g2 and the F1 weekend with no
     /// followed driver were listed).
