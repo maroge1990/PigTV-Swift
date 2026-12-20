@@ -131,6 +131,62 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertEqual(log, ["close record", "dismissed record", "dismissed comingUp"])
     }
 
+    /// #452 (Codex R2, high): a refresh leaves All live games with no game while Record is up over it, saving. The list's
+    /// site no longer lets it go then (`SportListAutoClose`): Record stays up with its saving guard, the list stays under
+    /// it (empty), and once Record has closed the list closes too. A second time games came back before Record closed:
+    /// the list stays. Fails on 749: the refresh set the list's binding back at once, so the flow closed Record first,
+    /// its binding told (`close record` with the save still running), past `dismissDisabled`.
+    func testAListEmptiedUnderRecordStaysUntilRecordHasClosed() async throws {
+        let host = host()
+        let listOwner = UUID()
+        var log: [String] = []
+        presentList(host, owner: listOwner, key: "live") { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        let record = try XCTUnwrap(host.entry)
+        host.appeared(record.token.id)
+        host.dismissDisabled = true // Record is saving
+        var rule = SportListAutoClose()
+
+        // The refresh empties the list with Record over it: nothing closes.
+        if rule.refreshCloses(covered: true) { host.dismiss(owner: listOwner) }
+        XCTAssertTrue(rule.waiting)
+        XCTAssertEqual(log, [], "Record stays up while it saves, and the list under it")
+        XCTAssertTrue(host.entry === record)
+        XCTAssertTrue(host.under === list)
+        host.requestClose()
+        XCTAssertTrue(host.entry === record, "its saving guard still holds")
+
+        // The save ends and Record closes: the list is up again, then closes as it is still empty.
+        host.dismissDisabled = false
+        host.requestClose()
+        await settle()
+        XCTAssertTrue(host.entry === list, "the list is up again once Record has gone")
+        if rule.uncovered(stillEmpty: true) { host.dismiss(owner: listOwner) }
+        await settle()
+        XCTAssertNil(host.entry)
+        XCTAssertEqual(log, ["close record", "dismissed record", "dismissed live"])
+
+        // Nothing over the list: it closes at once, as before.
+        var bare = SportListAutoClose()
+        XCTAssertTrue(bare.refreshCloses(covered: false))
+        XCTAssertFalse(bare.waiting)
+        // Games came back before the pop-up over it closed: the list stays.
+        XCTAssertFalse(bare.refreshCloses(covered: true))
+        XCTAssertFalse(bare.uncovered(stillEmpty: false))
+        XCTAssertFalse(bare.uncovered(stillEmpty: true), "asked once: a later uncover never closes it")
+        // A new opening clears the wait.
+        _ = bare.refreshCloses(covered: true)
+        bare.reset()
+        XCTAssertFalse(bare.uncovered(stillEmpty: true))
+
+        // The home's refresh goes through the rule, never straight to `list = nil`.
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("if autoClose.refreshCloses(covered: listCovered(sportPageUp: presenter?.presented != nil)) { list = nil }"))
+        XCTAssertFalse(home.contains("case .close: list = nil"))
+    }
+
     /// #452: one level only: a pop-up replacing the one over the list (Record's swap to another card) closes that one
     /// and opens over the list, which stays; a list never stacks on a list, nor a pop-up on one that is not a list.
     func testOneLevelOnlyAndOnlyOverAList() async throws {

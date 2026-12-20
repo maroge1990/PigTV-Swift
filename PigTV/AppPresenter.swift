@@ -117,6 +117,13 @@ final class AppPresenter {
     private(set) var closing = false
     /// #398 item 1: nothing open, closing or waiting to open (a swap's queued card opens after didDismiss).
     var idle: Bool { presented == nil && queued == nil && !closing }
+    /// #452 (Codex R2, high): moves on each time what is on screen changes (a presentation put up, closed or dropped), so
+    /// work that started under one presentation can tell whether it still owns the screen (`isShowing`). Not drawn.
+    @ObservationIgnored private(set) var generation = 0
+
+    /// #452 (Codex R2, high): something is on screen and it is still the presentation that was up at `generation` (a
+    /// Record card's save that answers late closes only its own card, never a newer one opened meanwhile).
+    func isShowing(_ generation: Int) -> Bool { presented != nil && self.generation == generation }
     /// #452 (1.20.1, Apple TV): the full list's cover (All live games, Coming up) presenting the pop-ups over itself while
     /// it is up (`appPopUpsOver`), since a cover cannot present over another from under it; nil: the root's.
     private(set) var popUpLayer: UUID?
@@ -174,7 +181,11 @@ final class AppPresenter {
 
     func present(_ item: AppPresentation) {
         guard !refusing else { return }
-        if presented == nil && !closing { presented = item; return }
+        if presented == nil && !closing {
+            presented = item
+            generation += 1
+            return
+        }
         queued = item
         close()
     }
@@ -202,6 +213,7 @@ final class AppPresenter {
     private func close() {
         guard presented != nil else { return }
         presented = nil
+        generation += 1
         closing = true
     }
 
@@ -213,6 +225,7 @@ final class AppPresenter {
         if let next = queued, presented == nil, !closing {
             queued = nil
             presented = next
+            generation += 1
         }
     }
 
@@ -224,6 +237,7 @@ final class AppPresenter {
     /// nothing to run.
     func endSession() {
         presented = nil
+        generation += 1
         queued = nil
         closing = false
         afterClose = []

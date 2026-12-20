@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
@@ -124,6 +125,32 @@ enum SportUpcomingLateFailure {
     }
 }
 
+/// #452 (Codex R2, high): All live games closes by itself when a refresh leaves it with no game. With Record or Change
+/// recording (or Choose quality) over it, closing the list closed that pop-up first, past its saving guard: edits not yet
+/// saved were lost, or a failure in flight was hidden. Now the list stays up, empty, while anything is over it, and closes
+/// once that has gone, if it is still empty then. Pure (PigPopUpHostTests).
+nonisolated struct SportListAutoClose: Equatable, Sendable {
+    /// A refresh emptied the list while a pop-up was over it: it closes once that one has gone.
+    private(set) var waiting = false
+
+    /// A refresh says the list closes: true to close it now (nothing over it); with a pop-up over it, false, and the list
+    /// waits for that one to go.
+    mutating func refreshCloses(covered: Bool) -> Bool {
+        waiting = covered
+        return !covered
+    }
+
+    /// What was over the list has gone: true to close it now (a refresh emptied it meanwhile and it is still empty).
+    mutating func uncovered(stillEmpty: Bool) -> Bool {
+        guard waiting else { return false }
+        waiting = false
+        return stillEmpty
+    }
+
+    /// The list closed, or another opening began: nothing waits.
+    mutating func reset() { waiting = false }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
@@ -149,6 +176,8 @@ struct SportHomePage: View {
     /// #437 (1.20.0 Codex R1, high): with nothing coming up in the near window, Upcoming (C-AC) still holds games or race
     /// weekends later in the season: Coming up stays, with its button (`SportUpcomingPaging.probe`).
     @State private var laterUpcoming = false
+    /// #452 (Codex R2, high): All live games emptied by a refresh while a pop-up is over it closes once that has gone.
+    @State private var autoClose = SportListAutoClose()
     @Environment(\.sportPresenter) private var presenter
     #if os(tvOS)
     @FocusState private var focus: String?
@@ -235,14 +264,47 @@ struct SportHomePage: View {
             switch SportHomeRules.listAfterRefresh(sport: sport, available: SportHomeRules.sports(all, in: front), count: all.count) {
             case .keep: break
             case .allSports: sport = nil
-            case .close: list = nil
+            case .close:
+                // #452 (Codex R2, high): not while Record, Change recording or Choose quality is over the list: closing
+                // it would close that pop-up first, past its saving guard. The list stays up, empty, until that has gone.
+                if autoClose.refreshCloses(covered: listCovered(sportPageUp: presenter?.presented != nil)) { list = nil }
             }
+        }
+        // #452 (Codex R2, high): the pop-up over the list has gone (the app presenter idle again: nothing open, closing or
+        // queued; Choose quality closed): a list a refresh emptied meanwhile closes now. Apple TV: the list's cover is
+        // kept until then too, so the pop-up its cover presents (`appPopUpsOver`, `sportPagesOver`) is never taken with it.
+        .onChange(of: app.presenter.idle) { _, idle in
+            if idle { listUncovered(sportPageUp: presenter?.presented != nil) }
+        }
+        .onReceive(sportPageChanges) { up in
+            if !up { listUncovered(sportPageUp: false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             chosen = nil
             pendingMenu = nil
+            autoClose.reset()
             list = nil
         }
+    }
+
+    /// #452 (Codex R2, high): a pop-up is over the full list: Record or Change recording (the app presenter not idle:
+    /// opening, up, closing or queued), or Choose quality (`sportPageUp`, the sport presenter's).
+    private func listCovered(sportPageUp: Bool) -> Bool {
+        !app.presenter.idle || sportPageUp
+    }
+
+    /// #452 (Codex R2, high): whether the sport presenter has a page up (Choose quality), as it changes.
+    private var sportPageChanges: AnyPublisher<Bool, Never> {
+        guard let presenter else { return Just(false).eraseToAnyPublisher() }
+        return presenter.$presented.map { $0 != nil }.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    /// #452 (Codex R2, high): nothing is over the list now: All live games, emptied by a refresh while something was,
+    /// closes if it is still empty (a later refresh may have brought games back).
+    private func listUncovered(sportPageUp: Bool) {
+        guard !listCovered(sportPageUp: sportPageUp) else { return }
+        let empty = list?.list == .live && (model.front.map { listBase(.live, front: $0).isEmpty } ?? false)
+        if autoClose.uncovered(stillEmpty: empty) { list = nil }
     }
 
     // MARK: Layout
@@ -637,6 +699,8 @@ struct SportHomePage: View {
     private func openList(_ shown: SportHomeList) {
         // Codex 1.15.0 R2 (medium): an action queued by the list closing now never runs over the newer one.
         pendingMenu = nil
+        // #452 (Codex R2, high): an earlier opening's wait to close never closes this one.
+        autoClose.reset()
         generation += 1
         list = SportHomeListRequest(list: shown, generation: generation)
     }

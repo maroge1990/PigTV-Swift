@@ -214,6 +214,53 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertFalse(guide.contains(".onChange(of: app.presenter.presented == nil)"))
     }
 
+    private func recordCard(_ title: String, channel id: String) -> RecordRequest {
+        let programme = GuideProgramme(title: title, description: nil, startTime: 1_000_000, endTime: 2_800_000)
+        let channel = GuideChannel(rawID: id, sourceId: 1, name: id, logo: nil, category: nil, programmes: [])
+        return RecordRequest(title: title, airings: [.init(channel: channel, programme: programme)])
+    }
+
+    /// #452 (Codex R2, high): a Record card's save that answers after the card has gone (closed with the list under it)
+    /// and another Record card has opened closes nothing: the card's close is scoped to its own presentation
+    /// (`isShowing`, `RecordPage.closeAfterSave`). Its own save, with the card still up, closes it as before. Fails on
+    /// 749: RecordPage called the presenter's unscoped `dismiss()`, which closed the newer card (and there was no
+    /// `generation` to tell them apart: the same game's card has the same id).
+    func testALateSaveNeverClosesANewerRecordCard() throws {
+        let presenter = AppPresenter()
+        let older = recordCard("Swans v Cats", channel: "fox")
+        presenter.present(.record(older))
+        let saving = presenter.generation // the card as it first drew; its save is sent
+        XCTAssertTrue(presenter.isShowing(saving))
+        // The card goes while the save runs, and another Record card opens (here the same game's: the same id).
+        presenter.hostSet(nil)
+        presenter.didDismiss()
+        XCTAssertFalse(presenter.isShowing(saving), "closed: nothing of it is on screen")
+        presenter.present(.record(older))
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(older).id)
+        // The old save answers: its close is refused, so the newer card stays.
+        if presenter.isShowing(saving) { presenter.dismiss() }
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(older).id, "the newer card stays up")
+        XCTAssertFalse(presenter.closing)
+        // The newer card's own save closes it.
+        let newer = presenter.generation
+        XCTAssertTrue(presenter.isShowing(newer))
+        if presenter.isShowing(newer) { presenter.dismiss() }
+        XCTAssertNil(presenter.presented)
+        XCTAssertTrue(presenter.closing)
+        // A swap moves it on too: the card replaced is no longer the one showing.
+        presenter.didDismiss()
+        presenter.present(.record(recordCard("Lions v Hawks", channel: "seven")))
+        let swapped = presenter.generation
+        presenter.present(.record(older))
+        presenter.didDismiss()
+        XCTAssertFalse(presenter.isShowing(swapped))
+        // Every save's close in RecordPage goes through the scoped one.
+        let page = try SourceFiles.text("RecordPage.swift")
+        XCTAssertTrue(page.contains("guard presenter.isShowing(shownAs) else { return }"))
+        XCTAssertFalse(page.contains("if await model.record(request, airing: airing, before: draft.before, after: draft.after) {\n            close()"))
+        XCTAssertFalse(page.contains("{ close() } else { error"))
+    }
+
     // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
     func testSearchCoversTheScreenOnTouch() throws {
         #if os(iOS)
