@@ -262,6 +262,8 @@ final class SportHomeRulesTests: XCTestCase {
         let failed = try recording(#"{"id":4,"title":"Packers v Bears","status":"failed","gameId":"espn:football/nfl:405"}"#)
         XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: failed), .gone, "nothing to play: nothing")
         XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: nil), .gone, "deleted meanwhile: nothing")
+        // Fix check (medium): the list is one asked for the choice, never the app's 55 s one.
+        XCTAssertLessThanOrEqual(SportHomeRules.choiceMaxAge, 1)
     }
 
     /// Fails before 1.20.1 (#448 items 6, 10, 11): once the game had left the front page, `catchUpCard` took nothing from

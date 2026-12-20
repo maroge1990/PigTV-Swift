@@ -1315,17 +1315,23 @@ extension SportGamePress {
     /// Item 11, Codex R1 (medium): the Watch card's choice for one still recording, checked against a fresh list first:
     /// one that has finished meanwhile is no longer offered from live (the player would start it at its beginning with
     /// no word): it plays as a finished recording does (Watch: the R4 card when partly watched).
+    /// Fix check (mediums): the list is one asked for this choice (`choiceMaxAge`), and the answer acts only while the
+    /// card that asked is still the one up (Back meanwhile, or a newer screen, wins); a finished one opens the ordinary
+    /// player at once (it asks Resume or Start again itself), with no second lookup.
     @discardableResult
     static func playLiveChoice(_ recording: Recording, fromLive: Bool, app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
+        let card = app.presenter.presented?.id
         return Task {
-            let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge)
-            guard app.browse === browse, !browse.isBeingRemoved(recording) else { return }
-            switch SportHomeRules.liveChoicePlay(fromLive: fromLive, fresh: fresh?.first { $0.id == recording.id }) {
+            let fresh = await browse.freshRecordings(maxAge: SportHomeRules.choiceMaxAge)
+            guard app.browse === browse, !browse.isBeingRemoved(recording), card != nil,
+                  app.presenter.presented?.id == card else { return }
+            let now = fresh?.first { $0.id == recording.id }
+            switch SportHomeRules.liveChoicePlay(fromLive: fromLive, fresh: now) {
             case .recordingPlayer(let live):
-                app.presenter.present(.recordingPlayer(recording, fromLive: live))
+                app.presenter.present(.recordingPlayer(now ?? recording, fromLive: live))
             case .finished:
-                playRecording(.watch, gameId: recording.gameId ?? "", recordingId: recording.id, exact: true, app: app)
+                app.presenter.present(.playRecording(now ?? recording))
             case .gone:
                 app.presenter.dismiss()
             }

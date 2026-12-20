@@ -334,6 +334,10 @@ nonisolated enum SportHomeRules {
         case gone
     }
 
+    /// Fix check (medium): how old the recordings list a Watch from start / live choice is checked against may be: one
+    /// asked for the choice (the app's 55 s list could be from before it finished).
+    static let choiceMaxAge: TimeInterval = 1
+
     static func liveChoicePlay(fromLive: Bool, fresh: Recording?) -> LiveChoicePlay {
         guard let fresh else { return .gone }
         if fresh.canWatchFromStart { return .recordingPlayer(fromLive: fromLive) }
