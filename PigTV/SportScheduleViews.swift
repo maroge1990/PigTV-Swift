@@ -41,6 +41,21 @@ nonisolated enum SportScheduleRowMetrics {
     #endif
 }
 
+/// #451 (1.20.1): the rose mark's own column at a row's right end (22 pt iPad, 36 pt TV), there with or without a mark.
+/// Before, the mark sat in `Group { if let mark { … } }.frame(width:)`: a `Group` hands its modifiers to its children, so
+/// with no mark there was no frame and no spacing, and a booked row's competition sat a column further left.
+struct SportScheduleMarkSlot: View {
+    let mark: PigRecordingState?
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let mark { PigRecordingMark(state: mark, size: SportScheduleRowMetrics.mark) }
+        }
+        .frame(width: SportScheduleRowMetrics.markWidth, height: SportScheduleRowMetrics.mark)
+    }
+}
+
 /// Upcoming's columns (Date, Start, Fixture or event, Competition) or Search's stacked day and time (Q3 board).
 enum SportScheduleRowStyle { case columns, stacked }
 
@@ -61,10 +76,7 @@ struct SportScheduleRowView: View {
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
             Text(row.competition).font(.system(size: M.text)).foregroundStyle(Color.pigText.opacity(0.85)).lineLimit(1)
                 .frame(width: M.competitionWidth, alignment: .leading)
-            Group {
-                if let mark = row.mark { PigRecordingMark(state: mark, size: M.mark) }
-            }
-            .frame(width: M.markWidth)
+            SportScheduleMarkSlot(mark: row.mark)
         }
         .padding(.horizontal, M.padding)
         .frame(maxWidth: .infinity, minHeight: M.height, maxHeight: M.height, alignment: .leading)
@@ -796,10 +808,7 @@ struct SportSessionsPanel: View {
                     Text(when.day).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary)
                 }
                 .lineLimit(1)
-                Group {
-                    if let state { PigRecordingMark(state: state, size: SportScheduleRowMetrics.mark) }
-                }
-                .frame(width: SportScheduleRowMetrics.markWidth)
+                SportScheduleMarkSlot(mark: state)
             }
             .padding(.horizontal, SportScheduleRowMetrics.padding * 0.75)
             .frame(maxWidth: .infinity, minHeight: SportScheduleRowMetrics.height, alignment: .leading)
