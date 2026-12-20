@@ -377,22 +377,24 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertTrue(source.contains(".background { if let host { PigPopUpTabAnchor(tabBar: host.tabBar) } }"), "every covered page anchors")
     }
 
-    /// Codex R1 (1.21.0, #402): two pop-up hosts in two windows each find, hide and show only their own window's tab bar:
-    /// a host looks in its own window, then its scene's others, never another scene's (only with no window known yet,
-    /// the key window); each keeps its own hide, so closing one leaves the other's bar hidden. Fails on the first 1.21.0
-    /// cut: one process-wide `PigPopUpTabBar` (static state, the last anchor anywhere, every scene's windows), and no
-    /// `searchWindows`.
+    /// Codex R1 and fix check (1.21.0, #402): a pop-up host finds, hides and shows only the tab bar in its own window. A
+    /// controller is the host's only while it is shown in the host's window; before the host's anchor has given it a
+    /// window none is, not even the key window's (another scene's), so the cover waits and is applied when the anchor
+    /// attaches. Each host keeps its own hide, so closing one leaves the other's bar hidden. Fails on build 775: no
+    /// `belongs` (the controller was taken from the key window of any foreground scene before the anchor attached).
     func testEachHostHidesAndShowsOnlyItsOwnWindowsBar() throws {
         let one = FakeController("window.one", children: [FakeController("root", children: [FakeController("tabs.one")])])
         let two = FakeController("window.two", children: [FakeController("root", children: [FakeController("tabs.two")])])
-        func resolve(own: FakeController?, scene: [FakeController], fallback: [FakeController]) -> String? {
-            firstTabs(PigPopUpTabBarRule.searchWindows(own: own, scene: scene, fallback: fallback))
-        }
-        XCTAssertEqual(resolve(own: one, scene: [one], fallback: [two]), "tabs.one", "its own window, not the key one")
-        XCTAssertEqual(resolve(own: two, scene: [two], fallback: [one]), "tabs.two")
-        XCTAssertEqual(resolve(own: one, scene: [two, one], fallback: []), "tabs.one", "its window before its scene's others")
-        XCTAssertNil(resolve(own: FakeController("window.empty"), scene: [], fallback: [two]), "never another scene's bar")
-        XCTAssertEqual(resolve(own: nil, scene: [], fallback: [two]), "tabs.two", "no window known yet: the key window")
+        XCTAssertEqual(firstTabs([one]), "tabs.one", "walked from the host's own window only")
+        XCTAssertTrue(PigPopUpTabBarRule.belongs(one, to: one))
+        XCTAssertFalse(PigPopUpTabBarRule.belongs(two, to: one), "another window's bar")
+        XCTAssertFalse(PigPopUpTabBarRule.belongs(two, to: nil), "no window yet: not even the key window's bar")
+        XCTAssertFalse(PigPopUpTabBarRule.belongs(nil, to: one), "a controller in no window")
+
+        var waiting = FakeBar()
+        XCTAssertEqual(waiting.cover(true, found: false), .none, "no window yet: nothing hidden")
+        XCTAssertTrue(PigPopUpTabBarRule.checksAgain(covers: true, found: false, step: .none, attempt: 0))
+        XCTAssertEqual(waiting.cover(true), .hide, "the anchor attached: the cover asked for is applied")
 
         var first = FakeBar()
         var second = FakeBar()
@@ -406,6 +408,8 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertTrue(source.contains("let tabBar = PigPopUpTabBar()"), "one per host")
         XCTAssertFalse(source.contains("private static var hid"), "no process-wide hide")
         XCTAssertFalse(source.contains("private static weak var anchored"), "no process-wide anchor")
+        XCTAssertFalse(source.contains("$0.keyWindow"), "no key-window fallback")
+        XCTAssertTrue(source.contains("if changed && wanted && !hid"), "a waiting cover is applied as the anchor attaches")
         XCTAssertTrue(source.contains(".onDisappear { host.tabBar.release() }"), "a host that leaves shows the bar it hid")
     }
 

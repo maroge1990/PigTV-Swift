@@ -61,11 +61,11 @@ final class IPadPopUpMotionUITests: XCTestCase {
     }
 
     /// #402 (1.20.1): the real tab bar hidden by the tab bar controller (`tabs=hidden`), and no tab answering a tap.
-    /// #402 (1.21.0): also how the controller was found (`tabsVia`, never `none`) and that the scrim starts at the
+    /// #402 (1.21.0): also how the controller was found (`tabsVia`: `anchor` or `window`) and that the scrim starts at the
     /// window's top (`scrimTop` 0: under the status bar too), so a run on a real iPad says which of the two causes it is.
     private func assertBarHidden(_ app: XCUIApplication, _ what: String) {
         let values = probe(app)
-        XCTAssertNotEqual(values["tabsVia"] ?? "none", "none", "\(what): the tab bar controller found (\(values))")
+        XCTAssertTrue(["anchor", "window"].contains(values["tabsVia"] ?? ""), "\(what): the tab bar controller found (\(values))")
         XCTAssertLessThanOrEqual(Double(values["scrimTop"] ?? "") ?? 99, 0.5, "\(what): the scrim reaches the top (\(values))")
         XCTAssertEqual(probe(app)["tabs"], "hidden", "\(what): the real tab bar hidden (\(probe(app)))")
         let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"].map { app.buttons[$0].firstMatch }

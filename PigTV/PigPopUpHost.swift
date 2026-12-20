@@ -320,7 +320,7 @@ final class PigPopUpHost {
         // #402 (1.20.1): whether the host has the tab bar controller's bar hidden now (`PigPopUpTabBar`).
         line += " tabs=\(tabBar.hiddenNow.map { $0 ? "hidden" : "shown" } ?? "none")"
         // #402 (1.21.0): for a run on a real iPad: how the tab bar controller was found (anchor: up a tab page's
-        // responder chain; windows: the walk of every scene's windows; none), how often the host hid and showed it,
+        // responder chain; window: the walk of the host's own window; waiting: no window yet; none), how often the host hid and showed it,
         // and where the scrim and the blurred page start (0: under the status bar too).
         line += " tabsVia=\(tabBar.via) tabsHides=\(tabBar.hides) tabsShows=\(tabBar.shows)"
         line += " scrimTop=\(scrimTop.map { String(format: "%.0f", $0) } ?? "none")"
@@ -659,12 +659,12 @@ nonisolated enum PigPopUpTabBarRule {
         return nil
     }
 
-    /// Codex R1 (1.21.0): the windows a host looks in for its TabView's controller: its own window, then its scene's
-    /// others, never another scene's (a pop-up in one window never hides another window's bar). With no window known
-    /// yet (no anchor in a window), `fallback`: the active key window.
-    static func searchWindows<Window: AnyObject>(own: Window?, scene: [Window], fallback: [Window]) -> [Window] {
-        guard let own else { return fallback }
-        return [own] + scene.filter { $0 !== own }
+    /// Codex fix check (1.21.0): whether a tab bar controller shown in `shown` is the host's: only one in the host's own
+    /// window (`own`). Before the host's anchor has given it a window none is, so a pop-up never hides another window's
+    /// bar (the key window of another scene); its cover waits for the anchor.
+    static func belongs<Window: AnyObject>(_ shown: Window?, to own: Window?) -> Bool {
+        guard let shown, let own else { return false }
+        return shown === own
     }
 }
 
@@ -750,34 +750,49 @@ final class PigPopUpTabBar {
     /// One of the host's anchors is in a window (`PigPopUpTabAnchor`): that is the host's window, and a tab's page finds
     /// the TabView's controller up its responder chain (the root's own anchor finds none, and keeps the one found).
     func anchor(from view: UIView) {
-        if let own = view.window { window = own }
+        var changed = false
+        if let own = view.window, own !== window {
+            window = own
+            changed = true
+        }
         var responder: UIResponder? = view
         while let current = responder {
             if let tabs = current as? UITabBarController {
+                if tabs !== anchored { changed = true }
                 anchored = tabs
-                return
+                break
             }
             responder = current.next
         }
+        // Codex fix check: a cover asked for before the host had its window is applied now.
+        if changed && wanted && !hid {
+            check?.cancel()
+            check = nil
+            apply(attempt: 0)
+        }
     }
 
-    /// The host's TabView controller: the one its tab's page found while it is in the host's window, else the first in
-    /// the host's window and then its scene's other windows (`PigPopUpTabBarRule.searchWindows`), from each window's root
-    /// down its children and what each presents. Never another scene's: only with no window known yet, the active key
-    /// window.
+    /// The host's TabView controller: the one its tab's page found, else the first from the host's window's root down
+    /// its children and what each presents; either only while it is shown in the host's window
+    /// (`PigPopUpTabBarRule.belongs`). None before the host's anchor has given it a window (`via=waiting`): no other
+    /// window's, not even the key window's (Codex fix check).
     func controller() -> UITabBarController? {
-        if let anchored, let shown = anchored.viewIfLoaded?.window, window == nil || shown === window {
+        guard let window else {
+            via = "waiting"
+            return nil
+        }
+        if let anchored, PigPopUpTabBarRule.belongs(anchored.viewIfLoaded?.window, to: window) {
             via = "anchor"
             return anchored
         }
-        let key = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
-            .compactMap { $0.keyWindow }
-        let windows = PigPopUpTabBarRule.searchWindows(own: window, scene: window?.windowScene?.windows ?? [], fallback: key)
-        let found = PigPopUpTabBarRule.first(in: windows.compactMap { $0.rootViewController }, children: { $0.children },
+        let found = PigPopUpTabBarRule.first(in: [window.rootViewController].compactMap { $0 }, children: { $0.children },
                                              presented: { $0.presentedViewController }) { $0 is UITabBarController }
-        via = found == nil ? "none" : "windows"
-        return found as? UITabBarController
+        guard let tabs = found as? UITabBarController, PigPopUpTabBarRule.belongs(tabs.viewIfLoaded?.window, to: window) else {
+            via = "none"
+            return nil
+        }
+        via = "window"
+        return tabs
     }
     #endif
 }

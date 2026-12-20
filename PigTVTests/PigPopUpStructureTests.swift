@@ -116,9 +116,20 @@ final class PigPopUpStructureTests: XCTestCase {
         let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page (S16)")
         let scrim = try XCTUnwrap(body.range(of: ".overlay { PigPopUpLayer(host: host) }"), "the scrim and the card")
         XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
-        let ask = ".onChange(of: host.coversTabBar) { _, covers in host.tabBar.cover(covers) }"
-        XCTAssertTrue(body.contains(ask), "#402: the root asks the system to hide the bar while a pop-up covers it")
-        XCTAssertFalse(body.replacingOccurrences(of: ask, with: "").contains("TabBar"), "the root draws nothing of the tab bar")
+        // #402 (Codex fix check, 1.21.0): the root's tab bar hooks, each named; once they are taken out nothing else in
+        // the root names the bar (nothing of it is drawn).
+        let hooks = [
+            ".onChange(of: host.coversTabBar) { _, covers in host.tabBar.cover(covers) }",
+            ".background { PigPopUpTabAnchor(tabBar: host.tabBar) }",
+            ".onDisappear { host.tabBar.release() }",
+            ".onAppear { host.tabBar.cover(host.coversTabBar) }",
+        ]
+        var rest = body
+        for hook in hooks {
+            XCTAssertTrue(body.contains(hook), "#402: the root's tab bar hook \(hook)")
+            rest = rest.replacingOccurrences(of: hook, with: "")
+        }
+        XCTAssertFalse(rest.contains("TabBar") || rest.contains("tabBar"), "the root draws nothing of the tab bar")
         XCTAssertTrue(code.contains("tabs.setTabBarHidden(true, animated: true)"), "#402: the system's own hide")
         XCTAssertFalse(code.contains("PigPopUpTabBarStandIn"), "no stand-in for the bar")
         XCTAssertFalse(code.contains("PigPopUpTabBarPicture"), "no picture of the bar")
