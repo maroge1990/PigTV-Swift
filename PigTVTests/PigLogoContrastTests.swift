@@ -107,6 +107,35 @@ final class PigLogoContrastTests: XCTestCase {
         XCTAssertNotEqual(right, tinted, "the second side's tint at the right")
     }
 
+    /// #459 (1.21.0): every badge is judged against what it sits on in this appearance. The server sends ESPN's
+    /// dark-background logo (the Jets' white crest), which vanished on Coming up's white rows in light appearance. Fails
+    /// before 1.21.0: only the Sport home cards checked (no `Ground`, no `backing(sample:ground:dark:)`).
+    func testWhiteCrestOnALightRowGetsADarkBacking() throws {
+        let jets = try XCTUnwrap(PigLogoContrast.sample(rgba: Self.pixels([([255, 255, 255], 18), ([18, 87, 64], 2)])))
+        XCTAssertEqual(PigLogoContrast.groundColour(.surface, dark: false), white, "Coming up's rows: PigSurface")
+        XCTAssertEqual(PigLogoContrast.backing(sample: jets, ground: .surface, dark: false), .dark)
+        XCTAssertEqual(PigLogoContrast.backing(sample: jets, ground: .canvas, dark: false), .dark)
+        XCTAssertEqual(PigLogoContrast.backing(sample: jets, ground: .raised, dark: false), .dark)
+        let blackCrest = PigLogoContrast.sample(black)
+        XCTAssertNil(PigLogoContrast.backing(sample: blackCrest, ground: .surface, dark: false), "a dark crest reads on white")
+        XCTAssertNil(PigLogoContrast.backing(sample: jets, ground: .media, dark: false),
+                     "the phone banner's panel is dark in either appearance")
+        XCTAssertNil(PigLogoContrast.groundColour(.leagueCard, dark: false), "the league card is estimated by the badge")
+    }
+
+    /// #459: in dark appearance the answer is today's: a white crest reads bare, a black one gets the light backing.
+    func testDarkAppearanceKeepsTodaysAnswer() throws {
+        XCTAssertEqual(PigLogoContrast.groundColour(.raised, dark: true), darkCard, "PigRaised, as the cards judged it")
+        let jets = try XCTUnwrap(PigLogoContrast.sample(rgba: Self.pixels([([255, 255, 255], 18), ([18, 87, 64], 2)])))
+        let swansea = PigLogoContrast.sample(black)
+        for ground in [PigLogoContrast.Ground.canvas, .surface, .raised, .media] {
+            XCTAssertNil(PigLogoContrast.backing(sample: jets, ground: ground, dark: true), "\(ground): white reads")
+            XCTAssertEqual(PigLogoContrast.backing(sample: swansea, ground: ground, dark: true), .light, "\(ground)")
+        }
+        XCTAssertEqual(PigLogoContrast.backing(sample: swansea, ground: .raised, dark: true),
+                       PigLogoContrast.backing(sample: swansea, card: darkCard))
+    }
+
     /// A 4 x 4 badge: the inner 2 x 2 opaque in the colour, the ring round it clear (and coloured, to prove it is left out).
     private static func sample(red: UInt8, green: UInt8, blue: UInt8) -> [UInt8] {
         var bytes: [UInt8] = []

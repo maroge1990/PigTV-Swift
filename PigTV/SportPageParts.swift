@@ -452,7 +452,7 @@ struct SportGameRowLabel: View {
                 ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
                     HStack(spacing: PigSpacing.s) {
                         SportBadge(name: side.name, logo: side.logo, league: league, client: client, size: SportB2Metrics.badge,
-                                   disc: side.disc)
+                                   disc: side.disc, ground: .raised)
                         Text(side.name).font(SportB2Metrics.rowName).lineLimit(1).pigMinimumScale(0.85, size: PigType.body)
                         SportFollowStar(followed: side.followed)
                         if let record = side.record {

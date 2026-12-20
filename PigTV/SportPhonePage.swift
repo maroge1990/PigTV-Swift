@@ -104,7 +104,7 @@ struct SportPhoneCarousel: View {
                         HStack(spacing: PigSpacing.m) {
                             if let badge = card.sides.first {
                                 SportBadge(name: badge.name, logo: badge.logo, league: league, client: browse.client,
-                                           size: SportPhoneMetrics.heroBadge)
+                                           size: SportPhoneMetrics.heroBadge, ground: .raised)
                             }
                             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                                 Text(card.title ?? "").font(.headline).lineLimit(2)
@@ -139,7 +139,7 @@ struct SportPhoneCarousel: View {
 
     private func side(_ side: SportFixtureRowModel.Side, league: String) -> some View {
         VStack(spacing: PigSpacing.xs) {
-            SportBadge(name: side.name, logo: side.logo, league: league, client: browse.client, size: SportPhoneMetrics.heroBadge)
+            SportBadge(name: side.name, logo: side.logo, league: league, client: browse.client, size: SportPhoneMetrics.heroBadge, ground: .raised)
                 // The followed side's star sits on its badge, so the name keeps the width.
                 .overlay(alignment: .topTrailing) {
                     if side.followed {

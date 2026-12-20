@@ -150,6 +150,31 @@ nonisolated enum PigLogoContrast {
         return luminance(card) < 0.18 ? .light : .dark
     }
 
+    /// #459 (1.21.0): what a badge sits on. Every team badge is judged now, not only the Sport home cards': the server's
+    /// dark-background logo (a white Jets crest) vanished on Coming up's rows in light appearance. `leagueCard` is the
+    /// Sport home card's league gradient (estimated from the catalogue, `SportBadge.leagueCard`); `media` a panel dark in
+    /// either appearance (PigMediaSolidPanel: the phone's banner).
+    enum Ground: Equatable, Sendable { case canvas, surface, raised, media, leagueCard }
+
+    /// #459: a ground's colour in that appearance, as the catalogue holds it (PigCanvas, PigSurface, PigRaised: any, dark);
+    /// nil for `leagueCard`, which needs the league's colour.
+    static func groundColour(_ ground: Ground, dark: Bool) -> RGB? {
+        func hex(_ r: Int, _ g: Int, _ b: Int) -> RGB { RGB(red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
+        switch ground {
+        case .canvas: return dark ? hex(0x15, 0x11, 0x1A) : hex(0xFB, 0xF8, 0xFA)
+        case .surface: return dark ? hex(0x1E, 0x19, 0x25) : hex(0xFF, 0xFF, 0xFF)
+        case .raised: return dark ? hex(0x25, 0x1E, 0x2E) : hex(0xE9, 0xDE, 0xE6)
+        case .media: return hex(0x15, 0x11, 0x1A)
+        case .leagueCard: return nil
+        }
+    }
+
+    /// #459: the backing a badge needs on a named ground in the current appearance.
+    static func backing(sample: Sample?, ground: Ground, dark: Bool) -> Backing? {
+        guard let card = groundColour(ground, dark: dark) else { return nil }
+        return backing(sample: sample, card: card)
+    }
+
     /// The backing's colour: a subtle neutral disc (never the rose, never solid white).
     @MainActor static func colour(_ backing: Backing) -> Color {
         switch backing {

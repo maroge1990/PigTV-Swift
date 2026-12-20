@@ -248,8 +248,6 @@ struct SportHomeSideRow: View {
     let metrics: SportHomeCardMetrics
     /// #432 item 15: a Live now card's rows fill its height (`SportHomeCardMetrics.liveBadge`).
     var fills = false
-    /// #425: the Sport home's cards back a badge that would vanish on the card (`PigLogoContrast`).
-    var checksContrast = false
     /// #425 (1.19.0 Codex R1): the card's fill (a two-sided game card's team tints): the badge is judged against the
     /// colour drawn under it (`SportCardTint.surface`, at the badge's place in the card's `SportHomeCardSpace`).
     var fill: SportCardTint.Fill = .league
@@ -269,7 +267,7 @@ struct SportHomeSideRow: View {
 
     /// The card's colour at the badge's centre (the row's leading edge, half a badge in, at the row's middle).
     private var surface: PigLogoContrast.RGB? {
-        guard checksContrast, case .sides = fill, let place else { return nil }
+        guard case .sides = fill, let place else { return nil }
         let x = (place.minX + badgeSize / 2) / metrics.width, y = place.midY / metrics.height
         return SportCardTint.surface(fill, x: Double(x), y: Double(y), width: Double(metrics.width),
                                      height: Double(metrics.height)).map(PigLogoContrast.rgb)
@@ -278,7 +276,7 @@ struct SportHomeSideRow: View {
     var body: some View {
         HStack(spacing: metrics.rowGap) {
             SportBadge(name: name, logo: logo, league: league, client: client, size: badgeSize, monogram: monogram,
-                       checksContrast: checksContrast, surface: surface, fallback: fallback)
+                       ground: .leagueCard, surface: surface, fallback: fallback)
                 .sportLiveGridProbe(probe.map { "\($0).badge" })
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
                 .sportLiveGridProbe(probe.map { "\($0).name" })
@@ -298,7 +296,7 @@ struct SportHomeSideRow: View {
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SportHomeCardSpace.name)) } action: { frame in
-            guard checksContrast, case .sides = fill else { return }
+            guard case .sides = fill else { return }
             place = frame
         }
     }
@@ -427,7 +425,6 @@ struct SportHomeCard: View {
     var art: String? = nil
     /// A recording's bar: the share watched (0: an empty track); nil draws no bar.
     var progress: Double? = nil
-    var checksContrast = true
     /// #448 item 3: the badges' chain with no team logo (the competition's logo, the sport's line art, never initials);
     /// its `sport` is also a single event's line art when it has no competition logo.
     var badgeFallback: SportBadgeFallback? = nil
@@ -483,7 +480,7 @@ struct SportHomeCard: View {
             let side = sides[index]
             SportHomeSideRow(name: side.name, logo: side.logo, league: league ?? "", monogram: side.monogram,
                              followed: side.followed, score: side.score, client: client, metrics: metrics, fills: true,
-                             checksContrast: checksContrast, fill: fill, fallback: badgeFallback,
+                             fill: fill, fallback: badgeFallback,
                              probe: probe.map { "\($0).\(index)" })
                 .frame(height: metrics.liveBadge)
         }
@@ -561,8 +558,6 @@ struct SportHomeCatchUpCard: View {
     let metrics: SportHomeCardMetrics
     /// #424: the sport's line art (`SportHomeRules.lineArt`); the Sport home passes it, other pages draw none.
     var art: String? = nil
-    /// #425: back a badge that would vanish on the card; the Sport home passes true.
-    var checksContrast = false
 
     var body: some View {
         let content: SportHomeCard.Content = card.sides.count == 2
@@ -570,7 +565,7 @@ struct SportHomeCatchUpCard: View {
             : .event(title: card.title, subtitle: card.subtitle, logo: logo, followed: false)
         SportHomeCard(left: card.competition, corner: .length(card.length), content: content, league: card.league,
                       client: client, metrics: metrics, fill: card.fill, art: art,
-                      progress: SportHomeRules.barFraction(card.bottom), checksContrast: checksContrast,
+                      progress: SportHomeRules.barFraction(card.bottom),
                       badgeFallback: SportBadgeFallback(competitionLogo: logo, sport: art))
     }
 }

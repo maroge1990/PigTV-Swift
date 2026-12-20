@@ -299,7 +299,7 @@ struct SportPadTile: View {
                     let side = game.competitors[index]
                     HStack(spacing: PigSpacing.s) {
                         SportBadge(name: side.name, logo: side.cachedLogo, league: game.league, client: client,
-                                   size: SportPadTileMetrics.disc, monogram: side.abbreviation)
+                                   size: SportPadTileMetrics.disc, monogram: side.abbreviation, ground: scheme == .light ? .surface : .raised)
                         Text(side.name).font(SportPadTileMetrics.name).lineLimit(1).truncationMode(.tail)
                         if stars.contains(index) { star }
                         Spacer(minLength: PigSpacing.xs)

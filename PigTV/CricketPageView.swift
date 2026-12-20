@@ -515,7 +515,7 @@ struct CricketPageView: View {
                 let batting = !spoilerFree && list.contains(where: \.current) && lead.status == .live
                 HStack(spacing: compact ? PigSpacing.s : PigSpacing.m) {
                     SportBadge(name: team.name, logo: team.logo, league: "Cricket", client: browse.client,
-                               size: compact ? 28 : CricketMetrics.badge)
+                               size: compact ? 28 : CricketMetrics.badge, ground: .raised)
                     if isFollowed(team.name) {
                         Image(systemName: "star.fill").foregroundStyle(Color.pigAccentText).accessibilityLabel("Your team")
                     }
@@ -632,7 +632,7 @@ struct CricketPageView: View {
                 let batting = list.contains(where: \.current)
                 HStack(spacing: compact ? PigSpacing.s : PigSpacing.m) {
                     SportBadge(name: team.name, logo: team.logo, league: "Cricket", client: browse.client,
-                               size: compact ? 28 : CricketMetrics.badge)
+                               size: compact ? 28 : CricketMetrics.badge, ground: .raised)
                     Text(team.name).font(CricketMetrics.team.weight(batting && !spoilerFree ? .heavy : .semibold)).lineLimit(1)
                     Spacer(minLength: 8)
                     if !spoilerFree {

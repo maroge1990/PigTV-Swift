@@ -214,7 +214,7 @@ struct SportRowTileFace: View {
                     let star = stars.contains(index)
                     HStack(alignment: .center, spacing: PigSpacing.s) {
                         SportBadge(name: side.name, logo: side.cachedLogo, league: game.league, client: client,
-                                   size: SportFrontMetrics.miniBadge, monogram: side.abbreviation)
+                                   size: SportFrontMetrics.miniBadge, monogram: side.abbreviation, ground: light ? .surface : .raised)
                         ViewThatFits(in: .horizontal) {
                             if progress > 0.5 {
                                 name(side.name, star: star)

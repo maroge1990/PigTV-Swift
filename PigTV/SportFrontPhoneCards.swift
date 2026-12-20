@@ -174,10 +174,10 @@ struct SportFollowCards: View {
     private func crests(_ banner: SportBanners.Banner, _ event: SportBanners.Event) -> some View {
         HStack(spacing: PigSpacing.s) {
             SportBadge(name: banner.follow.name, logo: banner.follow.cachedLogo, league: banner.follow.league, client: client,
-                       size: SportPhoneMetrics.crest)
+                       size: SportPhoneMetrics.crest, ground: .media)
             Text("v").font(.footnote).foregroundStyle(Color.pigMediaText)
             SportBadge(name: event.short ?? event.name, logo: event.cachedLogo, league: banner.follow.league, client: client,
-                       size: SportPhoneMetrics.crest, monogram: event.short)
+                       size: SportPhoneMetrics.crest, monogram: event.short, ground: .media)
         }
         .accessibilityHidden(true)
     }

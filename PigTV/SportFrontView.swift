@@ -125,11 +125,11 @@ struct SportBadge: View {
     var disc: (text: String, color: String?)? = nil
     /// #334: the letters on the monogram disc in place of the name's initials (the player's live games: the team code).
     var monogram: String? = nil
-    /// #425 (1.19.0): on a Sport home card, a logo below 3:1 against the card gets a subtle neutral backing
-    /// (`PigLogoContrast`); off elsewhere.
-    var checksContrast = false
+    /// #459 (1.21.0): what the badge sits on; a logo that would vanish there, in the current appearance, gets a subtle
+    /// neutral backing (`PigLogoContrast`). Every badge is judged (#425 judged only the Sport home cards').
+    var ground: PigLogoContrast.Ground = .surface
     /// #425 (1.19.0 Codex R1, medium): the card's colour under the badge, as drawn (a team-tinted card's tint and shade
-    /// there, `SportCardTint.surface`); nil: the league-gradient card's estimate (`leagueCard`).
+    /// there, `SportCardTint.surface`); nil: `ground`.
     var surface: PigLogoContrast.RGB? = nil
     /// #448 item 3 (1.20.1): the Sport home cards' and My favourites' chain when there is no team logo (or it fails):
     /// the competition's logo, then our line art for the sport, never initials (`SportBadgeRules.choice`). nil: the
@@ -152,7 +152,7 @@ struct SportBadge: View {
     }
 
     var body: some View {
-        let backing = checksContrast ? Self.backing(sample, surface: surface, league: league, dark: scheme == .dark) : nil
+        let backing = Self.backing(sample, surface: surface, ground: ground, league: league, dark: scheme == .dark)
         let choice = SportBadgeRules.choice(logo: logo, decoded: decoded != nil, failed: failed, fallback: fallback,
                                             competitionDecoded: competition != nil, competitionFailed: competitionFailed)
         Group {
@@ -198,7 +198,7 @@ struct SportBadge: View {
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
             // A 24 x 24 draw, once per logo.
-            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.sample(image) }
+            if let image = result?.image.cgImage { sample = PigLogoContrast.sample(image) }
             decoded = result
             failed = result == nil
         }
@@ -217,13 +217,18 @@ struct SportBadge: View {
         }
     }
 
-    /// #425: the backing a badge (its `sample`) needs on a Sport home card: against the card's colour under it
-    /// (`surface`), else the league-gradient card's estimate (`SportHomeCardSurface`: the raised surface, or the surface
-    /// in light appearance, with the league's colour at about the strength it has beside the badge).
-    static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, league: String,
-                        dark: Bool) -> PigLogoContrast.Backing? {
-        guard let sample, let card = surface ?? leagueCard(league, dark: dark) else { return nil }
-        return PigLogoContrast.backing(sample: sample, card: card)
+    /// #425, #459: the backing a badge (its `sample`) needs: against the card's colour under it (`surface`), else its
+    /// ground in this appearance; a league-gradient card is estimated (`SportHomeCardSurface`: the raised surface, or the
+    /// surface in light appearance, with the league's colour at about the strength it has beside the badge).
+    static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground,
+                        league: String, dark: Bool) -> PigLogoContrast.Backing? {
+        guard let sample else { return nil }
+        if let surface { return PigLogoContrast.backing(sample: sample, card: surface) }
+        if ground == .leagueCard {
+            guard let card = leagueCard(league, dark: dark) else { return nil }
+            return PigLogoContrast.backing(sample: sample, card: card)
+        }
+        return PigLogoContrast.backing(sample: sample, ground: ground, dark: dark)
     }
 
     /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).

@@ -119,7 +119,7 @@ struct SportScheduleRowView: View {
             HStack(spacing: PigSpacing.s) {
                 ForEach(Array(sides.enumerated()), id: \.offset) { _, side in
                     SportBadge(name: side.name, logo: side.logo, league: row.league, client: client, size: M.badge,
-                               monogram: side.monogram)
+                               monogram: side.monogram, ground: .surface)
                 }
             }
         case .logo(let logo):

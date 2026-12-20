@@ -511,7 +511,7 @@ struct SportSkeletonRowLabel: View {
                         }
                         if side.badge {
                             SportBadge(name: side.name, logo: side.logo, league: league, client: client,
-                                       size: SportSkeletonMetrics.badge, disc: side.disc)
+                                       size: SportSkeletonMetrics.badge, disc: side.disc, ground: .raised)
                         }
                         Text(side.name).font(SportSkeletonType.name).lineLimit(1).pigMinimumScale(0.85, size: PigType.cardTitle)
                             .foregroundStyle(side.dimmed ? Color.pigSecondary : Color.pigText)
@@ -678,7 +678,7 @@ struct SportSideTable: View {
                         .frame(width: SportSkeletonMetrics.badge, alignment: .trailing)
                     if badges {
                         SportBadge(name: row.name, logo: row.logo, league: league, client: client, size: badgeSize,
-                                   disc: row.disc.map { (text: $0, color: row.color) })
+                                   disc: row.disc.map { (text: $0, color: row.color) }, ground: .raised)
                     }
                     Text(row.name).font(bodyFont).lineLimit(1).pigMinimumScale(0.85, size: PigType.secondary)
                     if row.followed {
