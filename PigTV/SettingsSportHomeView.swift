@@ -379,14 +379,8 @@ struct SettingsSportHomePage: View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             statusLines
             if let follows = model.follows {
-                heading("Scores", id: "settings.sport.heading.scores")
-                // #438: while a tile is lifted only it takes focus (the directions move it, not the focus).
-                spoilerRow(follows.spoilerFree).disabled(reorder != nil)
-                if delay.shown { scoreDelayRow.disabled(reorder != nil) }
-                sportsHeading.padding(.top, PigSpacing.s)
-                sportTiles(follows)
-                heading("My favourites", id: "settings.sport.heading.favourites").padding(.top, PigSpacing.s)
-                favourites(follows).disabled(reorder != nil)
+                // #447 (1.20.1): My sports, My favourites, then Scores (`SettingsSportHome.sections`).
+                ForEach(SettingsSportHome.sections, id: \.self) { section in pageSection(section, follows: follows) }
             } else {
                 loadingOrFailed
             }
@@ -394,23 +388,53 @@ struct SettingsSportHomePage: View {
         #else
         Section { statusLines }
         if let follows = model.follows {
-            Section {
-                spoilerRow(follows.spoilerFree)
-                // R9 (iPad): Score delay is edited here, in place.
-                if delay.shown { SportScoreDelayRow(delay: delay) }
-            } header: { heading("Scores", id: "settings.sport.heading.scores") }
+            // #447 (1.20.1): My sports, My favourites, then Scores (`SettingsSportHome.sections`).
+            ForEach(SettingsSportHome.sections, id: \.self) { section in pageSection(section, follows: follows) }
+        } else {
+            Section { loadingOrFailed }
+        }
+        #endif
+    }
+
+    /// #447 (1.20.1): one of the page's sections, in `SettingsSportHome.sections`' order. On the Apple TV a heading after
+    /// the first keeps a little room above it; on the iPad each is a Form section under its heading.
+    @ViewBuilder
+    private func pageSection(_ section: SettingsSportHome.PageSection, follows: SportFollows) -> some View {
+        #if os(tvOS)
+        let room: CGFloat = section == SettingsSportHome.sections.first ? 0 : PigSpacing.s
+        switch section {
+        case .mySports:
+            sportsHeading.padding(.top, room)
+            sportTiles(follows)
+        case .myFavourites:
+            heading("My favourites", id: "settings.sport.heading.favourites").padding(.top, room)
+            favourites(follows).disabled(reorder != nil)
+        case .scores:
+            heading("Scores", id: "settings.sport.heading.scores").padding(.top, room)
+            // #438: while a tile is lifted only it takes focus (the directions move it, not the focus).
+            spoilerRow(follows.spoilerFree).disabled(reorder != nil)
+            if delay.shown { scoreDelayRow.disabled(reorder != nil) }
+        }
+        #else
+        switch section {
+        case .mySports:
             Section {
                 sportTiles(follows)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             } header: { sportsHeading }
+        case .myFavourites:
             Section {
                 favourites(follows)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             } header: { heading("My favourites", id: "settings.sport.heading.favourites") }
-        } else {
-            Section { loadingOrFailed }
+        case .scores:
+            Section {
+                spoilerRow(follows.spoilerFree)
+                // R9 (iPad): Score delay is edited here, in place.
+                if delay.shown { SportScoreDelayRow(delay: delay) }
+            } header: { heading("Scores", id: "settings.sport.heading.scores") }
         }
         #endif
     }
@@ -462,9 +486,6 @@ struct SettingsSportHomePage: View {
         SettingsSwitchRow(title: "Hide scores", on: on, enabled: model.canEdit, id: "settings.sport.spoilerFree") {
             Task { await model.setSpoilerFree(!on) }
         }
-        #if os(tvOS)
-        .settingsFirstFocus()
-        #endif
     }
 
     #if os(tvOS)
@@ -514,7 +535,11 @@ struct SettingsSportHomePage: View {
                 ForEach(Array(stride(from: 0, to: tiles.count, by: columns)), id: \.self) { start in
                     HStack(spacing: M.gridGap) {
                         ForEach(tiles[start..<min(start + columns, tiles.count)]) { tile in
-                            sportTile(tile).frame(maxWidth: .infinity)
+                            sportTile(tile)
+                                // #447 (1.20.1): Scores is at the bottom now, so a press on the menu's Sport lands here.
+                                .modifier(SportTileFirstFocus(sport: tile.sport, first: tile.sport == tiles.first?.sport,
+                                                              focus: $focusedTile))
+                                .frame(maxWidth: .infinity)
                         }
                         ForEach(0..<(columns - min(columns, tiles.count - start)), id: \.self) { _ in
                             Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
@@ -1526,6 +1551,31 @@ private struct SportTileWell: View {
             .accessibilityIdentifier("settings.sport.tile.well")
     }
 }
+
+#if os(tvOS)
+/// #447 (1.20.1): Scores moved to the bottom of Settings › Sport, so a press on the Settings menu's Sport puts the focus
+/// on the first sport tile (as `settingsFirstFocus` did on Hide scores), through the tiles' own focus state.
+private struct SportTileFirstFocus: ViewModifier {
+    let sport: String
+    let first: Bool
+    let focus: FocusState<String?>.Binding
+    @Environment(\.settingsFocusIntoPage) private var request
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { if first, request > 0 { take() } }
+            .onChange(of: request) { _, now in if first, now > 0 { take() } }
+    }
+
+    private func take() {
+        let focus = focus, sport = sport
+        Task { @MainActor in
+            await Task.yield()
+            focus.wrappedValue = sport
+        }
+    }
+}
+#endif
 
 #if os(iOS)
 /// #438 (D1): the iPad's lifted tile, as the TV's lift (`SportReorderLift`): the rose ring, a deeper shadow and a

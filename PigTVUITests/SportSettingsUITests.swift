@@ -108,9 +108,10 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
         app.launch()
-        let first = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
-        // #436: the page's last control is My favourites' "+ Add favourite", under the tiles and the favourites.
-        let last = app.buttons["settings.sport.favourite.add"]
+        // #447 (1.20.1): the page starts with My sports (the focus arrives on its first tile) and ends with Scores.
+        let first = app.descendants(matching: .any)["settings.sport.tile.Football"].firstMatch
+        // Hide scores, under the tiles and the favourites (a full-width row that Down always reaches).
+        let last = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         XCTAssertTrue(app.descendants(matching: .any)["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         walk(app, to: first)
         Thread.sleep(forTimeInterval: 1) // the focus move settles

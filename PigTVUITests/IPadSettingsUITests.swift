@@ -66,7 +66,16 @@ final class IPadSettingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["settings.menu.diagnostics"].exists, "Diagnostics is on the Apple TV only")
         attach(app, "r9-sport-\(device)")
 
-        app.buttons["settings.sport.delay.more"].tap()
+        // #447 (1.20.1): My sports, My favourites, then Scores at the bottom.
+        let mySports = any["settings.sport.heading.competitions"].firstMatch
+        let favourites = any["settings.sport.heading.favourites"].firstMatch
+        let scores = any["settings.sport.heading.scores"].firstMatch
+        XCTAssertTrue(mySports.exists && favourites.exists && scores.exists, app.debugDescription)
+        XCTAssertLessThan(mySports.frame.maxY, favourites.frame.minY, "My sports first, then My favourites")
+        XCTAssertLessThan(favourites.frame.maxY, scores.frame.minY, "Scores at the bottom")
+        let more = app.buttons["settings.sport.delay.more"]
+        for _ in 0..<6 where !(more.exists && more.isHittable) { app.swipeUp() }
+        more.tap()
         XCTAssertTrue(waitUntil(5) { value.label.contains("40 seconds") }, "+10 changed the delay in place: \(value.label)")
         XCTAssertFalse(app.buttons["settings.back"].exists, "no other page opened")
         // 1.19.0 (#405): Hide scores is the app-drawn switch, a toggle to accessibility (not a button or a system switch).
