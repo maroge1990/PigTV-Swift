@@ -614,10 +614,19 @@ struct SportUpcomingCard: View {
             return
         }
         let app = app, presenter = presenter
+        // #452 (1.20.1): Record opens over the list, which stays where it is under it; a play still closes it first.
         if let game = row.game {
-            closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+            if SportGamePress.opensPopUp(game, app: app) {
+                SportGamePress.select(game, app: app, presenter: presenter)
+            } else {
+                closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+            }
         } else if let event = row.event {
-            closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
+            if SportCardRules.select(event, now: Date()) == .record {
+                SportCardActions.select(card: nil, event: event, app: app, presenter: presenter)
+            } else {
+                closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
+            }
         }
     }
 
@@ -673,7 +682,12 @@ struct SportUpcomingCard: View {
         guard !busy.contains(session.id), !sessionWaits(session, row) else { return }
         guard let found = booking(session, in: row), let airing = found.airings.first else {
             if let game = session.game ?? row.game {
-                closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+                // #452 (1.20.1): Record (when it's listed) opens over the list, which stays.
+                if SportGamePress.opensPopUp(game, app: app) {
+                    SportGamePress.select(game, app: app, presenter: presenter)
+                } else {
+                    closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+                }
             }
             return
         }
@@ -692,7 +706,8 @@ struct SportUpcomingCard: View {
             guard !made else { return }
             guard !browse.isRetired, app.browse === browse else { return }
             let error = browse.actionError ?? "The recording could not be scheduled."
-            closeThen { app.record(event, game: game, error: error) }
+            // #452 (1.20.1): the Record pop-up with its error opens over the list, which stays.
+            app.record(event, game: game, error: error)
         }
     }
 }

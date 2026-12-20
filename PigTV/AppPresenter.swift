@@ -117,6 +117,23 @@ final class AppPresenter {
     private(set) var closing = false
     /// #398 item 1: nothing open, closing or waiting to open (a swap's queued card opens after didDismiss).
     var idle: Bool { presented == nil && queued == nil && !closing }
+    /// #452 (1.20.1, Apple TV): the full list's cover (All live games, Coming up) presenting the pop-ups over itself while
+    /// it is up (`appPopUpsOver`), since a cover cannot present over another from under it; nil: the root's.
+    private(set) var popUpLayer: UUID?
+
+    /// #452: a full list's cover takes the pop-ups while it is up (`appPopUpsOver`).
+    func claimPopUps(_ layer: UUID) { popUpLayer = layer }
+
+    /// #452: and gives them back to the root as it goes (a later list's claim stays).
+    func releasePopUps(_ layer: UUID) {
+        if popUpLayer == layer { popUpLayer = nil }
+    }
+
+    /// #452: whether the layer `layer` (nil: the root's) draws `item` now: a pop-up, where the claimed layer is.
+    func popUp(for layer: UUID?) -> AppPresentation? {
+        guard popUpLayer == layer, let item = presented, item.presentsAsPopUp else { return nil }
+        return item
+    }
     @ObservationIgnored private var afterClose: [() -> Void] = []
     #if os(iOS)
     /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it
@@ -400,13 +417,44 @@ extension View {
         // 1.11.1 (item 13): the iPad's pop-ups (Record, the Watch card, the programme and channel cards) in the pop-up
         // host over the blurred page, never a sheet or a cover; the presenter's one-at-a-time rule holds (its
         // `didDismiss` once the card has gone). 1.12.0 (item 3): the Apple TV's too, in their covers with the fade and grow.
-        .pigPopUp(item: Binding(get: { presenter.presented.flatMap { $0.presentsAsPopUp ? $0 : nil } },
-                                set: { presenter.hostSet($0) }),
+        // #452 (1.20.1): on the Apple TV not while a full list's cover has claimed them (`appPopUpsOver`).
+        .pigPopUp(item: Binding(get: { presenter.popUp(for: nil) }, set: { presenter.hostSet($0) }),
                   onDismiss: { presenter.didDismiss() }) { item in
             if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
         }
     }
+
+    #if os(tvOS)
+    /// #452 (1.20.1, Apple TV): inside a full list's cover (All live games, Coming up): the app's pop-ups (Record, Change
+    /// recording, the Watch card) present over the list while it is up, so the list stays under their backdrop and Menu
+    /// on them goes back to the row that opened them (a cover cannot present over another from under it). The Undo toast
+    /// (Record's Cancel recording) is drawn here too: the root's is under the list's cover.
+    func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+        modifier(AppPopUpLayer(presenter: presenter, app: app, browse: browse))
+    }
+    #endif
 }
+
+#if os(tvOS)
+/// #452 (1.20.1): `appPopUpsOver`: claims the presenter's pop-ups while it is in the window.
+private struct AppPopUpLayer: ViewModifier {
+    let presenter: AppPresenter
+    let app: AppModel
+    let browse: BrowseModel?
+    @State private var layer = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .pigPopUp(item: Binding(get: { presenter.popUp(for: layer) }, set: { presenter.hostSet($0) }),
+                      onDismiss: { presenter.didDismiss() }) { item in
+                if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
+            }
+            .overlay(alignment: .bottom) { UndoToast(presenter: presenter) }
+            .onAppear { presenter.claimPopUps(layer) }
+            .onDisappear { presenter.releasePopUps(layer) }
+    }
+}
+#endif
 
 /// 1.11.1 (item 13): an app-level pop-up on the iPad (`AppPresentation.isPadPopUp`), drawn by the pop-up host.
 private struct AppPopUp: View {

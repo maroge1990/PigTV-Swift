@@ -98,8 +98,19 @@ final class SportPresenter: ObservableObject {
         }
     }
 
-    /// 1.19.0 (#429): an action (a play) waits for the page to finish closing: a full list must not come back over it.
+    /// 1.19.0 (#429): an action (a play) waits for the page to finish closing. #452 (1.20.1): on the Apple TV a pick in
+    /// Choose quality over a full list closes the list first (`sportPagesOver`).
     var actsAfterClose: Bool { afterDismiss != nil }
+
+    /// #452 (1.20.1, Apple TV): the full list's cover presenting the pages over itself while it is up
+    /// (`sportPagesOver`): a cover cannot present over another from under it. Nil: the screen's (`sportPages`).
+    @Published private(set) var popUpLayer: UUID?
+
+    func claimPopUps(_ layer: UUID) { popUpLayer = layer }
+
+    func releasePopUps(_ layer: UUID) {
+        if popUpLayer == layer { popUpLayer = nil }
+    }
 
     func close(then action: @escaping () -> Void) {
         afterDismiss = action
@@ -181,9 +192,11 @@ private struct SportPages: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in presenter.outsidePlay() }
     }
 
-    /// The pages' presentation: everything but the iPad's cards.
+    /// The pages' presentation: everything but the iPad's cards. #452 (1.20.1): not while a full list's cover on the
+    /// Apple TV has claimed them (`sportPagesOver`).
     private var pagesBinding: Binding<SportPresentation?> {
-        Binding(get: { PadIdiom.isPad ? nil : presenter.presented }, set: { if !PadIdiom.isPad { presenter.presented = $0 } })
+        Binding(get: { PadIdiom.isPad || presenter.popUpLayer != nil ? nil : presenter.presented },
+                set: { if !PadIdiom.isPad { presenter.presented = $0 } })
     }
 
     /// The iPad's cards (A2).
@@ -234,7 +247,48 @@ extension View {
     func sportPages(app: AppModel, browse: BrowseModel, clock: Date, origin: String? = nil) -> some View {
         modifier(SportPages(app: app, browse: browse, clock: clock, origin: origin))
     }
+
+    #if os(tvOS)
+    /// #452 (1.20.1, Apple TV): inside a full list's cover (All live games, Coming up): the screen's pages (Choose
+    /// quality) present over the list while it is up, so the list stays under them and Menu goes back to its row.
+    /// `dismissed` is the presenter's dismissal once one has gone (the list's: a pick's play closes the list first).
+    func sportPagesOver(_ presenter: SportPresenter, app: AppModel, browse: BrowseModel,
+                        dismissed: @escaping () -> Void) -> some View {
+        modifier(SportPagesLayer(presenter: presenter, app: app, browse: browse, dismissed: dismissed))
+    }
+    #endif
 }
+
+#if os(tvOS)
+/// #452 (1.20.1): `sportPagesOver`: claims the presenter's pages while it is in the window, and draws them as
+/// `SportPages.page` does on the Apple TV.
+private struct SportPagesLayer: ViewModifier {
+    @ObservedObject var presenter: SportPresenter
+    let app: AppModel
+    let browse: BrowseModel
+    let dismissed: () -> Void
+    @State private var layer = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .detailCover(item: Binding(get: { presenter.popUpLayer == layer ? presenter.presented : nil },
+                                       set: { if presenter.popUpLayer == layer { presenter.presented = $0 } }),
+                         onDismiss: dismissed) { presentation in
+                switch presentation.page {
+                case .channels:
+                    SportChannelPicker(event: presentation.event, app: app, browse: browse, clock: Date(),
+                                       play: presenter.close(then:), gameID: presentation.gameID)
+                case .quality:
+                    SportQualityCard(event: presentation.event, app: app, browse: browse, clock: Date(),
+                                     play: presenter.close(then:), close: { presenter.presented = nil },
+                                     gameID: presentation.gameID)
+                }
+            }
+            .onAppear { presenter.claimPopUps(layer) }
+            .onDisappear { presenter.releasePopUps(layer) }
+    }
+}
+#endif
 
 /// One of an event's channels: logo, name (and number), quality. A live (or
 /// about-to-start) event plays on select; an upcoming one on another channel

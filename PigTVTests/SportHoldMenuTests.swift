@@ -149,18 +149,37 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertEqual(back.row, "g7", "focus goes back to the held row")
     }
 
-    /// #429: both full lists wire it: their rows note the press (a hold never presses), their hold menus' gate keeps the
-    /// held row, and the home brings the list back. Upcoming comes back to its scope and filters.
+    /// #429: both full lists wire it: their rows note the press (a hold never presses). #452 (1.20.1): a hold-menu
+    /// action opens its pop-up over the list, which stays (no gate closing it, no return afterwards).
     func testBothFullListsWireTheHoldRules() throws {
         let upcoming = try SourceFiles.text("SportScheduleViews.swift")
         XCTAssertTrue(upcoming.contains(".buttonStyle(SportGameTileStyle(press: $rowPress))"), "Upcoming's rows note the press")
         XCTAssertTrue(upcoming.contains("if rowPress.take(now: Date()) { press(row) }"), "a hold never presses an Upcoming row")
-        XCTAssertTrue(upcoming.contains("menuThen(place, action)"), "Upcoming's menu keeps its place")
+        XCTAssertTrue(upcoming.contains("menuThen(place, action)"), "Upcoming's menu goes through the home")
         let home = try SourceFiles.text("SportHomePage.swift")
         XCTAssertTrue(home.contains(".buttonStyle(SportGameTileStyle(press: $tilePress))"), "All live games' tiles note the press")
         XCTAssertTrue(home.contains("guard tilePress.take(now: Date()) else { return }"), "a hold never presses a tile")
-        XCTAssertTrue(home.contains("pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)"))
-        XCTAssertTrue(home.contains("if let back { awaitReturn(back) }"), "the list comes back after the action")
+        XCTAssertTrue(home.contains(".environment(\\.sportMenuGate, nil)"), "#452: All live games' menu acts over the list")
+        XCTAssertFalse(home.contains("awaitReturn"), "#452: no closing and reopening of the list")
+    }
+
+    /// #452 (1.20.1): a press opens over a full list only when it opens the Record pop-up (before the game airs, or
+    /// Record when it's listed); Watch and a finished game's recording play, and the player replaces everything, so
+    /// those close the list first. Fails on 1.20.0: no `opensPopUp` (every press closed the list).
+    func testOnlyRecordOpensOverAFullList() throws {
+        XCTAssertTrue(SportGamePress.opensPopUp(.record))
+        XCTAssertTrue(SportGamePress.opensPopUp(.recordWhenListed))
+        XCTAssertFalse(SportGamePress.opensPopUp(.watch))
+        XCTAssertFalse(SportGamePress.opensPopUp(.playRecording(7)))
+        XCTAssertFalse(SportGamePress.opensPopUp(.playRecordingFromStart(7)))
+        XCTAssertFalse(SportGamePress.opensPopUp(.none))
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains("if SportGamePress.opensPopUp(game, app: app) {"), "Upcoming's rows use it")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains(".pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true)"),
+                      "the lists stay under what opens from them")
+        XCTAssertTrue(home.contains("overList(listCard(shown.list).pigPopUpPresentation(width: nil))"),
+                      "on the Apple TV the list's cover presents them over itself")
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad

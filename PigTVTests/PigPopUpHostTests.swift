@@ -79,6 +79,86 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertEqual(log, ["close programme", "dismissed programme"])
     }
 
+    // MARK: A pop-up over a full list (#452, 1.20.1)
+
+    private func presentList(_ host: PigPopUpHost, owner: UUID, key: String = "comingUp", log: @escaping (String) -> Void) {
+        host.present(owner: owner, key: AnyHashable(key), content: AnyView(Text(key)), environment: EnvironmentValues(),
+                     close: { log("close \(key)") }, onDismiss: { log("dismissed \(key)") }, staysUnder: true)
+    }
+
+    /// #452: Record from a Coming up row opens over the list, which stays up under it (never closed, its view kept: the
+    /// same entry); closing Record (a tap outside, Escape) leaves the list up again, open, unchanged. Fails on 1.20.0:
+    /// one slot, so Record closed the list first (`close comingUp`) and the list was gone once Record had closed.
+    func testRecordFromAListOpensOverItAndTheListStaysUp() async throws {
+        let host = host()
+        var log: [String] = []
+        presentList(host, owner: UUID()) { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        let record = try XCTUnwrap(host.entry)
+        XCTAssertEqual(record.key, AnyHashable("record"), "Record opens at once, over the list")
+        XCTAssertTrue(host.under === list, "the list stays, under it")
+        XCTAssertEqual(host.stack.map(\.key), [AnyHashable("comingUp"), AnyHashable("record")])
+        XCTAssertEqual(host.stage, .before, "Record opens from its own start")
+        XCTAssertEqual(host.backdropStage, .open, "the page stays blurred under both")
+        XCTAssertEqual(log, [], "the list was not closed")
+        host.appeared(record.token.id)
+        host.requestClose()
+        XCTAssertEqual(log, ["close record"], "a tap outside closes Record only")
+        XCTAssertTrue(host.blocksPage, "the list still covers the page while Record closes")
+        await settle()
+        XCTAssertTrue(host.entry === list, "the list is up again, the same one")
+        XCTAssertNil(host.under)
+        XCTAssertEqual(host.stage, .open, "open as it was, no second opening")
+        XCTAssertEqual(log, ["close record", "dismissed record"])
+    }
+
+    /// #452: the list's own site letting it go (its page refreshed to nothing, an outside play) closes Record first, its
+    /// binding told, then the list; both dismissals run once.
+    func testTheListGoingClosesWhatIsOverItThenTheList() async throws {
+        let host = host()
+        let listOwner = UUID()
+        var log: [String] = []
+        presentList(host, owner: listOwner) { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.dismiss(owner: listOwner)
+        XCTAssertEqual(log, ["close record"])
+        await settle()
+        XCTAssertNil(host.entry, "both gone")
+        XCTAssertNil(host.under)
+        XCTAssertEqual(log, ["close record", "dismissed record", "dismissed comingUp"])
+    }
+
+    /// #452: one level only: a pop-up replacing the one over the list (Record's swap to another card) closes that one
+    /// and opens over the list, which stays; a list never stacks on a list, nor a pop-up on one that is not a list.
+    func testOneLevelOnlyAndOnlyOverAList() async throws {
+        let host = host()
+        var log: [String] = []
+        presentList(host, owner: UUID()) { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "watch") { log.append($0) }
+        XCTAssertEqual(log, ["close record"], "the top one closes; the list stays")
+        await settle()
+        XCTAssertEqual(host.entry?.key, AnyHashable("watch"), "the next opens over the list")
+        XCTAssertTrue(host.under === list)
+        XCTAssertEqual(log, ["close record", "dismissed record"])
+
+        var flow = PigPopUpFlow()
+        let first = PigPopUpFlow.Token(id: UUID(), owner: UUID(), staysUnder: true)
+        _ = flow.present(first)
+        let second = PigPopUpFlow.Token(id: UUID(), owner: UUID(), staysUnder: true)
+        XCTAssertFalse(flow.opensOver(second), "a list never opens over a list")
+        XCTAssertFalse(flow.opensOver(PigPopUpFlow.Token(id: UUID(), owner: first.owner)), "nor the list's own next one")
+        var plain = PigPopUpFlow()
+        _ = plain.present(PigPopUpFlow.Token(id: UUID(), owner: UUID()))
+        XCTAssertFalse(plain.opensOver(PigPopUpFlow.Token(id: UUID(), owner: UUID())), "never stacked over a card")
+    }
+
     func testTheSameSiteAgainOnlyRefreshesItsContent() throws {
         let host = host()
         let owner = UUID()
