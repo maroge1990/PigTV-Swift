@@ -109,6 +109,17 @@ struct PigTwoWayChoice<Value: Hashable & Sendable>: View {
     }
 }
 
+/// #451 (1.20.1): an invisible touch area at least `minHeight` high, grown above and below the drawn control (never
+/// sideways), so a control drawn under the 44 pt touch minimum (G3: the choice's 32 pt halves, the 40 pt filter pills)
+/// is still easy to tap. Layout is unchanged: only the hit shape is larger. Pure.
+nonisolated struct PigVerticalHitArea: Shape {
+    let minHeight: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: 0, dy: -max(0, (minHeight - rect.height) / 2)))
+    }
+}
+
 /// #405: a half of the two-way choice. TV: the shared focus treatment (the ring outside and a 1.03 lift, `.choice`); the
 /// focus fill is the choice's own (white 16 % on a half that is not chosen; the chosen half keeps its solid fill).
 struct PigChoiceHalfStyle: ButtonStyle {
@@ -135,7 +146,8 @@ struct PigChoiceHalfStyle: ButtonStyle {
             .padding(.horizontal, PigChoiceMetrics.halfHorizontal)
             .frame(height: PigChoiceMetrics.halfHeight)
             .background(PigChoiceLook.fill(chosen: chosen, focused: false).color, in: Capsule())
-            .contentShape(Capsule())
+            // #451 (1.20.1): a 32 pt half answers a touch over 44 pt (above and below only: its neighbour is 6 pt away).
+            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
             .opacity(PigChoiceLook.opacity(enabled: enabled) * PigPress.opacity(pressed: configuration.isPressed))
         #endif
     }

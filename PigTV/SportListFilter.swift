@@ -62,6 +62,8 @@ struct SportListFilterPill: View {
             // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
             .frame(height: SportUpcomingMetrics.pillHeight)
             .background(Color.pigRaised, in: Capsule())
+            // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
+            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
             #endif
         }
         #if os(tvOS)

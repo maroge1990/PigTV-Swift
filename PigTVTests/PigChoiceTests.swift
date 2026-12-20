@@ -58,6 +58,28 @@ final class PigChoiceTests: XCTestCase {
                        "both platforms' halves take the half height")
     }
 
+    /// #451 (1.20.1): on the iPad G3 draws the halves 32 pt and the pills 40 pt, under the 44 pt touch minimum; each answers
+    /// a touch over at least 44 pt, grown above and below only (nothing drawn, the layout unchanged: the height test above
+    /// still measures 40). Fails before this: no `PigVerticalHitArea`, the halves' hit shape was their 32 pt capsule.
+    func testTheIPadHalvesAndPillsAreAtLeastFortyFourToTouch() throws {
+        for drawn in [PigChoiceMetrics.halfHeight, SportUpcomingMetrics.pillHeight] {
+            let hit = PigVerticalHitArea(minHeight: PigTouch.minTarget).path(in: CGRect(x: 0, y: 0, width: 120, height: drawn))
+                .boundingRect
+            XCTAssertGreaterThanOrEqual(hit.height, 44, "drawn \(drawn)")
+            XCTAssertEqual(hit.width, 120, "never wider: the halves are 6 pt apart")
+            XCTAssertEqual(hit.midY, drawn / 2, accuracy: 0.01, "grown evenly above and below")
+        }
+        let tall = PigVerticalHitArea(minHeight: 44).path(in: CGRect(x: 0, y: 0, width: 80, height: 56)).boundingRect
+        XCTAssertEqual(tall.height, 56, "a control already 44 or more keeps its own shape")
+        #if !os(tvOS)
+        XCTAssertEqual(PigChoiceMetrics.halfHeight, 32, "drawn as G3")
+        XCTAssertEqual(SportUpcomingMetrics.pillHeight, 40, "drawn as G3")
+        #endif
+        let hitShape = ".contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))"
+        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("PigChoice.swift")).contains(hitShape), "the iPad halves")
+        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift")).contains(hitShape), "the iPad pills")
+    }
+
     func testEachHalfsLookByState() {
         // Chosen: solid, dark semibold words, focused or not (it stays white while focus is on the other half).
         for focused in [false, true] {
