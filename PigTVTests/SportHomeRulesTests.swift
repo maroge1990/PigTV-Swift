@@ -320,12 +320,14 @@ final class SportHomeRulesTests: XCTestCase {
             XCTAssertEqual(grid.sizes, R.sizes(grid.device), "the sizes never follow the width")
         }
         // A grid 500 pt wide (the window less the pop-up's margins and padding): two across; 335: one.
-        let five = R.pad(screenWidth: 500 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12)
+        let five = R.pad(screenWidth: 500 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                         fillsScreen: false)
         XCTAssertEqual(five.width, 500)
         XCTAssertEqual(five.columns, 2)
         XCTAssertEqual(five.rows, 6)
         XCTAssertGreaterThanOrEqual(five.columnWidth, R.sizes(.pad11).minimumWidth)
-        let three = R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12)
+        let three = R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                          fillsScreen: false)
         XCTAssertEqual(three.columns, 1)
         XCTAssertEqual(three.rows, 12)
         XCTAssertEqual(three.sizes, R.sizes(.pad11))
@@ -349,19 +351,64 @@ final class SportHomeRulesTests: XCTestCase {
             XCTAssertEqual(layout.metrics.fixed, R.home(device), "the sizes never follow the width")
         }
         // A split view's 500 pt: two across; 335 pt: one. Each card keeps the family's least width.
-        let half = SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11)
+        let half = SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11, fillsScreen: false)
         XCTAssertEqual(half.perRow, 2)
         XCTAssertEqual(half.across(span: 1), 2)
         XCTAssertEqual(half.cardWidth, 242)
-        let narrow = SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11)
+        let narrow = SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11, fillsScreen: false)
         XCTAssertEqual(narrow.perRow, 1)
         XCTAssertEqual(narrow.cardWidth, 335)
         XCTAssertTrue(narrow.scrolls, "nine cards one above another: the page scrolls")
         // A landscape window too narrow for three lanes stacks them.
-        let short = SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11)
+        let short = SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11, fillsScreen: false)
         XCTAssertTrue(short.stacked)
         XCTAssertEqual(short.perRow, 2)
         XCTAssertGreaterThanOrEqual(short.cardWidth, R.home(.pad11).minimumWidth)
+        #endif
+    }
+
+    /// #448 (Codex fix check): a full-screen iPad mini in portrait (744 x 1133) is narrower than the least card width
+    /// (224 pt home cards against 237, 208 pt pop-up cards against 229), yet it is the whole screen: it keeps today's
+    /// three across, as every full-screen iPad does. Only a window narrower than its screen (split view, Stage Manager)
+    /// puts fewer across; the same widths in such a window still do. Fails on 754: the cut-off was by width alone, so
+    /// the mini dropped to two across (`fillsScreen` and `SportWindow` did not exist).
+    func testAFullScreenIPadMiniKeepsThreeAcrossOnlyANarrowerWindowPutsFewer() throws {
+        typealias R = SportLiveGridRules
+        let mini = R.pad(screenWidth: 744, screenHeight: 1133, count: 12)
+        XCTAssertEqual(mini.columns, 3, "the full screen: three across, as today")
+        XCTAssertEqual(mini.columnWidth, 208)
+        XCTAssertEqual(mini.sizes, R.sizes(.pad11))
+        XCTAssertEqual(R.pad(screenWidth: 744, screenHeight: 1133, count: 12, fillsScreen: false).columns, 2,
+                       "the same width in a narrower window (Stage Manager on a larger iPad): two")
+        XCTAssertEqual(R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                             fillsScreen: false).columns, 1)
+        XCTAssertEqual(R.pad(screenWidth: 1133, screenHeight: 744, count: 12).columns, 3, "the mini in landscape")
+
+        // Full screen or not, by the window against its screen (within a point); no screen known: full.
+        XCTAssertTrue(SportWindow.fillsScreen(window: 744, screen: 744))
+        XCTAssertTrue(SportWindow.fillsScreen(window: 743.5, screen: 744))
+        XCTAssertFalse(SportWindow.fillsScreen(window: 507, screen: 1032), "a split view")
+        XCTAssertFalse(SportWindow.fillsScreen(window: 744, screen: 1376), "a Stage Manager window")
+        XCTAssertTrue(SportWindow.fillsScreen(window: 335, screen: nil))
+
+        #if os(iOS)
+        // The home: the mini's portrait content (744 less 20 a side) three across at 224, as today; the same width in a
+        // narrower window two across.
+        let home = SportHomeLayout.make(width: 704, height: 1009, portrait: true, device: .pad11)
+        XCTAssertEqual(home.perRow, 3)
+        XCTAssertEqual(home.cardWidth, 224)
+        XCTAssertEqual(home.metrics.fixed, R.home(.pad11))
+        XCTAssertEqual(SportHomeLayout.make(width: 704, height: 1009, portrait: true, device: .pad11, fillsScreen: false).perRow, 2)
+        XCTAssertFalse(SportHomeLayout.make(width: 1093, height: 609, portrait: false, device: .pad11).stacked,
+                       "the mini in landscape: three lanes side by side")
+        // And the narrow cases: 500 pt two across, 335 pt one, a short landscape window stacked.
+        XCTAssertEqual(SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11, fillsScreen: false).perRow, 2)
+        XCTAssertEqual(SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11, fillsScreen: false).perRow, 1)
+        XCTAssertTrue(SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11, fillsScreen: false).stacked)
+        // The views pass whether the window is the screen.
+        let page = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(page.contains("fillsScreen: fills)"))
+        XCTAssertTrue(page.contains("fillsScreen: SportWindow.fillsScreen(width: Double(proxy.size.width)))"))
         #endif
     }
 

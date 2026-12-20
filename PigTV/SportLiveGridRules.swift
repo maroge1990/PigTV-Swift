@@ -132,6 +132,7 @@ nonisolated enum SportLiveGridRules {
     /// #448 (Codex R2, medium): how many cards go across `width` (`most` at most, then fewer, at least one) with `gap`
     /// between them, each at least `minimum` wide (`Sizes.minimumWidth`).
     static func fittingColumns(width: Double, gap: Double, minimum: Double, most: Int = 3) -> Int {
+        // (Codex fix check: used only for a window narrower than the screen; a full screen keeps its columns.)
         for count in stride(from: most, to: 1, by: -1)
         where ((width - Double(count - 1) * gap) / Double(count)).rounded(.down) >= minimum {
             return count
@@ -245,7 +246,9 @@ nonisolated enum SportLiveGridRules {
     /// larger than the window less the margin) less its padding and the header. A list longer than the room scrolls
     /// under the pop-up's bottom edge (no padding there: the cut row is the only cue); a shorter one shows every row and
     /// the pop-up gets shorter (the cards keep their height).
-    static func pad(screenWidth width: Double, screenHeight height: Double, count: Int) -> Grid {
+    /// `fillsScreen` (#448, Codex fix check): the window is the whole screen: three across, as today, on every iPad (a
+    /// mini in portrait too); only a narrower window (split view, Stage Manager) puts fewer across.
+    static func pad(screenWidth width: Double, screenHeight height: Double, count: Int, fillsScreen: Bool = true) -> Grid {
         let device = Self.padDevice(width: width, height: height)
         let fixed = Self.sizes(device)
         let between = Self.gap(device)
@@ -257,7 +260,8 @@ nonisolated enum SportLiveGridRules {
         let room = max(0, popUpHeight - padding - padHeader - padHeaderGap)
         // #448 (Codex R2, medium): three across while each card keeps a usable name, else two, else one (a narrow split
         // view gave three 101 pt cards); the sizes stay Board F's.
-        let across = Self.fittingColumns(width: inner, gap: between, minimum: fixed.minimumWidth)
+        // #448 (Codex fix check): never on a full screen (an iPad mini's portrait 208 pt cards stay three across).
+        let across = fillsScreen ? Self.columns : Self.fittingColumns(width: inner, gap: between, minimum: fixed.minimumWidth)
         let rowCount = count <= 0 ? 0 : (count + across - 1) / across
         let full = Self.fullHeight(rows: rowCount, sizes: fixed, gap: between)
         let scrolls = full > room

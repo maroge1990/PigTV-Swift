@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UIKit
 
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a
@@ -60,12 +61,15 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
     /// #448 (1.20.1): `device` picks the card family's fixed set (`SportLiveGridRules.home`); nil keeps the derived sizes.
+    /// `fillsScreen` (#448, Codex fix check): the window is the whole screen: today's columns on every iPad (a mini in
+    /// portrait too); only a narrower window (split view, Stage Manager) puts fewer across or stacks the lanes.
     static func make(width: Double, height: Double, portrait: Bool,
-                     device: SportLiveGridRules.Device? = nil) -> SportHomeLayout {
+                     device: SportLiveGridRules.Device? = nil, fillsScreen: Bool = true) -> SportHomeLayout {
         let family = device.map(SportLiveGridRules.home)
         let least = minimumCardHeight(family)
         // #448 (Codex R2, medium): a card keeps a usable team name (`minimumWidth`); the sizes never follow the width.
-        let leastWidth = family?.minimumWidth ?? 0
+        // Codex fix check: only in a window narrower than the screen.
+        let leastWidth = fillsScreen ? 0 : family?.minimumWidth ?? 0
         let laneCard = ((width - 2 * gap) / 3).rounded(.down)
         // A landscape window too narrow for three lanes side by side stacks them, as portrait does.
         if portrait || laneCard < leastWidth {
@@ -110,6 +114,26 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait (#448 Codex R2: fewer in
     /// a narrow window, `perRow`).
     func across(span: Int) -> Int { stacked ? perRow : span }
+}
+
+/// #448 (Codex fix check): whether the app's window is the whole screen's width. Only a narrower window (split view,
+/// Stage Manager) puts fewer Sport cards across (`SportHomeLayout.make`, `SportLiveGridRules.pad`): every full-screen
+/// iPad keeps today's columns, an iPad mini in portrait (744 pt, 208 pt pop-up cards) too.
+enum SportWindow {
+    /// Pure: `window` is the screen's width (`screen`, in the same orientation) to within a point; no screen known: yes.
+    nonisolated static func fillsScreen(window: Double, screen: Double?) -> Bool {
+        guard let screen, screen > 0 else { return true }
+        return window >= screen - 1
+    }
+
+    #if os(iOS)
+    /// The app's window `width` against its scene's screen now.
+    @MainActor static func fillsScreen(width: Double) -> Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return fillsScreen(window: width, screen: scene.map { Double($0.screen.bounds.width) })
+    }
+    #endif
 }
 
 /// Which full list is up.
@@ -336,11 +360,17 @@ struct SportHomePage: View {
         let portrait = !metrics.landscape
         // #448 (E2): the 13-inch's or the 11-inch's card family, by the window (`PadMetrics.size`).
         let device = SportLiveGridRules.padDevice(width: Double(size.width), height: Double(size.height))
+        // #448 (Codex fix check): fewer cards across only in a window narrower than the screen.
+        let fills = SportWindow.fillsScreen(width: Double(size.width))
         #endif
         let stale = model.state.isStale
         let room = CGSize(width: size.width - inset.leading - inset.trailing,
                           height: size.height - inset.top - (stale ? SportHomeLayout.notice : 0))
-        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait, device: device)
+        #if os(tvOS)
+        let fills = true
+        #endif
+        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait, device: device,
+                                          fillsScreen: fills)
         VStack(alignment: .leading, spacing: 0) {
             switch model.state {
             case .loading:
@@ -669,7 +699,8 @@ struct SportHomePage: View {
             // its sizes are Board F's fixed numbers, chosen by the window's size (`SportLiveGridRules.pad`).
             GeometryReader { proxy in
                 let grid = SportLiveGridRules.pad(screenWidth: Double(proxy.size.width),
-                                                  screenHeight: Double(proxy.size.height), count: games.count)
+                                                  screenHeight: Double(proxy.size.height), count: games.count,
+                                                  fillsScreen: SportWindow.fillsScreen(width: Double(proxy.size.width)))
                 PadCard(width: .wide, chrome: false, maxHeight: grid.popUpHeight, close: { list = nil }) {
                     SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
                                      grid: grid, arriveAt: arrival) { game in
