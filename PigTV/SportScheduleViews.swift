@@ -169,6 +169,10 @@ struct SportUpcomingCard: View {
     /// #429 (1.19.0): a hold-menu action that opens another pop-up: closes this one, runs it, and opens this one again at
     /// `Place` once that pop-up has gone. Nil: `closeThen`.
     var menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil
+    /// #452 (Codex R1, high): a session's Record that failed after its answer came in: the Record pop-up with the error
+    /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
+    /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
+    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
     @ObservedObject private var events: SportModel
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
@@ -193,6 +197,7 @@ struct SportUpcomingCard: View {
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
          menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil,
+         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
@@ -202,6 +207,7 @@ struct SportUpcomingCard: View {
         self.flow = flow
         self.arriveAt = resume?.row ?? arriveAt
         self.menuThen = menuThen
+        self.failureThen = failureThen
         self.closeThen = closeThen
         _scope = State(initialValue: resume?.scope ?? .following)
         #if DEBUG
@@ -699,6 +705,7 @@ struct SportUpcomingCard: View {
             return
         }
         let request = found.request, event = found.event, game = found.game, id = session.id
+        let failureThen = failureThen
         busy.insert(id)
         Task {
             let made = await browse.record(request, airing: airing, before: nil, after: nil, keepsBooking: true)
@@ -707,7 +714,9 @@ struct SportUpcomingCard: View {
             guard !browse.isRetired, app.browse === browse else { return }
             let error = browse.actionError ?? "The recording could not be scheduled."
             // #452 (1.20.1): the Record pop-up with its error opens over the list, which stays.
-            app.record(event, game: game, error: error)
+            // #452 (Codex R1, high): only through this opening of the list, and only with nothing over it: the answer can
+            // come after the viewer closed Upcoming and opened another Record card, which it must never close.
+            failureThen? { app.record(event, game: game, error: error) }
         }
     }
 }

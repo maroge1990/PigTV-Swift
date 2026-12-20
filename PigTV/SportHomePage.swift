@@ -98,6 +98,19 @@ struct SportHomeListRequest: Identifiable, Equatable {
     var id: String { "\(list.rawValue).\(generation)" }
 }
 
+/// #452 (Codex R1, high): a Coming up session's Record that failed late (its answer after the viewer moved on). Since
+/// 1.20.1 its Record pop-up with the error opens over the list instead of closing it first, so it no longer went through
+/// the opening's `closeThen` check: an answer that came after the viewer closed Upcoming and opened another Record card
+/// closed that card and queued the error for the old game. Now it shows only while the opening that sent it is still the
+/// list up and nothing is over it (the app presenter idle: nothing open, closing or waiting; no Choose quality); else it
+/// is dropped (the session simply stays unmarked), never closing or replacing a newer pop-up.
+enum SportUpcomingLateFailure {
+    static func shows(opening: Int, current: SportHomeListRequest?, presenter: AppPresenter, sportPageUp: Bool) -> Bool {
+        guard let current, current.list == .comingUp, current.generation == opening else { return false }
+        return presenter.idle && !sportPageUp
+    }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
@@ -525,6 +538,12 @@ struct SportHomePage: View {
                                              arriveAt: arrival,
                                              menuThen: { _, action in
                                                  guard list?.list == .comingUp, list?.generation == owner else { return }
+                                                 action()
+                                             },
+                                             failureThen: { action in
+                                                 // #452 (Codex R1, high): only this opening, with nothing over it.
+                                                 guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,
+                                                                                      sportPageUp: presenter?.presented != nil) else { return }
                                                  action()
                                              }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }

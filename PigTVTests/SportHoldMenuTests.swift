@@ -182,6 +182,61 @@ final class SportHoldMenuTests: XCTestCase {
                       "on the Apple TV the list's cover presents them over itself")
     }
 
+    private func recordCard(_ title: String, channel id: String) -> RecordRequest {
+        let programme = GuideProgramme(title: title, description: nil, startTime: (now.timeIntervalSince1970 + 3600) * 1000,
+                                       endTime: (now.timeIntervalSince1970 + 7200) * 1000)
+        let channel = GuideChannel(rawID: id, sourceId: 1, name: id, logo: nil, category: nil, programmes: [])
+        return RecordRequest(title: title, airings: [.init(channel: channel, programme: programme)])
+    }
+
+    /// #452 (Codex R1, high): a session's Record whose failing answer is held back until the viewer has closed Coming up
+    /// and opened another game's Record card. The late failure goes through its opening's gate, which refuses: the newer
+    /// card stays up, nothing is queued behind it, and the old game's error never shows. Fails on 746: no gate (the
+    /// failure called `app.record` directly, which closed the newer card and queued the old game's error).
+    func testALateRecordFailureNeverReplacesANewerRecordCard() async throws {
+        let presenter = AppPresenter()
+        let owner = 1
+        var list: SportHomeListRequest? = SportHomeListRequest(list: .comingUp, generation: owner)
+        let older = recordCard("Swans v Cats", channel: "fox-old")
+        let newer = recordCard("Lions v Hawks", channel: "fox-new")
+        // The Record is sent; its failing answer is held until the viewer has moved on.
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        // Meanwhile: Coming up closed, and another game's Record card opened.
+        list = nil
+        presenter.present(.record(newer))
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made, "the Record failed")
+        if SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false) {
+            var failed = older
+            failed.error = "The recording could not be scheduled."
+            presenter.present(.record(failed))
+        }
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(newer).id, "the newer Record card stays")
+        XCTAssertNil(presenter.queued, "no error waits behind it")
+        XCTAssertFalse(presenter.idle)
+        // Coming up opened again (a newer opening) with the newer card still up: still refused.
+        list = SportHomeListRequest(list: .comingUp, generation: owner + 1)
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false))
+        // The same opening still up, with something over it (a pop-up, or Choose quality): refused; with nothing: shown.
+        list = SportHomeListRequest(list: .comingUp, generation: owner)
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false))
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: AppPresenter(), sportPageUp: true))
+        XCTAssertTrue(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: AppPresenter(), sportPageUp: false))
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: SportHomeListRequest(list: .live, generation: owner),
+                                                      presenter: AppPresenter(), sportPageUp: false))
+        // The card's failure goes through the gate, never straight to `app.record`.
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains("failureThen? { app.record(event, game: game, error: error) }"))
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,"))
+    }
+
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
     /// neither All live games nor Upcoming came back on it (both reopened at the top, the held row below the fold). Both
     /// iPad lists now get the target and scroll it into view; a row the list no longer shows scrolls nowhere. (The
