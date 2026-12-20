@@ -197,6 +197,9 @@ def walk(node, suite, ui):
     if kind == "Test Suite": suite = node.get("name")
     if kind == "Test Case" and suite and ui:
         res.setdefault(suite, set()).add(node.get("result", ""))
+    if kind == "Failure Message":
+        # the assert text, which the quiet run never prints and the cleanup deletes with the bundle
+        print("FAILURE %s %s :: %s" % (platform, suite, node.get("name", "")[:600]))
     for child in node.get("children", []): walk(child, suite, ui)
 for node in json.load(sys.stdin).get("testNodes", []): walk(node, None, False)
 for suite, rs in sorted(res.items()):
