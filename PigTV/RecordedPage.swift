@@ -2,7 +2,8 @@ import SwiftUI
 
 // 1.17.0 (BRIEF-1.17.0, Mocks 12-18): Recordings › Recorded on the Apple TV and the iPad. The header ("Recordings" and
 // the section strip Recorded / Scheduled N / Recurring N, the filter pill at the right), then Continue watching (partly
-// watched, newest first, the fourth card peeking) and the library: a four-column grid of Sport-home cards, one per
+// watched, newest first, the fourth card peeking) and the library: a grid of Sport-home cards (#460: the hub's card, three
+// across), one per
 // recording, event (a game's or weekend's parts) or series (a programme's episodes on one channel). A press plays by its
 // context (`RecordedRules.press`); a hold opens the centred menu (Mock 17); a group opens its panel at the right (Mocks
 // 13, 15); the filter is a right panel too (Mock 16). Select several (Mock 18) deletes at once with one Undo. What each
@@ -10,33 +11,67 @@ import SwiftUI
 // 1.18.0 (BRIEF-1.18.0, Mocks 20-22): Scheduled N and Recurring N show their sections in the page's place
 // (`RecordingsScheduledSection`, `RecordingsRecurringSection`); the filter and Downloads are Recorded's alone.
 
-/// The page's sizes from its width: four library columns, Continue watching three cards and a peek.
+/// The page's sizes from its size. #460 (Board H, H1; Mark): the Sport hub's card (`SportHomeLayout` for the same room:
+/// its width, height and the device's card family), three library columns with more rows peeking below, and Continue
+/// watching three cards and a peek of the fourth.
 nonisolated struct RecordedLayout: Equatable, Sendable {
     let width: CGFloat
+    /// #460: the page's height (the room under the iPad's content top, as the hub's), for the hub's card height.
+    var height: CGFloat = 0
 
     #if os(tvOS)
     static let margin: CGFloat = 80
-    static let gap: CGFloat = 40
     static let top: CGFloat = 0
     #else
-    var margin: CGFloat { CGFloat(PadMetrics(width: Double(width), height: 0).margin) }
-    static let gap: CGFloat = 16
+    /// #460: by the window, as the hub's (a 13-inch in portrait keeps its 24).
+    var margin: CGFloat { CGFloat(window.margin) }
+    private var window: PadMetrics { PadMetrics(width: Double(width), height: Double(height) + PadMetrics.contentTop) }
     /// 1.20.0 (#441): nothing of its own. The page sits inside the top safe area, so `PadMetrics.contentTop` (100, from
     /// the screen's top) added here came below the status bar and tab bar inset too and started the strip near y 216; the
     /// host's `padTabRootTop` now puts the strip at y 100 in window points, as on Sport, TV Guide and Settings.
     static let top: CGFloat = 0
     #endif
+    /// #460: the hub's gap between cards (was 40 on the Apple TV), so three hub cards fit across.
+    static let gap = CGFloat(SportHomeLayout.gap)
+    /// #460: how much of Continue watching's fourth card shows at the right edge (a share of a card).
+    static let continuePeek: CGFloat = 0.3
 
     #if os(tvOS)
     var margin: CGFloat { Self.margin }
     #endif
     var content: CGFloat { max(0, width - 2 * margin) }
-    var columns: Int { 4 }
-    var cardWidth: CGFloat { max(0, (content - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)) }
-    var cardHeight: CGFloat { (cardWidth * 0.56).rounded() }
-    /// Continue watching: three whole cards and a third of the fourth.
-    var continueWidth: CGFloat { max(0, (content - Self.gap * 3) / 3.3) }
-    var continueHeight: CGFloat { (continueWidth * 0.5).rounded() }
+    var columns: Int { 3 }
+    /// The card family's device: the iPad's by its window (the page starts `PadMetrics.contentTop` below its top).
+    var device: SportLiveGridRules.Device {
+        #if os(tvOS)
+        .tv
+        #else
+        SportLiveGridRules.padDevice(width: window.width, height: window.height)
+        #endif
+    }
+    var portrait: Bool {
+        #if os(tvOS)
+        false
+        #else
+        height > width
+        #endif
+    }
+    /// The Sport hub's layout for this room: its card is the Recordings card.
+    var hub: SportHomeLayout {
+        SportHomeLayout.make(width: Double(content), height: Double(height), portrait: portrait, device: device)
+    }
+    var cardWidth: CGFloat { CGFloat(hub.cardWidth) }
+    var cardHeight: CGFloat { CGFloat(hub.cardHeight) }
+    var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: cardWidth, height: cardHeight, fixed: hub.family) }
+    /// Continue watching: three whole cards and `continuePeek` of the fourth, at the hub's card height and family.
+    var continueWidth: CGFloat {
+        let whole = CGFloat(RecordedRules.continueWhole)
+        return max(0, ((content - Self.gap * whole) / (whole + Self.continuePeek)).rounded(.down))
+    }
+    var continueHeight: CGFloat { cardHeight }
+    var continueMetrics: SportHomeCardMetrics {
+        SportHomeCardMetrics(width: continueWidth, height: continueHeight, fixed: hub.family)
+    }
     var panelWidth: CGFloat {
         #if os(tvOS)
         760
@@ -160,11 +195,13 @@ struct RecordedPage<Other: View>: View {
         for item in shelf {
             let game = RecordingsTV.game(for: item, in: games)
             let teams = RecordingTeams.match(item, games: games, known: known)?.map(\.name) ?? []
-            let league = game?.league
+            // #460: the recording's own league and sport (server 3.15.0) once the front page no longer has its game.
+            let own = RecordedRules.ownLeague(item)
+            let league = game?.league ?? own.league
             var facts = RecordedRules.Facts()
-            facts.isSport = RecordingsTV.isSport(item, games: games)
+            facts.isSport = RecordingsTV.isSport(item, games: games) || own.league != nil || own.sport != nil
             facts.league = league.map { SportLabels.label($0, in: labels) }
-            if let league, let front { facts.sport = SportFrontLayout.sport(of: league, in: front) }
+            if let league, let front { facts.sport = SportFrontLayout.sport(of: league, in: front) } else { facts.sport = own.sport }
             facts.teams = teams
             facts.followed = game?.followed == true
                 || teams.contains { team in follows.contains { RecordingTeams.same(team, $0) || RecordingTeams.same($0, team) } }
@@ -209,7 +246,7 @@ struct RecordedPage<Other: View>: View {
         look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) }
         look.isSport = facts.isSport
         look.followed = facts.followed
-        look.league = game?.league
+        look.league = game?.league ?? card.league // #460: the recording's own league once the game has gone
         if facts.isSport {
             look.competition = card.competition ?? facts.league
             look.sides = card.sides
@@ -245,7 +282,7 @@ struct RecordedPage<Other: View>: View {
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
         let continuing = filter.isActive || selecting ? [] : RecordedRules.continueWatching(shelf, progress: progress)
         return GeometryReader { proxy in
-            let layout = RecordedLayout(width: proxy.size.width)
+            let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height)
             ZStack(alignment: .trailing) {
                 page(layout: layout, tiles: tiles, library: library, continuing: continuing, filter: filter, facts: facts)
                     .opacity(panel == nil ? 1 : 0.45)
@@ -469,8 +506,8 @@ struct RecordedPage<Other: View>: View {
                     ForEach(items) { item in
                         let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
                         cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)),
-                                   metrics: SportHomeCardMetrics(width: layout.continueWidth, height: layout.continueHeight),
-                                   continuing: true, facts: facts, selectTile: RecordedRules.tile(containing: item.id, in: tiles))
+                                   metrics: layout.continueMetrics, facts: facts,
+                                   selectTile: RecordedRules.tile(containing: item.id, in: tiles))
                     }
                 }
                 .padding(.vertical, PigSpacing.s)
@@ -500,14 +537,14 @@ struct RecordedPage<Other: View>: View {
                     .padding(.vertical, PigSpacing.l)
                     .accessibilityIdentifier("recorded.library.empty")
             } else {
-                let metrics = SportHomeCardMetrics(width: layout.cardWidth, height: layout.cardHeight)
+                let metrics = layout.metrics
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.cardWidth), spacing: RecordedLayout.gap, alignment: .top),
                                          count: layout.columns),
                           alignment: .leading, spacing: RecordedLayout.gap) {
                     ForEach(library) { tile in
                         let lead = facts(tile.lead)
                         cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
-                                   metrics: metrics, continuing: false, facts: facts)
+                                   metrics: metrics, facts: facts)
                     }
                 }
                 #if os(tvOS)
@@ -520,16 +557,19 @@ struct RecordedPage<Other: View>: View {
     }
 
     private func cardButton(_ tile: RecordedRules.Tile, id: String, look: RecordedLook, metrics: SportHomeCardMetrics,
-                            continuing: Bool, facts: @escaping (Recording) -> RecordedRules.Facts,
+                            facts: @escaping (Recording) -> RecordedRules.Facts,
                             selectTile: RecordedRules.Tile? = nil) -> some View {
         let state = RecordedRules.state(tile, progress: progress)
         let selected: Bool? = selecting ? selection.contains(tile) : nil
+        let lead = facts(tile.lead)
+        // #460 (Board H, H1): the Sport hub's card, from the recording's own league and colours.
+        let card = RecordedRules.hubCard(tile, state: state, isSport: lead.isSport, followed: lead.followed, front: front,
+                                         labels: model.sportFront.labels, progress: progress)
         return Button {
             guard gate.pressed(at: Date()) else { return }
             if selecting { selection.toggle(tile) } else { press(tile, look: look) }
         } label: {
-            RecordedCard(tile: tile, look: look, state: state, client: model.client, metrics: metrics, continuing: continuing,
-                         selected: selected, progressWords: progressWords(tile), watchedWords: RecordedRules.watchedWords(tile, progress: progress))
+            RecordedCard(card: card, client: model.client, metrics: metrics, selected: selected)
         }
         .buttonStyle(SportGameTileStyle())
         .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in
@@ -543,12 +583,6 @@ struct RecordedPage<Other: View>: View {
         .accessibilityLabel(RecordedCard.words(tile: tile, look: look, state: state, selected: selected))
         .accessibilityAddTraits(selected == true ? .isSelected : [])
         .accessibilityIdentifier("recorded.card.\(id)")
-    }
-
-    private func progressWords(_ tile: RecordedRules.Tile) -> (words: String, fraction: Double)? {
-        let item = tile.lead
-        guard !tile.isGroup, let fraction = progress(item).fraction, let total = item.duration_sec, total > 0 else { return nil }
-        return (RecordedRules.progressWords(position: item.position_sec ?? 0, duration: total), fraction)
     }
 
     // MARK: Press (item 3)
@@ -813,104 +847,49 @@ struct RecordedPill: View {
     }
 }
 
-/// A library or Continue watching card (Mock 12): Sport-home style. Top line: the competition (a show's channel) and the
-/// day, or the red dot and "Recording" while it records. Then the two sides (badges, names, the followed star), an
-/// event's logo and title, or a show's art and title. Bottom: the pink "Unwatched", the progress ("38 min of 1 h 30 min"
-/// and the bar), "Watched" (the card dimmed), or a group's parts and how many are watched.
+/// A library or Continue watching card. #460 (Board H, H1; Mark): the Sport hub's card itself (`SportHomeCard`, from
+/// `RecordedRules.hubCard`): the competition top left, the length (a group's parts, or the red "Recording" with the rose
+/// dot while it records) top right, the sides or the event, the team tints and line art, the pink bar on the foot. A
+/// watched card keeps its full colour with a full bar (it was dimmed to 60 %). Select several: the tint and the tick.
 struct RecordedCard: View {
-    let tile: RecordedRules.Tile
-    let look: RecordedLook
-    let state: RecordedRules.WatchState
+    let card: RecordedRules.HubCard
     let client: APIClient
     let metrics: SportHomeCardMetrics
-    let continuing: Bool
-    /// Select several: chosen (pink outline and tick) or not; nil when not selecting.
+    /// Select several: chosen (tint and tick) or not; nil when not selecting.
     let selected: Bool?
-    let progressWords: (words: String, fraction: Double)?
-    let watchedWords: String
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            SportHomeTopLine(left: look.competition, right: tile.isRecording ? RecordedRules.recordingWord : look.day,
-                             live: tile.isRecording, metrics: metrics)
-            Spacer(minLength: PigSpacing.xs)
-            middle
-            Spacer(minLength: PigSpacing.xs)
-            bottom
-        }
-        .padding(metrics.padding)
-        .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
-        .background { SportHomeCardSurface(league: look.league, followed: look.followed) }
-        .clipShape(shape)
-        .opacity(state == .watched && selected == nil ? 0.6 : 1)
-        .overlay {
-            // #344 / S7 (Mac gate, 1.18.1): chosen is a tint, never an outline (the tick says it too).
-            if selected == true {
-                shape.fill(Color.pigSelection).allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if let selected {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: metrics.name))
-                    .foregroundStyle(selected ? Color.pigAccent : Color.pigSecondary)
-                    .padding(metrics.padding * 0.5)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var middle: some View {
-        if look.sides.count == 2 {
-            VStack(alignment: .leading, spacing: metrics.padding * 0.6) {
-                ForEach(0..<2, id: \.self) { index in
-                    SportHomeSideRow(name: look.sides[index].name, logo: look.sides[index].cachedLogo, league: look.league ?? "",
-                                     followed: look.followedSides.contains(index), client: client, metrics: metrics)
+        // The tick takes the top right while choosing (a recording now is never chosen, so only a length goes).
+        SportHomeCard(left: card.left, corner: selected == nil ? card.corner : .length(nil), content: content,
+                      league: card.league, client: client, metrics: metrics, fill: card.fill, art: card.art,
+                      progress: card.progress, checksContrast: true,
+                      badgeFallback: card.isSport ? SportBadgeFallback(competitionLogo: card.logo, sport: card.art) : nil)
+            .overlay {
+                // #344 / S7 (Mac gate, 1.18.1): chosen is a tint, never an outline (the tick says it too).
+                if selected == true {
+                    shape.fill(Color.pigSelection).allowsHitTesting(false)
                 }
             }
-        } else if look.isSport {
-            SportHomeEventLines(title: look.title, subtitle: tile.isGroup ? nil : look.subtitle, logo: look.logo,
-                                client: client, metrics: metrics)
-        } else {
-            HStack(spacing: metrics.padding) {
-                // Programme art or the channel's (never a frame grab, never sample art).
-                RecordingArt(item: tile.lead, teams: nil, client: client, badge: metrics.badge)
-                    .frame(width: metrics.base * 0.62, height: metrics.base * 0.36)
-                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
-                Text(look.title).font(.system(size: metrics.title, weight: .bold)).lineLimit(2)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var bottom: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
-            if tile.isGroup {
-                Text(RecordedRules.partsWords(tile)).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary)
-            }
-            switch state {
-            case .unwatched:
-                Text(RecordedRules.unwatchedWord).font(.system(size: metrics.bottom, weight: .bold)).foregroundStyle(Color.pigAccentText)
-            case .watched:
-                Text(RecordingActions.watchedTitle(watched: false)).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary)
-            case .recording:
-                EmptyView()
-            case .inProgress:
-                if tile.isGroup {
-                    Text(watchedWords).font(.system(size: metrics.bottom)).foregroundStyle(Color.pigSecondary).pigFigures()
+            .overlay(alignment: .topTrailing) {
+                if let selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: metrics.liveName))
+                        .foregroundStyle(selected ? Color.pigAccent : Color.pigSecondary)
+                        .padding(metrics.padding * 0.5)
+                        .accessibilityHidden(true)
                 }
             }
-            Spacer(minLength: 0)
+    }
+
+    private var content: SportHomeCard.Content {
+        guard card.sides.count == 2 else {
+            return .event(title: card.title, subtitle: card.subtitle, logo: card.logo, followed: card.followed)
         }
-        .lineLimit(1)
-        if let progressWords, state == .inProgress {
-            VStack(alignment: .leading, spacing: metrics.padding * 0.4) {
-                Text(progressWords.words).font(.system(size: metrics.bottom, weight: .bold)).pigFigures().lineLimit(1)
-                RecordedBar(fraction: progressWords.fraction, height: metrics.bar)
-            }
-        }
+        return .sides(card.sides.indices.map { index in
+            SportHomeCard.Side(name: card.sides[index].name, logo: card.sides[index].cachedLogo,
+                               followed: card.followedSides.contains(index))
+        })
     }
 
     /// VoiceOver: what the card shows, in reading order.

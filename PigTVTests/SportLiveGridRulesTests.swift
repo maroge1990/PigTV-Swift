@@ -98,12 +98,10 @@ final class SportLiveGridRulesTests: XCTestCase {
     func testThreeEvenColumnsLikeTheRecordingsLibrary() {
         XCTAssertEqual(R.columns, 3)
         XCTAssertEqual([0, 1, 3, 4, 6, 7, 10].map(R.rows), [0, 1, 1, 2, 2, 3, 4], "rows of three, filled across")
-        XCTAssertEqual(R.gap(.tv), 40, "the Library's Apple TV gap")
+        // #460 (H1): the Library now spaces the Sport hub's cards by the hub's gap; the Apple TV pop-up keeps its 40.
+        XCTAssertEqual(R.gap(.tv), 40, "the Apple TV pop-up's gap")
         XCTAssertEqual(R.gap(.pad13), 12, "#454 F1: the 13-inch pop-up's gap")
         XCTAssertEqual(R.gap(.pad11), 11)
-        #if os(tvOS)
-        XCTAssertEqual(R.gap(.tv), Double(RecordedLayout.gap))
-        #endif
         XCTAssertEqual(R.columnWidth(width: 912, gap: 16), 293, "three even columns, whole points")
         // #454 (F1) 13-inch landscape: the pop-up 1328 wide (the screen less 24 a side) less its padding (28 a side),
         // three cards of 416, 12 between; 11-inch 1162 less 24 a side, cards of 364, 11 between.

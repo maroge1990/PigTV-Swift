@@ -80,9 +80,10 @@ final class IPadRecordingsUITests: XCTestCase {
     #endif
 
     /// Mock 12 (replaces 1.11.0's R1, R2 "no banner, Continue above Latest"): the header's pills, Continue watching above
-    /// the library, the library four columns, the counts line; no banner, no Latest or Coming up.
+    /// the library, the library three columns (#460, H1: the Sport hub's card), the counts line; no banner, no Latest or
+    /// Coming up.
     @MainActor
-    func testRecordedPageHasContinueWatchingAboveAFourColumnLibrary() throws {
+    func testRecordedPageHasContinueWatchingAboveAThreeColumnLibrary() throws {
         #if os(iOS)
         try padOnly()
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
@@ -101,15 +102,15 @@ final class IPadRecordingsUITests: XCTestCase {
             let counts = any["recorded.counts"].label
             XCTAssertTrue(counts.hasPrefix("Newest first · ") && counts.contains("titles"), counts)
             let cards = any["recorded.library"].buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recorded.card.l:'"))
-            XCTAssertGreaterThan(cards.count, 4, "more than one row of cards")
+            XCTAssertGreaterThan(cards.count, 3, "more than one row of cards")
             let top = cards.element(boundBy: 0).frame
-            for index in 1..<4 {
+            for index in 1..<3 {
                 let frame = cards.element(boundBy: index).frame
                 XCTAssertEqual(frame.minY, top.minY, accuracy: 1, "card \(index) is on the first row")
                 XCTAssertEqual(frame.width, top.width, accuracy: 1, "card \(index): one width")
             }
-            XCTAssertGreaterThan(cards.element(boundBy: 4).frame.minY, top.maxY, "four columns: the fifth card starts the next row")
-            XCTAssertLessThanOrEqual(cards.element(boundBy: 3).frame.maxX, app.windows.firstMatch.frame.maxX, "on screen")
+            XCTAssertGreaterThan(cards.element(boundBy: 3).frame.minY, top.maxY, "three columns: the fourth card starts the next row")
+            XCTAssertLessThanOrEqual(cards.element(boundBy: 2).frame.maxX, app.windows.firstMatch.frame.maxX, "on screen")
             Thread.sleep(forTimeInterval: 1)
             attach(app, "1170-recorded-\(device)-\(name(orientation))")
             app.terminate()

@@ -410,4 +410,119 @@ final class RecordedRulesTests: XCTestCase {
         gate.held(at: now)
         XCTAssertTrue(gate.pressed(at: now.addingTimeInterval(5)), "a release never delivered does not swallow a later press")
     }
+
+    // MARK: #460 (Board H, H1): the Sport hub's card
+
+    /// A sport recording as the server sends it since 3.15.0: its game link, league, sport and the two sides' colours.
+    private func hubRec(_ id: Int, position: Double? = nil, watched: Bool? = nil, status: String = "completed") -> Recording {
+        var json: [String: Any] = ["id": id, "title": "Liverpool v Chelsea", "started_at": base, "status": status,
+                                   "duration_sec": 5400.0, "channel_name": "Optus Sport", "gameId": "soccer/eng.1:\(id)",
+                                   "league": "EPL", "sport": "Soccer",
+                                   "teams": [["name": "Liverpool", "color": "c8102e"], ["name": "Chelsea", "color": "034694"]]]
+        if let position { json["position_sec"] = position }
+        if let watched { json["watched"] = watched }
+        let data = try! JSONSerialization.data(withJSONObject: json)
+        return try! JSONDecoder().decode(Recording.self, from: data)
+    }
+
+    private func hub(_ tile: RecordedRules.Tile, sport: Bool = true) -> RecordedRules.HubCard {
+        RecordedRules.hubCard(tile, state: RecordedRules.state(tile, progress: progress), isSport: sport, followed: false,
+                              front: nil, labels: [:], progress: progress)
+    }
+
+    /// #460: with no front page (its game long gone, or Sport never opened) a recording is still the hub's card: its own
+    /// league names the competition and picks the line art, its own team colours tint it. Fails before #460: the page drew
+    /// `RecordedCard` from the loaded game alone (`RecordingsTV.game`'s league: no game, no league, no tint, no art), and
+    /// there was no `RecordedRules.hubCard` or `ownLeague`.
+    func testARecordingIsTheHubsCardFromItsOwnLeagueAndColours() {
+        let item = hubRec(1)
+        let card = hub(RecordedRules.Tile(id: "r:1", kind: .single, parts: [item]))
+        XCTAssertTrue(card.isSport)
+        XCTAssertEqual(card.league, "EPL", "the recording's own league, no front game")
+        XCTAssertNotNil(card.left)
+        XCTAssertEqual(card.left, SportHomeRules.catchUpCard(item, front: nil, labels: [:]).competition, "as the hub words it")
+        XCTAssertEqual(card.sides.map(\.name), ["Liverpool", "Chelsea"])
+        let tint = SportCardTint.fill(sides: [SportCardTint.Side(color: "c8102e", alternateColor: nil),
+                                              SportCardTint.Side(color: "034694", alternateColor: nil)], league: "EPL")
+        XCTAssertNotEqual(tint, .league)
+        XCTAssertEqual(card.fill, tint, "the sides' team tints from the recording's colours")
+        XCTAssertEqual(card.art, SportHomeRules.lineArt(league: "EPL", sport: "Soccer", compact: false))
+        XCTAssertEqual(card.corner, .length("1 h 30 min"), "the hub's corner: the length")
+        XCTAssertEqual(card.progress, 0, "unwatched: an empty track")
+        let own = RecordedRules.ownLeague(item)
+        XCTAssertEqual(own.league, "EPL")
+        XCTAssertEqual(own.sport, "Soccer")
+        XCTAssertNil(RecordedRules.ownLeague(rec(2, "News", at: base)).league, "an older server sends none")
+    }
+
+    /// #460 (H1): a watched card keeps its full colour with a full bar; a partly watched one its share; a group its
+    /// parts' share and its parts in the corner; one recording now the red "Recording" with the rose dot; a programme
+    /// the hub's plain fallback. Fails before #460: a watched card was drawn at 60 % opacity with no bar, and there was no
+    /// `hubCard` or `barFraction`.
+    func testAWatchedCardIsNotDimmedAndItsBarIsFull() throws {
+        let watched = hubRec(3, position: 5300, watched: true)
+        let watchedTile = RecordedRules.Tile(id: "r:3", kind: .single, parts: [watched])
+        XCTAssertEqual(RecordedRules.state(watchedTile, progress: progress), .watched)
+        XCTAssertEqual(hub(watchedTile).progress, 1, "watched: a full bar")
+        XCTAssertEqual(hub(watchedTile).fill, hub(RecordedRules.Tile(id: "r:1", kind: .single, parts: [hubRec(1)])).fill,
+                       "the same full colour as an unwatched card")
+        let partly = RecordedRules.Tile(id: "r:4", kind: .single, parts: [hubRec(4, position: 2700)])
+        XCTAssertEqual(hub(partly).progress, 0.5, accuracy: 0.001)
+        let group = RecordedRules.Tile(id: "s:x", kind: .series, parts: [rec(5, "Gardening", at: base - day, watched: true),
+                                                                       rec(6, "Gardening", at: base)])
+        XCTAssertEqual(hub(group, sport: false).progress, 0.5, accuracy: 0.001, "one of two episodes watched")
+        XCTAssertEqual(hub(group, sport: false).corner, .length("2 episodes"))
+        let now = RecordedRules.Tile(id: "r:7", kind: .single, parts: [hubRec(7, status: "recording")])
+        XCTAssertEqual(hub(now).corner, .live(status: RecordedRules.recordingWord, mark: .recording))
+        let show = hub(RecordedRules.Tile(id: "r:8", kind: .single, parts: [rec(8, "The Headlines", at: base, channel: "ABC")]),
+                       sport: false)
+        XCTAssertFalse(show.isSport)
+        XCTAssertNil(show.left)
+        XCTAssertEqual(show.title, "The Headlines")
+        XCTAssertEqual(show.subtitle, "ABC")
+        XCTAssertEqual(show.fill, .league)
+        XCTAssertNil(show.art)
+        let page = try SourceFiles.text("RecordedPage.swift")
+        XCTAssertFalse(page.contains("state == .watched && selected == nil ? 0.6"), "no dimmed watched card")
+        XCTAssertTrue(page.contains("SportHomeCard("), "the hub's card")
+    }
+
+    /// #460 (H1): the Library is three of the Sport hub's cards across (its width, height, family and gap for the same
+    /// room), more rows peeking below; Continue watching is three whole cards and 30 % of a fourth at the right edge, at
+    /// the hub's card height. Fails before #460: four columns of a card 0.56 of its width high, Continue watching half its
+    /// width high, the Apple TV's gap 40.
+    func testTheLibraryIsThreeHubCardsAcrossAndContinueWatchingPeeksAFourth() {
+        #if os(tvOS)
+        let layout = RecordedLayout(width: 1920, height: 893)
+        #else
+        let layout = RecordedLayout(width: 1376, height: 932)
+        #endif
+        XCTAssertEqual(layout.columns, 3)
+        let hub = SportHomeLayout.make(width: Double(layout.content), height: Double(layout.height),
+                                       portrait: layout.portrait, device: layout.device)
+        XCTAssertEqual(Double(layout.cardWidth), hub.cardWidth)
+        XCTAssertEqual(Double(layout.cardHeight), hub.cardHeight)
+        XCTAssertEqual(layout.metrics.fixed, SportLiveGridRules.home(layout.device), "the hub's card family")
+        XCTAssertEqual(Double(RecordedLayout.gap), SportHomeLayout.gap)
+        XCTAssertLessThanOrEqual(3 * layout.cardWidth + 2 * RecordedLayout.gap, layout.content)
+        // Continue watching: three whole cards and gaps, then the fourth's first 30 % (whole points: within 4).
+        let peek = layout.content - 3 * (layout.continueWidth + RecordedLayout.gap)
+        XCTAssertGreaterThan(peek, 0)
+        XCTAssertLessThan(peek, layout.continueWidth)
+        XCTAssertEqual(peek, RecordedLayout.continuePeek * layout.continueWidth, accuracy: 4)
+        XCTAssertEqual(layout.continueHeight, layout.cardHeight)
+        XCTAssertEqual(layout.continueMetrics.fixed, layout.metrics.fixed)
+        #if os(tvOS)
+        XCTAssertEqual(layout.device, .tv)
+        XCTAssertEqual(layout.cardWidth, 570, "(1760 - 2 x 24) / 3, as the hub's")
+        XCTAssertEqual(layout.continueWidth, 511, "(1760 - 3 x 24) / 3.3")
+        #else
+        XCTAssertEqual(layout.device, .pad13)
+        XCTAssertEqual(layout.cardWidth, 432, "the 13-inch hub's card")
+        XCTAssertEqual(layout.continueWidth, 387, "(1328 - 3 x 16) / 3.3")
+        XCTAssertEqual(RecordedLayout(width: 1032, height: 1276).device, .pad13, "13-inch portrait, by its window")
+        XCTAssertTrue(RecordedLayout(width: 1032, height: 1276).portrait)
+        XCTAssertEqual(RecordedLayout(width: 1210, height: 734).device, .pad11)
+        #endif
+    }
 }

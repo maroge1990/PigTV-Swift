@@ -276,6 +276,84 @@ nonisolated enum RecordedRules {
         return "\(watched) of \(tile.parts.count) watched"
     }
 
+    // MARK: #460 (Board H, H1): the Sport hub's card
+
+    /// What a library or Continue watching card draws: the Sport hub's card (`SportHomeCard`, through
+    /// `SportHomeRules.catchUpCard`), from the recording's own league, sport and team colours (server 3.15.0) when the
+    /// front page no longer has its game.
+    struct HubCard: Equatable, Sendable {
+        let left: String?
+        let corner: SportHomeCorner
+        /// Two sides (badges, names, colours), else none (a single event or a programme).
+        let sides: [RecordingSides.Side]
+        let followedSides: Set<Int>
+        let title: String
+        let subtitle: String?
+        /// A followed single event's star.
+        let followed: Bool
+        let isSport: Bool
+        let league: String?
+        let fill: SportCardTint.Fill
+        /// `SportHomeRules.lineArt`: nil draws none.
+        let art: String?
+        /// The competition's logo (sport), else the programme's or channel's art (never a frame grab).
+        let logo: String?
+        /// The pink bar on the foot: the share watched, full once watched (never dimmed), an empty track unwatched.
+        let progress: Double
+    }
+
+    /// #460: a recording's own league and sport (server 3.15.0), blank as nil.
+    static func ownLeague(_ item: Recording) -> (league: String?, sport: String?) {
+        func kept(_ value: String?) -> String? {
+            value.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        }
+        return (kept(item.league), kept(item.sport))
+    }
+
+    /// #460: a tile as the hub's card. A sport recording is the hub's Catch up card; one recording now shows the red
+    /// "Recording" with the rose dot (as a Live now card that records); a group's corner says its parts. A programme has
+    /// no teams: the hub's plain fallback (no competition, its title and channel, the plain surface), its art in the
+    /// logo's slot.
+    static func hubCard(_ tile: Tile, state: WatchState, isSport: Bool, followed: Bool, front: SportFront?,
+                        labels: [String: String], progress: (Recording) -> RecordingProgress) -> HubCard {
+        let lead = tile.lead
+        let card = SportHomeRules.catchUpCard(lead, front: front, labels: labels)
+        let sport = isSport || !card.sides.isEmpty || card.league != nil || card.sport != nil
+        let corner: SportHomeCorner = tile.isRecording ? .live(status: recordingWord, mark: .recording)
+            : tile.isGroup ? .length(partsWords(tile)) : .length(card.length)
+        let fraction = barFraction(tile, state: state, progress: progress)
+        guard sport else {
+            return HubCard(left: card.competition, corner: corner, sides: [], followedSides: [], title: lead.title,
+                           subtitle: card.subtitle ?? lead.channel_name, followed: false, isSport: false, league: nil,
+                           fill: .league, art: nil, logo: lead.image ?? lead.channel_logo, progress: fraction)
+        }
+        let follows = front?.follows.map(\.name) ?? []
+        let followedSides = Set(card.sides.indices.filter { index in
+            follows.contains { RecordingTeams.same(card.sides[index].name, $0) || RecordingTeams.same($0, card.sides[index].name) }
+        })
+        let game = lead.gameId.flatMap { front?.game($0) }
+        let logo = game?.cachedCompetitionLogo ?? SportHomeRules.competitionLogo(league: card.league, in: front?.games ?? [])
+        let frontSport = card.league.flatMap { league in front.map { SportFrontLayout.sport(of: league, in: $0) } }
+        let art = SportHomeRules.lineArt(league: card.league, sport: card.sport ?? frontSport, compact: false)
+        let heading = tile.kind == .event && card.sides.count != 2 ? Self.title(tile) : card.title
+        return HubCard(left: card.competition, corner: corner, sides: card.sides, followedSides: followedSides, title: heading,
+                       subtitle: tile.isGroup ? nil : card.subtitle, followed: followed && card.sides.count != 2,
+                       isSport: true, league: card.league, fill: card.fill, art: art, logo: logo, progress: fraction)
+    }
+
+    /// #460 (H1): the bar's share. Watched is a full bar (the card keeps its full colour); a group's is its parts' shares
+    /// (a watched part whole, a started one its fraction).
+    static func barFraction(_ tile: Tile, state: WatchState, progress: (Recording) -> RecordingProgress) -> Double {
+        switch state {
+        case .watched: return 1
+        case .unwatched: return 0
+        case .recording, .inProgress:
+            guard !tile.parts.isEmpty else { return 0 }
+            let total = tile.parts.reduce(0.0) { $0 + progress($1).barFraction }
+            return min(1, max(0, total / Double(tile.parts.count)))
+        }
+    }
+
     // MARK: Sort and filter
 
     enum Sort: String, CaseIterable, Identifiable, Sendable {
