@@ -174,9 +174,18 @@ if [ "$TIER" = cloud ]; then
     [ -n "$IPHONE" ] || { echo "no iPhone simulator found (set PIGTV_IPHONE_SIM)" >&2; exit 2; }
     echo "== the Xcode Cloud plan on iOS: $IPHONE"
     rm -rf build/cloud.xcresult
+    # tf/757 (run 431): Xcode Cloud builds on one machine and tests on another with no source tree, so a source scan
+    # skips there; here it read the checkout and passed. Build first, then test with PigTV/ moved aside, as the cloud does.
     xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
-        -resultBundlePath build/cloud.xcresult test
-    echo "== cloud: passed"; exit 0
+        build-for-testing
+    mv PigTV PigTV.cloud-hidden
+    trap '[ -d PigTV.cloud-hidden ] && mv PigTV.cloud-hidden PigTV' EXIT
+    RC=0
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
+        -resultBundlePath build/cloud.xcresult test-without-building || RC=$?
+    mv PigTV.cloud-hidden PigTV
+    [ "$RC" = 0 ] || exit "$RC"
+    echo "== cloud: passed (without the source tree, as on Xcode Cloud)"; exit 0
 fi
 echo "== build for testing"
 xc build-for-testing
