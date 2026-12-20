@@ -182,11 +182,21 @@ if [ "$TIER" = cloud ]; then
     trap 'exit 130' INT
     trap 'exit 143' TERM
     trap 'exit 129' HUP
-    tar --exclude ./build --exclude ./.git -cf - . | (cd "$CLOUD" && tar -xf -) || { echo "cloud: copying the checkout failed" >&2; exit 1; }
-    (cd "$CLOUD" && xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
+    # The copy is written to an archive first, so a failed read stops the tier (a pipe reports only the extractor).
+    tar --exclude ./build --exclude ./.git -cf "$CLOUD/src.tar" . || { echo "cloud: archiving the checkout failed" >&2; exit 1; }
+    mkdir "$CLOUD/src" && tar -xf "$CLOUD/src.tar" -C "$CLOUD/src" || { echo "cloud: unpacking the copy failed" >&2; exit 1; }
+    rm -f "$CLOUD/src.tar"
+    # The server's golden answers, as ci_post_clone.sh fetches them for Xcode Cloud: the copy has no ../PigTV beside it,
+    # so the build is told where they are, and the tier fails without them rather than pass with GoldenChecks skipped.
+    GOLDEN="${PIGTV_GOLDEN_DIR:-$(cd .. && pwd)/PigTV/test/golden}"
+    [ -f "$GOLDEN/routes.json" ] || { echo "cloud: no golden answers at $GOLDEN (set PIGTV_GOLDEN_DIR)" >&2; exit 1; }
+    (cd "$CLOUD/src" && PIGTV_GOLDEN_DIR="$GOLDEN" xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
         -destination "platform=iOS Simulator,name=$IPHONE" -derivedDataPath "$CLOUD/dd" build-for-testing) || exit $?
-    rm -rf "$CLOUD/PigTV"
-    [ ! -e "$CLOUD/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
+    rm -rf "$CLOUD/src/PigTV"
+    [ ! -e "$CLOUD/src/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
+    ls "$CLOUD"/dd/Build/Products/*/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
+        || ls "$CLOUD"/dd/Build/Products/*/PigTV.app/PlugIns/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
+        || { echo "cloud: the test bundle has no golden answers" >&2; exit 1; }
     RUNFILE="$(ls "$CLOUD"/dd/Build/Products/*XcodeCloud*.xctestrun 2>/dev/null | head -1)"
     [ -n "$RUNFILE" ] || { echo "cloud: no XcodeCloud .xctestrun was built" >&2; exit 1; }
     xcodebuild -quiet -destination "platform=iOS Simulator,name=$IPHONE" -resultBundlePath build/cloud.xcresult \
