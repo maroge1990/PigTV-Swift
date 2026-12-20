@@ -25,6 +25,9 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     /// #448 (Codex R1, medium): the cards are at their least height (`minimumCardHeight`) and the lanes need more room
     /// than the window has (a short iPad multitasking window): the page scrolls.
     var scrolls = false
+    /// #448 (Codex R2, medium): cards across a stacked section: 3, fewer in a narrow window (each card keeps
+    /// `SportLiveGridRules.Sizes.minimumWidth`).
+    var perRow: Int = SportHomeRules.perColumn
 
     /// #448 (Codex R1, medium): a card is never shorter than its family's `minimumHeight` (both side rows whole), nor
     /// than 120 pt with sizes derived from the card.
@@ -59,20 +62,30 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     /// #448 (1.20.1): `device` picks the card family's fixed set (`SportLiveGridRules.home`); nil keeps the derived sizes.
     static func make(width: Double, height: Double, portrait: Bool,
                      device: SportLiveGridRules.Device? = nil) -> SportHomeLayout {
-        let perColumn = Double(SportHomeRules.perColumn)
         let family = device.map(SportLiveGridRules.home)
         let least = minimumCardHeight(family)
-        if portrait {
-            let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
+        // #448 (Codex R2, medium): a card keeps a usable team name (`minimumWidth`); the sizes never follow the width.
+        let leastWidth = family?.minimumWidth ?? 0
+        let laneCard = ((width - 2 * gap) / 3).rounded(.down)
+        // A landscape window too narrow for three lanes side by side stacks them, as portrait does.
+        if portrait || laneCard < leastWidth {
+            // In a narrow window fewer cards go across (3, 2, 1), each section's cards in as many lines as they need.
+            let across = SportLiveGridRules.fittingColumns(width: width, gap: gap, minimum: leastWidth,
+                                                           most: SportHomeRules.perColumn)
+            let count = Double(across)
+            let lines = Double((SportHomeRules.perColumn + across - 1) / across)
+            let cardWidth = ((width - (count - 1) * gap) / count).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
             // Codex 1.14.0 R2 (medium): each section's heading-to-cards gap too, not only the gaps between sections.
             // #432: and each section's button with the gap above it.
             let section = headingHeight + cardGap + cardGap + button
-            let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap) / sections).rounded(.down)
+            let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap
+                               - sections * (lines - 1) * cardGap) / (sections * lines)).rounded(.down)
             return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(least, cardHeight), gap: gap,
-                                   headingHeight: headingHeight, family: family, scrolls: cardHeight < least)
+                                   headingHeight: headingHeight, family: family, scrolls: cardHeight < least,
+                                   perRow: across)
         }
-        let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
+        let cardWidth = laneCard
         // A lane: heading, gap, `rows` cards with gaps between, gap, button, the bottom margin.
         func cardHeight(_ rows: Int) -> Double {
             let count = Double(rows)
@@ -94,8 +107,9 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     /// #426: a lane `span` cards wide (its button is as wide); in portrait a section is the full width.
     func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
 
-    /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait.
-    func across(span: Int) -> Int { stacked ? SportHomeRules.perColumn : span }
+    /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait (#448 Codex R2: fewer in
+    /// a narrow window, `perRow`).
+    func across(span: Int) -> Int { stacked ? perRow : span }
 }
 
 /// Which full list is up.
@@ -798,7 +812,7 @@ struct SportPadHomeList<Tile: View>: View {
                     // As the Recordings Library: fixed, even columns with the Library's gap.
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(CGFloat(grid.columnWidth)), spacing: CGFloat(grid.gap),
                                                                  alignment: .top),
-                                             count: SportLiveGridRules.columns),
+                                             count: grid.columns),
                               alignment: .leading, spacing: CGFloat(grid.gap)) {
                         ForEach(games) { game in
                             tile(game)

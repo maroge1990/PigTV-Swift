@@ -292,6 +292,79 @@ final class SportHomeRulesTests: XCTestCase {
 
     // MARK: Layout
 
+    /// #448 (Codex R2, medium): a narrow iPad window (split view, Stage Manager) put three fixed-size cards across 335 pt,
+    /// about 101 pt each: no room for a team name. Each family now has a least card width (`minimumWidth`: paddings,
+    /// badge, gap, a 100 pt name, a two-figure score) and fewer cards go across below it (3, 2, 1), on the home and in
+    /// the All live games pop-up; a landscape window too narrow for three lanes stacks them. Every full-screen layout
+    /// (13-inch and 11-inch, both orientations) keeps exactly today's columns and card widths, and no type size follows
+    /// the width. Fails on 752: `minimumWidth`, `fittingColumns`, `perRow` and the grid's `columns` did not exist (three
+    /// across at any width).
+    func testANarrowIPadWindowPutsFewerCardsAcrossAndFullScreenIsUnchanged() {
+        typealias R = SportLiveGridRules
+        XCTAssertEqual(R.home(.pad13).minimumWidth, 258)
+        XCTAssertEqual(R.home(.pad11).minimumWidth, 237)
+        XCTAssertEqual(R.sizes(.pad13).minimumWidth, 251)
+        XCTAssertEqual(R.sizes(.pad11).minimumWidth, 229)
+        XCTAssertEqual(R.fittingColumns(width: 335, gap: 16, minimum: 237), 1)
+        XCTAssertEqual(R.fittingColumns(width: 500, gap: 16, minimum: 237), 2)
+        XCTAssertEqual(R.fittingColumns(width: 794, gap: 16, minimum: 237), 3)
+        XCTAssertEqual(R.fittingColumns(width: 100, gap: 16, minimum: 237), 1, "never fewer than one")
+
+        // The pop-up: full screen as today (three across at Board F's widths), narrow windows fewer.
+        for (width, height, card) in [(1376.0, 1032.0, 416.0), (1210.0, 834.0, 364.0), (1032.0, 1376.0, 301.0),
+                                      (834.0, 1194.0, 238.0), (820.0, 1180.0, 234.0)] {
+            let grid = R.pad(screenWidth: width, screenHeight: height, count: 12)
+            XCTAssertEqual(grid.columns, 3, "\(width) x \(height): three across, as before")
+            XCTAssertEqual(grid.columnWidth, card, "\(width) x \(height): the same card width")
+            XCTAssertEqual(grid.rows, 4)
+            XCTAssertEqual(grid.sizes, R.sizes(grid.device), "the sizes never follow the width")
+        }
+        // A grid 500 pt wide (the window less the pop-up's margins and padding): two across; 335: one.
+        let five = R.pad(screenWidth: 500 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12)
+        XCTAssertEqual(five.width, 500)
+        XCTAssertEqual(five.columns, 2)
+        XCTAssertEqual(five.rows, 6)
+        XCTAssertGreaterThanOrEqual(five.columnWidth, R.sizes(.pad11).minimumWidth)
+        let three = R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12)
+        XCTAssertEqual(three.columns, 1)
+        XCTAssertEqual(three.rows, 12)
+        XCTAssertEqual(three.sizes, R.sizes(.pad11))
+        XCTAssertEqual(R.tv(count: 12).columns, 3, "the Apple TV as before")
+
+        #if os(iOS)
+        // The home: full screen as today. Landscape: three lanes side by side; portrait: stacked, three across.
+        let thirteen = SportHomeLayout.make(width: 1328, height: 908, portrait: false, device: .pad13)
+        XCTAssertFalse(thirteen.stacked)
+        XCTAssertEqual(thirteen.cardWidth, 432)
+        let eleven = SportHomeLayout.make(width: 1154, height: 710, portrait: false, device: .pad11)
+        XCTAssertFalse(eleven.stacked)
+        XCTAssertEqual(eleven.cardWidth, 374)
+        for (width, height, device, card) in [(984.0, 1252.0, R.Device.pad13, 317.0), (794.0, 1070.0, R.Device.pad11, 254.0),
+                                              (780.0, 1056.0, R.Device.pad11, 249.0)] {
+            let layout = SportHomeLayout.make(width: width, height: height, portrait: true, device: device)
+            XCTAssertTrue(layout.stacked)
+            XCTAssertEqual(layout.perRow, 3, "\(width): three across, as before")
+            XCTAssertEqual(layout.across(span: 1), 3)
+            XCTAssertEqual(layout.cardWidth, card)
+            XCTAssertEqual(layout.metrics.fixed, R.home(device), "the sizes never follow the width")
+        }
+        // A split view's 500 pt: two across; 335 pt: one. Each card keeps the family's least width.
+        let half = SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11)
+        XCTAssertEqual(half.perRow, 2)
+        XCTAssertEqual(half.across(span: 1), 2)
+        XCTAssertEqual(half.cardWidth, 242)
+        let narrow = SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11)
+        XCTAssertEqual(narrow.perRow, 1)
+        XCTAssertEqual(narrow.cardWidth, 335)
+        XCTAssertTrue(narrow.scrolls, "nine cards one above another: the page scrolls")
+        // A landscape window too narrow for three lanes stacks them.
+        let short = SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11)
+        XCTAssertTrue(short.stacked)
+        XCTAssertEqual(short.perRow, 2)
+        XCTAssertGreaterThanOrEqual(short.cardWidth, R.home(.pad11).minimumWidth)
+        #endif
+    }
+
     func testTheAppleTVPageFitsOneScreenAndTheIPadStacksInPortrait() {
         let tv = SportHomeLayout.make(width: 1760, height: 940, portrait: false)
         XCTAssertFalse(tv.stacked)
