@@ -623,6 +623,9 @@ private struct FollowedNames: View {
 struct SportReorderLift: ViewModifier {
     /// The row is lifted (lit) to move.
     let lit: Bool
+    /// #462 (1.21.0): the lift draws its own rose ring; off where the focus ring is already the lifted one's only ring
+    /// (Settings › Sport's tiles: `SettingsSportHomeMetrics.tileLiftRing`).
+    var ring: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -636,8 +639,8 @@ struct SportReorderLift: ViewModifier {
             .overlay {
                 RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
                     .inset(by: -PigFocus.ringOutset)
-                    .strokeBorder(Color.pigAccent, lineWidth: lit ? Self.ringWidth : 0)
-                    .opacity(lit ? 1 : 0)
+                    .strokeBorder(Color.pigAccent, lineWidth: lit && ring ? Self.ringWidth : 0)
+                    .opacity(lit && ring ? 1 : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

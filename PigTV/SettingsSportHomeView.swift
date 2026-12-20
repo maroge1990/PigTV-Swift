@@ -117,6 +117,14 @@ nonisolated enum SettingsSportHomeMetrics {
     static func tileFace(followed: Bool, dimmed: Bool) -> TileFace {
         TileFace(showsSwitch: false, opacity: dimmed ? tileDimmed : followed ? 1 : tileMuted)
     }
+    /// #462 (1.21.0): whether a lifted tile draws its own rose ring. On the TV the tile stays focused while lifted, so the
+    /// focus ring (`PigSurfaceButtonStyle`) is its one ring and the lift adds only shadow and raise; the iPad draws no
+    /// focus, so its lift ring is the lift's cue and stays.
+    #if os(tvOS)
+    static let tileLiftRing = false
+    #else
+    static let tileLiftRing = true
+    #endif
     /// #438: how far a lifted tile rises over its landing place (the empty well under it). On the iPad it follows the
     /// finger, drawn over the grid, and its place shows the well alone.
     #if os(tvOS)
@@ -640,7 +648,8 @@ struct SettingsSportHomePage: View {
             // The hold lifts a followed tile; the Button keeps the plain press (its pop-up, a follow, or while lifted
             // the drop: the hold's own release is not the drop).
             .simultaneousGesture(LongPressGesture(minimumDuration: SportReorder.holdSeconds).onEnded { _ in holdTile(tile.sport) })
-            .modifier(SportReorderLift(lit: lifted))
+            // #462: the focus ring is the lifted tile's one ring; the lift adds shadow and raise.
+            .modifier(SportReorderLift(lit: lifted, ring: M.tileLiftRing))
             .onMoveCommand(perform: lifted ? { step($0) } : nil)
             // Back while lifted puts the tile back and stays on the page.
             .onExitCommand(perform: lifted ? { putBack() } : nil)
@@ -1637,7 +1646,8 @@ private struct SportTileFirstFocus: ViewModifier {
 
 #if os(iOS)
 /// #438 (D1): the iPad's lifted tile, as the TV's lift (`SportReorderLift`): the rose ring, a deeper shadow and a
-/// slight scale (none under Reduce Motion). Touch draws no focus, so this is the lift's only look.
+/// slight scale (none under Reduce Motion). Touch draws no focus, so this is the lift's only look, and keeps its ring
+/// (`M.tileLiftRing`, #462: the TV's lifted tile has the focus ring alone).
 private struct SportTileLiftLook: ViewModifier {
     /// The tile is lifted (lit) to move.
     let lit: Bool
@@ -1653,7 +1663,7 @@ private struct SportTileLiftLook: ViewModifier {
         content
             .overlay {
                 RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-                    .strokeBorder(Color.pigAccent, lineWidth: lit ? Self.ringWidth : 0)
+                    .strokeBorder(Color.pigAccent, lineWidth: lit && M.tileLiftRing ? Self.ringWidth : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

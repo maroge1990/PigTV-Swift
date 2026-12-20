@@ -92,6 +92,19 @@ final class SettingsSportLayoutTests: XCTestCase {
         XCTAssertLessThan(M.tileDimmed, M.tileMuted)
     }
 
+    /// #462 (1.21.0): on the Apple TV a lifted sport tile draws no ring of its own: it stays focused, so the focus ring is
+    /// its one ring (the lift adds shadow and raise). The iPad has no focus ring, so its lift keeps the rose ring. Fails
+    /// before 1.21.0: the TV's `SportReorderLift` always drew its 4 pt ring over the focus ring (`M.tileLiftRing` did not
+    /// exist).
+    func testALiftedTileOnTheTVHasTheFocusRingAlone() {
+        #if os(tvOS)
+        XCTAssertFalse(M.tileLiftRing, "one ring: the focus ring")
+        XCTAssertGreaterThan(M.liftRaise, 0, "the lift still rises")
+        #else
+        XCTAssertTrue(M.tileLiftRing, "the iPad's lift ring is its only cue")
+        #endif
+    }
+
     /// #447 (1.20.1): Settings › Sport fills the iPad's landscape detail column (up to 1040; pages of text rows keep 680),
     /// its tiles stay four to a row (wider), and My favourites goes from three to four across when four cards fit. Fails
     /// before 1.20.1: every iPad Settings page was capped at 680 and the favourites were always three across
