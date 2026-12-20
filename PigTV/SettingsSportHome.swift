@@ -27,6 +27,18 @@ nonisolated enum SettingsSportHome {
     /// never scrolled Settings › Sport.
     static let touchDragStart: Double = 2
 
+    /// #447 (1.20.1): the narrowest My favourites card (pt) on the iPad: three cards across the 680 page were ~205.
+    static let favouriteMinWidth: Double = 200
+
+    /// #447 (1.20.1): My favourites' columns on the iPad, for its grid's `width`: four when four cards of at least
+    /// `favouriteMinWidth` fit (Settings › Sport filling a landscape detail column), else three, as before (and while the
+    /// width is not measured yet). The Apple TV keeps three.
+    static func favouriteColumns(width: Double, gap: Double) -> Int {
+        guard width.isFinite, width > 0 else { return 3 }
+        let fits = Int(((width + gap) / (favouriteMinWidth + gap)).rounded(.down))
+        return min(4, max(3, fits))
+    }
+
     /// One tile: a catalogue sport, whether it is followed, and (followed) its small grey line's two forms: the
     /// competitions' names (shown when they fit on one line) and the count ("3 of 19 competitions").
     struct SportTile: Equatable, Identifiable, Sendable {

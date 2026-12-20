@@ -226,6 +226,8 @@ struct SettingsSportHomePage: View {
     @State private var dragAt: CGPoint?
     @State private var grab: CGSize = .zero
     @State private var gridWidth: CGFloat = 0
+    /// #447 (1.20.1): My favourites' grid width (its columns: three, or four when wide enough).
+    @State private var favouritesWidth: CGFloat = 0
     /// #438: a lift's drag is under way (reset by SwiftUI on a cancel too, which puts the tile back).
     @GestureState private var dragging = false
     #endif
@@ -249,7 +251,8 @@ struct SettingsSportHomePage: View {
         #else
         let drawsTitle = showsTitle
         #endif
-        SettingsPageBody(title: title, showsTitle: drawsTitle) { content }
+        // #447 (1.20.1): the tiles and favourites grids fill the detail column (a text page keeps 680 on the iPad).
+        SettingsPageBody(title: title, showsTitle: drawsTitle, maxWidth: SettingsMetrics.widePageWidth) { content }
             #if os(iOS)
             // #447 (1.20.1): while a tile is lifted the finger moves the tile, not the page (the tile's drag is
             // simultaneous with the page's scroll, so a swipe from a tile scrolls when nothing is lifted).
@@ -877,11 +880,14 @@ struct SettingsSportHomePage: View {
             .padding(.horizontal, M.gridRoom).padding(.bottom, M.gridRoom)
             .focusSection()
             #else
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: 3), alignment: .leading,
+            // #447 (1.20.1): four across once the page is wide enough (the wide page, `widePageWidth`), else three.
+            let columns = SettingsSportHome.favouriteColumns(width: Double(favouritesWidth), gap: Double(M.gridGap))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: columns), alignment: .leading,
                       spacing: M.gridGap) {
                 ForEach(items) { favouriteCard($0) }
                 if adds { addFavouriteCard }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { favouritesWidth = $0 }
             #endif
         }
     }
