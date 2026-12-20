@@ -452,6 +452,52 @@ final class SportHomeRulesTests: XCTestCase {
         #endif
     }
 
+    /// #448 items 8/18 (1.20.1, Board E2): one card family per device, the same fixed set on Live now, Coming up and
+    /// Catch up whatever the lane's card size (badge · name · score · corner: Apple TV 60 · 31 · 44 · 23, iPad 13
+    /// 56 · 28 · 40 · 16.5, iPad 11 48 · 25 · 34 · 15.5; bar 7 / 6 / 5). Fails before 1.20.1: there was no
+    /// `SportLiveGridRules.home`, the home's sizes followed the card (`base`; live rows by `liveRow`), a recording's and a
+    /// game to come's rows were drawn smaller than a live card's, and the bar was `base`'s share.
+    func testTheHomeCardFamilyIsOneFixedSetPerDevice() {
+        let table: [(SportLiveGridRules.Device, [Double], (Double, Double, Double), Double, Double, Double)] = [
+            (.tv, [60, 31, 44, 23], (18, 22, 18), 20, 24, 7),
+            (.pad13, [56, 28, 40, 16.5], (12, 18, 12), 14, 17.5, 6),
+            (.pad11, [48, 25, 34, 15.5], (11, 16, 11), 13, 16.5, 5),
+        ]
+        for (device, sizes, padding, overs, session, bar) in table {
+            let set = SportLiveGridRules.home(device)
+            XCTAssertEqual([set.badge, set.name, set.score, set.topLine], sizes, "\(device)")
+            XCTAssertTrue(set.spread, "\(device): rows evenly spaced, the same places on every kind")
+            for (width, height) in [(575.0, 236.0), (419.0, 188.0), (370.0, 198.0), (317.0, 300.0)] {
+                let layout = SportHomeLayout(stacked: false, cardWidth: width, cardHeight: height, gap: 16, headingHeight: 44,
+                                             family: set)
+                let m = layout.metrics
+                XCTAssertEqual(Double(m.liveBadge), sizes[0], "\(device) \(width) x \(height): badge on every kind")
+                XCTAssertEqual(Double(m.liveName), sizes[1])
+                XCTAssertEqual(Double(m.liveScore), sizes[2])
+                XCTAssertEqual(Double(m.topLine), sizes[3], "the corner text")
+                XCTAssertEqual([Double(m.padding), Double(m.sidePadding), Double(m.bottomPadding)],
+                               [padding.0, padding.1, padding.2])
+                XCTAssertEqual(Double(m.overs), overs)
+                XCTAssertEqual(Double(m.subtitle), session, "a single event's session line")
+                XCTAssertEqual(Double(m.title), sizes[1], "a single event's title at the name size")
+                XCTAssertEqual(Double(m.logoHeight), sizes[0], "a competition logo as tall as a badge")
+                XCTAssertEqual(Double(m.logoWidth), (sizes[0] * 1.6).rounded(), "up to 1.6 badges wide")
+                XCTAssertEqual(Double(m.bar), bar)
+                XCTAssertTrue(m.spread)
+            }
+        }
+        XCTAssertEqual(SportHomeLayout.make(width: 1328, height: 932, portrait: false, device: .pad13).metrics.fixed,
+                       SportLiveGridRules.home(.pad13))
+        XCTAssertNil(SportHomeLayout.make(width: 1328, height: 932, portrait: false).metrics.fixed, "no device: derived")
+    }
+
+    /// #448 (E2): no words on a recording's foot, only the bar: an unwatched recording is an empty track.
+    func testARecordingsFootIsTheBarAlone() {
+        XCTAssertEqual(SportHomeRules.barFraction(.unwatched), 0)
+        XCTAssertEqual(SportHomeRules.barFraction(.progress(left: "1 h left", total: "2 h total", fraction: 0.5)), 0.5)
+        XCTAssertEqual(SportHomeRules.barFraction(.progress(left: "", total: "", fraction: 1.4)), 1)
+    }
+
     // MARK: Competition logos (server 3.10.0, C-R)
 
     func testACardTakesItsCompetitionLogoOnlyAsALogoCachePath() throws {

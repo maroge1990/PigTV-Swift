@@ -26,15 +26,29 @@ nonisolated enum SportLiveGridRules {
         let topGap: Double
         /// Between the two sides.
         let sideGap: Double
+        /// #448 (1.20.1, Board E2/F1): the card's padding at the sides and the foot (nil: `padding`, which is then the
+        /// top's only), the cricket overs' type (nil: `topLine`), a single event's session line (nil: the card's own),
+        /// the Catch up bar's height (edge to edge on the foot), the card's fixed height (nil: `tileHeight`'s sum), and
+        /// `spread`: the top line, the two rows and the foot evenly spaced in the card's height (`topGap`/`sideGap`
+        /// unused), so a device's Live now, Coming up and Catch up cards put their rows in the same places.
+        var side: Double? = nil
+        var bottom: Double? = nil
+        var overs: Double? = nil
+        var session: Double? = nil
+        var bar: Double = 0
+        var height: Double? = nil
+        var spread = false
 
         /// The top line's fixed height (its text with room for the line's leading).
         var topLineHeight: Double { (topLine * 1.3).rounded() }
         /// A side row is as tall as its badge (the name and the score are shorter: `SportLiveGridRulesTests`).
         var sideHeight: Double { badge }
-        /// The tile: padding, top line, gap, two sides with their gap, padding.
-        var tileHeight: Double { 2 * padding + topLineHeight + topGap + 2 * sideHeight + sideGap }
+        /// The tile: padding, top line, gap, two sides with their gap, padding; or its fixed `height`.
+        var tileHeight: Double { height ?? (2 * padding + topLineHeight + topGap + 2 * sideHeight + sideGap) }
         /// The first side's badge top inside the tile.
-        var badgeTop: Double { padding + topLineHeight + topGap }
+        var badgeTop: Double { padding + topLineHeight + (spread ? spreadGap : topGap) }
+        /// #448: a spread card's three equal gaps (under the top line, between the rows, above the foot's padding).
+        var spreadGap: Double { max(0, (tileHeight - padding - topLineHeight - (bottom ?? padding) - 2 * badge) / 3) }
         /// How much of the next row shows below the last whole one: down to the middle of its first badge.
         var cut: Double { badgeTop + badge / 2 }
     }
@@ -44,6 +58,25 @@ nonisolated enum SportLiveGridRules {
         case .tv: Sizes(badge: 52, name: 29, score: 40, topLine: 23, padding: 24, topGap: 10, sideGap: 10)
         case .pad13: Sizes(badge: 46, name: 25, score: 36, topLine: 15, padding: 20, topGap: 8, sideGap: 8)
         case .pad11: Sizes(badge: 40, name: 22, score: 32, topLine: 14, padding: 18, topGap: 8, sideGap: 6)
+        }
+    }
+
+    /// #448 items 8/18 (1.20.1, Board E2, Mark 20 Dec 2026): the Sport home's one card family, a fixed set per device for
+    /// Live now, Coming up and Catch up alike (badge · name · score · corner text): Apple TV 60 · 31 · 44 · 23, iPad 13
+    /// 56 · 28 · 40 · 16.5, iPad 11 48 · 25 · 34 · 15.5; padding top / sides / foot 18/22/18, 12/18/12, 11/16/11; overs
+    /// 20 / 14 / 13; a single event's session line 24 / 17.5 / 16.5; the Catch up bar 7 / 6 / 5 high on the card's foot.
+    /// The rows are spread evenly in the card's height (the lane's, `SportHomeLayout`).
+    static func home(_ device: Device) -> Sizes {
+        switch device {
+        case .tv:
+            Sizes(badge: 60, name: 31, score: 44, topLine: 23, padding: 18, topGap: 0, sideGap: 0, side: 22, bottom: 18,
+                  overs: 20, session: 24, bar: 7, spread: true)
+        case .pad13:
+            Sizes(badge: 56, name: 28, score: 40, topLine: 16.5, padding: 12, topGap: 0, sideGap: 0, side: 18, bottom: 12,
+                  overs: 14, session: 17.5, bar: 6, spread: true)
+        case .pad11:
+            Sizes(badge: 48, name: 25, score: 34, topLine: 15.5, padding: 11, topGap: 0, sideGap: 0, side: 16, bottom: 11,
+                  overs: 13, session: 16.5, bar: 5, spread: true)
         }
     }
 

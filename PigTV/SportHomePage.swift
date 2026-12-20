@@ -19,6 +19,8 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     let headingHeight: Double
     /// #432 (B2): cards in a lane (columns: down; portrait: across): 4 on a 13-inch iPad in landscape, else 3.
     var rows: Int = SportHomeRules.perColumn
+    /// #448 (1.20.1, Board E2): the device's one card family (`SportLiveGridRules.home`); nil: sizes from the card.
+    var family: SportLiveGridRules.Sizes? = nil
 
     #if os(tvOS)
     static let margin: Double = 80
@@ -44,8 +46,11 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
-    static func make(width: Double, height: Double, portrait: Bool) -> SportHomeLayout {
+    /// #448 (1.20.1): `device` picks the card family's fixed set (`SportLiveGridRules.home`); nil keeps the derived sizes.
+    static func make(width: Double, height: Double, portrait: Bool,
+                     device: SportLiveGridRules.Device? = nil) -> SportHomeLayout {
         let perColumn = Double(SportHomeRules.perColumn)
+        let family = device.map(SportLiveGridRules.home)
         if portrait {
             let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
@@ -54,7 +59,7 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
             let section = headingHeight + cardGap + cardGap + button
             let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap) / sections).rounded(.down)
             return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
-                                   headingHeight: headingHeight)
+                                   headingHeight: headingHeight, family: family)
         }
         let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
         // A lane: heading, gap, `rows` cards with gaps between, gap, button, the bottom margin.
@@ -64,10 +69,13 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
         }
         let rows = SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
         return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight(rows)), gap: gap,
-                               headingHeight: headingHeight, rows: rows)
+                               headingHeight: headingHeight, rows: rows, family: family)
     }
 
-    var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight)) }
+    /// #448 (E2): the lane's card at the device's one fixed set (Live now, Coming up and Catch up alike).
+    var metrics: SportHomeCardMetrics {
+        SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight), fixed: family)
+    }
 
     /// #426: a lane `span` cards wide (its button is as wide); in portrait a section is the full width.
     func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
@@ -218,15 +226,18 @@ struct SportHomePage: View {
         // The system's safe area is the margin (80 pt a side, 60 below: Mock 4's x 75 and bottom 53).
         let inset = EdgeInsets(top: PigSpacing.xxs, leading: 0, bottom: 0, trailing: 0)
         let portrait = false
+        let device = SportLiveGridRules.Device.tv
         #else
         let metrics = PadMetrics(width: size.width, height: size.height)
         let inset = EdgeInsets(top: CGFloat(PadMetrics.contentTop), leading: metrics.margin, bottom: 0, trailing: metrics.margin)
         let portrait = !metrics.landscape
+        // #448 (E2): the 13-inch's or the 11-inch's card family, by the window (`PadMetrics.size`).
+        let device = SportLiveGridRules.padDevice(width: Double(size.width), height: Double(size.height))
         #endif
         let stale = model.state.isStale
         let room = CGSize(width: size.width - inset.leading - inset.trailing,
                           height: size.height - inset.top - (stale ? SportHomeLayout.notice : 0))
-        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait)
+        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait, device: device)
         VStack(alignment: .leading, spacing: 0) {
             switch model.state {
             case .loading:
@@ -570,7 +581,7 @@ struct SportHomePage: View {
             list = nil
         } label: {
             SportLiveGridTile(game: game, front: front, labels: model.labels, hidden: hidden, now: Date(),
-                              client: browse.client, metrics: metrics, sizes: grid.sizes, mark: mark, probe: probe)
+                              client: browse.client, metrics: metrics, mark: mark, probe: probe)
         }
         .buttonStyle(SportGameTileStyle(press: $tilePress))
         .contextMenu { SportCardMenu(flow: flow, game: game) }

@@ -337,6 +337,15 @@ nonisolated enum SportHomeRules {
         return SportCardTint.fill(sides: tints, league: league)
     }
 
+    /// #448 (Board E2): the bar on a recording's foot, no words: the share watched; unwatched is an empty track (the
+    /// word "Unwatched" went, VoiceOver still says it).
+    static func barFraction(_ bottom: CatchUpCard.Bottom) -> Double {
+        switch bottom {
+        case .unwatched: 0
+        case .progress(_, _, let fraction): min(1, max(0, fraction))
+        }
+    }
+
     static func bottom(_ recording: Recording) -> CatchUpCard.Bottom {
         guard let fraction = recording.progress().fraction, let total = recording.duration_sec, total > 0 else {
             return .unwatched
