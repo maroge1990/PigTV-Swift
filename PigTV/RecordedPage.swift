@@ -18,6 +18,10 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     let width: CGFloat
     /// #460: the page's height (the room under the iPad's content top, as the hub's), for the hub's card height.
     var height: CGFloat = 0
+    /// #460 (Codex R1, medium): the window is the whole screen (`SportWindow.fillsScreen`). Full screen: three across at
+    /// the hub's size. A narrower iPad window (Split View, Slide Over) falls back as the hub does: fewer cards across, each
+    /// at least its family's `minimumWidth`, so team names stay readable (Continue watching too).
+    var fillsScreen = true
 
     #if os(tvOS)
     static let margin: CGFloat = 80
@@ -40,7 +44,8 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     var margin: CGFloat { Self.margin }
     #endif
     var content: CGFloat { max(0, width - 2 * margin) }
-    var columns: Int { 3 }
+    /// Three across; in a narrow window the hub's fitting count (`SportHomeLayout.perRow`: 2 or 1).
+    var columns: Int { hub.perRow }
     /// The card family's device: the iPad's by its window (the page starts `PadMetrics.contentTop` below its top).
     var device: SportLiveGridRules.Device {
         #if os(tvOS)
@@ -58,15 +63,27 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     }
     /// The Sport hub's layout for this room: its card is the Recordings card.
     var hub: SportHomeLayout {
-        SportHomeLayout.make(width: Double(content), height: Double(height), portrait: portrait, device: device)
+        SportHomeLayout.make(width: Double(content), height: Double(height), portrait: portrait, device: device,
+                             fillsScreen: fillsScreen)
     }
     var cardWidth: CGFloat { CGFloat(hub.cardWidth) }
     var cardHeight: CGFloat { CGFloat(hub.cardHeight) }
     var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: cardWidth, height: cardHeight, fixed: hub.family) }
-    /// Continue watching: three whole cards and `continuePeek` of the fourth, at the hub's card height and family.
-    var continueWidth: CGFloat {
-        let whole = CGFloat(RecordedRules.continueWhole)
-        return max(0, ((content - Self.gap * whole) / (whole + Self.continuePeek)).rounded(.down))
+    /// Continue watching: three whole cards and `continuePeek` of the next, at the hub's card height and family; in a
+    /// narrow window as many whole cards (2, else 1) as keep the family's `minimumWidth`, still with the peek.
+    var continueWhole: Int {
+        let least = CGFloat(fillsScreen ? 0 : hub.family?.minimumWidth ?? 0)
+        for whole in stride(from: RecordedRules.continueWhole, to: 1, by: -1)
+        where Self.peekWidth(content: content, whole: whole) >= least {
+            return whole
+        }
+        return 1
+    }
+    var continueWidth: CGFloat { Self.peekWidth(content: content, whole: continueWhole) }
+    /// `whole` cards, their gaps and `continuePeek` of one more across `content`.
+    static func peekWidth(content: CGFloat, whole: Int) -> CGFloat {
+        let count = CGFloat(whole)
+        return max(0, ((content - gap * count) / (count + continuePeek)).rounded(.down))
     }
     var continueHeight: CGFloat { cardHeight }
     var continueMetrics: SportHomeCardMetrics {
@@ -282,7 +299,12 @@ struct RecordedPage<Other: View>: View {
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
         let continuing = filter.isActive || selecting ? [] : RecordedRules.continueWatching(shelf, progress: progress)
         return GeometryReader { proxy in
-            let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height)
+            #if os(iOS)
+            let fills = SportWindow.fillsScreen(width: Double(proxy.size.width)) // #460 Codex R1: a narrow window
+            #else
+            let fills = true
+            #endif
+            let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height, fillsScreen: fills)
             ZStack(alignment: .trailing) {
                 page(layout: layout, tiles: tiles, library: library, continuing: continuing, filter: filter, facts: facts)
                     .opacity(panel == nil ? 1 : 0.45)

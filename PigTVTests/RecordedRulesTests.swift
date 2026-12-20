@@ -550,4 +550,30 @@ final class RecordedRulesTests: XCTestCase {
         let page = try SourceFiles.text("RecordedPage.swift")
         XCTAssertTrue(page.contains("RecordedRules.sport(league: league, own: own.sport, front: front)"), "the page uses the rule")
     }
+
+    /// #460 (Codex R1, medium): in a narrow iPad window (Split View, Slide Over) the cards fall back as the hub's do:
+    /// fewer across, each at least its family's `minimumWidth` (a usable team name), Continue watching too; full screen
+    /// keeps three. Fails before: three columns always (a 400-point window gave 109-point cards and a 17-point name), and
+    /// `RecordedLayout` had no `fillsScreen` or `continueWhole`.
+    func testANarrowIPadWindowPutsFewerCardsAcrossSoNamesStayReadable() {
+        #if os(iOS)
+        XCTAssertEqual(RecordedLayout(width: 1376, height: 932).columns, 3, "full screen: three across")
+        let cases: [(CGFloat, Int)] = [(400, 1), (688, 2)]
+        for (width, across) in cases {
+            let layout = RecordedLayout(width: width, height: 932, fillsScreen: false)
+            let least = CGFloat(SportLiveGridRules.home(layout.device).minimumWidth)
+            XCTAssertEqual(layout.columns, across, "\(width) wide")
+            XCTAssertGreaterThanOrEqual(layout.cardWidth, least, "\(width): a library card keeps a usable name")
+            XCTAssertLessThanOrEqual(CGFloat(layout.columns) * layout.cardWidth + CGFloat(layout.columns - 1) * RecordedLayout.gap,
+                                     layout.content)
+            XCTAssertGreaterThanOrEqual(layout.continueWidth, least, "\(width): a Continue watching card too")
+            let peek = layout.content - CGFloat(layout.continueWhole) * (layout.continueWidth + RecordedLayout.gap)
+            XCTAssertGreaterThan(peek, 0, "\(width): the next card still peeks")
+        }
+        XCTAssertEqual(RecordedLayout(width: 400, height: 932, fillsScreen: false).continueWhole, 1)
+        #else
+        XCTAssertEqual(RecordedLayout(width: 1920, height: 893).columns, 3, "the Apple TV is always full screen")
+        XCTAssertEqual(RecordedLayout(width: 1920, height: 893).continueWhole, 3)
+        #endif
+    }
 }
