@@ -107,6 +107,8 @@ final class IPadSportUpcomingUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
         XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "a tap outside closes Record")
         XCTAssertTrue(waitUntil(5) { self.probe(app).contains("stack=1") }, "Upcoming alone again: \(probe(app))")
+        // #402 (1.20.1): the real tab bar stays hidden while Upcoming is still up under the pop-up's backdrop.
+        XCTAssertTrue(probe(app).contains("tabs=hidden"), "the tab bar stays hidden under Upcoming: \(probe(app))")
         XCTAssertTrue(any["sport.upcoming.range"].waitForExistence(timeout: 3), "Upcoming is still open")
         XCTAssertTrue(row.waitForExistence(timeout: 3), "on the same row")
         XCTAssertEqual(row.frame, frame, "where it was: Upcoming did not open again from its top")

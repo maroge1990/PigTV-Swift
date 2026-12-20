@@ -110,6 +110,17 @@ final class PigPopUpHost {
     /// #452: what is drawn, bottom first: the list under (if any), then the pop-up on screen.
     var stack: [PigPopUpEntry] { [under, entry].compactMap { $0 } }
 
+    /// #402 (1.20.1): the iPad's real tab bar is hidden (`PigPopUpTabBar`) while a pop-up is up: from its open until the
+    /// last one starts to close. A pop-up over a list (#452), the list again once it has gone, or one waiting to replace
+    /// the one closing keeps it hidden, so it never comes back between them.
+    var coversTabBar: Bool { Self.coversTabBar(shown: entry != nil, closing: stage == .after, under: under != nil,
+                                               queued: flow.queued != nil) }
+
+    /// #402: `coversTabBar`, pure.
+    nonisolated static func coversTabBar(shown: Bool, closing: Bool, under: Bool, queued: Bool) -> Bool {
+        shown && (!closing || under || queued)
+    }
+
     // MARK: The sites
 
     /// A site's binding holds `key`: shown now, or once what is up has closed. The same one again only refreshes it.
@@ -299,6 +310,8 @@ final class PigPopUpHost {
         line += " scheme=\(scheme)"
         #if os(iOS)
         line += " bar=\(Self.realTabBar)"
+        // #402 (1.20.1): whether the host has the tab bar controller's bar hidden now (`PigPopUpTabBar`).
+        line += " tabs=\(PigPopUpTabBar.hiddenNow.map { $0 ? "hidden" : "shown" } ?? "none")"
         #endif
         return line
     }
@@ -327,11 +340,7 @@ final class PigPopUpHost {
     }
 
     private static func tabs(in controller: UIViewController) -> UITabBarController? {
-        if let tabs = controller as? UITabBarController { return tabs }
-        for child in controller.children {
-            if let found = tabs(in: child) { return found }
-        }
-        return nil
+        PigPopUpTabBar.tabs(in: controller)
     }
 
     private static func floatingBar(in view: UIView) -> UIView? {
@@ -479,6 +488,11 @@ private struct PigPopUpRoot: ViewModifier {
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
+            #if os(iOS)
+            // #402 (1.20.1): the real tab bar goes while a pop-up is up (a list and the one over it, #452) and comes
+            // back as the last one starts to close.
+            .onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }
+            #endif
     }
 }
 
@@ -579,6 +593,55 @@ private struct PigPopUpLayer: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// #402 (1.20.1): the iPad's real tab bar goes while a hosted pop-up is up and comes back as the last one closes, by the
+/// system's own hide and show (`UITabBarController.setTabBarHidden(_:animated:)`, iPadOS 18 and later; on iPadOS 17 it
+/// stays as before, under the scrim). Never a picture of it: 1.18.1's drawn stand-in showed on a real iPad as a squared
+/// block with a black strip (any snapshot of the iPadOS 26 floating bar fails). It brings back only a bar it hid itself.
+@MainActor
+enum PigPopUpTabBar {
+    /// The bar this hid, and has not shown again yet.
+    private static var hid = false
+
+    /// The host's `coversTabBar` changed.
+    static func cover(_ covers: Bool) {
+        guard #available(iOS 18.0, *), let tabs = controller() else { return }
+        if covers {
+            guard !tabs.isTabBarHidden else { return }
+            hid = true
+            tabs.setTabBarHidden(true, animated: true)
+        } else if hid {
+            hid = false
+            tabs.setTabBarHidden(false, animated: true)
+        }
+    }
+
+    /// UI tests: the tab bar controller's own reading (nil: none found, or before iPadOS 18).
+    static var hiddenNow: Bool? {
+        guard #available(iOS 18.0, *), let tabs = controller() else { return nil }
+        return tabs.isTabBarHidden
+    }
+
+    /// The TabView's controller in the key window (a child of the hosting controller).
+    static func controller() -> UITabBarController? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let root = window?.rootViewController else { return nil }
+        return tabs(in: root)
+    }
+
+    static func tabs(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children {
+            if let found = tabs(in: child) { return found }
+        }
+        return nil
+    }
+}
+#endif
 
 #if os(iOS)
 /// Escape and Command-. for the hosted pop-up (`closeKeys`): first responder from when it is in the window.

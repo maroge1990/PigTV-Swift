@@ -159,6 +159,48 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertFalse(plain.opensOver(PigPopUpFlow.Token(id: UUID(), owner: UUID())), "never stacked over a card")
     }
 
+    // MARK: The real tab bar (#402, 1.20.1)
+
+    /// #402: the iPad's real tab bar is hidden (the system's own `setTabBarHidden`) from a pop-up's open until the last one
+    /// starts to close: it stays hidden while a pop-up over a list (#452) comes and goes, and while one replaces another.
+    /// Fails on 1.20.0: there was no `coversTabBar` (the bar stayed under the scrim, #402's 1.19.0 state).
+    func testTheTabBarIsHiddenWhileAnyPopUpIsUpAndBackAsTheLastCloses() async throws {
+        XCTAssertFalse(PigPopUpHost.coversTabBar(shown: false, closing: false, under: false, queued: false))
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: false, under: false, queued: false))
+        XCTAssertFalse(PigPopUpHost.coversTabBar(shown: true, closing: true, under: false, queued: false),
+                       "back as the last one starts to close")
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: true, under: true, queued: false))
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: true, under: false, queued: true))
+
+        let host = host()
+        var log: [String] = []
+        XCTAssertFalse(host.coversTabBar, "nothing up")
+        presentList(host, owner: UUID()) { log.append($0) }
+        XCTAssertTrue(host.coversTabBar, "hidden from the open")
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        host.requestClose()
+        XCTAssertTrue(host.coversTabBar, "Record over the list closing: the list is still up")
+        await settle()
+        XCTAssertTrue(host.entry === list)
+        XCTAssertTrue(host.coversTabBar, "the list again")
+        host.requestClose()
+        XCTAssertFalse(host.coversTabBar, "the last one closing: the bar comes back with it")
+        await settle()
+        XCTAssertFalse(host.coversTabBar)
+
+        present(host, owner: UUID(), key: "programme") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "channel") { log.append($0) }
+        XCTAssertEqual(host.stage, .after, "the programme card closing for the channel card")
+        XCTAssertTrue(host.coversTabBar, "never back between a pop-up and the one replacing it")
+        guard let source = SourceFiles.textIfAvailable("PigPopUpHost.swift") else { return }
+        XCTAssertTrue(source.contains(".onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }"))
+        XCTAssertTrue(source.contains("tabs.setTabBarHidden(true, animated: true)"), "the system's own hide, no picture")
+    }
+
     // MARK: Appearance (#453, 1.20.1)
 
     /// #453: Dark to Light with Live now or Coming up up on the iPad: the pop-up is drawn in the site's copy of its
