@@ -407,8 +407,8 @@ extension View {
                 case .watchLiveAsk(let recording):
                     // Item 11: the Recordings page's choice for one still recording; each replaces the card with the player.
                     WatchAskCard(title: recording.title, position: 0, live: true,
-                                 resume: { presenter.present(.recordingPlayer(recording)) },
-                                 startAgain: { presenter.present(.recordingPlayer(recording, fromLive: true)) },
+                                 resume: { SportGamePress.playLiveChoice(recording, fromLive: false, app: app) },
+                                 startAgain: { SportGamePress.playLiveChoice(recording, fromLive: true, app: app) },
                                  close: { presenter.dismiss() })
                         .pigPopUpPresentation()
                 case .search(let from):
@@ -508,8 +508,8 @@ private struct AppPopUp: View {
         case .watchLiveAsk(let recording):
             // Item 11: Watch from start or Watch from live replaces the card with the recording player.
             WatchAskCard(title: recording.title, position: 0, live: true,
-                         resume: { presenter.present(.recordingPlayer(recording)) },
-                         startAgain: { presenter.present(.recordingPlayer(recording, fromLive: true)) },
+                         resume: { SportGamePress.playLiveChoice(recording, fromLive: false, app: app) },
+                         startAgain: { SportGamePress.playLiveChoice(recording, fromLive: true, app: app) },
                          close: { presenter.dismiss() })
                 .pigPopUpPresentation(width: .narrow)
         case .programmeCard, .channelCard:

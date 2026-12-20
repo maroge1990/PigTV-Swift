@@ -325,6 +325,21 @@ nonisolated enum SportHomeRules {
         return RecordedRules.choices(live: true)
     }
 
+    /// Item 11, Codex R1 (medium): what a Watch from start / Watch from live choice plays, from the recording's fresh copy:
+    /// still recording, the recording player there; finished meanwhile, Watch as for a finished one (never "from live"
+    /// landing at its beginning); gone (deleted, or no fresh list), nothing.
+    enum LiveChoicePlay: Equatable, Sendable {
+        case recordingPlayer(fromLive: Bool)
+        case finished
+        case gone
+    }
+
+    static func liveChoicePlay(fromLive: Bool, fresh: Recording?) -> LiveChoicePlay {
+        guard let fresh else { return .gone }
+        if fresh.canWatchFromStart { return .recordingPlayer(fromLive: fromLive) }
+        return fresh.playLabel != nil ? .finished : .gone
+    }
+
     /// The card for a recording: the game's competition and stage while the front page still has the game; else the
     /// recording's own league or sport (#448, server 3.15.0), never its title. Two sides from the recording, else the
     /// game's; each side's colours from the recording, else from the game's side.

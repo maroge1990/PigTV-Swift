@@ -250,6 +250,20 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertNil(SportHomeRules.catchUpLiveChoice(done, asks: true), "a finished one: Watch as before")
     }
 
+    /// Item 11, Codex R1 (medium): the choice is checked against the recording's fresh copy: one that finished while the
+    /// card was up plays as a finished recording (Watch), never "from live" from its beginning. Fails before the fix:
+    /// the card always opened the recording player with `fromLive`.
+    func testAWatchFromLiveChoiceOnARecordingThatHasFinishedPlaysItAsFinished() throws {
+        let now = try recording(#"{"id":4,"title":"Packers v Bears","status":"recording","watch_live":true,"gameId":"espn:football/nfl:405"}"#)
+        XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: now), .recordingPlayer(fromLive: true))
+        XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: false, fresh: now), .recordingPlayer(fromLive: false))
+        let done = try recording(#"{"id":4,"title":"Packers v Bears","status":"completed","gameId":"espn:football/nfl:405"}"#)
+        XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: done), .finished, "finished meanwhile: Watch")
+        let failed = try recording(#"{"id":4,"title":"Packers v Bears","status":"failed","gameId":"espn:football/nfl:405"}"#)
+        XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: failed), .gone, "nothing to play: nothing")
+        XCTAssertEqual(SportHomeRules.liveChoicePlay(fromLive: true, fresh: nil), .gone, "deleted meanwhile: nothing")
+    }
+
     /// Fails before 1.20.1 (#448 items 6, 10, 11): once the game had left the front page, `catchUpCard` took nothing from
     /// the recording but its sides' names and logos: `league` was nil (no line art, no league tint), the top left was the
     /// recording's title (the match-up) and the surface the league gradient. Server 3.15.0's row `league`, `sport` and

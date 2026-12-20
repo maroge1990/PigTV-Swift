@@ -1311,6 +1311,26 @@ extension SportGamePress {
             }
         }
     }
+
+    /// Item 11, Codex R1 (medium): the Watch card's choice for one still recording, checked against a fresh list first:
+    /// one that has finished meanwhile is no longer offered from live (the player would start it at its beginning with
+    /// no word): it plays as a finished recording does (Watch: the R4 card when partly watched).
+    @discardableResult
+    static func playLiveChoice(_ recording: Recording, fromLive: Bool, app: AppModel) -> Task<Void, Never>? {
+        guard let browse = app.browse else { return nil }
+        return Task {
+            let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge)
+            guard app.browse === browse, !browse.isBeingRemoved(recording) else { return }
+            switch SportHomeRules.liveChoicePlay(fromLive: fromLive, fresh: fresh?.first { $0.id == recording.id }) {
+            case .recordingPlayer(let live):
+                app.presenter.present(.recordingPlayer(recording, fromLive: live))
+            case .finished:
+                playRecording(.watch, gameId: recording.gameId ?? "", recordingId: recording.id, exact: true, app: app)
+            case .gone:
+                app.presenter.dismiss()
+            }
+        }
+    }
 }
 
 /// 1.4.0 (D2): an event tile's second line, the longest of `details` that fits on one line (the venue goes first, then
