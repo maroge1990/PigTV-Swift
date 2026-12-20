@@ -224,8 +224,10 @@ struct SettingsSportHomePage: View {
     /// #438: the finger on the lifted tile in the grid's space (nil: no finger, it rests at its landing place), the
     /// point of the tile it holds, and the grid's width.
     @State private var dragAt: CGPoint?
-    /// #447 (1.20.1): where the system long press lifted a tile (the grid's space); nil when no hold of ours is under way.
-    @State private var holdStart: CGPoint?
+    /// #447 (1.20.1): the tile whose system long press lifted it, and where (the grid's space); nil when no hold of ours
+    /// is under way. Only that tile's recognizer moves, drops or puts back the lift (Codex: a second tile's hold must not
+    /// strand it).
+    @State private var holding: (sport: String, start: CGPoint)?
     @State private var grab: CGSize = .zero
     @State private var gridWidth: CGFloat = 0
     /// #447 (1.20.1): My favourites' grid width (its columns: three, or four when wide enough).
@@ -731,6 +733,9 @@ struct SettingsSportHomePage: View {
 
     /// Back (the TV), a drag the system cancelled (the iPad), or the page gone: the tile goes back; nothing is saved.
     private func putBack() {
+        #if !os(tvOS)
+        holding = nil // #447: whichever path puts the tile back ends the hold that lifted it
+        #endif
         guard var current = reorder else { return }
         #if os(tvOS)
         // Back in a row it may have left: the focus follows it there.
@@ -813,18 +818,18 @@ struct SettingsSportHomePage: View {
     private func held(_ sport: String, _ state: UIGestureRecognizer.State, at point: CGPoint) {
         switch state {
         case .began:
-            holdStart = lift(sport) ? point : nil
+            if holding == nil, lift(sport) { holding = (sport, point) }
         case .changed:
-            guard let start = holdStart else { return }
-            if dragAt == nil, hypot(point.x - start.x, point.y - start.y) < CGFloat(SettingsSportHome.touchDragStart) { return }
-            dragged(sport, to: point, from: start)
+            guard let held = holding, held.sport == sport else { return }
+            if dragAt == nil, hypot(point.x - held.start.x, point.y - held.start.y) < CGFloat(SettingsSportHome.touchDragStart) { return }
+            dragged(sport, to: point, from: held.start)
         case .ended:
-            guard holdStart != nil else { return }
-            holdStart = nil
+            guard holding?.sport == sport else { return }
+            holding = nil
             if dragAt != nil { dropDragged() } else { putBack() }
         case .cancelled, .failed:
-            guard holdStart != nil else { return }
-            holdStart = nil
+            guard holding?.sport == sport else { return }
+            holding = nil
             putBack()
         default:
             break
