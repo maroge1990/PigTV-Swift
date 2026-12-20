@@ -935,6 +935,10 @@ struct SettingsPageBody<Content: View>: View {
     var showsTitle = true
     /// The page's widest: `SettingsMetrics.pageWidth` (text rows); #447 (1.20.1) `widePageWidth` for Settings › Sport.
     var maxWidth: CGFloat = SettingsMetrics.pageWidth
+    /// iPad: the room above the Form's first row, so its text sits level with the menu's first row's text (#227).
+    /// #456 (1.20.1): 10 for a page that opens with a section heading (Settings › Sport), whose text is centred in a
+    /// taller header than a row's.
+    var topMargin: CGFloat = 5
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -956,7 +960,7 @@ struct SettingsPageBody<Content: View>: View {
         // keep the navigation bar's title.
         Form { content }
             .scrollContentBackground(.hidden)
-            .contentMargins(.top, 5, for: .scrollContent) // the menu rows' text and the first row's on one line
+            .contentMargins(.top, topMargin, for: .scrollContent) // the menu rows' text and the first row's on one line
             .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .contain)

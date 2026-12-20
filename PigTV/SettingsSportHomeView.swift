@@ -252,7 +252,7 @@ struct SettingsSportHomePage: View {
         let drawsTitle = showsTitle
         #endif
         // #447 (1.20.1): the tiles and favourites grids fill the detail column (a text page keeps 680 on the iPad).
-        SettingsPageBody(title: title, showsTitle: drawsTitle, maxWidth: SettingsMetrics.widePageWidth) { content }
+        SettingsPageBody(title: title, showsTitle: drawsTitle, maxWidth: SettingsMetrics.widePageWidth, topMargin: 10) { content }
             #if os(iOS)
             // #447 (1.20.1): while a tile is lifted the finger moves the tile, not the page (the tile's drag is
             // simultaneous with the page's scroll, so a swipe from a tile scrolls when nothing is lifted).
