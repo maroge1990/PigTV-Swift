@@ -201,7 +201,7 @@ struct RecordedPage<Other: View>: View {
             var facts = RecordedRules.Facts()
             facts.isSport = RecordingsTV.isSport(item, games: games) || own.league != nil || own.sport != nil
             facts.league = league.map { SportLabels.label($0, in: labels) }
-            if let league, let front { facts.sport = SportFrontLayout.sport(of: league, in: front) } else { facts.sport = own.sport }
+            facts.sport = RecordedRules.sport(league: league, own: own.sport, front: front) // #460 Codex R1
             facts.teams = teams
             facts.followed = game?.followed == true
                 || teams.contains { team in follows.contains { RecordingTeams.same(team, $0) || RecordingTeams.same($0, team) } }

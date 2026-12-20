@@ -525,4 +525,29 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(RecordedLayout(width: 1210, height: 734).device, .pad11)
         #endif
     }
+
+    /// #460 (Codex R1, medium): an old EPL recording whose league is no longer followed (the front page has no entry for
+    /// it) stays under its stored sport, beside a followed league's recording of the same sport. Fails before: the page
+    /// took `SportFrontLayout.sport`, the league itself ("EPL") for a league the front page does not list, so Sport ›
+    /// Football left the old recording out (and there was no `RecordedRules.sport`).
+    func testAnOldRecordingOfAnUnfollowedLeagueKeepsItsStoredSport() throws {
+        let json: [String: Any] = ["sports": [["league": "A-League", "sport": "Football", "line": "quiet"]]]
+        let front = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(RecordedRules.sport(league: "EPL", own: "Football", front: front), "Football", "its stored sport")
+        XCTAssertEqual(RecordedRules.sport(league: "A-League", own: nil, front: front), "Football", "the front page's")
+        XCTAssertEqual(RecordedRules.sport(league: "NRL", own: nil, front: front), "NRL", "nothing stored: the league, as before")
+        XCTAssertEqual(RecordedRules.sport(league: "EPL", own: "Football", front: nil), "Football")
+        XCTAssertNil(RecordedRules.sport(league: nil, own: nil, front: nil))
+        let old = rec(1, "Arsenal v Spurs", at: base - day), followed = rec(2, "Sydney FC v Victory", at: base)
+        let facts: [Int: RecordedRules.Facts] = [
+            1: .init(isSport: true, sport: RecordedRules.sport(league: "EPL", own: "Football", front: front), league: "EPL"),
+            2: .init(isSport: true, sport: RecordedRules.sport(league: "A-League", own: nil, front: front), league: "A-League")]
+        let tiles = RecordedRules.tiles([old, followed], facts: sportFacts(facts), calendar: utc)
+        var filter = RecordedRules.Filter()
+        filter.sport = "Football"
+        XCTAssertEqual(Set(RecordedRules.filtered(tiles, filter, facts: sportFacts(facts), progress: progress).flatMap(\.ids)),
+                       [1, 2], "Sport › Football keeps both")
+        let page = try SourceFiles.text("RecordedPage.swift")
+        XCTAssertTrue(page.contains("RecordedRules.sport(league: league, own: own.sport, front: front)"), "the page uses the rule")
+    }
 }

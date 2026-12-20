@@ -310,6 +310,15 @@ nonisolated enum RecordedRules {
         return (kept(item.league), kept(item.sport))
     }
 
+    /// #460 (Codex R1, medium): a recording's sport for the filter: the front page's for its league when it names one,
+    /// else the recording's stored sport (an old recording of a league no longer followed stays under its sport), else
+    /// the league itself as before (`SportFrontLayout.sport`), nil with no front page.
+    static func sport(league: String?, own: String?, front: SportFront?) -> String? {
+        if let league, let named = front?.sports.first(where: { $0.league == league })?.sport { return named }
+        if let own { return own }
+        return front == nil ? nil : league
+    }
+
     /// #460: a tile as the hub's card. A sport recording is the hub's Catch up card; one recording now shows the red
     /// "Recording" with the rose dot (as a Live now card that records); a group's corner says its parts. A programme has
     /// no teams: the hub's plain fallback (no competition, its title and channel, the plain surface), its art in the
