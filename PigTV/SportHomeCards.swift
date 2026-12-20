@@ -563,7 +563,7 @@ struct SportHomeCatchUpCard: View {
         let content: SportHomeCard.Content = card.sides.count == 2
             ? .sides(card.sides.map { SportHomeCard.Side(name: $0.name, logo: $0.cachedLogo) })
             : .event(title: card.title, subtitle: card.subtitle, logo: logo, followed: false)
-        SportHomeCard(left: card.competition, corner: .length(card.length), content: content, league: card.league,
+        SportHomeCard(left: card.competition, corner: SportHomeRules.catchUpCorner(card), content: content, league: card.league,
                       client: client, metrics: metrics, fill: card.fill, art: art,
                       progress: SportHomeRules.barFraction(card.bottom),
                       badgeFallback: SportBadgeFallback(competitionLogo: logo, sport: art))
@@ -596,6 +596,7 @@ nonisolated enum SportHomeSpeech {
         var parts: [String] = [card.competition, card.stage].compactMap { $0 }
         parts.append(card.sides.count == 2 ? "\(card.sides[0].name) v \(card.sides[1].name)"
                      : [card.title, card.subtitle].compactMap { $0 }.joined(separator: ", "))
+        if card.recordingNow { parts.append(RecordingsHome.recordingWord) } // item 11
         switch card.bottom {
         case .unwatched: parts.append("Unwatched")
         case .progress(let left, let total, _): parts.append("\(left), \(total)")

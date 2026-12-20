@@ -306,6 +306,23 @@ nonisolated enum SportHomeRules {
         /// #448 item 6 (Board E2): the surface, the two sides' team tints (T4 `.sides`) when their colours are known,
         /// else the league gradient.
         var fill: SportCardTint.Fill = .league
+        /// Item 11 (1.21.0, Mark): still being recorded: the corner says "Recording" with the rose dot (as the
+        /// Recordings page's card, #460) and a press asks Watch from start or Watch from live.
+        var recordingNow = false
+    }
+
+    /// Item 11: a Catch up card's top right: "Recording" with the rose dot while it records (the Recordings page's
+    /// corner, `RecordedRules.hubCard`), else its length.
+    static func catchUpCorner(_ card: CatchUpCard) -> SportHomeCorner {
+        card.recordingNow ? .live(status: RecordingsHome.recordingWord, mark: .recording) : .length(card.length)
+    }
+
+    /// Item 11: what a Catch up card's press does with a recording still being recorded: the Recordings page's choice,
+    /// Watch from start or Watch from live (`RecordedRules.choices(live: true)`), on the Apple TV and the iPad; the
+    /// iPhone plays it from the start, as before. nil: not recording (Watch as before).
+    static func catchUpLiveChoice(_ recording: Recording, asks: Bool) -> [RecordedRules.Choice]? {
+        guard asks, recording.canWatchFromStart else { return nil }
+        return RecordedRules.choices(live: true)
     }
 
     /// The card for a recording: the game's competition and stage while the front page still has the game; else the
@@ -341,7 +358,8 @@ nonisolated enum SportHomeRules {
         let length = recording.duration_sec.flatMap { $0 > 0 ? duration($0) : nil }
         return CatchUpCard(competition: competition, stage: top?.stage, sides: sides, title: title, subtitle: subtitle,
                            league: league, bottom: bottom(recording), sport: ownSport, length: length,
-                           fill: catchUpFill(sides, game: game, league: league))
+                           fill: catchUpFill(sides, game: game, league: league),
+                           recordingNow: recording.status == "recording")
     }
 
     /// #448 item 6: a recording's surface. Each side's colour is the recording's (server 3.15.0), else the front game's

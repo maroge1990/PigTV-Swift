@@ -259,6 +259,9 @@ private struct PigPopUpBackground: ViewModifier {
 struct WatchAskCard: View {
     let title: String
     let position: Double
+    /// Item 11 (1.21.0): one still being recorded: the rows are Watch from start and Watch from live (the Recordings
+    /// page's, `RecordedRules.choices(live: true)`); `resume` is the first, `startAgain` the second.
+    var live = false
     let resume: () -> Void
     let startAgain: () -> Void
     let close: () -> Void
@@ -271,24 +274,39 @@ struct WatchAskCard: View {
             Text(title).font(Metrics.title).lineLimit(2).foregroundStyle(Color.pigText)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: Metrics.buttonGap) {
-                Button(action: resume) {
-                    HStack {
-                        Text(RecordingActions.resume)
-                        Spacer(minLength: PigSpacing.l)
-                        Text(RecordingActions.resumeClock(position)).pigFigures()
+                if live {
+                    let rows = RecordedRules.choices(live: true)
+                    Button(action: resume) {
+                        Text(rows[0].title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
+                    .pigPrimaryButton()
+                    .focused($resumeFocused)
+                    .accessibilityIdentifier("watch.ask.fromStart")
+                    Button(action: startAgain) {
+                        Text(rows[1].title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .pigPrimaryButton()
+                    .accessibilityIdentifier("watch.ask.fromLive")
+                } else {
+                    Button(action: resume) {
+                        HStack {
+                            Text(RecordingActions.resume)
+                            Spacer(minLength: PigSpacing.l)
+                            Text(RecordingActions.resumeClock(position)).pigFigures()
+                        }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .pigPrimaryButton()
+                    .focused($resumeFocused)
+                    .accessibilityLabel("Resume from \(RecordingActions.resumeClock(position))")
+                    .accessibilityIdentifier("watch.ask.resume")
+                    Button(action: startAgain) {
+                        Text(RecordingActions.startAgain).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .pigPrimaryButton()
+                    .accessibilityIdentifier("watch.ask.startAgain")
                 }
-                .pigPrimaryButton()
-                .focused($resumeFocused)
-                .accessibilityLabel("Resume from \(RecordingActions.resumeClock(position))")
-                .accessibilityIdentifier("watch.ask.resume")
-                Button(action: startAgain) {
-                    Text(RecordingActions.startAgain).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .pigPrimaryButton()
-                .accessibilityIdentifier("watch.ask.startAgain")
             }
         }
         .padding(Metrics.padding)

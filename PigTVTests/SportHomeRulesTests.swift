@@ -229,6 +229,27 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(bareCard.subtitle, "Main Event")
     }
 
+    /// Item 11 (1.21.0, Mark): a Catch up card still being recorded says so (the Recordings page's red "Recording" with
+    /// the rose dot) and its press asks Watch from start or Watch from live, as the Recordings page does. Fails before
+    /// 1.21.0: the corner was the length whatever the status, and the press played from the start with no choice.
+    func testACatchUpCardStillRecordingSaysSoAndAsksStartOrLive() throws {
+        let f = try front()
+        let now = try recording(#"{"id":4,"title":"Packers v Bears","status":"recording","watch_live":true,"gameId":"espn:football/nfl:405","duration_sec":3600}"#)
+        let card = SportHomeRules.catchUpCard(now, front: f, labels: [:])
+        XCTAssertTrue(card.recordingNow)
+        XCTAssertEqual(SportHomeRules.catchUpCorner(card), .live(status: "Recording", mark: .recording))
+        XCTAssertTrue(SportHomeSpeech.catchUp(card).contains("Recording"), "VoiceOver says it too")
+        XCTAssertEqual(SportHomeRules.catchUpLiveChoice(now, asks: true), [.watchFromStart, .watchFromLive])
+        XCTAssertEqual(SportHomeRules.catchUpLiveChoice(now, asks: true)?.map(\.title), ["Watch from start", RecordingLiveEdge.title])
+        XCTAssertNil(SportHomeRules.catchUpLiveChoice(now, asks: false), "the iPhone and the banners play from the start")
+
+        let done = try recording(#"{"id":5,"title":"Packers v Bears","status":"completed","gameId":"espn:football/nfl:405","duration_sec":3600}"#)
+        let doneCard = SportHomeRules.catchUpCard(done, front: f, labels: [:])
+        XCTAssertFalse(doneCard.recordingNow)
+        XCTAssertEqual(SportHomeRules.catchUpCorner(doneCard), .length(doneCard.length))
+        XCTAssertNil(SportHomeRules.catchUpLiveChoice(done, asks: true), "a finished one: Watch as before")
+    }
+
     /// Fails before 1.20.1 (#448 items 6, 10, 11): once the game had left the front page, `catchUpCard` took nothing from
     /// the recording but its sides' names and logos: `league` was nil (no line art, no league tint), the top left was the
     /// recording's title (the match-up) and the surface the league gradient. Server 3.15.0's row `league`, `sport` and

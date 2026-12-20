@@ -11,13 +11,16 @@ enum AppPresentation: Identifiable {
     /// D-44 (Apple 107): Watch from start: the recording being made, from its beginning (C-L), full screen.
     /// `noLive` (#345): opened from a finished game's Sport card: no Go to live (its live edge is the coverage after
     /// the game, a spoiler), as the web's `noLive`.
-    case recordingPlayer(Recording, noLive: Bool = false)
+    case recordingPlayer(Recording, noLive: Bool = false, fromLive: Bool = false)
     /// #57: Play on a Search result: the recording player, from where this device left off (as Recordings' Play).
     /// `fromBeginning` (#345): from a finished game's Sport card: from the start, no Resume question.
     /// 1.5.0 (R4): `resumeAt`: Resume chosen on the Watch card, from there with no question.
     case playRecording(Recording, fromBeginning: Bool = false, resumeAt: Double? = nil)
     /// 1.5.0 (R4): what Watch asks on a recording partly watched (the Sport banner's), a card over the page.
     case watchAsk(Recording, position: Double)
+    /// Item 11 (1.21.0): what the Sport hub's Catch up card asks of a recording still being recorded, as the Recordings
+    /// page does: Watch from start or Watch from live.
+    case watchLiveAsk(Recording)
     /// D-66 (#57): Search, from a page header's magnifier on any tab (`from`: that tab's name).
     case search(from: String)
     /// 1.9.0 (iPad, SPEC-1.9.0 G1): a programme's card, the one programme details pop-up on the iPad (the Guide, Search and
@@ -31,9 +34,10 @@ enum AppPresentation: Identifiable {
         case .recording(let recording): "recording:\(recording.id)"
         case .channelSchedule(let channel): "schedule:\(channel.id)"
         case .record(let request): "record:\(request.id)"
-        case .recordingPlayer(let recording, _): "player:\(recording.id)"
+        case .recordingPlayer(let recording, _, _): "player:\(recording.id)"
         case .playRecording(let recording, _, _): "play:\(recording.id)"
         case .watchAsk(let recording, _): "ask:\(recording.id)"
+        case .watchLiveAsk(let recording): "askLive:\(recording.id)"
         case .search: "search"
         case .programmeCard(let channel, let programme, _): "programmeCard:\(channel.id)|\(programme.startTime)"
         case .channelCard(let channel, _): "channelCard:\(channel.id)"
@@ -52,7 +56,7 @@ enum AppPresentation: Identifiable {
     /// over the blurred page (`PigPopUpHost`) rather than in a sheet or a cover. The rest are pages or players.
     var isPadPopUp: Bool {
         switch self {
-        case .record, .watchAsk, .programmeCard, .channelCard: true
+        case .record, .watchAsk, .watchLiveAsk, .programmeCard, .channelCard: true
         default: false
         }
     }
@@ -400,6 +404,13 @@ extension View {
                                  startAgain: { presenter.present(.playRecording(recording, fromBeginning: true)) },
                                  close: { presenter.dismiss() })
                         .pigPopUpPresentation()
+                case .watchLiveAsk(let recording):
+                    // Item 11: the Recordings page's choice for one still recording; each replaces the card with the player.
+                    WatchAskCard(title: recording.title, position: 0, live: true,
+                                 resume: { presenter.present(.recordingPlayer(recording)) },
+                                 startAgain: { presenter.present(.recordingPlayer(recording, fromLive: true)) },
+                                 close: { presenter.dismiss() })
+                        .pigPopUpPresentation()
                 case .search(let from):
                     AppSearchHost(app: app, browse: browse, from: from)
                 case .recordingPlayer, .playRecording, .programmeCard, .channelCard:
@@ -416,8 +427,9 @@ extension View {
                 if let browse, case .search(let from) = item {
                     // iOS only (`coversScreen`): Search as a full page, as the Guide's.
                     AppSearchHost(app: app, browse: browse, from: from)
-                } else if let browse, case .recordingPlayer(let recording, let noLive) = item {
-                    RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: true, noLive: noLive) {
+                } else if let browse, case .recordingPlayer(let recording, let noLive, let fromLive) = item {
+                    RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: !fromLive, fromLive: fromLive,
+                                          noLive: noLive) {
                         Task { await browse.loadRecordings() }
                     }
                 } else if let browse, case .playRecording(let recording, let fromBeginning, let resumeAt) = item {
@@ -491,6 +503,13 @@ private struct AppPopUp: View {
             WatchAskCard(title: recording.title, position: position,
                          resume: { presenter.present(.playRecording(recording, resumeAt: position)) },
                          startAgain: { presenter.present(.playRecording(recording, fromBeginning: true)) },
+                         close: { presenter.dismiss() })
+                .pigPopUpPresentation(width: .narrow)
+        case .watchLiveAsk(let recording):
+            // Item 11: Watch from start or Watch from live replaces the card with the recording player.
+            WatchAskCard(title: recording.title, position: 0, live: true,
+                         resume: { presenter.present(.recordingPlayer(recording)) },
+                         startAgain: { presenter.present(.recordingPlayer(recording, fromLive: true)) },
                          close: { presenter.dismiss() })
                 .pigPopUpPresentation(width: .narrow)
         case .programmeCard, .channelCard:

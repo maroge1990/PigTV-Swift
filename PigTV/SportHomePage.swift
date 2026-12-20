@@ -609,7 +609,9 @@ struct SportHomePage: View {
             ?? SportHomeRules.competitionLogo(league: card.league, in: front.games)
         let gameId = recording.gameId ?? ""
         return Button {
-            SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, app: app)
+            // Item 11: one still being recorded asks Watch from start or Watch from live.
+            SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, asksLive: true,
+                                         app: app)
         } label: {
             SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics,
                                  art: SportHomeRules.lineArt(league: card.league,

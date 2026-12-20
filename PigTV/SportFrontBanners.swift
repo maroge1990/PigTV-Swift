@@ -1258,8 +1258,10 @@ extension SportGamePress {
     /// card first.
     @discardableResult
     /// `exact` (1.14.0 Catch up, Codex R2): only the recording pressed, never another copy of the game.
+    /// `asksLive` (item 11, the Sport hub's Catch up card): one still being recorded asks Watch from start or Watch from
+    /// live (`SportHomeRules.catchUpLiveChoice`) rather than playing from its start.
     static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?, exact: Bool = false,
-                              app: AppModel) -> Task<Void, Never>? {
+                              asksLive: Bool = false, app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
             // Codex round 1 (medium): never one whose Delete is waiting on its Undo (or done).
@@ -1296,7 +1298,16 @@ extension SportGamePress {
                 app.presenter.present(.playRecording(recording))
                 #endif
             case .recording(let recording):
-                app.presenter.present(.recordingPlayer(recording, noLive: true))
+                #if os(tvOS)
+                let asks = asksLive
+                #else
+                let asks = asksLive && PadIdiom.isPad
+                #endif
+                if SportHomeRules.catchUpLiveChoice(recording, asks: asks) != nil {
+                    app.presenter.present(.watchLiveAsk(recording))
+                } else {
+                    app.presenter.present(.recordingPlayer(recording, noLive: true))
+                }
             }
         }
     }
