@@ -863,7 +863,7 @@ struct RecordedCard: View {
         // The tick takes the top right while choosing (a recording now is never chosen, so only a length goes).
         SportHomeCard(left: card.left, corner: selected == nil ? card.corner : .length(nil), content: content,
                       league: card.league, client: client, metrics: metrics, fill: card.fill, art: card.art,
-                      progress: card.progress, checksContrast: true,
+                      progress: card.progress,
                       badgeFallback: card.isSport ? SportBadgeFallback(competitionLogo: card.logo, sport: card.art) : nil)
             .overlay {
                 // #344 / S7 (Mac gate, 1.18.1): chosen is a tint, never an outline (the tick says it too).
