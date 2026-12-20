@@ -31,9 +31,12 @@ enum PigContrast {
 }
 
 /// #425 (1.19.0, pack §8): a team badge that would vanish on its card. The server sends ESPN's dark-background logo where
-/// there is one; when a decoded badge's average opaque colour still has a WCAG contrast below 3:1 against the card's
-/// surface (Swansea's black crest on a near-black card), that badge alone gets a subtle neutral backing. Never a white
-/// disc on every badge. Pure (PigLogoContrastTests).
+/// there is one; a badge that still would not read against the card's surface (Swansea's black crest on a near-black
+/// card) alone gets a subtle neutral backing. Never a white disc on every badge. Pure (PigLogoContrastTests).
+/// #448 item 9 (1.20.1): the crest's best-contrast part is judged, not its average colour. A crest of two or more colours
+/// averaged to a mid tone that fell under 3:1 on the mid-dark team tints although its outline or white parts stood out,
+/// so nearly every crest had a disc. Now a badge is backed only when fewer than `partShare` (25 %) of its opaque pixels
+/// reach `partRatio` (2:1) against the card: one pass over the same 24 x 24 sample.
 nonisolated enum PigLogoContrast {
     /// An sRGB colour, components 0...1 (gamma-encoded, as an asset catalogue or a decoded PNG holds them).
     struct RGB: Equatable, Sendable {
@@ -53,10 +56,18 @@ nonisolated enum PigLogoContrast {
         league.map { blend($0, over: base, amount: 0.2) } ?? base
     }
 
-    /// WCAG 2's minimum for graphics (1.4.11 non-text contrast).
-    static let minimum: Double = 3
+    /// #448 item 9: the contrast a part of a crest needs against the card to count as standing out.
+    static let partRatio: Double = 2
+    /// #448 item 9: a badge reads when at least this share of its opaque pixels stand out (`partRatio`).
+    static let partShare: Double = 0.25
     /// A pixel counts toward a badge's colour at half opacity or more (the clear field round a crest does not).
     static let opaqueAlpha: UInt8 = 128
+
+    /// #448 item 9: a decoded badge's opaque pixels as the rule reads them: each one's WCAG luminance. Kept by logo; the
+    /// backing is decided against the card each draw.
+    struct Sample: Equatable, Sendable {
+        let luminances: [Double]
+    }
 
     /// WCAG 2 relative luminance.
     static func luminance(_ colour: RGB) -> Double {
@@ -73,23 +84,25 @@ nonisolated enum PigLogoContrast {
         return (max(first, second) + 0.05) / (min(first, second) + 0.05)
     }
 
-    /// The average colour of the opaque pixels in straight (not premultiplied) RGBA bytes; nil when none is opaque.
-    static func averageOpaque(rgba bytes: [UInt8]) -> RGB? {
-        var sum = (red: 0.0, green: 0.0, blue: 0.0), count = 0.0
+    /// The opaque pixels of straight (not premultiplied) RGBA bytes, each one's luminance; nil when none is opaque.
+    static func sample(rgba bytes: [UInt8]) -> Sample? {
+        var luminances: [Double] = []
         var index = 0
         while index + 3 < bytes.count {
             if bytes[index + 3] >= opaqueAlpha {
-                sum.red += Double(bytes[index]); sum.green += Double(bytes[index + 1]); sum.blue += Double(bytes[index + 2])
-                count += 1
+                luminances.append(luminance(RGB(red: Double(bytes[index]) / 255, green: Double(bytes[index + 1]) / 255,
+                                                blue: Double(bytes[index + 2]) / 255)))
             }
             index += 4
         }
-        guard count > 0 else { return nil }
-        return RGB(red: sum.red / count / 255, green: sum.green / count / 255, blue: sum.blue / count / 255)
+        return luminances.isEmpty ? nil : Sample(luminances: luminances)
     }
 
-    /// A decoded badge's average opaque colour: drawn small (`side` x `side`, sRGB) and un-premultiplied.
-    static func averageOpaque(_ image: CGImage, side: Int = 24) -> RGB? {
+    /// A sample of one colour (a crest of one flat colour), for the rule's tests and callers that know only a colour.
+    static func sample(_ colour: RGB) -> Sample { Sample(luminances: [luminance(colour)]) }
+
+    /// A decoded badge's sample: drawn small (`side` x `side`, sRGB) and un-premultiplied.
+    static func sample(_ image: CGImage, side: Int = 24) -> Sample? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -108,7 +121,7 @@ nonisolated enum PigLogoContrast {
             }
             index += 4
         }
-        return averageOpaque(rgba: bytes)
+        return sample(rgba: bytes)
     }
 
     /// `top` laid over `base` at `amount` (0...1).
@@ -118,12 +131,22 @@ nonisolated enum PigLogoContrast {
                    blue: base.blue + (top.blue - base.blue) * a)
     }
 
-    /// What goes behind a badge: nothing when its contrast against the card is 3:1 or more (or its colour is unknown);
-    /// below that a light backing on a dark card, a dark one on a light card.
+    /// What goes behind a badge: nothing when enough of it stands out against the card (or nothing is known of it); else
+    /// a light backing on a dark card, a dark one on a light card.
     enum Backing: Equatable, Sendable { case light, dark }
 
-    static func backing(badge: RGB?, card: RGB) -> Backing? {
-        guard let badge, ratio(badge, card) < minimum else { return nil }
+    /// #448 item 9: the share of a sample's pixels that reach `partRatio` against the card.
+    static func standingOut(_ sample: Sample, card: RGB) -> Double {
+        guard !sample.luminances.isEmpty else { return 0 }
+        let surface = luminance(card)
+        let count = sample.luminances.reduce(0) { total, value in
+            (max(value, surface) + 0.05) / (min(value, surface) + 0.05) >= partRatio ? total + 1 : total
+        }
+        return Double(count) / Double(sample.luminances.count)
+    }
+
+    static func backing(sample: Sample?, card: RGB) -> Backing? {
+        guard let sample, !sample.luminances.isEmpty, standingOut(sample, card: card) < partShare else { return nil }
         return luminance(card) < 0.18 ? .light : .dark
     }
 

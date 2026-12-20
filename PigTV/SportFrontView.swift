@@ -132,9 +132,9 @@ struct SportBadge: View {
     /// there, `SportCardTint.surface`); nil: the league-gradient card's estimate (`leagueCard`).
     var surface: PigLogoContrast.RGB? = nil
     @State private var decoded: DecodedLogo?
-    /// The decoded badge's average opaque colour, kept by logo; the backing is decided against `surface` each draw, so a
-    /// change of card colour or appearance is never judged on an old card.
-    @State private var sample: PigLogoContrast.RGB?
+    /// The decoded badge's opaque pixels (#448 item 9: `PigLogoContrast.Sample`), kept by logo; the backing is decided
+    /// against `surface` each draw, so a change of card colour or appearance is never judged on an old card.
+    @State private var sample: PigLogoContrast.Sample?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -170,7 +170,7 @@ struct SportBadge: View {
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
             // A 24 x 24 draw, once per logo.
-            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.averageOpaque(image) }
+            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.sample(image) }
             decoded = result
         }
     }
@@ -178,10 +178,10 @@ struct SportBadge: View {
     /// #425: the backing a badge (its `sample`) needs on a Sport home card: against the card's colour under it
     /// (`surface`), else the league-gradient card's estimate (`SportHomeCardSurface`: the raised surface, or the surface
     /// in light appearance, with the league's colour at about the strength it has beside the badge).
-    static func backing(_ sample: PigLogoContrast.RGB?, surface: PigLogoContrast.RGB?, league: String,
+    static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, league: String,
                         dark: Bool) -> PigLogoContrast.Backing? {
         guard let sample, let card = surface ?? leagueCard(league, dark: dark) else { return nil }
-        return PigLogoContrast.backing(badge: sample, card: card)
+        return PigLogoContrast.backing(sample: sample, card: card)
     }
 
     /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).
