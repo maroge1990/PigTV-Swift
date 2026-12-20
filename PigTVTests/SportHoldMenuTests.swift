@@ -368,7 +368,10 @@ final class SportHoldMenuTests: XCTestCase {
                        .open(sport: "Football", row: "f1"), "the held game has ended: the first row of the filter")
         XCTAssertEqual(back.reopen(sport: nil, available: ["Cricket", "Football"], rows: rows(heldOver)),
                        .open(sport: nil, row: "c1"), "All sports: the first row")
+        // #452 (1.20.1): Record and Choose quality open over the list, which stays, so the home no longer closes and
+        // reopens it (the rule above stays for the record; nothing calls it).
         let home = try SourceFiles.text("SportHomePage.swift")
-        XCTAssertTrue(home.contains("guard case .open(let filter, let row) = back.reopen("), "the home's return uses it")
+        XCTAssertFalse(home.contains("back.reopen("), "the home never reopens the list: it stays under its pop-ups")
+        XCTAssertTrue(home.contains(".pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true)"), "the list stays")
     }
 }
