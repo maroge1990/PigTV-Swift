@@ -175,16 +175,22 @@ if [ "$TIER" = cloud ]; then
     echo "== the Xcode Cloud plan on iOS: $IPHONE"
     rm -rf build/cloud.xcresult
     # tf/757 (run 431): Xcode Cloud builds on one machine and tests on another with no source tree, so a source scan
-    # skips there; here it read the checkout and passed. Build first, then test with PigTV/ moved aside, as the cloud does.
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
-        build-for-testing
-    mv PigTV PigTV.cloud-hidden
-    trap '[ -d PigTV.cloud-hidden ] && mv PigTV.cloud-hidden PigTV' EXIT
-    RC=0
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud -destination "platform=iOS Simulator,name=$IPHONE" \
-        -resultBundlePath build/cloud.xcresult test-without-building || RC=$?
-    mv PigTV.cloud-hidden PigTV
-    [ "$RC" = 0 ] || exit "$RC"
+    # skips there; here it read the checkout and passed. As the cloud does: build a copy of the checkout, delete the
+    # copy's PigTV/ (where the scans look, by #filePath), then test without building. The checkout itself is never moved.
+    CLOUD="$(mktemp -d "${TMPDIR:-/tmp}/pigtv-cloud.XXXXXX")" || exit 1
+    trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true; rm -rf "$CLOUD"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    tar --exclude ./build --exclude ./.git -cf - . | (cd "$CLOUD" && tar -xf -) || { echo "cloud: copying the checkout failed" >&2; exit 1; }
+    (cd "$CLOUD" && xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
+        -destination "platform=iOS Simulator,name=$IPHONE" -derivedDataPath "$CLOUD/dd" build-for-testing) || exit $?
+    rm -rf "$CLOUD/PigTV"
+    [ ! -e "$CLOUD/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
+    RUNFILE="$(ls "$CLOUD"/dd/Build/Products/*XcodeCloud*.xctestrun 2>/dev/null | head -1)"
+    [ -n "$RUNFILE" ] || { echo "cloud: no XcodeCloud .xctestrun was built" >&2; exit 1; }
+    xcodebuild -quiet -destination "platform=iOS Simulator,name=$IPHONE" -resultBundlePath build/cloud.xcresult \
+        -xctestrun "$RUNFILE" test-without-building || exit $?
     echo "== cloud: passed (without the source tree, as on Xcode Cloud)"; exit 0
 fi
 echo "== build for testing"
