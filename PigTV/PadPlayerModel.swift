@@ -374,6 +374,24 @@ nonisolated enum PadPlayerCard {
         (quality ?? FeedQualityLabel.unknown, channelName)
     }
 
+    /// #464 (live-switcher-rows B): a row of the Live games list, as the Apple TV switcher's game peek: the home side's
+    /// badge, "short name score short name" (`PlayerGames.switcherScore`: "v" while a score is withheld), the away side's
+    /// badge; the league alone under it (no channel). A game without two sides (a race) has its title and no badges.
+    struct GameListRow: Equatable, Sendable {
+        let title: String
+        let detail: String
+        let home: PlayerGame.Side?
+        let away: PlayerGame.Side?
+    }
+
+    static func gameListRow(_ game: PlayerGame) -> GameListRow {
+        guard let sides = game.sides, sides.count == 2 else {
+            return GameListRow(title: game.title, detail: game.league, home: nil, away: nil)
+        }
+        let title = "\(sides[0].switcherName) \(PlayerGames.switcherScore(sides)) \(sides[1].switcherName)"
+        return GameListRow(title: title, detail: game.league, home: sides[0], away: sides[1])
+    }
+
     static func word(_ label: MeasuredQuality.Label) -> String {
         switch label {
         case .uhd: return "4K"

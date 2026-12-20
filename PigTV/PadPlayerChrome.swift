@@ -444,22 +444,26 @@ struct PadLivePlayerChrome: View {
                                               reduceMotion: reduceMotion))
     }
 
+    /// #464 (live-switcher-rows B): the TV switcher's game peek: both sides' badges around "short name score short name",
+    /// the league alone under it (`PadPlayerCard.gameListRow`).
     private func gameRow(_ game: PlayerGame) -> some View {
-        let sides = game.sides ?? []
-        let score = sides.count == 2 && sides.allSatisfy({ $0.score != nil })
-            ? "\(sides[0].score ?? "") – \(sides[1].score ?? "")" : "v"
-        let title = sides.count == 2 ? "\(sides[0].switcherName) \(score) \(sides[1].switcherName)" : game.title
-        return PadListRow(title: title, detail: [game.league, game.channel].compactMap { $0 }.joined(separator: " · "),
+        let row = PadPlayerCard.gameListRow(game)
+        return PadListRow(title: row.title, detail: row.detail,
                           trailing: PlayerGame.statusText(game.clock, live: game.live), trailingLive: game.live,
                           playing: false, identifier: "player.pad.game.\(game.id)") {
             touch(); state.choseRow()
             app.playSportGame(game)
         } lead: {
-            if let home = sides.first {
-                SportBadge(name: home.name, logo: home.logo, league: game.game.league, client: browse.client, size: PadPlayerList.rowBadge,
-                           monogram: home.code)
-            }
+            if let home = row.home { gameBadge(home, league: game.game.league) }
+        } titleTrail: {
+            if let away = row.away { gameBadge(away, league: game.game.league) }
         }
+    }
+
+    private func gameBadge(_ side: PlayerGame.Side, league: String) -> some View {
+        SportBadge(name: side.name, logo: side.logo, league: league, client: browse.client, size: PadPlayerList.rowBadge,
+                   monogram: side.code)
+            .frame(width: PadPlayerList.rowBadge, height: PadPlayerList.rowBadge)
     }
 
     /// 1.11.1 (item 15): list rows carry no channel number (the card's own title keeps it).

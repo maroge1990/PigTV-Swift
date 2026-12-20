@@ -450,7 +450,7 @@ struct PadPlayerListView<Row: View>: View {
 }
 
 /// A list row: a lead, a title and its detail; the row playing has the rose ring. One tap switches (P6).
-struct PadListRow<Lead: View>: View {
+struct PadListRow<Lead: View, TitleTrail: View>: View {
     let title: String
     var detail: String? = nil
     var trailing: String? = nil
@@ -459,6 +459,8 @@ struct PadListRow<Lead: View>: View {
     var identifier: String
     let action: () -> Void
     @ViewBuilder let lead: () -> Lead
+    /// #464: drawn right after the title (a Live games row's away badge, as the TV switcher's peek).
+    @ViewBuilder let titleTrail: () -> TitleTrail
 
     var body: some View {
         // P6: the row playing has the rose ring (as the TV's highlighted row).
@@ -467,7 +469,10 @@ struct PadListRow<Lead: View>: View {
             HStack(spacing: PigSpacing.m) {
                 lead()
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.system(size: PigType.secondary, weight: .semibold)).lineLimit(1)
+                    HStack(spacing: PigSpacing.s) {
+                        Text(title).font(.system(size: PigType.secondary, weight: .semibold)).lineLimit(1)
+                        titleTrail()
+                    }
                     if let detail, !detail.isEmpty {
                         Text(detail).font(.system(size: PigType.caption, weight: .medium))
                             .lineLimit(1)
@@ -496,6 +501,14 @@ struct PadListRow<Lead: View>: View {
         .buttonStyle(PlayerPressStyle())
         .accessibilityAddTraits(playing ? .isSelected : [])
         .accessibilityIdentifier(identifier)
+    }
+}
+
+extension PadListRow where TitleTrail == EmptyView {
+    init(title: String, detail: String? = nil, trailing: String? = nil, trailingLive: Bool = false, playing: Bool,
+         identifier: String, action: @escaping () -> Void, @ViewBuilder lead: @escaping () -> Lead) {
+        self.init(title: title, detail: detail, trailing: trailing, trailingLive: trailingLive, playing: playing,
+                  identifier: identifier, action: action, lead: lead, titleTrail: { EmptyView() })
     }
 }
 

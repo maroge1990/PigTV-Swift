@@ -504,4 +504,38 @@ final class PlayerGamesTests: XCTestCase {
         }
         XCTAssertEqual(rows.map(\.badge), ["NFL", "EPL"])
     }
+
+    /// #464 (live-switcher-rows B): the iPad's Live games row is the TV switcher's peek: both sides (each one's badge),
+    /// "short name score short name" ("v" with the scores withheld), the league alone under it, never the channel. A race
+    /// has its title and no badges. Fail before: `PadPlayerCard.gameListRow` did not exist; the row's detail was
+    /// "League · channel" and its lead drew the home side's badge only.
+    func testTheIPadLiveGamesRowMatchesTheTVSwitcherRow() throws {
+        let competitors: [[String: Any]] = [["id": "1", "name": "Philadelphia Eagles", "abbreviation": "PHI", "shortName": "Eagles"],
+                                            ["id": "2", "name": "Washington Commanders", "abbreviation": "WSH"]]
+        let game = Self.game("g", competitors: competitors)
+        let shown = try XCTUnwrap(PlayerGames.list(try Self.front([game]), hidden: false).first)
+        let row = PadPlayerCard.gameListRow(shown)
+        XCTAssertEqual(row.title, "Eagles 7 – 3 WSH")
+        XCTAssertEqual(row.detail, "NFL", "the league alone")
+        XCTAssertFalse(row.detail.contains("Channel g"), "no channel")
+        XCTAssertEqual(row.home?.name, "Philadelphia Eagles")
+        XCTAssertEqual(row.away?.name, "Washington Commanders", "the away side has its badge too")
+        XCTAssertEqual(PlayerGames.switcherScore(try XCTUnwrap(shown.sides)), "7 – 3", "the TV peek's score")
+
+        let hidden = PadPlayerCard.gameListRow(try XCTUnwrap(PlayerGames.list(try Self.front([game]), hidden: true).first))
+        XCTAssertEqual(hidden.title, "Eagles v WSH", "spoiler-free: no score")
+        XCTAssertNotNil(hidden.home)
+        XCTAssertNotNil(hidden.away)
+        let recording = PadPlayerCard.gameListRow(try XCTUnwrap(PlayerGames.list(
+            try Self.front([Self.game("r", competitors: competitors, recording: ["scheduleId": 4, "status": "recording"])]),
+            hidden: false).first))
+        XCTAssertEqual(recording.title, "Eagles v WSH", "a recording: no score")
+
+        let race = PadPlayerCard.gameListRow(try XCTUnwrap(PlayerGames.list(try Self.front([Self.game("f1", league: "F1", competitors: [], scores: nil)]),
+                                                                            hidden: false).first))
+        XCTAssertEqual(race.title, "Game f1", "a race: its title")
+        XCTAssertEqual(race.detail, "F1")
+        XCTAssertNil(race.home)
+        XCTAssertNil(race.away)
+    }
 }

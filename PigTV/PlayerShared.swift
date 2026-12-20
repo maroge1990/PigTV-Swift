@@ -713,6 +713,13 @@ nonisolated enum PlayerGames {
     /// A badge without a logo shows the team code ("GB"), as the row does, not the name's initials ("GP").
     static func monogram(_ side: PlayerGame.Side) -> String { side.code }
 
+    /// L1 (the switcher's game peek), #464 (the iPad's Live games rows): "21 – 17" when the row draws both scores, else
+    /// "v" (Scores off, a recording, none sent: D-66).
+    static func switcherScore(_ sides: [PlayerGame.Side]) -> String {
+        guard sides.count == 2, let home = sides[0].score, let away = sides[1].score else { return PlayerRecordingScore.hiddenMark }
+        return "\(home) – \(away)"
+    }
+
     /// The row of the game playing: the event the play began with, else the game whose preferred channel is the one
     /// playing, else one that is on it at all.
     static func playing(_ games: [PlayerGame], eventID: String?, channelID: String?) -> Int? {

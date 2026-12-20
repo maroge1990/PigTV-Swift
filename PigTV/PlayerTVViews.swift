@@ -1017,7 +1017,7 @@ struct PlayerSwitcherGamePeek: View {
                 if let sides = game.sides, sides.count == 2 {
                     logo(sides[0])
                     name(sides[0].switcherName)
-                    Text(score(sides)).font(.system(size: layout.gamePeekText, weight: .heavy)).pigFigures()
+                    Text(PlayerGames.switcherScore(sides)).font(.system(size: layout.gamePeekText, weight: .heavy)).pigFigures()
                         .lineLimit(1).fixedSize()
                     name(sides[1].switcherName)
                     logo(sides[1])
@@ -1034,12 +1034,6 @@ struct PlayerSwitcherGamePeek: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(Color.pigMediaText)
         .accessibilityElement(children: .combine)
-    }
-
-    /// "21 – 17" when the row draws both scores, else "v" (Scores off, a recording, none sent: D-66).
-    private func score(_ sides: [PlayerGame.Side]) -> String {
-        guard let home = sides[0].score, let away = sides[1].score else { return PlayerRecordingScore.hiddenMark }
-        return "\(home) – \(away)"
     }
 
     private func name(_ text: String) -> some View {
