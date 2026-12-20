@@ -140,7 +140,8 @@ final class IPadRecordingsUITests: XCTestCase {
                 XCTAssertEqual(pill.frame.minY, 100, accuracy: 1, "\(name(orientation)), \(section): the strip at y 100")
                 attach(app, "1200-recordings-top-\(section)-\(device)-\(name(orientation))")
             }
-            let sport = app.buttons["Sport"]
+            // iPadOS 27's tab bar draws the tab as two nested "Sport" buttons (a tap on the query was ambiguous).
+            let sport = app.buttons["Sport"].firstMatch
             if sport.exists {
                 sport.tap()
                 Thread.sleep(forTimeInterval: 2)
