@@ -158,6 +158,28 @@ enum UITestGameLink {
     }
 }
 
+/// #453 (1.20.1, UI tests, DEBUG only): the Sport fixture's appearance (PIGTV_UI_TEST_APPEARANCE), which the test runner
+/// switches (Dark to Light, and back) with each Darwin notification `name` it posts while PIGTV_UI_TEST_APPEARANCE_SWITCH=1,
+/// as Settings › Appearance switches the app's (`simctl ui appearance` is unsupported here), so a test can switch it with
+/// a pop-up up. Without the variable nothing is observed.
+@MainActor @Observable
+final class UITestAppearance {
+    nonisolated static let name = "au.markrogers.PigTV.uiTest.appearance"
+    static let shared = UITestAppearance()
+    private(set) var scheme: ColorScheme? = fixtureScheme
+    @ObservationIgnored private var observing = false
+
+    func attach() {
+        guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_APPEARANCE_SWITCH"] == "1", !observing else { return }
+        observing = true
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { UITestAppearance.shared.toggle() } }
+        }, Self.name as CFString, nil, .deliverImmediately)
+    }
+
+    private func toggle() { scheme = scheme == .light ? .dark : .light }
+}
+
 // C-R (#21, D-39, Apple 89): the app on the Home fixture with the server's Sport front page, opening where the app opens
 // (Sport), on the server's own answer given base64 in PIGTV_UI_TEST_FRONT_JSON (PigTVTests/Fixtures/sport-front-0381.json).
 // C-S (Apple 90): with PIGTV_UI_TEST_CRICKET_JSON (the Cricket page's answer, base64) the server also has the Cricket
@@ -182,8 +204,10 @@ private struct SportFrontTestScreen: View {
             #if os(tvOS)
             .buttonStyle(PigSecondaryButtonStyle())
             #endif
-            .preferredColorScheme(fixtureScheme)
+            // #453 (1.20.1): PIGTV_UI_TEST_APPEARANCE_SWITCH=1 lets the test switch it with a pop-up up (`UITestAppearance`).
+            .preferredColorScheme(UITestAppearance.shared.scheme)
             .task {
+                UITestAppearance.shared.attach()
                 UITestGameLink.attach(model) // #412: PIGTV_UI_TEST_GAME_LINK
                 if let pages = Self.pages { injectPages(pages); return }
                 model.injectHomeFixture(sportFront: true, cricket: Self.cricket != nil)

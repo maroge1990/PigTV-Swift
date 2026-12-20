@@ -159,6 +159,33 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertFalse(plain.opensOver(PigPopUpFlow.Token(id: UUID(), owner: UUID())), "never stacked over a card")
     }
 
+    // MARK: Appearance (#453, 1.20.1)
+
+    /// #453: Dark to Light with Live now or Coming up up on the iPad: the pop-up is drawn in the site's copy of its
+    /// environment, refreshed only when the site draws again, so it stayed dark until the page refreshed. Now it takes the
+    /// host's appearance as it is (the rest stays the site's), and on the Apple TV the cover's backdrop captures the page
+    /// again on a change of appearance. Fails on 1.20.0: no `drawnEnvironment` (the stored copy was drawn as it was) and
+    /// no recapture.
+    func testAHostedPopUpIsDrawnInTheAppearanceTheAppHasNow() {
+        var site = EnvironmentValues()
+        site.colorScheme = .dark
+        site.layoutDirection = .rightToLeft
+        let drawn = PigPopUpHost.drawnEnvironment(site, colorScheme: .light)
+        XCTAssertEqual(drawn.colorScheme, .light, "the host's appearance now, not the site's copy")
+        XCTAssertEqual(drawn.layoutDirection, .rightToLeft, "the rest is still the site's")
+        XCTAssertEqual(PigPopUpHost.drawnEnvironment(site, colorScheme: .dark).colorScheme, .dark)
+        XCTAssertEqual(PigPopUpMotion.recaptureWait(layers: 1), .milliseconds(400))
+        XCTAssertEqual(PigPopUpMotion.recaptureWait(layers: 2), .milliseconds(800), "a cover over a list waits for the list's")
+        XCTAssertNil(PigPopUpCoverState().captureLayers, "nothing taken again for a capture that was not a cover's")
+        guard let host = SourceFiles.textIfAvailable("PigPopUpHost.swift"),
+              let backdrop = SourceFiles.textIfAvailable("PigPopUp.swift") else { return }
+        XCTAssertTrue(host.contains(".environment(\\.self, PigPopUpHost.drawnEnvironment(entry.environment, colorScheme: colorScheme))"),
+                      "the host's layer draws with it")
+        XCTAssertTrue(host.contains("cover.captureLayers = PigPopUpCapture.layerCount()"), "the TV cover notes its layers")
+        XCTAssertTrue(backdrop.contains(".onChange(of: colorScheme) { _, _ in cover?.recapture() }"),
+                      "the TV backdrop captures the page again")
+    }
+
     func testTheSameSiteAgainOnlyRefreshesItsContent() throws {
         let host = host()
         let owner = UUID()

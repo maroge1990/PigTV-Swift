@@ -90,6 +90,15 @@ final class PigPopUpHost {
         #endif
     }
 
+    /// #453 (1.20.1): the environment a hosted pop-up is drawn in: its site's (as a cover's content inherits it), in the
+    /// appearance the host has now. The site's copy is refreshed only when the site draws again, so after Dark to Light
+    /// with a pop-up up (Live now, Coming up) it was drawn dark until the page under it refreshed.
+    static func drawnEnvironment(_ site: EnvironmentValues, colorScheme: ColorScheme) -> EnvironmentValues {
+        var drawn = site
+        drawn.colorScheme = colorScheme
+        return drawn
+    }
+
     /// A pop-up is up and not closing (#452: or a list stays under the one closing): the backdrop takes every touch and
     /// the page is hidden from VoiceOver.
     var blocksPage: Bool { entry != nil && (stage != .after || under != nil) }
@@ -257,6 +266,8 @@ final class PigPopUpHost {
     #if DEBUG
     /// UI tests: the card's width class, as the card reported it (`pigPopUpCard`).
     @ObservationIgnored var cardWidth: PadCardWidth?
+    /// #453 (UI tests): the appearance the card is drawn in, as the card reported it.
+    @ObservationIgnored var cardScheme: ColorScheme?
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -279,6 +290,13 @@ final class PigPopUpHost {
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
         // #452 (1.20.1): 2 while a pop-up is over a list.
         line += " stack=\(stack.count)"
+        // #453 (1.20.1): the appearance the card is drawn in.
+        let scheme: String = switch cardScheme {
+        case .light?: "light"
+        case .dark?: "dark"
+        default: "unknown"
+        }
+        line += " scheme=\(scheme)"
         #if os(iOS)
         line += " bar=\(Self.realTabBar)"
         #endif
@@ -363,11 +381,28 @@ final class PigPopUpCoverState {
     /// Codex R1 #5: the page under the cover, taken just before the cover is requested (the backdrop's S16 blur);
     /// nil when none was taken or the draw was incomplete (the plain dim). Released when the cover has gone.
     var capture: UIImage?
+    /// #453 (1.20.1): how many of the screen's layers were under the cover when `capture` was taken (a new capture leaves
+    /// out the cover itself and anything over it); nil: not a cover's capture (nothing is taken again).
+    @ObservationIgnored var captureLayers: Int?
 
     /// The cover's first frame is drawn at the start values: now it opens.
     func appeared() {
         if stage == .before { stage = .open }
     }
+
+    #if os(tvOS)
+    /// #453 (1.20.1): the appearance changed while the cover is up (Dark to Light): the page under it draws again in the
+    /// new appearance, but the capture was of the old one, so Live now and Coming up stayed dark behind the pop-up until
+    /// it was opened again. The page under the cover is captured again once it has drawn (`recaptureWait`).
+    func recapture() {
+        guard let layers = captureLayers, capture != nil else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: PigPopUpMotion.recaptureWait(layers: layers))
+            guard let self, self.captureLayers == layers, self.capture != nil else { return }
+            self.capture = PigPopUpCapture.screen(layers: layers)
+        }
+    }
+    #endif
 }
 
 /// What a hosted pop-up's card grows by (`pigPopUpCard`): nil outside the host.
@@ -452,6 +487,8 @@ private struct PigPopUpLayer: View {
     let host: PigPopUpHost
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// #453 (1.20.1): the app's appearance now (the root's: Settings › Appearance, or the system's).
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let stage = host.stage
@@ -493,7 +530,8 @@ private struct PigPopUpLayer: View {
                 .environment(\.pigPopUpCard, PigPopUpCardState(stage: drawn, reduceMotion: reduceMotion))
                 .environment(\.pigPopUpDismiss) { host.requestClose() }
                 .accessibilityHidden(false)
-                .environment(\.self, entry.environment)
+                // #453 (1.20.1): in the host's appearance now, not the one in the site's copy of its environment.
+                .environment(\.self, PigPopUpHost.drawnEnvironment(entry.environment, colorScheme: colorScheme))
                 .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: drawn, reduceMotion: reduceMotion))) {
                     $0.opacity(PigPopUpMotion.cardOpacity(drawn, reduceMotion: reduceMotion))
                 }
@@ -614,6 +652,8 @@ private struct PigPopUpCardMotion: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     #if DEBUG
     @Environment(\.pigPopUpHost) private var host
+    /// #453 (UI tests): the appearance the card is drawn in, for the host's probe.
+    @Environment(\.colorScheme) private var colorScheme
     #endif
 
     func body(content: Content) -> some View {
@@ -625,6 +665,7 @@ private struct PigPopUpCardMotion: ViewModifier {
             }
             #if DEBUG
             .onAppear { if card != nil { host?.cardWidth = width } }
+            .onChange(of: colorScheme, initial: true) { _, now in if card != nil { host?.cardScheme = now } }
             #endif
     }
 }
@@ -872,6 +913,8 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         cover.stage = .before
         // Codex R1 #5: the page is captured before the cover is requested (before, as the cover joined the window).
         cover.capture = PigPopUpCapture.screen()
+        // #453 (1.20.1): the layers under the cover, for a capture taken again after a switch of appearance.
+        cover.captureLayers = PigPopUpCapture.layerCount()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { shown = request }
@@ -919,6 +962,7 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         cover.closing = nil
         cover.stage = .before
         cover.capture = nil
+        cover.captureLayers = nil
         pigPopUpCoverDismissal(onDismiss, afterClose)?()
     }
 }

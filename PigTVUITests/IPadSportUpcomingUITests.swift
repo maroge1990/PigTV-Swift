@@ -24,7 +24,7 @@ final class IPadSportUpcomingUITests: XCTestCase {
     /// #452: a followed race a day away with one channel: a single row whose press opens Record.
     private static let nascar = "espn:racing/nascar-premier:202611010020"
 
-    private func launch(probe: Bool = false) throws -> XCUIApplication {
+    private func launch(probe: Bool = false, switchesAppearance: Bool = false) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-pages-d43.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
@@ -32,6 +32,7 @@ final class IPadSportUpcomingUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         if probe { app.launchEnvironment["PIGTV_UI_TEST_POPUP_PROBE"] = "1" }
+        if switchesAppearance { app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE_SWITCH"] = "1" }
         app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launch()
@@ -110,6 +111,33 @@ final class IPadSportUpcomingUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 3), "on the same row")
         XCTAssertEqual(row.frame, frame, "where it was: Upcoming did not open again from its top")
         attach(app, "452-upcoming-after-record-ipad")
+    }
+
+    /// #453 (1.20.1): Dark to Light with the Sport home and Upcoming up (switched as the app's Appearance setting does,
+    /// `UITestAppearance`): Upcoming is drawn light at once, not when the page next refreshes (the host's probe reports
+    /// the card's appearance). Screenshots before and after for the eye check (two-sided team cards stay dark by design,
+    /// #421). Fails on 1.20.0 if the stored copy of the site's environment is what kept it dark (the simulator repro is
+    /// the lead's).
+    @MainActor
+    func testUpcomingTurnsLightAtOnceWhenTheAppearanceChanges() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = try launch(probe: true, switchesAppearance: true)
+        let any = app.descendants(matching: .any)
+        let button = any["sport.home.button.comingUp"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "the All coming up button")
+        button.tap()
+        XCTAssertTrue(any["sport.upcoming.range"].waitForExistence(timeout: 5), "Upcoming opened")
+        XCTAssertTrue(waitUntil(5) { self.probe(app).contains("scheme=dark") }, "drawn dark first: \(probe(app))")
+        sleep(1)
+        attach(app, "453-upcoming-dark-ipad")
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("au.markrogers.PigTV.uiTest.appearance" as CFString), nil, nil, true)
+        XCTAssertTrue(waitUntil(3) { self.probe(app).contains("scheme=light") },
+                      "Upcoming drawn light at once, with no refresh: \(probe(app))")
+        XCTAssertTrue(any["sport.upcoming.range"].exists, "still up")
+        sleep(1)
+        attach(app, "453-upcoming-light-ipad")
     }
 
     @MainActor
