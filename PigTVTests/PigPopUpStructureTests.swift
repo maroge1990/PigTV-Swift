@@ -116,7 +116,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page (S16)")
         let scrim = try XCTUnwrap(body.range(of: ".overlay { PigPopUpLayer(host: host) }"), "the scrim and the card")
         XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
-        let ask = ".onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }"
+        let ask = ".onChange(of: host.coversTabBar) { _, covers in host.tabBar.cover(covers) }"
         XCTAssertTrue(body.contains(ask), "#402: the root asks the system to hide the bar while a pop-up covers it")
         XCTAssertFalse(body.replacingOccurrences(of: ask, with: "").contains("TabBar"), "the root draws nothing of the tab bar")
         XCTAssertTrue(code.contains("tabs.setTabBarHidden(true, animated: true)"), "#402: the system's own hide")
