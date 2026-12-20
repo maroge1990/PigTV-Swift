@@ -552,7 +552,10 @@ struct RecordingsRecurringSection: View {
         let nextWords = ScheduledRules.nextWords(rule, next: next, now: Date())
         // #450 (1.20.1): the dot while its booking records; the team's next game (no booking of the rule's own) ringed
         // when booked by any schedule, plain while not booked yet.
-        let nextMark = ScheduledRules.nextMark(rule, next: next)
+        // #450 (Codex R1, medium): booked as the scheduled list held here says, once one has been read (the rules'
+        // `booked` is as old as the rules, which a cancel does not reload).
+        let nextMark = ScheduledRules.nextMark(rule, next: next, schedules: store.schedulesAskedAt == nil ? nil : model.schedules,
+                                               hidden: store.pendingRemovals.union(store.uncertainRemovals.keys))
         let hasNext = ScheduledRules.hasNext(rule, next: next)
         let coverage = ScheduledRules.coverage(rule)
         let detail = ScheduledRules.ruleDetail(rule)

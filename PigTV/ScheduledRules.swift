@@ -301,10 +301,28 @@ nonisolated enum ScheduledRules {
     /// #450 (1.20.1): the Next column's mark (nil: none). The rule's own booking as before: the dot while it records, else
     /// none. With no booking of its own, the team's next game: the rose ring when a schedule records it (ring = booked),
     /// no ring while nothing has booked it yet (a visual cue, not words).
-    static func nextMark(_ rule: RecordingRule, next: ScheduledRecording?) -> PigRecordingState? {
+    /// #450 (Codex R1, medium): booked as `nextGameBooked` decides it (`schedules`: the scheduled list this app holds, nil
+    /// while none has been read).
+    static func nextMark(_ rule: RecordingRule, next: ScheduledRecording?, schedules: [ScheduledRecording]? = nil,
+                         hidden: Set<String> = []) -> PigRecordingState? {
         if let next { return next.status == "recording" ? .recording : nil }
-        guard let game = nextGame(rule) else { return nil }
-        return game.booked ? .willRecord : nil
+        guard nextGame(rule) != nil else { return nil }
+        return nextGameBooked(rule, schedules: schedules, hidden: hidden) ? .willRecord : nil
+    }
+
+    /// #450 (Codex R1, medium): whether the team's next game is booked. The server's `booked` comes with the rules, which
+    /// a cancel does not reload (it reloads the schedules), so a cancelled game kept its ring, and during the Undo of a
+    /// booking the ring came back. With a scheduled list read (`schedules`), this app decides: booked only while an active
+    /// schedule (scheduled, waiting or recording; never one cancelling) records that game and is not being removed here
+    /// (`hidden`: a cancel's Undo, a removal not yet settled, a stopped rule's bookings). Only with no list read yet, the
+    /// server's `booked`.
+    static func nextGameBooked(_ rule: RecordingRule, schedules: [ScheduledRecording]?, hidden: Set<String> = []) -> Bool {
+        guard let game = rule.nextGame else { return false }
+        guard let schedules else { return game.booked }
+        guard let id = game.gameId, !id.isEmpty else { return false }
+        return withoutStoppedRules(schedules, hidden: hidden).contains {
+            $0.game == id && $0.isActive && !hidden.contains(key(schedule: $0.id))
+        }
     }
 
     /// #450: the column has a time to show (a booking of the rule's own, or the team's next game), not its "none" words.
