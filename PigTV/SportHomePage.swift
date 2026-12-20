@@ -460,7 +460,7 @@ struct SportHomePage: View {
         } label: {
             SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics,
                                  art: SportHomeRules.lineArt(league: card.league,
-                                                             sport: card.league.map { SportFrontLayout.sport(of: $0, in: front) },
+                                                             sport: card.sport ?? card.league.map { SportFrontLayout.sport(of: $0, in: front) },
                                                              compact: false),
                                  checksContrast: true)
         }

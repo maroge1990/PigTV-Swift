@@ -352,6 +352,7 @@ struct SportHomeCatchUpCard: View {
     var art: String? = nil
     /// #425: back a badge that would vanish on the card; the Sport home passes true.
     var checksContrast = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -362,7 +363,7 @@ struct SportHomeCatchUpCard: View {
                     ForEach(0..<2, id: \.self) { index in
                         SportHomeSideRow(name: card.sides[index].name, logo: card.sides[index].cachedLogo,
                                          league: card.league ?? "", client: client, metrics: metrics,
-                                         checksContrast: checksContrast)
+                                         checksContrast: checksContrast, fill: card.fill)
                     }
                 }
             } else {
@@ -373,8 +374,11 @@ struct SportHomeCatchUpCard: View {
         }
         .padding(metrics.padding)
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
-        .background { SportHomeCardSurface(league: card.league, art: art) }
+        .coordinateSpace(name: SportHomeCardSpace.name)
+        // #448 item 6: the sides' team tints (T4) when both colours are known, as a Live now card.
+        .background { SportHomeCardSurface(league: card.league, art: art, fill: card.fill) }
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+        .environment(\.colorScheme, card.fill == .league ? scheme : .dark)
     }
 
     @ViewBuilder

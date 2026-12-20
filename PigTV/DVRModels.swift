@@ -300,6 +300,11 @@ nonisolated struct Recording: Codable, Identifiable, Equatable, Sendable {
     /// 1.3.1 (recording 214 drew no Real Madrid logo): the server's two sides of the linked game, in the card's
     /// competitor order, with their logo-cache paths; nil when the server does not know the game (or an older server).
     var teams: RecordingSides? = nil
+    /// #448 (1.20.1, server 3.15.0, additive): the linked game's league, the same value as its C-R card's `league`
+    /// ("NFL", "EPL"), and its catalogue sport ("American football"); nil when the server does not know them (no `gameId`,
+    /// or an older server). The Catch up card's competition and line art come from them once the game has left the front.
+    var league: String? = nil
+    var sport: String? = nil
     /// "Watch from start" applies: still recording, and the server says so.
     var canWatchFromStart: Bool { status == "recording" && watch_live == true }
     /// Finished, but the server is still getting it ready to play.
@@ -315,8 +320,14 @@ nonisolated struct RecordingSides: Codable, Equatable, Sendable {
     struct Side: Codable, Equatable, Sendable {
         let name: String
         var logo: String? = nil
+        /// #448 (1.20.1, server 3.15.0, additive): the side's team colour and alternate colour, six lower-case hex digits
+        /// without "#" (as C-R `competitors[].color`), present only when known; one of another type is left out.
+        var color: String? = nil
+        var alternateColor: String? = nil
         /// Only a same-server logo-cache path (as `SportsGame.Competitor.cachedLogo`).
         var cachedLogo: String? { FixtureText.cached(logo) }
+
+        enum CodingKeys: String, CodingKey { case name, logo, color, alternateColor }
     }
     let sides: [Side]
 
@@ -325,6 +336,17 @@ nonisolated struct RecordingSides: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(sides)
+    }
+}
+
+nonisolated extension RecordingSides.Side {
+    /// A side needs its name; a logo or colour of another type is left out (never the side, never the list).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        logo = (try? c.decodeIfPresent(String.self, forKey: .logo)) ?? nil
+        color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? nil
+        alternateColor = (try? c.decodeIfPresent(String.self, forKey: .alternateColor)) ?? nil
     }
 }
 

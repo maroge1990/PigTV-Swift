@@ -216,15 +216,45 @@ final class SportHomeRulesTests: XCTestCase {
 
         let gone = try recording(#"{"id":2,"title":"Cricket: Australia v England","status":"completed","gameId":"gone","teams":[{"name":"Australia"},{"name":"England"}]}"#)
         let goneCard = SportHomeRules.catchUpCard(gone, front: f, labels: [:])
-        XCTAssertEqual(goneCard.competition, "Cricket: Australia v England", "the recording's own title")
+        XCTAssertNil(goneCard.competition, "#448 item 11: never the recording's title (the match-up) top left")
         XCTAssertEqual(goneCard.sides.map(\.name), ["Australia", "England"])
         XCTAssertNil(goneCard.stage, "no stage without the game")
+        XCTAssertEqual(goneCard.fill, .league, "an older server: no colours, the league look as before")
 
         let bare = try recording(#"{"id":3,"title":"UFC Fight Night","status":"completed","gameId":"gone","channel_name":"Main Event"}"#)
         let bareCard = SportHomeRules.catchUpCard(bare, front: f, labels: [:])
         XCTAssertNil(bareCard.competition)
         XCTAssertEqual(bareCard.title, "UFC Fight Night")
         XCTAssertEqual(bareCard.subtitle, "Main Event")
+    }
+
+    /// Fails before 1.20.1 (#448 items 6, 10, 11): once the game had left the front page, `catchUpCard` took nothing from
+    /// the recording but its sides' names and logos: `league` was nil (no line art, no league tint), the top left was the
+    /// recording's title (the match-up) and the surface the league gradient. Server 3.15.0's row `league`, `sport` and
+    /// each side's `color`/`alternateColor` now give the competition, the line art and the T4 team tint.
+    func testCatchUpCardWithoutAFrontGameTakesTheRowsLeagueSportAndColours() throws {
+        let f = try front()
+        let row = try recording(#"""
+            {"id":7,"title":"Arsenal v Man United","status":"completed","gameId":"gone","duration_sec":9600,
+             "league":"EPL","sport":"Football",
+             "teams":[{"name":"Arsenal","logo":null,"color":"ef0107","alternateColor":"ffffff"},
+                      {"name":"Man United","color":"da291c","alternateColor":7}]}
+            """#)
+        XCTAssertEqual(row.teams?.sides.last?.color, "da291c")
+        XCTAssertNil(row.teams?.sides.last?.alternateColor, "a colour of another type is left out, never the side")
+        let card = SportHomeRules.catchUpCard(row, front: f, labels: ["EPL": "Premier League"])
+        XCTAssertEqual(card.competition, "Premier League", "the league's label, never the match-up")
+        XCTAssertEqual(card.league, "EPL")
+        XCTAssertEqual(card.sport, "Football")
+        XCTAssertEqual(card.length, "2 h 40 min", "the top right: the total length")
+        XCTAssertEqual(SportHomeRules.lineArt(league: card.league, sport: card.sport, compact: false), "Football")
+        guard case .sides = card.fill else { return XCTFail("two team colours tint the recording's card (T4)") }
+        XCTAssertEqual(card.fill, SportCardTint.fill(sides: [.init(color: "ef0107", alternateColor: "ffffff"),
+                                                            .init(color: "da291c")], league: "EPL"))
+
+        // Only the sport known: it is the top left.
+        let sportOnly = try recording(#"{"id":8,"title":"Australian Open","status":"completed","gameId":"gone","sport":"Golf"}"#)
+        XCTAssertEqual(SportHomeRules.catchUpCard(sportOnly, front: f, labels: [:]).competition, "Golf")
     }
 
     func testAPartlyWatchedRecordingSaysTimeLeftAndTotal() throws {

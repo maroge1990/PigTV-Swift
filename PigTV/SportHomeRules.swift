@@ -265,49 +265,76 @@ nonisolated enum SportHomeRules {
             /// Partly watched: "4 h 20 min left", "6 h 30 min total" and the bar's fraction.
             case progress(left: String, total: String, fraction: Double)
         }
-        /// The competition ("Cricket", "Premier League"), or the recording's own title when its game has left the
-        /// catalogue and it has sides to show; nil when the title is the card's heading.
+        /// The competition as the Live now card words it ("Premier League", "NFL"): the game's while the front page has
+        /// it, else the recording's own `league` (its catalogue label) or `sport` (server 3.15.0). #448 item 11 (1.20.1):
+        /// never the recording's title (the match-up); nil when none is known (an older server, a game long gone).
         let competition: String?
-        /// The stage ("2nd Test"), only from the game.
+        /// The stage ("2nd Test"), only from the game (VoiceOver; the card's top right is the length).
         let stage: String?
         /// The two sides (badges, names), when the server knows them.
         let sides: [RecordingSides.Side]
         /// A single event's heading and subtitle (no sides).
         let title: String
         let subtitle: String?
+        /// The game's league, else the recording's (#448 item 10: the line art and the league tint need it).
         let league: String?
         let bottom: Bottom
+        /// #448 (1.20.1): the recording's catalogue sport (server 3.15.0), nil when not sent.
+        var sport: String? = nil
+        /// #448 items 8/18 (Board E2): the top right, the recording's total length ("2 h 40 min"); nil when unknown.
+        var length: String? = nil
+        /// #448 item 6 (Board E2): the surface, the two sides' team tints (T4 `.sides`) when their colours are known,
+        /// else the league gradient.
+        var fill: SportCardTint.Fill = .league
     }
 
     /// The card for a recording: the game's competition and stage while the front page still has the game; else the
-    /// recording's own title (never invented). Two sides from the recording, else the game's.
+    /// recording's own league or sport (#448, server 3.15.0), never its title. Two sides from the recording, else the
+    /// game's; each side's colours from the recording, else from the game's side.
     static func catchUpCard(_ recording: Recording, front: SportFront?, labels: [String: String]) -> CatchUpCard {
         let game = recording.gameId.flatMap { front?.game($0) }
         var sides = recording.teams?.sides ?? []
         if sides.count != 2, let game, game.competitors.count == 2 {
-            sides = game.competitors.map { RecordingSides.Side(name: $0.name, logo: $0.logo) }
+            sides = game.competitors.map {
+                RecordingSides.Side(name: $0.name, logo: $0.logo, color: $0.color, alternateColor: $0.alternateColor)
+            }
         }
         if sides.count != 2 { sides = [] }
         let top = game.map { topLine($0, labels: labels) }
         let event = game.map(eventLines)
-        let competition: String?
+        let ownLeague = recording.league.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        let ownSport = recording.sport.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        let league = game?.league ?? ownLeague
+        let competition: String? = top?.competition ?? ownLeague.map { SportLabels.label($0, in: labels) } ?? ownSport
         let title: String
         let subtitle: String?
-        if let top {
-            competition = top.competition
+        if game != nil {
             title = event?.title ?? recording.title
             subtitle = event?.subtitle
         } else if !sides.isEmpty {
-            competition = recording.title
             title = recording.title
             subtitle = nil
         } else {
-            competition = nil
             title = recording.title
             subtitle = recording.channel_name
         }
+        let length = recording.duration_sec.flatMap { $0 > 0 ? duration($0) : nil }
         return CatchUpCard(competition: competition, stage: top?.stage, sides: sides, title: title, subtitle: subtitle,
-                           league: game?.league, bottom: bottom(recording))
+                           league: league, bottom: bottom(recording), sport: ownSport, length: length,
+                           fill: catchUpFill(sides, game: game, league: league))
+    }
+
+    /// #448 item 6: a recording's surface. Each side's colour is the recording's (server 3.15.0), else the front game's
+    /// side at the same place; two sides with a colour tint the card as a Live now card (`SportCardTint.fill`).
+    static func catchUpFill(_ sides: [RecordingSides.Side], game: SportsGame?, league: String?) -> SportCardTint.Fill {
+        guard sides.count == 2 else { return .league }
+        let gameSides = game.map { $0.competitors.count == 2 ? $0.competitors : [] } ?? []
+        let tints = sides.indices.map { index in
+            SportCardTint.Side(color: sides[index].color ?? (gameSides.isEmpty ? nil : gameSides[index].color),
+                               alternateColor: sides[index].alternateColor
+                                   ?? (gameSides.isEmpty ? nil : gameSides[index].alternateColor))
+        }
+        return SportCardTint.fill(sides: tints, league: league)
     }
 
     static func bottom(_ recording: Recording) -> CatchUpCard.Bottom {
