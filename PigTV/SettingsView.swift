@@ -666,6 +666,8 @@ nonisolated enum SettingsMetrics {
     static let rowPadding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
     static let icon: CGFloat = 30
     static let pageWidth: CGFloat = 1100
+    /// #447 (1.20.1): Settings › Sport's page (its tiles and favourites grids); on the Apple TV as wide as any page.
+    static let widePageWidth: CGFloat = pageWidth
     static let pagePadding: CGFloat = 8
     static let confirmSpacing: CGFloat = 18
     static let confirmPadding = EdgeInsets(top: 26, leading: 28, bottom: 26, trailing: 28)
@@ -677,6 +679,9 @@ nonisolated enum SettingsMetrics {
     static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
     static let icon: CGFloat = 20
     static let pageWidth: CGFloat = 680
+    /// #447 (1.20.1): Settings › Sport (its tiles and favourites grids) fills the detail column up to this (a 13-inch
+    /// landscape's is about 1060); pages of text rows (toggles) keep `pageWidth`.
+    static let widePageWidth: CGFloat = 1040
     static let pagePadding: CGFloat = 20
     static let confirmSpacing: CGFloat = 12
     static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
@@ -928,6 +933,12 @@ private struct SportSettingsPage: View {
 struct SettingsPageBody<Content: View>: View {
     let title: String
     var showsTitle = true
+    /// The page's widest: `SettingsMetrics.pageWidth` (text rows); #447 (1.20.1) `widePageWidth` for Settings › Sport.
+    var maxWidth: CGFloat = SettingsMetrics.pageWidth
+    /// iPad: the room above the Form's first row, so its text sits level with the menu's first row's text (#227).
+    /// #456 (1.20.1): 10 for a page that opens with a section heading (Settings › Sport), whose text is centred in a
+    /// taller header than a row's.
+    var topMargin: CGFloat = 5
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -937,7 +948,7 @@ struct SettingsPageBody<Content: View>: View {
                 if showsTitle { Text(title).font(SettingsType.pageTitle).accessibilityAddTraits(.isHeader) }
                 content
             }
-            .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .padding(.horizontal, SettingsMetrics.pagePadding).padding(.bottom, PigSpacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -949,8 +960,8 @@ struct SettingsPageBody<Content: View>: View {
         // keep the navigation bar's title.
         Form { content }
             .scrollContentBackground(.hidden)
-            .contentMargins(.top, 5, for: .scrollContent) // the menu rows' text and the first row's on one line
-            .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
+            .contentMargins(.top, topMargin, for: .scrollContent) // the menu rows' text and the first row's on one line
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(showsTitle ? title : "")

@@ -331,6 +331,40 @@ final class IPadSettingsSportPopUpsUITests: XCTestCase {
         #endif
     }
 
+    /// #447 (1.20.1): a swipe up that starts on a sport tile scrolls the page (My favourites' heading moves up), and it
+    /// neither opens the tile's pop-up nor lifts it. A full account (`many`) so the page is taller than the screen. Fails
+    /// on 1.20.0: the tile's exclusive hold-then-drag (ending in a zero-distance drag) claimed every touch that began on a
+    /// tile, so the page did not move.
+    @MainActor
+    func testASwipeStartingOnASportTileScrollsThePage() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
+        app.launch()
+        let football = element(app, "settings.sport.tile.Football")
+        XCTAssertTrue(football.waitForExistence(timeout: 15), app.debugDescription)
+        sleep(2) // the fixture's follows apply after the page appears
+        let favourites = element(app, "settings.sport.heading.favourites")
+        XCTAssertTrue(favourites.exists, "My favourites' heading")
+        XCTAssertTrue(football.isHittable, "the tile is on screen to start the swipe on")
+        let before = favourites.frame.minY
+        let start = football.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -400)), withVelocity: .fast,
+                    thenHoldForDuration: 0)
+        XCTAssertTrue(waitUntil(5) { !favourites.exists || favourites.frame.minY < before - 40 },
+                      "a swipe from a tile did not scroll the page: My favourites at \(favourites.frame.minY), was \(before)")
+        XCTAssertFalse(element(app, "settings.competitions").exists, "the swipe opens no pop-up")
+        XCTAssertFalse(element(app, "settings.sport.tile.well").exists, "nor lifts the tile")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
     /// Mock 11: two Sydney FCs (A-League, League Cup) are two rows; each switch is its own favourite.
     @MainActor
     func testAddFavouriteFindsTheSameNameInTwoCompetitions() throws {

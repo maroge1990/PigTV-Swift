@@ -8,9 +8,21 @@ import Combine
 // one not followed; was My competitions with rows and "+ Add sport") and My favourites (a 3-column grid
 // of the followed teams and people across sports, the rose ring on one whose Record all games is on, "+ Add favourite" with
 // the server's `sportTeamIds`). What the page and its pop-ups say and do is decided here (pure, `SettingsSportHomeTests`);
-// the views are `SettingsSportHomeView.swift`. The iPhone keeps its Settings › Sport (`SportSettingsSection`).
+// the views are `SettingsSportHomeView.swift`. The iPhone keeps its Settings › Sport (`SportSettingsSection`). #447
+// (1.20.1): the sections run My sports, My favourites, then Scores (`sections`).
 
 nonisolated enum SettingsSportHome {
+    // MARK: The page
+
+    /// #447 (1.20.1, Mark): Settings › Sport's sections, top to bottom, on the Apple TV and the iPad.
+    enum PageSection: Hashable, CaseIterable, Sendable {
+        case mySports, myFavourites, scores
+    }
+
+    /// #447 (1.20.1): My sports, then My favourites, then Scores (Hide scores, Score delay) at the bottom; Scores led until
+    /// 1.20.0. The Apple TV's focus arrives on the first sport tile.
+    static let sections: [PageSection] = [.mySports, .myFavourites, .scores]
+
     // MARK: My sports
 
     /// #435 (1.19.0, Mark): the followed sports' heading, everywhere the user sees it (was "My competitions").
@@ -21,6 +33,23 @@ nonisolated enum SettingsSportHome {
     /// competitions); a press on one not followed follows it; holding a followed tile lifts it to move; holding one not
     /// followed does nothing.
     static let tileColumns = 4
+
+    /// #447 (1.20.1): how far (pt) the finger moves on a lifted iPad tile before its drag begins. Never zero: a
+    /// zero-distance drag in the tile's hold-then-drag claimed every touch that began on a tile, so a swipe from a tile
+    /// never scrolled Settings › Sport.
+    static let touchDragStart: Double = 2
+
+    /// #447 (1.20.1): the narrowest My favourites card (pt) on the iPad: three cards across the 680 page were ~205.
+    static let favouriteMinWidth: Double = 200
+
+    /// #447 (1.20.1): My favourites' columns on the iPad, for its grid's `width`: four when four cards of at least
+    /// `favouriteMinWidth` fit (Settings › Sport filling a landscape detail column), else three, as before (and while the
+    /// width is not measured yet). The Apple TV keeps three.
+    static func favouriteColumns(width: Double, gap: Double) -> Int {
+        guard width.isFinite, width > 0 else { return 3 }
+        let fits = Int(((width + gap) / (favouriteMinWidth + gap)).rounded(.down))
+        return min(4, max(3, fits))
+    }
 
     /// One tile: a catalogue sport, whether it is followed, and (followed) its small grey line's two forms: the
     /// competitions' names (shown when they fit on one line) and the count ("3 of 19 competitions").

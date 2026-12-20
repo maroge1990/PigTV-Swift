@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import PigTV
 
@@ -5,21 +6,78 @@ import XCTest
 /// Following / All events. Fails before 1.19.0: there was no `PigChoiceMetrics`/`PigChoiceLook`/`PigFocusLift.choice`,
 /// and Upcoming drew its own faint capsule (`pigRaised` track, the chosen half in `pigFillSecondary`).
 final class PigChoiceTests: XCTestCase {
+    /// #451 (1.20.1, Board G3): iPad 40 high, 17 pt words, 16 pt sides; Apple TV 24 pt, 23 pt sides, a 56 pt half (the
+    /// focus minimum, Brand §15) in a 64 pt track. Fails before 1.20.1: iPad 19 pt words with 10 pt above and below.
+    @MainActor
     func testTheChoiceIsSizedPerPlatform() {
         #if os(tvOS)
         XCTAssertEqual(PigChoiceMetrics.text, 24)
-        XCTAssertEqual(PigChoiceMetrics.halfVertical, 12)
-        XCTAssertEqual(PigChoiceMetrics.halfHorizontal, 24)
+        XCTAssertEqual(PigChoiceMetrics.height, 64)
+        XCTAssertEqual(PigChoiceMetrics.halfHorizontal, 23)
+        XCTAssertEqual(PigChoiceMetrics.halfHeight, PigFocus.minTarget, "a half keeps the television's 56 pt focus minimum")
         #else
-        XCTAssertEqual(PigChoiceMetrics.text, 19)
-        XCTAssertEqual(PigChoiceMetrics.halfVertical, 10)
-        XCTAssertEqual(PigChoiceMetrics.halfHorizontal, 19)
+        XCTAssertEqual(PigChoiceMetrics.text, 17)
+        XCTAssertEqual(PigChoiceMetrics.height, 40)
+        XCTAssertEqual(PigChoiceMetrics.halfHorizontal, 16)
         #endif
+        XCTAssertEqual(PigChoiceMetrics.halfHeight, PigChoiceMetrics.height - 8, "the chosen half is 8 less high than the track")
         XCTAssertEqual(PigChoiceMetrics.trackInset, 4, "4 pt between the track's edge and the halves")
         XCTAssertEqual(PigChoiceMetrics.gap, 6, "6 pt between the halves")
         XCTAssertEqual(PigChoiceMetrics.edgeWidth, 1)
         XCTAssertEqual(PigChoiceLook.opacity(enabled: false), 0.38)
         XCTAssertEqual(PigChoiceLook.opacity(enabled: true), 1)
+    }
+
+    /// #451 (1.20.1, Board G3): Coming up's Following / All events and its All sports / leagues / teams pills are one
+    /// height, one type size and one side padding, and 8 pt (iPad) / 14 pt (TV) apart. Measured as laid out (a hosting
+    /// controller). Fails before 1.20.1: the choice was about 51 pt high on the iPad beside 32 pt pills (19 pt vs 14 pt).
+    @MainActor
+    func testTheChoiceAndTheFilterPillsShareOneHeightAndTypeSize() throws {
+        XCTAssertEqual(SportUpcomingMetrics.pillHeight, PigChoiceMetrics.height)
+        XCTAssertEqual(SportUpcomingMetrics.pill, PigChoiceMetrics.text)
+        XCTAssertEqual(SportUpcomingMetrics.pillInset, PigChoiceMetrics.halfHorizontal)
+        #if os(tvOS)
+        XCTAssertEqual(SportUpcomingMetrics.controlGap, 14)
+        #else
+        XCTAssertEqual(SportUpcomingMetrics.controlGap, 8)
+        #endif
+        func height(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: AnyView(view.fixedSize())).sizeThatFits(in: CGSize(width: 2_000, height: 1_000)).height
+        }
+        let choice = PigTwoWayChoice(options: SportScheduleRules.Scope.allCases.map {
+            PigChoiceOption(value: $0, title: $0.title, identifier: "scope.\($0.rawValue)")
+        }, selection: .constant(SportScheduleRules.Scope.following))
+        XCTAssertEqual(height(choice), PigChoiceMetrics.height, accuracy: 0.5, "the track's outer edge")
+        // On both platforms since the TV pill has its own style (#451 S5, `SportListFilterPillStyle`).
+        let pill = SportListFilterPill(all: "All sports", choices: ["Football"], value: nil, identifier: "pill") { _ in }
+        XCTAssertEqual(height(pill), PigChoiceMetrics.height, accuracy: 0.5, "a pill is the choice's height")
+        let pills = PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift"))
+        XCTAssertTrue(pills.contains(".frame(height: SportUpcomingMetrics.pillHeight)"), "the pill's height, not a minimum")
+        let source = PigSwitchTests.code(try SourceFiles.text("PigChoice.swift"))
+        XCTAssertEqual(source.components(separatedBy: ".frame(height: PigChoiceMetrics.halfHeight)").count - 1, 2,
+                       "both platforms' halves take the half height")
+    }
+
+    /// #451 (1.20.1): on the iPad G3 draws the halves 32 pt and the pills 40 pt, under the 44 pt touch minimum; each answers
+    /// a touch over at least 44 pt, grown above and below only (nothing drawn, the layout unchanged: the height test above
+    /// still measures 40). Fails before this: no `PigVerticalHitArea`, the halves' hit shape was their 32 pt capsule.
+    func testTheIPadHalvesAndPillsAreAtLeastFortyFourToTouch() throws {
+        for drawn in [PigChoiceMetrics.halfHeight, SportUpcomingMetrics.pillHeight] {
+            let hit = PigVerticalHitArea(minHeight: PigTouch.minTarget).path(in: CGRect(x: 0, y: 0, width: 120, height: drawn))
+                .boundingRect
+            XCTAssertGreaterThanOrEqual(hit.height, 44, "drawn \(drawn)")
+            XCTAssertEqual(hit.width, 120, "never wider: the halves are 6 pt apart")
+            XCTAssertEqual(hit.midY, drawn / 2, accuracy: 0.01, "grown evenly above and below")
+        }
+        let tall = PigVerticalHitArea(minHeight: 44).path(in: CGRect(x: 0, y: 0, width: 80, height: 56)).boundingRect
+        XCTAssertEqual(tall.height, 56, "a control already 44 or more keeps its own shape")
+        #if !os(tvOS)
+        XCTAssertEqual(PigChoiceMetrics.halfHeight, 32, "drawn as G3")
+        XCTAssertEqual(SportUpcomingMetrics.pillHeight, 40, "drawn as G3")
+        #endif
+        let hitShape = ".contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))"
+        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("PigChoice.swift")).contains(hitShape), "the iPad halves")
+        XCTAssertTrue(PigSwitchTests.code(try SourceFiles.text("SportListFilter.swift")).contains(hitShape), "the iPad pills")
     }
 
     func testEachHalfsLookByState() {

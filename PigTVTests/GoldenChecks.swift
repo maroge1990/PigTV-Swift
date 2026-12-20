@@ -75,6 +75,32 @@ enum GoldenChecks {
         try expect(!recordings.isEmpty, "recordings: a list")
         _ = try decode(RecordingRule.self, "recordings-rule-series"); mark("recordings-rule-series")
         _ = try decode([RecordingRule].self, "recordings-rules"); mark("recordings-rules")
+        // #450 (server 3.15.0): a team rule with its team's next game
+        let nextRules = try decode([RecordingRule].self, "recordings-rules-next"); mark("recordings-rules-next")
+        try expect(nextRules.contains { $0.nextGame != nil }, "recordings-rules-next: a team rule's nextGame decodes")
+        // Codex R1 (test gap): every field as the golden has it, so a lenient decoder that drops one fails: the game's id,
+        // a positive start (ms) and `booked` the golden's own Bool.
+        let rawRules = try JSONSerialization.jsonObject(with: data("recordings-rules-next")) as? [[String: Any]] ?? []
+        let rawNext = rawRules.compactMap { rule -> (id: Int, next: [String: Any])? in
+            guard let id = rule["id"] as? Int, let next = rule["nextGame"] as? [String: Any] else { return nil }
+            return (id, next)
+        }
+        try expect(!rawNext.isEmpty, "recordings-rules-next: the golden has a team rule's nextGame")
+        for (id, raw) in rawNext {
+            let game = nextRules.first { $0.id == id }?.nextGame
+            let rawBooked = raw["booked"] as? NSNumber
+            try expect(rawBooked.map { CFGetTypeID($0) == CFBooleanGetTypeID() } == true,
+                       "recordings-rules-next: rule \(id)'s nextGame.booked is a Bool in the golden")
+            try expect(game?.gameId != nil && game?.gameId == raw["gameId"] as? String,
+                       "recordings-rules-next: rule \(id)'s nextGame.gameId decodes")
+            try expect((game?.start ?? 0) > 0 && game?.start == (raw["start"] as? NSNumber)?.doubleValue,
+                       "recordings-rules-next: rule \(id)'s nextGame.start decodes, a positive time")
+            try expect(game?.booked == rawBooked?.boolValue,
+                       "recordings-rules-next: rule \(id)'s nextGame.booked decodes as the golden's")
+        }
+        try expect(nextRules.contains { $0.nextGame == RecordingRule.NextGame(gameId: "espn:football/nfl:405", start: 1_793_472_900_000,
+                                                                              booked: false) },
+                   "recordings-rules-next: the golden's NFL game (espn:football/nfl:405, booked false)")
         for name in ["recordings-schedule", "recordings-schedule-clash", "recordings-schedule-existing", "recordings-scheduled-cancel"] {
             _ = try decode(ScheduledRecording.self, name); mark(name)
         }

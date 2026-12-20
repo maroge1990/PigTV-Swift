@@ -144,7 +144,9 @@ final class SportUpcomingUITests: XCTestCase {
         attach(app, "sport-upcoming-dense")
     }
 
-    /// Press vs hold: a single game's press opens the Record pop-up (Upcoming closes first); a hold opens its menu.
+    /// Press vs hold: a single game's press opens the Record pop-up; a hold opens its menu. #452 (1.20.1): Record opens
+    /// over Upcoming, which stays: Menu on Record goes back to Upcoming with focus on the same row. Fails on 1.20.0:
+    /// Upcoming closed first and a press never brought it back (Menu left the Sport home).
     @MainActor
     func testAPressOnASingleGameRecordsAndAHoldOpensTheMenu() throws {
         var app = try launch()
@@ -164,10 +166,17 @@ final class SportUpcomingUITests: XCTestCase {
         _ = openUpcoming(app)
         XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "on the Chiefs")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5),
-                      "a press on a single game opened the Record pop-up")
-        XCTAssertFalse(app.descendants(matching: .any)["sport.upcoming"].exists, "never a second pop-up over Upcoming")
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "a press on a single game opened the Record pop-up")
+        sleep(1)
         attach(app, "sport-upcoming-press-record")
+        // #452 (1.20.1): Record's Menu (as Cancel) goes back to Upcoming, still up under it, on the same row.
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "Menu closes Record")
+        XCTAssertTrue(any["sport.upcoming"].waitForExistence(timeout: 3), "Upcoming stayed up under Record")
+        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus },
+                      "focus back on the Chiefs' row: \(focused(app).identifier)")
+        attach(app, "452-sport-upcoming-after-record")
     }
 
     /// Mock 7: a press on the weekend opens the sessions panel (focus inside it); Menu closes the panel only, with

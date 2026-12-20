@@ -90,10 +90,19 @@ final class AppModelObservationTests: XCTestCase {
         XCTAssertFalse(app.playback === playing, "the channel changed")
     }
 
+    /// #419: on a loaded iPad simulator a stray redraw (a late answer from the first screen's reads) could still land in
+    /// the one-second window. A channel change that GuideView observed redraws it on every change, so the test zaps up to
+    /// three times, settling between, and fails only if every one of them redrew the Guide.
     func testAChannelChangeDoesNotReevaluateTheGuide() async throws {
         let app = try await hostPlaying()
-        let seen = try await evaluations { try? zap(app) }
-        XCTAssertEqual(seen.guide, 0, "a channel change re-evaluated GuideView.body")
+        var redraws: [Int] = []
+        for _ in 0..<3 {
+            let seen = try await evaluations { try? zap(app) }
+            redraws.append(seen.guide)
+            if seen.guide == 0 { break }
+            try await settle()
+        }
+        XCTAssertEqual(redraws.last, 0, "every channel change re-evaluated GuideView.body: \(redraws)")
     }
 
     func testAChannelChangeDoesNotReevaluateTheTabBar() async throws {

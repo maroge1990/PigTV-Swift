@@ -149,18 +149,184 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertEqual(back.row, "g7", "focus goes back to the held row")
     }
 
-    /// #429: both full lists wire it: their rows note the press (a hold never presses), their hold menus' gate keeps the
-    /// held row, and the home brings the list back. Upcoming comes back to its scope and filters.
+    /// #429: both full lists wire it: their rows note the press (a hold never presses). #452 (1.20.1): a hold-menu
+    /// action opens its pop-up over the list, which stays (no gate closing it, no return afterwards).
     func testBothFullListsWireTheHoldRules() throws {
         let upcoming = try SourceFiles.text("SportScheduleViews.swift")
         XCTAssertTrue(upcoming.contains(".buttonStyle(SportGameTileStyle(press: $rowPress))"), "Upcoming's rows note the press")
         XCTAssertTrue(upcoming.contains("if rowPress.take(now: Date()) { press(row) }"), "a hold never presses an Upcoming row")
-        XCTAssertTrue(upcoming.contains("menuThen(place, action)"), "Upcoming's menu keeps its place")
+        XCTAssertTrue(upcoming.contains("menuThen(place, action)"), "Upcoming's menu goes through the home")
         let home = try SourceFiles.text("SportHomePage.swift")
         XCTAssertTrue(home.contains(".buttonStyle(SportGameTileStyle(press: $tilePress))"), "All live games' tiles note the press")
         XCTAssertTrue(home.contains("guard tilePress.take(now: Date()) else { return }"), "a hold never presses a tile")
-        XCTAssertTrue(home.contains("pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)"))
-        XCTAssertTrue(home.contains("if let back { awaitReturn(back) }"), "the list comes back after the action")
+        XCTAssertTrue(home.contains(".environment(\\.sportMenuGate, nil)"), "#452: All live games' menu acts over the list")
+        XCTAssertFalse(home.contains("awaitReturn"), "#452: no closing and reopening of the list")
+    }
+
+    /// #452 (1.20.1): a press opens over a full list only when it opens the Record pop-up (before the game airs, or
+    /// Record when it's listed); Watch and a finished game's recording play, and the player replaces everything, so
+    /// those close the list first. Fails on 1.20.0: no `opensPopUp` (every press closed the list).
+    func testOnlyRecordOpensOverAFullList() throws {
+        XCTAssertTrue(SportGamePress.opensPopUp(.record))
+        XCTAssertTrue(SportGamePress.opensPopUp(.recordWhenListed))
+        XCTAssertFalse(SportGamePress.opensPopUp(.watch))
+        XCTAssertFalse(SportGamePress.opensPopUp(.playRecording(7)))
+        XCTAssertFalse(SportGamePress.opensPopUp(.playRecordingFromStart(7)))
+        XCTAssertFalse(SportGamePress.opensPopUp(.none))
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains("if SportGamePress.opensPopUp(game, app: app) {"), "Upcoming's rows use it")
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains(".pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true)"),
+                      "the lists stay under what opens from them")
+        XCTAssertTrue(home.contains("overList(listCard(shown.list).pigPopUpPresentation(width: nil))"),
+                      "on the Apple TV the list's cover presents them over itself")
+    }
+
+    private func recordCard(_ title: String, channel id: String) -> RecordRequest {
+        let programme = GuideProgramme(title: title, description: nil, startTime: (now.timeIntervalSince1970 + 3600) * 1000,
+                                       endTime: (now.timeIntervalSince1970 + 7200) * 1000)
+        let channel = GuideChannel(rawID: id, sourceId: 1, name: id, logo: nil, category: nil, programmes: [])
+        return RecordRequest(title: title, airings: [.init(channel: channel, programme: programme)])
+    }
+
+    /// #452 (Codex R1, high): a session's Record whose failing answer is held back until the viewer has closed Coming up
+    /// and opened another game's Record card. The late failure goes through its opening's gate, which refuses: the newer
+    /// card stays up, nothing is queued behind it, and the old game's error never shows. Fails on 746: no gate (the
+    /// failure called `app.record` directly, which closed the newer card and queued the old game's error).
+    func testALateRecordFailureNeverReplacesANewerRecordCard() async throws {
+        let presenter = AppPresenter()
+        let owner = 1
+        var list: SportHomeListRequest? = SportHomeListRequest(list: .comingUp, generation: owner)
+        let older = recordCard("Swans v Cats", channel: "fox-old")
+        let newer = recordCard("Lions v Hawks", channel: "fox-new")
+        // The Record is sent; its failing answer is held until the viewer has moved on.
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        // Meanwhile: Coming up closed, and another game's Record card opened.
+        list = nil
+        presenter.present(.record(newer))
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made, "the Record failed")
+        if SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false) {
+            var failed = older
+            failed.error = "The recording could not be scheduled."
+            presenter.present(.record(failed))
+        }
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(newer).id, "the newer Record card stays")
+        XCTAssertNil(presenter.queued, "no error waits behind it")
+        XCTAssertFalse(presenter.idle)
+        // Coming up opened again (a newer opening) with the newer card still up: still refused.
+        list = SportHomeListRequest(list: .comingUp, generation: owner + 1)
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false))
+        // The same opening still up, with something over it (a pop-up, or Choose quality): refused; with nothing: shown.
+        list = SportHomeListRequest(list: .comingUp, generation: owner)
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: presenter, sportPageUp: false))
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: AppPresenter(), sportPageUp: true))
+        XCTAssertTrue(SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: AppPresenter(), sportPageUp: false))
+        XCTAssertFalse(SportUpcomingLateFailure.shows(opening: owner, current: SportHomeListRequest(list: .live, generation: owner),
+                                                      presenter: AppPresenter(), sportPageUp: false))
+        // The card's failure goes through the gate, never straight to `app.record`.
+        let upcoming = try SourceFiles.text("SportScheduleViews.swift")
+        XCTAssertTrue(upcoming.contains("failureThen? { app.record(event, game: game, error: error) }"))
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,"))
+    }
+
+    /// #452 (Codex R2, medium): a hold menu's quick Record (and the iPhone's team rule) whose failing answer is held back
+    /// until the viewer has opened another game's Record card. The late failure goes through `lateFailureShows`, which
+    /// refuses: the newer card stays, nothing queues behind it, the old game's error never shows. With nothing opened or
+    /// closed since the press, in the same session, it shows as before; a retired or switched session never. Fails on
+    /// 750: the failure checked only the session (the team rule not even that) and called `app.record` directly, which
+    /// closed the newer card and queued the old game's error.
+    func testALateHoldMenuFailureNeverReplacesANewerRecordCard() async throws {
+        let presenter = AppPresenter()
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        let older = recordCard("Swans v Cats", channel: "fox-old")
+        let newer = recordCard("Lions v Hawks", channel: "fox-new")
+        // The quick Record is pressed (nothing up); its failing answer is held until the viewer has moved on.
+        let pressed = presenter.generation
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        // Meanwhile another game's Record card opened.
+        presenter.present(.record(newer))
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made, "the Record failed")
+        if SportRecordFlow.lateFailureShows(pressed: pressed, presenter: presenter, browse: browse, current: browse) {
+            var failed = older
+            failed.error = "The recording could not be scheduled."
+            presenter.present(.record(failed))
+        }
+        XCTAssertEqual(presenter.presented?.id, AppPresentation.record(newer).id, "the newer Record card stays")
+        XCTAssertNil(presenter.queued, "no error waits behind it")
+        // That card closed again before the answer: still refused (the screen changed since the press).
+        presenter.hostSet(nil)
+        presenter.didDismiss()
+        XCTAssertTrue(presenter.idle)
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: pressed, presenter: presenter, browse: browse, current: browse))
+        // Nothing opened or closed since the press, the same session: the page with its error, as before.
+        let quiet = AppPresenter()
+        XCTAssertTrue(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: browse))
+        // Another session now: never.
+        let other = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "u"))
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: other))
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: nil))
+        browse.retirePrivateCaches()
+        XCTAssertFalse(SportRecordFlow.lateFailureShows(pressed: quiet.generation, presenter: quiet, browse: browse, current: browse))
+        // Both failure paths go through the gate, the press's generation taken before the await.
+        let flow = try SourceFiles.text("SportGameCard.swift")
+        XCTAssertTrue(flow.contains("let pressed = app.presenter.generation"))
+        let gated = "guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,"
+        XCTAssertEqual(flow.components(separatedBy: gated).count - 1, 2, "the quick Record and the team rule")
+    }
+
+    /// #452 (Codex fix check): the iPhone's channel picker (Watch another channel) opens through the screen's sport
+    /// presenter, not the app presenter. A quick Record's failure held back while the picker opened (still up when it
+    /// answers), or opened and closed again, is dropped; with the picker untouched since the press it shows as before.
+    /// Fails on 753: the gate compared only the app presenter's generation, so both late failures opened a stale Record
+    /// sheet (SportPresenter had no `generation`, the gate no `pages`).
+    func testALateHoldMenuFailureNeverOpensAroundTheChannelPicker() async throws {
+        let app = AppModel()
+        let pages = SportPresenter(app: app)
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        let picked = SportEvent(id: "e2", title: "Lions v Hawks", league: "AFL", startTime: 1, endTime: 2, channels: [])
+        let show: @MainActor (Int) -> Bool = { SportRecordFlow.lateFailureShows(pressed: app.presenter.generation, presenter: app.presenter, browse: browse,
+                                                      current: browse, pages: pages, pagesPressed: $0) }
+        // The quick Record is pressed; its failing answer is held while the viewer opens the picker.
+        let pressed = pages.generation
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let answer = Task { @MainActor () -> Bool in
+            for await made in answers { return made }
+            return true
+        }
+        pages.open(picked, .channels)
+        reply.yield(false)
+        reply.finish()
+        let made = await answer.value
+        XCTAssertFalse(made)
+        XCTAssertFalse(show(pressed), "the picker is up: nothing opens behind it")
+        XCTAssertTrue(app.presenter.idle, "the app presenter never moved: its generation alone let it through")
+        // The picker closed again before the answer: still dropped.
+        pages.presented = nil
+        XCTAssertFalse(show(pressed), "opened and closed since the press: dropped")
+        // Untouched since the press: shown as before; no sport presenter on the screen: as before.
+        XCTAssertTrue(show(pages.generation))
+        XCTAssertTrue(SportRecordFlow.lateFailureShows(pressed: app.presenter.generation, presenter: app.presenter,
+                                                       browse: browse, current: browse))
+        // The menu hands its screen's presenter to the flow.
+        let flow = try SourceFiles.text("SportGameCard.swift")
+        XCTAssertTrue(flow.contains("let pagesPressed = pages?.generation"))
+        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else { return }").count - 1, 2)
+        XCTAssertTrue(flow.contains("flow.run(item, event: event, game: game, team: team, card: card, pages: pages)"))
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
@@ -202,7 +368,10 @@ final class SportHoldMenuTests: XCTestCase {
                        .open(sport: "Football", row: "f1"), "the held game has ended: the first row of the filter")
         XCTAssertEqual(back.reopen(sport: nil, available: ["Cricket", "Football"], rows: rows(heldOver)),
                        .open(sport: nil, row: "c1"), "All sports: the first row")
+        // #452 (1.20.1): Record and Choose quality open over the list, which stays, so the home no longer closes and
+        // reopens it (the rule above stays for the record; nothing calls it).
         let home = try SourceFiles.text("SportHomePage.swift")
-        XCTAssertTrue(home.contains("guard case .open(let filter, let row) = back.reopen("), "the home's return uses it")
+        XCTAssertFalse(home.contains("back.reopen("), "the home never reopens the list: it stays under its pop-ups")
+        XCTAssertTrue(home.contains(".pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true)"), "the list stays")
     }
 }

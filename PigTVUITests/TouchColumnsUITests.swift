@@ -81,14 +81,16 @@ final class TouchColumnsUITests: XCTestCase {
             XCTAssertTrue(first.waitForExistence(timeout: 15), "the menu")
             first.tap()
             let menuText = app.staticTexts.matching(NSPredicate(format: "label == 'Sport' AND identifier == ''")).firstMatch
-            // 1.16.0 (Mock 8): the page opens with its "Scores" heading.
-            let pageText = app.staticTexts["settings.sport.heading.scores"].firstMatch
+            // #447 (1.20.1): the page opens with its "My sports" heading (Scores moved to the bottom).
+            let pageText = app.staticTexts["settings.sport.heading.competitions"].firstMatch
             XCTAssertTrue(pageText.waitForExistence(timeout: 5), "the page's first row")
             Thread.sleep(forTimeInterval: 1)
             let name = orientation == .portrait ? "portrait" : "landscape"
-            print(String(format: "SETTINGS %@ menu %.1f page %.1f", name, menuText.frame.minY, pageText.frame.minY))
-            XCTAssertEqual(pageText.frame.minY, menuText.frame.minY, accuracy: 2, "menu \(menuText.frame), page \(pageText.frame)")
+            print(String(format: "SETTINGS %@ menu %.1f page %.1f", name, menuText.frame.midY, pageText.frame.midY))
             shot(app, "227-ipad-settings-\(name)")
+            // #456: a section heading's frame is its header's, taller than its text, which is centred in it: the two texts
+            // are level when their centres are (the menu's text frame is the text's own).
+            XCTAssertEqual(pageText.frame.midY, menuText.frame.midY, accuracy: 2, "menu \(menuText.frame), page \(pageText.frame)")
             app.terminate()
         }
         XCUIDevice.shared.orientation = .portrait

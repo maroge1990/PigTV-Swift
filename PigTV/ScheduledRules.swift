@@ -264,20 +264,70 @@ nonisolated enum ScheduledRules {
     }
 
     /// The Next recording column: "Recording now", "Today 3:00 pm", "Tomorrow 7:30 pm", "Sat 6 Mar 3:00 pm"; with none,
-    /// "No upcoming games" (a team's) or "No new episodes" (a series').
+    /// "No upcoming games" (a team's) or "No new episodes" (a series'). #450 (1.20.1): a team rule with no booking of its
+    /// own shows its team's next game from the server (`nextGame`, 3.15.0) when known: its day and time, the same words
+    /// (whether it is booked is the ring, `nextMark`).
     static func nextWords(_ rule: RecordingRule, next: ScheduledRecording?, now: Date, calendar: Calendar = .current) -> String {
-        guard let next else { return rule.kind == "series" ? "No new episodes" : "No upcoming games" }
+        guard let next else {
+            if let game = nextGame(rule) { return when(game.start, now: now, calendar: calendar) }
+            return rule.kind == "series" ? "No new episodes" : "No upcoming games"
+        }
         if next.status == "recording" { return recordingNow }
+        return when(next.start, now: now, calendar: calendar)
+    }
+
+    /// "Today 3:00 pm", "Tomorrow 7:30 pm", "Sat 6 Mar 3:00 pm".
+    private static func when(_ start: Date, now: Date, calendar: Calendar) -> String {
         let day: String
-        if calendar.isDate(next.start, inSameDayAs: now) {
+        if calendar.isDate(start, inSameDayAs: now) {
             day = "Today"
-        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(next.start, inSameDayAs: tomorrow) {
+        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(start, inSameDayAs: tomorrow) {
             day = "Tomorrow"
         } else {
-            let parts = calendar.dateComponents([.weekday, .day, .month], from: next.start)
+            let parts = calendar.dateComponents([.weekday, .day, .month], from: start)
             day = "\(calendar.shortWeekdaySymbols[(parts.weekday ?? 1) - 1]) \(parts.day ?? 1) \(calendar.shortMonthSymbols[(parts.month ?? 1) - 1])"
         }
-        return "\(day) \(startTime(next.start, calendar: calendar))"
+        return "\(day) \(startTime(start, calendar: calendar))"
+    }
+
+    /// #450 (1.20.1): a team rule's next game from the server (3.15.0's `nextGame`, its start known), and whether any
+    /// active schedule records it (another rule's booking, such as a one-game rule made from Record on that game, or a
+    /// viewer's); nil for another kind, an older server or no game known.
+    static func nextGame(_ rule: RecordingRule) -> (start: Date, booked: Bool)? {
+        guard rule.kind == "team", let game = rule.nextGame, let start = game.start, start.isFinite else { return nil }
+        return (Date(timeIntervalSince1970: start / 1000), game.booked)
+    }
+
+    /// #450 (1.20.1): the Next column's mark (nil: none). The rule's own booking as before: the dot while it records, else
+    /// none. With no booking of its own, the team's next game: the rose ring when a schedule records it (ring = booked),
+    /// no ring while nothing has booked it yet (a visual cue, not words).
+    /// #450 (Codex R1, medium): booked as `nextGameBooked` decides it (`schedules`: the scheduled list this app holds, nil
+    /// while none has been read).
+    static func nextMark(_ rule: RecordingRule, next: ScheduledRecording?, schedules: [ScheduledRecording]? = nil,
+                         hidden: Set<String> = []) -> PigRecordingState? {
+        if let next { return next.status == "recording" ? .recording : nil }
+        guard nextGame(rule) != nil else { return nil }
+        return nextGameBooked(rule, schedules: schedules, hidden: hidden) ? .willRecord : nil
+    }
+
+    /// #450 (Codex R1, medium): whether the team's next game is booked. The server's `booked` comes with the rules, which
+    /// a cancel does not reload (it reloads the schedules), so a cancelled game kept its ring, and during the Undo of a
+    /// booking the ring came back. With a scheduled list read (`schedules`), this app decides: booked only while an active
+    /// schedule (scheduled, waiting or recording; never one cancelling) records that game and is not being removed here
+    /// (`hidden`: a cancel's Undo, a removal not yet settled, a stopped rule's bookings). Only with no list read yet, the
+    /// server's `booked`.
+    static func nextGameBooked(_ rule: RecordingRule, schedules: [ScheduledRecording]?, hidden: Set<String> = []) -> Bool {
+        guard let game = rule.nextGame else { return false }
+        guard let schedules else { return game.booked }
+        guard let id = game.gameId, !id.isEmpty else { return false }
+        return withoutStoppedRules(schedules, hidden: hidden).contains {
+            $0.game == id && $0.isActive && !hidden.contains(key(schedule: $0.id))
+        }
+    }
+
+    /// #450: the column has a time to show (a booking of the rule's own, or the team's next game), not its "none" words.
+    static func hasNext(_ rule: RecordingRule, next: ScheduledRecording?) -> Bool {
+        next != nil || nextGame(rule) != nil
     }
 
     /// The rule's pop-up action ("Stop recording Arsenal games", "Stop recording this series").

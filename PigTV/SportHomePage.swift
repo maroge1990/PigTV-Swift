@@ -1,4 +1,6 @@
+import Combine
 import SwiftUI
+import UIKit
 
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a
@@ -19,6 +21,20 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     let headingHeight: Double
     /// #432 (B2): cards in a lane (columns: down; portrait: across): 4 on a 13-inch iPad in landscape, else 3.
     var rows: Int = SportHomeRules.perColumn
+    /// #448 (1.20.1, Board E2): the device's one card family (`SportLiveGridRules.home`); nil: sizes from the card.
+    var family: SportLiveGridRules.Sizes? = nil
+    /// #448 (Codex R1, medium): the cards are at their least height (`minimumCardHeight`) and the lanes need more room
+    /// than the window has (a short iPad multitasking window): the page scrolls.
+    var scrolls = false
+    /// #448 (Codex R2, medium): cards across a stacked section: 3, fewer in a narrow window (each card keeps
+    /// `SportLiveGridRules.Sizes.minimumWidth`).
+    var perRow: Int = SportHomeRules.perColumn
+
+    /// #448 (Codex R1, medium): a card is never shorter than its family's `minimumHeight` (both side rows whole), nor
+    /// than 120 pt with sizes derived from the card.
+    static func minimumCardHeight(_ family: SportLiveGridRules.Sizes?) -> Double {
+        max(120, family?.minimumHeight ?? 0)
+    }
 
     #if os(tvOS)
     static let margin: Double = 80
@@ -44,36 +60,80 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
-    static func make(width: Double, height: Double, portrait: Bool) -> SportHomeLayout {
-        let perColumn = Double(SportHomeRules.perColumn)
-        if portrait {
-            let cardWidth = ((width - (perColumn - 1) * gap) / perColumn).rounded(.down)
+    /// #448 (1.20.1): `device` picks the card family's fixed set (`SportLiveGridRules.home`); nil keeps the derived sizes.
+    /// `fillsScreen` (#448, Codex fix check): the window is the whole screen: today's columns on every iPad (a mini in
+    /// portrait too); only a narrower window (split view, Stage Manager) puts fewer across or stacks the lanes.
+    static func make(width: Double, height: Double, portrait: Bool,
+                     device: SportLiveGridRules.Device? = nil, fillsScreen: Bool = true) -> SportHomeLayout {
+        let family = device.map(SportLiveGridRules.home)
+        let least = minimumCardHeight(family)
+        // #448 (Codex R2, medium): a card keeps a usable team name (`minimumWidth`); the sizes never follow the width.
+        // Codex fix check: only in a window narrower than the screen.
+        let leastWidth = fillsScreen ? 0 : family?.minimumWidth ?? 0
+        let laneCard = ((width - 2 * gap) / 3).rounded(.down)
+        // A landscape window too narrow for three lanes side by side stacks them, as portrait does.
+        if portrait || laneCard < leastWidth {
+            // In a narrow window fewer cards go across (3, 2, 1), each section's cards in as many lines as they need.
+            let across = SportLiveGridRules.fittingColumns(width: width, gap: gap, minimum: leastWidth,
+                                                           most: SportHomeRules.perColumn)
+            let count = Double(across)
+            let lines = Double((SportHomeRules.perColumn + across - 1) / across)
+            let cardWidth = ((width - (count - 1) * gap) / count).rounded(.down)
             let sections = Double(SportHomeRules.Column.allCases.count)
             // Codex 1.14.0 R2 (medium): each section's heading-to-cards gap too, not only the gaps between sections.
             // #432: and each section's button with the gap above it.
             let section = headingHeight + cardGap + cardGap + button
-            let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap) / sections).rounded(.down)
-            return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(120, cardHeight), gap: gap,
-                                   headingHeight: headingHeight)
+            let cardHeight = ((height - bottom - sections * section - (sections - 1) * cardGap
+                               - sections * (lines - 1) * cardGap) / (sections * lines)).rounded(.down)
+            return SportHomeLayout(stacked: true, cardWidth: cardWidth, cardHeight: max(least, cardHeight), gap: gap,
+                                   headingHeight: headingHeight, family: family, scrolls: cardHeight < least,
+                                   perRow: across)
         }
-        let cardWidth = ((width - 2 * gap) / 3).rounded(.down)
+        let cardWidth = laneCard
         // A lane: heading, gap, `rows` cards with gaps between, gap, button, the bottom margin.
         func cardHeight(_ rows: Int) -> Double {
             let count = Double(rows)
             return ((height - headingHeight - bottom - button - (count + 1) * cardGap) / count).rounded(.down)
         }
-        let rows = SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
-        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(120, cardHeight(rows)), gap: gap,
-                               headingHeight: headingHeight, rows: rows)
+        // #448 (Codex R1): four rows only when their cards keep the family's least height.
+        let rows = cardHeight(4) >= least ? SportHomeRules.rows(fourRowCardHeight: cardHeight(4), allowsFour: allowsFourRows)
+            : SportHomeRules.perColumn
+        let fitted = cardHeight(rows)
+        return SportHomeLayout(stacked: false, cardWidth: cardWidth, cardHeight: max(least, fitted), gap: gap,
+                               headingHeight: headingHeight, rows: rows, family: family, scrolls: fitted < least)
     }
 
-    var metrics: SportHomeCardMetrics { SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight)) }
+    /// #448 (E2): the lane's card at the device's one fixed set (Live now, Coming up and Catch up alike).
+    var metrics: SportHomeCardMetrics {
+        SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight), fixed: family)
+    }
 
     /// #426: a lane `span` cards wide (its button is as wide); in portrait a section is the full width.
     func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
 
-    /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait.
-    func across(span: Int) -> Int { stacked ? SportHomeRules.perColumn : span }
+    /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait (#448 Codex R2: fewer in
+    /// a narrow window, `perRow`).
+    func across(span: Int) -> Int { stacked ? perRow : span }
+}
+
+/// #448 (Codex fix check): whether the app's window is the whole screen's width. Only a narrower window (split view,
+/// Stage Manager) puts fewer Sport cards across (`SportHomeLayout.make`, `SportLiveGridRules.pad`): every full-screen
+/// iPad keeps today's columns, an iPad mini in portrait (744 pt, 208 pt pop-up cards) too.
+enum SportWindow {
+    /// Pure: `window` is the screen's width (`screen`, in the same orientation) to within a point; no screen known: yes.
+    nonisolated static func fillsScreen(window: Double, screen: Double?) -> Bool {
+        guard let screen, screen > 0 else { return true }
+        return window >= screen - 1
+    }
+
+    #if os(iOS)
+    /// The app's window `width` against its scene's screen now.
+    @MainActor static func fillsScreen(width: Double) -> Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        return fillsScreen(window: width, screen: scene.map { Double($0.screen.bounds.width) })
+    }
+    #endif
 }
 
 /// Which full list is up.
@@ -90,6 +150,45 @@ struct SportHomeListRequest: Identifiable, Equatable {
     var id: String { "\(list.rawValue).\(generation)" }
 }
 
+/// #452 (Codex R1, high): a Coming up session's Record that failed late (its answer after the viewer moved on). Since
+/// 1.20.1 its Record pop-up with the error opens over the list instead of closing it first, so it no longer went through
+/// the opening's `closeThen` check: an answer that came after the viewer closed Upcoming and opened another Record card
+/// closed that card and queued the error for the old game. Now it shows only while the opening that sent it is still the
+/// list up and nothing is over it (the app presenter idle: nothing open, closing or waiting; no Choose quality); else it
+/// is dropped (the session simply stays unmarked), never closing or replacing a newer pop-up.
+enum SportUpcomingLateFailure {
+    static func shows(opening: Int, current: SportHomeListRequest?, presenter: AppPresenter, sportPageUp: Bool) -> Bool {
+        guard let current, current.list == .comingUp, current.generation == opening else { return false }
+        return presenter.idle && !sportPageUp
+    }
+}
+
+/// #452 (Codex R2, high): All live games closes by itself when a refresh leaves it with no game. With Record or Change
+/// recording (or Choose quality) over it, closing the list closed that pop-up first, past its saving guard: edits not yet
+/// saved were lost, or a failure in flight was hidden. Now the list stays up, empty, while anything is over it, and closes
+/// once that has gone, if it is still empty then. Pure (PigPopUpHostTests).
+nonisolated struct SportListAutoClose: Equatable, Sendable {
+    /// A refresh emptied the list while a pop-up was over it: it closes once that one has gone.
+    private(set) var waiting = false
+
+    /// A refresh says the list closes: true to close it now (nothing over it); with a pop-up over it, false, and the list
+    /// waits for that one to go.
+    mutating func refreshCloses(covered: Bool) -> Bool {
+        waiting = covered
+        return !covered
+    }
+
+    /// What was over the list has gone: true to close it now (a refresh emptied it meanwhile and it is still empty).
+    mutating func uncovered(stillEmpty: Bool) -> Bool {
+        guard waiting else { return false }
+        waiting = false
+        return stillEmpty
+    }
+
+    /// The list closed, or another opening began: nothing waits.
+    mutating func reset() { waiting = false }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
@@ -102,13 +201,10 @@ struct SportHomePage: View {
     @State private var order: SportHomeRules.Order = .followingFirst
     /// A game pressed in the list: pressed once the list has gone (never a second card over it).
     @State private var chosen: SportsGame?
-    /// A list tile's hold-menu action, run once the list has gone.
+    /// An action run once the list has gone (a play from it: the player replaces everything).
+    /// #452 (1.20.1): a hold-menu action no longer waits here: its pop-up (Record, Choose quality) opens over the list,
+    /// which stays; 1.19.0's return of the list afterwards (#429, `SportListReturn`) went with that.
     @State private var pendingMenu: (@MainActor () -> Void)?
-    /// #429 (1.19.0): the list to bring back (and its row) once the pop-up that action opens has gone; then, while it
-    /// waits, `returning`. Upcoming also comes back to its scope and filters (`upcomingPlace`).
-    @State private var pendingReturn: SportListReturn?
-    @State private var returning: SportListReturn?
-    @State private var upcomingPlace: SportScheduleRules.Place?
     /// #429: the list tiles' press as their style saw it (a hold never also presses a tile).
     @State private var tilePress = SportListPress()
     /// The game the list's focus arrives on (a Top Shelf link to a game past the home's three cards).
@@ -118,6 +214,8 @@ struct SportHomePage: View {
     /// #437 (1.20.0 Codex R1, high): with nothing coming up in the near window, Upcoming (C-AC) still holds games or race
     /// weekends later in the season: Coming up stays, with its button (`SportUpcomingPaging.probe`).
     @State private var laterUpcoming = false
+    /// #452 (Codex R2, high): All live games emptied by a refresh while a pop-up is over it closes once that has gone.
+    @State private var autoClose = SportListAutoClose()
     @Environment(\.sportPresenter) private var presenter
     #if os(tvOS)
     @FocusState private var focus: String?
@@ -184,12 +282,18 @@ struct SportHomePage: View {
         // (high): and on each successful /front refresh while it stays empty.
         .task(id: upcomingProbe) { await probeUpcoming(upcomingProbe) }
         .sportRecordFlow(flow, app: app)
-        .pigPopUp(item: $list, afterClose: afterListClosed) { shown in
+        // #452 (1.20.1): the list stays under the pop-ups opened from it (Record, Choose quality): one level over it.
+        .pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true) { shown in
             #if os(tvOS)
-            listCard(shown.list).pigPopUpPresentation(width: nil)
+            overList(listCard(shown.list).pigPopUpPresentation(width: nil))
             #else
             listCard(shown.list)
             #endif
+        }
+        // #452 (1.20.1): a play started while the list is up (Choose quality's pick over it on the iPad) closes it: the
+        // player replaces everything, and the list is not there under it afterwards.
+        .onChange(of: app.pagesCovered) { _, covered in
+            if covered, list != nil { list = nil }
         }
         .onChange(of: model.front) { _, front in
             // 1.15.0: Upcoming keeps itself in step (an emptied list says so; a gone row moves focus to its neighbour).
@@ -198,16 +302,47 @@ struct SportHomePage: View {
             switch SportHomeRules.listAfterRefresh(sport: sport, available: SportHomeRules.sports(all, in: front), count: all.count) {
             case .keep: break
             case .allSports: sport = nil
-            case .close: list = nil
+            case .close:
+                // #452 (Codex R2, high): not while Record, Change recording or Choose quality is over the list: closing
+                // it would close that pop-up first, past its saving guard. The list stays up, empty, until that has gone.
+                if autoClose.refreshCloses(covered: listCovered(sportPageUp: presenter?.presented != nil)) { list = nil }
             }
+        }
+        // #452 (Codex R2, high): the pop-up over the list has gone (the app presenter idle again: nothing open, closing or
+        // queued; Choose quality closed): a list a refresh emptied meanwhile closes now. Apple TV: the list's cover is
+        // kept until then too, so the pop-up its cover presents (`appPopUpsOver`, `sportPagesOver`) is never taken with it.
+        .onChange(of: app.presenter.idle) { _, idle in
+            if idle { listUncovered(sportPageUp: presenter?.presented != nil) }
+        }
+        .onReceive(sportPageChanges) { up in
+            if !up { listUncovered(sportPageUp: false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             chosen = nil
             pendingMenu = nil
-            pendingReturn = nil
-            returning = nil
+            autoClose.reset()
             list = nil
         }
+    }
+
+    /// #452 (Codex R2, high): a pop-up is over the full list: Record or Change recording (the app presenter not idle:
+    /// opening, up, closing or queued), or Choose quality (`sportPageUp`, the sport presenter's).
+    private func listCovered(sportPageUp: Bool) -> Bool {
+        !app.presenter.idle || sportPageUp
+    }
+
+    /// #452 (Codex R2, high): whether the sport presenter has a page up (Choose quality), as it changes.
+    private var sportPageChanges: AnyPublisher<Bool, Never> {
+        guard let presenter else { return Just(false).eraseToAnyPublisher() }
+        return presenter.$presented.map { $0 != nil }.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    /// #452 (Codex R2, high): nothing is over the list now: All live games, emptied by a refresh while something was,
+    /// closes if it is still empty (a later refresh may have brought games back).
+    private func listUncovered(sportPageUp: Bool) {
+        guard !listCovered(sportPageUp: sportPageUp) else { return }
+        let empty = list?.list == .live && (model.front.map { listBase(.live, front: $0).isEmpty } ?? false)
+        if autoClose.uncovered(stillEmpty: empty) { list = nil }
     }
 
     // MARK: Layout
@@ -218,15 +353,24 @@ struct SportHomePage: View {
         // The system's safe area is the margin (80 pt a side, 60 below: Mock 4's x 75 and bottom 53).
         let inset = EdgeInsets(top: PigSpacing.xxs, leading: 0, bottom: 0, trailing: 0)
         let portrait = false
+        let device = SportLiveGridRules.Device.tv
         #else
         let metrics = PadMetrics(width: size.width, height: size.height)
         let inset = EdgeInsets(top: CGFloat(PadMetrics.contentTop), leading: metrics.margin, bottom: 0, trailing: metrics.margin)
         let portrait = !metrics.landscape
+        // #448 (E2): the 13-inch's or the 11-inch's card family, by the window (`PadMetrics.size`).
+        let device = SportLiveGridRules.padDevice(width: Double(size.width), height: Double(size.height))
+        // #448 (Codex fix check): fewer cards across only in a window narrower than the screen.
+        let fills = SportWindow.fillsScreen(width: Double(size.width))
         #endif
         let stale = model.state.isStale
         let room = CGSize(width: size.width - inset.leading - inset.trailing,
                           height: size.height - inset.top - (stale ? SportHomeLayout.notice : 0))
-        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait)
+        #if os(tvOS)
+        let fills = true
+        #endif
+        let layout = SportHomeLayout.make(width: room.width, height: room.height, portrait: portrait, device: device,
+                                          fillsScreen: fills)
         VStack(alignment: .leading, spacing: 0) {
             switch model.state {
             case .loading:
@@ -239,7 +383,14 @@ struct SportHomePage: View {
                     PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.front.stale")
                         .frame(height: SportHomeLayout.notice, alignment: .center)
                 }
-                if let front = model.front { columns(front, layout: layout, now: now) }
+                if let front = model.front {
+                    // #448 (Codex R1, medium): cards at their least height in a short window: the page scrolls.
+                    if layout.scrolls {
+                        ScrollView(.vertical) { columns(front, layout: layout, now: now) }
+                    } else {
+                        columns(front, layout: layout, now: now)
+                    }
+                }
             }
         }
         .padding(inset)
@@ -453,14 +604,16 @@ struct SportHomePage: View {
 
     private func catchUpCard(_ recording: Recording, front: SportFront, layout: SportHomeLayout) -> some View {
         let card = SportHomeRules.catchUpCard(recording, front: front, labels: model.labels)
+        // #448 item 3: the game's competition logo, else its league's from the front page's cards.
         let logo = recording.gameId.flatMap { front.game($0) }?.cachedCompetitionLogo
+            ?? SportHomeRules.competitionLogo(league: card.league, in: front.games)
         let gameId = recording.gameId ?? ""
         return Button {
             SportGamePress.playRecording(.watch, gameId: gameId, recordingId: recording.id, exact: true, app: app)
         } label: {
             SportHomeCatchUpCard(card: card, logo: logo, client: browse.client, metrics: layout.metrics,
                                  art: SportHomeRules.lineArt(league: card.league,
-                                                             sport: card.league.map { SportFrontLayout.sport(of: $0, in: front) },
+                                                             sport: card.sport ?? card.league.map { SportFrontLayout.sport(of: $0, in: front) },
                                                              compact: false),
                                  checksContrast: true)
         }
@@ -501,23 +654,26 @@ struct SportHomePage: View {
     private func listCard(_ shown: SportHomeList) -> some View {
         if shown == .comingUp, let front = model.front {
             // 1.15.0 (Mock 6): Coming up opens Upcoming, its own list (Following / All events, the filters, the sessions
-            // panel). A press or hold that opens another pop-up closes it first and acts once it has gone.
+            // panel). A press that plays closes it first and acts once it has gone.
             // Codex 1.15.0 R1 (medium): an action belongs to the opening that started it: a late one (a Record answered
             // after this pop-up closed and another list opened) never closes the newer list or acts over it.
-            // #429 (1.19.0): a hold-menu action that opens another pop-up brings Upcoming back where it was afterwards.
+            // #452 (1.20.1): Record (a row's press before it airs, or the hold menu's Record and Choose quality) opens
+            // over Upcoming, which stays where it was under it (before, #429 closed it and opened it again afterwards).
             let owner = generation
             let upcoming = SportUpcomingCard(app: app, browse: browse, front: front, frontAt: model.receivedAt, labels: model.labels, flow: flow,
-                                             arriveAt: arrival, resume: upcomingPlace,
-                                             menuThen: { place, action in
+                                             arriveAt: arrival,
+                                             menuThen: { _, action in
                                                  guard list?.list == .comingUp, list?.generation == owner else { return }
-                                                 pendingMenu = action
-                                                 pendingReturn = SportListReturn(list: SportHomeList.comingUp.rawValue, row: place.row)
-                                                 upcomingPlace = place
-                                                 list = nil
+                                                 action()
+                                             },
+                                             failureThen: { action in
+                                                 // #452 (Codex R1, high): only this opening, with nothing over it.
+                                                 guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,
+                                                                                      sportPageUp: presenter?.presented != nil) else { return }
+                                                 action()
                                              }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action
-                pendingReturn = nil
                 list = nil
             }
             #if os(tvOS)
@@ -539,11 +695,13 @@ struct SportHomePage: View {
                 listTile(game, front: front, grid: grid)
             }
             #else
-            // The grid's sizes and height come from the window the card is centred in (PadCard's own room).
+            // #454 (1.20.1, F1): the pop-up is the screen less 24 pt a side and draws its own card (`SportPadHomeList`);
+            // its sizes are Board F's fixed numbers, chosen by the window's size (`SportLiveGridRules.pad`).
             GeometryReader { proxy in
                 let grid = SportLiveGridRules.pad(screenWidth: Double(proxy.size.width),
-                                                  screenHeight: Double(proxy.size.height), count: games.count)
-                PadCard(width: .wide, close: { list = nil }) {
+                                                  screenHeight: Double(proxy.size.height), count: games.count,
+                                                  fillsScreen: SportWindow.fillsScreen(width: Double(proxy.size.width)))
+                PadCard(width: .wide, chrome: false, maxHeight: grid.popUpHeight, close: { list = nil }) {
                     SportPadHomeList(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
                                      grid: grid, arriveAt: arrival) { game in
                         listTile(game, front: front, grid: grid)
@@ -559,37 +717,35 @@ struct SportHomePage: View {
         let mark = mark(game)
         let metrics = SportHomeCardMetrics(width: CGFloat(grid.columnWidth), height: CGFloat(grid.sizes.tileHeight),
                                            fixed: grid.sizes)
-        let kind: SportHomeList = .live
         let probe = SportLiveGridProbe.prefix(game.id)
-        // #429 (1.19.0): a hold never also presses the tile (`tilePress`); the menu opens over the list, and an action
-        // that opens another pop-up brings the list back, on this tile, once that pop-up has gone.
+        // #429 (1.19.0): a hold never also presses the tile (`tilePress`); the menu opens over the list.
         return Button {
             guard tilePress.take(now: Date()) else { return }
+            // #452 (1.20.1): Record (a game whose airing has ended) opens over the list, which stays; a play closes it.
+            if SportGamePress.opensPopUp(game, app: app) {
+                SportGamePress.select(game, app: app, presenter: presenter)
+                return
+            }
             chosen = game
-            pendingReturn = nil
             list = nil
         } label: {
             SportLiveGridTile(game: game, front: front, labels: model.labels, hidden: hidden, now: Date(),
-                              client: browse.client, metrics: metrics, sizes: grid.sizes, mark: mark, probe: probe)
+                              client: browse.client, metrics: metrics, mark: mark, probe: probe)
         }
         .buttonStyle(SportGameTileStyle(press: $tilePress))
         .contextMenu { SportCardMenu(flow: flow, game: game) }
-        .environment(\.sportMenuGate) { action in
-            pendingMenu = action
-            pendingReturn = SportListReturn(list: kind.rawValue, row: game.id)
-            list = nil
-        }
+        // #452 (1.20.1): no gate: the menu's Record and Choose quality open their pop-ups over the list, which stays
+        // (before, #429 closed it, ran the action and opened the list again on this tile afterwards).
+        .environment(\.sportMenuGate, nil)
         .accessibilityIdentifier("sport.home.list.game.\(game.id)")
         .sportLiveGridProbes(probe)
     }
 
-    /// `keepPlace`: #429's return to Upcoming keeps its scope and filters; any other opening starts afresh.
-    private func openList(_ shown: SportHomeList, keepPlace: Bool = false) {
+    private func openList(_ shown: SportHomeList) {
         // Codex 1.15.0 R2 (medium): an action queued by the list closing now never runs over the newer one.
         pendingMenu = nil
-        pendingReturn = nil
-        returning = nil
-        if !keepPlace { upcomingPlace = nil }
+        // #452 (Codex R2, high): an earlier opening's wait to close never closes this one.
+        autoClose.reset()
         generation += 1
         list = SportHomeListRequest(list: shown, generation: generation)
     }
@@ -597,58 +753,57 @@ struct SportHomePage: View {
     private func afterListClosed() {
         // Codex fix check: a replacement list (a Top Shelf link while one is open) keeps its arrival.
         if list == nil { arrival = nil }
-        let back = pendingReturn
-        pendingReturn = nil
         if let action = pendingMenu {
             pendingMenu = nil
             // Codex 1.15.0 R2 (medium): a list shown meanwhile would cover what the action opens (an Undo): it is dropped.
-            if list == nil {
-                action()
-                if let back { awaitReturn(back) }
-            }
+            if list == nil { action() }
         }
         guard let game = chosen else { return }
         chosen = nil
         SportGamePress.select(game, app: app, presenter: presenter)
     }
 
-    /// #429 (1.19.0): once the pop-up the hold-menu action opened has gone (Record, Choose quality: Back, or Record set),
-    /// the list opens again with focus on the held row (pack §3: Back returns to the launching surface); a play that took
-    /// over, or a list opened meanwhile, drops it (`SportListReturn`).
-    private func awaitReturn(_ back: SportListReturn) {
-        returning = back
-        let playing = app.playback.map(ObjectIdentifier.init)
-        Task { @MainActor in
-            while true {
-                try? await Task.sleep(for: SportListReturn.lookEvery)
-                guard returning == back else { return }
-                let covered = !app.presenter.idle || presenter?.presented != nil || presenter?.actsAfterClose == true
-                let played = app.pagesCovered || app.playback.map(ObjectIdentifier.init) != playing
-                switch back.step(covered: covered, played: played, listUp: list != nil) {
-                case .wait:
-                    continue
-                case .drop:
-                    returning = nil
-                    return
-                case .reopen:
-                    returning = nil
-                    guard let shown = SportHomeList(rawValue: back.list) else { return }
-                    if shown == .live {
-                        // 1.19.0 Codex R2 (medium): against the latest front data (`SportListReturn.reopen`).
-                        guard let front = model.front else { return }
-                        let base = listBase(.live, front: front)
-                        let rows: (String?) -> [String] = { SportHomeRules.filtered(base, sport: $0, order: order, in: front).map(\.id) }
-                        guard case .open(let filter, let row) = back.reopen(sport: sport, available: SportHomeRules.sports(base, in: front),
-                                                                            rows: rows) else { return }
-                        sport = filter
-                        arrival = row
-                    } else {
-                        arrival = back.row
-                    }
-                    openList(shown, keepPlace: shown == .comingUp)
-                    return
-                }
-            }
+    #if os(tvOS)
+    /// #452 (1.20.1): on the Apple TV the list's cover presents the app's pop-ups (Record, Change recording) and the
+    /// screen's Choose quality over itself while it is up (a cover cannot present over another from under it): they open
+    /// over the list, which stays under their backdrop, and Menu on them goes back to the row that opened them.
+    @ViewBuilder
+    private func overList(_ card: some View) -> some View {
+        let layered = card.appPopUpsOver(app.presenter, app: app, browse: browse)
+        if let presenter {
+            layered.sportPagesOver(presenter, app: app, browse: browse) { listPageDismissed(presenter) }
+        } else {
+            layered
+        }
+    }
+
+    /// #452: Choose quality over the list has gone. A pick's play waits for the list to close too (the player replaces
+    /// everything, and cannot present over the list's cover); Menu on it leaves the list up.
+    private func listPageDismissed(_ presenter: SportPresenter) {
+        guard presenter.actsAfterClose, list != nil else {
+            presenter.dismissed()
+            return
+        }
+        pendingMenu = { presenter.dismissed() }
+        list = nil
+    }
+    #endif
+}
+
+extension SportGamePress {
+    /// #452 (1.20.1): whether a game's press opens the Record pop-up (before it airs, or Record when it's listed) rather
+    /// than playing: from a full list it then opens over the list, which stays. Watch and a finished game's recording
+    /// close the list first (the player replaces everything).
+    static func opensPopUp(_ game: SportsGame, app: AppModel) -> Bool {
+        guard !game.terminal else { return false }
+        return opensPopUp(SportCardRules.select(game, now: Date(), recordings: app.browse?.recordings ?? []))
+    }
+
+    /// Pure; tested (SportHoldMenuTests).
+    nonisolated static func opensPopUp(_ choice: SportCardRules.Select) -> Bool {
+        switch choice {
+        case .record, .recordWhenListed: true
+        case .watch, .playRecording, .playRecordingFromStart, .none: false
         }
     }
 }
@@ -657,8 +812,8 @@ struct SportHomePage: View {
 
 #if os(iOS)
 /// The iPad's All live games card: the header (title, count, pills), then the even 3-column grid of the home's Live
-/// now cards at fixed sizes (1.20.0, L2b: `SportLiveGridRules.pad`); the card hugs the grid, whose visible height ends
-/// partway through the next row's badges when it scrolls.
+/// now cards at fixed sizes (1.20.0, L2b: `SportLiveGridRules.pad`). #454 (1.20.1, F1): the card is the screen less
+/// 24 pt a side; a list longer than it runs under its bottom edge, the cut row the only scroll cue.
 /// #429 (1.19.0 Codex R1, medium): `arriveAt`, the held row a hold-menu action's return (or a Top Shelf link) brings
 /// the list back on, is scrolled into view once the reopened list has laid out (`SportListReturn.scrollTarget`).
 struct SportPadHomeList<Tile: View>: View {
@@ -671,6 +826,9 @@ struct SportPadHomeList<Tile: View>: View {
     @ViewBuilder let tile: (SportsGame) -> Tile
 
     var body: some View {
+        // #454 (1.20.1, F1): the pop-up's own card at its fixed width, padding and corner; a list that scrolls runs under
+        // its bottom edge (no padding there), one that fits keeps the padding and the card gets shorter.
+        let shape = RoundedRectangle(cornerRadius: CGFloat(grid.popUpCorner), style: .continuous)
         VStack(alignment: .leading, spacing: CGFloat(SportLiveGridRules.padHeaderGap)) {
             HStack(alignment: .firstTextBaseline, spacing: PadMetrics.gap) {
                 Text(title).font(.system(size: PigPadType.title, weight: .heavy)).accessibilityAddTraits(.isHeader)
@@ -685,7 +843,7 @@ struct SportPadHomeList<Tile: View>: View {
                     // As the Recordings Library: fixed, even columns with the Library's gap.
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(CGFloat(grid.columnWidth)), spacing: CGFloat(grid.gap),
                                                                  alignment: .top),
-                                             count: SportLiveGridRules.columns),
+                                             count: grid.columns),
                               alignment: .leading, spacing: CGFloat(grid.gap)) {
                         ForEach(games) { game in
                             tile(game)
@@ -704,6 +862,12 @@ struct SportPadHomeList<Tile: View>: View {
                 }
             }
         }
+        .padding(.top, CGFloat(grid.popUpPadding))
+        .padding(.horizontal, CGFloat(grid.popUpPadding))
+        .padding(.bottom, grid.scrolls ? 0 : CGFloat(grid.popUpPadding))
+        .frame(width: CGFloat(grid.popUpWidth), alignment: .topLeading)
+        .background(Color.pigSurface, in: shape)
+        .clipShape(shape)
     }
 }
 #endif

@@ -20,10 +20,11 @@ final class ScheduledRulesTests: XCTestCase {
     private var now: Date { Date(timeIntervalSince1970: base / 1000) }
 
     private func booking(_ id: Int, _ title: String, at: Double, status: String = "scheduled", rule: Int? = nil,
-                         conflicts: [Int]? = nil, beatenBy: [Int]? = nil, error: String? = nil) -> ScheduledRecording {
+                         conflicts: [Int]? = nil, beatenBy: [Int]? = nil, error: String? = nil, gameId: String? = nil) -> ScheduledRecording {
         var json: [String: Any] = ["id": id, "title": title, "channel_name": "Fox Sports 503", "program_start": at,
                                    "program_end": at + 2 * hour, "status": status]
         if let rule { json["rule_id"] = rule }
+        if let gameId { json["gameId"] = gameId }
         if let beatenBy { json["beatenBy"] = beatenBy }
         if let conflicts { json["conflictsWith"] = conflicts }
         if let error { json["error"] = error }
@@ -205,6 +206,106 @@ final class ScheduledRulesTests: XCTestCase {
                        "Mon 14 Dec 3:00 pm")
         XCTAssertEqual(ScheduledRules.nextWords(arsenal, next: booking(1, "A", at: base, status: "recording", rule: 1), now: now, calendar: utc),
                        "Recording now")
+    }
+
+    /// A rule as server 3.15.0 sends a team rule, with its `nextGame` (any JSON value, or none).
+    private func teamRule(_ id: Int, _ match: String, nextGame: Any?) -> RecordingRule {
+        var json: [String: Any] = ["id": id, "kind": "team", "match": match, "sport": "NFL", "enabled": true]
+        if let nextGame { json["nextGame"] = nextGame }
+        let data = try! JSONSerialization.data(withJSONObject: json)
+        return try! JSONDecoder().decode(RecordingRule.self, from: data)
+    }
+
+    /// #450 (1.20.1): the Arsenal/Cardinals case: a team rule with no booking of its own (its next game was booked by a
+    /// one-game rule made from Record) shows the team's next game from the server: its day and time with the rose ring
+    /// when any schedule records it, without the ring while nothing has booked it; with no game known (or an older
+    /// server) "No upcoming games" as before, and a booking of the rule's own still leads. Fails on 1.20.0: the column
+    /// looked only at the rule's own bookings, so it said "No upcoming games" with the game booked inside 12 hours
+    /// (`nextGame`, `nextMark` and `hasNext` did not exist).
+    func testATeamRuleShowsItsTeamsNextGameRingedWhenBooked() {
+        let start = base + 3 * hour
+        let booked = teamRule(9, "Arizona Cardinals", nextGame: ["gameId": "401772", "start": start, "booked": true])
+        XCTAssertEqual(booked.nextGame, RecordingRule.NextGame(gameId: "401772", start: start, booked: true))
+        XCTAssertEqual(ScheduledRules.nextWords(booked, next: nil, now: now, calendar: utc), "Today 3:00 pm")
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: nil), .willRecord, "booked by another schedule: the rose ring")
+        XCTAssertTrue(ScheduledRules.hasNext(booked, next: nil))
+
+        let unbooked = teamRule(9, "Arizona Cardinals", nextGame: ["gameId": "401772", "start": base + day + 7.5 * hour, "booked": false])
+        XCTAssertEqual(ScheduledRules.nextWords(unbooked, next: nil, now: now, calendar: utc), "Tomorrow 7:30 pm")
+        XCTAssertNil(ScheduledRules.nextMark(unbooked, next: nil), "not booked yet: no ring (a visual cue, not words)")
+        XCTAssertTrue(ScheduledRules.hasNext(unbooked, next: nil))
+
+        for none in [teamRule(9, "Arizona Cardinals", nextGame: nil), teamRule(9, "Arizona Cardinals", nextGame: NSNull())] {
+            XCTAssertNil(none.nextGame, "an older server, or no game known")
+            XCTAssertEqual(ScheduledRules.nextWords(none, next: nil, now: now, calendar: utc), "No upcoming games")
+            XCTAssertNil(ScheduledRules.nextMark(none, next: nil))
+            XCTAssertFalse(ScheduledRules.hasNext(none, next: nil))
+        }
+
+        // The rule's own booking leads, as before (its words; the dot only while it records).
+        let own = booking(1, "Cardinals v Rams", at: base + 2 * day + 3 * hour, rule: 9)
+        XCTAssertEqual(ScheduledRules.nextWords(booked, next: own, now: now, calendar: utc), "Mon 14 Dec 3:00 pm")
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: own))
+        let recording = booking(1, "Cardinals v Rams", at: base, status: "recording", rule: 9)
+        XCTAssertEqual(ScheduledRules.nextWords(unbooked, next: recording, now: now, calendar: utc), "Recording now")
+        XCTAssertEqual(ScheduledRules.nextMark(unbooked, next: recording), .recording)
+
+        // Only a team rule's; a malformed nextGame never fails the rules list (it shows nothing).
+        let series = RecordingRule(id: 2, kind: "series", match: "Gruen", nextGame: .init(gameId: "x", start: start, booked: true))
+        XCTAssertEqual(ScheduledRules.nextWords(series, next: nil, now: now, calendar: utc), "No new episodes")
+        XCTAssertNil(ScheduledRules.nextMark(series, next: nil))
+        let malformed = teamRule(9, "Arizona Cardinals", nextGame: "soon")
+        XCTAssertNil(ScheduledRules.nextGame(malformed), "no start: not shown")
+        XCTAssertEqual(ScheduledRules.nextWords(malformed, next: nil, now: now, calendar: utc), "No upcoming games")
+    }
+
+    /// #450 (Codex R1, medium): the ring comes from the scheduled list this app holds once one has been read, not from
+    /// the rules' `booked` (as old as the rules, which a cancel does not reload). With the rules still saying booked:
+    /// the game's booking cancelling, cancelled (gone from the list), or hidden by its cancel's Undo or a stopped rule:
+    /// no ring; an active booking of that game (another rule's, or a viewer's): the ring, even with the rules saying
+    /// unbooked. With no list read yet, the server's `booked`. Fails on 746: the ring was `nextGame.booked` alone
+    /// (`nextGameBooked` and `nextMark`'s schedules did not exist).
+    func testTheNextRingFollowsTheSchedulesHeldHere() {
+        let start = base + 3 * hour
+        let game = "espn:football/nfl:401772"
+        let booked = teamRule(9, "Arizona Cardinals", nextGame: ["gameId": game, "start": start, "booked": true])
+        let unbooked = teamRule(9, "Arizona Cardinals", nextGame: ["gameId": game, "start": start, "booked": false])
+        let active = booking(4, "Cardinals v Rams", at: start, rule: 30, gameId: game)
+
+        // No list read yet: the server's word.
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: nil, schedules: nil), .willRecord)
+        XCTAssertNil(ScheduledRules.nextMark(unbooked, next: nil, schedules: nil))
+
+        // An active booking of that game: ringed, whatever the rules say; a viewer's (no rule) too.
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: nil, schedules: [active]), .willRecord)
+        XCTAssertEqual(ScheduledRules.nextMark(unbooked, next: nil, schedules: [active]), .willRecord)
+        XCTAssertEqual(ScheduledRules.nextMark(unbooked, next: nil, schedules: [booking(5, "Cardinals v Rams", at: start, gameId: game)]),
+                       .willRecord)
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: nil,
+                                               schedules: [booking(4, "Cardinals v Rams", at: start, status: "waiting", gameId: game)]),
+                       .willRecord)
+
+        // Cancelled (gone from the list read after the cancel), or another game's booking only: no ring.
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil, schedules: []), "cancelled: no ring though the rules say booked")
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil, schedules: [booking(6, "Bears v Lions", at: start, gameId: "espn:football/nfl:9")]))
+        // Being cancelled, or ended (not active): no ring.
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil,
+                                             schedules: [booking(4, "Cardinals v Rams", at: start, status: "cancelling", gameId: game)]))
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil,
+                                             schedules: [booking(4, "Cardinals v Rams", at: start, status: "cancelled", gameId: game)]))
+        // Its cancel's Undo open (a pending removal), or its rule being stopped: no ring; the Undo taken: the ring again.
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil, schedules: [active], hidden: [ScheduledRules.key(schedule: 4)]),
+                     "a pending removal: no ring")
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil, schedules: [active], hidden: [ScheduledRules.key(rule: 30)]))
+        XCTAssertNil(ScheduledRules.nextMark(booked, next: nil, schedules: [active], hidden: [ScheduledRules.key(stoppedRule: 30)]))
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: nil, schedules: [active], hidden: []), .willRecord)
+
+        // No game id from the server: nothing to match, so no ring once a list is read.
+        let noId = teamRule(9, "Arizona Cardinals", nextGame: ["start": start, "booked": true])
+        XCTAssertNil(ScheduledRules.nextMark(noId, next: nil, schedules: [active]))
+        // The rule's own booking still leads (the dot only while it records).
+        let own = booking(1, "Cardinals v Rams", at: base, status: "recording", rule: 9, gameId: game)
+        XCTAssertEqual(ScheduledRules.nextMark(booked, next: own, schedules: []), .recording)
     }
 
     func testStopWordsMatchSettingsSport() {

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import PigTV
 
 /// 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B, Q1, Q2, Q5): the Apple TV and iPad Sport home's three columns as pure
@@ -216,15 +217,45 @@ final class SportHomeRulesTests: XCTestCase {
 
         let gone = try recording(#"{"id":2,"title":"Cricket: Australia v England","status":"completed","gameId":"gone","teams":[{"name":"Australia"},{"name":"England"}]}"#)
         let goneCard = SportHomeRules.catchUpCard(gone, front: f, labels: [:])
-        XCTAssertEqual(goneCard.competition, "Cricket: Australia v England", "the recording's own title")
+        XCTAssertNil(goneCard.competition, "#448 item 11: never the recording's title (the match-up) top left")
         XCTAssertEqual(goneCard.sides.map(\.name), ["Australia", "England"])
         XCTAssertNil(goneCard.stage, "no stage without the game")
+        XCTAssertEqual(goneCard.fill, .league, "an older server: no colours, the league look as before")
 
         let bare = try recording(#"{"id":3,"title":"UFC Fight Night","status":"completed","gameId":"gone","channel_name":"Main Event"}"#)
         let bareCard = SportHomeRules.catchUpCard(bare, front: f, labels: [:])
         XCTAssertNil(bareCard.competition)
         XCTAssertEqual(bareCard.title, "UFC Fight Night")
         XCTAssertEqual(bareCard.subtitle, "Main Event")
+    }
+
+    /// Fails before 1.20.1 (#448 items 6, 10, 11): once the game had left the front page, `catchUpCard` took nothing from
+    /// the recording but its sides' names and logos: `league` was nil (no line art, no league tint), the top left was the
+    /// recording's title (the match-up) and the surface the league gradient. Server 3.15.0's row `league`, `sport` and
+    /// each side's `color`/`alternateColor` now give the competition, the line art and the T4 team tint.
+    func testCatchUpCardWithoutAFrontGameTakesTheRowsLeagueSportAndColours() throws {
+        let f = try front()
+        let row = try recording(#"""
+            {"id":7,"title":"Arsenal v Man United","status":"completed","gameId":"gone","duration_sec":9600,
+             "league":"EPL","sport":"Football",
+             "teams":[{"name":"Arsenal","logo":null,"color":"ef0107","alternateColor":"ffffff"},
+                      {"name":"Man United","color":"da291c","alternateColor":7}]}
+            """#)
+        XCTAssertEqual(row.teams?.sides.last?.color, "da291c")
+        XCTAssertNil(row.teams?.sides.last?.alternateColor, "a colour of another type is left out, never the side")
+        let card = SportHomeRules.catchUpCard(row, front: f, labels: ["EPL": "Premier League"])
+        XCTAssertEqual(card.competition, "Premier League", "the league's label, never the match-up")
+        XCTAssertEqual(card.league, "EPL")
+        XCTAssertEqual(card.sport, "Football")
+        XCTAssertEqual(card.length, "2 h 40 min", "the top right: the total length")
+        XCTAssertEqual(SportHomeRules.lineArt(league: card.league, sport: card.sport, compact: false), "Football")
+        guard case .sides = card.fill else { return XCTFail("two team colours tint the recording's card (T4)") }
+        XCTAssertEqual(card.fill, SportCardTint.fill(sides: [.init(color: "ef0107", alternateColor: "ffffff"),
+                                                            .init(color: "da291c")], league: "EPL"))
+
+        // Only the sport known: it is the top left.
+        let sportOnly = try recording(#"{"id":8,"title":"Australian Open","status":"completed","gameId":"gone","sport":"Golf"}"#)
+        XCTAssertEqual(SportHomeRules.catchUpCard(sportOnly, front: f, labels: [:]).competition, "Golf")
     }
 
     func testAPartlyWatchedRecordingSaysTimeLeftAndTotal() throws {
@@ -260,6 +291,126 @@ final class SportHomeRulesTests: XCTestCase {
     }
 
     // MARK: Layout
+
+    /// #448 (Codex R2, medium): a narrow iPad window (split view, Stage Manager) put three fixed-size cards across 335 pt,
+    /// about 101 pt each: no room for a team name. Each family now has a least card width (`minimumWidth`: paddings,
+    /// badge, gap, a 100 pt name, a two-figure score) and fewer cards go across below it (3, 2, 1), on the home and in
+    /// the All live games pop-up; a landscape window too narrow for three lanes stacks them. Every full-screen layout
+    /// (13-inch and 11-inch, both orientations) keeps exactly today's columns and card widths, and no type size follows
+    /// the width. Fails on 752: `minimumWidth`, `fittingColumns`, `perRow` and the grid's `columns` did not exist (three
+    /// across at any width).
+    func testANarrowIPadWindowPutsFewerCardsAcrossAndFullScreenIsUnchanged() {
+        typealias R = SportLiveGridRules
+        XCTAssertEqual(R.home(.pad13).minimumWidth, 258)
+        XCTAssertEqual(R.home(.pad11).minimumWidth, 237)
+        XCTAssertEqual(R.sizes(.pad13).minimumWidth, 251)
+        XCTAssertEqual(R.sizes(.pad11).minimumWidth, 229)
+        XCTAssertEqual(R.fittingColumns(width: 335, gap: 16, minimum: 237), 1)
+        XCTAssertEqual(R.fittingColumns(width: 500, gap: 16, minimum: 237), 2)
+        XCTAssertEqual(R.fittingColumns(width: 794, gap: 16, minimum: 237), 3)
+        XCTAssertEqual(R.fittingColumns(width: 100, gap: 16, minimum: 237), 1, "never fewer than one")
+
+        // The pop-up: full screen as today (three across at Board F's widths), narrow windows fewer.
+        for (width, height, card) in [(1376.0, 1032.0, 416.0), (1210.0, 834.0, 364.0), (1032.0, 1376.0, 301.0),
+                                      (834.0, 1194.0, 238.0), (820.0, 1180.0, 234.0)] {
+            let grid = R.pad(screenWidth: width, screenHeight: height, count: 12)
+            XCTAssertEqual(grid.columns, 3, "\(width) x \(height): three across, as before")
+            XCTAssertEqual(grid.columnWidth, card, "\(width) x \(height): the same card width")
+            XCTAssertEqual(grid.rows, 4)
+            XCTAssertEqual(grid.sizes, R.sizes(grid.device), "the sizes never follow the width")
+        }
+        // A grid 500 pt wide (the window less the pop-up's margins and padding): two across; 335: one.
+        let five = R.pad(screenWidth: 500 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                         fillsScreen: false)
+        XCTAssertEqual(five.width, 500)
+        XCTAssertEqual(five.columns, 2)
+        XCTAssertEqual(five.rows, 6)
+        XCTAssertGreaterThanOrEqual(five.columnWidth, R.sizes(.pad11).minimumWidth)
+        let three = R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                          fillsScreen: false)
+        XCTAssertEqual(three.columns, 1)
+        XCTAssertEqual(three.rows, 12)
+        XCTAssertEqual(three.sizes, R.sizes(.pad11))
+        XCTAssertEqual(R.tv(count: 12).columns, 3, "the Apple TV as before")
+
+        #if os(iOS)
+        // The home: full screen as today. Landscape: three lanes side by side; portrait: stacked, three across.
+        let thirteen = SportHomeLayout.make(width: 1328, height: 908, portrait: false, device: .pad13)
+        XCTAssertFalse(thirteen.stacked)
+        XCTAssertEqual(thirteen.cardWidth, 432)
+        let eleven = SportHomeLayout.make(width: 1154, height: 710, portrait: false, device: .pad11)
+        XCTAssertFalse(eleven.stacked)
+        XCTAssertEqual(eleven.cardWidth, 374)
+        for (width, height, device, card) in [(984.0, 1252.0, R.Device.pad13, 317.0), (794.0, 1070.0, R.Device.pad11, 254.0),
+                                              (780.0, 1056.0, R.Device.pad11, 249.0)] {
+            let layout = SportHomeLayout.make(width: width, height: height, portrait: true, device: device)
+            XCTAssertTrue(layout.stacked)
+            XCTAssertEqual(layout.perRow, 3, "\(width): three across, as before")
+            XCTAssertEqual(layout.across(span: 1), 3)
+            XCTAssertEqual(layout.cardWidth, card)
+            XCTAssertEqual(layout.metrics.fixed, R.home(device), "the sizes never follow the width")
+        }
+        // A split view's 500 pt: two across; 335 pt: one. Each card keeps the family's least width.
+        let half = SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11, fillsScreen: false)
+        XCTAssertEqual(half.perRow, 2)
+        XCTAssertEqual(half.across(span: 1), 2)
+        XCTAssertEqual(half.cardWidth, 242)
+        let narrow = SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11, fillsScreen: false)
+        XCTAssertEqual(narrow.perRow, 1)
+        XCTAssertEqual(narrow.cardWidth, 335)
+        XCTAssertTrue(narrow.scrolls, "nine cards one above another: the page scrolls")
+        // A landscape window too narrow for three lanes stacks them.
+        let short = SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11, fillsScreen: false)
+        XCTAssertTrue(short.stacked)
+        XCTAssertEqual(short.perRow, 2)
+        XCTAssertGreaterThanOrEqual(short.cardWidth, R.home(.pad11).minimumWidth)
+        #endif
+    }
+
+    /// #448 (Codex fix check): a full-screen iPad mini in portrait (744 x 1133) is narrower than the least card width
+    /// (224 pt home cards against 237, 208 pt pop-up cards against 229), yet it is the whole screen: it keeps today's
+    /// three across, as every full-screen iPad does. Only a window narrower than its screen (split view, Stage Manager)
+    /// puts fewer across; the same widths in such a window still do. Fails on 754: the cut-off was by width alone, so
+    /// the mini dropped to two across (`fillsScreen` and `SportWindow` did not exist).
+    func testAFullScreenIPadMiniKeepsThreeAcrossOnlyANarrowerWindowPutsFewer() throws {
+        typealias R = SportLiveGridRules
+        let mini = R.pad(screenWidth: 744, screenHeight: 1133, count: 12)
+        XCTAssertEqual(mini.columns, 3, "the full screen: three across, as today")
+        XCTAssertEqual(mini.columnWidth, 208)
+        XCTAssertEqual(mini.sizes, R.sizes(.pad11))
+        XCTAssertEqual(R.pad(screenWidth: 744, screenHeight: 1133, count: 12, fillsScreen: false).columns, 2,
+                       "the same width in a narrower window (Stage Manager on a larger iPad): two")
+        XCTAssertEqual(R.pad(screenWidth: 335 + 2 * R.padMargin + 2 * R.padPadding(.pad11), screenHeight: 1194, count: 12,
+                             fillsScreen: false).columns, 1)
+        XCTAssertEqual(R.pad(screenWidth: 1133, screenHeight: 744, count: 12).columns, 3, "the mini in landscape")
+
+        // Full screen or not, by the window against its screen (within a point); no screen known: full.
+        XCTAssertTrue(SportWindow.fillsScreen(window: 744, screen: 744))
+        XCTAssertTrue(SportWindow.fillsScreen(window: 743.5, screen: 744))
+        XCTAssertFalse(SportWindow.fillsScreen(window: 507, screen: 1032), "a split view")
+        XCTAssertFalse(SportWindow.fillsScreen(window: 744, screen: 1376), "a Stage Manager window")
+        XCTAssertTrue(SportWindow.fillsScreen(window: 335, screen: nil))
+
+        #if os(iOS)
+        // The home: the mini's portrait content (744 less 20 a side) three across at 224, as today; the same width in a
+        // narrower window two across.
+        let home = SportHomeLayout.make(width: 704, height: 1009, portrait: true, device: .pad11)
+        XCTAssertEqual(home.perRow, 3)
+        XCTAssertEqual(home.cardWidth, 224)
+        XCTAssertEqual(home.metrics.fixed, R.home(.pad11))
+        XCTAssertEqual(SportHomeLayout.make(width: 704, height: 1009, portrait: true, device: .pad11, fillsScreen: false).perRow, 2)
+        XCTAssertFalse(SportHomeLayout.make(width: 1093, height: 609, portrait: false, device: .pad11).stacked,
+                       "the mini in landscape: three lanes side by side")
+        // And the narrow cases: 500 pt two across, 335 pt one, a short landscape window stacked.
+        XCTAssertEqual(SportHomeLayout.make(width: 500, height: 1070, portrait: true, device: .pad11, fillsScreen: false).perRow, 2)
+        XCTAssertEqual(SportHomeLayout.make(width: 335, height: 1070, portrait: true, device: .pad11, fillsScreen: false).perRow, 1)
+        XCTAssertTrue(SportHomeLayout.make(width: 660, height: 420, portrait: false, device: .pad11, fillsScreen: false).stacked)
+        // The views pass whether the window is the screen.
+        let page = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(page.contains("fillsScreen: fills)"))
+        XCTAssertTrue(page.contains("fillsScreen: SportWindow.fillsScreen(width: Double(proxy.size.width)))"))
+        #endif
+    }
 
     func testTheAppleTVPageFitsOneScreenAndTheIPadStacksInPortrait() {
         let tv = SportHomeLayout.make(width: 1760, height: 940, portrait: false)
@@ -422,6 +573,82 @@ final class SportHomeRulesTests: XCTestCase {
         #endif
     }
 
+    /// #448 items 8/18 (1.20.1, Board E2): one card family per device, the same fixed set on Live now, Coming up and
+    /// Catch up whatever the lane's card size (badge · name · score · corner: Apple TV 60 · 31 · 44 · 23, iPad 13
+    /// 56 · 28 · 40 · 16.5, iPad 11 48 · 25 · 34 · 15.5; bar 7 / 6 / 5). Fails before 1.20.1: there was no
+    /// `SportLiveGridRules.home`, the home's sizes followed the card (`base`; live rows by `liveRow`), a recording's and a
+    /// game to come's rows were drawn smaller than a live card's, and the bar was `base`'s share.
+    func testTheHomeCardFamilyIsOneFixedSetPerDevice() {
+        let table: [(SportLiveGridRules.Device, [Double], (Double, Double, Double), Double, Double, Double)] = [
+            (.tv, [60, 31, 44, 23], (18, 22, 18), 20, 24, 7),
+            (.pad13, [56, 28, 40, 16.5], (12, 18, 12), 14, 17.5, 6),
+            (.pad11, [48, 25, 34, 15.5], (11, 16, 11), 13, 16.5, 5),
+        ]
+        for (device, sizes, padding, overs, session, bar) in table {
+            let set = SportLiveGridRules.home(device)
+            XCTAssertEqual([set.badge, set.name, set.score, set.topLine], sizes, "\(device)")
+            XCTAssertTrue(set.spread, "\(device): rows evenly spaced, the same places on every kind")
+            for (width, height) in [(575.0, 236.0), (419.0, 188.0), (370.0, 198.0), (317.0, 300.0)] {
+                let layout = SportHomeLayout(stacked: false, cardWidth: width, cardHeight: height, gap: 16, headingHeight: 44,
+                                             family: set)
+                let m = layout.metrics
+                XCTAssertEqual(Double(m.liveBadge), sizes[0], "\(device) \(width) x \(height): badge on every kind")
+                XCTAssertEqual(Double(m.liveName), sizes[1])
+                XCTAssertEqual(Double(m.liveScore), sizes[2])
+                XCTAssertEqual(Double(m.topLine), sizes[3], "the corner text")
+                XCTAssertEqual([Double(m.padding), Double(m.sidePadding), Double(m.bottomPadding)],
+                               [padding.0, padding.1, padding.2])
+                XCTAssertEqual(Double(m.overs), overs)
+                XCTAssertEqual(Double(m.subtitle), session, "a single event's session line")
+                XCTAssertEqual(Double(m.title), sizes[1], "a single event's title at the name size")
+                XCTAssertEqual(Double(m.logoHeight), sizes[0], "a competition logo as tall as a badge")
+                XCTAssertEqual(Double(m.logoWidth), (sizes[0] * 1.6).rounded(), "up to 1.6 badges wide")
+                XCTAssertEqual(Double(m.bar), bar)
+                XCTAssertTrue(m.spread)
+            }
+        }
+        XCTAssertEqual(SportHomeLayout.make(width: 1328, height: 932, portrait: false, device: .pad13).metrics.fixed,
+                       SportLiveGridRules.home(.pad13))
+        XCTAssertNil(SportHomeLayout.make(width: 1328, height: 932, portrait: false).metrics.fixed, "no device: derived")
+    }
+
+    /// #448 (Codex R1, medium): in a short window (an iPad's 1/3 split, a short Stage Manager window) every device's card
+    /// keeps its family's least height, so both side rows are whole, and the page scrolls; a full screen is unchanged.
+    /// Fails on 747: the cards went down to 120 pt, under the 11-inch family's 138 with no gaps, so the second row was
+    /// clipped (`minimumHeight`, `rowsFit` and `scrolls` did not exist).
+    func testAHomeCardKeepsBothRowsInAShortWindow() {
+        XCTAssertFalse(SportLiveGridRules.home(.pad11).rowsFit(height: 120), "the 11-inch card at 120 pt clipped its second row")
+        XCTAssertTrue(SportLiveGridRules.home(.pad11).rowsFit(height: 138))
+        // Room (width, height) under the tab bar inside the margins: a 1/3 split 500 pt tall (upright), a short landscape
+        // window, a very short wide one.
+        let windows: [(width: Double, height: Double, portrait: Bool)] = [(335, 400, true), (660, 400, false), (1170, 300, false)]
+        for device in SportLiveGridRules.Device.allCases {
+            let set = SportLiveGridRules.home(device)
+            XCTAssertTrue(set.rowsFit(height: set.minimumHeight), "\(device): both rows fit at the least height")
+            XCTAssertGreaterThanOrEqual(set.minimumHeight, 120)
+            for window in windows {
+                let layout = SportHomeLayout.make(width: window.width, height: window.height, portrait: window.portrait,
+                                                  device: device)
+                let place = "\(device) \(window.width) x \(window.height)"
+                XCTAssertGreaterThanOrEqual(layout.cardHeight, set.minimumHeight, "\(place): never under the family's least")
+                XCTAssertTrue(set.rowsFit(height: layout.cardHeight), "\(place): both rows whole")
+                XCTAssertTrue(layout.scrolls, "\(place): the page scrolls instead")
+            }
+            let room = device == .tv ? (1760.0, 893.0) : (1170.0, 734.0)
+            let full = SportHomeLayout.make(width: room.0, height: room.1, portrait: false, device: device)
+            XCTAssertFalse(full.scrolls, "\(device): a full screen does not scroll")
+            XCTAssertTrue(set.rowsFit(height: full.cardHeight))
+        }
+        XCTAssertEqual(SportHomeLayout.minimumCardHeight(nil), 120, "derived sizes: 120 as before")
+    }
+
+    /// #448 (E2): no words on a recording's foot, only the bar: an unwatched recording is an empty track.
+    func testARecordingsFootIsTheBarAlone() {
+        XCTAssertEqual(SportHomeRules.barFraction(.unwatched), 0)
+        XCTAssertEqual(SportHomeRules.barFraction(.progress(left: "1 h left", total: "2 h total", fraction: 0.5)), 0.5)
+        XCTAssertEqual(SportHomeRules.barFraction(.progress(left: "", total: "", fraction: 1.4)), 1)
+    }
+
     // MARK: Competition logos (server 3.10.0, C-R)
 
     func testACardTakesItsCompetitionLogoOnlyAsALogoCachePath() throws {
@@ -435,6 +662,51 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertNotNil(f.game(Self.nba), "a malformed logo drops the logo, never the card")
         XCTAssertNil(f.game(Self.nba)?.cachedCompetitionLogo)
         XCTAssertNil(f.game(Self.packersLive)?.cachedCompetitionLogo, "absent from an older server")
+    }
+
+    /// #448 item 3 (1.20.1): one fallback chain wherever a Sport home card or My favourites draws a badge: the team logo,
+    /// else the competition's logo, else our line art for the sport, never initials. Fails before 1.20.1: `SportBadge`
+    /// fell back to a monogram disc (no `SportBadgeRules`, no `SportBadgeFallback`), and My favourites drew nothing.
+    func testABadgeWithNoTeamLogoFallsBackToTheCompetitionThenTheLineArtNeverInitials() {
+        let full = SportBadgeFallback(competitionLogo: "/api/logo/f1", sport: "Motorsport")
+        func choice(_ logo: String?, decoded: Bool = false, failed: Bool = false, _ fallback: SportBadgeFallback?,
+                    competition: Bool = false, competitionFailed: Bool = false) -> SportBadgeRules.Choice {
+            SportBadgeRules.choice(logo: logo, decoded: decoded, failed: failed, fallback: fallback,
+                                   competitionDecoded: competition, competitionFailed: competitionFailed)
+        }
+        XCTAssertEqual(choice("/api/logo/a", decoded: true, full), .logo)
+        XCTAssertEqual(choice("/api/logo/a", full), .nothing, "loading: no flash of the next one")
+        XCTAssertEqual(choice("/api/logo/a", failed: true, full, competition: true), .competition, "a failed logo")
+        XCTAssertEqual(choice(nil, full, competition: true), .competition, "a driver: the F1 logo")
+        XCTAssertEqual(choice(nil, full, competitionFailed: true), .lineArt, "no competition logo: the line art")
+        XCTAssertEqual(choice(nil, SportBadgeFallback(competitionLogo: nil, sport: "Golf")), .lineArt, "golf")
+        XCTAssertEqual(choice(nil, SportBadgeFallback(competitionLogo: nil, sport: nil)), .nothing, "never initials")
+        XCTAssertEqual(choice(nil, nil), .monogram, "the sport pages keep their monogram")
+        XCTAssertEqual(full.wide, 1.6, "Board E: up to 1.6 badges wide")
+        // The line art as a badge: the whole drawing inside the badge's square.
+        for sport in ["Golf", "Motorsport", "Football"] {
+            let path = SportLineArtRules.badgePath(sport, side: 56)
+            XCTAssertNotNil(path, sport)
+            let box = path?.boundingRect ?? .zero
+            XCTAssertGreaterThanOrEqual(box.minX, 0, sport)
+            XCTAssertGreaterThanOrEqual(box.minY, 0, sport)
+            XCTAssertLessThanOrEqual(box.maxX, 56.001, sport)
+            XCTAssertLessThanOrEqual(box.maxY, 56.001, sport)
+            XCTAssertEqual(max(box.width, box.height), 56 * SportLineArtRules.badgeShare, accuracy: 0.5, sport)
+        }
+        XCTAssertNil(SportLineArtRules.badgePath("Curling", side: 56), "no drawing: nothing")
+    }
+
+    /// #448 item 3: a league's competition logo comes from the front page's cards of that league, never another's.
+    func testALeaguesCompetitionLogoComesFromItsCardsOnTheFront() throws {
+        let f = try front(games: {
+            Self.edit(&$0, Self.f1) { $0["competitionLogo"] = "/api/logo/f1series" }
+        })
+        let league = try XCTUnwrap(f.game(Self.f1)?.league)
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: league, in: f.games), "/api/logo/f1series")
+        XCTAssertEqual(SportHomeRules.competitionLogo(league: league.lowercased(), in: f.games), "/api/logo/f1series")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: "NBA", in: f.games), "no NBA card carries one")
+        XCTAssertNil(SportHomeRules.competitionLogo(league: nil, in: f.games))
     }
 
     // MARK: Apple TV clock (Q5 C)

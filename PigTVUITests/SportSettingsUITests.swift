@@ -108,9 +108,10 @@ final class SportSettingsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many"
         app.launch()
-        let first = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
-        // #436: the page's last control is My favourites' "+ Add favourite", under the tiles and the favourites.
-        let last = app.buttons["settings.sport.favourite.add"]
+        // #447 (1.20.1): the page starts with My sports (the focus arrives on its first tile) and ends with Scores.
+        let first = app.descendants(matching: .any)["settings.sport.tile.Football"].firstMatch
+        // Hide scores, under the tiles and the favourites (a full-width row that Down always reaches).
+        let last = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
         XCTAssertTrue(app.descendants(matching: .any)["settings.sport.tile.Football"].waitForExistence(timeout: 10), app.debugDescription)
         walk(app, to: first)
         Thread.sleep(forTimeInterval: 1) // the focus move settles
@@ -137,13 +138,16 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.maxX - 80, "the rows run off the right")
     }
 
-    /// Down from the tab bar into the page (Select on the menu's Sport) until `target` has focus.
+    /// Down from the tab bar into the page (Select on the menu's Sport) until `target` has focus. #447 (1.20.1): Down from
+    /// the Settings tab lands on the tile under it (the row's right end), so a tile target is reached by Left along the row.
     @MainActor
     private func walk(_ app: XCUIApplication, to target: XCUIElement) {
+        let toTile = target.identifier.hasPrefix("settings.sport.tile.")
         for _ in 0..<24 {
             if target.hasFocus { break }
             let id = focused(app).identifier
-            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up : .down)
+            XCUIRemote.shared.press(id == "settings.menu.sport" ? .select : id.hasPrefix("settings.menu.") ? .up
+                                    : toTile && id.hasPrefix("settings.sport.tile.") ? .left : .down)
             _ = waitUntil(1) { target.hasFocus }
         }
         XCTAssertTrue(target.hasFocus, "focus never reached \(target.identifier): \(focused(app).identifier)")

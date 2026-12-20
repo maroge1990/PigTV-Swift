@@ -104,7 +104,9 @@ final class PigPopUpStructureTests: XCTestCase {
     /// it was taken out until a real blur (1.20.0). The root blurs the page (S16) and draws the scrim and the card over
     /// it, and nothing in the host pictures, hides or fades the real tab bar: under a pop-up it is itself, dimmed by the
     /// scrim, as in 1.16.0. On 1.18.1 the root drew `PigPopUpTabBarPicture` and the stand-in set `bar.alpha = 0`, so this
-    /// failed.
+    /// failed. #402 (1.20.1): the bar is now hidden while a pop-up is up, but only by the system's own
+    /// `setTabBarHidden(_:animated:)` (`PigPopUpTabBar`), which the root asks for and nothing else: still no picture, no
+    /// stand-in and no alpha.
     func testTheRealTabBarIsNeverPicturedOrHiddenUnderAHostedPopUp() throws {
         let code = Self.code(try SourceFiles.text("PigPopUpHost.swift")).joined(separator: "\n")
         let root = try XCTUnwrap(code.range(of: "private struct PigPopUpRoot: ViewModifier"), "the host's root")
@@ -114,7 +116,10 @@ final class PigPopUpStructureTests: XCTestCase {
         let blur = try XCTUnwrap(body.range(of: "$0.blur(radius:"), "the root blurs the page (S16)")
         let scrim = try XCTUnwrap(body.range(of: ".overlay { PigPopUpLayer(host: host) }"), "the scrim and the card")
         XCTAssertLessThan(blur.lowerBound, scrim.lowerBound, "the scrim and the card stay sharp, over the blur")
-        XCTAssertFalse(body.contains("TabBar"), "the root draws nothing of the tab bar")
+        let ask = ".onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }"
+        XCTAssertTrue(body.contains(ask), "#402: the root asks the system to hide the bar while a pop-up covers it")
+        XCTAssertFalse(body.replacingOccurrences(of: ask, with: "").contains("TabBar"), "the root draws nothing of the tab bar")
+        XCTAssertTrue(code.contains("tabs.setTabBarHidden(true, animated: true)"), "#402: the system's own hide")
         XCTAssertFalse(code.contains("PigPopUpTabBarStandIn"), "no stand-in for the bar")
         XCTAssertFalse(code.contains("PigPopUpTabBarPicture"), "no picture of the bar")
         XCTAssertFalse(code.contains("drawHierarchy("), "nothing is drawn into a picture")

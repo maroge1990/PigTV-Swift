@@ -112,18 +112,28 @@ final class SportRecordFlow: ObservableObject {
     /// A menu item chosen: Record this game at once on the best channel (with the game's id, the usual padding), a team
     /// rule, or the record page. A quick one that fails opens the page with its error.
     /// `card` (#347): a sport page item's front card id, the recording's `gameId` when there is no `game`.
-    func run(_ item: ProgrammeMenuItem, event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil) {
+    /// `pages` (#452, Codex fix check): the screen's sport presenter (its channel picker), whose state at the press is
+    /// kept with the app presenter's.
+    func run(_ item: ProgrammeMenuItem, event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil,
+             pages: SportPresenter? = nil) {
         guard let app, let browse = app.browse,
               let request = browse.recordRequest(event: event, game: game, team: team, card: card),
               let first = request.airings.first else { return }
+        // #452 (Codex R2, medium): what was on screen at the press, so a failure that answers late opens its Record page
+        // only while that is still so (`lateFailureShows`).
+        let pressed = app.presenter.generation
+        // #452 (Codex fix check): and the screen's channel picker (the iPhone's Watch another channel), opened or closed.
+        let pagesPressed = pages?.generation
         switch item {
         case .recordThis:
             // #357 (Codex review of 359-360): through the record page's own press, so the scheduled list is read at the
             // press (a superseded read once more), and nothing is sent without a usable answer.
             Task {
                 guard await browse.record(request, airing: first, before: nil, after: nil) else {
-                    // Signed out or switched meanwhile (#357): no page for a session that has gone.
-                    guard !browse.isRetired, app.browse === browse else { return }
+                    // Signed out or switched meanwhile (#357): no page for a session that has gone. #452 (Codex R2,
+                    // medium): nor over (or in place of) a pop-up opened or closed since the press.
+                    guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
+                                                           pages: pages, pagesPressed: pagesPressed) else { return }
                     app.record(event, game: game, error: browse.actionError ?? "The recording could not be scheduled.", card: card)
                     return
                 }
@@ -133,6 +143,9 @@ final class SportRecordFlow: ObservableObject {
                   let rule = RecordPlan.rule(.everyTeam(team), request: request, before: nil, after: nil) else { return }
             Task {
                 guard await browse.addRule(rule) else {
+                    // #452 (Codex R2, medium): the same session, with nothing opened or closed since the press.
+                    guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
+                                                           pages: pages, pagesPressed: pagesPressed) else { return }
                     app.record(event, game: game, team: team, error: browse.actionError ?? "The rule could not be added.", card: card)
                     return
                 }
@@ -140,6 +153,20 @@ final class SportRecordFlow: ObservableObject {
         default:
             app.record(event, game: game, team: team, card: card)
         }
+    }
+
+    /// #452 (Codex R2, medium): a hold menu's quick Record (or the iPhone's team rule) that failed opens the Record page
+    /// with its error only while the context it was pressed in still owns the screen: the same session (not signed out
+    /// or switched, #357), and nothing put up, closed or swapped by the app presenter since the press (`pressed`, its
+    /// `generation` then). Else the failure is dropped: it never closes or queues behind a newer pop-up (another game's
+    /// Record card opened meanwhile, whose choices would be lost).
+    /// #452 (Codex fix check): nor once the screen's sport presenter (`pages`) has opened, closed or replaced its channel
+    /// picker since the press (`pagesPressed`, its `generation` then): the iPhone's Watch another channel, up now or gone.
+    static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
+                                 pages: SportPresenter? = nil, pagesPressed: Int? = nil) -> Bool {
+        guard !browse.isRetired, current === browse else { return false }
+        guard pages?.generation == pagesPressed else { return false }
+        return presenter.generation == pressed
     }
 }
 
@@ -152,6 +179,8 @@ struct SportRecordMenu: View {
     /// #347: a sport page item's front card id (when there is no `game`).
     var card: String? = nil
     @Environment(\.sportMenuGate) private var gate
+    /// #452 (Codex fix check): the screen's sport presenter, whose channel picker a late failure never opens behind.
+    @Environment(\.sportPresenter) private var pages
 
     var body: some View {
         let items = flow.menuItems(event, game: game, team: team, card: card)
@@ -159,7 +188,7 @@ struct SportRecordMenu: View {
             Section("Record") {
                 ForEach(items) { item in
                     Button {
-                        let run: @MainActor () -> Void = { flow.run(item, event: event, game: game, team: team, card: card) }
+                        let run: @MainActor () -> Void = { flow.run(item, event: event, game: game, team: team, card: card, pages: pages) }
                         if let gate { gate(run) } else { run() }
                     } label: {
                         Label {

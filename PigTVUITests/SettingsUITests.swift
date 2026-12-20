@@ -155,10 +155,11 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { !app.tabBars.buttons["Sport"].exists }, "signing out left the session's tabs")
     }
 
-    /// Round 53 (R53TvSettingsSport): "Scores" first (Hide scores, then Score delay: a row with its value that opens its
-    /// page), then "Your sport" with its followed names (S4; no ★ on the Apple TV since 1.12.0, Codex R2 #12).
+    /// Round 53 (R53TvSettingsSport): "Scores" (Hide scores, then Score delay: a row with its value that opens its page)
+    /// and "My sports" with its followed names (S4; no ★ on the Apple TV since 1.12.0, Codex R2 #12). #447 (1.20.1, Mark):
+    /// My sports first (the focus arrives on its first tile), then My favourites, then Scores at the bottom.
     @MainActor
-    func testTheSportPageHasTheScoresFirstAndFollowedNamesStarred() throws {
+    func testTheSportPageHasMySportsFirstAndTheScoresLast() throws {
         continueAfterFailure = false
         let app = launch(page: "sport")
         let hide = app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch
@@ -174,10 +175,24 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["settings.sport.delay.value"].exists, "Score delay's stepper is one level down")
         let delayRow = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delayRow.waitForExistence(timeout: 5))
-        XCTAssertLessThan(scores.frame.maxY, hide.frame.minY, "Scores comes first")
+        // #447 (1.20.1): My sports, its tiles, My favourites, then Scores (Hide scores, Score delay) at the bottom.
+        let favourites = app.staticTexts["settings.sport.heading.favourites"]
+        XCTAssertTrue(favourites.exists, app.debugDescription)
+        XCTAssertGreaterThan(football.frame.minY, yourSport.frame.maxY, "My sports comes first, its tiles under it")
+        XCTAssertGreaterThan(favourites.frame.minY, football.frame.maxY, "then My favourites")
+        XCTAssertGreaterThan(scores.frame.minY, favourites.frame.maxY, "Scores comes last")
+        XCTAssertLessThan(scores.frame.maxY, hide.frame.minY, "Hide scores under Scores")
         XCTAssertGreaterThan(delayRow.frame.minY, hide.frame.maxY, "Score delay follows Hide scores")
-        XCTAssertGreaterThan(yourSport.frame.minY, delayRow.frame.maxY, "then My sports")
-        XCTAssertGreaterThan(football.frame.minY, yourSport.frame.maxY)
+        // #447 (1.20.1): Select on the menu's Sport puts the focus on the first tile (the launch opens the page with the
+        // focus on the tab bar): Down into the page, Left to the menu, Up to its Sport row.
+        for _ in 0..<12 where focused(app).identifier != "settings.menu.sport" {
+            let id = focused(app).identifier
+            XCUIRemote.shared.press(id.hasPrefix("settings.menu.") ? .up : id.hasPrefix("settings.sport.") ? .left : .down)
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        XCTAssertEqual(focused(app).identifier, "settings.menu.sport", "the menu's Sport row")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(5) { football.hasFocus }, "the focus arrives on the first tile: \(focused(app).identifier)")
         // README departure 3: no "Sport" page title beside the menu (the selected menu row says it).
         let pageTitles = app.staticTexts.matching(NSPredicate(format: "label == 'Sport'")).allElementsBoundByIndex
             .filter { $0.frame.minX >= hide.frame.minX - 1 && $0.frame.minY > app.tabBars.firstMatch.frame.maxY }

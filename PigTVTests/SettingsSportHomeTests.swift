@@ -396,6 +396,14 @@ final class SettingsSportHomeTests: XCTestCase {
         .init(sport: "Motorsport", leagues: [.init(league: "F1", label: "Formula 1"), .init(league: "MotoGP")])
     ])
 
+    /// #447 (1.20.1, Mark): the page is My sports, My favourites, then Scores at the bottom, on the Apple TV and the iPad.
+    /// Fails on 1.20.0: Scores came first (the order was written into each platform's view; `sections` did not exist).
+    func testTheSportPageIsMySportsThenMyFavouritesThenScores() {
+        XCTAssertEqual(SettingsSportHome.sections, [.mySports, .myFavourites, .scores])
+        XCTAssertEqual(Set(SettingsSportHome.sections), Set(SettingsSportHome.PageSection.allCases), "every section, once")
+        XCTAssertEqual(SettingsSportHome.sections.count, SettingsSportHome.PageSection.allCases.count)
+    }
+
     /// Fails before 1.19.0: there were no tiles (followed sports were rows, the others behind "+ Add sport"). Fails before
     /// #438 (1.20.0, D1): the tiles were all in the catalogue's order, so the account's (the Sport home's) order showed
     /// nowhere; the followed tiles now lead in that order, the others follow in the catalogue's.

@@ -131,16 +131,32 @@ struct SportBadge: View {
     /// #425 (1.19.0 Codex R1, medium): the card's colour under the badge, as drawn (a team-tinted card's tint and shade
     /// there, `SportCardTint.surface`); nil: the league-gradient card's estimate (`leagueCard`).
     var surface: PigLogoContrast.RGB? = nil
+    /// #448 item 3 (1.20.1): the Sport home cards' and My favourites' chain when there is no team logo (or it fails):
+    /// the competition's logo, then our line art for the sport, never initials (`SportBadgeRules.choice`). nil: the
+    /// disc or monogram as before (the sport pages).
+    var fallback: SportBadgeFallback? = nil
     @State private var decoded: DecodedLogo?
-    /// The decoded badge's average opaque colour, kept by logo; the backing is decided against `surface` each draw, so a
-    /// change of card colour or appearance is never judged on an old card.
-    @State private var sample: PigLogoContrast.RGB?
+    /// The team logo could not be had (none, no address, or the load failed).
+    @State private var failed = false
+    @State private var competition: DecodedLogo?
+    @State private var competitionFailed = false
+    /// The decoded badge's opaque pixels (#448 item 9: `PigLogoContrast.Sample`), kept by logo; the backing is decided
+    /// against `surface` each draw, so a change of card colour or appearance is never judged on an old card.
+    @State private var sample: PigLogoContrast.Sample?
     @Environment(\.colorScheme) private var scheme
+
+    /// The competition logo to load: only once the team logo is known to be missing.
+    private var competitionToLoad: String? {
+        guard let fallback, logo == nil || failed else { return nil }
+        return fallback.competitionLogo
+    }
 
     var body: some View {
         let backing = checksContrast ? Self.backing(sample, surface: surface, league: league, dark: scheme == .dark) : nil
+        let choice = SportBadgeRules.choice(logo: logo, decoded: decoded != nil, failed: failed, fallback: fallback,
+                                            competitionDecoded: competition != nil, competitionFailed: competitionFailed)
         Group {
-            if SportFrontText.badgeShowsLogo(logo: logo, decoded: decoded != nil), let decoded {
+            if choice == .logo, let decoded {
                 if let backing {
                     Image(uiImage: decoded.image).resizable().scaledToFit()
                         .padding(size * PigLogoContrast.backingInset)
@@ -150,6 +166,14 @@ struct SportBadge: View {
                     Image(uiImage: decoded.image).resizable().scaledToFit()
                         .frame(width: size, height: size)
                 }
+            } else if choice == .competition, let competition, let fallback {
+                // #448 (E2): as tall as a badge, up to `wide` badges wide (the F1 logo).
+                Image(uiImage: competition.image).resizable().scaledToFit()
+                    .frame(maxWidth: size * CGFloat(fallback.wide), maxHeight: size)
+            } else if choice == .lineArt, let sport = fallback?.sport {
+                SportLineArtBadge(sport: sport, size: size)
+            } else if choice == .nothing {
+                Color.clear.frame(width: size, height: size)
             } else if let disc {
                 Text(disc.text).font(.system(size: size * 0.34, weight: .heavy)).foregroundStyle(Color.pigOnStatus)
                     .minimumScaleFactor(0.6)
@@ -166,22 +190,40 @@ struct SportBadge: View {
         .task(id: logo) {
             decoded = nil
             sample = nil
-            guard let logo, let client, let key = client.artworkKey(logo) else { return }
+            failed = false
+            guard let logo, let client, let key = client.artworkKey(logo) else {
+                failed = true
+                return
+            }
             let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
             guard !Task.isCancelled else { return }
             // A 24 x 24 draw, once per logo.
-            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.averageOpaque(image) }
+            if checksContrast, let image = result?.image.cgImage { sample = PigLogoContrast.sample(image) }
             decoded = result
+            failed = result == nil
+        }
+        .task(id: competitionToLoad) {
+            competition = nil
+            competitionFailed = false
+            guard let path = competitionToLoad else { return }
+            guard let client, let key = client.artworkKey(path) else {
+                competitionFailed = true
+                return
+            }
+            let result = await ChannelArtwork.decodedLogo(key: key, logo: path, client: client)
+            guard !Task.isCancelled else { return }
+            competition = result
+            competitionFailed = result == nil
         }
     }
 
     /// #425: the backing a badge (its `sample`) needs on a Sport home card: against the card's colour under it
     /// (`surface`), else the league-gradient card's estimate (`SportHomeCardSurface`: the raised surface, or the surface
     /// in light appearance, with the league's colour at about the strength it has beside the badge).
-    static func backing(_ sample: PigLogoContrast.RGB?, surface: PigLogoContrast.RGB?, league: String,
+    static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, league: String,
                         dark: Bool) -> PigLogoContrast.Backing? {
         guard let sample, let card = surface ?? leagueCard(league, dark: dark) else { return nil }
-        return PigLogoContrast.backing(badge: sample, card: card)
+        return PigLogoContrast.backing(sample: sample, card: card)
     }
 
     /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).
@@ -195,5 +237,34 @@ struct SportBadge: View {
         }
         guard let base = rgb(dark ? "PigRaised" : "PigSurface") else { return nil }
         return PigLogoContrast.leagueCard(rgb(SportFrontText.leagueColorName(league)), base: base)
+    }
+}
+
+/// #448 item 3 (1.20.1): what a badge with no team logo draws instead: the competition's logo (a logo-cache path, the
+/// league's `cachedCompetitionLogo`) up to `wide` badges wide, else our line art for `sport` (a sport with a drawing,
+/// `SportLineArtRules.sport`).
+nonisolated struct SportBadgeFallback: Equatable, Sendable {
+    var competitionLogo: String?
+    var sport: String?
+    /// How many badges wide the competition's logo may be (Board E: 1.6 on a card; 1 where the slot is square).
+    var wide: Double = 1.6
+}
+
+/// #448 item 3: the badge's one fallback chain, pure (SportHomeRulesTests): team logo, then the competition's logo,
+/// then the sport's line art, never initials. Nothing while a logo that may still come is loading (no flash of the
+/// next one). Without a `fallback` (the sport pages) the disc or monogram as before.
+nonisolated enum SportBadgeRules {
+    enum Choice: Equatable, Sendable { case logo, competition, lineArt, nothing, monogram }
+
+    static func choice(logo: String?, decoded: Bool, failed: Bool, fallback: SportBadgeFallback?,
+                       competitionDecoded: Bool, competitionFailed: Bool) -> Choice {
+        if logo != nil && decoded { return .logo }
+        guard let fallback else { return .monogram }
+        if logo != nil && !failed { return .nothing }
+        if fallback.competitionLogo != nil {
+            if competitionDecoded { return .competition }
+            if !competitionFailed { return .nothing }
+        }
+        return fallback.sport != nil ? .lineArt : .nothing
     }
 }

@@ -13,6 +13,10 @@ import UIKit
 // `pigPopUp(item:)` / `pigPopUp(isPresented:)`, which mirror `fullScreenCover`'s arguments; without the host (the Apple
 // TV, the iPhone: "iPhone later") they are that cover, with `PigPopUpBackdrop`. 1.12.0 (items 1 and 3): on the Apple TV
 // the cover draws S16 from a capture of the page and plays the same fade and grow inside it (`PigPopUpTVCover`).
+// #452 (1.20.1): one exception to "never stacked": a full list (All live games, Coming up: `pigPopUp(staysUnder: true)`)
+// stays up under the pop-up another site opens from it (Record, Choose quality, the game card), one level, under its
+// own scrim; once that one has gone the list is up again as it was (`PigPopUpFlow.parent`). The page stays blurred
+// under both. On the Apple TV the list's cover presents those over itself (`appPopUpsOver`, `sportPagesOver`).
 
 /// One pop-up the host shows, or will once what is up has gone. Its content is the presenting site's, kept fresh by the
 /// site (`PigPopUpRelay`) and drawn in the site's environment, as a cover's would be.
@@ -49,6 +53,9 @@ final class PigPopUpEntry {
 final class PigPopUpHost {
     /// The pop-up on screen (opening, open or closing).
     private(set) var entry: PigPopUpEntry?
+    /// #452 (1.20.1): the full list under `entry` (one level), drawn open under its own scrim; up again once `entry` has
+    /// gone.
+    private(set) var under: PigPopUpEntry?
     /// Where its motion is.
     private(set) var stage: PigPopUpMotion.Stage = .before
     /// Its own content keeps it up for now (the Record pop-up while it saves: `pigPopUpDismissDisabled`).
@@ -83,20 +90,50 @@ final class PigPopUpHost {
         #endif
     }
 
-    /// A pop-up is up and not closing: the backdrop takes every touch and the page is hidden from VoiceOver.
-    var blocksPage: Bool { entry != nil && stage != .after }
+    /// #453 (1.20.1): the environment a hosted pop-up is drawn in: its site's (as a cover's content inherits it), in the
+    /// appearance the host has now. The site's copy is refreshed only when the site draws again, so after Dark to Light
+    /// with a pop-up up (Live now, Coming up) it was drawn dark until the page under it refreshed.
+    static func drawnEnvironment(_ site: EnvironmentValues, colorScheme: ColorScheme) -> EnvironmentValues {
+        var drawn = site
+        drawn.colorScheme = colorScheme
+        return drawn
+    }
+
+    /// A pop-up is up and not closing (#452: or a list stays under the one closing): the backdrop takes every touch and
+    /// the page is hidden from VoiceOver.
+    var blocksPage: Bool { entry != nil && (stage != .after || under != nil) }
+
+    /// #452 (1.20.1): what the page's blur and the backdrop follow: open while a list stays under the pop-up on screen
+    /// (the page stays blurred as the pop-up over the list comes and goes), else the pop-up's own stage.
+    var backdropStage: PigPopUpMotion.Stage { under != nil ? .open : stage }
+
+    /// #452: what is drawn, bottom first: the list under (if any), then the pop-up on screen.
+    var stack: [PigPopUpEntry] { [under, entry].compactMap { $0 } }
+
+    /// #402 (1.20.1): the iPad's real tab bar is hidden (`PigPopUpTabBar`) while a pop-up is up: from its open until the
+    /// last one starts to close. A pop-up over a list (#452), the list again once it has gone, or one waiting to replace
+    /// the one closing keeps it hidden, so it never comes back between them.
+    var coversTabBar: Bool { Self.coversTabBar(shown: entry != nil, closing: stage == .after, under: under != nil,
+                                               queued: flow.queued != nil) }
+
+    /// #402: `coversTabBar`, pure.
+    nonisolated static func coversTabBar(shown: Bool, closing: Bool, under: Bool, queued: Bool) -> Bool {
+        shown && (!closing || under || queued)
+    }
 
     // MARK: The sites
 
     /// A site's binding holds `key`: shown now, or once what is up has closed. The same one again only refreshes it.
+    /// `staysUnder` (#452): a full list, which another site's pop-up opens over instead of closing.
     func present(owner: UUID, key: AnyHashable, content: AnyView, environment: EnvironmentValues,
-                 close: @escaping () -> Void, onDismiss: (() -> Void)?, afterClose: (() -> Void)? = nil) {
+                 close: @escaping () -> Void, onDismiss: (() -> Void)?, afterClose: (() -> Void)? = nil,
+                 staysUnder: Bool = false) {
         if let same = pending(owner: owner, key: key) {
             same.content = content
             same.environment = environment
             return
         }
-        let token = PigPopUpFlow.Token(id: UUID(), owner: owner)
+        let token = PigPopUpFlow.Token(id: UUID(), owner: owner, staysUnder: staysUnder)
         entries[token.id] = PigPopUpEntry(token: token, key: key, content: content, environment: environment,
                                           close: close, onDismiss: onDismiss, afterClose: afterClose)
         run(flow.present(token))
@@ -153,6 +190,10 @@ final class PigPopUpHost {
         if let shown = flow.shown, shown.owner == owner, flow.phase != .closing, let up = entries[shown.id], up.key == key {
             return up
         }
+        // #452: the list under the pop-up on screen keeps following its site (a booked game's mark).
+        if let parent = flow.parent, parent.owner == owner, let kept = entries[parent.id], kept.key == key {
+            return kept
+        }
         if let queued = flow.queued, queued.owner == owner, let waiting = entries[queued.id], waiting.key == key {
             return waiting
         }
@@ -171,6 +212,7 @@ final class PigPopUpHost {
                 guard let gone = entries.removeValue(forKey: token.id) else { break }
                 if askOwner { gone.close() }
                 gone.onDismiss?()
+            case .uncovered(let token): uncover(token)
             }
         }
     }
@@ -178,6 +220,8 @@ final class PigPopUpHost {
     private func open(_ token: PigPopUpFlow.Token) {
         guard let next = entries[token.id] else { return }
         if opener == nil { opener = Self.focusedElement() }
+        // #452: opening over the list: the list stays, drawn under the new one.
+        if let parent = flow.parent, let current = entry, current.token == parent { under = current }
         dismissDisabled = false
         stage = .before
         entry = next
@@ -210,6 +254,17 @@ final class PigPopUpHost {
         // VoiceOver goes back to what opened it once the view has left the tree (`left`, from the overlay).
     }
 
+    /// #452 (1.20.1): the pop-up over the list has gone: the list is the one up again, open as it was (its view never
+    /// left the tree, so its scroll, scope and filters are kept), and VoiceOver goes into it.
+    private func uncover(_ token: PigPopUpFlow.Token) {
+        guard let back = entries[token.id] else { return }
+        under = nil
+        entry = back
+        stage = .open
+        dismissDisabled = false
+        announce(nil)
+    }
+
     private func announce(_ element: Any?) {
         guard UIAccessibility.isVoiceOverRunning else { return }
         UIAccessibility.post(notification: .screenChanged, argument: element)
@@ -222,6 +277,8 @@ final class PigPopUpHost {
     #if DEBUG
     /// UI tests: the card's width class, as the card reported it (`pigPopUpCard`).
     @ObservationIgnored var cardWidth: PadCardWidth?
+    /// #453 (UI tests): the appearance the card is drawn in, as the card reported it.
+    @ObservationIgnored var cardScheme: ColorScheme?
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
     var probe: String {
@@ -242,8 +299,19 @@ final class PigPopUpHost {
             + " blur=\(figure(PigPopUpMotion.blur(stage, reduceTransparency: UIAccessibility.isReduceTransparencyEnabled)))"
             + " dim=\(figure(dim * PigPopUpMotion.backdrop(stage)))"
             + " reduceMotion=\(reduceMotion ? 1 : 0)"
+        // #452 (1.20.1): 2 while a pop-up is over a list.
+        line += " stack=\(stack.count)"
+        // #453 (1.20.1): the appearance the card is drawn in.
+        let scheme: String = switch cardScheme {
+        case .light?: "light"
+        case .dark?: "dark"
+        default: "unknown"
+        }
+        line += " scheme=\(scheme)"
         #if os(iOS)
         line += " bar=\(Self.realTabBar)"
+        // #402 (1.20.1): whether the host has the tab bar controller's bar hidden now (`PigPopUpTabBar`).
+        line += " tabs=\(PigPopUpTabBar.hiddenNow.map { $0 ? "hidden" : "shown" } ?? "none")"
         #endif
         return line
     }
@@ -272,11 +340,7 @@ final class PigPopUpHost {
     }
 
     private static func tabs(in controller: UIViewController) -> UITabBarController? {
-        if let tabs = controller as? UITabBarController { return tabs }
-        for child in controller.children {
-            if let found = tabs(in: child) { return found }
-        }
-        return nil
+        PigPopUpTabBar.tabs(in: controller)
     }
 
     private static func floatingBar(in view: UIView) -> UIView? {
@@ -326,11 +390,28 @@ final class PigPopUpCoverState {
     /// Codex R1 #5: the page under the cover, taken just before the cover is requested (the backdrop's S16 blur);
     /// nil when none was taken or the draw was incomplete (the plain dim). Released when the cover has gone.
     var capture: UIImage?
+    /// #453 (1.20.1): how many of the screen's layers were under the cover when `capture` was taken (a new capture leaves
+    /// out the cover itself and anything over it); nil: not a cover's capture (nothing is taken again).
+    @ObservationIgnored var captureLayers: Int?
 
     /// The cover's first frame is drawn at the start values: now it opens.
     func appeared() {
         if stage == .before { stage = .open }
     }
+
+    #if os(tvOS)
+    /// #453 (1.20.1): the appearance changed while the cover is up (Dark to Light): the page under it draws again in the
+    /// new appearance, but the capture was of the old one, so Live now and Coming up stayed dark behind the pop-up until
+    /// it was opened again. The page under the cover is captured again once it has drawn (`recaptureWait`).
+    func recapture() {
+        guard let layers = captureLayers, capture != nil else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: PigPopUpMotion.recaptureWait(layers: layers))
+            guard let self, self.captureLayers == layers, self.capture != nil else { return }
+            self.capture = PigPopUpCapture.screen(layers: layers)
+        }
+    }
+    #endif
 }
 
 /// What a hosted pop-up's card grows by (`pigPopUpCard`): nil outside the host.
@@ -397,7 +478,8 @@ private struct PigPopUpRoot: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        let stage = host.stage
+        // #452: the page stays blurred while a pop-up over a list comes and goes.
+        let stage = host.backdropStage
         content
             // S16: the real page, blurred (none under Reduce Transparency: the fallback dim is solid).
             .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
@@ -406,6 +488,11 @@ private struct PigPopUpRoot: ViewModifier {
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
+            #if os(iOS)
+            // #402 (1.20.1): the real tab bar goes while a pop-up is up (a list and the one over it, #452) and comes
+            // back as the last one starts to close.
+            .onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }
+            #endif
     }
 }
 
@@ -414,37 +501,21 @@ private struct PigPopUpLayer: View {
     let host: PigPopUpHost
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// #453 (1.20.1): the app's appearance now (the root's: Settings › Appearance, or the system's).
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let stage = host.stage
         let reduceMotion = systemReduceMotion || host.forcesReduceMotion
         ZStack {
-            if let entry = host.entry {
-                backdrop(stage)
-                entry.content
-                    // The site's environment (as its cover's content had), then the stage for the card's grow. The site
-                    // is on the page hidden from VoiceOver meanwhile: the pop-up never is.
-                    .environment(\.pigPopUpCard, PigPopUpCardState(stage: stage, reduceMotion: reduceMotion))
-                    .environment(\.pigPopUpDismiss) { host.requestClose() }
-                    .accessibilityHidden(false)
-                    .environment(\.self, entry.environment)
-                    .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: stage, reduceMotion: reduceMotion))) {
-                        $0.opacity(PigPopUpMotion.cardOpacity(stage, reduceMotion: reduceMotion))
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityAddTraits(.isModal)
-                    .accessibilityAction(.escape) { host.requestClose() }
-                    .onAppear { host.appeared(entry.token.id) }
-                    .onDisappear { host.left(entry.token.id) }
-                    // 1.11.1 (gate): the id outermost, so a pop-up that replaces another (card -> Record, Watch's ask,
-                    // programme -> channel) is a new view whose onAppear runs: with the id inside, the replacing pop-up
-                    // never left its start (94 %, transparent).
-                    .id(entry.token.id)
-                #if os(iOS)
-                // Codex fix check 4: keyed to the pop-up, so a replacing one gets a new key view that takes first
-                // responder again (`open` resigns it, and a reused view would never ask again).
-                closeKeys.id(entry.token.id)
-                #endif
+            if host.entry != nil {
+                // #452: under a list, the page's backdrop stays open while the pop-up over the list comes and goes.
+                backdrop(host.backdropStage)
+            }
+            // #452 (1.20.1): the list under (if any), then the pop-up on screen; each keeps its view (by its token) as it
+            // moves between the two, so the list keeps its scroll and filters under the pop-up over it.
+            ForEach(host.stack, id: \.token.id) { entry in
+                layer(entry, top: entry === host.entry, stage: stage, reduceMotion: reduceMotion)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -457,6 +528,45 @@ private struct PigPopUpLayer: View {
             if PigPopUpProbe.enabled { PigPopUpProbe(host: host).frame(width: 8, height: 8).allowsHitTesting(false) }
         }
         #endif
+    }
+
+    /// One pop-up: on screen (`top`), or the list under it (#452: drawn open, out of reach of touch and VoiceOver until
+    /// the one over it starts to close). A pop-up over a list has a scrim of its own over the list; a tap on it closes
+    /// the pop-up, and the list stays.
+    @ViewBuilder
+    private func layer(_ entry: PigPopUpEntry, top: Bool, stage: PigPopUpMotion.Stage, reduceMotion: Bool) -> some View {
+        let drawn: PigPopUpMotion.Stage = top ? stage : .open
+        ZStack {
+            if top && host.under != nil { backdrop(stage) }
+            entry.content
+                // The site's environment (as its cover's content had), then the stage for the card's grow. The site
+                // is on the page hidden from VoiceOver meanwhile: the pop-up never is.
+                .environment(\.pigPopUpCard, PigPopUpCardState(stage: drawn, reduceMotion: reduceMotion))
+                .environment(\.pigPopUpDismiss) { host.requestClose() }
+                .accessibilityHidden(false)
+                // #453 (1.20.1): in the host's appearance now, not the one in the site's copy of its environment.
+                .environment(\.self, PigPopUpHost.drawnEnvironment(entry.environment, colorScheme: colorScheme))
+                .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: drawn, reduceMotion: reduceMotion))) {
+                    $0.opacity(PigPopUpMotion.cardOpacity(drawn, reduceMotion: reduceMotion))
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .accessibilityAction(.escape) { host.requestClose() }
+                // #452: the list under a pop-up takes no touch and is hidden from VoiceOver until that one closes.
+                .allowsHitTesting(top || stage == .after)
+                .accessibilityHidden(!top)
+                .onAppear { host.appeared(entry.token.id) }
+                .onDisappear { host.left(entry.token.id) }
+                // 1.11.1 (gate): the id outermost, so a pop-up that replaces another (card -> Record, Watch's ask,
+                // programme -> channel) is a new view whose onAppear runs: with the id inside, the replacing pop-up
+                // never left its start (94 %, transparent).
+                .id(entry.token.id)
+            #if os(iOS)
+            // Codex fix check 4: keyed to the pop-up, so a replacing one gets a new key view that takes first
+            // responder again (`open` resigns it, and a reused view would never ask again).
+            if top { closeKeys.id(entry.token.id) }
+            #endif
+        }
     }
 
     /// The one backdrop: the scrim over the blurred page; a tap on it closes the pop-up. Under Reduce Transparency the
@@ -483,6 +593,55 @@ private struct PigPopUpLayer: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// #402 (1.20.1): the iPad's real tab bar goes while a hosted pop-up is up and comes back as the last one closes, by the
+/// system's own hide and show (`UITabBarController.setTabBarHidden(_:animated:)`, iPadOS 18 and later; on iPadOS 17 it
+/// stays as before, under the scrim). Never a picture of it: 1.18.1's drawn stand-in showed on a real iPad as a squared
+/// block with a black strip (any snapshot of the iPadOS 26 floating bar fails). It brings back only a bar it hid itself.
+@MainActor
+enum PigPopUpTabBar {
+    /// The bar this hid, and has not shown again yet.
+    private static var hid = false
+
+    /// The host's `coversTabBar` changed.
+    static func cover(_ covers: Bool) {
+        guard #available(iOS 18.0, *), let tabs = controller() else { return }
+        if covers {
+            guard !tabs.isTabBarHidden else { return }
+            hid = true
+            tabs.setTabBarHidden(true, animated: true)
+        } else if hid {
+            hid = false
+            tabs.setTabBarHidden(false, animated: true)
+        }
+    }
+
+    /// UI tests: the tab bar controller's own reading (nil: none found, or before iPadOS 18).
+    static var hiddenNow: Bool? {
+        guard #available(iOS 18.0, *), let tabs = controller() else { return nil }
+        return tabs.isTabBarHidden
+    }
+
+    /// The TabView's controller in the key window (a child of the hosting controller).
+    static func controller() -> UITabBarController? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let root = window?.rootViewController else { return nil }
+        return tabs(in: root)
+    }
+
+    static func tabs(in controller: UIViewController) -> UITabBarController? {
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children {
+            if let found = tabs(in: child) { return found }
+        }
+        return nil
+    }
+}
+#endif
 
 #if os(iOS)
 /// Escape and Command-. for the hosted pop-up (`closeKeys`): first responder from when it is in the window.
@@ -556,6 +715,8 @@ private struct PigPopUpCardMotion: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     #if DEBUG
     @Environment(\.pigPopUpHost) private var host
+    /// #453 (UI tests): the appearance the card is drawn in, for the host's probe.
+    @Environment(\.colorScheme) private var colorScheme
     #endif
 
     func body(content: Content) -> some View {
@@ -567,6 +728,7 @@ private struct PigPopUpCardMotion: ViewModifier {
             }
             #if DEBUG
             .onAppear { if card != nil { host?.cardWidth = width } }
+            .onChange(of: colorScheme, initial: true) { _, now in if card != nil { host?.cardScheme = now } }
             #endif
     }
 }
@@ -594,10 +756,13 @@ extension View {
     /// `afterClose` (Codex round 2) runs only for a request that was shown, once its close has finished: a viewer's
     /// action kept for after the card (play, open a menu) belongs to the card it was chosen on, never to one dropped
     /// while that card closed. Without the host it runs after `onDismiss`, as the cover's dismissal.
+    /// `staysUnder` (#452, 1.20.1): a full list (All live games, Coming up): on the iPad another site's pop-up opens over
+    /// it, one level, and it stays up under it (`PigPopUpFlow.parent`). Nothing changes without the host.
     func pigPopUp<Item: Identifiable, Card: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
-                                                   afterClose: (() -> Void)? = nil,
+                                                   afterClose: (() -> Void)? = nil, staysUnder: Bool = false,
                                                    @ViewBuilder content: @escaping (Item) -> Card) -> some View {
-        modifier(PigPopUpItem(item: item, onDismiss: onDismiss, afterClose: afterClose, card: content))
+        modifier(PigPopUpItem(item: item, onDismiss: onDismiss, afterClose: afterClose, card: content,
+                              staysUnder: staysUnder))
     }
 
     /// A pop-up while `isPresented`: on the iPad, in the root's host over the blurred page; elsewhere
@@ -623,6 +788,8 @@ private struct PigPopUpItem<Item: Identifiable, Card: View>: ViewModifier {
     let onDismiss: (() -> Void)?
     let afterClose: (() -> Void)?
     let card: (Item) -> Card
+    /// #452 (1.20.1): a full list, which another site's pop-up opens over (`pigPopUp(staysUnder:)`).
+    var staysUnder = false
     @Environment(\.pigPopUpHost) private var host
     /// The site's environment, which the pop-up is drawn in (as a cover's content inherits it).
     @Environment(\.self) private var environment
@@ -651,7 +818,8 @@ private struct PigPopUpItem<Item: Identifiable, Card: View>: ViewModifier {
             return
         }
         host.present(owner: owner, key: AnyHashable(shown.id), content: AnyView(card(shown)), environment: environment,
-                     close: PigPopUpCancel.item($item, id: shown.id), onDismiss: onDismiss, afterClose: afterClose)
+                     close: PigPopUpCancel.item($item, id: shown.id), onDismiss: onDismiss, afterClose: afterClose,
+                     staysUnder: staysUnder)
     }
 
     @ViewBuilder
@@ -808,6 +976,8 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         cover.stage = .before
         // Codex R1 #5: the page is captured before the cover is requested (before, as the cover joined the window).
         cover.capture = PigPopUpCapture.screen()
+        // #453 (1.20.1): the layers under the cover, for a capture taken again after a switch of appearance.
+        cover.captureLayers = PigPopUpCapture.layerCount()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { shown = request }
@@ -855,6 +1025,7 @@ private struct PigPopUpTVCover<Item: Identifiable, Card: View>: ViewModifier {
         cover.closing = nil
         cover.stage = .before
         cover.capture = nil
+        cover.captureLayers = nil
         pigPopUpCoverDismissal(onDismiss, afterClose)?()
     }
 }

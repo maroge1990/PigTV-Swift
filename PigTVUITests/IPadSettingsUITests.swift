@@ -66,12 +66,51 @@ final class IPadSettingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["settings.menu.diagnostics"].exists, "Diagnostics is on the Apple TV only")
         attach(app, "r9-sport-\(device)")
 
-        app.buttons["settings.sport.delay.more"].tap()
+        // #447 (1.20.1): My sports, My favourites, then Scores at the bottom.
+        let mySports = any["settings.sport.heading.competitions"].firstMatch
+        let favourites = any["settings.sport.heading.favourites"].firstMatch
+        let scores = any["settings.sport.heading.scores"].firstMatch
+        XCTAssertTrue(mySports.exists && favourites.exists && scores.exists, app.debugDescription)
+        XCTAssertLessThan(mySports.frame.maxY, favourites.frame.minY, "My sports first, then My favourites")
+        XCTAssertLessThan(favourites.frame.maxY, scores.frame.minY, "Scores at the bottom")
+        let more = app.buttons["settings.sport.delay.more"]
+        for _ in 0..<6 where !(more.exists && more.isHittable) { app.swipeUp() }
+        more.tap()
         XCTAssertTrue(waitUntil(5) { value.label.contains("40 seconds") }, "+10 changed the delay in place: \(value.label)")
         XCTAssertFalse(app.buttons["settings.back"].exists, "no other page opened")
         // 1.19.0 (#405): Hide scores is the app-drawn switch, a toggle to accessibility (not a button or a system switch).
         XCTAssertTrue(app.descendants(matching: .any)["settings.sport.spoilerFree"].firstMatch.exists, "still the Sport page")
         XCTAssertFalse(app.buttons["settings.sport.delay"].exists, "no Score delay row that opens a page")
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
+    /// #447 (1.20.1): on the 13-inch in landscape Settings › Sport fills the detail column: the four tiles of a row span
+    /// well past the 680 every page had, and My favourites is four across (Arsenal, Liverpool, Australia and + Add
+    /// favourite on one row). The 11-inch upright is narrower than 680, so its favourites stay three across. Fails on
+    /// 1.20.0 at the 13-inch: the page was capped at 680 and the favourites were three across.
+    @MainActor
+    func testTheSportPageFillsTheLandscapeWidth() throws {
+        #if os(iOS)
+        let app = try launch(page: "sport")
+        let any = app.descendants(matching: .any)
+        let football = any["settings.sport.tile.Football"].firstMatch, tennis = any["settings.sport.tile.Tennis"].firstMatch
+        XCTAssertTrue(football.waitForExistence(timeout: 15), app.debugDescription)
+        sleep(2) // the fixture's follows apply after the page appears
+        let arsenal = any["settings.sport.favourite.Football.Arsenal"].firstMatch
+        let add = app.buttons["settings.sport.favourite.add"].firstMatch
+        for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
+        attach(app, "447-sport-width-\(device)")
+        let span = tennis.frame.maxX - football.frame.minX
+        print(String(format: "SPORT WIDTH %@ tiles %.0f", device, span))
+        if large {
+            XCTAssertGreaterThan(span, 900, "the tiles fill the landscape detail column: \(football.frame) … \(tennis.frame)")
+            XCTAssertEqual(add.frame.minY, arsenal.frame.minY, accuracy: 2, "My favourites is four across")
+        } else {
+            XCTAssertGreaterThan(add.frame.minY, arsenal.frame.maxY, "upright on the 11-inch: three across")
+        }
+        XCTAssertEqual(tennis.frame.minY, football.frame.minY, accuracy: 2, "the tiles stay four to a row")
         #else
         throw XCTSkip("iPad layout only")
         #endif

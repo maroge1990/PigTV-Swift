@@ -59,6 +59,13 @@ final class IPadPopUpMotionUITests: XCTestCase {
             try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }
     }
+
+    /// #402 (1.20.1): the real tab bar hidden by the tab bar controller (`tabs=hidden`), and no tab answering a tap.
+    private func assertBarHidden(_ app: XCUIApplication, _ what: String) {
+        XCTAssertEqual(probe(app)["tabs"], "hidden", "\(what): the real tab bar hidden (\(probe(app)))")
+        let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"].map { app.buttons[$0].firstMatch }
+        XCTAssertFalse(tabs.contains { $0.exists && $0.isHittable }, "\(what): no tab answers a tap")
+    }
     #endif
 
     /// The host's probe: "stage=open start=0.940 scale=1.000 opacity=1.000 blur=6.000 dim=0.150 reduceMotion=0 bar=shown".
@@ -375,15 +382,14 @@ final class IPadPopUpMotionUITests: XCTestCase {
 
     // MARK: The top bar under a pop-up (#402)
 
-    /// #402 (1.19.0): with the Guide's programme card up, then Record from it, the iPad's real tab bar stays on screen,
-    /// itself (not hidden, alpha 1 down to the window: the probe's `bar=shown`), dimmed by the scrim as in 1.16.0, in both
-    /// orientations; once the pop-up has gone its tabs answer a tap. 1.18.1's stand-in (a picture of the bar inside the
-    /// blurred page) set the real bar to alpha 0 under a pop-up and showed on a real iPad as a squared-off blurred block
-    /// with a black strip across the top; it was taken out until a real blur (1.20.0). On 1.18.1 this failed: the probe
-    /// said `bar=picture` and had no live reading of the bar. The top band is attached for the eye check (T3): the bar
-    /// sharp and dimmed while open, no block, no black strip.
+    /// #402 (1.20.1): with the Guide's programme card up, then Record replacing it, the iPad's real tab bar is gone, hidden
+    /// by the system's own animation (`setTabBarHidden`: the probe's `tabs=hidden`, and no tab answers a tap), in both
+    /// orientations; once the pop-up has gone its tabs are back and answer a tap. Never a picture of the bar: 1.18.1's
+    /// stand-in showed on a real iPad as a squared-off blurred block with a black strip across the top. On 1.20.0 this
+    /// failed: the bar stayed on screen under the scrim (1.19.0's `bar=shown`) and the probe had no `tabs`. The top band is
+    /// attached for the eye check (no block, no strip, the bar back after).
     @MainActor
-    func testTheRealTabBarStaysShownUnderAPopUp() throws {
+    func testTheRealTabBarGoesUnderAPopUpAndComesBack() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -401,7 +407,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCTAssertTrue(any["card.programme.status"].waitForExistence(timeout: 5), "\(name): the programme card")
             assertOpen(app, start: 0.94, "\(name) programme card")
             sleep(1)
-            XCTAssertEqual(probe(app)["bar"], "shown", "\(name): the real tab bar under the programme card (\(probe(app)))")
+            assertBarHidden(app, "\(name): under the programme card")
             attachTopBand(app, "402-topbar-\(device)-\(name)-programme-open")
             let record = app.buttons["card.record"]
             if record.exists && record.isEnabled {
@@ -409,7 +415,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
                 XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "\(name): the Record pop-up")
                 assertOpen(app, start: 0.94, "\(name) Record")
                 sleep(1)
-                XCTAssertEqual(probe(app)["bar"], "shown", "\(name): the real tab bar under Record (\(probe(app)))")
+                assertBarHidden(app, "\(name): under Record, which replaced the card")
                 attachTopBand(app, "402-topbar-\(device)-\(name)-record-open")
             }
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()

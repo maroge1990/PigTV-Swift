@@ -94,6 +94,14 @@ final class RecordingsStore: ChangeSuppressing {
     /// When the scheduled list on show was asked for (Codex review of #347: a card's `recordingCancelling` older than it
     /// is reconciled against it).
     @ObservationIgnored var schedulesAskedAt: Date?
+    /// #450 (Codex R2, medium): a scheduled-list read has been accepted since sign-in. Observed, unlike `schedulesAskedAt`,
+    /// and set once (never again on later reads, so a quiet refresh still publishes nothing): a view deciding from the list
+    /// held here (the team rule's Next ring) is told of the first read even when its list equals the one stored (empty),
+    /// which `schedules` alone never publishes.
+    var schedulesRead = false
+
+    /// #450 (Codex R2, medium): the scheduled list this app holds once one has been read; nil before (`schedulesRead`).
+    var heldSchedules: [ScheduledRecording]? { schedulesRead ? schedules : nil }
     /// Codex sign-off of #347: open record pages whose card lists cancellations (they wait for a newer read). While any
     /// waits, every accepted read is published (`readsSeen`), even one with the same rows; otherwise a quiet refresh
     /// that finds nothing new still publishes nothing (ObservationTests).

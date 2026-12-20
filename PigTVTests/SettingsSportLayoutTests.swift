@@ -66,4 +66,34 @@ final class SettingsSportLayoutTests: XCTestCase {
         XCTAssertEqual(M.listRoom, 0)
         #endif
     }
+
+    /// #447 (1.20.1): an iPad tile's drag begins only once the finger has moved, never at zero distance (a hold still
+    /// lifts first). Fails before 1.20.1: the drag's minimum was 0 (`touchDragStart` did not exist), and that drag claimed
+    /// every touch that began on a tile, so a swipe from a tile did not scroll the page (the iPad UI test
+    /// `testASwipeStartingOnASportTileScrollsThePage` is the end-to-end check).
+    func testATilesDragStartsOnlyOnceTheFingerMoves() {
+        XCTAssertGreaterThan(SettingsSportHome.touchDragStart, 0)
+        XCTAssertLessThanOrEqual(SettingsSportHome.touchDragStart, 10, "small: a hold then a move still drags at once")
+    }
+
+    /// #447 (1.20.1): Settings › Sport fills the iPad's landscape detail column (up to 1040; pages of text rows keep 680),
+    /// its tiles stay four to a row (wider), and My favourites goes from three to four across when four cards fit. Fails
+    /// before 1.20.1: every iPad Settings page was capped at 680 and the favourites were always three across
+    /// (`widePageWidth` and `favouriteColumns` did not exist).
+    func testTheSportPageFillsTheLandscapeWidthAndItsFavouritesGoFourAcross() {
+        #if os(iOS)
+        XCTAssertEqual(SettingsMetrics.pageWidth, 680, "text-row pages keep 680")
+        XCTAssertEqual(SettingsMetrics.widePageWidth, 1040, "Settings › Sport fills a 13-inch landscape's detail column")
+        #else
+        XCTAssertEqual(SettingsMetrics.widePageWidth, SettingsMetrics.pageWidth, "the Apple TV's page is unchanged")
+        #endif
+        XCTAssertEqual(SettingsSportHome.tileColumns, 4, "the tiles stay four to a row, wider")
+        let gap = 12.0
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 0, gap: gap), 3, "not measured yet: as before")
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 640, gap: gap), 3, "the 680 page (portrait, 11-inch)")
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 835, gap: gap), 3, "four cards of 200 need 836")
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 836, gap: gap), 4)
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 1000, gap: gap), 4, "a 13-inch in landscape")
+        XCTAssertEqual(SettingsSportHome.favouriteColumns(width: 2000, gap: gap), 4, "never more than four")
+    }
 }

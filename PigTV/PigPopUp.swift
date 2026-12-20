@@ -90,6 +90,8 @@ struct PigPopUpBackdrop: View {
     /// capture; nil (a cover presented some other way) draws it open, dimmed.
     var cover: PigPopUpCoverState? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// #453 (1.20.1): the appearance the cover is drawn in now.
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let stage = cover?.stage ?? .open
@@ -110,6 +112,9 @@ struct PigPopUpBackdrop: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        // #453 (1.20.1): Dark to Light (or back) with the pop-up up: the page under it draws again in the new appearance,
+        // but its capture was of the old one (Live now and Coming up stayed dark until the pop-up was opened again).
+        .onChange(of: colorScheme) { _, _ in cover?.recapture() }
     }
 }
 
@@ -119,18 +124,12 @@ struct PigPopUpBackdrop: View {
 /// backdrop dims only rather than showing an opaque half-drawn page.
 @MainActor
 enum PigPopUpCapture {
-    static func screen() -> UIImage? {
-        let window = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .compactMap { $0.keyWindow }
-            .first
-        guard let window, let root = window.rootViewController else { return nil }
-        var layers: [UIView] = []
-        var next: UIViewController? = root
-        while let controller = next {
-            if let shown = controller.viewIfLoaded, shown.window === window { layers.append(shown) }
-            next = controller.presentedViewController
-        }
+    /// #453 (1.20.1): `layers`: only the first so many (those under a cover, `layerCount` as it was requested), for a
+    /// capture taken again while that cover is up; nil: every layer.
+    static func screen(layers limit: Int? = nil) -> UIImage? {
+        guard let found = windowLayers() else { return nil }
+        let window = found.window
+        let layers = limit.map { Array(found.layers.prefix($0)) } ?? found.layers
         guard !layers.isEmpty else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = CGFloat(PigPopUpMotion.captureScale)
@@ -142,6 +141,25 @@ enum PigPopUpCapture {
             }
         }
         return PigPopUpMotion.keptCapture(image, drawn: drawn)
+    }
+
+    /// #453 (1.20.1): how many layers a capture would draw now: taken as a cover is requested, the layers under it.
+    static func layerCount() -> Int { windowLayers()?.layers.count ?? 0 }
+
+    /// The key window's root view, then each presentation above it still in the window.
+    private static func windowLayers() -> (window: UIWindow, layers: [UIView])? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .compactMap { $0.keyWindow }
+            .first
+        guard let window, let root = window.rootViewController else { return nil }
+        var layers: [UIView] = []
+        var next: UIViewController? = root
+        while let controller = next {
+            if let shown = controller.viewIfLoaded, shown.window === window { layers.append(shown) }
+            next = controller.presentedViewController
+        }
+        return (window, layers)
     }
 }
 

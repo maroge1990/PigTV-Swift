@@ -41,6 +41,21 @@ nonisolated enum SportScheduleRowMetrics {
     #endif
 }
 
+/// #451 (1.20.1): the rose mark's own column at a row's right end (22 pt iPad, 36 pt TV), there with or without a mark.
+/// Before, the mark sat in `Group { if let mark { … } }.frame(width:)`: a `Group` hands its modifiers to its children, so
+/// with no mark there was no frame and no spacing, and a booked row's competition sat a column further left.
+struct SportScheduleMarkSlot: View {
+    let mark: PigRecordingState?
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            if let mark { PigRecordingMark(state: mark, size: SportScheduleRowMetrics.mark) }
+        }
+        .frame(width: SportScheduleRowMetrics.markWidth, height: SportScheduleRowMetrics.mark)
+    }
+}
+
 /// Upcoming's columns (Date, Start, Fixture or event, Competition) or Search's stacked day and time (Q3 board).
 enum SportScheduleRowStyle { case columns, stacked }
 
@@ -61,10 +76,7 @@ struct SportScheduleRowView: View {
             titleBlock.frame(maxWidth: .infinity, alignment: .leading)
             Text(row.competition).font(.system(size: M.text)).foregroundStyle(Color.pigText.opacity(0.85)).lineLimit(1)
                 .frame(width: M.competitionWidth, alignment: .leading)
-            Group {
-                if let mark = row.mark { PigRecordingMark(state: mark, size: M.mark) }
-            }
-            .frame(width: M.markWidth)
+            SportScheduleMarkSlot(mark: row.mark)
         }
         .padding(.horizontal, M.padding)
         .frame(maxWidth: .infinity, minHeight: M.height, maxHeight: M.height, alignment: .leading)
@@ -157,6 +169,10 @@ struct SportUpcomingCard: View {
     /// #429 (1.19.0): a hold-menu action that opens another pop-up: closes this one, runs it, and opens this one again at
     /// `Place` once that pop-up has gone. Nil: `closeThen`.
     var menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil
+    /// #452 (Codex R1, high): a session's Record that failed after its answer came in: the Record pop-up with the error
+    /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
+    /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
+    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
     @ObservedObject private var events: SportModel
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
@@ -181,6 +197,7 @@ struct SportUpcomingCard: View {
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
          menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil,
+         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
@@ -190,6 +207,7 @@ struct SportUpcomingCard: View {
         self.flow = flow
         self.arriveAt = resume?.row ?? arriveAt
         self.menuThen = menuThen
+        self.failureThen = failureThen
         self.closeThen = closeThen
         _scope = State(initialValue: resume?.scope ?? .following)
         #if DEBUG
@@ -407,7 +425,7 @@ struct SportUpcomingCard: View {
                 .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
                 .accessibilityIdentifier("sport.upcoming.range")
         }
-        let filters = HStack(spacing: PigSpacing.s) {
+        let filters = HStack(spacing: SportUpcomingMetrics.controlGap) {
             filterMenu(all: "All sports", value: chosen.sport, choices: SportScheduleRules.sports(all), id: "sport") {
                 filter.sport = $0
             }
@@ -418,7 +436,8 @@ struct SportUpcomingCard: View {
                 filter.team = $0
             }
         }
-        let controls = HStack(spacing: PigSpacing.s) { scopeSwitch; filters }
+        // #451 (1.20.1, G3): 8 pt (iPad) / 14 pt (TV) between the controls.
+        let controls = HStack(spacing: SportUpcomingMetrics.controlGap) { scopeSwitch; filters }
         // Codex 1.15.0 (Mac run, medium): a narrow iPad window, or long chosen names, never push a filter out of the card:
         // the controls go under the title, then the filters under the scope, and last a filter's words are cut.
         return ViewThatFits(in: .horizontal) {
@@ -601,10 +620,19 @@ struct SportUpcomingCard: View {
             return
         }
         let app = app, presenter = presenter
+        // #452 (1.20.1): Record opens over the list, which stays where it is under it; a play still closes it first.
         if let game = row.game {
-            closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+            if SportGamePress.opensPopUp(game, app: app) {
+                SportGamePress.select(game, app: app, presenter: presenter)
+            } else {
+                closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+            }
         } else if let event = row.event {
-            closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
+            if SportCardRules.select(event, now: Date()) == .record {
+                SportCardActions.select(card: nil, event: event, app: app, presenter: presenter)
+            } else {
+                closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
+            }
         }
     }
 
@@ -660,7 +688,12 @@ struct SportUpcomingCard: View {
         guard !busy.contains(session.id), !sessionWaits(session, row) else { return }
         guard let found = booking(session, in: row), let airing = found.airings.first else {
             if let game = session.game ?? row.game {
-                closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+                // #452 (1.20.1): Record (when it's listed) opens over the list, which stays.
+                if SportGamePress.opensPopUp(game, app: app) {
+                    SportGamePress.select(game, app: app, presenter: presenter)
+                } else {
+                    closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
+                }
             }
             return
         }
@@ -672,6 +705,7 @@ struct SportUpcomingCard: View {
             return
         }
         let request = found.request, event = found.event, game = found.game, id = session.id
+        let failureThen = failureThen
         busy.insert(id)
         Task {
             let made = await browse.record(request, airing: airing, before: nil, after: nil, keepsBooking: true)
@@ -679,7 +713,10 @@ struct SportUpcomingCard: View {
             guard !made else { return }
             guard !browse.isRetired, app.browse === browse else { return }
             let error = browse.actionError ?? "The recording could not be scheduled."
-            closeThen { app.record(event, game: game, error: error) }
+            // #452 (1.20.1): the Record pop-up with its error opens over the list, which stays.
+            // #452 (Codex R1, high): only through this opening of the list, and only with nothing over it: the answer can
+            // come after the viewer closed Upcoming and opened another Record card, which it must never close.
+            failureThen? { app.record(event, game: game, error: error) }
         }
     }
 }
@@ -688,9 +725,8 @@ nonisolated enum SportUpcomingMetrics {
     #if os(tvOS)
     static let title: CGFloat = PigType.pageTitle
     static let range: CGFloat = PigType.cardTitle
-    static let pill: CGFloat = PigType.secondary
-    static let pillHeight: CGFloat = 52
-    static let pillInset: CGFloat = 22
+    /// #451 (1.20.1, G3): between the header controls (the choice and the pills).
+    static let controlGap: CGFloat = 14
     /// #422 (1.19.0): the focus room the list keeps round its rows (each side, above the first, below the last), so the
     /// focused row's lift and ring (`SportGameTileStyle`, `.tile`) are never cut by the scroll view: the shared
     /// `PigFocusLift.focusRoom` for a row as wide as the card's inside.
@@ -700,13 +736,16 @@ nonisolated enum SportUpcomingMetrics {
     #else
     static let title: CGFloat = PigPadType.title
     static let range: CGFloat = PigPadType.label
-    static let pill: CGFloat = PigPadType.label
-    static let pillHeight: CGFloat = 32
-    static let pillInset: CGFloat = 12
+    static let controlGap: CGFloat = 8
     /// Touch draws no focus ring or lift: no room.
     static let listInset: CGFloat = 0
     static let panelInset: CGFloat = 0
     #endif
+    /// #451 (1.20.1, Board G3): the filter pills are the two-way choice's height, words and sides (`PigChoiceMetrics`):
+    /// iPad 40 high, 17 pt, 16 pt sides; Apple TV 64, 24 pt, 23 pt. Before, iPad 32 / 14 pt beside a 19 pt choice.
+    static let pill: CGFloat = PigChoiceMetrics.text
+    static let pillHeight: CGFloat = PigChoiceMetrics.height
+    static let pillInset: CGFloat = PigChoiceMetrics.halfHorizontal
 }
 
 // MARK: Sessions panel (Mock 7)
@@ -796,10 +835,7 @@ struct SportSessionsPanel: View {
                     Text(when.day).font(.system(size: SportScheduleRowMetrics.detail)).foregroundStyle(Color.pigSecondary)
                 }
                 .lineLimit(1)
-                Group {
-                    if let state { PigRecordingMark(state: state, size: SportScheduleRowMetrics.mark) }
-                }
-                .frame(width: SportScheduleRowMetrics.markWidth)
+                SportScheduleMarkSlot(mark: state)
             }
             .padding(.horizontal, SportScheduleRowMetrics.padding * 0.75)
             .frame(maxWidth: .infinity, minHeight: SportScheduleRowMetrics.height, alignment: .leading)

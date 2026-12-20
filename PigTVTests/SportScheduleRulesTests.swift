@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import PigTV
 
@@ -111,6 +112,30 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertEqual(row(Self.game("g1", start: Self.nowMs), mark: .willRecord).mark, .willRecord)
         XCTAssertEqual(SportScheduleRules.strongest([nil, .willRecord, .recording]), .recording)
         XCTAssertNil(SportScheduleRules.strongest([nil, nil]))
+    }
+
+    /// #451 (1.20.1): a booked row's ring pushed its competition left. Everything right of the title is a fixed column, so
+    /// the competition's x is the same on two rows exactly when the rows need the same width: measured as laid out (a
+    /// hosting controller, the row at its ideal width). Fails before 1.20.1: with no mark the `Group`'s frame vanished,
+    /// so an unbooked row was the mark's column and its spacing narrower than a booked one.
+    @MainActor
+    func testABookedRowKeepsItsCompetitionInPlace() {
+        func width(_ row: SportScheduleRules.Row, _ style: SportScheduleRowStyle) -> CGFloat {
+            UIHostingController(rootView: SportScheduleRowView(row: row, style: style, client: nil).fixedSize())
+                .sizeThatFits(in: CGSize(width: 10_000, height: 1_000)).width
+        }
+        let game = Self.game("g1", start: Self.nowMs)
+        for style in [SportScheduleRowStyle.columns, .stacked] {
+            let plain = width(row(game), style)
+            XCTAssertGreaterThan(plain, SportScheduleRowMetrics.competitionWidth + SportScheduleRowMetrics.markWidth)
+            for mark in PigRecordingState.allCases {
+                XCTAssertEqual(width(row(game, mark: mark), style), plain, accuracy: 0.5,
+                               "\(style): a row that is \(mark) is as wide as one with nothing booked")
+            }
+        }
+        let empty = UIHostingController(rootView: SportScheduleMarkSlot(mark: nil).fixedSize())
+            .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+        XCTAssertEqual(empty.width, SportScheduleRowMetrics.markWidth, accuracy: 0.5, "the column is there with no mark")
     }
 
     func testTheRowMarkUsesTheHomesRuleRecordingAndWaiting() {

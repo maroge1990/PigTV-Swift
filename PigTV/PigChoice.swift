@@ -5,16 +5,23 @@ import SwiftUI
 
 /// #405: the two-way choice's sizes. Pure.
 nonisolated enum PigChoiceMetrics {
+    // #451 (1.20.1, Board G3): the choice and the Coming up filter pills are one height and one type size
+    // (`SportUpcomingMetrics` takes these). iPad: 40 high, 17 pt words, 16 pt sides. Apple TV: 24 pt words, 23 pt sides,
+    // and a half keeps the 56 pt focus minimum (Brand §15), so the track and the pills are 64 high (Mark's call over
+    // G3's 56). Before, the choice was 19 pt / about 51 high on the iPad beside 14 pt / 32 high pills.
     #if os(tvOS)
-    /// The halves' words: 24 pt on the TV, 19 pt on the iPad.
+    /// The halves' words: 24 pt on the TV, 17 pt on the iPad.
     static let text: CGFloat = 24
-    static let halfHorizontal: CGFloat = 24
-    static let halfVertical: CGFloat = 12
+    static let halfHorizontal: CGFloat = 23
+    /// The control's height: the track's outer edge (a 56 pt half, `PigFocus.minTarget`, and the inset; PigChoiceTests).
+    static let height: CGFloat = 64
     #else
-    static let text: CGFloat = 19
-    static let halfHorizontal: CGFloat = 19
-    static let halfVertical: CGFloat = 10
+    static let text: CGFloat = 17
+    static let halfHorizontal: CGFloat = 16
+    static let height: CGFloat = 40
     #endif
+    /// A half: the track less its inset above and below (8 less high).
+    static var halfHeight: CGFloat { height - 2 * trackInset }
     /// Between the track's edge and the halves.
     static let trackInset: CGFloat = 4
     /// Between the two halves.
@@ -102,6 +109,17 @@ struct PigTwoWayChoice<Value: Hashable & Sendable>: View {
     }
 }
 
+/// #451 (1.20.1): an invisible touch area at least `minHeight` high, grown above and below the drawn control (never
+/// sideways), so a control drawn under the 44 pt touch minimum (G3: the choice's 32 pt halves, the 40 pt filter pills)
+/// is still easy to tap. Layout is unchanged: only the hit shape is larger. Pure.
+nonisolated struct PigVerticalHitArea: Shape {
+    let minHeight: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(rect.insetBy(dx: 0, dy: -max(0, (minHeight - rect.height) / 2)))
+    }
+}
+
 /// #405: a half of the two-way choice. TV: the shared focus treatment (the ring outside and a 1.03 lift, `.choice`); the
 /// focus fill is the choice's own (white 16 % on a half that is not chosen; the chosen half keeps its solid fill).
 struct PigChoiceHalfStyle: ButtonStyle {
@@ -115,7 +133,7 @@ struct PigChoiceHalfStyle: ButtonStyle {
             .font(.system(size: PigChoiceMetrics.text, weight: PigChoiceLook.semibold(chosen: chosen) ? .semibold : .regular))
             .foregroundStyle(PigChoiceLook.ink(chosen: chosen, focused: focused).color)
             .padding(.horizontal, PigChoiceMetrics.halfHorizontal)
-            .padding(.vertical, PigChoiceMetrics.halfVertical)
+            .frame(height: PigChoiceMetrics.halfHeight)
             .pigTarget()
             .background(PigChoiceLook.fill(chosen: chosen, focused: focused).color, in: Capsule())
             .contentShape(Capsule())
@@ -126,9 +144,10 @@ struct PigChoiceHalfStyle: ButtonStyle {
             .font(.system(size: PigChoiceMetrics.text, weight: PigChoiceLook.semibold(chosen: chosen) ? .semibold : .regular))
             .foregroundStyle(PigChoiceLook.ink(chosen: chosen, focused: false).color)
             .padding(.horizontal, PigChoiceMetrics.halfHorizontal)
-            .padding(.vertical, PigChoiceMetrics.halfVertical)
+            .frame(height: PigChoiceMetrics.halfHeight)
             .background(PigChoiceLook.fill(chosen: chosen, focused: false).color, in: Capsule())
-            .contentShape(Capsule())
+            // #451 (1.20.1): a 32 pt half answers a touch over 44 pt (above and below only: its neighbour is 6 pt away).
+            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
             .opacity(PigChoiceLook.opacity(enabled: enabled) * PigPress.opacity(pressed: configuration.isPressed))
         #endif
     }

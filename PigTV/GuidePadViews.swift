@@ -192,6 +192,8 @@ struct GuideCategoriesTouchPage: View {
     /// Codex r2: the ≡ handles' drag delegate, one for the editor's life (a row's own would go when a drag across the
     /// columns redraws the row, and with it the drag's end).
     @State private var dragController = CategoryDragController()
+    /// #449 (1.20.1): a row's width (both columns' are the same), for the lift's preview of the whole row.
+    @State private var rowWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let rowHeight: CGFloat = 52
@@ -259,6 +261,7 @@ struct GuideCategoriesTouchPage: View {
         }
         .padding(.trailing, PigSpacing.l)
         .frame(height: Self.rowHeight)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .opacity(drag.item == category.id ? 0.5 : 1)
         .onDrop(of: [.text], delegate: CategoryDrop(target: category, page: self))
@@ -275,7 +278,7 @@ struct GuideCategoriesTouchPage: View {
             glyph.hidden().accessibilityHidden(true)
         } else {
             glyph
-                .overlay(CategoryDragHandle(id: category.id, controller: dragController))
+                .overlay(CategoryDragHandle(id: category.id, controller: dragController, rowWidth: rowWidth))
                 .accessibilityElement()
                 .accessibilityLabel("Reorder \(category.name)")
                 .accessibilityAddTraits(.isButton)
@@ -345,6 +348,14 @@ final class CategoryDragController: NSObject, UIDragInteractionDelegate {
     func dragInteraction(_ interaction: UIDragInteraction,
                          sessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
 
+    /// #449 (1.20.1): the lift's preview is the whole row with the app's lift (`CategoryDragPreview`). With none, UIKit
+    /// lifted a snapshot of the handle itself, a clear 44 × 52 view on its default dark platter: a black box.
+    func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem,
+                         session: UIDragSession) -> UITargetedDragPreview? {
+        guard let handle = interaction.view as? CategoryHandleView else { return nil }
+        return CategoryDragPreview.lifted(from: handle)
+    }
+
     func dragInteraction(_ interaction: UIDragInteraction, session: UIDragSession, didEndWith operation: UIDropOperation) {
         guard let active, active.session === session else { return }
         self.active = nil
@@ -352,24 +363,97 @@ final class CategoryDragController: NSObject, UIDragInteractionDelegate {
     }
 }
 
-/// The ≡'s touch area: carries its category for the editor's drag delegate.
+/// The ≡'s touch area: carries its category for the editor's drag delegate, and (#449) its row's width for the lift's
+/// preview (the handle is the row's leading edge, as tall as the row).
 final class CategoryHandleView: UIView {
     var categoryID: String?
+    var rowWidth: CGFloat = 0
 }
 
 private struct CategoryDragHandle: UIViewRepresentable {
     let id: String
     let controller: CategoryDragController
+    /// #449 (1.20.1): the row's width, for the lift's preview of the whole row.
+    var rowWidth: CGFloat = 0
 
     func makeUIView(context: Context) -> CategoryHandleView {
         let view = CategoryHandleView()
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
         view.categoryID = id
+        view.rowWidth = rowWidth
         view.addInteraction(UIDragInteraction(delegate: controller))
         return view
     }
 
-    func updateUIView(_ view: CategoryHandleView, context: Context) { view.categoryID = id }
+    func updateUIView(_ view: CategoryHandleView, context: Context) {
+        view.categoryID = id
+        view.rowWidth = rowWidth
+    }
+}
+
+/// #449 (1.20.1): a category's lift in Settings › TV Guide on the iPad: the whole row (not the ≡ alone) on a clear platter
+/// shaped as the row's rounded rect, with the app's lift as `SportReorderLift` draws it: the rose ring, the shadow (the
+/// system's, along the row's shape) and 1.03 (none under Reduce Motion).
+nonisolated enum CategoryDragPreview {
+    static let ringWidth: CGFloat = 3
+    static let scale: CGFloat = 1.03
+    static let cornerRadius: CGFloat = PigRadius.card
+
+    /// The dragged row in its ≡ handle's own space: from the handle's leading edge, `rowWidth` wide (never narrower than
+    /// the handle), as tall as the handle (the row's height). Pure.
+    static func rowRect(handle: CGRect, rowWidth: CGFloat) -> CGRect {
+        CGRect(x: handle.minX, y: handle.minY, width: max(rowWidth, handle.width), height: handle.height)
+    }
+
+    /// The lift's scale: 1.03, or none under Reduce Motion. Pure.
+    static func liftScale(reduceMotion: Bool) -> CGFloat { reduceMotion ? 1 : scale }
+
+    /// The platter: clear (UIKit's default is a dark one, the black box), shown and shadowed along the row's rounded
+    /// rect, at the preview's own origin.
+    @MainActor
+    static func parameters(row size: CGSize) -> UIDragPreviewParameters {
+        let parameters = UIDragPreviewParameters()
+        parameters.backgroundColor = .clear
+        let shape = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: cornerRadius)
+        parameters.visiblePath = shape
+        parameters.shadowPath = shape
+        return parameters
+    }
+
+    /// The preview lifted from `handle`: a snapshot of its whole row (taken from the nearest view that holds the row)
+    /// with the rose ring, scaled 1.03 where the row is. nil when the handle is not on screen.
+    @MainActor
+    static func lifted(from handle: CategoryHandleView) -> UITargetedDragPreview? {
+        let row = rowRect(handle: handle.bounds, rowWidth: handle.rowWidth)
+        guard let container = container(holding: row, of: handle) else { return nil }
+        let inContainer = handle.convert(row, to: container)
+        guard let snapshot = container.resizableSnapshotView(from: inContainer, afterScreenUpdates: false,
+                                                             withCapInsets: .zero) else { return nil }
+        let look = UIView(frame: CGRect(origin: .zero, size: row.size))
+        look.backgroundColor = .clear
+        snapshot.frame = look.bounds
+        look.addSubview(snapshot)
+        look.layer.cornerRadius = cornerRadius
+        look.layer.cornerCurve = .continuous
+        look.layer.masksToBounds = true
+        look.layer.borderWidth = ringWidth
+        look.layer.borderColor = UIColor(Color.pigAccent).resolvedColor(with: handle.traitCollection).cgColor
+        let lift = liftScale(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        let target = UIDragPreviewTarget(container: container, center: CGPoint(x: inContainer.midX, y: inContainer.midY),
+                                         transform: CGAffineTransform(scaleX: lift, y: lift))
+        return UITargetedDragPreview(view: look, parameters: parameters(row: row.size), target: target)
+    }
+
+    /// The nearest view above `handle` whose bounds hold the whole `row` (in the handle's space).
+    @MainActor
+    private static func container(holding row: CGRect, of handle: UIView) -> UIView? {
+        var view: UIView = handle
+        while let parent = view.superview {
+            view = parent
+            if view.bounds.contains(handle.convert(row, to: view)) { return view }
+        }
+        return nil
+    }
 }
 #endif

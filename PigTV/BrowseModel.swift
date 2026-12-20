@@ -1254,6 +1254,8 @@ final class BrowseModel: ObservableObject {
     /// An accepted scheduled-list read: when it was asked for, and an open record page waiting on one is told.
     private func noteScheduleRead(_ askedAt: Date) {
         recordingStore.schedulesAskedAt = askedAt
+        // #450 (Codex R2, medium): the first accepted read is published even when its list equals the stored one.
+        if !recordingStore.schedulesRead { recordingStore.schedulesRead = true }
         if recordingStore.readWaiters > 0 { recordingStore.readsSeen += 1 }
     }
 

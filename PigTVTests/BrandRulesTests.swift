@@ -225,6 +225,7 @@ final class BrandRulesTests: XCTestCase {
         "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
         "RecordedRowStyle", // 1.17.0: the Recordings pop-ups' and panels' rows
+        "SportListFilterPillStyle", // 1.20.1 (#451, S5): the Sport list pop-ups' filter pills
     ]
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
@@ -234,6 +235,7 @@ final class BrandRulesTests: XCTestCase {
     ]
     /// Focus styles that keep their own fill under focus, each with its reason.
     private static let focusFillExempt: [String: String] = [
+        "SportListFilterPillStyle": "#451 S5 (Board G3, Mark 20 Dec 2026): translucent white at rest and rose when focused, as the primary action",
         "PigPrimaryButtonStyle": "S5: the primary action's own fill, translucent white at rest and rose when focused",
         "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
         "SportHomeLaneButtonStyle": "#432 A2-btnfocus (Mark 19 Dec 2026): the primary action's colours, translucent white at rest and rose when focused",

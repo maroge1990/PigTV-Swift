@@ -666,6 +666,8 @@ struct RecordPage: View {
     @State private var airingIndex = 0
     @State private var error: String?
     @State private var busy = false
+    /// #452 (Codex R2, high): the presenter's presentation this card is (`AppPresenter.generation` as it first drew).
+    @State private var shownAs: Int
     private enum Focus: Hashable { case primary, cancel, channelRow, extraRow, channel(Int), before, after }
     @FocusState private var focus: Focus?
     /// 1.11.1 (item 13): non-nil in the iPad's pop-up host (a card over the blurred page, not a form sheet).
@@ -681,6 +683,7 @@ struct RecordPage: View {
         _draft = State(initialValue: .opening(request))
         _error = State(initialValue: request.error)
         _airingIndex = State(initialValue: RecordPlan.openingAiring(request))
+        _shownAs = State(initialValue: presenter.generation)
         #if DEBUG
         // T3 screenshots: PIGTV_UI_TEST_RECORD_PAGE=channel | extra opens the page on the Channel or Extra time page.
         switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORD_PAGE"] {
@@ -1611,11 +1614,11 @@ struct RecordPage: View {
                 return
             }
             guard model.stillBinds(schedule, request) else { error = PageWords.bindingChangedText; return }
-            if await model.changeSchedule(schedule, change) { close() } else { error = model.actionError ?? "The recording could not be changed." }
+            if await model.changeSchedule(schedule, change) { closeAfterSave() } else { error = model.actionError ?? "The recording could not be changed." }
             return
         }
         if let rule = RecordPlan.rule(what, request: request, before: draft.before, after: draft.after) {
-            if await model.addRule(rule) { close() } else { error = model.actionError ?? "The rule could not be added." }
+            if await model.addRule(rule) { closeAfterSave() } else { error = model.actionError ?? "The rule could not be added." }
             return
         }
         if let listing = request.listing {
@@ -1631,16 +1634,24 @@ struct RecordPage: View {
                 guard await model.deleteRule(id: id) else { error = model.actionError ?? "It couldn't be changed. Try again."; return }
                 listing.answered(nil)
             }
-            close()
+            closeAfterSave()
             return
         }
         guard let airing else { return }
         // Codex review and sign-off of #347: the scheduled list read fresh, the page's per-airing check, then the write.
         if await model.record(request, airing: airing, before: draft.before, after: draft.after) {
-            close()
+            closeAfterSave()
         } else {
             error = model.actionError ?? "The recording could not be scheduled."
         }
+    }
+
+    /// #452 (Codex R2, high): a save has answered: the card closes only while it is still the presentation on screen.
+    /// Its `close` is the presenter's unscoped dismiss, so an answer that came after this card had gone and another had
+    /// opened (a Record card from another row) closed that newer card.
+    private func closeAfterSave() {
+        guard presenter.isShowing(shownAs) else { return }
+        close()
     }
 
     /// At once, with Undo (D-44 point 9): the page closes, the schedule leaves the lists and the guide at once, and the

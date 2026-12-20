@@ -59,13 +59,78 @@ struct SportListFilterPill: View {
             #if !os(tvOS)
             .foregroundStyle(Color.pigText)
             .padding(.horizontal, SportUpcomingMetrics.pillInset)
-            .frame(minHeight: SportUpcomingMetrics.pillHeight)
+            // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
+            .frame(height: SportUpcomingMetrics.pillHeight)
             .background(Color.pigRaised, in: Capsule())
+            // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
+            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
             #endif
         }
+        #if os(tvOS)
+        // #451 (1.20.1, S5): before, the TV drew the bare system Menu label (dim grey words on nothing at rest).
+        .menuStyle(.button)
+        .buttonStyle(SportListFilterPillStyle())
+        #endif
         .accessibilityIdentifier(identifier)
     }
 }
+
+/// #451 (1.20.1, FIXES item 17, S5): how the Apple TV filter pill looks. At rest translucent white 10 %
+/// (`pigFillSecondary`) with white words; focused the rose (`pigAccent`) with dark words (`pigOnAccent`), the shared ring
+/// (3 pt, 4 pt out) and a 1.05 lift (`.card`). Only focus draws a ring. The iPad keeps its raised capsule. Pure; tested.
+nonisolated enum SportListFilterLook {
+    enum Fill: String, Equatable, Sendable {
+        case rest = "pigFillSecondary"
+        case focus = "pigAccent"
+    }
+
+    enum Ink: String, Equatable, Sendable {
+        case rest = "pigText"
+        case focus = "pigOnAccent"
+    }
+
+    static func fill(focused: Bool) -> Fill { focused ? .focus : .rest }
+    static func ink(focused: Bool) -> Ink { focused ? .focus : .rest }
+    /// 1.05.
+    static let lift: PigFocusLift = .card
+}
+
+extension SportListFilterLook.Fill {
+    var color: Color {
+        switch self {
+        case .rest: Color.pigFillSecondary
+        case .focus: Color.pigAccent
+        }
+    }
+}
+
+extension SportListFilterLook.Ink {
+    var color: Color {
+        switch self {
+        case .rest: Color.pigText
+        case .focus: Color.pigOnAccent
+        }
+    }
+}
+
+#if os(tvOS)
+/// #451 (1.20.1, S5): the Apple TV filter pill (the Menu's label as a button): the choice's height, words and sides
+/// (`SportUpcomingMetrics`), at least the focus minimum, the shared focus treatment (`SportListFilterLook`).
+struct SportListFilterPillStyle: ButtonStyle {
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(SportListFilterLook.ink(focused: focused).color)
+            .padding(.horizontal, SportUpcomingMetrics.pillInset)
+            .frame(height: SportUpcomingMetrics.pillHeight)
+            .pigTarget()
+            .background(SportListFilterLook.fill(focused: focused).color, in: Capsule())
+            .contentShape(Capsule())
+            .pigFocus(focused, in: Capsule(), lift: SportListFilterLook.lift)
+    }
+}
+#endif
 
 /// Mock 5 B's pills on All live games: "All sports ⌄" (or the sport chosen) and "Following first ⌄" (or "Start time"),
 /// drawn by the shared `SportListFilterPill` (#433).

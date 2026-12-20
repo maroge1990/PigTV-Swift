@@ -7,7 +7,8 @@ import UIKit
 // return to the held row and the Top Shelf arrival are the home's (`SportHomePage.listTile`, `SportHomeListRequest`).
 
 /// One live game in the All live games grid: the home's Live now card at fixed sizes, as tall as
-/// `SportLiveGridRules.Sizes.tileHeight` (top line, gap, two side rows each as tall as the badge).
+/// `SportLiveGridRules.Sizes.tileHeight`. #448/#454 (1.20.1): it is the home's card itself (`SportHomeGameCard`, one
+/// card with the pop-up's metrics), never a second card view.
 struct SportLiveGridTile: View {
     let game: SportsGame
     let front: SportFront
@@ -17,55 +18,13 @@ struct SportLiveGridTile: View {
     let client: APIClient?
     /// The tile's width and height with the fixed sizes (`SportHomeCardMetrics.fixed`).
     let metrics: SportHomeCardMetrics
-    let sizes: SportLiveGridRules.Sizes
     let mark: PigRecordingState?
     /// UI tests only (`SportLiveGridProbe`): the prefix of the side rows' probes.
     var probe: String? = nil
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let top = SportHomeRules.topLine(game, labels: labels)
-        let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
-        let scores = SportHomeRules.scores(game, in: front, hidden: hidden)
-        let look = SportCardTint.look(game, followedSides: stars)
-        VStack(alignment: .leading, spacing: 0) {
-            SportHomeTopLine(left: top.competition,
-                             right: SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now),
-                             live: true, mark: mark, metrics: metrics)
-                .frame(height: CGFloat(sizes.topLineHeight))
-                .padding(.bottom, CGFloat(sizes.topGap))
-            if game.competitors.count == 2 {
-                VStack(alignment: .leading, spacing: CGFloat(sizes.sideGap)) {
-                    ForEach(0..<2, id: \.self) { index in
-                        let side = game.competitors[index]
-                        SportHomeSideRow(name: side.name, logo: side.cachedLogo, league: game.league,
-                                         monogram: side.abbreviation, followed: stars.contains(index),
-                                         score: scores.flatMap { $0.indices.contains(index) ? $0[index] : nil },
-                                         client: client, metrics: metrics, fills: true, checksContrast: true,
-                                         fill: look.fill, probe: probe.map { "\($0).\(index)" })
-                            .frame(height: CGFloat(sizes.sideHeight))
-                    }
-                }
-            } else {
-                let lines = SportHomeRules.eventLines(game)
-                SportHomeEventLines(title: lines.title, subtitle: lines.subtitle, logo: game.cachedCompetitionLogo,
-                                    client: client, metrics: metrics)
-                    .frame(height: CGFloat(2 * sizes.sideHeight + sizes.sideGap), alignment: .leading)
-            }
-        }
-        .padding(CGFloat(sizes.padding))
-        .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
-        .coordinateSpace(name: SportHomeCardSpace.name)
-        .background {
-            SportHomeCardSurface(league: game.league, followed: look.rose,
-                                 art: SportHomeRules.lineArt(league: game.league,
-                                                             sport: SportFrontLayout.sport(of: game.league, in: front),
-                                                             compact: false),
-                                 fill: look.fill)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        // #421: a tinted card's words are white in light mode too (as the home's Live now card).
-        .environment(\.colorScheme, look.fill == .league ? scheme : .dark)
+        SportHomeGameCard(kind: .live, game: game, front: front, labels: labels, hidden: hidden, now: now, client: client,
+                          metrics: metrics, mark: mark, probe: probe)
     }
 }
 

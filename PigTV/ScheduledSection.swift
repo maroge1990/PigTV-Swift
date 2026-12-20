@@ -550,6 +550,15 @@ struct RecordingsRecurringSection: View {
     private func row(_ rule: RecordingRule) -> some View {
         let next = ScheduledRules.next(rule, schedules: model.schedules, hidden: store.pendingRemovals)
         let nextWords = ScheduledRules.nextWords(rule, next: next, now: Date())
+        // #450 (1.20.1): the dot while its booking records; the team's next game (no booking of the rule's own) ringed
+        // when booked by any schedule, plain while not booked yet.
+        // #450 (Codex R1, medium): booked as the scheduled list held here says, once one has been read (the rules'
+        // `booked` is as old as the rules, which a cancel does not reload).
+        // #450 (Codex R2, medium): through `heldSchedules`, which the row observes (`schedulesRead`): a first read whose
+        // list is unchanged (empty) takes a stale ring away at once, not at an unrelated redraw.
+        let nextMark = ScheduledRules.nextMark(rule, next: next, schedules: store.heldSchedules,
+                                               hidden: store.pendingRemovals.union(store.uncertainRemovals.keys))
+        let hasNext = ScheduledRules.hasNext(rule, next: next)
         let coverage = ScheduledRules.coverage(rule)
         let detail = ScheduledRules.ruleDetail(rule)
         let team = teamLook(rule)
@@ -580,8 +589,8 @@ struct RecordingsRecurringSection: View {
                     .frame(width: ScheduledSectionMetrics.coverageWidth, alignment: .leading)
                     .accessibilityIdentifier("recurring.coverage.\(rule.id)")
                 HStack(spacing: PigSpacing.xs) {
-                    if next?.status == "recording" { PigRecordingMark(state: .recording).accessibilityHidden(true) }
-                    Text(nextWords).font(.system(size: RecordedText.meta)).foregroundStyle(next == nil ? Color.pigSecondary : Color.pigText)
+                    if let nextMark { PigRecordingMark(state: nextMark).accessibilityHidden(true) }
+                    Text(nextWords).font(.system(size: RecordedText.meta)).foregroundStyle(hasNext ? Color.pigText : Color.pigSecondary)
                         .pigFigures().lineLimit(1)
                 }
                 .frame(width: ScheduledSectionMetrics.nextWidth, alignment: .leading)
@@ -597,7 +606,8 @@ struct RecordingsRecurringSection: View {
         #if os(tvOS)
         .focused($focus, equals: id)
         #endif
-        .accessibilityLabel([rule.match, team.followed ? "Following" : nil, detail, coverage, "Next recording: \(nextWords)"]
+        .accessibilityLabel([rule.match, team.followed ? "Following" : nil, detail, coverage, "Next recording: \(nextWords)",
+                             next == nil ? nextMark?.words : nil]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(ScheduledRules.stopTitle(rule))
         .accessibilityIdentifier("recurring.row.\(rule.id)")

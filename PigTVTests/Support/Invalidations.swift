@@ -79,7 +79,7 @@ extension GuideStore {
 extension RecordingsStore {
     func readEverything() {
         _ = (recordings, schedules, recordingsBusy, recordingsError, loaded, readsSeen, schedule, rulesLoaded, rules)
-        _ = (rulesError, pendingRemovals, uncertainRemovals, refusedAirings)
+        _ = (rulesError, pendingRemovals, uncertainRemovals, refusedAirings, schedulesRead)
     }
 }
 

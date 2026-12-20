@@ -15,13 +15,16 @@ struct PadCard<Content: View>: View {
     /// The card hugs its content's height; false: it takes the room it is given (a list that splits into columns, a page
     /// with its own scroll).
     var hug = true
+    /// #454 (1.20.1): the tallest the content may be, when it sets its own (the All live games pop-up: the screen less
+    /// 24 pt a side); nil: `PadCardMetrics.maxHeight`.
+    var maxHeight: Double? = nil
     let close: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         GeometryReader { proxy in
             let screen = proxy.size
-            let room = PadCardMetrics.maxHeight(screen: screen.height)
+            let room = maxHeight ?? PadCardMetrics.maxHeight(screen: screen.height)
             ZStack {
                 // A tap on the dimmed page closes the card. 1.11.1 (Codex round 1): hidden from VoiceOver, so its focus
                 // lands on the card's heading, not on a "Close" ahead of it; VoiceOver closes the card with its escape

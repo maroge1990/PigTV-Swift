@@ -79,6 +79,211 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertEqual(log, ["close programme", "dismissed programme"])
     }
 
+    // MARK: A pop-up over a full list (#452, 1.20.1)
+
+    private func presentList(_ host: PigPopUpHost, owner: UUID, key: String = "comingUp", log: @escaping (String) -> Void) {
+        host.present(owner: owner, key: AnyHashable(key), content: AnyView(Text(key)), environment: EnvironmentValues(),
+                     close: { log("close \(key)") }, onDismiss: { log("dismissed \(key)") }, staysUnder: true)
+    }
+
+    /// #452: Record from a Coming up row opens over the list, which stays up under it (never closed, its view kept: the
+    /// same entry); closing Record (a tap outside, Escape) leaves the list up again, open, unchanged. Fails on 1.20.0:
+    /// one slot, so Record closed the list first (`close comingUp`) and the list was gone once Record had closed.
+    func testRecordFromAListOpensOverItAndTheListStaysUp() async throws {
+        let host = host()
+        var log: [String] = []
+        presentList(host, owner: UUID()) { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        let record = try XCTUnwrap(host.entry)
+        XCTAssertEqual(record.key, AnyHashable("record"), "Record opens at once, over the list")
+        XCTAssertTrue(host.under === list, "the list stays, under it")
+        XCTAssertEqual(host.stack.map(\.key), [AnyHashable("comingUp"), AnyHashable("record")])
+        XCTAssertEqual(host.stage, .before, "Record opens from its own start")
+        XCTAssertEqual(host.backdropStage, .open, "the page stays blurred under both")
+        XCTAssertEqual(log, [], "the list was not closed")
+        host.appeared(record.token.id)
+        host.requestClose()
+        XCTAssertEqual(log, ["close record"], "a tap outside closes Record only")
+        XCTAssertTrue(host.blocksPage, "the list still covers the page while Record closes")
+        await settle()
+        XCTAssertTrue(host.entry === list, "the list is up again, the same one")
+        XCTAssertNil(host.under)
+        XCTAssertEqual(host.stage, .open, "open as it was, no second opening")
+        XCTAssertEqual(log, ["close record", "dismissed record"])
+    }
+
+    /// #452: the list's own site letting it go (its page refreshed to nothing, an outside play) closes Record first, its
+    /// binding told, then the list; both dismissals run once.
+    func testTheListGoingClosesWhatIsOverItThenTheList() async throws {
+        let host = host()
+        let listOwner = UUID()
+        var log: [String] = []
+        presentList(host, owner: listOwner) { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.dismiss(owner: listOwner)
+        XCTAssertEqual(log, ["close record"])
+        await settle()
+        XCTAssertNil(host.entry, "both gone")
+        XCTAssertNil(host.under)
+        XCTAssertEqual(log, ["close record", "dismissed record", "dismissed comingUp"])
+    }
+
+    /// #452 (Codex R2, high): a refresh leaves All live games with no game while Record is up over it, saving. The list's
+    /// site no longer lets it go then (`SportListAutoClose`): Record stays up with its saving guard, the list stays under
+    /// it (empty), and once Record has closed the list closes too. A second time games came back before Record closed:
+    /// the list stays. Fails on 749: the refresh set the list's binding back at once, so the flow closed Record first,
+    /// its binding told (`close record` with the save still running), past `dismissDisabled`.
+    func testAListEmptiedUnderRecordStaysUntilRecordHasClosed() async throws {
+        let host = host()
+        let listOwner = UUID()
+        var log: [String] = []
+        presentList(host, owner: listOwner, key: "live") { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        let record = try XCTUnwrap(host.entry)
+        host.appeared(record.token.id)
+        host.dismissDisabled = true // Record is saving
+        var rule = SportListAutoClose()
+
+        // The refresh empties the list with Record over it: nothing closes.
+        if rule.refreshCloses(covered: true) { host.dismiss(owner: listOwner) }
+        XCTAssertTrue(rule.waiting)
+        XCTAssertEqual(log, [], "Record stays up while it saves, and the list under it")
+        XCTAssertTrue(host.entry === record)
+        XCTAssertTrue(host.under === list)
+        host.requestClose()
+        XCTAssertTrue(host.entry === record, "its saving guard still holds")
+
+        // The save ends and Record closes: the list is up again, then closes as it is still empty.
+        host.dismissDisabled = false
+        host.requestClose()
+        await settle()
+        XCTAssertTrue(host.entry === list, "the list is up again once Record has gone")
+        if rule.uncovered(stillEmpty: true) { host.dismiss(owner: listOwner) }
+        await settle()
+        XCTAssertNil(host.entry)
+        XCTAssertEqual(log, ["close record", "dismissed record", "dismissed live"])
+
+        // Nothing over the list: it closes at once, as before.
+        var bare = SportListAutoClose()
+        XCTAssertTrue(bare.refreshCloses(covered: false))
+        XCTAssertFalse(bare.waiting)
+        // Games came back before the pop-up over it closed: the list stays.
+        XCTAssertFalse(bare.refreshCloses(covered: true))
+        XCTAssertFalse(bare.uncovered(stillEmpty: false))
+        XCTAssertFalse(bare.uncovered(stillEmpty: true), "asked once: a later uncover never closes it")
+        // A new opening clears the wait.
+        _ = bare.refreshCloses(covered: true)
+        bare.reset()
+        XCTAssertFalse(bare.uncovered(stillEmpty: true))
+
+        // The home's refresh goes through the rule, never straight to `list = nil`.
+        let home = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertTrue(home.contains("if autoClose.refreshCloses(covered: listCovered(sportPageUp: presenter?.presented != nil)) { list = nil }"))
+        XCTAssertFalse(home.contains("case .close: list = nil"))
+    }
+
+    /// #452: one level only: a pop-up replacing the one over the list (Record's swap to another card) closes that one
+    /// and opens over the list, which stays; a list never stacks on a list, nor a pop-up on one that is not a list.
+    func testOneLevelOnlyAndOnlyOverAList() async throws {
+        let host = host()
+        var log: [String] = []
+        presentList(host, owner: UUID()) { log.append($0) }
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "watch") { log.append($0) }
+        XCTAssertEqual(log, ["close record"], "the top one closes; the list stays")
+        await settle()
+        XCTAssertEqual(host.entry?.key, AnyHashable("watch"), "the next opens over the list")
+        XCTAssertTrue(host.under === list)
+        XCTAssertEqual(log, ["close record", "dismissed record"])
+
+        var flow = PigPopUpFlow()
+        let first = PigPopUpFlow.Token(id: UUID(), owner: UUID(), staysUnder: true)
+        _ = flow.present(first)
+        let second = PigPopUpFlow.Token(id: UUID(), owner: UUID(), staysUnder: true)
+        XCTAssertFalse(flow.opensOver(second), "a list never opens over a list")
+        XCTAssertFalse(flow.opensOver(PigPopUpFlow.Token(id: UUID(), owner: first.owner)), "nor the list's own next one")
+        var plain = PigPopUpFlow()
+        _ = plain.present(PigPopUpFlow.Token(id: UUID(), owner: UUID()))
+        XCTAssertFalse(plain.opensOver(PigPopUpFlow.Token(id: UUID(), owner: UUID())), "never stacked over a card")
+    }
+
+    // MARK: The real tab bar (#402, 1.20.1)
+
+    /// #402: the iPad's real tab bar is hidden (the system's own `setTabBarHidden`) from a pop-up's open until the last one
+    /// starts to close: it stays hidden while a pop-up over a list (#452) comes and goes, and while one replaces another.
+    /// Fails on 1.20.0: there was no `coversTabBar` (the bar stayed under the scrim, #402's 1.19.0 state).
+    func testTheTabBarIsHiddenWhileAnyPopUpIsUpAndBackAsTheLastCloses() async throws {
+        XCTAssertFalse(PigPopUpHost.coversTabBar(shown: false, closing: false, under: false, queued: false))
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: false, under: false, queued: false))
+        XCTAssertFalse(PigPopUpHost.coversTabBar(shown: true, closing: true, under: false, queued: false),
+                       "back as the last one starts to close")
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: true, under: true, queued: false))
+        XCTAssertTrue(PigPopUpHost.coversTabBar(shown: true, closing: true, under: false, queued: true))
+
+        let host = host()
+        var log: [String] = []
+        XCTAssertFalse(host.coversTabBar, "nothing up")
+        presentList(host, owner: UUID()) { log.append($0) }
+        XCTAssertTrue(host.coversTabBar, "hidden from the open")
+        let list = try XCTUnwrap(host.entry)
+        host.appeared(list.token.id)
+        present(host, owner: UUID(), key: "record") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        host.requestClose()
+        XCTAssertTrue(host.coversTabBar, "Record over the list closing: the list is still up")
+        await settle()
+        XCTAssertTrue(host.entry === list)
+        XCTAssertTrue(host.coversTabBar, "the list again")
+        host.requestClose()
+        XCTAssertFalse(host.coversTabBar, "the last one closing: the bar comes back with it")
+        await settle()
+        XCTAssertFalse(host.coversTabBar)
+
+        present(host, owner: UUID(), key: "programme") { log.append($0) }
+        host.appeared(try XCTUnwrap(host.entry).token.id)
+        present(host, owner: UUID(), key: "channel") { log.append($0) }
+        XCTAssertEqual(host.stage, .after, "the programme card closing for the channel card")
+        XCTAssertTrue(host.coversTabBar, "never back between a pop-up and the one replacing it")
+        guard let source = SourceFiles.textIfAvailable("PigPopUpHost.swift") else { return }
+        XCTAssertTrue(source.contains(".onChange(of: host.coversTabBar) { _, covers in PigPopUpTabBar.cover(covers) }"))
+        XCTAssertTrue(source.contains("tabs.setTabBarHidden(true, animated: true)"), "the system's own hide, no picture")
+    }
+
+    // MARK: Appearance (#453, 1.20.1)
+
+    /// #453: Dark to Light with Live now or Coming up up on the iPad: the pop-up is drawn in the site's copy of its
+    /// environment, refreshed only when the site draws again, so it stayed dark until the page refreshed. Now it takes the
+    /// host's appearance as it is (the rest stays the site's), and on the Apple TV the cover's backdrop captures the page
+    /// again on a change of appearance. Fails on 1.20.0: no `drawnEnvironment` (the stored copy was drawn as it was) and
+    /// no recapture.
+    func testAHostedPopUpIsDrawnInTheAppearanceTheAppHasNow() {
+        var site = EnvironmentValues()
+        site.colorScheme = .dark
+        site.layoutDirection = .rightToLeft
+        let drawn = PigPopUpHost.drawnEnvironment(site, colorScheme: .light)
+        XCTAssertEqual(drawn.colorScheme, .light, "the host's appearance now, not the site's copy")
+        XCTAssertEqual(drawn.layoutDirection, .rightToLeft, "the rest is still the site's")
+        XCTAssertEqual(PigPopUpHost.drawnEnvironment(site, colorScheme: .dark).colorScheme, .dark)
+        XCTAssertEqual(PigPopUpMotion.recaptureWait(layers: 1), .milliseconds(400))
+        XCTAssertEqual(PigPopUpMotion.recaptureWait(layers: 2), .milliseconds(800), "a cover over a list waits for the list's")
+        XCTAssertNil(PigPopUpCoverState().captureLayers, "nothing taken again for a capture that was not a cover's")
+        guard let host = SourceFiles.textIfAvailable("PigPopUpHost.swift"),
+              let backdrop = SourceFiles.textIfAvailable("PigPopUp.swift") else { return }
+        XCTAssertTrue(host.contains(".environment(\\.self, PigPopUpHost.drawnEnvironment(entry.environment, colorScheme: colorScheme))"),
+                      "the host's layer draws with it")
+        XCTAssertTrue(host.contains("cover.captureLayers = PigPopUpCapture.layerCount()"), "the TV cover notes its layers")
+        XCTAssertTrue(backdrop.contains(".onChange(of: colorScheme) { _, _ in cover?.recapture() }"),
+                      "the TV backdrop captures the page again")
+    }
+
     func testTheSameSiteAgainOnlyRefreshesItsContent() throws {
         let host = host()
         let owner = UUID()

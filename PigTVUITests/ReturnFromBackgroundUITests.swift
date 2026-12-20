@@ -20,6 +20,11 @@ final class ReturnFromBackgroundUITests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+        // The Mac gate's --shots: the screens come back with the run (T3 evidence).
+        if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
     }
 
     private func headerTitle(_ app: XCUIApplication) -> String? {
@@ -30,6 +35,11 @@ final class ReturnFromBackgroundUITests: XCTestCase {
         #else
         let title = app.descendants(matching: .any).matching(identifier: "page.header.title")
             .allElementsBoundByIndex.first { $0.isHittable }
+        // #455: iPad Settings has no header row either (its menu and page are two columns, #227); its menu (About, always
+        // shown) stands for it. Asked first: the Sport tab stays in the hierarchy (its pig exists) while Settings is shown.
+        if title == nil, UIDevice.current.userInterfaceIdiom == .pad, app.buttons["settings.menu.about"].firstMatch.isHittable {
+            return "Settings"
+        }
         // 1.8.0 (A3): the iPad Sport home has no header row; its pig on the tab line stands for it.
         if title == nil, UIDevice.current.userInterfaceIdiom == .pad, app.descendants(matching: .any)["sport.pad.pig"].exists {
             return "Sport"
@@ -88,8 +98,9 @@ final class ReturnFromBackgroundUITests: XCTestCase {
         XCTAssertTrue(waitUntil(20) { !splash.exists && self.headerTitle(app) == "Sport" }, "the cold launch lands on Sport")
 
         openSettings(app)
-        XCTAssertTrue(waitUntil(10) { self.headerTitle(app) == "Settings" }, "on Settings before leaving")
+        let onSettings = waitUntil(10) { self.headerTitle(app) == "Settings" }
         attach(app, "return-1-left-on-settings")
+        XCTAssertTrue(onSettings, "on Settings before leaving (\(self.headerTitle(app) ?? "none"))")
 
         goToTheBackgroundAndBack(app)
         // The splash's hand-off would take 3.2 s: watch past it, polling, so a splash that appears at all is caught.
