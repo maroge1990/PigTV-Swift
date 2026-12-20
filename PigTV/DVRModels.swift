@@ -419,6 +419,37 @@ nonisolated struct RecordingRule: Decodable, Identifiable, Equatable, Sendable {
     /// Server 1100 (C-U, additive): the league of a team rule's `espnId`, set only when the rule books by that id. Outside
     /// Football, Cricket and Rugby union an id is its league's only, so a card's rule needs both to agree.
     var espnLeague: String? = nil
+    /// #450 (server 3.15.0, C-M additive): a team rule's soonest catalogue game from now in the competitions it books
+    /// from, and whether any active schedule (any rule's, or a viewer's) records it; nil from an older server or with
+    /// no game known.
+    var nextGame: NextGame? = nil
+
+    /// #450: `nextGame` as the server sends it (`{ gameId, start (ms), booked }`). Decoded leniently: a field of another
+    /// type is nil (never a failed rules list).
+    nonisolated struct NextGame: Decodable, Equatable, Sendable {
+        var gameId: String?
+        /// Its start, ms since 1970.
+        var start: Double?
+        var booked: Bool
+
+        init(gameId: String?, start: Double?, booked: Bool) {
+            self.gameId = gameId
+            self.start = start
+            self.booked = booked
+        }
+
+        private enum CodingKeys: String, CodingKey { case gameId, start, booked }
+
+        init(from decoder: Decoder) throws {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            let id: String? = try? container?.decodeIfPresent(String.self, forKey: .gameId)
+            let ms: Double? = try? container?.decodeIfPresent(Double.self, forKey: .start)
+            let isBooked: Bool? = try? container?.decodeIfPresent(Bool.self, forKey: .booked)
+            gameId = id
+            start = ms
+            booked = isBooked ?? false
+        }
+    }
 
     var isOn: Bool { enabled != false }
     /// 1.16.0 (Q2): what a team rule covers: the account's followed competitions of its sport ("Your football
