@@ -711,7 +711,6 @@ final class PigPopUpTabBar {
     }
 
     private func apply(attempt: Int) {
-        guard #available(iOS 18.0, *) else { return }
         // The controller that hid the bar has gone (and its bar with it).
         if hid && hidden == nil { hid = false }
         let found = hidden ?? controller()
@@ -741,9 +740,9 @@ final class PigPopUpTabBar {
         }
     }
 
-    /// UI tests: the tab bar controller's own reading (nil: none found, or before iPadOS 18).
+    /// UI tests: the tab bar controller's own reading (nil: none found).
     var hiddenNow: Bool? {
-        guard #available(iOS 18.0, *), let tabs = hidden ?? controller() else { return nil }
+        guard let tabs = hidden ?? controller() else { return nil }
         return tabs.isTabBarHidden
     }
 

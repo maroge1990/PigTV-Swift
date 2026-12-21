@@ -252,8 +252,6 @@ struct SettingsSportHomePage: View {
     @State private var gridWidth: CGFloat = 0
     /// #447 (1.20.1): My favourites' grid width (its columns: three, or four when wide enough).
     @State private var favouritesWidth: CGFloat = 0
-    /// #438: a lift's drag is under way (reset by SwiftUI on a cancel too, which puts the tile back).
-    @GestureState private var dragging = false
     #endif
 
     init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
@@ -593,7 +591,6 @@ struct SettingsSportHomePage: View {
                 if let lifted { floatingTile(lifted) }
             }
             .animation(reduceMotion ? nil : PigMotion.reorder, value: reorder?.order)
-            .onChange(of: dragging) { _, now in if !now { dragLetGo() } }
             #endif
         }
     }
@@ -667,11 +664,11 @@ struct SettingsSportHomePage: View {
             .opacity(lifted ? 0 : 1)
             .onTapGesture { pressTile(tile.sport) }
             // #447 (1.20.1): a swipe that starts on a tile scrolls the page. The hold-then-drag is the system's long press
-            // (`SportTileHoldDrag`), which fails as soon as the finger moves before the hold, so the Form's pan takes the
+            // (`SportTileHold`), which fails as soon as the finger moves before the hold, so the Form's pan takes the
             // swipe; after the hold it follows the finger. A SwiftUI drag in the sequence, even a simultaneous one, kept
             // the page still (tf/758 gate, iPad 13 and 11). The page stops scrolling while a tile is lifted
             // (`scrollDisabled`).
-            .modifier(SportTileHoldDrag(fallback: liftDrag(tile.sport)) { state, point in held(tile.sport, state, at: point) })
+            .gesture(SportTileHold { state, point in held(tile.sport, state, at: point) })
             .allowsHitTesting(model.canEdit)
             .modifier(read.pressing { pressTile(tile.sport) })
             .background { if lifted { SportTileWell() } }
@@ -709,7 +706,7 @@ struct SettingsSportHomePage: View {
 
     #if os(tvOS)
     /// A hold on a tile: a followed tile lifts; nothing for one not followed, and its release is not a press. (The
-    /// iPad's hold is the start of its drag, `liftDrag`.)
+    /// iPad's hold is the start of its drag, `held`.)
     private func holdTile(_ sport: String) {
         guard reorder == nil else { return }
         guard case .lift(let sport) = holdGuard.hold(sport, follows: model.follows, now: Date()) else { return }
@@ -814,27 +811,7 @@ struct SettingsSportHomePage: View {
         reorder = current
     }
     #else
-    /// The iPad's hold-then-drag on a tile: the hold lifts a followed tile, the drag moves it, lifting the finger drops it.
-    /// #447 (1.20.1): the drag begins once the finger has moved (`touchDragStart`), never at zero distance; a hold let go
-    /// without a move puts the tile back (`dragLetGo`).
-    private func liftDrag(_ sport: String) -> some Gesture {
-        LongPressGesture(minimumDuration: SportReorder.holdSeconds)
-            .sequenced(before: DragGesture(minimumDistance: CGFloat(SettingsSportHome.touchDragStart),
-                                           coordinateSpace: .named(M.tileSpace)))
-            .updating($dragging) { value, state, _ in
-                if case .second(true, _) = value { state = true }
-            }
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
-                dragged(sport, to: drag?.location, from: drag?.startLocation)
-            }
-            .onEnded { value in
-                guard case .second(true, _) = value else { return }
-                dropDragged()
-            }
-    }
-
-    /// #447 (1.20.1): the system long press on a tile (`SportTileHoldDrag`, iPadOS 18 and later), in the grid's space.
+    /// #447 (1.20.1): the system long press on a tile (`SportTileHold`), in the grid's space.
     /// Its start lifts a followed tile; once the finger has moved `touchDragStart` the tile follows it; the release drops
     /// it where it is, or puts it back when it never moved; a cancel puts it back.
     private func held(_ sport: String, _ state: UIGestureRecognizer.State, at point: CGPoint) {
@@ -886,14 +863,6 @@ struct SettingsSportHomePage: View {
         reorder = nil
         dragAt = nil
         commit(save)
-    }
-
-    /// The drag's state reset. When the system cancelled it (no `onEnded`, which drops and clears the lift first) the
-    /// tile goes back; checked on the next turn, once `onEnded` has had its say.
-    private func dragLetGo() {
-        Task { @MainActor in
-            if reorder != nil { putBack() }
-        }
     }
 
     /// The lifted tile drawn over the grid: under the finger, or at rest over its landing place.
@@ -1675,24 +1644,9 @@ private struct SportTileLiftLook: ViewModifier {
 #endif
 
 #if os(iOS)
-/// #447 (1.20.1, tf/758): a sport tile's hold-then-drag as the system's long press (iPadOS 18 and later). It fails when the
-/// finger moves before the hold, so a swipe that starts on a tile scrolls the page; once held it reports the finger
-/// until the release, in the tile grid's space. It cancels the tile's tap, so the hold's release opens no pop-up.
-/// iPadOS 17 keeps the SwiftUI sequence (`fallback`).
-private struct SportTileHoldDrag<Fallback: Gesture>: ViewModifier {
-    let fallback: Fallback
-    let update: (UIGestureRecognizer.State, CGPoint) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.gesture(SportTileHold(update: update))
-        } else {
-            content.simultaneousGesture(fallback)
-        }
-    }
-}
-
-@available(iOS 18.0, *)
+/// #447 (1.20.1, tf/758): a sport tile's hold-then-drag as the system's long press. It fails when the finger moves
+/// before the hold, so a swipe that starts on a tile scrolls the page; once held it reports the finger until the
+/// release, in the tile grid's space. It cancels the tile's tap, so the hold's release opens no pop-up.
 private struct SportTileHold: UIGestureRecognizerRepresentable {
     let update: (UIGestureRecognizer.State, CGPoint) -> Void
 

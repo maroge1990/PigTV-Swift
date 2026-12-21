@@ -247,7 +247,7 @@ extension View {
         #if os(tvOS)
         self.buttonStyle(PigPrimaryButtonStyle())
         #else
-        self.pigGlassProminentButton().tint(Color.pigAccent).foregroundStyle(Color.pigOnAccent)
+        self.buttonStyle(.glassProminent).tint(Color.pigAccent).foregroundStyle(Color.pigOnAccent)
         #endif
     }
 }
