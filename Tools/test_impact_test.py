@@ -277,6 +277,37 @@ class MergeTests(unittest.TestCase):
                 m = json.load(f)["platforms"]["tvos"]
             self.assertEqual(m["suites"], {"A": ["PigTV/Guide.swift"], "B": None, "C": None, "D": None, "E": None})
 
+    def test_the_frameworks_coverage_counts_in_the_package_layout(self):
+        # Restructure (Codex round 1 high on the gate inputs): after the move the code is in PigKit.framework; its
+        # coverage must reach the map under the old keys, and a report without it is unknown. Fails before: only .app
+        # targets were read, so the suite touched nothing and was never selected.
+        import json, tempfile, subprocess
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "PigKit", "Sources", "PigKit"))
+            os.makedirs(os.path.join(root, "PigTV"))
+            d = os.path.join(root, "reports")
+            os.makedirs(d)
+            both = {"targets": [
+                {"name": "PigTV.app", "files": [{"path": root + "/PigTV/PigTVMain.swift", "coveredLines": 2}]},
+                {"name": "PigKit.framework", "files": [{"path": root + "/PigKit/Sources/PigKit/Sport.swift", "coveredLines": 5},
+                                                       {"path": root + "/PigKit/Sources/PigKit/Guide.swift", "coveredLines": 0}]}]}
+            app_only = {"targets": [{"name": "PigTV.app", "files": [{"path": root + "/PigTV/PigTVMain.swift", "coveredLines": 2}]}]}
+            for name, r in (("SportUITests", both), ("GuideUITests", app_only)):
+                with open(os.path.join(d, name + ".json"), "w") as f:
+                    json.dump(r, f)
+            out = os.path.join(d, "map.json")
+            saved = ti.ROOT
+            ti.ROOT = root
+            try:
+                ti.main(["merge", "--platform", "tvos", "--dir", d, "--map", out])
+            finally:
+                ti.ROOT = saved
+            with open(out) as f:
+                m = json.load(f)["platforms"]["tvos"]
+            self.assertEqual(m["suites"]["SportUITests"], ["PigTV/PigTVMain.swift", "PigTV/Sport.swift"])
+            self.assertIsNone(m["suites"]["GuideUITests"])
+            self.assertIn("PigTV/Guide.swift", m["files"])
+
 
 if __name__ == "__main__":
     unittest.main()
