@@ -1,6 +1,6 @@
 # PigAPITests fixtures
 
-All from PigTV commit `91b3415fb70fcf2d9c6a35e875e07d5039419bb0` (Tools/server-contract.rev). Refresh them when that commit moves.
+All from PigTV commit `f9913ef0266562dd2448da24a7e2d5df6a5f1413` (Tools/server-contract.rev). Refresh them when that commit moves.
 
 | File | Source |
 |---|---|

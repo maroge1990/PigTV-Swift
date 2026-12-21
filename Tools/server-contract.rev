@@ -1,4 +1,4 @@
-# The PigTV commit whose api/openapi.yaml PigAPI is generated from (Tools/generate-pigapi.sh) and whose goldens
-# Packages/PigAPI/Tests/PigAPITests/Fixtures come from. While PigTV PR #470 is open this is its branch
-# (claude/project-thread-36dje0): move it to the merge commit on PigTV main when #470 merges, then regenerate.
-91b3415fb70fcf2d9c6a35e875e07d5039419bb0
+# The PigTV main commit whose api/openapi.yaml PigAPI is generated from (Tools/generate-pigapi.sh) and whose goldens
+# Packages/PigAPI/Tests/PigAPITests/Fixtures copy (checked by --check). Move it to a newer PigTV main commit when the
+# contract changes, then regenerate and refresh the fixtures.
+f9913ef0266562dd2448da24a7e2d5df6a5f1413
