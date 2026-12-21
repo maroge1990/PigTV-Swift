@@ -43,7 +43,7 @@ MAX_MAP_AGE = 60
 # Changed files no UI test needs: docs, the unit tests (the changed tier runs every unit test), the evidence.
 IGNORED = [r"^docs/", r"\.md$", r"^PigTVTests/(?!Fixtures/)", r"^\.github/", r"^\.gitignore$", r"^README",
            r"^Tools/(bump-build|set-version|testflight|install-device|generate-brand-review-media|sync-brand|"
-           r"render-launch|analyse-tab-flash|profile-summary)\b", r"^Tools/ExportOptions", r"^ci_scripts/",
+           r"render-launch|analyse-tab-flash|profile-summary|snapshots|snapshot-diff)\b", r"^Tools/ExportOptions", r"^ci_scripts/",
            r"^Tools/test-impact-map\.json$"]
 # Changed files that run every UI suite: what every UI test runs on, or the selection itself.
 FULL = [r"^PigTVUITests/(?!.*UITests\.swift$)", r"\.xctestplan$", r"^Tools/(test\.sh|mac-gate\.sh|test-impact\.py|"
