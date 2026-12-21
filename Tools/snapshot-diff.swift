@@ -1,0 +1,154 @@
+// Restructure phase 0 [R1-M1] (PigTV docs/specs/restructure-plan.md): compares two snapshot sets (Tools/snapshots.sh).
+//   snapshot-diff <baseline> <candidate> [--noise <baseline-2>] [--channel 8] [--max-fraction 0.0005] [--dilate 6] [--out <dir>]
+// Each <device>-<screen>-<appearance>.png in <baseline> must be in <candidate> at the same size, and differ in no more than
+// --max-fraction of its pixels (a pixel differs when a channel moves more than --channel of 255). Pixels that differ between
+// two captures of the same build (--noise: clocks, live times, a caret) are left out, widened by --dilate points so text
+// that ticks does not count. A "-unsettled" suffix (the screen never stopped changing) is ignored for the match and noted.
+// Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. Exit 0: all match; 1: any differs.
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+struct Image {
+    let width: Int, height: Int
+    var pixels: [UInt8] // RGBA8
+}
+
+func load(_ url: URL) -> Image? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+    let w = cg.width, h = cg.height
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    let ok = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    return ok ? Image(width: w, height: h, pixels: pixels) : nil
+}
+
+func save(_ image: Image, to url: URL) {
+    var pixels = image.pixels
+    pixels.withUnsafeMutableBytes { buffer in
+        guard let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let cg = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, cg, nil)
+        CGImageDestinationFinalize(destination)
+    }
+}
+
+/// true where any channel of a and b differs by more than `threshold`.
+func differing(_ a: Image, _ b: Image, threshold: Int) -> [Bool] {
+    var out = [Bool](repeating: false, count: a.width * a.height)
+    a.pixels.withUnsafeBufferPointer { pa in
+        b.pixels.withUnsafeBufferPointer { pb in
+            for i in 0..<(a.width * a.height) {
+                let o = i * 4
+                if abs(Int(pa[o]) - Int(pb[o])) > threshold || abs(Int(pa[o + 1]) - Int(pb[o + 1])) > threshold
+                    || abs(Int(pa[o + 2]) - Int(pb[o + 2])) > threshold { out[i] = true }
+            }
+        }
+    }
+    return out
+}
+
+/// The mask widened by `radius` pixels (a box), in two running-count passes.
+func dilate(_ mask: [Bool], width: Int, height: Int, radius: Int) -> [Bool] {
+    guard radius > 0 else { return mask }
+    var horizontal = [Bool](repeating: false, count: mask.count)
+    for y in 0..<height {
+        var count = 0
+        let row = y * width
+        for x in 0..<min(radius, width) where mask[row + x] { count += 1 }
+        for x in 0..<width {
+            if x + radius < width, mask[row + x + radius] { count += 1 }
+            if x - radius - 1 >= 0, mask[row + x - radius - 1] { count -= 1 }
+            horizontal[row + x] = count > 0
+        }
+    }
+    var out = [Bool](repeating: false, count: mask.count)
+    for x in 0..<width {
+        var count = 0
+        for y in 0..<min(radius, height) where horizontal[y * width + x] { count += 1 }
+        for y in 0..<height {
+            if y + radius < height, horizontal[(y + radius) * width + x] { count += 1 }
+            if y - radius - 1 >= 0, horizontal[(y - radius - 1) * width + x] { count -= 1 }
+            out[y * width + x] = count > 0
+        }
+    }
+    return out
+}
+
+func shots(in folder: String) -> [String: URL] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    var out: [String: URL] = [:]
+    for name in names where name.hasSuffix(".png") && !name.hasSuffix("-diff.png") {
+        let key = String(name.dropLast(4)).replacingOccurrences(of: "-unsettled", with: "")
+        out[key] = URL(fileURLWithPath: folder).appendingPathComponent(name)
+    }
+    return out
+}
+
+var args = Array(CommandLine.arguments.dropFirst())
+func option(_ name: String) -> String? {
+    guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
+    let value = args[i + 1]
+    args.removeSubrange(i...(i + 1))
+    return value
+}
+let noiseDir = option("--noise")
+let channel = Int(option("--channel") ?? "8") ?? 8
+let maxFraction = Double(option("--max-fraction") ?? "0.0005") ?? 0.0005
+let dilation = Int(option("--dilate") ?? "6") ?? 6
+let outDir = option("--out")
+guard args.count == 2 else {
+    FileHandle.standardError.write(Data("usage: snapshot-diff <baseline> <candidate> [--noise <dir>] [--channel n] [--max-fraction f] [--dilate px] [--out dir]\n".utf8))
+    exit(2)
+}
+let baseline = shots(in: args[0]), candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
+guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
+if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
+
+var failures = 0, unsettled = 0
+for key in baseline.keys.sorted() {
+    let base = baseline[key]!
+    guard let cand = candidate[key] else { print("MISSING  \(key): not in the candidate"); failures += 1; continue }
+    if base.lastPathComponent.contains("-unsettled") || cand.lastPathComponent.contains("-unsettled") { unsettled += 1 }
+    guard let a = load(base), let b = load(cand) else { print("UNREADABLE \(key)"); failures += 1; continue }
+    guard a.width == b.width, a.height == b.height else {
+        print("SIZE     \(key): \(a.width)x\(a.height) -> \(b.width)x\(b.height)"); failures += 1; continue
+    }
+    var ignore = [Bool](repeating: false, count: a.width * a.height)
+    if let n = noise[key].flatMap(load), n.width == a.width, n.height == a.height {
+        ignore = dilate(differing(a, n, threshold: channel), width: a.width, height: a.height, radius: dilation)
+    }
+    let changed = differing(a, b, threshold: channel)
+    var count = 0, ignored = 0
+    for i in 0..<changed.count where changed[i] { if ignore[i] { ignored += 1 } else { count += 1 } }
+    let fraction = Double(count) / Double(changed.count)
+    let masked = Double(ignore.filter { $0 }.count) / Double(changed.count)
+    let line = String(format: "%@ %@: %.4f%% changed (%d px), %.2f%% masked as noise", fraction > maxFraction ? "DIFFERS " : "ok      ",
+                      key, fraction * 100, count, masked * 100)
+    print(line)
+    if fraction > maxFraction {
+        failures += 1
+        if let outDir {
+            var diff = b
+            for i in 0..<changed.count {
+                let o = i * 4
+                if changed[i] && !ignore[i] { diff.pixels[o] = 255; diff.pixels[o + 1] = 0; diff.pixels[o + 2] = 0 }
+                else { for c in 0..<3 { diff.pixels[o + c] = diff.pixels[o + c] / 3 } }
+            }
+            save(diff, to: URL(fileURLWithPath: outDir).appendingPathComponent("\(key)-diff.png"))
+        }
+    }
+}
+for key in candidate.keys.sorted() where baseline[key] == nil { print("NEW      \(key): not in the baseline (not compared)") }
+print("snapshot-diff: \(baseline.count) compared, \(failures) differ, \(unsettled) never settled (noise mask: \(noiseDir ?? "none"))")
+exit(failures == 0 ? 0 : 1)
