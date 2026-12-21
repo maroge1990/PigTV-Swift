@@ -1,69 +1,9 @@
 import SwiftUI
 
-// 1.8.0 (iPad parity, SPEC-1.8.0 B; boards IP7 landscape, IP9 portrait, IP8 a quiet day): the iPad Sport home, one page in
-// both orientations (before: landscape drew the Apple TV page and portrait the iPhone's widened). A3: no header row; the
-// pig is on the tab line (`SportPadPig`, drawn by `SportFrontView`). One screen (A1): the banner at y 80 (264 high on the
-// 13-inch, 240 on the 11-inch since 1.11.1 R2, never slimmer), the live count, a grid of always-open game tiles (B1) in the TV's order
-// (B2), "All N games ›" when some do not fit (B4), the sport buttons at the foot (B6). `SportPadHomeLayout` is the maths.
+// 1.8.0 (iPad parity, SPEC-1.8.0 A3): the iPad's Sport tab has no header row; the pig is on the tab line (`SportPadPig`,
+// drawn by `SportFrontView`), centred on the tab bar the probe finds.
 
 #if os(iOS)
-
-/// B1's sizes, pure (A6: type at least 12 pt). The padding above and below is `SportPadHomeLayout.tilePadding`.
-nonisolated enum SportPadTileMetrics {
-    static let horizontal: CGFloat = 12
-    static let disc: CGFloat = 16
-    static let sideHeight: CGFloat = 18
-    static let sidesGap: CGFloat = 1
-    /// 1.11.1 (R2.7): at least this between the second team line and the time line (whose 12 pt words sit centred in its
-    /// 22 pt height, so about 4 pt of clear space at the hug height).
-    static let timeGap: CGFloat = 1
-    static let name: Font = .system(size: PigPadType.label, weight: .semibold)
-    static let score: Font = .system(size: PigPadType.label, weight: .heavy)
-    static let record: Font = .system(size: PigPadType.small, weight: .semibold)
-    static let small: Font = .system(size: PigPadType.small)
-    static let status: Font = .system(size: PigPadType.small, weight: .bold)
-}
-
-/// The Sport home's own sizes on iPad.
-nonisolated enum SportPadHomeMetrics {
-    static let label: Font = .system(size: PigPadType.label, weight: .bold)
-    static let noteTitle: Font = .system(size: PigPadType.label, weight: .bold)
-    static let small: Font = .system(size: PigPadType.small)
-    static let liveDot: CGFloat = 8
-    /// A failed refresh's slim notice above the banner.
-    static let notice: Double = 44
-
-    /// B4's words.
-    static func allGames(_ count: Int) -> String { "All \(count) games ›" }
-
-    /// B6: in portrait the sport button's second line drops "Next" so it fits one line ("Tue 10:33 am").
-    static func chipLine(_ line: String?, portrait: Bool) -> String? {
-        guard let line, portrait, line.hasPrefix("Next ") else { return line }
-        return String(line.dropFirst("Next ".count))
-    }
-}
-
-nonisolated enum SportPadAllGamesMetrics {
-    static let title: Double = 28
-    static let row: Double = 90
-    /// The shortest a tile gets before the card scrolls (C3's row height).
-    static let compactRow: Double = 72
-    /// The narrowest a column of tiles gets: a fourth column only when each stays this wide.
-    static let minColumn: Double = 200
-
-    struct Fit: Equatable { let columns: Int; let rows: Int; let row: Double; let scrolls: Bool }
-
-    /// A2: the full list fits the card: up to three columns (four when each stays `minColumn` wide) at 90 pt, then the
-    /// rows shrink to 72 pt, and only then does the grid scroll (Codex round 1: 24 games clipped on the 11-inch).
-    static func layout(items: Int, width: Double, height: Double) -> Fit {
-        let most = (width - 3 * PadMetrics.gap) / 4 >= minColumn ? 4 : 3
-        let columns = PadCardWidth.columns(items: items, row: row, available: height, maxColumns: most)
-        let rows = max(1, (max(1, items) + columns - 1) / columns)
-        let fitted = (height - Double(rows - 1) * PadMetrics.gap) / Double(rows)
-        if fitted >= compactRow { return Fit(columns: columns, rows: rows, row: min(row, fitted), scrolls: false) }
-        return Fit(columns: columns, rows: rows, row: compactRow, scrolls: true)
-    }
-}
 
 /// 1.11.1 (R1): the tab bar's measured frame in window points, written by `PadTabBarProbe` (nil until found). The corner pig
 /// centres on it (`PadMetrics.pigFrame(bar:)`); with none it sits where the bar is known to be (y 31-75).
