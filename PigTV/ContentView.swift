@@ -180,7 +180,7 @@ struct ProviderReminderBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                 #if !os(tvOS)
                 Button("OK") { reminders.dismiss() }
-                    .pigGlassButton()
+                    .buttonStyle(.glass)
                     .accessibilityIdentifier("providerReminder.dismiss")
                 #endif
             }
@@ -215,7 +215,7 @@ private extension View {
         #if os(tvOS)
         background(.regularMaterial, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         #else
-        pigGlassBackground(in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        glassEffect(in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
         #endif
     }
 }

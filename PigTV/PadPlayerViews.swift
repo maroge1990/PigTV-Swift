@@ -8,18 +8,14 @@ import SwiftUI
 
 extension View {
     /// The iPad player's glass in `shape`: regular (the card, the lists, Audio & subtitles) or clear (the pills, the
-    /// transport). Before iOS 26 the nearest material.
+    /// transport).
     @ViewBuilder
     func padGlass(clear: Bool = false, interactive: Bool = false, in shape: some Shape) -> some View {
-        if #available(iOS 26.0, *) {
-            if clear {
-                background(Color.pigMediaCanvas.opacity(0.2), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
-                    .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
-            } else {
-                glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-            }
+        if clear {
+            background(Color.pigMediaCanvas.opacity(0.2), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
+                .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
         } else {
-            background(clear ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.regularMaterial), in: shape)
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         }
     }
 
