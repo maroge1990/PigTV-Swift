@@ -51,7 +51,12 @@ final class AppPresenterTests: XCTestCase {
     private final class Clock: @unchecked Sendable {
         var waiting: [CheckedContinuation<Void, Never>] = []
         func sleep(_: Duration) async { await withCheckedContinuation { waiting.append($0) } }
-        func fire() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
+        /// Waits (up to 5 s) for the run-out timer to be waiting, then fires it. A slow runner may not have started the
+        /// timer after a fixed number of yields, and firing before then did nothing (CI 21 Dec, 0 of 1 committed).
+        func fire() async {
+            for _ in 0..<500 where waiting.isEmpty { try? await Task.sleep(nanoseconds: 10_000_000) }
+            let all = waiting; waiting = []; all.forEach { $0.resume() }
+        }
     }
 
     private func presenterWithClock() -> (AppPresenter, Clock) {
@@ -72,7 +77,7 @@ final class AppPresenterTests: XCTestCase {
         await settle()
         XCTAssertEqual(presenter.pendingUndo?.message, "Recording deleted")
         XCTAssertEqual(committed, 0, "not before the 10 s")
-        clock.fire()
+        await clock.fire()
         await settle()
         XCTAssertEqual(committed, 1)
         XCTAssertNil(presenter.pendingUndo)
@@ -84,7 +89,7 @@ final class AppPresenterTests: XCTestCase {
         presenter.offerUndo("Recording deleted") { committed += 1 }
         await settle()
         presenter.undoPending()
-        clock.fire()
+        await clock.fire()
         await settle()
         XCTAssertEqual(committed, 0)
         XCTAssertNil(presenter.pendingUndo)
@@ -98,7 +103,7 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertEqual(committed, ["A"], "a new offer commits the one before it")
         presenter.commitPendingUndo() // the app goes to the background
         XCTAssertEqual(committed, ["A", "B"])
-        clock.fire()
+        await clock.fire()
         await settle()
         XCTAssertEqual(committed, ["A", "B"], "the timer never commits a second time")
     }
@@ -123,7 +128,7 @@ final class AppPresenterTests: XCTestCase {
         presenter.offerUndo("Recording cancelled", key: "schedule:7") { committed += 1 }
         let first = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"))
         await settle()
-        clock.fire()
+        await clock.fire()
         await settle()
         XCTAssertNotNil(presenter.pendingUndo, "held: the 10 s end waits")
         let second = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"), "a second Record holds it too")
@@ -148,7 +153,7 @@ final class AppPresenterTests: XCTestCase {
         presenter.offerUndo("B", key: "schedule:7") { committed.append("B") }
         let new = try XCTUnwrap(presenter.reserveUndo(key: "schedule:7"))
         await settle()
-        clock.fire()
+        await clock.fire()
         await settle()
         presenter.releaseUndo(old)
         XCTAssertEqual(committed, [], "the older hold does not let go of the newer Undo")
