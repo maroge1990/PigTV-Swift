@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 import Testing
 import OpenAPIRuntime
 import OpenAPIURLSession
@@ -106,6 +107,56 @@ struct PigAPIDecodingTests {
 
     @Test func sportsPreferences() throws {
         _ = try decode(Components.Schemas.SportPagePreferences.self, "sports-pages-preferences")
+    }
+}
+
+/// Answers every request with one stored server answer: the status and Content-Type the server sends.
+private struct FixtureTransport: ClientTransport {
+    let status: Int
+    let name: String
+
+    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String)
+        async throws -> (HTTPResponse, HTTPBody?) {
+        var fields = HTTPFields()
+        fields[.contentType] = "application/json; charset=utf-8"
+        return (HTTPResponse(status: .init(code: status), headerFields: fields), HTTPBody(try fixture(name)))
+    }
+}
+
+private func client(_ status: Int, _ name: String) throws -> Client {
+    Client(serverURL: try #require(URL(string: "http://localhost")),
+           transport: FixtureTransport(status: status, name: name))
+}
+
+@Suite("Server answers come back as the generated operations' typed outputs")
+struct PigAPIOperationTests {
+    @Test func resolveOkIsATypedDecision() async throws {
+        let output = try await client(200, "playback-resolve-200").postPlaybackResolve(body: .json(.init(force: false)))
+        let decision = try output.ok.body.json
+        #expect(decision.provider?.name == "FakeTV")
+    }
+
+    @Test func resolveViewerConflictIsTyped409() async throws {
+        let output = try await client(409, "playback-resolve-409").postPlaybackResolve(body: .json(.init()))
+        let conflict = try output.conflict.body.json
+        #expect(conflict.conflict._type == "viewer-in-progress")
+    }
+
+    @Test func resolveRecordingConflictIsTyped409() async throws {
+        let output = try await client(409, "playback-resolve-409-recording").postPlaybackResolve(body: .json(.init()))
+        let conflict = try output.conflict.body.json
+        #expect(conflict.conflict._type == "recording-in-progress")
+        #expect(conflict.conflict.channelName == "Seven")
+    }
+
+    @Test func guidePage() async throws {
+        let output = try await client(200, "library-guide").getLibraryGuide(query: .init(limit: 25))
+        #expect(try output.ok.body.json.channels?.count == 3)
+    }
+
+    @Test func recordings() async throws {
+        let output = try await client(200, "recordings").getRecordings()
+        #expect(!(try output.ok.body.json).isEmpty)
     }
 }
 
