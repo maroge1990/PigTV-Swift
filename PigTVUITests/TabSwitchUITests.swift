@@ -77,13 +77,16 @@ final class TabSwitchUITests: XCTestCase {
             // first row, does not pass Up on to the bar: #377).
             if tab == "TV Guide" {
                 XCUIRemote.shared.press(.menu)
-                _ = waitUntil(3) { (focused()?.frame.maxY ?? .infinity) <= tabBar.frame.maxY + 1 }
-                return
+            } else {
+                for _ in 0..<4 {
+                    XCUIRemote.shared.press(.up)
+                    if let element = focused(), element.frame.maxY <= tabBar.frame.maxY + 1 { break }
+                }
             }
-            for _ in 0..<4 {
-                XCUIRemote.shared.press(.up)
-                if let element = focused(), element.frame.maxY <= tabBar.frame.maxY + 1 { break }
-            }
+            // #444: the next Left or Right is a tab switch only from the bar. This waited 3 s and went on whatever had
+            // focus, so on a busy Mac the press moved inside the Guide and the probe waited for a switch never made.
+            XCTAssertTrue(waitUntil(20) { (focused()?.frame.maxY ?? .infinity) <= tabBar.frame.maxY + 1 },
+                          "Focus did not return to the tab bar from \(tab) (focused: \(focused()?.debugDescription ?? "nothing")).")
         }
 
         func press(_ button: XCUIRemote.Button) {
