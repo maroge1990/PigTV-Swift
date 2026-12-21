@@ -25,9 +25,6 @@ nonisolated enum PigMotion {
     /// curve (0.3 s, ease-out, no bounce). The stack's rise and fall are `playerRise`.
     static let playerDuration: Double = 0.3
     static var player: Animation { .easeOut(duration: playerDuration) }
-    /// The switcher's section change: `player`, or the standard fade under Reduce Motion (its transitions are fades
-    /// there).
-    static func playerStack(reduceMotion: Bool) -> Animation { reduceMotion ? standard : player }
 
     /// 1.4.3 (item 17, Mark 13 Dec): the stack's rise and fall at about a row's speed. They used `player` (one row step,
     /// one pitch in 0.3 s) to carry the whole stack past the screen's bottom edge, several pitches, so the close read as a
@@ -52,14 +49,6 @@ nonisolated enum PigMotion {
     /// time is matched to), or a fade under Reduce Motion.
     static func rise(game: Bool, reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .offset(y: PlayerSwitcherLayout.riseDistance(game: game))
-    }
-
-    /// A section change: Right pushes the old rows out to the left and brings the new ones in from the right; Left mirrors
-    /// it. A fade under Reduce Motion.
-    static func push(forward: Bool, reduceMotion: Bool) -> AnyTransition {
-        if reduceMotion { return .opacity }
-        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading),
-                           removal: .move(edge: forward ? .leading : .trailing))
     }
 
     /// The animation for a change, or none: under Reduce Motion a change that moves or scales has none (a fade keeps

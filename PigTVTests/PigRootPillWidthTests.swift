@@ -8,7 +8,7 @@ final class PigRootPillWidthTests: XCTestCase {
     func testThePillReservesTheBoldWidth() throws {
         let text = try SourceFiles.text("PigRootHeader.swift")
         let start = try XCTUnwrap(text.range(of: "struct PigRootPillStyle"))
-        let end = try XCTUnwrap(text.range(of: "struct PigRootSearchPill"))
+        let end = try XCTUnwrap(text.range(of: "\n}\n", range: start.upperBound..<text.endIndex))
         let style = String(text[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(style.contains("ZStack"), "the pill must stack a hidden bold label under the real one")
         XCTAssertTrue(style.contains("weight: .bold") && style.contains(".opacity(0)"),

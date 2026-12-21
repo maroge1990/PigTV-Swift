@@ -7,7 +7,6 @@ enum SportMetrics {
     static let cardWidth: CGFloat = 380
     static let cardPadding: CGFloat = 20
     static let cardSpacing: CGFloat = 30
-    static let sectionSpacing: CGFloat = 30
     static let pagePadding: CGFloat = 0
     static let radius = PigRadius.card
     static let logo = CGSize(width: 112, height: 63)
@@ -20,7 +19,6 @@ enum SportMetrics {
     static let cardWidth: CGFloat = 264
     static let cardPadding: CGFloat = 14
     static let cardSpacing: CGFloat = 14
-    static let sectionSpacing: CGFloat = 24
     static let pagePadding: CGFloat = 20
     static let radius = PigRadius.card
     static let logo = CGSize(width: 64, height: 36)

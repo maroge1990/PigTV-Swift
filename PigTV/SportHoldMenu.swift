@@ -156,9 +156,6 @@ nonisolated struct SportListReturn: Equatable, Sendable {
     let list: String
     let row: String
 
-    /// How often the page looks while it waits.
-    static let lookEvery: Duration = .milliseconds(400)
-
     /// One look: `covered` another pop-up is up, closing, queued or waiting to act once closed; `played` a play started
     /// since the action ran (a player is up, or the playback changed); `listUp` a list has been opened meanwhile.
     func step(covered: Bool, played: Bool, listUp: Bool) -> Step {

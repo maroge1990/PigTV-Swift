@@ -432,10 +432,6 @@ nonisolated enum SportFrontBannerRules {
         a.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.trimmingCharacters(in: .whitespaces)) == .orderedSame
     }
 
-    private static func mentions(_ text: String, _ name: String) -> Bool {
-        !name.isEmpty && text.range(of: name, options: .caseInsensitive) != nil
-    }
-
     /// The chip at a tile's bottom-left: "Live" for a live event, the result of a finished one (only as the answer sent
     /// it, and never while scores are hidden or the scores feed is off), else nil.
     static func chip(_ event: SportBanners.Event, hidden: Bool, scoresUnavailable: Bool) -> String? {

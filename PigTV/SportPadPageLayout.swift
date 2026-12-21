@@ -91,7 +91,6 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
         return metrics.size == .large ? Self.tableWidthLarge : Self.tableWidthSmall
     }
     var mainWidth: Double { landscape ? max(0, contentWidth - sideWidth - Self.tableGap) : contentWidth }
-    var gameColumnWidth: Double { max(0, (mainWidth - Self.gap) / 2) }
 
     // MARK: The side column
 
