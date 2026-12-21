@@ -161,16 +161,12 @@ struct SportFixtureContent: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        #if true
         // Round 50: the sport skeleton on every screen (SportFixtureSkeleton; phase 3: the iPad and iPhone too).
         SportFixtureSkeleton(app: app, browse: browse, sport: sport, league: leagueName, label: label, state: state,
                              fixture: fixture, nflPage: source == .nfl ? nfl.page : nil, following: following, front: front,
                              hidden: hidesSpoilers, now: now, flow: flow, fullList: fullList, schedule: schedule,
                              retry: retry, selectPeriod: selectPeriod, navigation: navigation, listKind: listKind, listGroup: listGroup,
                              committedPeriod: periods.committed, periodRequest: periods.request)
-        #else
-        legacyContent(now: now)
-        #endif
     }
 
     /// Round 50: a strip period chosen. With the server's periods, that period is asked for (`?period=`); without
@@ -181,32 +177,6 @@ struct SportFixtureContent: View {
             switch source {
             case .nfl: await nfl.select(period: period.key, preferences: preferences)
             case .league(let league): await leagues.select(league, period: period.key, preferences: preferences)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func legacyContent(now: Date) -> some View {
-        switch state {
-        case .loading:
-            SportLeaguePlaceholder(kind: .fixture)
-        case .failed(let failure):
-            PigErrorState(failure: failure, retry: retry, identifier: "sport.fixture.error", schedule: schedule)
-        case .empty, .emptyStale:
-            VStack(alignment: .leading, spacing: PigSpacing.m) {
-                if state.isStale {
-                    PigStaleNotice(since: state.staleSince, retry: retry, identifier: "sport.fixture.stale")
-                }
-                // B2 (off-season, e.g. the AFL in December): what belongs here, when it returns, See all sports.
-                SportOffSeason(browse: browse, label: label, next: front.flatMap { SportPageRules.nextStart(leagueName, in: $0) },
-                               now: now, identifier: "sport.fixture.empty")
-            }
-        case .content, .stale:
-            VStack(alignment: .leading, spacing: PigSpacing.m) {
-                if case .stale(let since) = state {
-                    PigStaleNotice(since: since, retry: retry, identifier: "sport.fixture.stale")
-                }
-                if let fixture { page(fixture, now: now) }
             }
         }
     }
