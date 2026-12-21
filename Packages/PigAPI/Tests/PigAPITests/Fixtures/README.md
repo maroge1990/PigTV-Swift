@@ -1,6 +1,6 @@
 # PigAPITests fixtures
 
-All from PigTV commit `cd2b56cd480b517709ca028b9ffba69b0e398a36` (Tools/server-contract.rev). Refresh them when that commit moves.
+All from PigTV commit `91b3415fb70fcf2d9c6a35e875e07d5039419bb0` (Tools/server-contract.rev). Refresh them when that commit moves.
 
 | File | Source |
 |---|---|
@@ -9,6 +9,8 @@ All from PigTV commit `cd2b56cd480b517709ca028b9ffba69b0e398a36` (Tools/server-c
 | playback-resolve-409.json | test/golden/playback-resolve-409.json |
 | recordings.json | test/golden/recordings.json |
 | sports-pages-preferences.json | test/golden/sports-pages-preferences.json |
+| sports-page-f1.json | test/golden/sports-page-f1.json |
+| sports-page-nfl.json | test/golden/sports-page-nfl.json |
 | auth-me.json | test/fixtures/real-shaped/auth_me.json |
 | library-favourites-empty.json | test/fixtures/real-shaped/library_favourites.json |
 | library-favourites-200.json | test/openapi-contract.test.js BRANCHES: favourites, a measured channel with an unknown frame rate |

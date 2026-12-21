@@ -1,4 +1,4 @@
 # The PigTV commit whose api/openapi.yaml PigAPI is generated from (Tools/generate-pigapi.sh) and whose goldens
 # Packages/PigAPI/Tests/PigAPITests/Fixtures come from. While PigTV PR #470 is open this is its branch
 # (claude/project-thread-36dje0): move it to the merge commit on PigTV main when #470 merges, then regenerate.
-cd2b56cd480b517709ca028b9ffba69b0e398a36
+91b3415fb70fcf2d9c6a35e875e07d5039419bb0

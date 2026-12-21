@@ -228,6 +228,8 @@ extension Components {
         public struct CricketPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CricketPage/available`.
             public var available: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/CricketPage/counts`.
+            public var counts: Components.Schemas.SportPageCounts?
             /// - Remark: Generated from `#/components/schemas/CricketPage/lead`.
             public struct LeadPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/CricketPage/lead/breakLabel`.
@@ -1026,6 +1028,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - available:
+            ///   - counts:
             ///   - lead:
             ///   - offSeason:
             ///   - others:
@@ -1034,6 +1037,7 @@ extension Components {
             ///   - updatedAt:
             public init(
                 available: Swift.Bool? = nil,
+                counts: Components.Schemas.SportPageCounts? = nil,
                 lead: Components.Schemas.CricketPage.LeadPayload? = nil,
                 offSeason: OpenAPIRuntime.OpenAPIValueContainer? = nil,
                 others: Components.Schemas.CricketPage.OthersPayload? = nil,
@@ -1042,6 +1046,7 @@ extension Components {
                 updatedAt: Swift.Int? = nil
             ) {
                 self.available = available
+                self.counts = counts
                 self.lead = lead
                 self.offSeason = offSeason
                 self.others = others
@@ -1051,6 +1056,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case available
+                case counts
                 case lead
                 case offSeason
                 case others
@@ -1088,6 +1094,8 @@ extension Components {
         public struct F1Page: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/F1Page/available`.
             public var available: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/F1Page/counts`.
+            public var counts: Components.Schemas.SportPageCounts?
             /// - Remark: Generated from `#/components/schemas/F1Page/DriversPayload`.
             public struct DriversPayloadPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/F1Page/DriversPayload/name`.
@@ -1538,6 +1546,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - available:
+            ///   - counts:
             ///   - drivers:
             ///   - offSeason:
             ///   - periods:
@@ -1547,6 +1556,7 @@ extension Components {
             ///   - weekend:
             public init(
                 available: Swift.Bool? = nil,
+                counts: Components.Schemas.SportPageCounts? = nil,
                 drivers: Components.Schemas.F1Page.DriversPayload? = nil,
                 offSeason: OpenAPIRuntime.OpenAPIValueContainer? = nil,
                 periods: [Components.Schemas.SportPagePeriod]? = nil,
@@ -1556,6 +1566,7 @@ extension Components {
                 weekend: Components.Schemas.F1Page.WeekendPayload? = nil
             ) {
                 self.available = available
+                self.counts = counts
                 self.drivers = drivers
                 self.offSeason = offSeason
                 self.periods = periods
@@ -1566,6 +1577,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case available
+                case counts
                 case drivers
                 case offSeason
                 case periods
@@ -1581,8 +1593,18 @@ extension Components {
             public var value1: Components.Schemas.Channel
             /// - Remark: Generated from `#/components/schemas/GuideChannel/value2`.
             public struct Value2Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/GuideChannel/value2/programmes`.
+                public var programmes: Components.Schemas.GuideProgrammes?
                 /// Creates a new `Value2Payload`.
-                public init() {}
+                ///
+                /// - Parameters:
+                ///   - programmes:
+                public init(programmes: Components.Schemas.GuideProgrammes? = nil) {
+                    self.programmes = programmes
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case programmes
+                }
             }
             /// - Remark: Generated from `#/components/schemas/GuideChannel/value2`.
             public var value2: Components.Schemas.GuideChannel.Value2Payload
@@ -1731,6 +1753,8 @@ extension Components {
         public struct LeaguePage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LeaguePage/available`.
             public var available: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/LeaguePage/counts`.
+            public var counts: Components.Schemas.SportPageCounts?
             /// - Remark: Generated from `#/components/schemas/LeaguePage/following`.
             public var following: Swift.String?
             /// - Remark: Generated from `#/components/schemas/LeaguePage/league`.
@@ -2309,6 +2333,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - available:
+            ///   - counts:
             ///   - following:
             ///   - league:
             ///   - offSeason:
@@ -2321,6 +2346,7 @@ extension Components {
             ///   - updatedAt:
             public init(
                 available: Swift.Bool? = nil,
+                counts: Components.Schemas.SportPageCounts? = nil,
                 following: Swift.String? = nil,
                 league: Swift.String? = nil,
                 offSeason: Components.Schemas.LeaguePage.OffSeasonPayload? = nil,
@@ -2333,6 +2359,7 @@ extension Components {
                 updatedAt: Swift.Int? = nil
             ) {
                 self.available = available
+                self.counts = counts
                 self.following = following
                 self.league = league
                 self.offSeason = offSeason
@@ -2346,6 +2373,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case available
+                case counts
                 case following
                 case league
                 case offSeason
@@ -2385,6 +2413,8 @@ extension Components {
         public struct NFLPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/NFLPage/available`.
             public var available: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/NFLPage/counts`.
+            public var counts: Components.Schemas.SportPageCounts?
             /// - Remark: Generated from `#/components/schemas/NFLPage/offSeason`.
             public var offSeason: OpenAPIRuntime.OpenAPIValueContainer?
             /// - Remark: Generated from `#/components/schemas/NFLPage/periods`.
@@ -2992,6 +3022,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - available:
+            ///   - counts:
             ///   - offSeason:
             ///   - periods:
             ///   - season:
@@ -3001,6 +3032,7 @@ extension Components {
             ///   - weeks:
             public init(
                 available: Swift.Bool? = nil,
+                counts: Components.Schemas.SportPageCounts? = nil,
                 offSeason: OpenAPIRuntime.OpenAPIValueContainer? = nil,
                 periods: [Components.Schemas.SportPagePeriod]? = nil,
                 season: Components.Schemas.NFLPage.SeasonPayload? = nil,
@@ -3010,6 +3042,7 @@ extension Components {
                 weeks: Components.Schemas.NFLPage.WeeksPayload? = nil
             ) {
                 self.available = available
+                self.counts = counts
                 self.offSeason = offSeason
                 self.periods = periods
                 self.season = season
@@ -3020,6 +3053,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case available
+                case counts
                 case offSeason
                 case periods
                 case season
@@ -3116,6 +3150,10 @@ extension Components {
             public var warm: OpenAPIRuntime.OpenAPIValueContainer?
             /// - Remark: Generated from `#/components/schemas/PlaybackDecision/fallback`.
             public var fallback: Components.Schemas.PlaybackFallback?
+            /// - Remark: Generated from `#/components/schemas/PlaybackDecision/info`.
+            public var info: Components.Schemas.ProbeInfo?
+            /// - Remark: Generated from `#/components/schemas/PlaybackDecision/provider`.
+            public var provider: Components.Schemas.ProviderOnResolve?
             /// Creates a new `PlaybackDecision`.
             ///
             /// - Parameters:
@@ -3128,6 +3166,8 @@ extension Components {
             ///   - reason:
             ///   - warm:
             ///   - fallback:
+            ///   - info:
+            ///   - provider:
             public init(
                 strategy: Swift.String,
                 url: Swift.String,
@@ -3137,7 +3177,9 @@ extension Components {
                 videoMode: Swift.String? = nil,
                 reason: Swift.String? = nil,
                 warm: OpenAPIRuntime.OpenAPIValueContainer? = nil,
-                fallback: Components.Schemas.PlaybackFallback? = nil
+                fallback: Components.Schemas.PlaybackFallback? = nil,
+                info: Components.Schemas.ProbeInfo? = nil,
+                provider: Components.Schemas.ProviderOnResolve? = nil
             ) {
                 self.strategy = strategy
                 self.url = url
@@ -3148,6 +3190,8 @@ extension Components {
                 self.reason = reason
                 self.warm = warm
                 self.fallback = fallback
+                self.info = info
+                self.provider = provider
             }
             public enum CodingKeys: String, CodingKey {
                 case strategy
@@ -3159,6 +3203,8 @@ extension Components {
                 case reason
                 case warm
                 case fallback
+                case info
+                case provider
             }
         }
         /// A player event for the status page and diagnostics (never a URL)
@@ -6355,6 +6401,8 @@ extension Components {
         public struct SportEventsPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/SportEventsPage/available`.
             public var available: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/SportEventsPage/counts`.
+            public var counts: Components.Schemas.SportPageCounts?
             /// - Remark: Generated from `#/components/schemas/SportEventsPage/EventsPayload`.
             public struct EventsPayloadPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/SportEventsPage/EventsPayload/BoutsPayload`.
@@ -6921,6 +6969,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - available:
+            ///   - counts:
             ///   - events:
             ///   - kind:
             ///   - lastWinner:
@@ -6933,6 +6982,7 @@ extension Components {
             ///   - updatedAt:
             public init(
                 available: Swift.Bool? = nil,
+                counts: Components.Schemas.SportPageCounts? = nil,
                 events: Components.Schemas.SportEventsPage.EventsPayload? = nil,
                 kind: Swift.String? = nil,
                 lastWinner: Components.Schemas.SportEventsPage.LastWinnerPayload? = nil,
@@ -6945,6 +6995,7 @@ extension Components {
                 updatedAt: Swift.Int? = nil
             ) {
                 self.available = available
+                self.counts = counts
                 self.events = events
                 self.kind = kind
                 self.lastWinner = lastWinner
@@ -6958,6 +7009,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case available
+                case counts
                 case events
                 case kind
                 case lastWinner

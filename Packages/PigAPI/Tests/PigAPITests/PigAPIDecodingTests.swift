@@ -45,8 +45,9 @@ struct PigAPIDecodingTests {
     @Test func guidePage() throws {
         let page = try decode(Components.Schemas.GuidePage.self, "library-guide")
         let channels = try #require(page.channels)
-        #expect(!channels.isEmpty)
+        #expect(channels.count == 3)
         #expect(channels[0].value1.number == 1)
+        #expect(channels.map { $0.value2.programmes?.count } == [0, 2, 1])
     }
 
     @Test func guidePageWithUnnumberedChannel() throws {
@@ -59,11 +60,34 @@ struct PigAPIDecodingTests {
     @Test func resolveTranscode() throws {
         let decision = try decode(Components.Schemas.PlaybackDecision.self, "playback-resolve-200")
         #expect(!decision.url.isEmpty)
+        #expect(decision.info?.video == "h264")
+        #expect(decision.info?.height == 360)
+        #expect(decision.provider?.id == 1)
+        #expect(decision.provider?.name == "FakeTV")
     }
 
     @Test func resolveDirect() throws {
+        // info is JSON null in this answer and provider is absent: both decode as nil.
         let decision = try decode(Components.Schemas.PlaybackDecision.self, "playback-resolve-200-direct")
         #expect(decision.sessionId == nil)
+        #expect(decision.info == nil)
+        #expect(decision.provider == nil)
+    }
+
+    @Test func sportPageCounts() throws {
+        let f1 = try decode(Components.Schemas.F1Page.self, "sports-page-f1")
+        #expect(f1.counts?.toCome == 1)
+        let nfl = try decode(Components.Schemas.NFLPage.self, "sports-page-nfl")
+        #expect(nfl.counts?.finished == 1)
+        #expect(nfl.counts?.toCome == 13)
+    }
+
+    @Test func pendingRecordingPromptNullBody() throws {
+        // GET /api/playback/conflict answers JSON null when no prompt is pending, but the generated 200 body is a
+        // non-optional RecordingPrompt. Kept as a known issue until the generated client can decode that answer.
+        withKnownIssue("a null root body does not decode into the generated RecordingPrompt") {
+            _ = try JSONDecoder().decode(Components.Schemas.RecordingPrompt.self, from: Data("null".utf8))
+        }
     }
 
     @Test func resolveViewerConflict() throws {
