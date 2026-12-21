@@ -260,9 +260,15 @@ class StateTests(unittest.TestCase):
 
 class MergeTests(unittest.TestCase):
     def test_a_report_without_usable_coverage_is_unknown_not_empty(self):
+        # The old layout (PigTV/ only), pinned on a made-up checkout so the test reads the same before and after the
+        # move: in the package layout a report without PigKit.framework's coverage is unknown by design.
         import json, tempfile
-        root = os.path.realpath(os.path.join(HERE, ".."))
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as fake:
+            root = os.path.realpath(fake)
+            os.makedirs(os.path.join(root, "PigTV"))
+            saved = ti.ROOT
+            ti.ROOT = root
+            self.addCleanup(setattr, ti, "ROOT", saved)
             good = {"targets": [{"name": "PigTV.app", "files": [
                 {"path": root + "/PigTV/Guide.swift", "coveredLines": 3},
                 {"path": root + "/PigTV/Sport.swift", "coveredLines": 0}]}]}
