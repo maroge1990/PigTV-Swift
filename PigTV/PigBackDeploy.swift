@@ -34,37 +34,6 @@ extension View {
             background(.regularMaterial, in: shape)
         }
     }
-
-    /// On a vertical ScrollView: calls `action` with `isPast(scrolled)` as it changes, where `scrolled` is how far the
-    /// content has moved up from where it rests. iOS 18+ (and tvOS) read the scroll geometry; iOS 17 reads the probe
-    /// that the scroll's content carries (`pigScrollProbe()`), which must be at the content's resting top.
-    @ViewBuilder
-    func onScrollPast(_ isPast: @escaping (CGFloat) -> Bool, action: @escaping (Bool) -> Void) -> some View {
-        if #available(iOS 18.0, *) {
-            onScrollGeometryChange(for: Bool.self) { isPast($0.contentOffset.y + $0.contentInsets.top) } action: { _, past in action(past) }
-        } else {
-            coordinateSpace(name: PigScrollProbe.space)
-                .backgroundPreferenceValue(PigScrollProbe.Key.self) { top in
-                    Color.clear.onChange(of: top.map { isPast(PigScrollProbe.scrolled(probeTop: $0)) } ?? false, initial: true) { _, past in
-                        action(past)
-                    }
-                }
-        }
-    }
-
-    /// iOS 17's half of `onScrollPast`: put on the scroll's content, at its resting top. Nothing on iOS 18+.
-    @ViewBuilder
-    func pigScrollProbe() -> some View {
-        if #available(iOS 18.0, *) {
-            self
-        } else {
-            background(alignment: .top) {
-                GeometryReader { proxy in
-                    Color.clear.preference(key: PigScrollProbe.Key.self, value: proxy.frame(in: .named(PigScrollProbe.space)).minY)
-                }
-            }
-        }
-    }
 }
 
 /// iOS 17's scroll offset: a probe at the content's top, measured in the ScrollView's own frame.

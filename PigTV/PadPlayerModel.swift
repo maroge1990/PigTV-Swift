@@ -89,7 +89,6 @@ nonisolated enum PadPlayerLayout {
 
     /// Top and height of the identity's block (the teams and score, or the artwork and its words).
     static let identityTop: CGFloat = 16
-    static func identityHeight(_ orientation: Orientation) -> CGFloat { orientation == .landscape ? 96 : 92 }
     /// The live sport identity: logos 56, the score 48 heavy, the red dot and clock 13 semibold under it, names 20 bold.
     static let logo: CGFloat = 56
     static let score: CGFloat = 48

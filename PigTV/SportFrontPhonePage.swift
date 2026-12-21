@@ -18,8 +18,6 @@ enum SportPhoneMetrics {
     /// #280 (Mark, 10 Nov): the sport page's card's height in the design, now its minimum: a card grows with its content.
     static let cardMinHeight: CGFloat = 212
     static let heroBadge: CGFloat = 48
-    /// #254: the hero card's score column between the two names (a longer score takes a smaller size).
-    static let heroScoreWidth: CGFloat = 100
     static let rowBadge: CGFloat = 22
     static let edge: CGFloat = 16
     /// The follow card's crests ("ARS v BRE").
@@ -341,69 +339,6 @@ struct SportFrontPhonePage: View {
         .padding(.horizontal, edge)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.front.more")
-    }
-}
-
-/// D-44's fixture row (#205, #213): logo · Team v Team · logo on the left, the score on the right; the state (red while
-/// live), time and channel on a second line. A session's row has its league's square badge and title instead. Real
-/// logos from the logo cache; the monogram disc only without one. VoiceOver reads the row's label (no hidden score).
-struct SportFixtureRow: View {
-    let row: SportFixtureRowModel
-    let client: APIClient?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-            HStack(spacing: PigSpacing.s) {
-                if row.sides.count == 2 {
-                    SportBadge(name: row.sides[0].name, logo: row.sides[0].logo, league: row.league, client: client,
-                               size: SportPhoneMetrics.rowBadge)
-                    title.font(.subheadline.weight(.bold)).lineLimit(1)
-                    SportBadge(name: row.sides[1].name, logo: row.sides[1].logo, league: row.league, client: client,
-                               size: SportPhoneMetrics.rowBadge)
-                } else {
-                    // #280: 11 pt letters (they were 9): the badge widens to hold them rather than cut them off.
-                    Text(row.badge ?? "").font(.system(size: PigType.micro, weight: .heavy)).foregroundStyle(Color.pigOnStatus)
-                        .lineLimit(1).fixedSize()
-                        .padding(.horizontal, PigSpacing.xxs)
-                        .frame(minWidth: SportPhoneMetrics.rowBadge, minHeight: SportPhoneMetrics.rowBadge)
-                        .background(Color(SportFrontText.leagueColorName(row.league)),
-                                    in: RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
-                        .accessibilityHidden(true)
-                    Text(row.title).font(.subheadline.weight(.bold)).lineLimit(1)
-                }
-                Spacer(minLength: 10)
-                if let score = row.shortScore ?? row.score {
-                    Text(score).font(.system(.subheadline, design: .rounded).weight(.heavy)).pigFigures().lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            HStack(spacing: PigSpacing.s) {
-                if let live = row.live {
-                    Text("● \(live)").font(.caption.weight(.bold)).foregroundStyle(Color.pigDanger).pigFigures()
-                        .fixedSize()
-                    if !row.sub.isEmpty { Text("·") }
-                }
-                Text(row.sub).lineLimit(1)
-            }
-            .font(.caption).foregroundStyle(.secondary).pigFigures()
-            .padding(.leading, PigSpacing.section)
-        }
-        .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.accessibilityLabel)
-    }
-
-    /// "★ Packers v Lions": the followed side starred in pink.
-    private var title: Text {
-        var text = Text("")
-        for (index, side) in row.sides.enumerated() {
-            if index > 0 { text = text + Text(" v ") }
-            if side.followed { text = text + Text("★ ").foregroundStyle(Color.pigAccentText) }
-            text = text + Text(side.name)
-        }
-        return text
     }
 }
 

@@ -73,11 +73,6 @@ nonisolated enum GuideHeading {
         channels.filter { !isHeading($0) }
     }
 
-    /// A letter (any script) or a digit (any numeral).
-    static func hasLetterOrDigit(_ text: String) -> Bool {
-        text.unicodeScalars.contains(where: isLetterOrDigit)
-    }
-
     private static func isLetterOrDigit(_ scalar: Unicode.Scalar) -> Bool {
         scalar.properties.isAlphabetic || scalar.properties.numericType != nil
     }

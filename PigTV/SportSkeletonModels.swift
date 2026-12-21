@@ -194,7 +194,6 @@ nonisolated enum SportSkeletonMetrics {
     static let listRow: CGFloat = 52
     static let tableRow: CGFloat = 36
     static let sideRow: CGFloat = 64
-    static let eventRow: CGFloat = 84
     static let chipHeight: CGFloat = 96
     static let chipGap: CGFloat = 16
     static let headingHeight: CGFloat = 36
@@ -229,7 +228,6 @@ nonisolated enum SportSkeletonMetrics {
     static let listRow: CGFloat = 44
     static let tableRow: CGFloat = 28
     static let sideRow: CGFloat = 44
-    static let eventRow: CGFloat = 60
     static let chipHeight: CGFloat = 60
     static let chipGap: CGFloat = 10
     static let headingHeight: CGFloat = 24
@@ -485,8 +483,6 @@ nonisolated enum SportShape: Equatable, Sendable {
     var rowsPerColumn: Int { self == .phone ? Int.max : SportSkeletonMetrics.rowsPerColumn }
     /// Whether the page scrolls (the iPhone only; the TV and the iPad never do).
     var scrolls: Bool { self == .phone }
-    /// The side column sits below the main area.
-    var sideBelow: Bool { self == .padPortrait || self == .phone }
     /// The side's table in two columns side by side (the iPad in portrait).
     var splitsSide: Bool { self == .padPortrait }
     /// 1.8.0 C: an iPad's shape (the iPad page's layout applies only on an iPad, `PadIdiom.isPad`).
