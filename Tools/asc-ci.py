@@ -2,22 +2,28 @@
 """App Store Connect (Xcode Cloud) calls for Tools/tf-release.sh. Standard library plus openssl, so it runs
 as-is on the Mac, where the API key lives (~/.pigtv-testflight.env, names in .env.example; never printed).
 
-  python3 Tools/asc-ci.py find  <tag> <commit-sha>   # prints the "TestFlight release" run for that tag, or nothing
-  python3 Tools/asc-ci.py start <tag>                # starts that workflow on the tag; prints the new run
+  python3 Tools/asc-ci.py find  <tag>   # the "TestFlight release" run built from refs/tags/<tag>, if any
+  python3 Tools/asc-ci.py start <tag>   # checks again, then starts that workflow on the tag
 
-Exit 0 with a line "run <number> <id> <status>" when there is a run, 1 for none (find), 2 on an error.
+Exit codes (tf-release.sh starts a run only on a clean NONE):
+  0 a run exists (or was started): prints "run <number> <id> <progress>/<status>"
+  3 NONE: the API answered and no run for the tag exists
+  2 error: usage, settings, signing, network, HTTP or an unexpected answer. Nothing is known: do not start a run
+  4 the start request was sent but its answer is unclear: check App Store Connect before anything else
 PIGTV_CI_WORKFLOW names the workflow (default "TestFlight release"); PIGTV_CI_PRODUCT_ID picks the product
-when the account has more than one.
+when the account has more than one. Both may also be set in the env file.
 """
-import base64, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
-WORKFLOW = os.environ.get("PIGTV_CI_WORKFLOW", "TestFlight release")
+FOUND, ERROR, NONE, UNCLEAR = 0, 2, 3, 4
 
 
-def die(msg):
-    print(f"asc-ci: {msg}", file=sys.stderr)
-    sys.exit(2)
+class Fail(Exception):
+    """A fixed, key-free message and the exit code it maps to."""
+    def __init__(self, msg, code=ERROR):
+        super().__init__(msg)
+        self.code = code
 
 
 def load_env():
@@ -32,10 +38,14 @@ def load_env():
                 os.environ.setdefault(k.strip(), os.path.expandvars(v.strip().strip("'\"")))
     for k in ("PIGTV_ASC_KEY_ID", "PIGTV_ASC_ISSUER_ID", "PIGTV_ASC_KEY_PATH"):
         if not os.environ.get(k):
-            die(f"{k} is not set (environment or ~/.pigtv-testflight.env)")
+            raise Fail(f"{k} is not set (environment or ~/.pigtv-testflight.env)")
     os.environ["PIGTV_ASC_KEY_PATH"] = os.path.expanduser(os.environ["PIGTV_ASC_KEY_PATH"])
     if not os.path.isfile(os.environ["PIGTV_ASC_KEY_PATH"]):
-        die("no API key file at PIGTV_ASC_KEY_PATH")
+        raise Fail("no API key file at PIGTV_ASC_KEY_PATH")
+
+
+def workflow_name():
+    return os.environ.get("PIGTV_CI_WORKFLOW", "TestFlight release")
 
 
 def b64(data):
@@ -58,89 +68,146 @@ def der_to_raw(der):
 
 
 def token():
-    now = int(time.time())
-    head = b64(json.dumps({"alg": "ES256", "kid": os.environ["PIGTV_ASC_KEY_ID"], "typ": "JWT"}).encode())
-    body = b64(json.dumps({"iss": os.environ["PIGTV_ASC_ISSUER_ID"], "iat": now, "exp": now + 1200,
-                           "aud": "appstoreconnect-v1"}).encode())
-    signing_input = f"{head}.{body}".encode()
-    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.environ["PIGTV_ASC_KEY_PATH"]],
-                         input=signing_input, capture_output=True, check=True).stdout
-    return f"{head}.{body}.{b64(der_to_raw(sig))}"
+    try:
+        now = int(time.time())
+        head = b64(json.dumps({"alg": "ES256", "kid": os.environ["PIGTV_ASC_KEY_ID"], "typ": "JWT"}).encode())
+        body = b64(json.dumps({"iss": os.environ["PIGTV_ASC_ISSUER_ID"], "iat": now, "exp": now + 1200,
+                               "aud": "appstoreconnect-v1"}).encode())
+        signing_input = f"{head}.{body}".encode()
+        sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.environ["PIGTV_ASC_KEY_PATH"]],
+                             input=signing_input, capture_output=True, check=True).stdout
+        return f"{head}.{body}.{b64(der_to_raw(sig))}"
+    except Exception:
+        raise Fail("could not sign the API token") from None
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a 3xx then surfaces as an HTTPError: the token never follows a redirect
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def api_url(path):
+    url = path if path.startswith("http") else API + path
+    p = urllib.parse.urlsplit(url)
+    if p.scheme != "https" or p.netloc != "api.appstoreconnect.apple.com":
+        raise Fail("refusing a URL outside https://api.appstoreconnect.apple.com")
+    return url
 
 
 def call(method, path, body=None):
-    url = path if path.startswith("http") else API + path
+    url = api_url(path)
+    where = urllib.parse.urlsplit(url).path
     req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body else None,
                                  headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with OPENER.open(req, timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        die(f"{method} {urllib.parse.urlparse(url).path} -> HTTP {e.code}: {e.read().decode()[:400]}")
+        raise Fail(f"{method} {where} -> HTTP {e.code}") from None
+    except Exception:
+        raise Fail(f"{method} {where} failed (network or unreadable answer)") from None
 
 
 def pages(path):
     while path:
         page = call("GET", path)
-        yield from page.get("data", [])
-        path = page.get("links", {}).get("next")
+        if not isinstance(page.get("data"), list):
+            raise Fail("unexpected API answer")
+        yield page
+        path = (page.get("links") or {}).get("next")
+
+
+def items(path):
+    for page in pages(path):
+        yield from page["data"]
 
 
 def product():
     if os.environ.get("PIGTV_CI_PRODUCT_ID"):
         return os.environ["PIGTV_CI_PRODUCT_ID"]
-    ids = [p["id"] for p in pages("/v1/ciProducts?limit=200")]
+    ids = [p["id"] for p in items("/v1/ciProducts?limit=200")]
     if len(ids) != 1:
-        die(f"{len(ids)} Xcode Cloud products: set PIGTV_CI_PRODUCT_ID")
+        raise Fail(f"{len(ids)} Xcode Cloud products: set PIGTV_CI_PRODUCT_ID")
     return ids[0]
 
 
 def workflow(pid):
-    for w in pages(f"/v1/ciProducts/{pid}/workflows?limit=200"):
-        if w["attributes"].get("name") == WORKFLOW:
+    for w in items(f"/v1/ciProducts/{pid}/workflows?limit=200"):
+        if w["attributes"].get("name") == workflow_name():
             return w["id"]
-    die(f'no workflow named "{WORKFLOW}"')
+    raise Fail(f'no workflow named "{workflow_name()}"')
 
 
-def show(run):
-    a = run["attributes"]
-    print(f"run {a.get('number')} {run['id']} {a.get('executionProgress')}/{a.get('completionStatus') or '-'}")
+def describe(run):
+    a = run.get("attributes") or {}
+    return f"run {a.get('number')} {run['id']} {a.get('executionProgress')}/{a.get('completionStatus') or '-'}"
 
 
-def find(tag, sha):
-    wid = workflow(product())
-    page = call("GET", f"/v1/ciWorkflows/{wid}/buildRuns?limit=20&include=sourceBranchOrTag")
-    refs = {r["id"]: r["attributes"].get("name") for r in page.get("included", [])
-            if r["type"] == "scmGitReferences"}
-    for run in page.get("data", []):
-        ref = (run.get("relationships", {}).get("sourceBranchOrTag", {}).get("data") or {}).get("id")
-        commit = (run["attributes"].get("sourceCommit") or {}).get("commitSha", "")
-        if refs.get(ref) == tag or (sha and commit == sha):
-            show(run)
-            return 0
-    return 1
+def run_for_tag(wid, tag):
+    """Every run of the workflow, all pages, matched on the run's own git reference being refs/tags/<tag>."""
+    want = f"refs/tags/{tag}"
+    for page in pages(f"/v1/ciWorkflows/{wid}/buildRuns?limit=200&include=sourceBranchOrTag"):
+        refs = {r["id"] for r in page.get("included", []) if r.get("type") == "scmGitReferences"
+                and (r.get("attributes") or {}).get("canonicalName") == want}
+        for run in page["data"]:
+            ref = ((run.get("relationships") or {}).get("sourceBranchOrTag") or {}).get("data") or {}
+            if ref.get("id") in refs:
+                return run
+    return None
+
+
+def find(tag):
+    run = run_for_tag(workflow(product()), tag)
+    if run:
+        print(describe(run))
+        return FOUND
+    return NONE
 
 
 def start(tag):
     pid = product()
     wid = workflow(pid)
-    repos = call("GET", f"/v1/ciProducts/{pid}/primaryRepositories").get("data", [])
+    repos = call("GET", f"/v1/ciProducts/{pid}/primaryRepositories").get("data") or []
     if len(repos) != 1:
-        die(f"{len(repos)} primary repositories for the product")
-    ref = next((r["id"] for r in pages(f"/v1/scmRepositories/{repos[0]['id']}/gitReferences?limit=200")
-                if r["attributes"].get("canonicalName") == f"refs/tags/{tag}"), None)
+        raise Fail(f"{len(repos)} primary repositories for the product")
+    ref = next((r["id"] for r in items(f"/v1/scmRepositories/{repos[0]['id']}/gitReferences?limit=200")
+                if (r.get("attributes") or {}).get("canonicalName") == f"refs/tags/{tag}"), None)
     if not ref:
-        die(f"App Store Connect does not see refs/tags/{tag} yet")
-    run = call("POST", "/v1/ciBuildRuns", {"data": {"type": "ciBuildRuns", "relationships": {
-        "workflow": {"data": {"type": "ciWorkflows", "id": wid}},
-        "sourceBranchOrTag": {"data": {"type": "scmGitReferences", "id": ref}}}}})["data"]
-    show(run)
-    return 0
+        raise Fail(f"App Store Connect does not see refs/tags/{tag} yet")
+    run = run_for_tag(wid, tag)  # the last check, right before starting (no lock: one person releases)
+    if run:
+        print(describe(run))
+        return FOUND
+    try:
+        answer = call("POST", "/v1/ciBuildRuns", {"data": {"type": "ciBuildRuns", "relationships": {
+            "workflow": {"data": {"type": "ciWorkflows", "id": wid}},
+            "sourceBranchOrTag": {"data": {"type": "scmGitReferences", "id": ref}}}}})
+        run = answer["data"]
+        if run.get("type") != "ciBuildRuns" or not run.get("id"):
+            raise ValueError
+        print(describe(run))
+        return FOUND
+    except Exception:
+        raise Fail("the start request was sent but its answer is unclear: check App Store Connect", UNCLEAR) from None
+
+
+def main(argv):
+    if len(argv) != 3 or argv[1] not in ("find", "start") or not argv[2].startswith("tf/") \
+            or not argv[2][3:].isdigit():
+        raise Fail("usage: asc-ci.py find|start tf/<build>")
+    load_env()
+    return find(argv[2]) if argv[1] == "find" else start(argv[2])
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("find", "start"):
-        die("usage: asc-ci.py find <tag> <sha> | start <tag>")
-    load_env()
-    sys.exit(find(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "") if sys.argv[1] == "find"
-             else start(sys.argv[2]))
+    try:
+        sys.exit(main(sys.argv))
+    except Fail as f:
+        print(f"asc-ci: {f}", file=sys.stderr)
+        sys.exit(f.code)
+    except Exception as e:
+        print(f"asc-ci: unexpected error ({type(e).__name__})", file=sys.stderr)
+        sys.exit(ERROR)

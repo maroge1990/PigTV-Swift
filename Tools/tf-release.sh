@@ -7,44 +7,60 @@
 #   sh Tools/tf-release.sh 412     # tag tf/412 must exist locally (annotated, on a commit already in origin/main)
 #
 # The tag push goes through the normal pre-push gate hook. The API calls run Tools/asc-ci.py here when
-# ~/.pigtv-testflight.env exists, otherwise on the Mac over `ssh mac` (the key stays there, never printed).
-# TF_TAG_DELAY (60), TF_WAIT (300) and TF_POLL (30) are seconds.
+# ~/.pigtv-testflight.env exists (or TF_ASC_LOCAL=1), otherwise on the Mac over `ssh mac` (the key stays there).
+# A run is started only after a clean "none found"; any error stops the script. TF_TAG_DELAY (60),
+# TF_WAIT (300) and TF_POLL (30) are whole seconds; TF_POLL must be at least 1. Tools/test-tf-release.sh tests it.
 
 set -eu
 cd "$(dirname "$0")/.."
+usage() { echo "usage: sh Tools/tf-release.sh <build number>" >&2; exit 2; }
 
-build=${1:-}
-case "$build" in ''|*[!0-9]*) echo "usage: sh Tools/tf-release.sh <build number>" >&2; exit 2 ;; esac
-tag="tf/$build"
+[ $# -eq 1 ] || usage
+build=$1
+case "$build" in ''|*[!0-9]*) usage ;; esac
 delay=${TF_TAG_DELAY:-60} wait=${TF_WAIT:-300} poll=${TF_POLL:-30}
+for v in "$delay" "$wait" "$poll"; do
+    case "$v" in ''|*[!0-9]*) echo "tf-release: TF_TAG_DELAY, TF_WAIT and TF_POLL are whole seconds" >&2; exit 2 ;; esac
+done
+[ "$poll" -ge 1 ] || { echo "tf-release: TF_POLL must be at least 1" >&2; exit 2; }
+tag="tf/$build"
 
 [ "$(git cat-file -t "refs/tags/$tag" 2>/dev/null)" = tag ] || { echo "tf-release: $tag is not an annotated local tag" >&2; exit 1; }
+obj=$(git rev-parse "refs/tags/$tag")
 sha=$(git rev-parse "$tag^{commit}")
 git fetch -q origin main
 git merge-base --is-ancestor "$sha" origin/main || { echo "tf-release: $sha is not in origin/main yet: push main first" >&2; exit 1; }
 
 asc() {
-    if [ -f "$HOME/.pigtv-testflight.env" ]; then python3 Tools/asc-ci.py "$@"
+    if [ "${TF_ASC_LOCAL:-}" = 1 ] || [ -f "$HOME/.pigtv-testflight.env" ]; then python3 Tools/asc-ci.py "$@"
     else ssh mac python3 - "$@" < Tools/asc-ci.py; fi
 }
 
-if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-    echo "tf-release: $tag is already on origin; checking its run"
+remote=$(git ls-remote --tags origin "refs/tags/$tag") || { echo "tf-release: cannot read origin's tags" >&2; exit 1; }
+if [ -n "$remote" ]; then
+    [ "${remote%%[[:space:]]*}" = "$obj" ] || { echo "tf-release: origin's $tag is a different tag object than the local one: stopping" >&2; exit 1; }
+    echo "tf-release: $tag is already on origin (same tag object); checking its run"
 else
     echo "tf-release: waiting ${delay}s after main before pushing $tag alone"
     sleep "$delay"
-    git push origin "refs/tags/$tag"
+    git push --no-follow-tags origin "$obj:refs/tags/$tag"
 fi
 
 waited=0
 while [ "$waited" -lt "$wait" ]; do
     sleep "$poll"; waited=$((waited + poll))
-    set +e; out=$(asc find "$tag" "$sha"); rc=$?; set -e
-    [ "$rc" -eq 0 ] && { echo "tf-release: Xcode Cloud started $tag: $out"; exit 0; }
-    [ "$rc" -eq 1 ] || exit "$rc"
-    echo "tf-release: no run for $tag after ${waited}s"
+    rc=0; out=$(asc find "$tag") || rc=$?
+    case "$rc" in
+        0) echo "tf-release: Xcode Cloud started $tag: $out"; exit 0 ;;
+        3) echo "tf-release: no run for $tag after ${waited}s" ;;
+        *) echo "tf-release: could not check App Store Connect (exit $rc): stopping, nothing started" >&2; exit 1 ;;
+    esac
 done
 
 echo "tf-release: none in ${wait}s; starting one through the API"
-out=$(asc start "$tag")
-echo "tf-release: started $tag: $out"
+rc=0; out=$(asc start "$tag") || rc=$?
+case "$rc" in
+    0) echo "tf-release: $tag: $out" ;;
+    4) echo "tf-release: the start answer was unclear: check App Store Connect before running this again" >&2; exit 1 ;;
+    *) echo "tf-release: could not start a run (exit $rc): check App Store Connect" >&2; exit 1 ;;
+esac
