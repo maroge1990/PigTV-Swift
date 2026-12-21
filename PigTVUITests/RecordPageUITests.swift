@@ -202,6 +202,14 @@ final class RecordPageUITests: XCTestCase {
         XCTAssertTrue(app.buttons["record.cancelRecording"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["record.cancelRecording"].label.hasPrefix("Stop recording"), app.buttons["record.cancelRecording"].label)
         XCTAssertTrue(any["record.state"].label.contains("Recording now"), any["record.state"].label)
+        // Audit B2 (Mark, 21 Dec): Stop asks first; Menu keeps recording and the page stays.
+        focus(app, "record.cancelRecording")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["What it has recorded so far is kept."].waitForExistence(timeout: 5), "Stop did not ask first")
+        attach(app, "record-change-stop-question")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { app.buttons["record.cancelRecording"].isHittable }, "the page closed")
+        XCTAssertFalse(any["undo.toast"].exists, "nothing was stopped")
     }
 
     /// The schedule ends while the page is open: Cancel recording is off, Extra time opens nothing, and the page says why.

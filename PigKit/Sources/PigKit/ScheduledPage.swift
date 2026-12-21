@@ -119,6 +119,8 @@ struct ScheduledPage: View {
     @State private var cardWidth: CGFloat = 0
     /// #12 (D-42): the losing schedule whose "Record this one instead" is being confirmed.
     @State private var choosing: ScheduledRecording?
+    /// B2: the recording in progress whose Stop is being confirmed.
+    @State private var stopping: ScheduledRecording?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -165,9 +167,14 @@ struct ScheduledPage: View {
                 .accessibilityIdentifier("scheduled.card")
                 .task { await model.reloadRules() }
                 .modifier(ScheduledChoice(model: model, choosing: $choosing))
+                .stopRecordingQuestion($stopping, stop: stop)
         } else {
             page
         }
+    }
+
+    private func stop(_ item: ScheduledRecording) {
+        Task { await model.cancelCommitted(item) }
     }
 
     private var page: some View {
@@ -185,6 +192,7 @@ struct ScheduledPage: View {
         .accessibilityIdentifier("scheduled.page")
         .task { await model.reloadRules() }
         .modifier(ScheduledChoice(model: model, choosing: $choosing))
+        .stopRecordingQuestion($stopping, stop: stop)
     }
 
     private var content: some View {
@@ -274,6 +282,7 @@ struct ScheduledPage: View {
                 ScheduleRow(item: item, all: model.schedules, rule: ScheduledRows.ruleChip(item, rules: rules),
                             compact: compact, busy: actions.mutationBusy,
                             cancel: {
+                                if item.status == "recording" { stopping = item; return }
                                 // 1.4.2 (item 9): a game waiting for its channel is its rule: Cancel removes it, with Undo.
                                 if let rule = PendingGames.rule(of: item, in: rules) {
                                     model.removeRuleWithUndo(rule, presenter: presenter)
@@ -306,8 +315,8 @@ struct ScheduledPage: View {
     }
 }
 
-/// "Record this one instead" (#12) still asks first: it makes another recording wait. Every other action on the page acts
-/// at once with the 10 s Undo (Apple 122).
+/// "Record this one instead" (#12) still asks first: it makes another recording wait. So does stopping a recording in
+/// progress (B2). Every other action on the page acts at once with the 10 s Undo (Apple 122).
 private struct ScheduledChoice: ViewModifier {
     let model: BrowseModel
     @Binding var choosing: ScheduledRecording?
