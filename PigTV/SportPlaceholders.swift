@@ -5,35 +5,6 @@ import SwiftUI
 // the session tiles, the scoreboard), so nothing jumps when the content arrives. Neutral shapes only: no words, scores,
 // clocks or names. Each is wrapped in `PigLoadingPage` by its page.
 
-/// The Sport banner's shape: the hero's words and buttons on the left, the list on the right.
-struct SportBannerPlaceholder: View {
-    var list = true
-
-    var body: some View {
-        PigPlaceholderBlock(height: SportBannerMetrics.height, radius: SportBannerMetrics.radius) {
-            HStack(alignment: .top, spacing: SportBannerMetrics.gap) {
-                VStack(alignment: .leading, spacing: PigSpacing.s) {
-                    PigPlaceholderBar(width: 420)
-                    PigPlaceholderBar(width: 560, height: PigPlaceholderMetrics.title)
-                    PigPlaceholderBar(width: 180)
-                    HStack(spacing: PigSpacing.m) {
-                        PigPlaceholderChip(width: 160)
-                        PigPlaceholderChip(width: 300)
-                    }
-                    .padding(.top, PigSpacing.s)
-                }
-                if list {
-                    VStack(alignment: .leading, spacing: PigSpacing.s) {
-                        PigPlaceholderBar(width: 380)
-                        PigPlaceholderRows(count: 3)
-                    }
-                    .frame(width: SportBannerMetrics.listWidth)
-                }
-            }
-        }
-    }
-}
-
 /// A row that scrolls sideways in the real page (a rail, Formula 1's session tiles): fixed, so its shapes past the edge
 /// are cut off and the row is only as wide as the page gives it.
 struct PigPlaceholderRail<Content: View>: View {

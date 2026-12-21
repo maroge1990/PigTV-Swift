@@ -550,10 +550,6 @@ final class APIClient {
     private nonisolated static func onMainThread() -> Bool { Thread.isMainThread }
     #endif
 
-    func guidePage(query: [URLQueryItem]) async throws -> GuidePage {
-        try await sizedGuidePage(query: query).page
-    }
-
     /// A guide page and its body's size in bytes as received (after any transfer decoding): the speed figures'
     /// `firstPageBytes` (#360/#361, GuidePerf).
     func sizedGuidePage(query: [URLQueryItem]) async throws -> (page: GuidePage, bytes: Int) {
@@ -637,12 +633,6 @@ final class APIClient {
         guard let (_, response) = try? await session.data(for: probe), let http = response as? HTTPURLResponse,
               http.statusCode == 200, http.url == download.url else { return nil }
         return max(0, http.expectedContentLength)
-    }
-
-    /// "bytes 0-0/12345" → 12345.
-    nonisolated static func totalSize(contentRange: String?) -> Int64? {
-        guard let contentRange, let slash = contentRange.lastIndex(of: "/") else { return nil }
-        return Int64(contentRange[contentRange.index(after: slash)...].trimmingCharacters(in: .whitespaces))
     }
 
     /// #374: which saved credential this client signs in with (a hash, never the token): the offline downloads are shown

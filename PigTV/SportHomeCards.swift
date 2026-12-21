@@ -209,32 +209,6 @@ struct SportCompetitionLogo: View {
     }
 }
 
-/// The top line: the competition at the left; at the right the live status (red dot, red words), a stage or day.
-struct SportHomeTopLine: View {
-    let left: String?
-    var right: String? = nil
-    var live = false
-    var mark: PigRecordingState? = nil
-    let metrics: SportHomeCardMetrics
-
-    var body: some View {
-        HStack(spacing: PigSpacing.xs) {
-            if let left { Text(left).foregroundStyle(Color.pigSecondary).lineLimit(1) }
-            Spacer(minLength: PigSpacing.s)
-            if let mark { PigRecordingMark(state: mark, size: metrics.mark) }
-            if live {
-                Circle().fill(Color.pigDanger).frame(width: metrics.liveDot, height: metrics.liveDot)
-                    .accessibilityHidden(true)
-            }
-            if let right {
-                Text(right).foregroundStyle(live ? Color.pigLiveText : Color.pigSecondary)
-                    .fontWeight(live ? .semibold : .regular).pigFigures().lineLimit(1).layoutPriority(1)
-            }
-        }
-        .font(.system(size: metrics.topLine))
-    }
-}
-
 /// One side: badge, name, the followed star after it (Q2: `SportFollowStar`), and on a live card its score (cricket: the
 /// batting side's overs beside it).
 struct SportHomeSideRow: View {

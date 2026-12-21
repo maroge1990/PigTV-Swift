@@ -7,27 +7,21 @@ import SwiftUI
 
 enum PlayerMetrics {
     #if os(tvOS)
-    static let tuningLogo = CGSize(width: 200, height: 110)
     // Brand 1.8 §15 (#279): no text under 23 pt on the television (rowIcon is a symbol).
-    static let tuningName: CGFloat = 24, tuningTitle: CGFloat = 32, tuningDetail: CGFloat = 23
-    static let tuningNext: CGFloat = 23, tuningBar: CGFloat = 360, tuningPadding: CGFloat = 48, tuningWidth: CGFloat = 720
+    static let tuningNext: CGFloat = 23, tuningPadding: CGFloat = 48, tuningWidth: CGFloat = 720
     static let rowLogo = CGSize(width: 120, height: 66)
     static let rowName: CGFloat = 23, rowNumber: CGFloat = 23, rowTitle: CGFloat = 24, rowIcon: CGFloat = 16
     static let rowPadding = CGSize(width: 16, height: 10), rowRadius = PigRadius.compact, rowBar: CGFloat = 4
     /// #334: a live game row's score bug, in fixed columns (badge, team code, score) so the divider after it is at the
     /// same x on every row.
-    static let gameBadge: CGFloat = 28, gameCode: CGFloat = 72, gameScore: CGFloat = 52, gameDivider: CGFloat = 2
+    static let gameBadge: CGFloat = 28
     #else
-    static let tuningLogo = CGSize(width: 150, height: 84)
-    static let tuningName: CGFloat = 17, tuningTitle: CGFloat = 22, tuningDetail: CGFloat = 14
-    static let tuningNext: CGFloat = 13, tuningBar: CGFloat = 260, tuningPadding: CGFloat = 28, tuningWidth: CGFloat = 440
+    static let tuningNext: CGFloat = 13, tuningPadding: CGFloat = 28, tuningWidth: CGFloat = 440
     static let rowLogo = CGSize(width: 92, height: 52)
     static let rowName: CGFloat = 14, rowNumber: CGFloat = 12, rowTitle: CGFloat = 17, rowIcon: CGFloat = 13
     static let rowPadding = CGSize(width: 12, height: 8), rowRadius = PigRadius.compact, rowBar: CGFloat = 3
-    static let gameBadge: CGFloat = 20, gameCode: CGFloat = 44, gameScore: CGFloat = 32, gameDivider: CGFloat = 1
+    static let gameBadge: CGFloat = 20
     #endif
-    /// The score bug's width: its three columns and the two gaps between them.
-    static var gameBug: CGFloat { gameBadge + gameCode + gameScore + 2 * PigSpacing.s }
 }
 
 /// Pure text and numbers for the player's overlays (tested in
@@ -607,7 +601,6 @@ nonisolated enum PlayerGames {
     static let header = "Live games"
     static let channelsHeader = "Channels"
     static let noOthers = "No other games live"
-    static let recordingTag = "Recording"
 
     /// A game picked from the list is no longer on air on its channel.
     static func notOnAir(_ title: String) -> String { "\(title) isn’t on air now" }

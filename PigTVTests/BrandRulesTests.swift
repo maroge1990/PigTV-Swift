@@ -220,7 +220,6 @@ final class BrandRulesTests: XCTestCase {
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
         "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
-        "SportHomeHeadingStyle",
         "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
         "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
@@ -451,7 +450,7 @@ final class BrandRulesTests: XCTestCase {
         let player = try XCTUnwrap(files.first { $0.file == "PlayerShared.swift" })
         let tvPlayer = SourceFile(file: player.file, code: Self.tvOSCode(player.code))
         let metrics = try XCTUnwrap(Self.block(after: #"enum\s+PlayerMetrics\b"#, in: tvPlayer.code), "PlayerMetrics was not found")
-        let textNames: Set = ["tuningName", "tuningTitle", "tuningDetail", "tuningNext", "rowName", "rowNumber", "rowTitle"]
+        let textNames: Set = ["tuningNext", "rowName", "rowNumber", "rowTitle"]
         let playerSizes = Self.sizeConstants(in: metrics.body).filter { textNames.contains($0.name) }
         XCTAssertEqual(Set(playerSizes.map(\.name)), textNames, "the player's text sizes were not all read")
         found += playerSizes.filter { $0.value < Self.tvMinimumText }.map { tvPlayer.line(metrics.offset + $0.offset) }
@@ -723,7 +722,6 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
-        ("SportFrontPhonePage.swift", "Text(score)", 1), ("SportPhonePage.swift", "Text(score)", 1),
         ("CricketPageView.swift", "Text(score)", 1), ("SportPageParts.swift", "Text(score)", 1),
         ("SportEventsViews.swift", "Text(games)", 1), ("SportEventsViews.swift", "Text(toPar)", 1),
         ("SportMotorViews.swift", "Text(points)", 1), ("SportMotorViews.swift", "Text(String(row.pos))", 1),

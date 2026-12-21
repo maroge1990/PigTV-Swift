@@ -44,10 +44,6 @@ nonisolated enum BrandLayout {
     nonisolated struct LockupGeometry: Sendable {
         let canvas: CGSize
         let pigInk: CGRect
-        /// How far the canvas centre is from the pig's centre, in units of the pig's ink width (to centre the pig).
-        var canvasCentreFromPig: CGPoint {
-            CGPoint(x: (canvas.width / 2 - pigInk.midX) / pigInk.width, y: (canvas.height / 2 - pigInk.midY) / pigInk.width)
-        }
     }
     static func lockup(_ kind: LockupKind) -> LockupGeometry {
         switch kind {

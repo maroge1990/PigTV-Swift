@@ -933,8 +933,6 @@ final class BrowseModel: ObservableObject {
     var eventPagesEnabled: Bool { client.info?.features.sportPageEvents == true }
     /// C-R (#21, D-39): the Sport front page (the Sport tab).
     private(set) lazy var sportFront = SportFrontModel(client: client)
-    /// C-Z (#21): the front page's banners, only with the server's `sportFrontBanners` flag.
-    var sportFrontBannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
     /// #232: the minute pass has asked for the account's Hide scores for the Top Shelf this session (`AppFreshness`).
     var topShelfPreferencesAsked = false
     /// #214: the Sport tab's pushed sport pages (the tab bar returns it to the front page).
@@ -2349,10 +2347,6 @@ final class BrowseModel: ObservableObject {
             actionError = Self.actionText(PageWords.ruleDeleteFailed, error)
             return false
         }
-    }
-
-    func detectAds(_ item: Recording) async {
-        await mutate("recordings/\(item.id)/detect-ads", method: "POST", success: "Commercial-break analysis queued.")
     }
 
     private func mutate(_ path: String, method: String, success: String) async {

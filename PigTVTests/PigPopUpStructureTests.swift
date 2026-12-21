@@ -44,7 +44,7 @@ final class PigPopUpStructureTests: XCTestCase {
 
     /// The sites of the iPad's pop-ups: each presents through the host.
     static let hostedSites = ["PigPopUp.swift", "AppPresenter.swift", "RecordingsView.swift", "GuideView.swift",
-                              "SportPages.swift", "SportPadPageLayout.swift", "SportFrontPadPage.swift"]
+                              "SportPages.swift", "SportPadPageLayout.swift"]
 
     /// The iOS code of `text`, without `//` comments.
     static func code(_ text: String) -> [String] {

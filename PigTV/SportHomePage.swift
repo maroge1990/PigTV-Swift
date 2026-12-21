@@ -889,28 +889,6 @@ nonisolated enum SportHomeHeadingMetrics {
     #endif
 }
 
-/// A heading's button: the text alone at rest; on the Apple TV a capsule focus ring round it.
-struct SportHomeHeadingStyle: ButtonStyle {
-    @Environment(\.isFocused) private var focused
-
-    func makeBody(configuration: Configuration) -> some View {
-        #if os(tvOS)
-        configuration.label
-            .foregroundStyle(Color.pigText)
-            .padding(.vertical, PigSpacing.xxs)
-            .pigTarget()
-            .background(focused ? PigFocus.fill : Color.clear, in: Capsule())
-            .pigFocus(focused, in: Capsule(), lift: .control)
-        #else
-        configuration.label
-            .foregroundStyle(Color.pigText)
-            .frame(minHeight: PadMetrics.minTarget)
-            .contentShape(Rectangle())
-            .opacity(PigPress.opacity(pressed: configuration.isPressed))
-        #endif
-    }
-}
-
 /// #432 (Board A, A2; Board B, B2): a lane's full-width button under its cards, with the cards' corner radius (not a
 /// pill). Apple TV (A2-btnfocus): translucent white at rest, the rose fill with dark words when focused, the shared lift
 /// and ring (the primary action's colours, `PigPrimaryButtonStyle`); iPad: the translucent bar with the text colour.

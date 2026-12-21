@@ -79,8 +79,6 @@ final class SportPresenter: ObservableObject {
     func noteFuture(_ game: SportsGame, rule: Int?) {
         futureAnswers[game.id] = .init(basis: game.recordWhenListed?.ruleId, rule: rule)
     }
-    /// The rule this card waits on, this device's answers first.
-    func futureRule(_ game: SportsGame) -> Int? { SportFutureRecord.waiting(game, answered: futureAnswers[game.id]) }
     /// The answer: add or remove the game's `game` rule (C-M). The card says so at its next refresh.
     func answerFuture(_ game: SportsGame) {
         guard let offer = futureOffer(game), let browse = app.browse else { return }
