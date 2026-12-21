@@ -188,7 +188,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   says so and leaves the output on the Mac, in `~/pigtv-build/perf-kept/`, with its path). The perf tier also prints the Mac's model, CPUs, memory, load and the booted simulator: the figures
   are the MacBook simulator's, never the Apple TV's.
 - `TabFlashUITests`: switches tabs in dark and light, failing if a screenshot is over half the wrong colour (the build 32 flash).
-- `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in `PigTV/`
+- `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in the app's code
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
 - `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
 - `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2; 1.20.0 #438 D1): Settings › Sport shows Hide
@@ -286,11 +286,11 @@ What to note for a device run, and on-device diagnostics, are in the server's
 
 ## Measuring on the Apple TV
 
-The simulator cannot say how the tabs and playback feel; the device can. Audit R03 added signposts (`PigTV/PigTVSignpost.swift`,
+The simulator cannot say how the tabs and playback feel; the device can. Audit R03 added signposts (`PigTVSignpost.swift`,
 subsystem = the bundle id, category **Responsiveness**) so Instruments shows each stage.
 - **Measurement (R03).** `PigTVSignpost` (subsystem = bundle id, category "Responsiveness"): `TabSwitch`, `TabFirstFrame`,
   `GuideLoad`/`GuidePage`/`GuideExtend`, #362's `GuideApplyRows`, `GuideCellConfigure`, `GuideFocusMove`, `GuideBodyEval`
-  (event), `GuideFirstScreen` (`PigTV/GuidePerf.swift`), `SportLoad`, `HomeRebuild`, `RecordingsLoad`, `Live*` and
+  (event), `GuideFirstScreen` (`GuidePerf.swift`), `SportLoad`, `HomeRebuild`, `RecordingsLoad`, `Live*` and
   `Recording*` playback stages, `LogoDecoded`. Device profiling: `TESTING.md` → "Measuring on the Apple TV".
 
 1. Build **Release** to the Apple TV from Xcode (Product → Profile, or Run with the Release configuration).

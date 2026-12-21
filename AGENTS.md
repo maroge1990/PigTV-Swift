@@ -5,6 +5,9 @@ extension. The server is `../PigTV`, and its [`AGENTS.md`](../PigTV/AGENTS.md) i
 repos: the session checklist, work tracking in [GitHub Issues](https://github.com/maroge1990/PigTV/issues) (label
 `apple`), reviews, and the test tiers. `docs/archive/` is frozen history, not instructions.
 
+The app's code is in the local package `PigKit/` (`Sources/PigKit`, and `Sources/PigShared`, which the Top Shelf extension
+compiles too); `PigTV/` holds the app target: its entry point, asset catalog, icon and entitlements.
+
 ## Map of the docs
 
 | File | Holds |
@@ -31,6 +34,7 @@ sh Tools/mac-gate.sh record   # record the test impact map (Tools/test-impact-ma
 sh Tools/test.sh visual    # screenshot/appearance UI tests: before a release or a brand change
 sh Tools/test.sh all       # fast, regression and visual; a pass on a clean tree writes .ui-full-passed (the commit)
 sh Tools/test.sh cloud     # the Xcode Cloud plan on an iPhone, as Cloud's Test - iOS: once before every tf tag (1.16.0)
+python3 Tools/upgrade-check.py <old> <new>  # the new build installed over the old keeps the sign-in and settings (Apple TV, iPhone, iPad)
 sh Tools/test.sh perf      # only the speed suites (GuidePerfUITests' GUIDE-SCROLL lines, the 1,000-channel tab switch; TESTING.md)
 
 xcodebuild test -project PigTV.xcodeproj -scheme PigTV \
