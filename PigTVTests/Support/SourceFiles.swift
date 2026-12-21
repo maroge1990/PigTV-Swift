@@ -32,6 +32,8 @@ enum SourceFiles {
             }
             guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw Unreadable(path: url.path) }
             _ = try fileManager.contentsOfDirectory(atPath: url.path)
+            // A folder that lists but cannot be searched (no x bit) would make every named lookup in it read as absent.
+            guard fileManager.isExecutableFile(atPath: url.path) else { throw Unreadable(path: url.path) }
             return true
         }
     }
@@ -343,6 +345,11 @@ final class SourceFilesTests: XCTestCase {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sources.path) }
         XCTAssertThrowsError(try SourceFiles.roots(in: root), "an untraversable PigKit/Sources must not drop the package's roots")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sources.path)
+        // A package folder that can be listed but not searched (0444) holding a duplicate: not a quiet absence either.
+        try Data("x".utf8).write(to: sources.appendingPathComponent("PigKit/PigTVMain.swift"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: sources.appendingPathComponent("PigKit").path)
+        XCTAssertThrowsError(try SourceFiles.roots(in: root), "a listable but unsearchable package folder must fail")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sources.appendingPathComponent("PigKit").path)
         try FileManager.default.removeItem(at: sources.appendingPathComponent("PigKit"))
         try Data("x".utf8).write(to: sources.appendingPathComponent("PigKit"))
         XCTAssertThrowsError(try SourceFiles.roots(in: root)) { error in
