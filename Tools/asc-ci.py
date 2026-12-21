@@ -160,6 +160,7 @@ def run_for_tag(wid, tag, ref_id):
     included reference named refs/tags/<tag>. While App Store Connect does not list the tag's reference, a run
     whose reference the answer does not name is an error, never a miss, so it can't lead to a second run."""
     want = f"refs/tags/{tag}"
+    unnamed = False
     for page in pages(f"/v1/ciWorkflows/{wid}/buildRuns?limit=200&include=sourceBranchOrTag"):
         named = {r["id"]: (r.get("attributes") or {}).get("canonicalName") for r in page.get("included", [])
                  if r.get("type") == "scmGitReferences"}
@@ -167,8 +168,9 @@ def run_for_tag(wid, tag, ref_id):
             ref = (((run.get("relationships") or {}).get("sourceBranchOrTag") or {}).get("data") or {}).get("id")
             if ref and (ref == ref_id or named.get(ref) == want):
                 return run
-            if ref_id is None and ref and ref not in named:
-                raise Fail("a run's git reference is not named in the answer: check App Store Connect")
+            unnamed = unnamed or (ref_id is None and bool(ref) and ref not in named)
+    if unnamed:
+        raise Fail("a run's git reference is not named in the answer: check App Store Connect")
     return None
 
 

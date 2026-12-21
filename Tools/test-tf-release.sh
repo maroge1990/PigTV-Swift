@@ -131,6 +131,12 @@ n = Net.make(WF, PR, GR, bare, ("POST", {"data": {"type": "ciBuildRuns", "id": "
 check("so start posts nothing", (code(a.start, "tf/7"), [m for m, _ in n.seen].count("POST")), (("ret", 0), 0))
 Net.make(WF, PR, ("/gitReferences", {"data": []}), bare)
 check("unnamed reference before the tag is listed is an error", code(a.find, "tf/7")[:2], ("fail", 2))
+mixed = ("/buildRuns", {"data": [
+    {"id": "R0", "attributes": {}, "relationships": {"sourceBranchOrTag": {"data": {"id": "G9"}}}},
+    {"id": "R1", "attributes": {}, "relationships": {"sourceBranchOrTag": {"data": {"id": "G1"}}}}],
+    "included": [{"type": "scmGitReferences", "id": "G1", "attributes": {"canonicalName": "refs/tags/tf/7"}}]})
+Net.make(WF, PR, ("/gitReferences", {"data": []}), mixed)
+check("an unnamed run before ours does not hide ours", code(a.find, "tf/7"), ("ret", 0))
 
 # 4: start checks again, and an unclear answer is 4
 n = Net.make(WF, PR, GR, runs("tf/7"), ("POST", {"data": {"type": "ciBuildRuns", "id": "N"}}))
