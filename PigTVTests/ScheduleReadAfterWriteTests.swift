@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Codex sign-off of #347 (medium): schedule() reloaded the lists by joining a load already in flight, whose scheduled-list
 // GET could have been read before the POST: the new schedule was then missing from the list schedule() returned with

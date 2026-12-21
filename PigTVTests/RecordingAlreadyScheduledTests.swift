@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#329 (C-M): a second schedule of a game that already has an active one (same `gameId`, any channel)
 /// is answered 200 with the existing schedule and `alreadyScheduled: true`; the server makes nothing. The app says so

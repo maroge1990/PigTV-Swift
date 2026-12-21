@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#372: the rule that makes a divider channel a section heading (GuideHeading), where rows sit when some
 /// are headings (GuideGridRowGeometry), and the grid's store. The grid itself and the consumers: GuideHeadingTests.

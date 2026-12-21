@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #36 (Apple 400): zapMs, the press to the first `.playing`, once per play.
 @MainActor

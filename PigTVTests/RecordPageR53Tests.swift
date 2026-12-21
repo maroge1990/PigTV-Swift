@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Round 53, F6 A (TV-TABS-DECISIONS.md): on the Apple TV the Record page's kicker is "Record" in sentence case (it was
 /// "RECORD · LEAGUE", tracked), the league leads the date line, the chosen option is rose words on the 14% rose tint, and

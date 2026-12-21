@@ -10,8 +10,8 @@ import SwiftUI
 import AVKit
 #endif
 
-@main
-struct PigTVApp: App {
+// Restructure (phase 2): the app target's entry point (PigTV/PigTVMain.swift) runs this; it is PigKit's only public type.
+public struct PigTVApp: App {
     #if os(tvOS)
     // AVKit must be loaded on tvOS even though no AVKit player is used any more:
     // `UIWindow.avDisplayManager` (HDR / frame-rate switching in PlayerLayerView)
@@ -21,7 +21,7 @@ struct PigTVApp: App {
     // (test block 1.9). The app target links AVKit explicitly for tvOS
     // (OTHER_LDFLAGS[sdk=appletv*] = -framework AVKit); a class reference alone
     // was stripped. A test asserts the categories exist.
-    init() {
+    public init() {
         _ = AVPlayerViewController.self
         TabBarStyle.apply()
     }
@@ -29,7 +29,7 @@ struct PigTVApp: App {
 
     #if os(iOS)
     // 1.8.0 (iPad parity): the layout rules read the device's idiom from here (`PadIdiom`).
-    init() {
+    public init() {
         PadIdiom.detect()
     }
 
@@ -39,7 +39,7 @@ struct PigTVApp: App {
 
     // Appearance is owned by ContentView (a View), where an @AppStorage change
     // re-renders immediately; the Settings test screen sets its own.
-    var body: some Scene {
+    public var body: some Scene {
         WindowGroup {
             // Build 32: the window itself is the page colour (PageBackdrop.swift).
             root.background(WindowBackdrop().accessibilityHidden(true))

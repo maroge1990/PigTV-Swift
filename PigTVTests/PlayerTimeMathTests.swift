@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // C-E: Start over and the programme timeline under an hours-long window.
 final class PlayerTimeMathTests: XCTestCase {

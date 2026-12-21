@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // The resume helper (server values vs this device's key), the Recordings
 // page's continue-watching list and the needs-attention count.

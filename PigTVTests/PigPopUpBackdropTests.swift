@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.6.2 (item 26, Mark 09:33Z): every pop-up's backdrop keeps the page readable behind the card. 1.12.0 (item 1, S16,
 /// Mark 14 Dec): on the Apple TV it is the iPad's standard, the page blurred 6 pt under a 15 % media-canvas scrim with no

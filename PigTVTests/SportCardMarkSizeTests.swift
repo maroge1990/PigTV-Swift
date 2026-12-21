@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#310 (iPad; the card is shared with Apple TV and iPhone): a game card with a record mark was taller than
 /// the others, because the mark was a row of the card. Every record mark is now an icon in the card's top-trailing corner, so

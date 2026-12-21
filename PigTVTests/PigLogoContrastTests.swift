@@ -1,6 +1,6 @@
 import XCTest
 import CoreGraphics
-@testable import PigTV
+@testable import PigKit
 
 /// #425 (1.19.0, pack §8): a team badge that would vanish on its card gets a subtle neutral backing, that badge only.
 /// Fails before 1.19.0: there was no logo contrast check (`PigContrast` handled only Increase Contrast), so Swansea's black

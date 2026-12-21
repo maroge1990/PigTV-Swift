@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-44 (R5-Front-iPhone, Apple 139): the iPhone front page's words from C-R (`sport-front-0427.json`: Liverpool and
 // Chelsea live, Piastri and Arsenal next, three follows with nothing in 72 hours; Football, Motorsport and Basketball

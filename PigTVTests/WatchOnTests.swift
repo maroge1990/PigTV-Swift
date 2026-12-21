@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #257 (Mark, 8 Nov): a live event carried by several channels offers "Watch on… (N channels)" in the long-press menu,
 /// so the channel is chosen before the player opens. Before, only Record on let you choose another channel.

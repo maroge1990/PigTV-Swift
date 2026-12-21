@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Round 53, F4 B (R53TvRecordings): the Apple TV Recordings tab's lists and words. Before build 471 the TV had the
 /// featured card, a "Ready to watch" rail and a slim Coming up strip.

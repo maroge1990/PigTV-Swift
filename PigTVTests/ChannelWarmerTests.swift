@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// A clock the test moves by hand: `sleep` suspends until `advance` reaches
 /// its deadline, and throws when the task is cancelled (as Task.sleep does).

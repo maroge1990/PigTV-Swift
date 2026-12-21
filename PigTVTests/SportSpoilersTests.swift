@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #278 (audit D5): "are scores hidden on this screen?" has one answer, `SportSpoilers.hidden`. Before, nine places
 /// decided it with three expressions, and the Apple TV front page read the account's preference alone (its header chip

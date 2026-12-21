@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #357 (Codex review of 359-360, medium): the Sport hold menu's quick Record called `schedule()` directly, so it checked
 // only the cached list: with the scheduled list down it still sent the POST, and a cancellation started since the last

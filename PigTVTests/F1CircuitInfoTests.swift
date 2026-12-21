@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 final class F1CircuitInfoTests: XCTestCase {
     func testTheCircuitInfoDecodesTheDarkMap() throws {

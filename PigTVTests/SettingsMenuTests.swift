@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-44 batch 6 (Apple 128): what the Settings menu lists beside its page, and the summary under each item.
 final class SettingsMenuTests: XCTestCase {

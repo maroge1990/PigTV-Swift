@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #54 (Codex review of 394): what a session's end leaves behind. A confirmed refusal (or Sign out) dropped the browse
 /// model but left the shared presenter's page, its queue and the actions waiting for it, which the next session (another

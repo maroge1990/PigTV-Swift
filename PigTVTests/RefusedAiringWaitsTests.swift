@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #357 (Codex review of 359-360, medium): a 409 "cancelling" was kept only by the schedule id it named, and the page
 // finds a cancellation by scanning the rows on show. A schedule made and cancelled on another device after the press

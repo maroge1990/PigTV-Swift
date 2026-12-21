@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-65 (#266): an F1 race listed Sky Sports F1 about a dozen times. The pickers (the Sport event page's channel list,
 // the long-press channel picker, the record page's Record on) now show one row per channel name with a chip per measured

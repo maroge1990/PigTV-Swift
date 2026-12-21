@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.6.2 (item 29, Mark 09:35Z; #329): on the Apple TV record pop-up, a game already set to record (not started) that is
 /// recorded on another channel or quality moves there with `POST recordings/scheduled/:id/move` ("Record on B instead",

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Resume position: server vs local source, the Resume / Start over question
 // and when a position is worth saving.
