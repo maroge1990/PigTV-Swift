@@ -41,10 +41,8 @@ enum SportCardMetrics {
 enum SportSectionMetrics {
     #if os(tvOS)
     static let sectionTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
-    static let sectionLine: Font = .system(size: PigType.caption)
     #else
     static let sectionTitle: Font = .title3.bold()
-    static let sectionLine: Font = .subheadline
     #endif
 }
 

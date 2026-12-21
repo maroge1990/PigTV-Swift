@@ -141,12 +141,6 @@ extension APIClient {
         else { return false }
         return (200..<300).contains(reply.status)
     }
-
-    /// Fire-and-forget by design: failures are ignored, the server decides `watched`.
-    func saveRecordingPosition(id: Int, seconds: Double) async {
-        guard RecordingResume.shouldSave(seconds) else { return }
-        _ = try? await response("recordings/\(id)/position", method: "PUT", body: PositionBody(position_sec: seconds), timeout: 8)
-    }
 }
 
 /// #17: "Play from live" on a recording being made: where it joins its playlist. The last seekable range's end, less the
