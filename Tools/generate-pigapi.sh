@@ -66,10 +66,11 @@ if [ ! -x "$GEN" ]; then
     sleep 5; waited=$((waited + 5))
     [ "$waited" -lt 1800 ] || { echo "$LOCK held for 30 min; remove it if no build is running" >&2; exit 1; }
   done
-  trap 'rm -rf "$WORK"; rmdir "$LOCK" 2>/dev/null || true' EXIT
+  STAGE="$(mktemp -d "$CACHE_ROOT/.staging.XXXXXX")"   # same filesystem as the cache, so the publish is a rename
+  trap 'rm -rf "$WORK" "$STAGE"; rmdir "$LOCK" 2>/dev/null || true' EXIT
   if [ ! -x "$GEN" ]; then   # another run may have built it while this one waited
     rm -rf "$CACHE"
-    BUILD="$WORK/generator"
+    BUILD="$STAGE/generator"
     git clone -q --depth 1 --branch "$GENERATOR_VERSION" "$GENERATOR_REPO" "$BUILD"
     got="$(git -C "$BUILD" rev-parse HEAD)"
     [ "$got" = "$GENERATOR_COMMIT" ] || { echo "tag $GENERATOR_VERSION is $got, expected $GENERATOR_COMMIT" >&2; exit 1; }
@@ -77,6 +78,7 @@ if [ ! -x "$GEN" ]; then
     (cd "$BUILD" && swift build -c release --force-resolved-versions --product swift-openapi-generator >&2)
     mv "$BUILD" "$CACHE"
   fi
+  rm -rf "$STAGE"
   rmdir "$LOCK"
   trap 'rm -rf "$WORK"' EXIT
   [ -x "$GEN" ] || { echo "no generator at $GEN after the build" >&2; exit 1; }
