@@ -50,7 +50,26 @@ FULL = [r"^PigTVUITests/(?!.*UITests\.swift$)", r"\.xctestplan$", r"^Tools/(test
         r"test-contracts\.sh|RunContractChecks\.swift)$", r"^PigTV/Assets\.xcassets/", r"^PigTV\.xcodeproj/xcshareddata/",
         r"\.plist$", r"\.entitlements$", r"^Shared/", r"^PigTVTopShelf/"]
 # Speed suites: only the perf tier runs them (Tools/test.sh PERF).
-NEVER = {"GuidePerfUITests"}
+PERF_SUITES = {"GuidePerfUITests"}
+
+
+def _test_sh_list(name, root=None):
+    """A suite list from Tools/test.sh (VISUAL=...), the one place it is kept; empty if unreadable."""
+    try:
+        with open(os.path.join(root or ROOT, "Tools", "test.sh"), encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r'^%s="(.*)"\s*$' % name, line)
+                if m:
+                    return set(m.group(1).split())
+    except OSError:
+        pass
+    return set()
+
+
+# Mark (21 Dec, "both trims"): the screenshot suites (Tools/test.sh VISUAL) run only in the visual pass, never in the
+# changed gate, selected or full. With the speed suites, they are never selected here.
+VISUAL_SUITES = _test_sh_list("VISUAL")
+NEVER = PERF_SUITES | VISUAL_SUITES
 
 
 def git(*args):

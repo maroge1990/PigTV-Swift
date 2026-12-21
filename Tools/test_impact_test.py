@@ -176,6 +176,26 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(s["IPadSettingsSportPopUpsUITests"]["os"], {"tvOS", "iOS"})
         self.assertEqual(s["SettingsSportPopUpsUITests"]["os"], {"tvOS"})
 
+    def test_screenshot_suites_are_never_selected_by_the_changed_gate(self):
+        # Mark (21 Dec, "both trims"): a change a screenshot suite ran plus a regular suite selects only the regular one,
+        # and the full fallback names no screenshot suite. Before: both selected it.
+        self.assertIn("SportReorderShotsUITests", ti.VISUAL_SUITES)
+        suites = dict(SUITES, SportReorderShotsUITests={"file": "PigTVUITests/SportReorderShotsUITests.swift", "os": {"tvOS"}})
+        mapping = {"version": 1, "commit": "abc", "platforms": dict(MAP["platforms"])}
+        tv = dict(MAP["platforms"]["tvos"])
+        tv["suites"] = dict(tv["suites"], SportReorderShotsUITests=["PigTV/Sport.swift"])
+        mapping["platforms"]["tvos"] = tv
+        r = ti.plan(["PigTV/Sport.swift"], mapping, suites)
+        self.assertEqual(r["tvos"]["run"], ["SportUITests"])
+        full = ti.plan(None, None, suites)
+        self.assertNotIn("SportReorderShotsUITests", full["tvos"]["run"])
+        self.assertIn("SportUITests", full["tvos"]["run"])
+
+    def test_the_screenshot_list_is_read_from_test_sh(self):
+        visual = ti._test_sh_list("VISUAL")
+        self.assertTrue({"GuideScreensUITests", "BrandSplashUITests", "PigTVUITestsLaunchTests"} <= visual, visual)
+        self.assertEqual(ti._test_sh_list("NO_SUCH_LIST"), set())
+
     def test_relative_paths_come_only_from_the_run_root(self):
         self.assertEqual(ti._relative("/r/src/PigTV/Guide.swift", "/r/src"), "PigTV/Guide.swift")
         self.assertIsNone(ti._relative("/elsewhere/PigTV/Guide.swift", "/r/src"))

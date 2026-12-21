@@ -10,8 +10,8 @@
 #   sh Tools/test.sh cloud    the Xcode Cloud workflow's Test - iOS: the XcodeCloud plan (unit and UI tests, its skips) on
 #                             one iPhone (PIGTV_IPHONE_SIM, default iPhone 17e). Not part of `all`; run it before a tf tag
 #                             (1.16.0: tf/648 and tf/651 failed iPhone UI tests no tier ran)
-#   sh Tools/test.sh changed  the changed-area gate (Mark, 19 Dec): the contract checks and every unit test on the Apple TV,
-#                             then only the UI suites the change touched, per simulator, as PIGTV_SEL_TVOS, PIGTV_SEL_IPHONE
+#   sh Tools/test.sh changed  the changed-area gate (Mark, 19 Dec): the contract checks and every unit test, once, on the Apple
+#                             TV, then only the UI suites the change touched (never a VISUAL suite, Mark 21 Dec), per simulator, as PIGTV_SEL_TVOS, PIGTV_SEL_IPHONE
 #                             and PIGTV_SEL_IPAD name them (Tools/test-impact.py select; "*" = that platform's whole set,
 #                             empty = none). The iPhone runs Xcode Cloud's plan. Every platform runs even after a failure, and
 #                             each suite's result is printed (IMPACT-RESULT lines) so the next run can resume. Tools/mac-gate.sh
@@ -250,16 +250,6 @@ changed_ui() {
     return $RC
 }
 
-# $1 platform, $2 destination: the whole unit target under the full plan (Codex round 2: the cloud plan leaves some out).
-ios_units() {
-    echo "== $1 unit tests"
-    # shellcheck disable=SC2086
-    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$2" test $UNIT
-    RC=$?
-    xcrun simctl shutdown all >/dev/null 2>&1 || true
-    return $RC
-}
-
 # The local review movie the player suites play (Tools/generate-brand-review-media.sh, ffmpeg).
 review_media() {
     [ -f /private/tmp/pig-deep-media/review.mp4 ] && return 0
@@ -280,16 +270,21 @@ changed_tier() {
     /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
     # The player suites need the local review movie; without it they would only skip (and a selected one fails).
     review_media || echo "(review media not generated; a selected player suite will fail for want of it)"
-    # Every platform's whole set is every suite but the speed suites (Codex round 2: the fallback must hold every suite a
-    # narrower selection could pick, the screenshot suites too).
-    ALL="-only-testing:PigTVUITests"; for s in $PERF; do ALL="$ALL -skip-testing:PigTVUITests/$s"; done
+    # Every platform's whole set is every suite but the speed suites and the screenshot suites (Mark, 21 Dec, "both
+    # trims": the screenshot suites run only in the visual pass; Tools/test-impact.py never selects them either).
+    ALL="-only-testing:PigTVUITests"; for s in $PERF $VISUAL; do ALL="$ALL -skip-testing:PigTVUITests/$s"; done
     changed_ui tvos "$DEST" PigTV "${PIGTV_SEL_TVOS-*}" "$ALL" "${PIGTV_SKIPOK_TVOS-}" || FAILED=1
-    # The iPhone: the whole unit target under the full plan, then the UI suites under Xcode Cloud's plan (its skips and
-    # missing sources apply, as on Cloud).
-    ios_units iphone "$(IPHONE_DEST)" || FAILED=1
+    # Mark (21 Dec, "both trims"): the unit tests run once, on the Apple TV above; the iPhone and iPad run only their UI
+    # suites. The iPhone's run under Xcode Cloud's plan (its skips and missing sources apply, as on Cloud). The iOS
+    # build is still proven: by a selected iOS suite, or else one iPhone build for testing; the cloud tier runs the
+    # iOS unit tests before every tf tag, and GitHub CI builds both.
     changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "$ALL" "${PIGTV_SKIPOK_IPHONE-}" || FAILED=1
-    ios_units ipad "$(IPAD_DEST)" || FAILED=1
     changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$ALL" "${PIGTV_SKIPOK_IPAD-}" || FAILED=1
+    if [ -z "${PIGTV_SEL_IPHONE-*}" ] && [ -z "${PIGTV_SEL_IPAD-*}" ]; then
+        echo "== iOS: no UI suite touched; one iPhone build for testing"
+        xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "$(IPHONE_DEST)" build-for-testing \
+            || FAILED=1
+    fi
     [ $FAILED = 0 ] && echo "== changed: passed"
     return $FAILED
 }

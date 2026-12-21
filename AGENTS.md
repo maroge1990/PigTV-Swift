@@ -26,7 +26,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 sh Tools/test.sh fast      # contract checks, then the unit tests: while developing (~1 min after the build)
 sh Tools/test.sh push      # fast, then the regression UI tests (the changed tier's fallback; a resumable full run)
-sh Tools/mac-gate.sh changed  # THE push gate (Mark, 19 Dec): contracts, every unit test, then only the UI suites the change touched on Apple TV, iPhone (Cloud's plan) and iPad; resumes a failed run
+sh Tools/mac-gate.sh changed  # THE push gate (Mark, 19 Dec): contracts, every unit test (Apple TV), then only the UI suites the change touched on Apple TV, iPhone (Cloud's plan) and iPad, no screenshot suites (21 Dec); resumes a failed run
 sh Tools/mac-gate.sh record   # record the test impact map (Tools/test-impact-map.json; hours, in a free Mac slot); commit it (test-only)
 sh Tools/test.sh visual    # screenshot/appearance UI tests: before a release or a brand change
 sh Tools/test.sh all       # fast, regression and visual; a pass on a clean tree writes .ui-full-passed (the commit)
@@ -90,8 +90,8 @@ server's `AGENTS.md` › Session checklist (issues first; the end-of-session doc
 1. Before every commit: `sh Tools/test.sh fast` passes, plus the iOS build when shared code changed. Before every
    push the MacBook gate runs (`ssh mac`, tree rsynced to `~/pigtv-build/`, never git in the Mac's checkouts) (D-77). If it
    can't run, say so; if the MacBook can't be reached, ask Mark and do not push ungated. **What it runs (Mark, 19 Dec
-   2026):** `sh Tools/mac-gate.sh changed`: the contract checks and every unit test, then only the UI suites the change
-   touched (`Tools/test-impact.py`: the suites that ran a changed file in the last recording, per Apple TV, iPhone and
+   2026):** `sh Tools/mac-gate.sh changed`: the contract checks and every unit test (once, on the Apple TV), then only the
+   UI suites the change touched, never the screenshot suites (`VISUAL`, the visual pass's; Mark 21 Dec) (`Tools/test-impact.py`: the suites that ran a changed file in the last recording, per Apple TV, iPhone and
    iPad; it falls back to a platform's whole set when it can't judge). After a failure, fix and run `changed` again: it
    reruns the failures and what the fix touched, and reuses what passed. Before a `tf/` tag: `sh Tools/mac-gate.sh cloud`
    once on the tagged commit (Xcode Cloud's iPhone plan; the full Apple TV run caught none of Cloud's failures, which were
