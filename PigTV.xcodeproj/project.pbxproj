@@ -7,7 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D0A100063056B8D20018450A /* PigKit in Frameworks */ = {isa = PBXBuildFile; productRef = D0A100023056B8D20018450A /* PigKit */; };
+		D0A100073056B8D20018450A /* PigKit in Frameworks */ = {isa = PBXBuildFile; productRef = D0A100033056B8D20018450A /* PigKit */; };
 		B2FE9B0C3056B8D20018450A /* PigTVTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B2FE9B013056B8D20018450A /* PigTVTopShelf.appex */; platformFilters = (tvos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D0A100093056B8D20018450A /* PigKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = D0A100023056B8D20018450A /* PigKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,12 +49,24 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0A1000A3056B8D20018450A /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				D0A100093056B8D20018450A /* PigKit in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B2FE99EB3056B8D00018450A /* PigTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PigTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2FE99F83056B8D20018450A /* PigTVTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PigTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2FE9A023056B8D20018450A /* PigTVUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PigTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0A100083056B8D20018450A /* PigKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = PigKit; sourceTree = "<group>"; };
 		B2FE9B013056B8D20018450A /* PigTVTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PigTVTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -114,9 +129,9 @@
 			path = PigTVTopShelf;
 			sourceTree = "<group>";
 		};
-		B2FE9B033056B8D20018450A /* Shared */ = {
+		B2FE9B033056B8D20018450A /* PigShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Shared;
+			path = PigKit/Sources/PigShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -126,6 +141,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D0A100063056B8D20018450A /* PigKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +149,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D0A100073056B8D20018450A /* PigKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,8 +175,9 @@
 			children = (
 				B2FE99ED3056B8D00018450A /* PigTV */,
 				B2FE99FB3056B8D20018450A /* PigTVTests */,
-				B2FE9B033056B8D20018450A /* Shared */,
+				B2FE9B033056B8D20018450A /* PigShared */,
 				B2FE9A053056B8D20018450A /* PigTVUITests */,
+				D0A100083056B8D20018450A /* PigKit */,
 				B2FE9B023056B8D20018450A /* PigTVTopShelf */,
 				B2FE99EC3056B8D00018450A /* Products */,
 			);
@@ -187,6 +205,7 @@
 				B2FE99E83056B8D00018450A /* Frameworks */,
 				B2FE99E93056B8D00018450A /* Resources */,
 				B2FE9B0B3056B8D20018450A /* Embed Foundation Extensions */,
+				D0A1000A3056B8D20018450A /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -195,10 +214,10 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B2FE99ED3056B8D00018450A /* PigTV */,
-				B2FE9B033056B8D20018450A /* Shared */,
 			);
 			name = PigTV;
 			packageProductDependencies = (
+				D0A100023056B8D20018450A /* PigKit */,
 			);
 			productName = PigTV;
 			productReference = B2FE99EB3056B8D00018450A /* PigTV.app */;
@@ -223,6 +242,7 @@
 			);
 			name = PigTVTests;
 			packageProductDependencies = (
+				D0A100033056B8D20018450A /* PigKit */,
 			);
 			productName = PigTVTests;
 			productReference = B2FE99F83056B8D20018450A /* PigTVTests.xctest */;
@@ -265,7 +285,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B2FE9B023056B8D20018450A /* PigTVTopShelf */,
-				B2FE9B033056B8D20018450A /* Shared */,
+				B2FE9B033056B8D20018450A /* PigShared */,
 			);
 			name = PigTVTopShelf;
 			packageProductDependencies = (
@@ -309,6 +329,9 @@
 			);
 			mainGroup = B2FE99E23056B8D00018450A;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D0A100013056B8D20018450A /* XCLocalSwiftPackageReference "PigKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B2FE99EC3056B8D00018450A /* Products */;
 			projectDirPath = "";
@@ -853,6 +876,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		D0A100013056B8D20018450A /* XCLocalSwiftPackageReference "PigKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = PigKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D0A100023056B8D20018450A /* PigKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PigKit;
+		};
+		D0A100033056B8D20018450A /* PigKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PigKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = B2FE99E33056B8D00018450A /* Project object */;
 }

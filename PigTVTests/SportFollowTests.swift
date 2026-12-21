@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #200 (C-U, D-41): Settings › Sport's rules, ported from the web's SportFollowModel.
 final class SportFollowLogicTests: XCTestCase {

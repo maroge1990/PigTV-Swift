@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-44 batch 5 (Apple 114): the record page's choices (What, the padding chips, When it stops, Change recording's
 /// change) and what the model sends: a Sport card's `gameId` with the schedule (C-M since 0440), and Change

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.1 (FIXES.md items E and F, Mark 17 Dec 2026): a game card's hold menu on the Apple TV and iPad is exactly two
 /// rows, no header: Record (Change recording once set) opening the Record pop-up, and Choose quality when more than one

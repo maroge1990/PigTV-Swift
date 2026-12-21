@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // 1.11.1 (R1, RESPACE-SPEC; iPad only): the top band. The corner pig is 44 pt at x = margin, centred on the system tab bar
 // (measured y 31-75, centre 53; 1.8.0 had assumed y 24-68 and drew the pig 7 pt high); every tab's content starts at y 100;

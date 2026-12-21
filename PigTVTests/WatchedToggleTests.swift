@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.5.0 Watched / Unwatched against a stub server (Codex round 1 and its validate pass).
 private final class WatchedRoutes: URLProtocol, @unchecked Sendable {

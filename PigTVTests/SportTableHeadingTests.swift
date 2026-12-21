@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.0 (item 7, T9): a standings table on the Apple TV (and the iPad, 1.8.0 C4/C5) has no "Table" heading: its head
 /// row (#, Team, Pts) is enough. A group's name, a frozen table's label and a hidden table's words keep their heading.

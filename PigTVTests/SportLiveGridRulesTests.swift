@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.20.0 (L2b, Mark's frozen spec): the All live games pop-up on the Apple TV and the iPad draws each game as the Sport
 /// home's Live now card at fixed sizes (badge / team name / score: Apple TV 52 / 29 / 40, 13-inch iPad 46 / 25 / 36,

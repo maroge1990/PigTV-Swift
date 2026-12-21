@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.17.0 (Mocks 12-18): Recordings › Recorded's pure rules (`RecordedRules`): the strip, Continue watching, the library's
 /// tiles (a game's parts and a programme's episodes grouped, one part a single tile), the counts line, the filter, press

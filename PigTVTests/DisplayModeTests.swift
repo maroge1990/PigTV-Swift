@@ -1,7 +1,7 @@
 import XCTest
 import AVFoundation
 import CoreMedia
-@testable import PigTV
+@testable import PigKit
 
 // Build 27: the display mode is built from the resolve decision, never by
 // waiting for the asset's criteria.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.0 (item 9, T8 = Q3 A with Mark's change): the Apple TV's full-list card (SportListCardRules.swift). Before 1.12.0
 /// "All N" pushed a full page in fixed 6 + 6 + 4 columns (`SportShape.fullList`), so every test here fails on the base.

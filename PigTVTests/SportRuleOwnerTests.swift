@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #278 (audit D4/S1): "Record every game" in Settings › Sport and the rules in Recordings › Scheduled have one owner,
 /// `BrowseModel` and its `RecordingsStore`. Before, Settings kept its own list and sent its own requests: the two pages

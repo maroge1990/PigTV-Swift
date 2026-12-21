@@ -1,6 +1,6 @@
 import XCTest
 import AVFoundation
-@testable import PigTV
+@testable import PigKit
 
 // #348 (Apple part): a play from a Sport game names the game in its resolve (`eventId`); a resolve answer's `fallback`
 // (the channel asked for was the provider's placeholder and the server played the game's next channel) gives the player

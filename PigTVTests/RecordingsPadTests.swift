@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.11.0 (iPad parity, SPEC-1.11.0 R1-R5): the iPad Recordings page: no banner, a Continue row of part-watched
 /// recordings over Latest and Coming up, laid out in equal columns that end on the same line.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #345 (Mark, 18 Nov 2026): what selecting and holding a game card does, by the game's state, on every card. Over
 /// `sport-front-0381.json` at its `now`: the cricket on Fox Cricket now (live on a channel), the Chiefs later on ESPN HD

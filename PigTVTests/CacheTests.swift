@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // R14: private caches are per server and account, artwork is keyed by
 // canonical URL, fetched once, bounded; Home sees same-id changes.

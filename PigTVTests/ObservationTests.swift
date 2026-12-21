@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Audit R05: what each screen observes. A screen's body is re-evaluated when a
 // store it reads changes, so the number of changes to the stores a screen reads

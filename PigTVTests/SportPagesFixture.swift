@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// `sport-pages-d43.json` (Apple 99, made from the server's golden answers by the batch's fixture script): one front page
 /// (C-R) with Motorsport (F1, NASCAR), Australian football (AFL), Cricket (International (men) and WBBL), Combat (UFC),

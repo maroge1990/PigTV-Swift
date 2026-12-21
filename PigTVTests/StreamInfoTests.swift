@@ -1,6 +1,6 @@
 import XCTest
 import CoreMedia
-@testable import PigTV
+@testable import PigKit
 
 // A4.2: naming and formatting for the Labs stream info line.
 final class StreamInfoTests: XCTestCase {

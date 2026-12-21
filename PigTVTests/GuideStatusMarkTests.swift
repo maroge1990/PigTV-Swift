@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-85 rollout batch B (APP-STANDARDS-ROLLOUT.md §1, §3, §4, §7): recording marks in the Guide, details, Search and the
 /// long-press menu are rose (rules 13, 14, 41); the StatusPill is gone (N9); a favourite channel takes the follow tint

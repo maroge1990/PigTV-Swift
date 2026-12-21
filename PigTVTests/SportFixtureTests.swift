@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-43 (Apple 99, part C, mock-up V2-League-1): a fixture league under its banner. The NFL from the server's own
 // answer (`nfl-page-0379.json`: weeks 7 and 8, the eight divisions) and a C-T league (the AFL in `sport-pages-d43.json`:

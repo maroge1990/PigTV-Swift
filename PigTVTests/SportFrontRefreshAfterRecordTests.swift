@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.4.2 (TestFlight 1.4.1 item 14): after a game was set to record from the Sport banner, the banner showed no record
 /// mark until Sport was left and opened again: the front's answer (where the mark comes from) was reloaded only on

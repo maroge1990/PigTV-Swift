@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Round 53 (R53TvProgramme, R53TvRecording): the TV programme page's kicker, line and "Later on" list, and the
 /// recording page's sentence-case kicker. Before build 474 the TV programme page listed "Also on … tonight" under the

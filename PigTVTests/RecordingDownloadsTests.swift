@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// iPad offline downloads: the rules, the manifest on disk, and what the downloads model reads back (no network: the
 /// background session is never made here).

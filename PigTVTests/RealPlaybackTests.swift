@@ -1,7 +1,7 @@
 import XCTest
 import AVFoundation
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 /// Real playback through the app's own code (build 28). Two crashes reached
 /// the TV because no test ever played a stream: the AVKit `externalMetadata`

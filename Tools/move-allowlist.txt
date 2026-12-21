@@ -2,7 +2,7 @@
 PigKit/Package.swift  the package manifest (the app target's Swift settings, iOS/tvOS 26.5, AVKit on tvOS)
 PigTV/PigTVMain.swift  the app target's entry point (@main, calls PigTVApp.main())
 PigKit/Sources/PigKit/PigTVApp.swift  PigTVApp public (struct, inits, body); @main moves to PigTVMain.swift
-PigKit/Sources/PigKit/AssetSymbols.swift  the three ColorResource symbols the catalog generated in the app module
+PigKit/Sources/PigKit/AssetSymbols.swift  every colour-set symbol the catalog generated in the app module (Color, ShapeStyle, UIColor, ColorResource)
 PigTV.xcodeproj/project.pbxproj  package reference and link, Shared group re-pointed, iOS 26.5 (build check covers it)
 PigTVTests/GuideCategoriesTests.swift  PigTV.Category -> PigKit.Category (module qualifier)
 PigTVTests/PolishTests.swift  Bundle(for: AppModel.self) -> Bundle.main (the catalog stays in the app bundle)

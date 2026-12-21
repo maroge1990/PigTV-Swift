@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Build 29: the player pieces shared by tvOS and iOS (the tuning card's and
 // info overlay's text, the iOS chrome's visibility, the channel list).

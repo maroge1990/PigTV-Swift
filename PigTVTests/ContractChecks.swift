@@ -1,6 +1,6 @@
 import Foundation
-#if canImport(PigTV)
-@testable import PigTV
+#if canImport(PigKit)
+@testable import PigKit
 #endif
 
 private struct CheckFailure: Error, CustomStringConvertible {

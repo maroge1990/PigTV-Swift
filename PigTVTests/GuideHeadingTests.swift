@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#372: divider channels (a decorated name, programmes titled with symbols) are drawn as slim section
 /// headings in the TV Guide (Mark's option A), never take focus or play, and are left out of every channel list built from

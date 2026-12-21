@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // C-Q (#21): the NFL page. `nfl-page-0379.json` is the server's own answer (server 0379's sportPageNFL over its ESPN
 // fixtures captured 31 Oct 2026 08:42 Melbourne: week 7's finals, week 8 with Thursday's Panthers at Packers final and

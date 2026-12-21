@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-44 batch 5 (Apple 119): what the Recordings tab draws: the featured recording, the cards, Coming up, and the
 /// teams of a game recording.
