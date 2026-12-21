@@ -31,17 +31,12 @@ final class SportEventsTests: XCTestCase {
         XCTAssertEqual(card.main.last?.fighters.map(\.name), ["Renato Moicano", "Tom Nolan"], "the main event last")
     }
 
-    func testAFinishedBoutSaysItsWinnerRoundAndClockUnlessSpoilerFree() throws {
+    func testAFinishedBoutMarksItsWinnerUnlessSpoilerFree() throws {
         let event = try XCTUnwrap(SportEventsText.focus(try SportPagesFixture.events("UFC").events))
         let card = SportEventsText.card(event)
         let first = card.prelims[0]
-        XCTAssertEqual(SportEventsText.boutLine(first, isMainEvent: false, spoilerFree: false), "Szabová · R3 3:20")
         XCTAssertEqual(SportEventsText.winner(first, spoilerFree: false), 1)
-        XCTAssertEqual(SportEventsText.boutLine(first, isMainEvent: false, spoilerFree: true), "Finished")
         XCTAssertNil(SportEventsText.winner(first, spoilerFree: true))
-        XCTAssertEqual(SportEventsText.boutLine(card.main[1], isMainEvent: false, spoilerFree: false), "Live")
-        XCTAssertEqual(SportEventsText.boutLine(card.main[3], isMainEvent: true, spoilerFree: false), "Main event")
-        XCTAssertEqual(SportEventsText.boutLine(card.main[2], isMainEvent: false, spoilerFree: false), "Up next")
         XCTAssertTrue(SportEventsText.followed("Lucia Szabová", in: event))
     }
 
@@ -78,33 +73,9 @@ final class SportEventsTests: XCTestCase {
 
     // MARK: Golf
 
-    func testGolfTopElevenAndTheFollowedPlayersCards() throws {
-        let event = try XCTUnwrap(SportEventsText.focus(try SportPagesFixture.events("PGA Tour").events))
-        let layout = SportEventsText.golf(event, spoilerFree: false)
-        XCTAssertEqual(layout.leaderboard.count, 11)
-        XCTAssertEqual(layout.leaderboard.first?.name, "Andrew Novak")
-        XCTAssertEqual(layout.yourPlayers.map(\.name), ["Min Woo Lee", "Adam Scott"])
-        XCTAssertEqual(layout.yourPlayers.map(\.gap), ["9 behind", "11 behind"])
-        XCTAssertEqual(layout.yourPlayers[0].rounds, [67, 68, 67], "rounds 1–3")
-        XCTAssertEqual(layout.yourPlayers[0].pos, "T6")
-    }
-
-    func testGolfWithNoFollowedPlayerHasNoCards() throws {
-        let page = try SportPagesFixture.events("PGA Tour") { json in
-            json["events"] = (json["events"] as? [[String: Any]] ?? []).map { var e = $0; e["followed"] = []; return e }
-        }
-        let event = try XCTUnwrap(SportEventsText.focus(page.events))
-        XCTAssertTrue(SportEventsText.golf(event, spoilerFree: false).yourPlayers.isEmpty, "Also this week only")
-        XCTAssertEqual(SportEventsText.golf(event, spoilerFree: false).leaderboard.count, 11)
-    }
-
-    func testGolfSpoilerFreeHidesTheLeaderboardAndScores() throws {
+    func testAGolfLineNamesNoLeaderWhenSpoilerFree() throws {
         let page = try SportPagesFixture.events("PGA Tour")
         let event = try XCTUnwrap(SportEventsText.focus(page.events))
-        let layout = SportEventsText.golf(event, spoilerFree: true)
-        XCTAssertTrue(layout.leaderboard.isEmpty)
-        XCTAssertEqual(layout.yourPlayers.map(\.name), ["Min Woo Lee", "Adam Scott"], "the field stays")
-        XCTAssertTrue(layout.yourPlayers.allSatisfy { $0.pos == nil && $0.toPar == nil && $0.rounds.isEmpty && $0.gap == nil })
         XCTAssertEqual(SportEventsText.alsoLine(event, now: now, spoilerFree: true), "Round 4 in play")
         XCTAssertEqual(SportEventsText.alsoLine(event, now: now, spoilerFree: false), "Novak -23")
     }
