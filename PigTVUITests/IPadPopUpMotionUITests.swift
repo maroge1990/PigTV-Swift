@@ -283,9 +283,12 @@ final class IPadPopUpMotionUITests: XCTestCase {
             XCTAssertTrue(commandPeriod, "\(name): Command-. closes it")
             // 1.11.1 gate (Xcode 27.3, iOS 27.0 simulator): typeKey's Escape never reaches the app, while Command-. reaches
             // the same key view (PigPopUpCloseKeys answers both, as a key command and as a raw press). Escape is checked on
-            // a device; here it is reported, not gating.
-            XCTExpectFailure("the simulator does not deliver typeKey Escape", strict: false) {
-                XCTAssertTrue(escape, "\(name): Escape closes it")
+            // a device; here it is reported, not gating. Not XCTExpectFailure: its "Expected Failure" result is neither a pass
+            // nor a fail, so the changed gate (Tools/test.sh impact_results) could not count this suite as run (#443).
+            if !escape {
+                XCTContext.runActivity(named: "\(name): Escape did not close it (the simulator does not deliver typeKey Escape)") { activity in
+                    activity.add(XCTAttachment(string: "Escape is checked on a device"))
+                }
             }
             app.terminate()
         }
