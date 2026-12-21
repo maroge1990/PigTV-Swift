@@ -15,17 +15,16 @@ enum SourceFiles {
     /// The package's source folders (`PigKit/Sources/<target>`), absent in the old layout.
     static let packageSources = repository.appendingPathComponent("PigKit/Sources")
 
-    /// Every folder a source name may live in: `PigTV/`, then each target folder under `PigKit/Sources`, sorted.
+    /// The declared source folders, old layout then new: `PigTV/` and `Shared/` (the app's code before the move), the
+    /// package's `PigKit/Sources/PigKit` and `PigKit/Sources/PigShared`. Only these: a stray folder (a scratch copy under
+    /// `PigKit/Sources`) is never read (Codex round 1 on the gate inputs, medium). Those that exist, in this order.
+    static let declaredRoots = ["PigTV", "Shared", "PigKit/Sources/PigKit", "PigKit/Sources/PigShared"]
+
     static func roots(in repository: URL, fileManager: FileManager = .default) -> [URL] {
-        var roots = [repository.appendingPathComponent("PigTV")]
-        let package = repository.appendingPathComponent("PigKit/Sources")
-        let names = (try? fileManager.contentsOfDirectory(atPath: package.path)) ?? []
-        for name in names.sorted() {
+        declaredRoots.map { repository.appendingPathComponent($0) }.filter { url in
             var isFolder: ObjCBool = false
-            let url = package.appendingPathComponent(name)
-            if fileManager.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue { roots.append(url) }
+            return fileManager.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
         }
-        return roots
     }
 
     static var roots: [URL] { roots(in: repository) }
@@ -48,6 +47,12 @@ enum SourceFiles {
     struct Missing: Error, CustomStringConvertible {
         let path: String
         var description: String { "\(path) is missing from the checkout (renamed or deleted?): the scan that reads it cannot run" }
+    }
+
+    /// A scan that found no source file at all, where the sources are present: never a pass that read nothing.
+    struct Empty: Error, CustomStringConvertible {
+        let roots: [String]
+        var description: String { "no .swift file in the source folders (\(roots.joined(separator: ", "))): the scans read nothing" }
     }
 
     /// Restructure (phase 2): a name found in more than one source folder (old and new layout both, or two targets) is a
@@ -86,18 +91,20 @@ enum SourceFiles {
         return url
     }
 
-    /// The `.swift` names of every source folder, merged and sorted; a name in two folders fails (`Ambiguous`).
+    /// The `.swift` files of every source folder, as paths relative to their folder (a subfolder's file as
+    /// "Sub/X.swift", which `url` resolves the same way), merged and sorted. A path in two folders fails (`Ambiguous`),
+    /// a folder that cannot be listed fails, and so does finding none (`Empty`) (Codex round 1 on the gate inputs, high).
     static func swiftFiles(in roots: [URL], sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
                            fileManager: FileManager = .default) throws -> [String] {
         _ = try resolve("", from: sources, sources: sources, mayBeAbsent: mayBeAbsent, fileManager: fileManager)
         var seen: [String: String] = [:]
         for root in roots {
-            let names = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
-            for name in names where name.hasSuffix(".swift") {
-                if let other = seen[name] { throw Ambiguous(path: name, matches: [other, root.appendingPathComponent(name).path]) }
-                seen[name] = root.appendingPathComponent(name).path
+            for path in try fileManager.subpathsOfDirectory(atPath: root.path) where path.hasSuffix(".swift") {
+                if let other = seen[path] { throw Ambiguous(path: path, matches: [other, root.appendingPathComponent(path).path]) }
+                seen[path] = root.appendingPathComponent(path).path
             }
         }
+        guard !seen.isEmpty else { throw Empty(roots: roots.map(\.path)) }
         return seen.keys.sorted()
     }
 
@@ -234,6 +241,9 @@ final class SourceFilesTests: XCTestCase {
         try Data("x".utf8).write(to: new.appendingPathComponent("GuideView.swift"))
         let roots = SourceFiles.roots(in: root)
         XCTAssertEqual(roots.map(\.lastPathComponent), ["PigTV", "PigKit"])
+        // A stray folder under PigKit/Sources is not a source folder.
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("PigKit/Sources/Scratch"), withIntermediateDirectories: true)
+        XCTAssertEqual(SourceFiles.roots(in: root).map(\.lastPathComponent), ["PigTV", "PigKit"])
         XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", in: roots, sources: old, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
         }
@@ -260,6 +270,46 @@ final class SourceFilesTests: XCTestCase {
         }
         XCTAssertEqual(try SourceFiles.swiftFiles(in: roots, sources: old, mayBeAbsent: false),
                        ["GuideView.swift", "PigTVMain.swift", "TopShelfSnapshot.swift"])
+    }
+
+    /// Codex round 1 on the gate inputs (medium): the shared file resolves from the old `Shared/` or the package's
+    /// `PigShared`, exactly one: old only, package only, both (fails) and neither (fails).
+    func testTheSharedFileResolvesFromEitherLayoutExactlyOnce() throws {
+        let app = root.appendingPathComponent("PigTV")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let old = root.appendingPathComponent("Shared")
+        let new = root.appendingPathComponent("PigKit/Sources/PigShared")
+        let name = "TopShelfSnapshot.swift"
+        XCTAssertThrowsError(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
+        }
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: old.appendingPathComponent(name))
+        XCTAssertEqual(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), old.appendingPathComponent(name))
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: new.appendingPathComponent(name))
+        XCTAssertThrowsError(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
+        }
+        try FileManager.default.removeItem(at: old)
+        XCTAssertEqual(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), new.appendingPathComponent(name))
+    }
+
+    /// Codex round 1 on the gate inputs (high): a file in a subfolder of a source folder is scanned, and a scan of
+    /// folders holding no source file fails rather than passing on nothing.
+    func testTheScanReadsSubfoldersAndNeverPassesEmpty() throws {
+        let app = root.appendingPathComponent("PigTV")
+        let kit = root.appendingPathComponent("PigKit/Sources/PigKit/Sport")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try SourceFiles.swiftFiles(in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Empty, "\(error)")
+        }
+        try FileManager.default.createDirectory(at: kit, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: kit.appendingPathComponent("SportPages.swift"))
+        let roots = SourceFiles.roots(in: root)
+        XCTAssertEqual(try SourceFiles.swiftFiles(in: roots, sources: app, mayBeAbsent: false), ["Sport/SportPages.swift"])
+        XCTAssertEqual(try SourceFiles.resolve("Sport/SportPages.swift", in: roots, sources: app, mayBeAbsent: false),
+                       kit.appendingPathComponent("SportPages.swift"))
     }
 
     /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it; and nothing but the cloud

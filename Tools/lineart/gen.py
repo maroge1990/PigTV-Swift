@@ -54,10 +54,10 @@ def main():
             lines.append("            \"" + " ".join(f"{x} {y}" for x, y in st) + "\",")
         lines.append("        ],")
     lines += ["    ]", "}", ""]
-    # Restructure (phase 2): the file is in PigTV/ or the package (PigKit/Sources/<target>/), exactly one of them.
-    import glob
-    found = [p for p in [os.path.join(ROOT, "PigTV", "SportLineArtData.swift")]
-             + glob.glob(os.path.join(ROOT, "PigKit", "Sources", "*", "SportLineArtData.swift")) if os.path.exists(p)]
+    # Restructure (phase 2): the file is in PigTV/ or the package's PigKit target, exactly one of them (declared roots
+    # only, Codex R1).
+    found = [p for p in [os.path.join(ROOT, "PigTV", "SportLineArtData.swift"),
+                         os.path.join(ROOT, "PigKit", "Sources", "PigKit", "SportLineArtData.swift")] if os.path.exists(p)]
     if len(found) != 1:
         sys.exit("SportLineArtData.swift must be in exactly one source folder: %s" % found)
     with open(found[0], "w") as out:
