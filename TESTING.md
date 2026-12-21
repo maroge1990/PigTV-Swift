@@ -82,7 +82,7 @@ simulator, one at a time; in no other tier; `PIGTV_IPAD_SIM` / `PIGTV_IPHONE_SIM
 gate since 19 Dec 2026: contracts, every unit test and the selector's own tests on the Apple TV, then the UI suites
 `Tools/test-impact.py select` picked for the Apple TV, the iPhone under the XcodeCloud plan, and the iPad; each platform runs
 even after another fails, and prints IMPACT-RESULT lines that `mac-gate.sh` keeps in `build/impact-state.json` so the next run
-on a later commit resumes), `record` (the map: each UI suite alone with code coverage per platform; `xccov` says which app
+on a later commit resumes; a failed run's result bundles, the newest two runs', stay on the Mac in `~/pigtv-build/failed-results/`), `record` (the map: each UI suite alone with code coverage per platform; `xccov` says which app
 files it ran; a suite that fails there has no entry and always runs; `mac-gate.sh record` writes `Tools/test-impact-map.json`).
 A platform's whole set is every UI suite but the speed suites and the screenshot suites (`VISUAL`: only the visual pass
 runs them, Mark 21 Dec); the unit tests run once, on the Apple TV (the cloud tier runs them on the iPhone before a tf
