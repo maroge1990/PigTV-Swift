@@ -243,22 +243,6 @@ struct SportFrontPhonePlaceholder: View {
     }
 }
 
-/// A sport's page on the iPhone (`SportPhonePage`): the league chips, the carousel's card, then a card of rows.
-struct SportPhonePagePlaceholder: View {
-    var body: some View {
-        PigLoadingPage(identifier: "sport.page.loading") {
-            VStack(alignment: .leading, spacing: PigSpacing.m) {
-                HStack(spacing: PigSpacing.s) {
-                    ForEach(0..<3, id: \.self) { _ in PigPlaceholderChip(width: 90) }
-                }
-                .padding(.horizontal, SportPhoneMetrics.edge)
-                SportPhoneHeroPlaceholder()
-                SportPhoneRowsPlaceholder()
-            }
-        }
-    }
-}
-
 /// The carousel's card: a kicker, two badges with names, a line and the two buttons.
 struct SportPhoneHeroPlaceholder: View {
     var body: some View {

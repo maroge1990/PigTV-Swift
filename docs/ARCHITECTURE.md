@@ -368,8 +368,7 @@ controls are not used for live play.
   `loadRecordingsIfStale`): when the info or the touch controls open and at a programme boundary, at most once a minute;
   a boundary inside that minute is kept until a recordings load that began after it is known
   (`BrowseModel.loadRecordings(beganSince:)`), never settled by the cache's age (Apple 408-409).
-  Apple TV: every row button is 140 pt wide and always shows its name (`PlayerActionRow`; #369's uneven gap was hidden
-  names keeping their width); the bar's buttons are pills (`PlayerBarPill`). The remote (`PlayerCursor`, pure, shared
+  Apple TV: the bar's buttons are pills (`PlayerBarPill`). The remote (`PlayerCursor`, pure, shared
   by `CustomPlayerView` and `RecordingPlayerView`; a recording's has the bar itself between the two lines, 1.4.1 above):
   the live info opens on the row's first button; Left/Right move in a line;
   Down goes to the bar's right end (Skip break before Go to live, else Start over) when the bar has a button; Up returns
@@ -545,12 +544,6 @@ controls are not used for live play.
 
 ### Sport front page and sport pages (C-R, C-Z; D-43, D-84)
 
-- **One banner** (`SportBanner.swift`; pure parts `SportBannerModels.swift`): 250 pt under the tabs, the hero on the left
-  (kicker, title, one line, `SportHeroButtons`: Watch, Record, and on the front page "Open <sport>") over the
-  faded badge or the circuit map (C-P `info.map`, `mapDark` in dark mode), and a list on the right behind a thin line:
-  four rows in a fixed-height scroll view, then "N more · …" (`SportBannerWindow`: focus moving past the window scrolls
-  it one row, the banner never grows). One item or none: full width, no list (`SportBannerLayout.fullWidth`). Rows are
-  drawn in the order sent (C-R since 0427: playing now first); the client never re-sorts.
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
   landscape, decided from the room: `SportHomeRules.rows`; with nothing to catch up on, Live now or Coming up takes
@@ -592,14 +585,9 @@ controls are not used for live play.
   chips). Sizes: `SportFrontMetrics`.
 - **iPhone front page (`SportFrontPhonePage`, D-84)**: the follow cards stacked and swiped (`SportFrontPhoneCards`:
   featured game, five equal boxes to pick from), then one section per sport (three games each) and More sports.
-- **iPhone sport pages (`SportPhonePage`, D-44, B2 8 Dec 2026)**: "‹ Sport", the sport's title (large) and the scores
-  chip; the sport's leagues as chips (only with more than one; the selected one tinted and bolder); then the selected
-  league's own content inline, one column (`SportLeagueContent` with `sportNarrow`: the round's games as rows and the
-  table under them, Formula 1's weekend, the cricket scoreboard and tour, a leaderboard, order of play or fight card).
-  A league with no server page lists its games as `SportFixtureRow`s under Live, Later today, Coming up and Earlier
-  (`SportPhonePageLayout.groups`). No carousel (B2 has no hero). `SportPhoneLeaguePage` stays for a pushed
-  `SportRoute(sport:league:)` (the UI tests' `PIGTV_UI_TEST_OPEN_LEAGUE`). Words: `SportPhonePageLayout` (pure, tests
-  `SportPhonePageTests`).
+- **iPhone league page (`SportPhoneLeaguePage`, D-44)**: "‹ Sport", the title and the scores chip, then the league's own
+  content in one column (`SportLeagueContent` with `sportNarrow`). It opens for a `SportRoute(sport:league:)` (the UI
+  tests' `PIGTV_UI_TEST_OPEN_LEAGUE`); a sport's own page is `SportPageView` on every device.
 - **Narrow sport pages (Apple 142)**: below 1100 pt (an iPad in portrait; the iPhone's league page) the environment's
   `sportNarrow` (set from the Sport tab's width, never the content's) stacks a league's panels (`SportColumns`): the
   standings under the round, F1's lists one under another and its session tiles scrolling sideways, golf's side column
@@ -638,7 +626,7 @@ controls are not used for live play.
   cards across); tennis, golf and UFC as before. A followed team's row: a light tint and a small star. No rose primary on
   these pages (Mark, 8 Dec). A league with nothing in the answer (off-season, a fixture league with no rounds) shows
   `SportOffSeason` ("No AFL games on right now", the next start when known, See all sports back to the front page).
-  `SportBanner` is no longer drawn on the sport pages. Apple TV since 1.12.0: an "All N" slot (kept as a full-size
+  Apple TV since 1.12.0: an "All N" slot (kept as a full-size
   slot) opens the full list as a centred card in columns (item 9, T8; `SportTVListCard`, pure `SportListCardRules`:
   one or two columns at 1120, three at 1680, the 116 pt game rows filled across with the live games first, scrolling
   inside only past 3 × 5, focus on the first live game, else the next to start, the rose kicker over "All 15 games · 4
@@ -888,7 +876,7 @@ with `PigTV/BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in 
   23 on tvOS (touch unchanged) and keep their rank by weight, colour and case; the player's tuning card and channel rows,
   the guide's time line and time header are 23 too. A scale factor goes through `pigMinimumScale(_:size:)`, which never
   shrinks television text under `PigType.minimum`. Guide cells: the time line above one title line cut with an ellipsis
-  (row pitch 80). The Sport banner lists three 56 pt rows on the television (`SportBannerWindow.visible`), four on touch.
+  (row pitch 80).
   `BrandRulesTests` reads the tvOS values from the source and fails on any under 23.
 - **Television focus targets are 56 x 56 pt or more (brand 1.8 §15, #279, Apple 200):** every focus style applies
   `pigTarget()` (`PigFocus.minTarget`) before drawing its surface, so chips, secondary and primary buttons, menu rows and

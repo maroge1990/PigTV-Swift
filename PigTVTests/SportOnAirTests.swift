@@ -69,7 +69,7 @@ final class SportOnAirTests: XCTestCase {
         XCTAssertEqual(SportFrontText.drawn(plain, in: f, hidden: false).kicker, "Next")
     }
 
-    func testTheHeroBannerAndStripSayOnAir() throws {
+    func testTheHeroSaysOnAir() throws {
         let f = try front()
         let game = try XCTUnwrap(f.game(Self.chiefs))
         let now = Date(timeIntervalSince1970: (game.start - 20 * 60_000) / 1000)
@@ -78,26 +78,9 @@ final class SportOnAirTests: XCTestCase {
         XCTAssertTrue(hero.kicker.hasPrefix("On air · "), hero.kicker)
         XCTAssertEqual(hero.liveWord, "On air")
         XCTAssertTrue(hero.line.contains("On air · starts \(time(game.start))"), hero.line)
-        let strip = SportHeroStrip(hero: hero, items: [], selected: nil)
-        XCTAssertTrue(strip.live)
-        XCTAssertEqual(strip.liveWord, "On air")
         // A live game keeps "Live".
         let live = try XCTUnwrap(f.game(SportFrontTests.packers))
         XCTAssertEqual(SportFrontLayout.hero(live, in: f, hidden: false, now: now).liveWord, "Live")
-    }
-
-    func testAFollowWhoseSessionIsOnAirReadsOnAirInTheBannersList() throws {
-        // The server marks the follow live (C-R since 0423); the row words it as on air, with the session.
-        let f = try front { json in
-            var follows = json["follows"] as? [[String: Any]] ?? []
-            follows[0]["state"] = "live"
-            json["follows"] = follows
-        }
-        let game = try XCTUnwrap(f.game(Self.race))
-        let now = Date(timeIntervalSince1970: (game.start - 20 * 60_000) / 1000)
-        let item = try XCTUnwrap(SportFrontLayout.followItems(f, now: now, calendar: Self.utc).first)
-        XCTAssertEqual(item.trailing, "Race · On air · starts \(time(game.start))")
-        XCTAssertTrue(item.live)
     }
 
     func testThePhoneCardAndRowSayOnAir() throws {

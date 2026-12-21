@@ -388,55 +388,6 @@ private struct SportListingMenu: View {
     }
 }
 
-/// The hero's buttons: Watch (on now), Record, and a way to the hero's sport page (#345: Remind me is in the hold menu).
-struct SportHeroButtons: View {
-    let game: SportsGame?
-    let now: Date
-    let app: AppModel
-    let flow: SportRecordFlow
-    /// #49: the follow the hero shows (the front page's flipped follow), so Record's team rules are that team's.
-    var team: String? = nil
-    /// "Open Football" (the front page); nil on a sport page.
-    var open: (label: String, action: () -> Void)? = nil
-    /// The page's default focus: the first button (Watch, else Record, else the sport's page).
-    var focus: FocusState<Bool>.Binding? = nil
-    @Environment(\.sportPresenter) private var presenter
-
-    var body: some View {
-        let event = game.flatMap { $0.terminal ? nil : SportFrontText.event($0) }
-        let action = game.map { SportFrontText.action($0, now: now) } ?? .none
-        let primary = event != nil && action == .watch
-        if let game, let event {
-            // #345: Remind me is in the cards' hold menu only.
-            if action == .watch {
-                Button("Watch", systemImage: "play.fill") {
-                    SportGamePress.watch(game, event: event, app: app, presenter: presenter)
-                }
-                .pigPrimaryButton()
-                .modifier(HeroFocus(focus: focus))
-                .accessibilityIdentifier("sport.banner.hero.watch")
-            }
-            Button("Record", systemImage: "record.circle") { flow.record(event, game: game, team: team) }
-                .pigSecondaryButton()
-                .modifier(HeroFocus(focus: primary ? nil : focus))
-                .accessibilityIdentifier("sport.banner.hero.record")
-        }
-        if let open {
-            Button(open.label, systemImage: "chevron.right") { open.action() }
-                .pigSecondaryButton()
-                .modifier(HeroFocus(focus: event == nil ? focus : nil))
-                .accessibilityIdentifier("sport.banner.hero.open")
-        }
-    }
-}
-
-private struct HeroFocus: ViewModifier {
-    let focus: FocusState<Bool>.Binding?
-    func body(content: Content) -> some View {
-        if let focus { content.focused(focus) } else { content }
-    }
-}
-
 /// maroge1990/PigTV#310 (owner, 14 Nov): a record mark is an icon in the card's top-trailing corner, never a row, so a card
 /// with one is exactly as tall as one without. Round 50 (rules 14, 41: red means live only): a rose mark on a dark disc.
 /// Recording: a filled dot; Set to record: a ring; #234 "Records when it's listed": a dashed ring; a clash turns the mark

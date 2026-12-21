@@ -590,47 +590,6 @@ final class PlayerButtonsTests: XCTestCase {
         browse.schedules = [try schedule(status: "scheduled", start: onNow.startTime)]
         XCTAssertNil(browse.startOverRecording(channel: channel, at: now), "scheduled, not recording")
     }
-
-    // MARK: The Apple TV's row (#369)
-
-    #if os(tvOS)
-    /// Every button has the same width whatever its name, and every name is drawn (not only the selected one's).
-    @MainActor
-    func testEveryRowButtonHasTheSameWidthAndShowsItsName() throws {
-        func image(_ labels: [String]) throws -> CGImage {
-            let renderer = ImageRenderer(content: PlayerActionRow(items: labels.map { ("circle", $0) }, selected: 0)
-                .environment(\.colorScheme, .dark))
-            renderer.scale = 1
-            return try XCTUnwrap(renderer.cgImage)
-        }
-        let long = try image(["Pause", "Auto-skip breaks: Off"])
-        let short = try image(["A", "B"])
-        XCTAssertEqual(long.width, short.width, "a long name used to widen its button")
-        // The second (unselected) button's name: something drawn under its circle.
-        let drawn = try opaquePixels(long, in: CGRect(x: long.width / 2, y: Int(Double(long.height) * 0.7),
-                                                      width: long.width / 2, height: long.height - Int(Double(long.height) * 0.7)))
-        XCTAssertGreaterThan(drawn, 20, "the unselected button's name is not drawn")
-    }
-
-    private func opaquePixels(_ image: CGImage, in rect: CGRect) throws -> Int {
-        let width = image.width, height = image.height
-        var data = [UInt8](repeating: 0, count: width * height * 4)
-        let drew = data.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        XCTAssertTrue(drew)
-        var count = 0
-        // Rows in `data` run top to bottom (the context draws the image upright).
-        for y in Int(rect.minY)..<min(height, Int(rect.maxY)) {
-            for x in Int(rect.minX)..<min(width, Int(rect.maxX)) where data[(y * width + x) * 4 + 3] > 128 { count += 1 }
-        }
-        return count
-    }
-    #endif
 }
 
 /// Codex review of 406 (high): Start over's hand-off. Before, it joined the cancellable hand-off only after the live play's

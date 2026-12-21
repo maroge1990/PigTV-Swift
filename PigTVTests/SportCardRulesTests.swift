@@ -222,12 +222,6 @@ final class SportCardRulesTests: XCTestCase {
         XCTAssertEqual(SportCardRules.hold(game: finished, event: fixtureEvent, now: now), .init())
     }
 
-    /// The hero and the iPhone carousel card keep Watch and Record; Remind me is only in the hold menu.
-    func testRemindMeIsNoLongerACardButton() {
-        XCTAssertEqual(SportPhoneCardButtons.primary(.watch), "Watch")
-        XCTAssertNil(SportPhoneCardButtons.primary(.remind))
-    }
-
     /// The record page for a game with no listing: "This game" is its `game` rule (with the padding chosen), or Don't
     /// record it once set; the team and league rules as for any game.
     func testTheRecordPageOffersRecordWhenListed() throws {
@@ -470,4 +464,3 @@ final class SportCardRulesTests: XCTestCase {
         XCTAssertEqual(app.presenter.presented?.id, "play:7", "unchanged, it opens")
     }
 }
-

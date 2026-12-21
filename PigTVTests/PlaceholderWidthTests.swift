@@ -49,7 +49,6 @@ final class PlaceholderWidthTests: XCTestCase {
     private var phoneCases: [Case] {
         var cases = [
             Case(name: "phone sport front", view: AnyView(SportFrontPhonePlaceholder())),
-            Case(name: "phone sport page", view: AnyView(SportPhonePagePlaceholder())),
             Case(name: "on now", view: AnyView(OnNowPlaceholder())),
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
             Case(name: "search", view: AnyView(SearchResultsPlaceholder())),
