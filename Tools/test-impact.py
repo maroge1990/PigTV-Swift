@@ -436,9 +436,12 @@ def cmd_merge(a):
         if report.get("skipped"):
             entry["suites"][suite] = "skip"
             continue
-        covered, seen = set(), 0
+        covered, seen, framework_seen = set(), 0, False
         for target in report.get("targets", []):
-            if not str(target.get("name", "")).endswith(".app"):
+            # Restructure (phase 2, Codex round 1 high on the gate inputs): the app's code is in PigKit.framework after
+            # the move, so its coverage counts with the app's; it is canonicalised to the map's old keys by _relative.
+            tname = str(target.get("name", ""))
+            if not (tname.endswith(".app") or tname == "PigKit.framework"):
                 continue
             for fe in target.get("files", []):
                 rel = _relative(os.path.realpath(fe.get("path", "")))
@@ -446,11 +449,16 @@ def cmd_merge(a):
                     continue
                 allfiles.add(rel)
                 seen += 1
+                if tname == "PigKit.framework":
+                    framework_seen = True
                 if fe.get("coveredLines", 0) > 0:
                     covered.add(rel)
         # Codex round 1: a report with no app file under this checkout, or that ran nothing, is unknown, not "touches
-        # nothing": the suite then always runs.
-        entry["suites"][suite] = sorted(covered) if seen and covered else None
+        # nothing": the suite then always runs. In the package layout, a report without the framework's files is
+        # unknown too: the app target alone holds only the entry point.
+        package_layout = os.path.isdir(os.path.join(ROOT, "PigKit", "Sources"))
+        usable = seen and covered and (framework_seen or not package_layout)
+        entry["suites"][suite] = sorted(covered) if usable else None
     entry["files"] = sorted(allfiles)
     if not entry["files"]:
         sys.exit("merge: no app files in the reports under %s (was coverage on?)" % a.dir)
@@ -470,9 +478,9 @@ def cmd_merge(a):
     print("merge: %s: %d suites, %d app files -> %s" % (a.platform, len(entry["suites"]), len(entry["files"]), a.map))
 
 
-def _relative(path, root=ROOT):
+def _relative(path, root=None):
     """An absolute source path from the run (<root>/PigTV/X.swift) as a repository path; None outside the sources."""
-    root = os.path.realpath(root).rstrip("/") + "/"
+    root = os.path.realpath(root or ROOT).rstrip("/") + "/"
     for prefix in (root, os.path.abspath(root.rstrip("/")) + "/"):
         if path.startswith(prefix):
             rel = canonical(path[len(prefix):])

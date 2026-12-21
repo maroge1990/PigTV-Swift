@@ -71,8 +71,9 @@ cp "$src/Apple/IconComposer/mono/layer-2-face.svg" "$icon/face-mono.svg"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/render-launch.swift "$tmp/main.swift"
-# Restructure (phase 2): BrandLayout.swift is in PigTV/ or the package (PigKit/Sources/<target>/), exactly one of them.
-layout=$(ls PigTV/BrandLayout.swift PigKit/Sources/*/BrandLayout.swift 2>/dev/null || true)
+# Restructure (phase 2): BrandLayout.swift is in PigTV/ or the package's PigKit target, exactly one of them (declared
+# roots only, Codex R1).
+layout=$(ls PigTV/BrandLayout.swift PigKit/Sources/PigKit/BrandLayout.swift 2>/dev/null || true)
 [ "$(printf '%s\n' "$layout" | grep -c .)" = 1 ] || { echo "sync-brand: BrandLayout.swift must be in exactly one source folder: $layout" >&2; exit 1; }
 swiftc -O "$layout" "$tmp/main.swift" -o "$tmp/render-launch"
 mkdir -p "$assets/LaunchBrand.imageset"
