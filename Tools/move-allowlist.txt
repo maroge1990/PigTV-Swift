@@ -10,3 +10,4 @@ PigTVTests/SportCardTintTests.swift  Bundle(for: AppModel.self) -> Bundle.main (
 Tools/move-check.py  this check
 Tools/move-allowlist.txt  this list
 Tools/move_check_test.py  this check's tests
+Tools/build-check.sh  the move's build check (review output, not a gate)
