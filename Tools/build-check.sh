@@ -45,6 +45,7 @@ for target in sorted(data, key=lambda t: t.get("target", "")):
             continue
         v = v.replace(tree, "<src>")
         v = re.sub(r"/Users/[^/ ]+", "<home>", v)
+        v = re.sub(r"DerivedData/PigTV-[a-z]+", "DerivedData/PigTV-<id>", v)  # named from the checkout's path
         print("%s  %s = %s" % (name, k, v))
 PY
         rm -f "$OUT/$label/settings-$sdk.json"
