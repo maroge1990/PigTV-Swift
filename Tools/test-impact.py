@@ -48,7 +48,7 @@ IGNORED = [r"^docs/", r"\.md$", r"^PigTVTests/(?!Fixtures/)", r"^\.github/", r"^
 # Changed files that run every UI suite: what every UI test runs on, or the selection itself.
 FULL = [r"^PigTVUITests/(?!.*UITests\.swift$)", r"\.xctestplan$", r"^Tools/(test\.sh|mac-gate\.sh|test-impact\.py|"
         r"test-contracts\.sh|RunContractChecks\.swift)$", r"^PigTV/Assets\.xcassets/", r"^PigTV\.xcodeproj/xcshareddata/",
-        r"\.plist$", r"\.entitlements$", r"^Shared/", r"^PigTVTopShelf/"]
+        r"\.plist$", r"\.entitlements$", r"^Shared/", r"^PigTVTopShelf/", r"^PigKit/(?!Sources/)"]
 # Speed suites: only the perf tier runs them (Tools/test.sh PERF).
 PERF_SUITES = {"GuidePerfUITests"}
 
@@ -81,6 +81,20 @@ def never_suites(rev=None):
 # changed gate, selected or full. With the speed suites, they are never selected here.
 VISUAL_SUITES = _test_sh_list("VISUAL")
 NEVER = PERF_SUITES | VISUAL_SUITES
+
+
+# Restructure (phase 2): the package layout's paths stand for the old layout's, so the map (recorded on either) keeps its
+# keys: PigKit/Sources/PigKit/X.swift is PigTV/X.swift and PigKit/Sources/PigShared/X.swift is Shared/X.swift. Both
+# layouts resolve until phase 6 removes the old one. Anything else under PigKit/ (the manifest) runs every suite.
+LAYOUT = [(r"^PigKit/Sources/PigKit/", "PigTV/"), (r"^PigKit/Sources/PigShared/", "Shared/")]
+
+
+def canonical(path):
+    """A repository path in the old layout's terms (the map's keys)."""
+    for pattern, old in LAYOUT:
+        if re.match(pattern, path):
+            return re.sub(pattern, old, path)
+    return path
 
 
 def git(*args):
@@ -206,6 +220,9 @@ def plan(changed, mapping, suites, project_ok=True, state=None, since_state=None
     state: {platform: {"passed": [...], "failed": [...]}} from the last run on an ancestor; since_state: the files
     changed since that run (None: unknown, nothing is reused).
     Returns {platform: {"mode": "full"|"selected"|"none", "reason": str, "run": [suites], "why": {suite: [files]}}}."""
+    # Restructure (phase 2): either layout's paths, in the map's terms.
+    changed = None if changed is None else sorted(set(canonical(f) for f in changed))
+    since_state = None if since_state is None else sorted(set(canonical(f) for f in since_state))
     result = {}
     for p in PLATFORMS:
         allp = platform_suites(p, suites, excluded, never)
@@ -310,7 +327,7 @@ def changed_files(base, worktree, head="HEAD"):
     if worktree:
         files.update(x for x in git("diff", "--name-only", "HEAD").splitlines() if x)
         files.update(x for x in git("ls-files", "--others", "--exclude-standard").splitlines() if x)
-    return sorted(files)
+    return sorted(set(canonical(x) for x in files))
 
 
 def project_ok(base, worktree, head="HEAD"):
@@ -458,7 +475,7 @@ def _relative(path, root=ROOT):
     root = os.path.realpath(root).rstrip("/") + "/"
     for prefix in (root, os.path.abspath(root.rstrip("/")) + "/"):
         if path.startswith(prefix):
-            rel = path[len(prefix):]
+            rel = canonical(path[len(prefix):])
             return rel if re.match(r"^(PigTV|Shared|PigTVTopShelf)/", rel) else None
     return None
 
