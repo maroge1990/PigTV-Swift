@@ -20,7 +20,7 @@ build=$1
 case "$build" in ''|*[!0-9]*) usage ;; esac
 delay=${TF_TAG_DELAY:-60} wait=${TF_WAIT:-300} poll=${TF_POLL:-30}
 for v in "$delay" "$wait" "$poll"; do
-    case "$v" in ''|*[!0-9]*) echo "tf-release: TF_TAG_DELAY, TF_WAIT and TF_POLL are whole seconds" >&2; exit 2 ;; esac
+    case "$v" in ''|*[!0-9]*|0?*) echo "tf-release: TF_TAG_DELAY, TF_WAIT and TF_POLL are whole seconds" >&2; exit 2 ;; esac
 done
 [ "$poll" -ge 1 ] || { echo "tf-release: TF_POLL must be at least 1" >&2; exit 2; }
 tag="tf/$build"

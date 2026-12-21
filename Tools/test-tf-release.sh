@@ -36,6 +36,7 @@ check "non-digit build" "$(run 7a)" 2
 check "TF_WAIT not a number" "$(TF_WAIT=5m run 7)" 2
 check "TF_POLL zero" "$(TF_POLL=0 run 7)" 2
 check "TF_TAG_DELAY negative" "$(TF_TAG_DELAY=-1 run 7)" 2
+check "TF_POLL with a leading zero" "$(TF_POLL=08 run 7)" 2
 
 # push: the pinned tag object alone, then a run found
 : > "$STUB_LOG"
@@ -102,27 +103,36 @@ check("other host refused", code(a.api_url, "https://evil.example/v1/x")[:2], ("
 check("plain http refused", code(a.api_url, "http://api.appstoreconnect.apple.com/v1")[:2], ("fail", 2))
 check("look-alike host refused", code(a.api_url, "https://api.appstoreconnect.apple.com.evil.example/v1")[:2], ("fail", 2))
 check("redirects not followed", a.NoRedirect().redirect_request(None, None, 302, "", {}, "https://evil.example"), None)
-n = Net.make(WF, ("/buildRuns", {"data": [], "links": {"next": "https://evil.example/next"}}))
+GR = ("/gitReferences", {"data": [{"id": "G1", "attributes": {"canonicalName": "refs/tags/tf/7"}}]})
+PR = ("/primaryRepositories", {"data": [{"id": "S"}]})
+n = Net.make(WF, PR, GR, ("/buildRuns", {"data": [], "links": {"next": "https://evil.example/next"}}))
 check("next-page link to another host stops", code(a.find, "tf/7")[:2], ("fail", 2))
 check("token never sent there", any("evil" in u for _, u in n.seen), False)
 
 # 1: errors are not "none found"
-Net.make(WF, ("/buildRuns", urllib.error.URLError("down")))
+Net.make(WF, PR, GR, ("/buildRuns", urllib.error.URLError("down")))
 check("network error is 2", code(a.find, "tf/7")[:2], ("fail", 2))
-Net.make(WF, ("/buildRuns", urllib.error.HTTPError("u", 500, "x", {}, io.BytesIO(b"oops"))))
+Net.make(WF, PR, GR, ("/buildRuns", urllib.error.HTTPError("u", 500, "x", {}, io.BytesIO(b"oops"))))
 check("HTTP error is 2", code(a.find, "tf/7")[:2], ("fail", 2))
-Net.make(WF, ("/buildRuns", {"errors": []}))
+Net.make(WF, PR, GR, ("/buildRuns", {"errors": []}))
 check("unexpected answer is 2", code(a.find, "tf/7")[:2], ("fail", 2))
-Net.make(WF, ("/buildRuns", {"data": []}))
+Net.make(WF, PR, GR, ("/buildRuns", {"data": []}))
 check("clean none is 3", code(a.find, "tf/7"), ("ret", 3))
-Net.make(WF, runs("tf/6"))
+Net.make(WF, PR, ("/gitReferences", {"data": []}), runs("tf/6"))
 check("a run of another tag is not ours", code(a.find, "tf/7"), ("ret", 3))
-Net.make(WF, runs("tf/7"))
+Net.make(WF, PR, GR, runs("tf/7"))
 check("our tag's run is found", code(a.find, "tf/7"), ("ret", 0))
 
+# 6: a run with the tag's reference id but no included reference is ours; an unnamed one is an error
+bare = ("/buildRuns", {"data": [{"id": "R1", "attributes": {}, "relationships": {"sourceBranchOrTag": {"data": {"id": "G1"}}}}]})
+Net.make(WF, PR, GR, bare)
+check("matched on the reference id alone", code(a.find, "tf/7"), ("ret", 0))
+n = Net.make(WF, PR, GR, bare, ("POST", {"data": {"type": "ciBuildRuns", "id": "N"}}))
+check("so start posts nothing", (code(a.start, "tf/7"), [m for m, _ in n.seen].count("POST")), (("ret", 0), 0))
+Net.make(WF, PR, ("/gitReferences", {"data": []}), bare)
+check("unnamed reference before the tag is listed is an error", code(a.find, "tf/7")[:2], ("fail", 2))
+
 # 4: start checks again, and an unclear answer is 4
-GR = ("/gitReferences", {"data": [{"id": "G1", "attributes": {"canonicalName": "refs/tags/tf/7"}}]})
-PR = ("/primaryRepositories", {"data": [{"id": "S"}]})
 n = Net.make(WF, PR, GR, runs("tf/7"), ("POST", {"data": {"type": "ciBuildRuns", "id": "N"}}))
 check("start finds a run made meanwhile", code(a.start, "tf/7"), ("ret", 0))
 check("so it posts nothing", [m for m, _ in n.seen].count("POST"), 0)

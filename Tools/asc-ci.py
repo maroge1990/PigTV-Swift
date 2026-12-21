@@ -146,21 +146,36 @@ def describe(run):
     return f"run {a.get('number')} {run['id']} {a.get('executionProgress')}/{a.get('completionStatus') or '-'}"
 
 
-def run_for_tag(wid, tag):
-    """Every run of the workflow, all pages, matched on the run's own git reference being refs/tags/<tag>."""
+def tag_ref(pid, tag):
+    """The id of App Store Connect's git reference for refs/tags/<tag>, or None while it does not see the tag."""
+    repos = call("GET", f"/v1/ciProducts/{pid}/primaryRepositories").get("data") or []
+    if len(repos) != 1:
+        raise Fail(f"{len(repos)} primary repositories for the product")
+    return next((r["id"] for r in items(f"/v1/scmRepositories/{repos[0]['id']}/gitReferences?limit=200")
+                 if (r.get("attributes") or {}).get("canonicalName") == f"refs/tags/{tag}"), None)
+
+
+def run_for_tag(wid, tag, ref_id):
+    """Every run of the workflow, all pages, matched on its own git reference: the tag's reference id, or an
+    included reference named refs/tags/<tag>. While App Store Connect does not list the tag's reference, a run
+    whose reference the answer does not name is an error, never a miss, so it can't lead to a second run."""
     want = f"refs/tags/{tag}"
     for page in pages(f"/v1/ciWorkflows/{wid}/buildRuns?limit=200&include=sourceBranchOrTag"):
-        refs = {r["id"] for r in page.get("included", []) if r.get("type") == "scmGitReferences"
-                and (r.get("attributes") or {}).get("canonicalName") == want}
+        named = {r["id"]: (r.get("attributes") or {}).get("canonicalName") for r in page.get("included", [])
+                 if r.get("type") == "scmGitReferences"}
         for run in page["data"]:
-            ref = ((run.get("relationships") or {}).get("sourceBranchOrTag") or {}).get("data") or {}
-            if ref.get("id") in refs:
+            ref = (((run.get("relationships") or {}).get("sourceBranchOrTag") or {}).get("data") or {}).get("id")
+            if ref and (ref == ref_id or named.get(ref) == want):
                 return run
+            if ref_id is None and ref and ref not in named:
+                raise Fail("a run's git reference is not named in the answer: check App Store Connect")
     return None
 
 
 def find(tag):
-    run = run_for_tag(workflow(product()), tag)
+    pid = product()
+    wid = workflow(pid)
+    run = run_for_tag(wid, tag, tag_ref(pid, tag))
     if run:
         print(describe(run))
         return FOUND
@@ -170,14 +185,10 @@ def find(tag):
 def start(tag):
     pid = product()
     wid = workflow(pid)
-    repos = call("GET", f"/v1/ciProducts/{pid}/primaryRepositories").get("data") or []
-    if len(repos) != 1:
-        raise Fail(f"{len(repos)} primary repositories for the product")
-    ref = next((r["id"] for r in items(f"/v1/scmRepositories/{repos[0]['id']}/gitReferences?limit=200")
-                if (r.get("attributes") or {}).get("canonicalName") == f"refs/tags/{tag}"), None)
+    ref = tag_ref(pid, tag)
     if not ref:
         raise Fail(f"App Store Connect does not see refs/tags/{tag} yet")
-    run = run_for_tag(wid, tag)  # the last check, right before starting (no lock: one person releases)
+    run = run_for_tag(wid, tag, ref)  # the last check, right before starting (no lock: one person releases)
     if run:
         print(describe(run))
         return FOUND
