@@ -49,20 +49,24 @@ else
 fi
 server_file api/openapi.yaml > "$WORK/openapi.yaml"
 
-# 2. The generator at the pinned commit, built with the pinned dependency versions. The cache holds one build per
-#    generator commit and resolved file; a stamp that does not match them means a rebuild.
-STAMP="$GENERATOR_COMMIT $(cksum < "$GEN_RESOLVED" | cut -d' ' -f1)"
-CACHE="${PIGAPI_TOOL_CACHE:-$HOME/.cache/pigapi-generator}/$GENERATOR_VERSION"
+# 2. The generator at the pinned commit, built with the pinned dependency versions. The cache folder is named by
+#    the generator commit and the resolved file's checksum, and a build is made in a private folder and moved into
+#    place only when finished, so runs with other pins (or at the same time) never share or half-see a build.
+CACHE_ROOT="${PIGAPI_TOOL_CACHE:-$HOME/.cache/pigapi-generator}"
+CACHE="$CACHE_ROOT/$GENERATOR_VERSION-$GENERATOR_COMMIT-$(cksum < "$GEN_RESOLVED" | cut -d' ' -f1)"
 GEN="$CACHE/.build/release/swift-openapi-generator"
-if [ ! -x "$GEN" ] || [ "$(cat "$CACHE/.pigapi-stamp" 2>/dev/null)" != "$STAMP" ]; then
-  rm -rf "$CACHE"
-  mkdir -p "$(dirname "$CACHE")"
-  git clone -q --depth 1 --branch "$GENERATOR_VERSION" "$GENERATOR_REPO" "$CACHE"
-  got="$(git -C "$CACHE" rev-parse HEAD)"
-  [ "$got" = "$GENERATOR_COMMIT" ] || { echo "tag $GENERATOR_VERSION is $got, expected $GENERATOR_COMMIT" >&2; exit 1; }
-  cp "$GEN_RESOLVED" "$CACHE/Package.resolved"
-  (cd "$CACHE" && swift build -c release --force-resolved-versions --product swift-openapi-generator >&2)
-  printf '%s' "$STAMP" > "$CACHE/.pigapi-stamp"
+if [ ! -x "$GEN" ]; then
+  mkdir -p "$CACHE_ROOT"
+  BUILD="$(mktemp -d "$CACHE_ROOT/build.XXXXXX")"
+  git clone -q --depth 1 --branch "$GENERATOR_VERSION" "$GENERATOR_REPO" "$BUILD/src"
+  got="$(git -C "$BUILD/src" rev-parse HEAD)"
+  [ "$got" = "$GENERATOR_COMMIT" ] || { echo "tag $GENERATOR_VERSION is $got, expected $GENERATOR_COMMIT" >&2; rm -rf "$BUILD"; exit 1; }
+  cp "$GEN_RESOLVED" "$BUILD/src/Package.resolved"
+  (cd "$BUILD/src" && swift build -c release --force-resolved-versions --product swift-openapi-generator >&2)
+  # Another run may have published the same key meanwhile: then keep its build (same pins) and drop ours.
+  [ -e "$CACHE" ] || mv "$BUILD/src" "$CACHE"
+  rm -rf "$BUILD"
+  [ -x "$GEN" ] || { echo "no generator at $GEN after the build" >&2; exit 1; }
 fi
 
 # 3. Generate into a temporary folder. The generator splits the types over several files (Types.swift,
@@ -79,13 +83,27 @@ if [ "$CHECK" = 1 ]; then
   if [ -n "$dirty" ]; then
     echo "Generated/ has changes git does not hold:" >&2; echo "$dirty" >&2; status=1
   fi
-  committed="$(git -C "$OUT" ls-files | sort)"
+  # ... HEAD holds exactly the generated file names, each a regular file whose committed bytes are what the generator
+  # writes (a symlink or a file only on disk does not count) ...
+  REL_OUT="${OUT#"$ROOT"/}"
+  committed="$(git -C "$ROOT" ls-tree HEAD -- "$REL_OUT/" | awk -F'\t' '{print $2}' | sed "s#^$REL_OUT/##" | sort)"
   written="$(cd "$WORK/out" && ls -A | sort)"
   if [ "$committed" != "$written" ]; then
-    echo "the files git holds in Generated/ are not the files the generator writes:" >&2
+    echo "the files HEAD holds in Generated/ are not the files the generator writes:" >&2
     diff <(echo "$committed") <(echo "$written") >&2 || true
     status=1
   fi
+  while IFS=$'\t' read -r meta path; do
+    [ -n "$path" ] || continue
+    read -r mode type sha <<< "$meta"
+    name="${path#"$REL_OUT"/}"
+    if [ "$mode" != 100644 ] || [ "$type" != blob ]; then
+      echo "HEAD holds $name as $type $mode, not a regular file" >&2; status=1; continue
+    fi
+    [ -f "$WORK/out/$name" ] || continue
+    git -C "$ROOT" cat-file blob "$sha" | cmp -s - "$WORK/out/$name" \
+      || { echo "HEAD's $name is not what the generator writes" >&2; status=1; }
+  done < <(git -C "$ROOT" ls-tree HEAD -- "$REL_OUT/")
   # ... and the working tree must be byte for byte what the generator writes now.
   if ! diff -r -q "$OUT" "$WORK/out" >/dev/null 2>&1; then
     echo "Generated/ differs from what generator $GENERATOR_VERSION writes for PigTV $REV:" >&2
