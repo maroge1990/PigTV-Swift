@@ -66,8 +66,9 @@ if [ ! -x "$GEN" ]; then
     sleep 5; waited=$((waited + 5))
     [ "$waited" -lt 1800 ] || { echo "$LOCK held for 30 min; remove it if no build is running" >&2; exit 1; }
   done
+  STAGE=""
+  trap 'rm -rf "$WORK" ${STAGE:+"$STAGE"}; rmdir "$LOCK" 2>/dev/null || true' EXIT   # set before anything can fail
   STAGE="$(mktemp -d "$CACHE_ROOT/.staging.XXXXXX")"   # same filesystem as the cache, so the publish is a rename
-  trap 'rm -rf "$WORK" "$STAGE"; rmdir "$LOCK" 2>/dev/null || true' EXIT
   if [ ! -x "$GEN" ]; then   # another run may have built it while this one waited
     rm -rf "$CACHE"
     BUILD="$STAGE/generator"
