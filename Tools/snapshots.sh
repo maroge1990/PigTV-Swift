@@ -37,7 +37,8 @@ capture() {
     [ -n "$label" ] || { echo "usage: snapshots.sh capture <label>" >&2; exit 2; }
     out="$ROOT/$label"
     rm -rf "$out"; mkdir -p "$out"
-    visual="$(sed -n 's/^VISUAL="\(.*\)"$/\1/p' Tools/test.sh)"
+    # PIGTV_SNAPSHOT_ONLY: these suites (or Suite/test) instead of all, for a part taken again.
+    visual="${PIGTV_SNAPSHOT_ONLY:-$(sed -n 's/^VISUAL="\(.*\)"$/\1/p' Tools/test.sh)}"
     [ -n "$visual" ] || { echo "snapshots: no VISUAL list in Tools/test.sh" >&2; exit 1; }
     echo "commit $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' (+ uncommitted changes)')" > "$out/devices.txt"
     status=0

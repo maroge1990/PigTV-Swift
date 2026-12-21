@@ -4,7 +4,7 @@ import XCTest
 // screen (PIGTV_UI_TEST_SCREEN), in light and dark, launched alone and shot once it stops changing. Run on pinned 1.21.0
 // it is the baseline the move and each rebuilt area must match (Tools/snapshots.sh capture/compare); the comparison is
 // Tools/snapshot-diff.swift. A screenshot suite (Tools/test.sh VISUAL): it asserts only that each screen launched.
-// Attachments are named <device>-<screen>-<appearance>[-unsettled]; with PIGTV_SCREENSHOT_DIR also saved as PNGs there.
+// Attachments are named <device>-<screen>-[landscape-]<appearance>[-unsettled]; with PIGTV_SCREENSHOT_DIR also saved as PNGs there.
 final class SnapshotBaselineUITests: XCTestCase {
     /// Every fixture screen PigTVApp.root opens (keep in step with it and DesignTestScreen.screens).
     static let screens = [
@@ -41,15 +41,17 @@ final class SnapshotBaselineUITests: XCTestCase {
         return (last, false)
     }
 
-    private func shoot(_ screen: String, appearance: String, device: String) {
+    /// `landscape` (iPad): the screen's picture lies on its side but is whole; `app.screenshot()` cuts off a fifth of it there.
+    private func shoot(_ screen: String, appearance: String, device: String, landscape: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = appearance
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "\(screen) did not launch")
         Thread.sleep(forTimeInterval: 1.5)
+        if landscape { XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(screen) is not in landscape") }
         let (shot, settled) = settledShot()
-        let name = "\(device)-\(screen)-\(appearance)" + (settled ? "" : "-unsettled")
+        let name = "\(device)-\(screen)-\(landscape ? "landscape-" : "")\(appearance)" + (settled ? "" : "-unsettled")
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -66,6 +68,20 @@ final class SnapshotBaselineUITests: XCTestCase {
 
     @MainActor
     func testEveryFixtureScreenDark() { every("dark") }
+
+    #if os(iOS)
+    /// The iPad in landscape, as it is mostly held.
+    @MainActor
+    func testEveryFixtureScreenInLandscapeOnIPad() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }
+        let device = device
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for appearance in ["light", "dark"] {
+            for screen in Self.screens { shoot(screen, appearance: appearance, device: device, landscape: true) }
+        }
+    }
+    #endif
 
     private func every(_ appearance: String) {
         #if os(iOS)
