@@ -220,6 +220,20 @@ json.dump(state, open(out, "w"), indent=1)
 PY
 fi
 
+# #444: a failed changed run's result bundles (the timed steps, the screenshots at the failure) outlive the cleanup, on the
+# Mac: ~/pigtv-build/failed-results/<log's name>/. The two newest runs are kept. Before, a random failure left no evidence.
+FAILED_NOTE=""
+if [ "${TIER%%+*}" = changed ] && [ -z "$ONLY" ] && [ "$RC" != 0 ]; then
+    for P in tvos iphone ipad; do
+        grep -Eq "^IMPACT-RESULT $P (fail|unverified|unknown)" "$LOG" || continue
+        KEPT="$B/failed-results/$(basename "${LOG%.log}")"
+        mac "test -d $G/src/build/changed-$P.xcresult && mkdir -p $KEPT && mv $G/src/build/changed-$P.xcresult $KEPT/" 2>/dev/null \
+            && FAILED_NOTE="result bundles: $HOST:$(echo "$KEPT" | sed 's|^\$HOME|~|')"
+    done
+    mac "ls -dt $B/failed-results/*/ 2>/dev/null | tail -n +3 | while read -r D; do rm -rf \"\$D\"; done" >/dev/null 2>&1
+    [ -n "$FAILED_NOTE" ] && echo "$FAILED_NOTE" >> "$LOG"
+fi
+
 # --shots: the screenshots come back (also after a failed run: they show what failed), before the cleanup.
 SHOTS_NOTE=""
 if [ -n "$SHOTS" ]; then
@@ -250,4 +264,5 @@ echo "log: $LOG"
 [ -n "$PERF_NOTE" ] && echo "$PERF_NOTE" >&2
 [ -n "$SHOTS_NOTE" ] && echo "$SHOTS_NOTE"
 [ -n "$MAP_NOTE" ] && echo "$MAP_NOTE"
+[ -n "$FAILED_NOTE" ] && echo "$FAILED_NOTE"
 exit $RC
