@@ -88,7 +88,8 @@ final class BrandRulesTests: XCTestCase {
             matches(#"\b(Color|UIColor)\.(black|white)\b"#, $0.text) || matches(#"[(:?,]\s*\.(black|white)\b"#, $0.text)
         }, "a literal black or white (use a Pig colour role)")
         for name in Self.blackWhiteAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            let present = try SourceFiles.exists(name)
+            XCTAssertTrue(present, "\(name) is allowlisted but gone")
         }
     }
 
@@ -134,7 +135,8 @@ final class BrandRulesTests: XCTestCase {
         report(literal, "a literal corner radius (use PigRadius.compact/card/hero/inner)")
         // The allowlist names only files that exist and still need it.
         for name in Self.radiusAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            let present = try SourceFiles.exists(name)
+            XCTAssertTrue(present, "\(name) is allowlisted but gone")
         }
     }
 
@@ -367,7 +369,8 @@ final class BrandRulesTests: XCTestCase {
             !Self.focusEffectAllowlist.contains($0.file) && matches(#"\.(focusEffectDisabled|hoverEffectDisabled)\("#, $0.text)
         }, "the system focus effect switched off outside the players")
         for name in Self.focusEffectAllowlist {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            let present = try SourceFiles.exists(name)
+            XCTAssertTrue(present, "\(name) is allowlisted but gone")
         }
     }
 
@@ -463,7 +466,8 @@ final class BrandRulesTests: XCTestCase {
         }
         report(found, "television text under \(Int(Self.tvMinimumText)) pt (use PigType's roles, and .pigMinimumScale(_:size:) for a scale factor)")
         for name in Self.scaleAllowlist.keys {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: SourceFiles.folder.appendingPathComponent(name).path), "\(name) is allowlisted but gone")
+            let present = try SourceFiles.exists(name)
+            XCTAssertTrue(present, "\(name) is allowlisted but gone")
         }
     }
 

@@ -222,6 +222,16 @@ class SelectTests(unittest.TestCase):
         self.assertTrue({"GuideScreensUITests", "BrandSplashUITests", "PigTVUITestsLaunchTests"} <= visual, visual)
         self.assertEqual(ti._test_sh_list("NO_SUCH_LIST"), set())
 
+    def test_the_package_layout_reads_as_the_old_layout(self):
+        # Restructure (phase 2): a moved file selects what its old path selected; the manifest runs everything.
+        self.assertEqual(ti.canonical("PigKit/Sources/PigKit/Sport.swift"), "PigTV/Sport.swift")
+        self.assertEqual(ti.canonical("PigKit/Sources/PigShared/TopShelfSnapshot.swift"), "Shared/TopShelfSnapshot.swift")
+        self.assertEqual(ti.canonical("PigTV/Sport.swift"), "PigTV/Sport.swift")
+        self.assertEqual(run(["PigKit/Sources/PigKit/Sport.swift"]), run(["PigTV/Sport.swift"]))
+        self.assertEqual(run(["PigKit/Package.swift"])["tvos"]["mode"], "full")
+        self.assertEqual(run(["PigKit/Sources/PigShared/TopShelfSnapshot.swift"])["tvos"]["mode"], "full")
+        self.assertEqual(ti._relative("/r/src/PigKit/Sources/PigKit/Guide.swift", "/r/src"), "PigTV/Guide.swift")
+
     def test_relative_paths_come_only_from_the_run_root(self):
         self.assertEqual(ti._relative("/r/src/PigTV/Guide.swift", "/r/src"), "PigTV/Guide.swift")
         self.assertIsNone(ti._relative("/elsewhere/PigTV/Guide.swift", "/r/src"))
