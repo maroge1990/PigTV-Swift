@@ -1,7 +1,16 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-BUILD_DIR="${PIGTV_TEST_BUILD_DIR:-$(mktemp -d)}"
+# #466: a folder this script makes is removed on exit (56 leaked folders, 3.9 GB, filled the Mac on 21 Dec); a caller's
+# PIGTV_TEST_BUILD_DIR is the caller's to keep.
+if [ -n "${PIGTV_TEST_BUILD_DIR:-}" ]; then
+    BUILD_DIR="$PIGTV_TEST_BUILD_DIR"
+else
+    BUILD_DIR="$(mktemp -d)"
+    trap 'rm -rf "$BUILD_DIR"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+fi
 mkdir -p "$BUILD_DIR"
 xcrun swiftc -parse-as-library -module-name PigTVContractTests \
   -module-cache-path "$BUILD_DIR/module-cache" \

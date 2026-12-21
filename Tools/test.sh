@@ -83,6 +83,7 @@ trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
 fast() {
     echo "== contract checks"
     sh Tools/test-contracts.sh
+    sh Tools/test_contracts_test.sh
     echo "== unit tests"
     # shellcheck disable=SC2086
     xc test-without-building $UNIT
@@ -268,6 +269,7 @@ changed_tier() {
     xc build-for-testing
     echo "== contract checks"
     sh Tools/test-contracts.sh || FAILED=1
+    sh Tools/test_contracts_test.sh || FAILED=1
     echo "== unit tests"
     # shellcheck disable=SC2086
     xc test-without-building $UNIT || FAILED=1
