@@ -224,6 +224,11 @@ changed_ui() {
         # shellcheck disable=SC2086
         set -- "$1" "$2" "$3" "$4" "$6" $5
     else
+        # Codex round 1 (medium, gate trims): this runner never runs a speed or screenshot suite in the changed gate; a
+        # selection that names one disagrees with it (a selector reading another list), so the gate fails, not runs it.
+        for s in $4; do
+            case " $PERF $VISUAL " in *" $s "*) echo "== $1: the selection names $s, a speed/screenshot suite this runner never runs here: the gate fails"; return 1 ;; esac
+        done
         echo "== $1 UI suites: $4"
         ARGS=""; for s in $4; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
         # shellcheck disable=SC2086

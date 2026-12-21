@@ -53,17 +53,28 @@ FULL = [r"^PigTVUITests/(?!.*UITests\.swift$)", r"\.xctestplan$", r"^Tools/(test
 PERF_SUITES = {"GuidePerfUITests"}
 
 
-def _test_sh_list(name, root=None):
-    """A suite list from Tools/test.sh (VISUAL=...), the one place it is kept; empty if unreadable."""
+def _test_sh_list(name, root=None, rev=None):
+    """A suite list from Tools/test.sh (VISUAL=...), the one place it is kept; empty if unreadable. With `rev`, from that
+    commit's test.sh (Codex round 1, medium: a commit run is tested by the commit's runner, so it must exclude the
+    commit's list, not the working tree's)."""
     try:
-        with open(os.path.join(root or ROOT, "Tools", "test.sh"), encoding="utf-8") as f:
-            for line in f:
-                m = re.match(r'^%s="(.*)"\s*$' % name, line)
-                if m:
-                    return set(m.group(1).split())
-    except OSError:
-        pass
+        if rev:
+            text = git("show", "%s:Tools/test.sh" % rev)
+        else:
+            with open(os.path.join(root or ROOT, "Tools", "test.sh"), encoding="utf-8") as f:
+                text = f.read()
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    for line in text.splitlines():
+        m = re.match(r'^%s="(.*)"\s*$' % name, line)
+        if m:
+            return set(m.group(1).split())
     return set()
+
+
+def never_suites(rev=None):
+    """The suites the changed gate never runs: speed and screenshot suites, from the commit's test.sh when given."""
+    return PERF_SUITES | _test_sh_list("VISUAL", rev=rev)
 
 
 # Mark (21 Dec, "both trims"): the screenshot suites (Tools/test.sh VISUAL) run only in the visual pass, never in the
@@ -155,9 +166,10 @@ def plan_skipped_suites(suites, rev=None, root=ROOT):
     return out
 
 
-def platform_suites(platform, suites, excluded=None):
+def platform_suites(platform, suites, excluded=None, never=None):
+    never = NEVER if never is None else never
     return sorted(s for s, v in suites.items()
-                  if PLATFORM_OS[platform] in v["os"] and s not in NEVER and s not in ((excluded or {}).get(platform) or ()))
+                  if PLATFORM_OS[platform] in v["os"] and s not in never and s not in ((excluded or {}).get(platform) or ()))
 
 
 def load_map(path, rev=None):
@@ -189,14 +201,14 @@ def project_change_is_harmless(diff_text):
     return True
 
 
-def plan(changed, mapping, suites, project_ok=True, state=None, since_state=None, excluded=None):
+def plan(changed, mapping, suites, project_ok=True, state=None, since_state=None, excluded=None, never=None):
     """changed: repo paths (None when unknown). mapping: the map (or None). suites: ui_suites().
     state: {platform: {"passed": [...], "failed": [...]}} from the last run on an ancestor; since_state: the files
     changed since that run (None: unknown, nothing is reused).
     Returns {platform: {"mode": "full"|"selected"|"none", "reason": str, "run": [suites], "why": {suite: [files]}}}."""
     result = {}
     for p in PLATFORMS:
-        allp = platform_suites(p, suites, excluded)
+        allp = platform_suites(p, suites, excluded, never)
         result[p] = _plan_one(p, allp, changed, mapping, suites, project_ok)
         if state and result[p]["mode"] != "full":
             _resume(result[p], p, allp, since_state, mapping, suites, state.get(p) or {})
@@ -348,12 +360,13 @@ def cmd_select(a):
     if a.state and os.path.exists(a.state):
         state, since, state_bad = read_state(a.state, head, a.worktree)
     excluded = plan_skipped_suites(suites, rev)
-    result = plan(changed, mapping, suites, ok, state, since, excluded)
+    never = never_suites(rev)
+    result = plan(changed, mapping, suites, ok, state, since, excluded, never)
     if state_bad:
         # Codex fix check (high): a state file whose run cannot be placed before this commit (history rewritten, a
         # damaged file) may hold failures this selection would drop: run everything rather than guess.
         for p in PLATFORMS:
-            result[p].update({"mode": "full", "run": platform_suites(p, suites, excluded), "why": {}, "reused": [],
+            result[p].update({"mode": "full", "run": platform_suites(p, suites, excluded, never), "why": {}, "reused": [],
                               "reason": "the last run's state cannot be checked against this commit"})
     if a.env_out:
         with open(a.env_out, "w", encoding="utf-8") as f:

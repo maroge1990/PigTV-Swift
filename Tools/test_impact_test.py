@@ -191,6 +191,32 @@ class SelectTests(unittest.TestCase):
         self.assertNotIn("SportReorderShotsUITests", full["tvos"]["run"])
         self.assertIn("SportUITests", full["tvos"]["run"])
 
+    def test_a_commit_run_excludes_the_commits_screenshot_list_not_the_working_trees(self):
+        # Codex round 1 (medium): mac-gate.sh runs the commit's test.sh, so a commit selection reads the commit's VISUAL.
+        # Fails before: the list was read from the working tree whatever the commit.
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as repo:
+            def g(*args):
+                return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout.strip()
+            g("init", "-q"); g("config", "user.email", "t@example.com"); g("config", "user.name", "t")
+            os.makedirs(os.path.join(repo, "Tools"))
+            with open(os.path.join(repo, "Tools", "test.sh"), "w") as f:
+                f.write('VISUAL="CommittedShotsUITests"\n')
+            g("add", "-A"); g("commit", "-qm", "c")
+            head = g("rev-parse", "HEAD")
+            with open(os.path.join(repo, "Tools", "test.sh"), "w") as f:
+                f.write('VISUAL="WorkingTreeShotsUITests"\n')
+            saved = ti.ROOT
+            ti.ROOT = repo
+            try:
+                self.assertEqual(ti.never_suites(head), ti.PERF_SUITES | {"CommittedShotsUITests"})
+                self.assertEqual(ti.never_suites(), ti.PERF_SUITES | {"WorkingTreeShotsUITests"})
+            finally:
+                ti.ROOT = saved
+        suites = dict(SUITES, CommittedShotsUITests={"file": "PigTVUITests/CommittedShotsUITests.swift", "os": {"tvOS"}})
+        full = ti.plan(None, None, suites, never=ti.PERF_SUITES | {"CommittedShotsUITests"})
+        self.assertNotIn("CommittedShotsUITests", full["tvos"]["run"])
+
     def test_the_screenshot_list_is_read_from_test_sh(self):
         visual = ti._test_sh_list("VISUAL")
         self.assertTrue({"GuideScreensUITests", "BrandSplashUITests", "PigTVUITestsLaunchTests"} <= visual, visual)
