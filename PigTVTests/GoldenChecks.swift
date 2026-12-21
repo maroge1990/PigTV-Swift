@@ -41,11 +41,22 @@ enum GoldenChecks {
     }
 
     /// Runs the checks; returns how many passed (0 and a printed note when the folder is not there).
+    /// Set by Tools/test-contracts.sh (the gate's contract run): there a run without the golden answers, or one that
+    /// checks none, fails instead of passing with the decode checks skipped (Codex fix check on the gate inputs, medium).
+    static var required: Bool { ProcessInfo.processInfo.environment["PIGTV_GOLDEN_REQUIRED"] == "1" }
+
     static func run() throws -> Int {
         guard let dir = folder() else {
+            if required { throw GoldenFailure(description: "golden answers not found (PIGTV_GOLDEN_DIR or ../PigTV/test/golden) and PIGTV_GOLDEN_REQUIRED=1") }
             print("Golden answers not found (../PigTV/test/golden or PIGTV_GOLDEN_DIR): golden decode checks skipped.")
             return 0
         }
+        let count = try run(in: dir)
+        if required && count == 0 { throw GoldenFailure(description: "no golden check ran and PIGTV_GOLDEN_REQUIRED=1") }
+        return count
+    }
+
+    private static func run(in dir: URL) throws -> Int {
         var count = 0
         func data(_ name: String) throws -> Data {
             do { return try Data(contentsOf: dir.appendingPathComponent("\(name).json")) }
