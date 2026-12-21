@@ -9,8 +9,26 @@ enum SourceFiles {
     /// The repository root: this file is `PigTVTests/Support/SourceFiles.swift`.
     static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
-    /// The app's sources, `PigTV/`.
+    /// The app's sources, `PigTV/`. After the restructure's move (phase 2) this is the thin app (entry point, assets) and the
+    /// code lives in the package's source folders; both layouts resolve until phase 6 removes the old one.
     static let folder = repository.appendingPathComponent("PigTV")
+    /// The package's source folders (`PigKit/Sources/<target>`), absent in the old layout.
+    static let packageSources = repository.appendingPathComponent("PigKit/Sources")
+
+    /// Every folder a source name may live in: `PigTV/`, then each target folder under `PigKit/Sources`, sorted.
+    static func roots(in repository: URL, fileManager: FileManager = .default) -> [URL] {
+        var roots = [repository.appendingPathComponent("PigTV")]
+        let package = repository.appendingPathComponent("PigKit/Sources")
+        let names = (try? fileManager.contentsOfDirectory(atPath: package.path)) ?? []
+        for name in names.sorted() {
+            var isFolder: ObjCBool = false
+            let url = package.appendingPathComponent(name)
+            if fileManager.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue { roots.append(url) }
+        }
+        return roots
+    }
+
+    static var roots: [URL] { roots(in: repository) }
 
     static let skipReason = "sources not available where these tests run (Xcode Cloud)"
 
@@ -32,6 +50,14 @@ enum SourceFiles {
         var description: String { "\(path) is missing from the checkout (renamed or deleted?): the scan that reads it cannot run" }
     }
 
+    /// Restructure (phase 2): a name found in more than one source folder (old and new layout both, or two targets) is a
+    /// failure, never a pick: a scan must read exactly the file the app builds.
+    struct Ambiguous: Error, CustomStringConvertible {
+        let path: String
+        let matches: [String]
+        var description: String { "\(path) is in more than one source folder (\(matches.joined(separator: ", "))): exactly one may hold it" }
+    }
+
     /// The decision, apart from the real checkout so it can be tested: no `sources` folder skips under the cloud plan
     /// (`mayBeAbsent`) and fails anywhere else; a missing file fails.
     static func resolve(_ path: String, from base: URL, sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
@@ -46,13 +72,47 @@ enum SourceFiles {
         return url
     }
 
-    /// A file or folder under `PigTV/`, e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
-    static func url(_ path: String) throws -> URL { try resolve(path, from: folder, sources: folder) }
+    /// The same decision over several source folders (the old and the new layout): exactly one folder must hold `path`.
+    static func resolve(_ path: String, in roots: [URL], sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
+                        fileManager: FileManager = .default) throws -> URL {
+        var isFolder: ObjCBool = false
+        guard fileManager.fileExists(atPath: sources.path, isDirectory: &isFolder), isFolder.boolValue else {
+            if mayBeAbsent { throw XCTSkip(skipReason) }
+            throw NoCheckout(path: sources.path)
+        }
+        let matches = roots.map { $0.appendingPathComponent(path) }.filter { fileManager.fileExists(atPath: $0.path) }
+        guard let url = matches.first else { throw Missing(path: path) }
+        guard matches.count == 1 else { throw Ambiguous(path: path, matches: matches.map(\.path)) }
+        return url
+    }
+
+    /// The `.swift` names of every source folder, merged and sorted; a name in two folders fails (`Ambiguous`).
+    static func swiftFiles(in roots: [URL], sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
+                           fileManager: FileManager = .default) throws -> [String] {
+        _ = try resolve("", from: sources, sources: sources, mayBeAbsent: mayBeAbsent, fileManager: fileManager)
+        var seen: [String: String] = [:]
+        for root in roots {
+            let names = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
+            for name in names where name.hasSuffix(".swift") {
+                if let other = seen[name] { throw Ambiguous(path: name, matches: [other, root.appendingPathComponent(name).path]) }
+                seen[name] = root.appendingPathComponent(name).path
+            }
+        }
+        return seen.keys.sorted()
+    }
+
+    /// A file or folder in the app's sources (either layout), e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
+    static func url(_ path: String) throws -> URL { try resolve(path, in: roots, sources: folder) }
+
+    /// Whether a source name exists (for allowlists): a skip or a missing checkout still throws; two copies fail.
+    static func exists(_ path: String) throws -> Bool {
+        do { _ = try url(path); return true } catch is Missing { return false }
+    }
 
     /// A file at the repository root, e.g. "XcodeCloud.xctestplan" (skips with the sources: it is the same checkout).
     static func repositoryURL(_ path: String) throws -> URL { try resolve(path, from: repository, sources: folder) }
 
-    /// The text of a file under `PigTV/`.
+    /// The text of a file in the app's sources.
     static func text(_ path: String) throws -> String { try String(contentsOf: url(path), encoding: .utf8) }
 
     /// For a scan at the end of a test that also checks behaviour: the text, or nil where the sources are not there
@@ -65,10 +125,8 @@ enum SourceFiles {
         }
     }
 
-    /// The names of the `.swift` files in `PigTV/`, sorted.
-    static func swiftFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: url("").path).filter { $0.hasSuffix(".swift") }.sorted()
-    }
+    /// The names of the `.swift` files in the app's sources (either layout, merged), sorted.
+    static func swiftFiles() throws -> [String] { try swiftFiles(in: roots, sources: folder) }
 }
 
 /// The helper's decision on a made-up checkout: no sources folder skips; a sources folder without the file fails.
@@ -163,6 +221,45 @@ final class SourceFilesTests: XCTestCase {
             }
         }
         XCTAssertEqual(found, [], "source reads inside an assertion fail on Xcode Cloud instead of skipping")
+    }
+
+    /// Restructure (phase 2, OP-2): a name in both the old and the new layout fails, never picks one. Fails before the
+    /// dual-layout resolver, which read only `PigTV/`.
+    func testANameInBothLayoutsFails() throws {
+        let old = root.appendingPathComponent("PigTV")
+        let new = root.appendingPathComponent("PigKit/Sources/PigKit")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: old.appendingPathComponent("GuideView.swift"))
+        try Data("x".utf8).write(to: new.appendingPathComponent("GuideView.swift"))
+        let roots = SourceFiles.roots(in: root)
+        XCTAssertEqual(roots.map(\.lastPathComponent), ["PigTV", "PigKit"])
+        XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", in: roots, sources: old, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
+        }
+        XCTAssertThrowsError(try SourceFiles.swiftFiles(in: roots, sources: old, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
+        }
+    }
+
+    /// A name in neither layout fails (`Missing`); a name in exactly one resolves there, from either layout, and the file
+    /// list merges both.
+    func testANameInOneLayoutResolvesAndNeitherFails() throws {
+        let old = root.appendingPathComponent("PigTV")
+        let kit = root.appendingPathComponent("PigKit/Sources/PigKit")
+        let shared = root.appendingPathComponent("PigKit/Sources/PigShared")
+        for folder in [old, kit, shared] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("x".utf8).write(to: old.appendingPathComponent("PigTVMain.swift"))
+        try Data("x".utf8).write(to: kit.appendingPathComponent("GuideView.swift"))
+        try Data("x".utf8).write(to: shared.appendingPathComponent("TopShelfSnapshot.swift"))
+        let roots = SourceFiles.roots(in: root)
+        XCTAssertEqual(try SourceFiles.resolve("GuideView.swift", in: roots, sources: old, mayBeAbsent: false), kit.appendingPathComponent("GuideView.swift"))
+        XCTAssertEqual(try SourceFiles.resolve("PigTVMain.swift", in: roots, sources: old, mayBeAbsent: false), old.appendingPathComponent("PigTVMain.swift"))
+        XCTAssertThrowsError(try SourceFiles.resolve("Gone.swift", in: roots, sources: old, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
+        }
+        XCTAssertEqual(try SourceFiles.swiftFiles(in: roots, sources: old, mayBeAbsent: false),
+                       ["GuideView.swift", "PigTVMain.swift", "TopShelfSnapshot.swift"])
     }
 
     /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it; and nothing but the cloud

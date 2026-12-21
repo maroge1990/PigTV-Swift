@@ -341,7 +341,7 @@ if [ "$TIER" = cloud ]; then
     rm -rf build/cloud.xcresult
     # tf/757 (run 431): Xcode Cloud builds on one machine and tests on another with no source tree, so a source scan
     # skips there; here it read the checkout and passed. As the cloud does: build a copy of the checkout, delete the
-    # copy's PigTV/ (where the scans look, by #filePath), then test without building. The checkout itself is never moved.
+    # copy's PigTV/ and PigKit/ (where the scans look, by #filePath), then test without building. The checkout itself is never moved.
     CLOUD="$(mktemp -d "${TMPDIR:-/tmp}/pigtv-cloud.XXXXXX")" || exit 1
     trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true; rm -rf "$CLOUD"' EXIT
     trap 'exit 130' INT
@@ -357,8 +357,10 @@ if [ "$TIER" = cloud ]; then
     [ -f "$GOLDEN/routes.json" ] || { echo "cloud: no golden answers at $GOLDEN (set PIGTV_GOLDEN_DIR)" >&2; exit 1; }
     (cd "$CLOUD/src" && PIGTV_GOLDEN_DIR="$GOLDEN" xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
         -destination "platform=iOS Simulator,name=$IPHONE" -derivedDataPath "$CLOUD/dd" build-for-testing) || exit $?
-    rm -rf "$CLOUD/src/PigTV"
+    # Restructure (phase 2): the package's sources (PigKit/) go too, as Cloud's test machine has neither layout.
+    rm -rf "$CLOUD/src/PigTV" "$CLOUD/src/PigKit"
     [ ! -e "$CLOUD/src/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
+    [ ! -e "$CLOUD/src/PigKit" ] || { echo "cloud: the copy's PigKit/ is still there" >&2; exit 1; }
     ls "$CLOUD"/dd/Build/Products/*/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
         || ls "$CLOUD"/dd/Build/Products/*/PigTV.app/PlugIns/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
         || { echo "cloud: the test bundle has no golden answers" >&2; exit 1; }
