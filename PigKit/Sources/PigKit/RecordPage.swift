@@ -666,6 +666,8 @@ struct RecordPage: View {
     @State private var airingIndex = 0
     @State private var error: String?
     @State private var busy = false
+    /// B2: the recording in progress whose Stop is being confirmed.
+    @State private var stopping: ScheduledRecording?
     /// #452 (Codex R2, high): the presenter's presentation this card is (`AppPresenter.generation` as it first drew).
     @State private var shownAs: Int
     private enum Focus: Hashable { case primary, cancel, channelRow, extraRow, channel(Int), before, after }
@@ -752,6 +754,11 @@ struct RecordPage: View {
         .pigPopUpDismissDisabled(busy)
         .defaultFocus($focus, .primary)
         .accessibilityIdentifier("record.page")
+        .stopRecordingQuestion($stopping) { item in
+            let model = self.model
+            close()
+            Task { await model.cancelCommitted(item) }
+        }
         // Codex 5a round 1: once it records, Start early shows (and keeps) the schedule's own value, never an edit that
         // the server would refuse; the list is refreshed while Change recording is open.
         // Codex sign-off of #347: a card listing cancellations waits for a newer scheduled-list read; while open, every
@@ -1574,7 +1581,8 @@ struct RecordPage: View {
         if changing {
             let button = Button {
                 guard let live else { return }
-                if model.stillBinds(live, request) { cancel(live) } else { error = PageWords.bindingChangedText }
+                guard model.stillBinds(live, request) else { error = PageWords.bindingChangedText; return }
+                if live.status == "recording" { stopping = live } else { cancel(live) }
             } label: {
                 Text(live?.status == "recording" ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)

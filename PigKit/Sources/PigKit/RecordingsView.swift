@@ -146,6 +146,8 @@ struct RecordingsView: View {
     @ObservedObject private var navigation: RecordingsNavigation
     @State private var path: [RecordingsRoute] = RecordingsView.initialPath
     @State private var playing: RecordingPlay?
+    /// B2: Delete on the featured recording while it is still recording asks first.
+    @State private var askingStop = false
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
     @State private var asking: WatchAsk?
     /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
@@ -582,8 +584,14 @@ struct RecordingsView: View {
                                           play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
                                           playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
                                           details: { open(featured) },
-                                          delete: { model.deleteWithUndo(featured, presenter: presenter) })
+                                          delete: {
+                                              if featured.status == "recording" { askingStop = true }
+                                              else { model.deleteWithUndo(featured, presenter: presenter) }
+                                          })
                             .tvFocusSection()
+                            .stopAndDeleteQuestion(featured, isPresented: $askingStop) {
+                                model.deleteWithUndo(featured, presenter: presenter)
+                            }
                     }
                     if !cards.isEmpty {
                         VStack(alignment: .leading, spacing: PigSpacing.s) {
