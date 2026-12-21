@@ -87,7 +87,10 @@ final class IPadGuideUITests: XCTestCase {
                            accuracy: 1, "\(name): band and grid share one right edge")
             // G4: Tomorrow moves the grid and lights its chip; Now returns to the present.
             any["guide.day.Tomorrow"].tap()
-            XCTAssertTrue(waitUntil { any["guide.day.Tomorrow"].isSelected }, "\(name): Tomorrow lit")
+            // #444: failed once with nothing to say why. The grid's value is the time it was asked for: still now, the tap
+            // never reached the chip; tomorrow 6 pm, the grid did not report the move.
+            XCTAssertTrue(waitUntil(15) { any["guide.day.Tomorrow"].isSelected },
+                          "\(name): Tomorrow lit (the grid was asked for \(grid.value ?? "nothing"), Now lit: \(any["guide.day.Now"].isSelected), at \(Date()))")
             attach(app, "190-guide-tomorrow-\(device)-\(name)")
             any["guide.day.Now"].tap()
             XCTAssertTrue(waitUntil { any["guide.day.Now"].isSelected }, "\(name): back to Now")
