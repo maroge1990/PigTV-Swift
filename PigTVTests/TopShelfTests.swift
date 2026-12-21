@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // A4.1: the Top Shelf snapshot (built by the app, read by the extension)
 // and the pigtv://play deep link.

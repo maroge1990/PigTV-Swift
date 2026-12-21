@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #12 (D-28: clashes are shown when scheduling, never silent; server 0324): the app reads `conflictsWith` and the
 /// slot wait reason, shows them on the schedule, and says the clash in the message right after Record.

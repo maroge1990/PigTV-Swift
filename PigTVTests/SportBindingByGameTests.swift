@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Codex review of #347 (high): game A's schedule in a channel slot the guide has since given to game B. B's sport
 // request bound A's schedule by channel and start (before it set its game), so B's Change recording or Cancel changed

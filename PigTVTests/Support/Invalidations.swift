@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 import Observation
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#51: what re-evaluates a view's body, for either kind of model. A view holding an `ObservableObject`
 /// (`@ObservedObject`, `@StateObject`) is re-evaluated whenever that object publishes, whatever changed; a view reading

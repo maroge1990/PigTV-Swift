@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Build 28: wording and grouping used by the redesigned detail screens.
 final class DetailTextTests: XCTestCase {

@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #280 (brand 1.8 §14): every Sport page model says which of its four states the page is in (`PageState`), and the
 // words of those states are plain sentences. Before this, each view worked its state out inline: a first load that failed

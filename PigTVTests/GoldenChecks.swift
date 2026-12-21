@@ -1,6 +1,6 @@
 import Foundation
-#if canImport(PigTV)
-@testable import PigTV
+#if canImport(PigKit)
+@testable import PigKit
 #endif
 
 // #52 (the Apple half): the server's golden API answers (`../PigTV/test/golden`, made by its contract-golden test from the

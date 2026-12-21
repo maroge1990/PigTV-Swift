@@ -1,7 +1,7 @@
 import XCTest
 import SwiftUI
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 /// #334 (D-67): a live play started from Sport lists the other live games in the player (not the channels). The list is
 /// built from the Sport front page's answer: under way or on air with a channel, followed first, each group in the

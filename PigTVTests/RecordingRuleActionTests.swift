@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// A3 (build 48): a recording-rule change that fails is shown, not hidden behind the successful
 /// reload that follows it, and only one change runs at a time. A local server answers the rule's

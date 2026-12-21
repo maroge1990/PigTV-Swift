@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // maroge1990/PigTV#280, the last package of batch L (Apple 206): words, the launch, Increase Contrast and Reduce
 // Transparency, the league colours, the guide's status marks, motion, haptics, the timers that stood in for events (#49)
@@ -60,7 +60,7 @@ final class PolishTests: XCTestCase {
     private func resolved(_ name: String, dark: Bool, high: Bool) throws -> UIColor {
         let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: dark ? .dark : .light),
                                                     UITraitCollection(accessibilityContrast: high ? .high : .normal)])
-        return try XCTUnwrap(UIColor(named: name, in: Bundle(for: AppModel.self), compatibleWith: nil), name).resolvedColor(with: traits)
+        return try XCTUnwrap(UIColor(named: name, in: Bundle.main, compatibleWith: nil), name).resolvedColor(with: traits)
     }
 
     private func components(_ color: UIColor) -> [CGFloat] {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 @MainActor
 final class PigTVTests: XCTestCase {

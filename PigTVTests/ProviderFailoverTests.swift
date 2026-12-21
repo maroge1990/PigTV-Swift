@@ -1,6 +1,6 @@
 import XCTest
 import AVFoundation
-@testable import PigTV
+@testable import PigKit
 
 /// Build 36 (multi-provider failover, client side): C-J provider on resolve,
 /// C-K licence reminders, and the renewed recovery allowance, all against

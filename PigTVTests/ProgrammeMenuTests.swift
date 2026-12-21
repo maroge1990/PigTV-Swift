@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-44 (Apple 107): the one long-press menu's items and its place beside the focused programme.
 final class ProgrammeMenuTests: XCTestCase {

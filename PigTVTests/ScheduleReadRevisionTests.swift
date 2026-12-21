@@ -1,6 +1,6 @@
 import XCTest
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 // Codex sign-off of #347 (medium): the card still listed a cancellation the cached list had already dropped. The page
 // waits for a list read after it opened; an identical answer moved only an unpublished field, so the open page was not

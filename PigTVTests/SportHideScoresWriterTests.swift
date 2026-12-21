@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #278 (audit D5): Hide scores has one writer, Settings › Sport (a whole-list `PUT sports/follows`). The cricket page's
 /// chip and its own save path are gone; the sport pages only read the choice.

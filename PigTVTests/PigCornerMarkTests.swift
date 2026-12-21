@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Build 2 (D2, D3, D4; BUILD2-SPEC.md › 1): the Apple TV's one corner pig, owned by the tab view: 66 high at x 80,
 /// vertically centred on the system tab bar, shown and hidden with the bar; the splash lands on it; each tab root's content

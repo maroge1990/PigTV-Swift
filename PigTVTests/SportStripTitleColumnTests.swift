@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.0 (item 6, T1): on the Apple TV the F1 page's weekend name leads the session strip's row in a FIXED-WIDTH column,
 /// so the session cells start at the same x on every weekend (a long name no longer pushes them; a short one no longer

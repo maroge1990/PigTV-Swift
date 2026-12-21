@@ -1,6 +1,6 @@
 import Combine
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// A server whose preferences and front page answers each wait `delay` and answer `status`, recording when each request
 /// started and finished.

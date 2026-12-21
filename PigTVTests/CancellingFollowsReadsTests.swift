@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Codex review of #347 (medium): the record page kept the card's `recordingCancelling` from when it opened. An entry
 // went on blocking Record after a newer scheduled-list read showed the cancellation finished, and a cancellation

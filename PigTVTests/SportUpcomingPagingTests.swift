@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season, paged. The page loader (first
 /// page, next by cursor, stop at null, dedupe across pages, a new query starts again, 404 or no flag keeps today's

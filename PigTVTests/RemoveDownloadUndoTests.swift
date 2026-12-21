@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.17.0 (Q4): Remove download acts at once with Undo, in place of the "Remove the download?" question. The download
 /// leaves the lists at once; Undo puts it back with its file; the toast's end deletes the file. Before 1.17.0 there was

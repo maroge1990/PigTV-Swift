@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.15.0 (SPEC-sport-home.md › Upcoming (Mock 6), Sessions panel (Mock 7), Q1-Q3): the shared game row and the
 /// Upcoming list as pure rules. Before 1.15.0 none of these existed (Coming up's "›" opened the All live games grid of

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// A server whose preferences answers are scripted one per request (delay, spoiler-free, status), with the front page's,
 /// the F1 page's and the Cricket page's own answers.

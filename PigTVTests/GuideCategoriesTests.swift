@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // TV Guide categories (C-AB `guideCategories`, spec of 12 Dec 2026): the account's order and hidden set, the Guide's All
 // without the hidden ones, and the details panel's words (C10).
@@ -8,7 +8,7 @@ final class GuideCategoriesTests: XCTestCase {
     private let kids = Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 2)
     private let films = Category(rawID: "films", sourceId: 2, name: "Films", channelCount: 4)
     private let sport = Category(rawID: "sport", sourceId: 1, name: "Sport", channelCount: 5, sport: true)
-    private func hidden(_ category: PigTV.Category) -> PigTV.Category {
+    private func hidden(_ category: PigKit.Category) -> PigKit.Category {
         Category(rawID: category.rawID, sourceId: category.sourceId, name: category.name,
                  channelCount: category.channelCount, sport: category.sport, hidden: true)
     }
@@ -16,7 +16,7 @@ final class GuideCategoriesTests: XCTestCase {
     func testTheListReadsHiddenAndKeepsShownOnesFirst() throws {
         let json = #"[{"id":"news","sourceId":1,"name":"News","channelCount":3,"hidden":true},"#
             + #"{"id":"kids","sourceId":1,"name":"Kids","channelCount":2}]"#
-        let all = try JSONDecoder().decode([PigTV.Category].self, from: Data(json.utf8))
+        let all = try JSONDecoder().decode([PigKit.Category].self, from: Data(json.utf8))
         XCTAssertEqual(all.map(\.hidden), [true, false], "hidden is read, false when absent")
         XCTAssertEqual(GuideCategoryList.arranged(all).map(\.rawID), ["kids", "news"])
     }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Codex review of #347 (medium): with a Test's day two set to record, the card's record page bound day two and hid
 // the airing picker (Change recording), so day one could not be recorded from the card. The picker now stays, and the

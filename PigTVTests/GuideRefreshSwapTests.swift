@@ -1,6 +1,6 @@
 import Combine
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #360 (G6, C2, Apple 384): a stale-guide refresh (`refreshGuideIfStale` → a full reload that keeps the rows on screen)
 /// replaced the guide with its first page, so the TV Guide shrank to 500 rows and grew back page by page. Now the rows on

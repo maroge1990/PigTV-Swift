@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #355 (Codex final sign-off of 325-335, medium 2): a failed first favourites request set `favouritesAnswered`, and the
 // Guide never read `favouritesError`, so a cold launch with the Favourites chip saved landed on "No favourites" with only

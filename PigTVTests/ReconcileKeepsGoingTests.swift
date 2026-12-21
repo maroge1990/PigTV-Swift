@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #357 (Codex review of 359-360, medium): a cancellation's own reads gave up after `reconcileTries` and left it in
 // progress, and only a recordings load (which stops at a failed `/recordings`) or those reads could settle it: with the

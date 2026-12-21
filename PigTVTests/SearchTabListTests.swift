@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Build 2 D5/D8: the Apple TV Search tab's pills (counts, a kind with none not focusable, All on arrival and when the
 // chosen kind empties), its one ranked list (the name equal to the query, then names starting with it, then live games,

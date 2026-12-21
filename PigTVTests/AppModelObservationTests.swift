@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// maroge1990/PigTV#50: AppModel is @Observable, so a root view is re-evaluated only by the AppModel properties its body
 /// reads. As an ObservableObject, any change re-evaluated every view holding it: a channel change in the player

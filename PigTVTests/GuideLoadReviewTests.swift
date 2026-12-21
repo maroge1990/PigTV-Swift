@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Codex review of Apple 383-385 (one high, three mediums), Apple 386. Each test fails on 385.
 /// 1 (high): a staged refresh moved `window` and `guideLoadedUntil` before its pages came; a failed page then let the next

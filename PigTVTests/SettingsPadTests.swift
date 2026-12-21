@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.11.0 R9 (iPad Settings): the menu's rows with a value line each, the TV Guide's categories in two columns, and a
 /// deeper step drawn in place of the right side with a back link above it.

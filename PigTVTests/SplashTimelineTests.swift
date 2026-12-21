@@ -1,7 +1,7 @@
 import XCTest
 import SwiftUI
 import QuartzCore
-@testable import PigTV
+@testable import PigKit
 
 // maroge1990/PigTV#342 (option C, "Into the header"): the splash plays its whole sequence (about 3.2 s) even when
 // start-up is quicker, waits on the settled pig and name when it is slower, then flies the pig onto Home's header mark.

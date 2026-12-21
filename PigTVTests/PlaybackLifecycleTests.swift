@@ -2,7 +2,7 @@ import XCTest
 import AVFoundation
 import UIKit
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 // URLProtocol intercepts every request, including unexpected routes. No fixture
 // can fall through to a real server. Tests run serially in the shared scheme.

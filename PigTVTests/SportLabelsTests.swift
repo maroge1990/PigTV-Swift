@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-43 (Apple 99, part A): the banner's rows and the hero's kicker say the catalogue's label ("Premier League",
 // "International (men)", C-U `sports/catalog`), not the canonical code, and a followed name is "YOUR DRIVER", "YOUR
