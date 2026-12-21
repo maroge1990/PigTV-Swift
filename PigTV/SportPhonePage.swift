@@ -1,11 +1,7 @@
 import SwiftUI
 
-// D-44 (R5-League/Cricket/Motor/Golf/Tennis/UFC-iPhone, #177, #186) laid out as B2 (8 Dec 2026): a sport's page on the
-// iPhone: "‹ Sport", the sport's title (large) and whether scores show; the sport's leagues as chips; then the selected
-// league's own page inline (rounds and table, Formula 1's weekend, the cricket scoreboard, a leaderboard or fight card),
-// or, for a league without one, its games as fixture rows (short status and competition) under Live, Later today, Coming
-// up and Earlier. No carousel (B2 has no hero). Words: `SportPhonePageLayout` (pure). The Apple TV and the iPad draw
-// `SportPageView`.
+// D-44 (#177, #186): a league's own page on the iPhone: "‹ Sport", the title and whether scores show, then the league's
+// content in one column. The Apple TV and the iPad draw `SportPageView`.
 
 #if os(iOS)
 

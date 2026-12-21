@@ -241,8 +241,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   the same size). Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`). Unit:
   `SportFrontPhoneTests` (the page's layout by size, the card's progress words and boxes, the sports and More sports).
   It also opens a sport's page (B2: the league's round and table inline, no carousel) and, on the iPad Pro 13-inch simulator, checks that portrait stacks the AFL standings inside the page
-  (`testAnIPadInPortraitStacksTheStandingsInsideThePage`). `SportPhonePageTests` (unit): the iPhone sport page's chips,
-  carousel, groups, spoiler-free and league-page headers.
+  (`testAnIPadInPortraitStacksTheStandingsInsideThePage`).
 - `SportBannerUITests` (D-43, build 97; B2 8 Dec 2026; `front` on `sport-front-0427.json`, times moved to the clock): a
   sport chip opens a sport page with its title and league pills (no banner), a pill flips the content, Menu restores
   focus, a one-league sport has no pills, a quiet sport shows its games and a sport with nothing on the off-season

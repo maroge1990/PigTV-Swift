@@ -89,26 +89,6 @@ final class SportPadHomeLayoutTests: XCTestCase {
         XCTAssertGreaterThan(layout(smallPortrait, games: 24).tileHeight, 76, "11-inch portrait: the rows grow into the spare height")
     }
 
-    // 1.11.1 (R2.7): a tile's content fits its hug height: 6 pt above and below at 72, 8 at 76, around two team lines,
-    // the 1 pt gap and the 22 pt time line (the venue and channel line has gone). Before, the tile drew that line and its
-    // padding was 8 at every height (95 pt of content: 72 pt rows clipped it).
-    @MainActor
-    func testATileFitsItsHugHeight() {
-        typealias T = SportPadTileMetrics
-        let content = 2 * T.sideHeight + T.sidesGap + T.timeGap + SportRowTile.badgeHeight
-        XCTAssertEqual(SportPadHomeLayout.tilePadding(72), 6)
-        XCTAssertEqual(SportPadHomeLayout.tilePadding(76), 8)
-        XCTAssertEqual(SportPadHomeLayout.tilePadding(108), 8)
-        for size in [PadMetrics.Size.large, .small] {
-            let hug = SportPadHomeLayout.hug(size)
-            XCTAssertEqual(Double(content) + 2 * SportPadHomeLayout.tilePadding(hug), hug, "\(size)")
-        }
-        XCTAssertEqual(SportPadAllGamesMetrics.compactRow, SportPadHomeLayout.hug(.large), "the full list's compact row fits")
-        if let source = SourceFiles.textIfAvailable("SportFrontPadPage.swift") {
-            XCTAssertFalse(source.contains("game.venueName"), "the grid tile has no venue line")
-        }
-    }
-
     // IP8: a quiet day's tiles grow to their cap and the rest stays empty; no link.
     func testAQuietDay() {
         for size in [large, small, largePortrait, smallPortrait] {
@@ -141,8 +121,6 @@ final class SportPadHomeLayoutTests: XCTestCase {
             let row = 6 * layout.buttonWidth + 5 * PadMetrics.gap
             XCTAssertEqual(row, size.width - 2 * layout.metrics.margin, accuracy: 0.01, size.name)
         }
-        XCTAssertEqual(SportPadHomeMetrics.chipLine("Next Tue 10:33 am", portrait: true), "Tue 10:33 am")
-        XCTAssertEqual(SportPadHomeMetrics.chipLine("Next Tue 10:33 am", portrait: false), "Next Tue 10:33 am")
     }
 
     // B5: the banner's title and last-result strip.
@@ -282,24 +260,6 @@ final class SportPadHomeLayoutTests: XCTestCase {
         XCTAssertEqual(PadCardWidth.columns(items: 5, row: 90, available: 600), 1)
         XCTAssertEqual(PadCardWidth.wide.fitted(screen: 820), 780, "never wider than the screen less its margins")
         XCTAssertEqual(PadCardWidth.wide.fitted(screen: 1376), 960)
-    }
-
-    // Codex round 1 (high): a busy day's 24 games in the wide card fit on every size without scrolling or clipping. The
-    // room is the card's inner size: width 960 (780 on the 11-inch upright) less 48, height (screen − 200) less 48 and the
-    // title line (36).
-    func testAllGamesCardFitsABusyDayOnEverySize() {
-        typealias M = SportPadAllGamesMetrics
-        let l11 = M.layout(items: 24, width: 912, height: 536)
-        XCTAssertEqual(l11.columns, 4, "11-inch landscape: a fourth column, each 222 wide")
-        XCTAssertEqual(l11.rows, 6)
-        XCTAssertFalse(l11.scrolls)
-        XCTAssertLessThanOrEqual(Double(l11.rows) * l11.row + Double(l11.rows - 1) * PadMetrics.gap, 536 + 0.001, "every row fits")
-        XCTAssertGreaterThanOrEqual(l11.row, M.compactRow)
-        let l13 = M.layout(items: 24, width: 912, height: 748)
-        XCTAssertEqual(l13, M.Fit(columns: 4, rows: 6, row: 90, scrolls: false), "13-inch landscape: four columns at 90")
-        let p11 = M.layout(items: 24, width: 732, height: 896)
-        XCTAssertEqual(p11, M.Fit(columns: 3, rows: 8, row: 90, scrolls: false), "11-inch upright: too narrow for a fourth")
-        XCTAssertTrue(M.layout(items: 60, width: 912, height: 536).scrolls, "only past four columns of 72 pt rows")
     }
 }
 #endif

@@ -35,16 +35,3 @@ extension View {
         }
     }
 }
-
-/// iOS 17's scroll offset: a probe at the content's top, measured in the ScrollView's own frame.
-enum PigScrollProbe {
-    static let space = "pigScrollProbe"
-
-    /// How far the content has scrolled up: the probe rests at the top of the scroll's frame (0) and moves up as it scrolls.
-    nonisolated static func scrolled(probeTop: CGFloat) -> CGFloat { -probeTop }
-
-    struct Key: PreferenceKey {
-        static let defaultValue: CGFloat? = nil
-        static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
-    }
-}
