@@ -1,0 +1,1 @@
+{ "strategy": "direct", "url": "/api/proxy/stream?h=abc", "container": "mpegts", "info": null, "reason": "Client can play the source directly" }

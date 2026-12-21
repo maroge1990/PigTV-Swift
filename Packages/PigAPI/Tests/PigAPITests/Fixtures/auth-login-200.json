@@ -1,0 +1,1 @@
+{ "token": "<jwt>", "user": { "id": 1, "username": "mark", "role": "admin" } }

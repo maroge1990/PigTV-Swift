@@ -1,0 +1,1 @@
+{ "error": "Provider stream is in use", "conflict": { "type": "recording-in-progress", "scheduleId": 4, "title": "News", "channelName": "Seven", "endsAt": 1766300400.5, "message": "News is recording", "providerId": null }, "resolution": "Repeat with force" }

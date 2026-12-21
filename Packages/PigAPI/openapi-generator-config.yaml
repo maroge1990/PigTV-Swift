@@ -1,0 +1,6 @@
+# swift-openapi-generator config for PigAPI, read by Tools/generate-pigapi.sh (no build plugin runs).
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
