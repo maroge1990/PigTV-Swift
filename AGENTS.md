@@ -78,6 +78,11 @@ own about a minute later** (every tag that started nothing went 1–3 s after `m
 for it at all, not even a cancelled one). Then check App Store Connect for the tag's run (`ciProducts/<id>/buildRuns`,
 read with the Mac's key in `~/.pigtv-testflight.env`, never printed): when none exists within 5 minutes, start one
 through the API (`POST /v1/ciBuildRuns` for the "TestFlight release" workflow on that tag) instead of a Mac upload.
+`sh Tools/tf-release.sh <build>` does all of this once `main` is on origin: it waits a minute, pushes the annotated
+`tf/<build>` tag alone (through the gate hook), watches for the run for 5 minutes and then starts one through the API
+(`Tools/asc-ci.py`, run on the Mac over `ssh mac` unless the key file is local). It starts a run only after a clean
+"none found" and stops on any API error or a tag on origin that differs from the local one; `sh Tools/test-tf-release.sh`
+tests it offline.
 
 ## How changes ship
 
