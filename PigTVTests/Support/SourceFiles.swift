@@ -20,14 +20,29 @@ enum SourceFiles {
     /// `PigKit/Sources`) is never read (Codex round 1 on the gate inputs, medium). Those that exist, in this order.
     static let declaredRoots = ["PigTV", "Shared", "PigKit/Sources/PigKit", "PigKit/Sources/PigShared"]
 
-    static func roots(in repository: URL, fileManager: FileManager = .default) -> [URL] {
-        declaredRoots.map { repository.appendingPathComponent($0) }.filter { url in
-            var isFolder: ObjCBool = false
-            return fileManager.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+    /// Only a root confirmed missing (no such file, at it or a parent) is left out. Anything else that stops reading it, a
+    /// folder that cannot be traversed or a file where a folder should be, throws: a scan must never pass having quietly
+    /// lost the package's folders (Codex fix check on the gate inputs, high).
+    static func roots(in repository: URL, fileManager: FileManager = .default) throws -> [URL] {
+        try declaredRoots.map { repository.appendingPathComponent($0) }.filter { url in
+            let attributes: [FileAttributeKey: Any]
+            do { attributes = try fileManager.attributesOfItem(atPath: url.path) } catch let error as CocoaError
+                where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                return false
+            }
+            guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw Unreadable(path: url.path) }
+            _ = try fileManager.contentsOfDirectory(atPath: url.path)
+            return true
         }
     }
 
-    static var roots: [URL] { roots(in: repository) }
+    static func roots() throws -> [URL] { try roots(in: repository) }
+
+    /// A declared source folder that is there but is not a folder.
+    struct Unreadable: Error, CustomStringConvertible {
+        let path: String
+        var description: String { "\(path) is not a readable folder: the scans cannot read the app's sources" }
+    }
 
     static let skipReason = "sources not available where these tests run (Xcode Cloud)"
 
@@ -109,7 +124,7 @@ enum SourceFiles {
     }
 
     /// A file or folder in the app's sources (either layout), e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
-    static func url(_ path: String) throws -> URL { try resolve(path, in: roots, sources: folder) }
+    static func url(_ path: String) throws -> URL { try resolve(path, in: roots(), sources: folder) }
 
     /// Whether a source name exists (for allowlists): a skip or a missing checkout still throws; two copies fail.
     static func exists(_ path: String) throws -> Bool {
@@ -133,7 +148,7 @@ enum SourceFiles {
     }
 
     /// The names of the `.swift` files in the app's sources (either layout, merged), sorted.
-    static func swiftFiles() throws -> [String] { try swiftFiles(in: roots, sources: folder) }
+    static func swiftFiles() throws -> [String] { try swiftFiles(in: roots(), sources: folder) }
 }
 
 /// The helper's decision on a made-up checkout: no sources folder skips; a sources folder without the file fails.
@@ -239,11 +254,11 @@ final class SourceFilesTests: XCTestCase {
         try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: old.appendingPathComponent("GuideView.swift"))
         try Data("x".utf8).write(to: new.appendingPathComponent("GuideView.swift"))
-        let roots = SourceFiles.roots(in: root)
+        let roots = try SourceFiles.roots(in: root)
         XCTAssertEqual(roots.map(\.lastPathComponent), ["PigTV", "PigKit"])
         // A stray folder under PigKit/Sources is not a source folder.
         try FileManager.default.createDirectory(at: root.appendingPathComponent("PigKit/Sources/Scratch"), withIntermediateDirectories: true)
-        XCTAssertEqual(SourceFiles.roots(in: root).map(\.lastPathComponent), ["PigTV", "PigKit"])
+        XCTAssertEqual(try SourceFiles.roots(in: root).map(\.lastPathComponent), ["PigTV", "PigKit"])
         XCTAssertThrowsError(try SourceFiles.resolve("GuideView.swift", in: roots, sources: old, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
         }
@@ -262,7 +277,7 @@ final class SourceFilesTests: XCTestCase {
         try Data("x".utf8).write(to: old.appendingPathComponent("PigTVMain.swift"))
         try Data("x".utf8).write(to: kit.appendingPathComponent("GuideView.swift"))
         try Data("x".utf8).write(to: shared.appendingPathComponent("TopShelfSnapshot.swift"))
-        let roots = SourceFiles.roots(in: root)
+        let roots = try SourceFiles.roots(in: root)
         XCTAssertEqual(try SourceFiles.resolve("GuideView.swift", in: roots, sources: old, mayBeAbsent: false), kit.appendingPathComponent("GuideView.swift"))
         XCTAssertEqual(try SourceFiles.resolve("PigTVMain.swift", in: roots, sources: old, mayBeAbsent: false), old.appendingPathComponent("PigTVMain.swift"))
         XCTAssertThrowsError(try SourceFiles.resolve("Gone.swift", in: roots, sources: old, mayBeAbsent: false)) { error in
@@ -280,19 +295,19 @@ final class SourceFilesTests: XCTestCase {
         let old = root.appendingPathComponent("Shared")
         let new = root.appendingPathComponent("PigKit/Sources/PigShared")
         let name = "TopShelfSnapshot.swift"
-        XCTAssertThrowsError(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+        XCTAssertThrowsError(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
         }
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: old.appendingPathComponent(name))
-        XCTAssertEqual(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), old.appendingPathComponent(name))
+        XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), old.appendingPathComponent(name))
         try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: new.appendingPathComponent(name))
-        XCTAssertThrowsError(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+        XCTAssertThrowsError(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
         }
         try FileManager.default.removeItem(at: old)
-        XCTAssertEqual(try SourceFiles.resolve(name, in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), new.appendingPathComponent(name))
+        XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), new.appendingPathComponent(name))
     }
 
     /// Codex round 1 on the gate inputs (high): a file in a subfolder of a source folder is scanned, and a scan of
@@ -301,15 +316,40 @@ final class SourceFilesTests: XCTestCase {
         let app = root.appendingPathComponent("PigTV")
         let kit = root.appendingPathComponent("PigKit/Sources/PigKit/Sport")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
-        XCTAssertThrowsError(try SourceFiles.swiftFiles(in: SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
+        XCTAssertThrowsError(try SourceFiles.swiftFiles(in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Empty, "\(error)")
         }
         try FileManager.default.createDirectory(at: kit, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: kit.appendingPathComponent("SportPages.swift"))
-        let roots = SourceFiles.roots(in: root)
+        let roots = try SourceFiles.roots(in: root)
         XCTAssertEqual(try SourceFiles.swiftFiles(in: roots, sources: app, mayBeAbsent: false), ["Sport/SportPages.swift"])
         XCTAssertEqual(try SourceFiles.resolve("Sport/SportPages.swift", in: roots, sources: app, mayBeAbsent: false),
                        kit.appendingPathComponent("SportPages.swift"))
+    }
+
+    /// Codex fix check on the gate inputs (high): a package folder that cannot be read is a failure, never a root quietly
+    /// left out while the app's folder still gives the scan files. So is a file where a source folder should be. Only a
+    /// root confirmed missing is left out. Fails before: roots(in:) used fileExists, false for both, and the scan passed on
+    /// PigTV/ alone.
+    func testAnUnreadablePackageFolderFailsBesideAReadableAppFolder() throws {
+        let app = root.appendingPathComponent("PigTV")
+        let sources = root.appendingPathComponent("PigKit/Sources")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: app.appendingPathComponent("PigTVMain.swift"))
+        try FileManager.default.createDirectory(at: sources.appendingPathComponent("PigKit"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: sources.appendingPathComponent("PigKit/Sport.swift"))
+        XCTAssertEqual(try SourceFiles.roots(in: root).map(\.lastPathComponent), ["PigTV", "PigKit"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sources.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sources.path) }
+        XCTAssertThrowsError(try SourceFiles.roots(in: root), "an untraversable PigKit/Sources must not drop the package's roots")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sources.path)
+        try FileManager.default.removeItem(at: sources.appendingPathComponent("PigKit"))
+        try Data("x".utf8).write(to: sources.appendingPathComponent("PigKit"))
+        XCTAssertThrowsError(try SourceFiles.roots(in: root)) { error in
+            XCTAssertTrue(error is SourceFiles.Unreadable, "\(error)")
+        }
+        try FileManager.default.removeItem(at: root.appendingPathComponent("PigKit"))
+        XCTAssertEqual(try SourceFiles.roots(in: root).map(\.lastPathComponent), ["PigTV"], "a missing package is only absent")
     }
 
     /// Here (the Mac, GitHub CI) the real checkout is found, so no scan skips for want of it; and nothing but the cloud
