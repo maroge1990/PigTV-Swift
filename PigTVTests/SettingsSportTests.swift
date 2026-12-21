@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-@testable import PigTV
+@testable import PigKit
 
 /// The preferences route as scripted: GET answers the stored value; PUT answers `putStatus` (200 stores the change).
 private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {

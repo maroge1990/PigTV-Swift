@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #56 (Apple half): the guide's programme fields (live, new, subtitle, episode, image) and what the badges and the
 // episode line say.

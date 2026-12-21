@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.0 (item 5; Q7 B, Q9 C, S17; Mark 15 Dec 2026): the Apple TV live sport card's Quality button and the list that
 /// rises above it. The disc shows the feed playing; each row reads quality first ("4K · 50 fps", "HD 1080", "Quality

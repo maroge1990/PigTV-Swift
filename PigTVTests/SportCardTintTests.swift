@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import PigTV
+@testable import PigKit
 
 /// #421 (1.19.0, Mark 19 Dec 2026): the Sport home game cards' team-colour tint. The colour rule (`SportCardTint`) against
 /// the mock generator's samples and each of its steps, the competitors' colours as C-O sends them, and what a card draws
@@ -159,7 +159,7 @@ final class SportCardTintTests: XCTestCase {
     func testTheLeagueHexIsTheCatalogues() throws {
         for league in ["NFL", "F1", "NBA", "AFL", "AFLW", "Cricket", "EPL", "MLB", "NRL", "Darts"] {
             let name = SportFrontText.leagueColorName(league)
-            let colour = try XCTUnwrap(UIColor(named: name, in: Bundle(for: AppModel.self), compatibleWith: nil), name)
+            let colour = try XCTUnwrap(UIColor(named: name, in: Bundle.main, compatibleWith: nil), name)
             for style in [UIUserInterfaceStyle.light, .dark] {
                 var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                 colour.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&r, green: &g, blue: &b, alpha: &a)

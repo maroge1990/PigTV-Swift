@@ -1,6 +1,6 @@
 import XCTest
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 // C-S (#21, Apple 90): the Cricket page. `cricket-page-0387-stumps.json` and `cricket-page-0387-live.json` are the server's
 // own answers (server 0387's sportPageCricket over its ESPN fixtures captured 31 Oct 2026 01:56 UTC: the 3rd Test of

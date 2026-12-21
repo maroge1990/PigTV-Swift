@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Build 2 D10/D14: moving a sport in Apple TV Settings › Sport (`SportReorder`).
 final class SportReorderTests: XCTestCase {

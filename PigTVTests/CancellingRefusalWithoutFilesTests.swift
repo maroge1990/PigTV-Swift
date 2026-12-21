@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #347 finding 2 (Codex sign-off, medium): a 409 "cancelling" dropped its scheduleId and relied on a recordings reload to
 // show Cancelling…, but that reload stops at a failed `/recordings` before it reads the scheduled list, so Record stayed

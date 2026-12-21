@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.12.0 Codex V2: an item's next step queued behind the long-press menu's close runs once the close has played, unless
 /// an outside play came during the close. Before, the close's own task held the step, so a Top Shelf play during the

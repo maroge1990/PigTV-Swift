@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 final class SportPageTopMaskTests: XCTestCase {
     /// #339: the page's content rests below the header's fade, with room for a focused card's lift and ring, so the first

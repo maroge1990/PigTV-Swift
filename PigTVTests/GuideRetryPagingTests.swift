@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #355 (Codex final sign-off of 325-335, medium 1): page 2 of the Guide failed, the chosen chip matches only a channel
 // on page 3; Try again fetched page 2 (`reset: false`) and cleared the error, but the paging did not resume, so page 3

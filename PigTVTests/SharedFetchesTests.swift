@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #360 (G4, build 379): SharedFetches' interleavings, forced rather than timed (CacheTests' shared-logo test failed once
 /// on the iPhone with its fetch held open). Each scheduling point is a gate the test opens: a caller that joined and is

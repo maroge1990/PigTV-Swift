@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.16.0 (SPEC-sport-home.md Mocks 8-11, Q1/Q2/Q4): Settings › Sport on the Apple TV and the iPad, its pop-ups, and the
 /// server's `sportTeamIds` (ESPN team ids on follows and team rules).

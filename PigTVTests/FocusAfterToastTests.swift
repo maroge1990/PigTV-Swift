@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Mac gate (1.18.1, Codex check of 660): focus after the Undo toast ends goes back only for the page's own toast, only
 /// when its Undo still had focus, and only to an item still shown.

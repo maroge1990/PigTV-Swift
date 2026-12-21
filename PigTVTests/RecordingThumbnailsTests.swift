@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // #378: the recording scrub previews' manifest (`GET recordings/{id}/thumbnails`) and where each still sits in its
 // sprite sheets.

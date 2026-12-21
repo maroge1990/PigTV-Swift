@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-53: the app needs a current server. A server whose build is below `ServerInfo.minimumBuild` is refused where the
 /// app already refuses an unsuitable one (`validate()`, at restore, sign-in, pairing and Continue); a build that does

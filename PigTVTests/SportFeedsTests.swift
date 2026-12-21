@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // 1.12.0 (item 12, Q7 B, Mark): Select on a game plays the best feed at once, with no channel picker; a feed chosen in
 // the player's Quality list is kept for that game while it still airs it; the other feeds on air are the quiet step-down

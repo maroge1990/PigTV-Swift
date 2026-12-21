@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// Build 2, D11 (M1 option C): a tab switch pushes whole pages in the direction of the tab order, 0.5 s,
 /// cubic-bezier(.3,.7,.2,1); a switch in flight is retargeted from where its page is, never stacked.

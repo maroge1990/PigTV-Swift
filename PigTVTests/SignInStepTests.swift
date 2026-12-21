@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// D-44 batch 6 (Apple 131): Sign in is the server first, then the two tiles.
 final class SignInStepTests: XCTestCase {

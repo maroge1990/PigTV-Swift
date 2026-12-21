@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// #12 (D-42, server 0410), maroge1990/PigTV#200: "Record this one instead" POSTs `recordings/scheduled/<id>/choose`
 /// (1.18.0: `choose/checked` with the winners asked about)

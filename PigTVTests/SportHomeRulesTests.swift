@@ -1,6 +1,6 @@
 import XCTest
 import SwiftUI
-@testable import PigTV
+@testable import PigKit
 
 /// 1.14.0 (SPEC-sport-home.md, Mock 4, Mock 5 B, Q1, Q2, Q5): the Apple TV and iPad Sport home's three columns as pure
 /// rules, over `sport-front-0381.json` at its `now`: the Packers live (followed), the NBA live (a later start), the Chiefs

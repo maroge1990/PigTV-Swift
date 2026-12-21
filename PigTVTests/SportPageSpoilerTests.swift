@@ -1,6 +1,6 @@
 import XCTest
 import Combine
-@testable import PigTV
+@testable import PigKit
 
 /// A server for the NFL and F1 pages whose preferences answer can be delayed or fail, and whose page answer moves on
 /// (`updatedAt` + `revision` ms) between loads.

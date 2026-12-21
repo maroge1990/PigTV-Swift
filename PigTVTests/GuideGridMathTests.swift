@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // A2.1: the UIKit guide grid's layout and navigation maths.
 final class GuideGridMathTests: XCTestCase {

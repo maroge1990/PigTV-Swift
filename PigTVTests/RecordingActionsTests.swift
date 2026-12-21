@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 /// 1.5.0 (recording actions, board RFinal): the words and choices of a recording's actions. Before this build none of
 /// these existed: the banner said Play / Resume with Start again beside it, the player asked where to carry on, nothing

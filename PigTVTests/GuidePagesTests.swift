@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // D-44 (Apple 108–110): the TV Guide's pages.
 final class GuidePagesTests: XCTestCase {

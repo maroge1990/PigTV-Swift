@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // Codex sign-off of #347 (medium): the page resolved a cancelling schedule against the card's slots, but schedule()
 // repeated the check without them, fell back to the stored (rolled) end, and refused an airing the page offered. The

@@ -1,6 +1,6 @@
 import XCTest
 import SwiftUI
-@testable import PigTV
+@testable import PigKit
 
 /// #301 (batch J review, lows): a recording's own full-screen cover rests the pages beneath it like the live player's,
 /// and the Top Shelf is written as the app goes to the background.

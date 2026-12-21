@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigTV
+@testable import PigKit
 
 // A4.4: the iPhone "On now" list's per-row now/next/progress.
 final class OnNowRowTests: XCTestCase {
