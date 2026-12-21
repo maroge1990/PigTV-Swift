@@ -667,12 +667,6 @@ nonisolated enum SportFrontLayout {
         return order.map { Section(sport: $0, rails: rails[$0] ?? []) }
     }
 
-    /// "Also in your sports": the followed sports with nothing in the next 72 hours (no rail), in the server's order.
-    static func alsoInYourSports(_ front: SportFront) -> [String] {
-        let shown = Set(sections(front).map(\.sport))
-        return sports(front).filter { !shown.contains($0) }
-    }
-
     /// Every followed sport once, in the order of `sports[]` (then any only a rail names).
     static func sports(_ front: SportFront) -> [String] {
         var seen = Set<String>()
@@ -736,39 +730,6 @@ nonisolated enum SportFrontLayout {
     static func alsoLine(_ sport: String, in front: SportFront, now: Date, calendar: Calendar = .current) -> String? {
         front.sports.filter { $0.sportName == sport }.compactMap(\.next).map(\.start).min()
             .map { SportFrontText.when(SportFrontText.date($0), now: now, calendar: calendar) }
-    }
-
-    /// The banner's list on the front page: the follows in the server's order.
-    static func followItems(_ front: SportFront, now: Date, calendar: Calendar = .current) -> [SportBannerItem] {
-        front.follows.map { follow in
-            SportBannerItem(id: follow.key, title: follow.name,
-                            trailing: followTrailing(follow, in: front, now: now, calendar: calendar),
-                            live: follow.state == "live",
-                            badge: .init(name: follow.name, logo: follow.cachedLogo, league: follow.league))
-        }
-    }
-
-    /// A follow row's right-hand words: "LIVE · v Man City", "Race · Mon 7:00 am", "Mon 5:00 am", "Nothing in 3 days".
-    static func followTrailing(_ follow: SportFront.Follow, in front: SportFront, now: Date,
-                               calendar: Calendar = .current) -> String {
-        let game = front.game(follow.gameId)
-        switch follow.state {
-        case "live":
-            // #203: a follow whose game is on air before play reads "live" (C-R): worded as on air, never as live.
-            if let game, game.isOnAir {
-                let words = SportFrontText.onAirLine(game, calendar: calendar)
-                return game.session.map { "\($0) · \(words)" } ?? words
-            }
-            guard let game, let other = opponent(of: follow, in: game) else { return "Live" }
-            return "Live · v \(other)"
-        case "next":
-            guard let start = follow.start ?? game?.start else { return "Next" }
-            if let game, SportFrontText.isNextRound(game) { return SportFrontText.startLine(game, now: now, calendar: calendar) }
-            let when = SportFrontText.when(SportFrontText.date(start), now: now, calendar: calendar)
-            return game?.session.map { "\($0) · \(when)" } ?? when
-        default:
-            return "Nothing in 3 days"
-        }
     }
 
     /// The other side of a two-sided game, when the follow is one of them.

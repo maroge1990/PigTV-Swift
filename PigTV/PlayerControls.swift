@@ -5,39 +5,6 @@ import AVKit
 
 // Pieces of the live player shared with other screens (split out of CustomPlayer.swift in build 39).
 
-/// The row of round action buttons (#58 option B: Pause, Auto-skip breaks, Audio & subtitles, Favourite, Record, Last
-/// channel; `PlayerButtons`); the selected one is white. #369: every button has the same width and always shows its
-/// name (a name hidden with opacity used to keep its own width, so the gaps between the circles differed).
-/// `selected`: nil while the remote is on the bar.
-struct PlayerActionRow: View {
-    static let itemWidth: CGFloat = 140
-    let items: [(icon: String, label: String)]
-    let selected: Int?
-    var body: some View {
-        HStack(alignment: .top, spacing: PigSpacing.s) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                let isSelected = index == selected
-                VStack(spacing: PigSpacing.s) {
-                    Image(systemName: item.icon)
-                        .font(.system(size: PigType.sectionTitle, weight: .semibold))
-                        .frame(width: 76, height: 76)
-                        // Q2 B (D-85, S5 in the players): rose with the dark on-accent glyph while the remote is on it.
-                        .background(PlayerBarPill.fill(selected: isSelected, destructive: false), in: Circle())
-                        .foregroundStyle(PlayerBarPill.glyph(selected: isSelected, destructive: false))
-                        .scaleEffect(isSelected ? 1.1 : 1)
-                    // N10 (D-85; Codex review of 465, finding 12): the shared TV button type, 26 semibold.
-                    Text(item.label).font(PigButtonType.tv)
-                        .multilineTextAlignment(.center).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(Color.pigMediaText)
-                }
-                .frame(width: Self.itemWidth, alignment: .top)
-            }
-        }
-        .pigAnimation(value: selected, moves: true)
-    }
-}
-
 /// A button on the progress bar (#58 option B: Start over at its start, Skip break and Go to live at its end): a pill on
 /// translucent white. Q2 B (D-85, S5 in the players): while the remote is on it, rose (`pigMediaAccent`) with the dark
 /// on-accent label and the focus ring outside it. `destructive` (#335): the recording player's Go to live, red (D-67).

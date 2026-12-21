@@ -56,7 +56,7 @@ nonisolated enum PigFocusLift {
     /// The TV Guide's packed cells: no scale, the shadow only.
     case cell
     /// Rows of a short list that clips (the Sport banner's): a 1 pt lift and a tight shadow, so the ring (4 pt), lift and
-    /// shadow stay inside the list's 6 pt of room on every side (SportBannerTests).
+    /// shadow stay inside the list's 6 pt of room on every side.
     case listRow
     /// #405: a half of the two-way choice (Upcoming: Following / All events): a 1.03 lift.
     case choice

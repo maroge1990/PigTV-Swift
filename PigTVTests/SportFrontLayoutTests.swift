@@ -52,32 +52,12 @@ final class SportFrontLayoutTests: XCTestCase {
             json["rails"] = rails
         }
         XCTAssertEqual(SportFrontLayout.sections(moved).map(\.sport), ["Basketball", "Football", "Motorsport"])
-        XCTAssertEqual(SportFrontLayout.alsoInYourSports(moved), ["Tennis"])
     }
 
-    func testSportsWithNoRailAreAlsoInYourSports() throws {
+    func testASportWithNoRailIsStillAmongTheSports() throws {
         let f = try Self.front()
-        XCTAssertEqual(SportFrontLayout.alsoInYourSports(f), ["Tennis"])
         XCTAssertNil(SportFrontLayout.alsoLine("Tennis", in: f, now: Date(timeIntervalSince1970: f.now / 1000)), "nothing next")
         XCTAssertEqual(SportFrontLayout.sports(f), ["Football", "Motorsport", "Basketball", "Tennis"])
-    }
-
-    func testTheBannerListKeepsTheOrderSent() throws {
-        // The server's order (playing now first, then the account's) is drawn as sent, never re-sorted (C-R since 0427).
-        let f = try Self.front { json in
-            var follows = json["follows"] as? [[String: Any]] ?? []
-            follows.swapAt(0, 6)
-            json["follows"] = follows
-        }
-        let now = Date(timeIntervalSince1970: f.now / 1000)
-        let items = SportFrontLayout.followItems(f, now: now, calendar: calendar)
-        XCTAssertEqual(items.map(\.title), ["Alex de Minaur", "Chelsea", "Oscar Piastri", "Arsenal", "Chicago Bulls",
-                                            "Sydney Kings", "Liverpool"])
-        XCTAssertEqual(items[6].trailing, "Live · v Man City")
-        XCTAssertTrue(items[6].live)
-        XCTAssertEqual(items[2].trailing, "Race · " + when(f, "espn:racing/f1:1"))
-        XCTAssertEqual(items[0].trailing, "Nothing in 3 days")
-        XCTAssertEqual(items[6].badge?.logo, "/api/logo/espn-liv")
     }
 
     func testTheHeaderLineAndTheHeroWords() throws {
@@ -194,7 +174,6 @@ extension SportFrontLayoutTests {
         let hero = SportFrontLayout.hero(game, in: f, hidden: false, now: now, calendar: calendar)
         XCTAssertFalse(hero.line.contains("No TV listing found"), hero.line)
         XCTAssertTrue(hero.line.hasSuffix("Next round · \(date)"), hero.line)
-        XCTAssertEqual(SportFrontLayout.followTrailing(f.follows[3], in: f, now: now, calendar: calendar), "Next round · \(date)")
         // An ordinary channel-less game to come keeps its words.
         let nbl = try XCTUnwrap(f.game("espn:basketball/nbl:1"))
         XCTAssertEqual(SportFrontText.channelLine(nbl), "No TV listing found")

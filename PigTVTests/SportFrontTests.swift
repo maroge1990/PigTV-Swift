@@ -196,8 +196,7 @@ final class SportFrontTests: XCTestCase {
     /// client no longer re-sorts them (before Apple 97: live first, then the soonest start).
     func testFollowsKeepTheOrderSent() throws {
         let f = try front()
-        XCTAssertEqual(SportFrontLayout.followItems(f, now: Date(timeIntervalSince1970: f.now / 1000)).map(\.title),
-                       ["Oscar Piastri", "Green Bay Packers"], "the live Packers stay second, as sent")
+        XCTAssertEqual(f.follows.map(\.name), ["Oscar Piastri", "Green Bay Packers"], "the live Packers stay second, as sent")
         let more = try front { json in
             var follows = json["follows"] as? [[String: Any]] ?? []
             follows.append(["league": "NBA", "name": "Lakers", "logo": NSNull(), "state": "next", "gameId": NSNull(), "start": NSNull()])
@@ -207,8 +206,6 @@ final class SportFrontTests: XCTestCase {
             json["follows"] = follows
         }
         XCTAssertEqual(more.follows.map(\.name), ["Celtics", "Oscar Piastri", "Green Bay Packers", "Lakers", "Collingwood", "Chicago Bears"])
-        XCTAssertEqual(SportFrontLayout.followItems(more, now: Date(timeIntervalSince1970: f.now / 1000)).map(\.title),
-                       ["Celtics", "Oscar Piastri", "Green Bay Packers", "Lakers", "Collingwood", "Chicago Bears"])
     }
 
     func testANewlyLiveFollowClearsAFlip() throws {
