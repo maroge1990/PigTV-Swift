@@ -52,20 +52,33 @@ server_file api/openapi.yaml > "$WORK/openapi.yaml"
 # 2. The generator at the pinned commit, built with the pinned dependency versions. The cache folder is named by
 #    the generator commit and the resolved file's checksum, and a build is made in a private folder and moved into
 #    place only when finished, so runs with other pins (or at the same time) never share or half-see a build.
+#    The resolved file is read once, into a snapshot that both names the cache folder and is built with. Builds of
+#    one key are serialised by a lock folder held from the cache check to the publish.
+cp "$GEN_RESOLVED" "$WORK/generator.resolved"
 CACHE_ROOT="${PIGAPI_TOOL_CACHE:-$HOME/.cache/pigapi-generator}"
-CACHE="$CACHE_ROOT/$GENERATOR_VERSION-$GENERATOR_COMMIT-$(cksum < "$GEN_RESOLVED" | cut -d' ' -f1)"
+CACHE="$CACHE_ROOT/$GENERATOR_VERSION-$GENERATOR_COMMIT-$(cksum < "$WORK/generator.resolved" | cut -d' ' -f1)"
 GEN="$CACHE/.build/release/swift-openapi-generator"
 if [ ! -x "$GEN" ]; then
   mkdir -p "$CACHE_ROOT"
-  BUILD="$(mktemp -d "$CACHE_ROOT/build.XXXXXX")"
-  git clone -q --depth 1 --branch "$GENERATOR_VERSION" "$GENERATOR_REPO" "$BUILD/src"
-  got="$(git -C "$BUILD/src" rev-parse HEAD)"
-  [ "$got" = "$GENERATOR_COMMIT" ] || { echo "tag $GENERATOR_VERSION is $got, expected $GENERATOR_COMMIT" >&2; rm -rf "$BUILD"; exit 1; }
-  cp "$GEN_RESOLVED" "$BUILD/src/Package.resolved"
-  (cd "$BUILD/src" && swift build -c release --force-resolved-versions --product swift-openapi-generator >&2)
-  # Another run may have published the same key meanwhile: then keep its build (same pins) and drop ours.
-  [ -e "$CACHE" ] || mv "$BUILD/src" "$CACHE"
-  rm -rf "$BUILD"
+  LOCK="$CACHE.lock"
+  waited=0
+  until mkdir "$LOCK" 2>/dev/null; do
+    sleep 5; waited=$((waited + 5))
+    [ "$waited" -lt 1800 ] || { echo "$LOCK held for 30 min; remove it if no build is running" >&2; exit 1; }
+  done
+  trap 'rm -rf "$WORK"; rmdir "$LOCK" 2>/dev/null || true' EXIT
+  if [ ! -x "$GEN" ]; then   # another run may have built it while this one waited
+    rm -rf "$CACHE"
+    BUILD="$WORK/generator"
+    git clone -q --depth 1 --branch "$GENERATOR_VERSION" "$GENERATOR_REPO" "$BUILD"
+    got="$(git -C "$BUILD" rev-parse HEAD)"
+    [ "$got" = "$GENERATOR_COMMIT" ] || { echo "tag $GENERATOR_VERSION is $got, expected $GENERATOR_COMMIT" >&2; exit 1; }
+    cp "$WORK/generator.resolved" "$BUILD/Package.resolved"
+    (cd "$BUILD" && swift build -c release --force-resolved-versions --product swift-openapi-generator >&2)
+    mv "$BUILD" "$CACHE"
+  fi
+  rmdir "$LOCK"
+  trap 'rm -rf "$WORK"' EXIT
   [ -x "$GEN" ] || { echo "no generator at $GEN after the build" >&2; exit 1; }
 fi
 
