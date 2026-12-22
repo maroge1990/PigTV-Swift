@@ -32,9 +32,12 @@ final class QuickRecordPressReadTests: XCTestCase {
         return (flow, browse, event, http)
     }
 
-    /// Until `done` or 5 s (CI's 2 vCPUs need room).
+    private struct NotReached: Error {}
+
+    /// Until `done` (CI's 2 vCPUs need room). Throws after 10 s, so that the test ends and lets go of the answer it holds.
     private func waitUntil(_ done: () -> Bool) async throws {
-        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        guard done() else { throw NotReached() }
     }
 
     func testQuickRecordDuringAScheduledListOutageSendsNothing() async throws {
@@ -54,29 +57,31 @@ final class QuickRecordPressReadTests: XCTestCase {
     }
 
     func testQuickRecordReadsAgainWhenItsPressReadIsSuperseded() async throws {
-        let posted = Locked(false), reads = Locked(0), row = cancellingRow
-        // Read 1 (the press) shows the cancel but answers late; read 2 (a poll) answers first with the older empty list;
-        // read 3 (the press's second read) is the server's state now.
+        let posted = Locked(false), reads = Locked(0), row = cancellingRow, waiting = Locked(true)
+        // Read 1 (the press) shows the cancel but waits until the poll is in (#444: not a fixed time); read 2 (a poll)
+        // answers first with the older empty list; read 3 (the press's second read) is the server's state now.
         let (flow, browse, event, http) = try makeFlow { request in
             switch (request.method, request.path) {
             case ("GET", "/api/recordings/scheduled"):
                 reads.value += 1
                 guard reads.value != 2 else { return .json("[]") }
                 var late = LocalHTTPServer.Response.json("[\(row)]")
-                late.delay = 1.5
+                late.held = waiting
                 return late
             case ("POST", "/api/recordings/schedule"): posted.value = true; return .json(row, status: 201)
             case ("GET", "/api/recordings"): return .json("[]")
             default: return .notFound
             }
         }
-        defer { http.stop() }
+        defer { waiting.value = false; http.stop() }
         flow.run(.recordThis(game: true), event: event, game: nil, card: "espn:afl:B")
         try await waitUntil { reads.value >= 1 }
         let polled = await browse.readSchedulesNow()
+        waiting.value = false
         XCTAssertTrue(polled, "the poll answers first and is published")
         try await waitUntil { browse.actionError != nil || posted.value }
         XCTAssertFalse(posted.value, "nothing sent")
         XCTAssertEqual(browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertGreaterThanOrEqual(reads.value, 3, "the press read once more")
     }
 }
