@@ -11,17 +11,17 @@ struct RecordingDownloadPlay: Identifiable {
 
 /// iPad offline downloads: the downloaded and downloading recordings, newest first. From Recordings (signed in: this
 /// account's) and from the Offline screen (`offline`: the saved server's, played with nothing asked of the server).
-struct RecordingDownloadsPage: View {
-    let client: APIClient
-    var offline = false
+package struct RecordingDownloadsPage: View {
+    package let client: APIClient
+    package var offline = false
     /// Offline: the saved sign-in's fingerprint (`AppModel.savedCredentialFingerprint`); its owner's downloads only.
-    var credential: String?
+    package var credential: String?
     /// Shown as Done in the bar when the page is presented on its own (the Offline screen).
-    var close: (() -> Void)? = nil
+    package var close: (() -> Void)? = nil
     @State private var playing: RecordingDownloadPlay?
     private var downloads: RecordingDownloads { .shared }
 
-    init(client: APIClient, offline: Bool = false, credential: String? = nil, close: (() -> Void)? = nil) {
+    package init(client: APIClient, offline: Bool = false, credential: String? = nil, close: (() -> Void)? = nil) {
         self.client = client
         self.offline = offline
         self.credential = credential
@@ -32,7 +32,7 @@ struct RecordingDownloadsPage: View {
         offline ? downloads.list(server: client.address, credential: credential) : RecordingDownloads.scope(client).map { downloads.list(scope: $0) } ?? []
     }
 
-    var body: some View {
+    package var body: some View {
         List {
             if downloads.manifestUnreadable {
                 ContentUnavailableView("Downloads unavailable", systemImage: "exclamationmark.circle",

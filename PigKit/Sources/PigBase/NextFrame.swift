@@ -7,10 +7,10 @@ import UIKit
 /// ran inside one long stall. Used to cut a screen's first build (the TV
 /// Guide's) into pieces the viewer sees as separate frames.
 @MainActor
-enum NextFrame {
+package enum NextFrame {
     /// `fallback` keeps work from waiting forever when no frames are
     /// produced (display asleep, app not on screen).
-    static func run(fallback: TimeInterval = 0.25, _ work: @escaping @MainActor () -> Void) {
+    package static func run(fallback: TimeInterval = 0.25, _ work: @escaping @MainActor () -> Void) {
         let ticket = Ticket(work)
         let link = CADisplayLink(target: ticket, selector: #selector(Ticket.fire))
         ticket.link = link

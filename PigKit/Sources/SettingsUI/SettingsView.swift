@@ -149,9 +149,9 @@ nonisolated struct SettingsTVDetail: Equatable, Sendable {
     }
 }
 
-struct LibrarySettings: View {
-    let model: AppModel
-    var isTab: Bool = false
+package struct LibrarySettings: View {
+    package let model: AppModel
+    package var isTab: Bool = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("pigtv.appearance") private var appearance = "system"
@@ -202,7 +202,7 @@ struct LibrarySettings: View {
     }
     #endif
 
-    var body: some View {
+    package var body: some View {
         content
             .onAppear(perform: open)
             // #368: the row's follows are read when Settings opens (not when the Sport page does); nothing is asked when held.
@@ -529,8 +529,8 @@ struct LibrarySettings: View {
                           appBuild: Self.appBuild, serverInfo: model.serverInfo, compact: compact)
     }
 
-    static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
-    static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
+    package static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
+    package static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
 
     // MARK: Pages
 
@@ -616,6 +616,11 @@ struct LibrarySettings: View {
             .accessibilityIdentifier("appearance.\(value)")
             .accessibilityValue(appearance == value ? "Selected" : "Not selected")
         }
+    }
+
+    package init(model: AppModel, isTab: Bool = false) {
+        self.model = model
+        self.isTab = isTab
     }
 }
 

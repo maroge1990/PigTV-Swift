@@ -21,10 +21,10 @@ final class PadTabBarState {
 /// A3, 1.11.1 (R1): the one corner pig on every iPad tab (Sport, Guide, Search, Recordings, Settings; the tabs have no
 /// header row): 44 pt at x = margin, centred on the system tab bar, whose frame is measured (fallback y 31-75, centre 53).
 /// The splash's pig lands on it (`SplashTimeline.padCornerKey`). The name keeps its callers (`SportFrontView`, `GuideView`).
-struct SportPadPig: View {
+package struct SportPadPig: View {
     private let tabBar = PadTabBarState.shared
 
-    var body: some View {
+    package var body: some View {
         GeometryReader { proxy in
             let metrics = PadMetrics(width: proxy.size.width, height: proxy.size.height)
             let frame = metrics.pigFrame(bar: tabBar.bar)
@@ -43,6 +43,8 @@ struct SportPadPig: View {
         .allowsHitTesting(false)
         .background { PadTabBarProbe().frame(width: 0, height: 0).accessibilityHidden(true) }
     }
+
+    package init() {}
 }
 
 /// Finds the tab bar controller above this view and keeps `PadTabBarState` at its bar's frame in window coordinates.

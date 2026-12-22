@@ -183,13 +183,13 @@ private struct GuideCategoryRowStyle: ButtonStyle {
 /// Settings › TV Guide › Categories (C5, C6): the heading, then a row per category (number, name, switch). Select shows
 /// or hides; hold Select lifts a shown row (D14: rose ring, shadow, 1.03), Up/Down moves it, Select drops and saves, Menu
 /// puts it back. Hidden rows sit at the end, dimmed, without a number. No hint, count or footer (C9).
-struct GuideCategoriesSettingsPage: View {
-    @ObservedObject var model: GuideCategoriesModel
+package struct GuideCategoriesSettingsPage: View {
+    @ObservedObject package var model: GuideCategoriesModel
     @State private var reorder: SportReorder?
     @FocusState private var focusedRow: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GuideCategoryMetrics.settingsGap) {
                 Text("Categories").font(.system(size: PigType.sectionTitle, weight: .heavy))
@@ -299,6 +299,10 @@ struct GuideCategoriesSettingsPage: View {
         guard var current = reorder else { return }
         current.cancel()
         reorder = nil
+    }
+
+    package init(model: GuideCategoriesModel) {
+        _model = ObservedObject(wrappedValue: model)
     }
 }
 #endif
