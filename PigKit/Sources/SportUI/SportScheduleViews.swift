@@ -672,7 +672,7 @@ struct SportUpcomingCard: View {
         case .ask(let card, _):
             let presenter = presenter
             // A schedule row with no time shown has its day alone (`timeValid`).
-            guard let request = browse.recordRequest(listing: card, answered: presenter?.futureAnswer(card), timeKnown: !row.time.isEmpty,
+            guard let request = browse.recordRequest(listing: card, answered: plannedRecord.current(presenter?.futureAnswer(card)), timeKnown: !row.time.isEmpty,
                                                      timeZone: timeZone,
                                                      note: { [weak presenter] rule in presenter?.noteFuture(card, rule: rule, planned: true) })
             else { return }

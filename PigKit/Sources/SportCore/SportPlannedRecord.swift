@@ -68,7 +68,7 @@ nonisolated package struct SportPlannedRecord: Sendable {
     }
 
     /// An answer that added a rule now being removed here (its Undo open) no longer counts.
-    private func current(_ answered: SportFutureRecord.Answer?) -> SportFutureRecord.Answer? {
+    package func current(_ answered: SportFutureRecord.Answer?) -> SportFutureRecord.Answer? {
         guard let rule = answered?.rule, hidden.contains(PendingRemoval.key(.rule, rule)) else { return answered }
         return nil
     }

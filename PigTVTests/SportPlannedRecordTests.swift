@@ -233,6 +233,21 @@ final class SportPlannedRecordTests: XCTestCase {
         XCTAssertNil(presenter.futureAnswer(game))
     }
 
+    /// A season game set here comes near on a card read before that: it stays set until its card has been read again; then the
+    /// answer goes, so a later deletion elsewhere cannot be hidden by it, even with Coming up closed.
+    func testASeasonGamesAnswerOutlivesAnOlderNearCardThenGoes() async throws {
+        let http = try server(Rules(7))
+        defer { http.stop() }
+        let browse = try model(http), presenter = SportPresenter(app: AppModel()), game = try item().game
+        presenter.plannedKept = .milliseconds(600)
+        presenter.noteFuture(game, rule: 7, planned: true)
+        await presenter.readRules(browse)
+        XCTAssertEqual(SportFutureRecord.waiting(game, answered: presenter.futureAnswer(game)), 7, "its older near card is still marked")
+        await waitUntil { presenter.futureAnswer(game) == nil }
+        XCTAssertNil(presenter.futureAnswer(game))
+        XCTAssertEqual(held(browse).mark(game, answered: nil), .willRecord, "Coming up has it from the rules")
+    }
+
     /// The opening's slow read, overtaken by the one after an answer, says nothing of that answer.
     func testAnOvertakenReadIsNotPublished() async throws {
         let rules = Rules(nil)
@@ -243,8 +258,8 @@ final class SportPlannedRecordTests: XCTestCase {
         await waitUntil { rules.reads.value == 1 }
         rules.set.value = 7
         let later = await browse.readRules(), first = await opening.value
-        XCTAssertTrue(later)
-        XCTAssertFalse(first)
+        XCTAssertEqual(later, .published)
+        XCTAssertEqual(first, .superseded)
         XCTAssertEqual(browse.recordingStore.rules.map(\.id), [7])
     }
 
@@ -262,7 +277,10 @@ final class SportPlannedRecordTests: XCTestCase {
         let undo = AppPresenter()
         undo.sleep = { _ in try await Task.sleep(for: .seconds(3600)) }
         browse.removeRuleWithUndo(try XCTUnwrap(browse.recordingStore.rules.first), presenter: undo)
-        XCTAssertNil(held(browse).mark(game, answered: .init(basis: nil, rule: 7)), "being removed: not marked")
+        let added = SportFutureRecord.Answer(basis: nil, rule: 7) // this device set it, and still holds that answer
+        XCTAssertNil(held(browse).mark(game, answered: added), "being removed: not marked")
+        let request = browse.recordRequest(listing: held(browse).card(game), answered: held(browse).current(added), now: now)
+        XCTAssertEqual(request?.listing?.offer, .record, "Record opens on Record, not on stopping the rule being removed")
         let made = await browse.addGameRule(game)
         XCTAssertEqual(made, 8, "a new rule, after the old one went")
         undo.commitPendingUndo()
@@ -285,5 +303,20 @@ final class SportPlannedRecordTests: XCTestCase {
         XCTAssertFalse(replaced)
         XCTAssertEqual(browse.actionError, PageWords.recordSetAgain)
         XCTAssertEqual(rules.set.value, 9, "left as it is")
+    }
+
+    /// Codex fix check: the read after the 404 overtaken by a newer one still finds the replacement.
+    func testAReplacementIsFoundWhenTheReadAfterIsOvertaken() async throws {
+        let rules = Rules(9)
+        let http = try server(rules, slowFirst: 1.5)
+        defer { http.stop() }
+        let browse = try model(http)
+        let stop = Task { await browse.deleteRule(id: 7, game: id) }
+        await waitUntil { rules.reads.value == 1 }
+        let poll = await browse.readRules()
+        XCTAssertEqual(poll, .published)
+        let stopped = await stop.value
+        XCTAssertFalse(stopped)
+        XCTAssertEqual(browse.actionError, PageWords.recordSetAgain)
     }
 }
