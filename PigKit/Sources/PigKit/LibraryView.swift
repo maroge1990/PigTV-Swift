@@ -3,9 +3,11 @@ import GuideUI
 import PigBase
 import PigState
 import PlayerUI
+import RecordingsCore
 import RecordingsUI
 import SearchUI
 import SettingsUI
+import SportCore
 import SportUI
 
 struct LibraryView: View {

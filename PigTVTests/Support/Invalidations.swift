@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Observation
+@testable import GuideCore
 @testable import PigBase
 @testable import PigState
 @testable import PlayerCore

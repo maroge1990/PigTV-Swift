@@ -1,6 +1,7 @@
 import XCTest
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 
 /// What the parts of `BrowseModel` (guide, recordings, sport) share, written before they became separate objects: one
 /// sign-out ends them all, one fixture flag quiets them all, and each keeps its own age. A part holding a copy of any of

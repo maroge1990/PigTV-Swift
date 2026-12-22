@@ -1,5 +1,6 @@
 import ImageIO
 import XCTest
+@testable import GuideCore
 @testable import GuideUI
 @testable import PigBase
 @testable import PigShared
