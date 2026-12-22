@@ -232,6 +232,17 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(run(["PigKit/Sources/PigShared/TopShelfSnapshot.swift"])["tvos"]["mode"], "full")
         self.assertEqual(ti._relative("/r/src/PigKit/Sources/PigKit/Guide.swift", "/r/src"), "PigTV/Guide.swift")
 
+    def test_an_areas_folder_and_a_files_parts_read_as_the_old_file(self):
+        # The split by area: whichever area holds a file or a part of it, a change selects what the whole file selected.
+        self.assertEqual(ti.canonical("PigKit/Sources/SportUI/Sport.swift"), "PigTV/Sport.swift")
+        self.assertEqual(ti.canonical("PigKit/Sources/PigBase/Sport+PigBase.swift"), "PigTV/Sport.swift")
+        self.assertEqual(run(["PigKit/Sources/PigBase/Sport+PigBase.swift"]), run(["PigTV/Sport.swift"]))
+        self.assertEqual(ti._relative("/r/src/PigKit/Sources/GuideUI/Guide+GuideUI.swift", "/r/src"), "PigTV/Guide.swift")
+        # Another area's name after the + is not a part, and an unknown folder runs everything.
+        self.assertEqual(ti.canonical("PigKit/Sources/PigBase/Sport+GuideUI.swift"), "PigTV/Sport+GuideUI.swift")
+        self.assertEqual(ti.canonical("PigKit/Sources/Scratch/Sport.swift"), "PigKit/Sources/Scratch/Sport.swift")
+        self.assertEqual(run(["PigKit/Sources/Scratch/Sport.swift"])["tvos"]["mode"], "full")
+
     def test_relative_paths_come_only_from_the_run_root(self):
         self.assertEqual(ti._relative("/r/src/PigTV/Guide.swift", "/r/src"), "PigTV/Guide.swift")
         self.assertIsNone(ti._relative("/elsewhere/PigTV/Guide.swift", "/r/src"))
