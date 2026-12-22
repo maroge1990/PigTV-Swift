@@ -221,23 +221,23 @@ private extension View {
 }
 
 /// The next automatic retry of the Offline screen (pure, `OfflineRetryTests`): every 20 seconds from the last attempt.
-nonisolated enum RetryCountdown {
-    static let period: TimeInterval = 20
+nonisolated package enum RetryCountdown {
+    package static let period: TimeInterval = 20
     /// The ring advances once a second (its clock, not a transition).
-    static let tick: TimeInterval = 1
+    package static let tick: TimeInterval = 1
 
     /// Whole seconds until the next attempt (20 … 0).
-    static func remaining(from start: Date, now: Date) -> Int {
+    package static func remaining(from start: Date, now: Date) -> Int {
         let left = period - now.timeIntervalSince(start)
         return max(0, Int(left.rounded(.up)))
     }
 
     /// How much of the ring is still drawn: 1 at the attempt, 0 when the next one is due.
-    static func fraction(from start: Date, now: Date) -> Double {
+    package static func fraction(from start: Date, now: Date) -> Double {
         min(1, max(0, (period - now.timeIntervalSince(start)) / period))
     }
 
-    static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
+    package static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
 }
 
 /// Offline (D-44 batch 6, R5-Offline-*): the pig inside a ring that empties over the 20 seconds to the next automatic
@@ -347,14 +347,14 @@ struct UnreachableView: View {
 
 /// The pig mark inside the retry ring: the pink arc is the time left before the next attempt. The Offline screen draws it
 /// at its own size (the defaults); a page that failed to load draws the same ring smaller (`PigErrorState`, #280).
-struct RetryRing: View {
-    let fraction: Double
-    var ring: CGFloat = OfflineMetrics.ring
-    var ringWidth: CGFloat = OfflineMetrics.ringWidth
-    var mark: CGFloat = OfflineMetrics.mark
+package struct RetryRing: View {
+    package let fraction: Double
+    package var ring: CGFloat = OfflineMetrics.ring
+    package var ringWidth: CGFloat = OfflineMetrics.ringWidth
+    package var mark: CGFloat = OfflineMetrics.mark
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             Circle().stroke(Color.pigBorder, lineWidth: ringWidth)
             Circle().trim(from: 0, to: fraction)
@@ -365,6 +365,18 @@ struct RetryRing: View {
         }
         .frame(width: ring, height: ring)
         .accessibilityHidden(true)
+    }
+
+    package init(
+        fraction: Double,
+        ring: CGFloat = OfflineMetrics.ring,
+        ringWidth: CGFloat = OfflineMetrics.ringWidth,
+        mark: CGFloat = OfflineMetrics.mark
+    ) {
+        self.fraction = fraction
+        self.ring = ring
+        self.ringWidth = ringWidth
+        self.mark = mark
     }
 }
 
@@ -744,20 +756,20 @@ nonisolated enum PlayerScreenLayers {
 // that. The PiP controller starts by itself when the app is left (auto-PiP),
 // closing the PiP window ends playback (`onClosed`), and expanding it returns
 // to this still-presented full-screen player. Apple TV uses CustomPlayerView.
-struct NativePlayer: UIViewRepresentable {
-    let player: AVPlayer
-    var pip: PiPHandle?
+package struct NativePlayer: UIViewRepresentable {
+    package let player: AVPlayer
+    package var pip: PiPHandle?
     /// The PiP window was closed (not expanded): end the playback.
-    var onClosed: () -> Void = {}
+    package var onClosed: () -> Void = {}
 
-    final class LayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    final package class LayerView: UIView {
+        override package static var layerClass: AnyClass { AVPlayerLayer.self }
+        package var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onClosed: onClosed) }
+    package func makeCoordinator() -> Coordinator { Coordinator(onClosed: onClosed) }
 
-    func makeUIView(context: Context) -> LayerView {
+    package func makeUIView(context: Context) -> LayerView {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspect
@@ -766,13 +778,13 @@ struct NativePlayer: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: LayerView, context: Context) {
+    package func updateUIView(_ view: LayerView, context: Context) {
         context.coordinator.onClosed = onClosed
         context.coordinator.attachPiP(to: view.playerLayer, handle: pip) // early in a launch PiP may not be supported yet
         if view.playerLayer.player !== player { view.playerLayer.player = player }
     }
 
-    static func dismantleUIView(_ view: LayerView, coordinator: Coordinator) {
+    package static func dismantleUIView(_ view: LayerView, coordinator: Coordinator) {
         coordinator.controller?.delegate = nil
         coordinator.controller = nil
         PictureInPictureState.shared.set(active: false)
@@ -782,13 +794,13 @@ struct NativePlayer: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
-        var onClosed: () -> Void
-        var controller: AVPictureInPictureController?
+    final package class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
+        package var onClosed: () -> Void
+        package var controller: AVPictureInPictureController?
         private var restoring = false
-        init(onClosed: @escaping () -> Void) { self.onClosed = onClosed }
+        package init(onClosed: @escaping () -> Void) { self.onClosed = onClosed }
 
-        func attachPiP(to layer: AVPlayerLayer, handle: PiPHandle?) {
+        package func attachPiP(to layer: AVPlayerLayer, handle: PiPHandle?) {
             guard controller == nil, AVPictureInPictureController.isPictureInPictureSupported(),
                   let made = AVPictureInPictureController(playerLayer: layer) else { return }
             made.canStartPictureInPictureAutomaticallyFromInline = true
@@ -798,23 +810,29 @@ struct NativePlayer: UIViewRepresentable {
             PictureInPictureState.shared.armed = true
         }
 
-        func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        package func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
             restoring = false
             PictureInPictureState.shared.set(active: true)
         }
 
-        func pictureInPictureController(_ controller: AVPictureInPictureController,
+        package func pictureInPictureController(_ controller: AVPictureInPictureController,
                                         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
             // The full-screen player was never dismissed, so it is already there.
             restoring = true
             completionHandler(true)
         }
 
-        func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        package func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
             PictureInPictureState.shared.set(active: false)
             if !restoring { onClosed() }
             restoring = false
         }
+    }
+
+    package init(player: AVPlayer, pip: PiPHandle? = nil, onClosed: @escaping () -> Void = {}) {
+        self.player = player
+        self.pip = pip
+        self.onClosed = onClosed
     }
 }
 #endif

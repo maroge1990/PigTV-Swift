@@ -245,24 +245,24 @@ nonisolated struct GuidePerfStats: Equatable, Sendable {
 /// DEBUG only: the Darwin notifications (`resetNotification` zeroes the figures; each move that reaches its frame posts
 /// `focusNotification`, which the UI test waits on instead of querying the accessibility tree) and `debug.guidePerf`.
 @MainActor
-final class GuidePerfProbe: NSObject {
-    static let defaultsKey = "pigtv.guide.speedReadout"
-    nonisolated static let resetNotification = "au.markrogers.PigTV.guideProbe.reset"
-    nonisolated static let focusNotification = "au.markrogers.PigTV.guideProbe.focus"
-    static let readoutHint = "Typical and slowest: from the remote press (or the focus change, where the press time is not "
+final package class GuidePerfProbe: NSObject {
+    package static let defaultsKey = "pigtv.guide.speedReadout"
+    nonisolated package static let resetNotification = "au.markrogers.PigTV.guideProbe.reset"
+    nonisolated package static let focusNotification = "au.markrogers.PigTV.guideProbe.focus"
+    package static let readoutHint = "Typical and slowest: from the remote press (or the focus change, where the press time is not "
         + "known) to the frame after the TV Guide finished its work. Slow frames: more than 100 ms apart while the TV Guide was on "
         + "screen; longest stall: the longest of those gaps."
     /// Settings' footnote under the line: what the figures are, in plain words (#362, review of 373).
-    static let readoutFootnote = "Each move is timed from the press to the frame after the TV Guide finished its work: a close "
+    package static let readoutFootnote = "Each move is timed from the press to the frame after the TV Guide finished its work: a close "
         + "estimate of what you see, not a camera measurement. A stall shows in slow frames and the longest stall."
 
     #if DEBUG
     /// The UI tests' switch (launch environment).
-    static let testHooks = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDEPROBE"] == "1"
+    package static let testHooks = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDEPROBE"] == "1"
     #endif
 
     /// Whether the probe starts on at launch.
-    static func initiallyOn(defaults: UserDefaults = .standard) -> Bool {
+    package static func initiallyOn(defaults: UserDefaults = .standard) -> Bool {
         #if DEBUG
         if testHooks { return true }
         #endif
@@ -270,12 +270,12 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// nil while off. Read once, lazily, at the first hook.
-    private(set) static var shared: GuidePerfProbe? = initiallyOn() ? GuidePerfProbe() : nil
+    private(set) package static var shared: GuidePerfProbe? = initiallyOn() ? GuidePerfProbe() : nil
 
-    static var isOn: Bool { shared != nil }
+    package static var isOn: Bool { shared != nil }
 
     /// Settings' switch: on creates the probe (figures from now), off stops its display link and drops it.
-    static func setEnabled(_ on: Bool, defaults: UserDefaults = .standard) {
+    package static func setEnabled(_ on: Bool, defaults: UserDefaults = .standard) {
         defaults.set(on, forKey: defaultsKey)
         if on, shared == nil {
             shared = GuidePerfProbe()
@@ -287,7 +287,7 @@ final class GuidePerfProbe: NSObject {
         }
     }
 
-    private(set) var stats = GuidePerfStats()
+    private(set) package var stats = GuidePerfStats()
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
     private var windowStart = CACurrentMediaTime()
@@ -295,7 +295,7 @@ final class GuidePerfProbe: NSObject {
     private var pendingPress: TimeInterval?
     /// The press the open focus move took, until that move lands (or is superseded, or focus leaves the grid).
     private var movePress: TimeInterval?
-    private(set) var guideVisible = false
+    private(set) package var guideVisible = false
     /// #360 (D1): the last arrow press's down and up times (UIPress timestamps), and whether it is down now.
     private var lastDown: TimeInterval?
     private var lastUp: TimeInterval?
@@ -304,7 +304,7 @@ final class GuidePerfProbe: NSObject {
     /// When the open focus move began (until it lands or focus leaves the grid): the press UIKit is dispatching reaches
     /// the grid only after the focus engine has moved focus for it, so it is paired with this move when it arrives.
     private var moveStart: CFTimeInterval?
-    private(set) var arrowDown = false
+    private(set) package var arrowDown = false
     /// The latest apply's record index, until the next frame fills in what followed it (and the stats then).
     private var openApply: (index: Int, layoutMs: Double, cells: Int, orders: Int)?
     private var active: Bool
@@ -348,7 +348,7 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// Display link and observers gone (switching off).
-    func stop() {
+    package func stop() {
         link?.invalidate()
         link = nil
         observers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -357,15 +357,15 @@ final class GuidePerfProbe: NSObject {
         runLoopObservers = []
     }
 
-    var hasDisplayLink: Bool { link != nil }
-    var monitoringFrames: Bool { link.map { !$0.isPaused } ?? false }
+    package var hasDisplayLink: Bool { link != nil }
+    package var monitoringFrames: Bool { link.map { !$0.isPaused } ?? false }
 
-    func setGuideVisible(_ visible: Bool) {
+    package func setGuideVisible(_ visible: Bool) {
         guideVisible = visible
         updateLink()
     }
 
-    func setActive(_ isActive: Bool) {
+    package func setActive(_ isActive: Bool) {
         active = isActive
         updateLink()
     }
@@ -395,7 +395,7 @@ final class GuidePerfProbe: NSObject {
         }
     }
 
-    func reset() {
+    package func reset() {
         stats.reset()
         lastFrame = 0
         pendingPress = nil
@@ -405,11 +405,11 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// Settings' line, read when Settings is shown.
-    var readout: String { stats.readout(build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?") }
-    var json: String { stats.json(windowMs: (CACurrentMediaTime() - windowStart) * 1000) }
+    package var readout: String { stats.readout(build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?") }
+    package var json: String { stats.json(windowMs: (CACurrentMediaTime() - windowStart) * 1000) }
 
     // Hooks (GuidePerf.swift, GuideGridSupport.swift). Only while the Guide is on screen.
-    func applied(ms: Double, rows: Int, record: ApplyRecord? = nil) {
+    package func applied(ms: Double, rows: Int, record: ApplyRecord? = nil) {
         stats.rowsEnd = rows
         guard guideVisible else { return }
         stats.applies += 1
@@ -421,7 +421,7 @@ final class GuidePerfProbe: NSObject {
         openApply = (stats.applyLog.count - 1, stats.layoutMs, stats.cellConfigurations, stats.orders)
     }
     /// #360 (D1): what a moment holds: an arrow down, a press not yet taken by a move (its age, ms), the focus row.
-    func moveState(into record: inout ApplyRecord) {
+    package func moveState(into record: inout ApplyRecord) {
         record.arrowDown = arrowDown
         if let press = pendingPress {
             let age = CACurrentMediaTime() - press
@@ -429,60 +429,60 @@ final class GuidePerfProbe: NSObject {
         }
         record.focusRow = stats.focusRow
     }
-    func ordered(ms: Double) {
+    package func ordered(ms: Double) {
         guard guideVisible else { return }
         stats.orders += 1
         stats.orderMs += ms
     }
-    func focusRow(_ row: Int) { if guideVisible { stats.focusRow = row } }
-    func cellConfigured(ms: Double = 0) {
+    package func focusRow(_ row: Int) { if guideVisible { stats.focusRow = row } }
+    package func cellConfigured(ms: Double = 0) {
         guard guideVisible else { return }
         stats.cellConfigurations += 1
         stats.cellConfigMs += ms
     }
-    func runLoopWoke() { wokeAt = CACurrentMediaTime() }
-    func runLoopSleeps() {
+    package func runLoopWoke() { wokeAt = CACurrentMediaTime() }
+    package func runLoopSleeps() {
         guard wokeAt > 0 else { return }
         let busy = (CACurrentMediaTime() - wokeAt) * 1000
         wokeAt = 0
         if guideVisible, active { stats.mainBusyMs += busy }
     }
-    func itemQueried(ms: Double) {
+    package func itemQueried(ms: Double) {
         guard guideVisible else { return }
         stats.itemQueries += 1
         stats.itemQueryMs += ms
     }
-    func countQueried(ms: Double) {
+    package func countQueried(ms: Double) {
         guard guideVisible else { return }
         stats.countQueries += 1
         stats.countMs += ms
     }
-    func layoutPrepared() { if guideVisible { stats.layoutPrepares += 1 } }
-    func layoutWorked(ms: Double, prepare: Bool) {
+    package func layoutPrepared() { if guideVisible { stats.layoutPrepares += 1 } }
+    package func layoutWorked(ms: Double, prepare: Bool) {
         guard guideVisible else { return }
         stats.layoutMs += ms
         if prepare { stats.layoutPrepareRuns += 1 } else { stats.layoutQueries += 1 }
     }
-    func count(_ figure: WritableKeyPath<GuidePerfStats, Int>) { if guideVisible { stats[keyPath: figure] += 1 } }
-    func bodyEvaluated() { if guideVisible { stats.bodyEvaluations += 1 } }
-    func focusSuperseded() { if guideVisible { stats.focusSuperseded += 1 } }
-    func firstScreen(ms: Double) { if stats.firstScreenMs == nil { stats.firstScreenMs = ms } }
-    func firstGuidePage(bytes: Int) { if stats.firstPageBytes == nil { stats.firstPageBytes = bytes } }
+    package func count(_ figure: WritableKeyPath<GuidePerfStats, Int>) { if guideVisible { stats[keyPath: figure] += 1 } }
+    package func bodyEvaluated() { if guideVisible { stats.bodyEvaluations += 1 } }
+    package func focusSuperseded() { if guideVisible { stats.focusSuperseded += 1 } }
+    package func firstScreen(ms: Double) { if stats.firstScreenMs == nil { stats.firstScreenMs = ms } }
+    package func firstGuidePage(bytes: Int) { if stats.firstPageBytes == nil { stats.firstPageBytes = bytes } }
 
     /// A press older than this when a focus move begins is not that move's press (a swipe moved focus since, or the
     /// press moved nothing): one second, three times the gap between presses at a brisk three a second.
-    static let pressFreshness: TimeInterval = 1
+    package static let pressFreshness: TimeInterval = 1
     /// A move that began at most this long after a press's own time is that press's, when the press reaches the grid in
     /// the same dispatch (`pressDispatch`). Long, because a busy main thread delays the dispatch, and the move with it,
     /// past the press's hardware time: exactly the presses the readout is for.
-    static let pressLead: TimeInterval = 2
+    package static let pressLead: TimeInterval = 2
     /// The press reaches the grid within this of its move beginning (the same dispatch: about 23 ms on the simulator).
     /// Guards the long lead: a press that moved nothing, arriving while another move (a swipe's) is still open, is not
     /// that move's.
-    static let pressDispatch: TimeInterval = 0.25
+    package static let pressDispatch: TimeInterval = 0.25
 
     /// Only the four arrows move focus by a press; select, menu and play/pause reaching the grid are not kept.
-    nonisolated static func movesFocus(_ type: UIPress.PressType) -> Bool {
+    nonisolated package static func movesFocus(_ type: UIPress.PressType) -> Bool {
         switch type {
         case .upArrow, .downArrow, .leftArrow, .rightArrow: true
         default: false
@@ -490,7 +490,7 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// `now`: when the press reaches the grid (tests pass it).
-    func pressBegan(_ timestamp: TimeInterval, at now: CFTimeInterval = CACurrentMediaTime()) {
+    package func pressBegan(_ timestamp: TimeInterval, at now: CFTimeInterval = CACurrentMediaTime()) {
         heldSince = timestamp
         arrowDown = true
         // The focus engine moves focus while UIKit dispatches the press down (its window-level arrow recognizer), before
@@ -511,7 +511,7 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// #360 (D1): an arrow press came up (ended or cancelled).
-    func pressEnded(_ timestamp: TimeInterval) {
+    package func pressEnded(_ timestamp: TimeInterval) {
         if arrowDown, let down = heldSince, guideVisible {
             let held = (timestamp - down) * 1000
             if held >= 0, held < 10_000 { stats.note(held, \.pressHeldMs) }
@@ -523,7 +523,7 @@ final class GuidePerfProbe: NSObject {
 
     /// A focus move began: it takes the stored press if that is fresh; either way the store is emptied, so a press is
     /// never paired with a later move.
-    func focusBegan(at now: CFTimeInterval = CACurrentMediaTime()) {
+    package func focusBegan(at now: CFTimeInterval = CACurrentMediaTime()) {
         if guideVisible, let down = lastDown, now - down >= 0, now - down < Self.pressFreshness {
             stats.note((now - down) * 1000, \.moveAfterDownMs)
             if arrowDown { stats.movesWhileDown += 1 } else if let up = lastUp, up >= down { stats.note((now - up) * 1000, \.moveAfterUpMs) }
@@ -539,14 +539,14 @@ final class GuidePerfProbe: NSObject {
     }
 
     /// Focus left the grid: no press goes with what comes next.
-    func focusLeft() {
+    package func focusLeft() {
         pendingPress = nil
         movePress = nil
         moveStart = nil
     }
 
     /// `shown`: when the move's frame is due on screen (`GuideFrameWait`), where its press is timed to as well.
-    func focusLanded(ms: Double, at shown: CFTimeInterval = CACurrentMediaTime()) {
+    package func focusLanded(ms: Double, at shown: CFTimeInterval = CACurrentMediaTime()) {
         var pressMs: Double?
         moveStart = nil
         if let press = movePress {
@@ -580,23 +580,25 @@ final class GuidePerfProbe: NSObject {
 #if DEBUG
 /// The probe's JSON as an (almost invisible) accessibility element (UI tests only). A plain UIView whose label is
 /// computed when asked, so the probe never re-renders anything to publish its figures.
-struct GuidePerfProbeLabel: UIViewRepresentable {
-    final class ProbeView: UIView {
-        override init(frame: CGRect) {
+package struct GuidePerfProbeLabel: UIViewRepresentable {
+    final package class ProbeView: UIView {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isAccessibilityElement = true
             accessibilityIdentifier = "debug.guidePerf"
             isUserInteractionEnabled = false
             alpha = 0.02
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-        override var accessibilityLabel: String? {
+        required package init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override package var accessibilityLabel: String? {
             get { GuidePerfProbe.shared?.json ?? "off" }
             set {}
         }
     }
 
-    func makeUIView(context: Context) -> ProbeView { ProbeView(frame: CGRect(x: 0, y: 0, width: 8, height: 8)) }
-    func updateUIView(_ view: ProbeView, context: Context) {}
+    package func makeUIView(context: Context) -> ProbeView { ProbeView(frame: CGRect(x: 0, y: 0, width: 8, height: 8)) }
+    package func updateUIView(_ view: ProbeView, context: Context) {}
+
+    package init() {}
 }
 #endif

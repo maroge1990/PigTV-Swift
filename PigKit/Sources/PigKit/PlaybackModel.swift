@@ -3,47 +3,47 @@ import AVKit
 import Combine
 
 @MainActor
-final class PlaybackModel: ObservableObject, Identifiable {
-    let id = UUID()
+final package class PlaybackModel: ObservableObject, Identifiable {
+    package let id = UUID()
     /// The channel playing. #348: a resolve answer's `fallback` changes it to the channel the server played instead.
-    @Published private(set) var channel: Channel
-    private(set) var programmes: [GuideProgramme]
+    @Published private(set) package var channel: Channel
+    private(set) package var programmes: [GuideProgramme]
     /// Codex review of 406: when this play last asked whether Start over applies (`refreshStartOverIfDue`).
-    var startOverRefresh = StartOverRefresh()
+    package var startOverRefresh = StartOverRefresh()
     /// #348: the C-I event of the game this play came from (sent with the resolve as `eventId`); nil for any other play.
-    var eventID: String?
+    package var eventID: String?
     /// #348: the channel (and its guide) the server played instead (`fallback.to`); AppModel looks it up in the guide.
     /// nil: one is built from the answer's own fields.
-    var fallbackChannel: ((ResolveFallback.Side) -> (Channel, [GuideProgramme])?)?
+    package var fallbackChannel: ((ResolveFallback.Side) -> (Channel, [GuideProgramme])?)?
     /// #348: the short notice for a fallback ("Sportsnet Event has nothing on · Playing Sportsnet One"), shown by the
     /// player for a few seconds; the player clears it.
-    @Published var fallbackNotice: String?
+    @Published package var fallbackNotice: String?
     /// 1.12.0 (item 12, Q7 B): a Sport game's other feeds on air, best first (`SportFeeds.pick`, set by AppModel). Until
     /// the play has shown a picture, a feed that fails to start (its resolve, or its item) gives way quietly to the next:
     /// no error, the tuning card stays; only the last one's failure is shown. Conflicts are never stepped past (a
     /// takeover needs the viewer's choice) and nothing is ever forced. Codex R1 #7: each feed carries its airing of the
     /// game and is tuned only inside it (checked when stepped to and again just before its resolve); the Apple TV's only.
     /// Codex R2 #7: emptied at the first picture; only a feed's own failure moves on (`isFeedFailure`).
-    var stepDown: [StepDownFeed] = []
-    struct StepDownFeed {
-        let channel: Channel
-        let programmes: [GuideProgramme]
-        let start: Date
-        let end: Date
+    package var stepDown: [StepDownFeed] = []
+    package struct StepDownFeed {
+        package let channel: Channel
+        package let programmes: [GuideProgramme]
+        package let start: Date
+        package let end: Date
     }
     /// Codex R1 #7: the airing of the feed stepped to, until the play shows a picture (nil once a picture has shown: a
     /// game running long is never cut off). Codex R2 #5: also the automatic choice's own airing and a Quality choice's
     /// (set by AppModel), checked just before the resolve, after the previous stream's release; nil for a channel the
     /// viewer named elsewhere (checked at the press).
-    var feedAiring: (start: Date, end: Date)?
+    package var feedAiring: (start: Date, end: Date)?
     /// 1.12.0 Codex R2 #2: the feed (`channel.id`) whose resolve answered a conflict. A takeover the viewer confirms
     /// forces that feed alone: a play that has since moved on (its airing ended, the step-down went to the next feed)
     /// resolves the next feed unforced, and the consent is gone.
     private var conflictFeed: String?
-    let player = AVPlayer()
+    package let player = AVPlayer()
     // Awaited before resolving: used when switching channels so the previous
     // provider stream is released first.
-    var prerequisite: Task<Void, Never>?
+    package var prerequisite: Task<Void, Never>?
     /// 1.12.0 Codex R2 #6: the play a switch replaces (`replacing`). Its stop is the prerequisite; a stream release it could
     /// not confirm stops this play before its resolve.
     private var replaced: PlaybackModel?
@@ -52,7 +52,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// play resolves. When the server does not confirm that release, nothing is resolved: this play takes over the
     /// unreleased session and shows the release's failure with Try again, which releases it again first (as a recovery's
     /// release does) and only then resolves.
-    func replacing(_ old: PlaybackModel) {
+    package func replacing(_ old: PlaybackModel) {
         replaced = old
         prerequisite = Task { _ = await old.stop() }
     }
@@ -66,13 +66,13 @@ final class PlaybackModel: ObservableObject, Identifiable {
         old.sessionID = nil
     }
     /// R11: told while this play is resolving, so no warm request runs then.
-    weak var warmer: ChannelWarmer?
+    weak package var warmer: ChannelWarmer?
     /// R11: the resolve adopted a stream the app warmed earlier.
-    private(set) var warmAdopted = false
-    @Published private(set) var ready = false
+    private(set) package var warmAdopted = false
+    @Published private(set) package var ready = false
     /// The player screen can remain visible while the server releases its stream.
-    @Published private(set) var stopping = false
-    @Published private(set) var error: String? {
+    @Published private(set) package var stopping = false
+    @Published private(set) package var error: String? {
         didSet {
             #if os(tvOS)
             // #35: a play that ends in an error gives the TV back its default mode, even with no player view up (a
@@ -83,42 +83,42 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
     // #35 (Apple 401, 399 Codex round 1): a conflict's decision screen shows no picture: the previous channel's mode
     // inherited by a channel change is given back.
-    @Published private(set) var recordingConflict: RecordingConflict? {
+    @Published private(set) package var recordingConflict: RecordingConflict? {
         didSet {
             #if os(tvOS)
             if recordingConflict != nil { TVDisplayModeHold.shared.ended(id) }
             #endif
         }
     }
-    @Published private(set) var viewerConflict: String? {
+    @Published private(set) package var viewerConflict: String? {
         didSet {
             #if os(tvOS)
             if viewerConflict != nil { TVDisplayModeHold.shared.ended(id) }
             #endif
         }
     }
-    @Published private(set) var reconnecting = false
-    @Published private(set) var canRetry = false
+    @Published private(set) package var reconnecting = false
+    @Published private(set) package var canRetry = false
     #if os(tvOS)
     // Display mode for the stream (frame rate, SDR/PQ/HLG), built from the
     // resolve decision's `info` (DisplayMode, build 27). Applied to the window by
     // PlayerLayerView through TVDisplayModeHold (#35, Apple 399): a channel change
     // keeps the mode while the next channel tunes; an exit or an error drops back
     // to the TV's default mode.
-    @Published private(set) var displayCriteria: AVDisplayCriteria?
+    @Published private(set) package var displayCriteria: AVDisplayCriteria?
     /// The mode `displayCriteria` was built from (nil: none, or the asset's own criteria), so an equal mode is not asked
     /// for again.
-    @Published private(set) var displayCriteriaMode: DisplayMode?
+    @Published private(set) package var displayCriteriaMode: DisplayMode?
     /// #35 (Apple 401): the current item's criteria are still being loaded from its asset.
-    private(set) var criteriaPending = false
+    private(set) package var criteriaPending = false
     /// The asset's own criteria (tests replace it: none, a failure, never, late).
-    var assetCriteriaLoader: @MainActor (AVPlayerItem) async throws -> AVDisplayCriteria? = { item in
+    package var assetCriteriaLoader: @MainActor (AVPlayerItem) async throws -> AVDisplayCriteria? = { item in
         try await item.asset.load(.preferredDisplayCriteria)
     }
     #endif
     private var eventContext: PlaybackEvent?
     /// D-39: the tab this play was started from, sent with its play-start event ("sport-front", "tv", "guide").
-    var origin: String?
+    package var origin: String?
     private var resolveBegan = Date()
     /// #36: when this play's item was ready to play and when a display-mode switch finished (nil until then).
     private var readyAt: Date?
@@ -131,26 +131,26 @@ final class PlaybackModel: ObservableObject, Identifiable {
     #endif
     private var firstPlayReported = false
     /// #36 (Apple 400): the press to the first `.playing`, sent once with this play's first play-start.
-    private(set) var zapClock = ZapClock()
+    private(set) package var zapClock = ZapClock()
     private var playingSince: Date?
     private var watchedSeconds: Double = 0
     private var stalls = 0
     // A4.2 stream info: the resolve decision's route, kept for the overlay
     // after the play-start event has been sent.
-    private(set) var routeStrategy: String?
-    private(set) var routeVideoMode: String?
-    var stallCount: Int { stalls }
-    var serverIdentity: String? { client.info?.identity }
+    private(set) package var routeStrategy: String?
+    private(set) package var routeVideoMode: String?
+    package var stallCount: Int { stalls }
+    package var serverIdentity: String? { client.info?.identity }
     /// The play has shown a picture (the tuning card covers the player until then).
-    @Published private(set) var hasPlayed = false
+    @Published private(set) package var hasPlayed = false
     /// Mid-play, the player has been waiting for data for `bufferingAfter` seconds.
-    @Published private(set) var buffering = false
+    @Published private(set) package var buffering = false
     // #6: nothing on screen for `startTimeout` after the item is installed is a failed start (reported as
     // `start-timeout`); a mid-play wait of `stallTimeout` is a failure that feeds the automatic recovery. Above the
     // 30 s live hold, which can make an ordinary stall last ~30 s (#7).
-    var startTimeout: TimeInterval = 20
-    var bufferingAfter: TimeInterval = 1.5
-    var stallTimeout: TimeInterval = 35
+    package var startTimeout: TimeInterval = 20
+    package var bufferingAfter: TimeInterval = 1.5
+    package var stallTimeout: TimeInterval = 35
     /// The current item has played (hasPlayed covers the whole play, across recoveries).
     private var itemPlayed = false
     private var startTimer: Task<Void, Never>?
@@ -159,12 +159,12 @@ final class PlaybackModel: ObservableObject, Identifiable {
     // `recoveryWindow`, the n-th after `recoveryDelays[n]` seconds; one more failure in the window is the error.
     // Only failures count (a stall that plays on is not one), and simultaneous signals are one failure.
     // `clock` is injectable for tests.
-    var clock: () -> Date = Date.init
-    var recoveryWindow: TimeInterval = 600
-    var recoveryDelays: [TimeInterval] = [0, 3, 10]
-    private(set) var recoveries: [Date] = []
+    package var clock: () -> Date = Date.init
+    package var recoveryWindow: TimeInterval = 600
+    package var recoveryDelays: [TimeInterval] = [0, 3, 10]
+    private(set) package var recoveries: [Date] = []
     // C-J: the provider serving the current play (nil on an older server).
-    private(set) var provider: ResolveProvider?
+    private(set) package var provider: ResolveProvider?
     // Build 27 fallbacks: what the current item is playing, and whether its
     // session was resolved with `audioEncode`.
     private var currentURL: URL?
@@ -177,11 +177,11 @@ final class PlaybackModel: ObservableObject, Identifiable {
     private var stallNotification: NSObjectProtocol?
     private var catchUpObserver: Any?
     /// #7 (D-36): this play is still building its hold at `LiveCatchUp.slowRate`.
-    private(set) var catchingUp = false
-    @Published var recordingPrompt: RecordingPrompt?
-    @Published private(set) var coordinationWarning: String?
+    private(set) package var catchingUp = false
+    @Published package var recordingPrompt: RecordingPrompt?
+    @Published private(set) package var coordinationWarning: String?
     /// #37 (C-W): what the player says during a long pause ("the stream stops in 2 minutes"), else nil.
-    @Published private(set) var pauseNotice: String?
+    @Published private(set) package var pauseNotice: String?
     private var pausedAt: Date?
     private var pauseTimer: Task<Void, Never>?
     /// Apple 157 (156 Codex round 1, high): the pause state the server should have, and one sender at a time that
@@ -192,22 +192,22 @@ final class PlaybackModel: ObservableObject, Identifiable {
     private var conflictTask: Task<Void, Never>?
     /// #239: false while the app is not the active scene (ContentView sets it): the conflict poll then asks the server
     /// nothing until the app is active again, instead of every 5 s from the background.
-    var sceneActive = true
+    package var sceneActive = true
     /// How often the conflict poll asks (tests shorten it).
-    var conflictInterval: Duration = .seconds(5)
+    package var conflictInterval: Duration = .seconds(5)
     private var seenPrompts = Set<Int>()
     private var pendingDeclines = Set<Int>()
     private let client: APIClient
     private var sessionID: String?
     /// #308: also read by `refreshStartOverIfDue`: an ended play asks for nothing.
-    private(set) var ended = false
+    private(set) package var ended = false
     private var resolveTask: Task<Void, Never>?
     private var stopTask: Task<String?, Never>?
     private var observation: NSKeyValueObservation?
 
     /// `pressedAt` (#36, Apple 401): the press on ZapClock's clock when it came before the model (a Watch that waited
     /// for a page to close); nil: now, the model is made at the press (AppModel's beginPlayback and switchPlayback).
-    init(channel: Channel, client: APIClient, programmes: [GuideProgramme] = [], pressedAt: TimeInterval? = nil) {
+    package init(channel: Channel, client: APIClient, programmes: [GuideProgramme] = [], pressedAt: TimeInterval? = nil) {
         self.channel = channel
         self.client = client
         self.programmes = programmes
@@ -215,21 +215,21 @@ final class PlaybackModel: ObservableObject, Identifiable {
         zapClock.pressed(at: pressedAt ?? ZapClock.now())
     }
 
-    func programme(at date: Date = Date()) -> GuideProgramme? {
+    package func programme(at date: Date = Date()) -> GuideProgramme? {
         GuideNavigation.programme(in: programmes, at: date)
     }
-    func nextProgramme(after date: Date = Date()) -> GuideProgramme? {
+    package func nextProgramme(after date: Date = Date()) -> GuideProgramme? {
         programmes.filter { $0.start > date }.min { $0.start < $1.start }
     }
-    func upcoming(after date: Date = Date(), limit: Int = 3) -> [GuideProgramme] {
+    package func upcoming(after date: Date = Date(), limit: Int = 3) -> [GuideProgramme] {
         Array(programmes.filter { $0.start > date && $0.end > $0.start }.sorted { $0.start < $1.start }.prefix(limit))
     }
 
     // True once playback sits more than 20 s behind the live edge (after a
     // pause or rewind), polled from the conflict loop so the UI can offer
     // "Go to live".
-    @Published private(set) var behindLive = false
-    func updateLiveEdge() {
+    @Published private(set) package var behindLive = false
+    package func updateLiveEdge() {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else {
             behindLive = false; return
         }
@@ -243,7 +243,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// #7 (D-36): back to 1.0 once the play holds `PlayerSeekWindow.liveOffset` behind the live edge, or at once on a
     /// source that ends. Runs on its own timer, so it never depends on the conflict poll (which stops on an old server).
-    func updateCatchUp() {
+    package func updateCatchUp() {
         guard catchingUp, let item = player.currentItem else { return }
         var behind = Double.nan
         if let range = item.seekableTimeRanges.last?.timeRangeValue {
@@ -255,7 +255,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         if player.rate > 0 { player.rate = 1 }
     }
 
-    func goToLive() {
+    package func goToLive() {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return }
         let start = CMTimeGetSeconds(range.start)
         let end = CMTimeGetSeconds(CMTimeRangeGetEnd(range))
@@ -274,7 +274,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     // Rewind / fast-forward within the seekable buffer (a live HLS window is
     // typically a few minutes). Clamped to the buffer; seeking to the end
     // returns to the live edge.
-    func skip(_ seconds: Double) {
+    package func skip(_ seconds: Double) {
         // #159: the seek window's own rule (a play still building its hold, build 72, is never moved back).
         guard let window = seekWindow() else { return }
         let target = window.skipTarget(seconds)
@@ -284,7 +284,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     // Fraction through the seekable buffer, for the scrub indicator (nil when
     // there is no meaningful buffer to scrub).
-    func bufferPosition() -> Double? {
+    package func bufferPosition() -> Double? {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return nil }
         let start = CMTimeGetSeconds(range.start)
         let end = CMTimeGetSeconds(CMTimeRangeGetEnd(range))
@@ -294,14 +294,14 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
 
     /// Build 31 (iOS touch scrub bar): the seekable window and position.
-    func seekWindow() -> PlayerSeekWindow? {
+    package func seekWindow() -> PlayerSeekWindow? {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return nil }
         return PlayerSeekWindow(start: CMTimeGetSeconds(range.start), end: CMTimeGetSeconds(CMTimeRangeGetEnd(range)),
                                 current: CMTimeGetSeconds(item.currentTime()), live: Self.isLive(item))
     }
 
     /// Seeks to a point in the seekable window (the scrub bar's release).
-    func seek(toFraction fraction: Double) {
+    package func seek(toFraction fraction: Double) {
         guard let window = seekWindow() else { return }
         let target = window.scrubTarget(at: fraction) // #159
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -310,7 +310,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// #378: the transport's bounds (`PlayerTransport.Bounds.live`); `current` overrides where the play is (a scan's own
     /// position, ahead of the seeks it has asked for).
-    func transportBounds(current: Double? = nil, ceiling: Double? = nil) -> PlayerTransport.Bounds? {
+    package func transportBounds(current: Double? = nil, ceiling: Double? = nil) -> PlayerTransport.Bounds? {
         guard let window = seekWindow() else { return nil }
         return PlayerTransport.Bounds.live(start: window.start, current: current ?? window.current,
                                            liveTarget: PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live),
@@ -320,7 +320,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// #378: seeks to `time` (the item's seconds) inside the transport's bounds: exact for a click, a commit or a cancel;
     /// within a second for a scan's step or a scrub's preview, so the picture keeps up. `ceiling`: the bound the scan or
     /// scrub began with (`PlayerTransport.Bounds.live`).
-    func seek(toTime time: Double, exact: Bool = true, ceiling: Double? = nil) {
+    package func seek(toTime time: Double, exact: Bool = true, ceiling: Double? = nil) {
         guard let window = seekWindow(), time.isFinite else { return }
         let upper = max(min(ceiling ?? window.current, window.end), window.current,
                         PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
@@ -348,7 +348,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
 
     // Distance from the live edge, for the scrub readout (R17).
-    func secondsBehindLive() -> Double? {
+    package func secondsBehindLive() -> Double? {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { return nil }
         let end = CMTimeGetSeconds(CMTimeRangeGetEnd(range))
         let current = CMTimeGetSeconds(item.currentTime())
@@ -358,26 +358,26 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     // MARK: Audio and subtitle tracks (R09)
 
-    struct MediaTrack: Identifiable, Equatable {
-        let id: String
-        let name: String
-        let selected: Bool
+    package struct MediaTrack: Identifiable, Equatable {
+        package let id: String
+        package let name: String
+        package let selected: Bool
     }
 
-    @Published private(set) var audioTracks: [MediaTrack] = []
-    @Published private(set) var subtitleTracks: [MediaTrack] = []
+    @Published private(set) package var audioTracks: [MediaTrack] = []
+    @Published private(set) package var subtitleTracks: [MediaTrack] = []
     private var audioGroup: AVMediaSelectionGroup?
     private var subtitleGroup: AVMediaSelectionGroup?
     private var trackOptions: [String: AVMediaSelectionOption] = [:]
     // A choice worth showing exists only when there is more than one audio
     // option or any subtitles; otherwise the button stays hidden (no dead UI).
-    var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
-    static let subtitleOffID = "subtitles.off"
+    package var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
+    package static let subtitleOffID = "subtitles.off"
     /// A track's id: its group and its place in the group (#378, Codex round 1: two options with the same display name,
     /// such as two "English" audio tracks, shared one id, so only the last could be chosen).
-    nonisolated static func trackKey(_ group: String, index: Int) -> String { "\(group).\(index)" }
+    nonisolated package static func trackKey(_ group: String, index: Int) -> String { "\(group).\(index)" }
 
-    func loadTracks() async {
+    package func loadTracks() async {
         guard let item = player.currentItem else { return }
         let asset = item.asset
         audioGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
@@ -407,7 +407,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         subtitleTracks = subs
     }
 
-    func selectTrack(_ id: String) {
+    package func selectTrack(_ id: String) {
         guard let item = player.currentItem else { return }
         if id == Self.subtitleOffID {
             if let group = subtitleGroup { item.select(nil, in: group) }
@@ -424,7 +424,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     // loaded and setting it crashed with "unrecognized selector" as soon as a
     // channel started (Mark, test block 1.9). It only feeds AVKit's own UI,
     // which the custom player does not use, so set it only where it exists.
-    static func setExternalMetadata(_ items: [AVMetadataItem], on item: AVPlayerItem) {
+    package static func setExternalMetadata(_ items: [AVMetadataItem], on item: AVPlayerItem) {
         guard item.responds(to: NSSelectorFromString("setExternalMetadata:")) else { return }
         item.setValue(items, forKey: "externalMetadata")
     }
@@ -464,14 +464,14 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
     private var metadataProgrammeStart: Double?
     // Re-issue the metadata when the programme changes so swipe-up stays current.
-    func refreshMetadata() {
+    package func refreshMetadata() {
         let start = programme()?.startTime
         guard start != metadataProgrammeStart, let item = player.currentItem else { return }
         metadataProgrammeStart = start
         Self.setExternalMetadata(metadata(), on: item)
     }
 
-    func start(force: Bool = false) {
+    package func start(force: Bool = false) {
         guard resolveTask == nil, !ended, !ready, viewerConflict == nil, recordingConflict == nil, error == nil else { return }
         error = nil
         canRetry = false
@@ -633,7 +633,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// sentences about the channel (the provider refused it or did not respond for it, it is not available) and the
     /// server's start deadline for its stream. Not a rate limit (429), a sign-in or permission refusal, a network failure,
     /// a bare server status or a bad answer: those are not about the feed, and would fail every feed in turn.
-    static func isFeedFailure(_ error: Error) -> Bool {
+    package static func isFeedFailure(_ error: Error) -> Bool {
         guard case PigTVError.serverMessage(let text, _) = error else { return false }
         return APIClient.displayableResolveErrorPrefixes.contains { text.hasPrefix($0) }
             || text.hasPrefix("The server could not prepare the stream before its startup deadline")
@@ -641,7 +641,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// #348: the server played `fallback.to` instead of the channel asked for (its placeholder): the player takes that
     /// channel's identity (name, logo, guide, favourite, the next resolve) and says so.
-    func adopt(_ fallback: ResolveFallback) {
+    package func adopt(_ fallback: ResolveFallback) {
         guard fallback.toChannelID != channel.id else { return }
         let to = fallback.to
         let found = fallbackChannel?(to)
@@ -655,11 +655,11 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// cannot help (sign-in, permission, a missing channel, a conflict, a bad answer, the audio session).
     /// #153: C-B's fixed sentences for a channel that is gone (missing at the provider or from the playlist, or with no
     /// stream address), as opposed to one that is "not available right now" or whose provider did not respond.
-    nonisolated static func isLastingResolveFailure(_ text: String) -> Bool {
+    nonisolated package static func isLastingResolveFailure(_ text: String) -> Bool {
         text.hasPrefix("This channel is not available") && !text.contains("right now")
     }
 
-    nonisolated static func retryWait(after error: Error) -> TimeInterval? {
+    nonisolated package static func retryWait(after error: Error) -> TimeInterval? {
         if let error = error as? PigTVError {
             switch error {
             case .http(let status): return status >= 500 || status == 408 ? 0 : nil
@@ -789,7 +789,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     #if DEBUG
     /// Player fixture only (build 29): plays a local file without a resolve,
     /// so the player's chrome can be checked in the simulator.
-    func applyReviewState(_ state: String) {
+    package func applyReviewState(_ state: String) {
         if state == "player-viewer-conflict" {
             viewerConflict = "Another household device is using this stream."
         } else if state == "player-recording-conflict" {
@@ -822,7 +822,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         }
     }
 
-    func playFixtureMedia(_ url: URL) {
+    package func playFixtureMedia(_ url: URL) {
         installItem(url: url, strategy: "direct", mode: nil, assetCriteria: false, generation: itemGeneration)
     }
     #endif
@@ -830,7 +830,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// The player's `timeControlStatus` for the current item: playing ends both timers; a wait after the item has
     /// played shows "Buffering…" after `bufferingAfter` and fails the play after `stallTimeout`; a pause is the
     /// viewer's and times nothing.
-    func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
+    package func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
         guard !ended else { return }
         updateWatchTime(playing: status == .playing)
         livePauseChanged(paused: status == .paused)
@@ -872,7 +872,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// #37 (C-W): a viewer's pause after the first picture tells the server (it keeps the stream up to 30 min) and
     /// warns 2 minutes before the end; the resume tells it too, and goes to live (or starts again) when the paused point
     /// has gone. `now` for tests.
-    func livePauseChanged(paused: Bool, now: Date = Date()) {
+    package func livePauseChanged(paused: Bool, now: Date = Date()) {
         if paused {
             guard itemPlayed, pausedAt == nil else { return }
             pausedAt = now
@@ -907,7 +907,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
 
     /// For tests: whether a pause is being timed.
-    var isLivePaused: Bool { pausedAt != nil }
+    package var isLivePaused: Bool { pausedAt != nil }
 
     /// The server should have this pause state for this session: sent by one sender, in order, ending on the latest.
     private func wantPause(_ session: String, _ paused: Bool) {
@@ -965,7 +965,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         playbackFailed(detail: "Nothing played after \(Int(startTimeout)) seconds.", codeName: "StartTimeout", reportsError: false)
     }
 
-    func playbackStarted() {
+    package func playbackStarted() {
         guard !ended, !handlingFailure else { return }
         #if os(tvOS)
         if criteriaPending { TVDisplayModeHold.shared.confirmedNone(by: id) } // #35: no inherited mode past tuning
@@ -988,7 +988,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     }
 
     /// #36: this play's phases, from the same clock as resolveMs and totalMs.
-    func startPhases(frameMs: Double?) -> StartPhases {
+    package func startPhases(frameMs: Double?) -> StartPhases {
         let since = { (date: Date?) in date.map { max(0, $0.timeIntervalSince(self.resolveBegan) * 1000) } }
         return StartPhases(resolveMs: eventContext?.resolveMs, readyMs: since(readyAt), modeMs: since(modeSwitchedAt), frameMs: frameMs)
     }
@@ -1022,7 +1022,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         modeSwitchedAt = Date()
     }
 
-    func playbackFailed(detail: String, codeName: String? = nil, code: Int? = nil, errorCodes: [PlayerErrorCode] = [],
+    package func playbackFailed(detail: String, codeName: String? = nil, code: Int? = nil, errorCodes: [PlayerErrorCode] = [],
                         reportsError: Bool = true) {
         guard !ended, !handlingFailure else { return }
         handlingFailure = true
@@ -1127,7 +1127,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     // Kept separate from the AVPlayer callback so takeover/fallback/dismissal
     // can be verified with synthetic sessions and no media connection.
-    func recoverAfterFailure(session: String?) async {
+    package func recoverAfterFailure(session: String?) async {
         guard !ended else { return }
         let takenOver = if let session { await client.sessionWasTakenOver(session) } else { false }
         guard !ended else { return }
@@ -1139,7 +1139,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         } else { start() }
     }
 
-    func retry() {
+    package func retry() {
         guard canRetry, resolveTask == nil, !ended else { return }
         zapClock.pressed(at: ZapClock.now()) // #36: Try again is a new press, unless this play has already played
         recoveries = []
@@ -1151,7 +1151,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
 
     /// The same session's media playlist: `…/master.m3u8?token=…` →
     /// `…/stream.m3u8?token=…`; nil for any other URL.
-    nonisolated static func streamPlaylistURL(for url: URL) -> URL? {
+    nonisolated package static func streamPlaylistURL(for url: URL) -> URL? {
         guard url.lastPathComponent == "master.m3u8",
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         parts.path = (parts.path as NSString).deletingLastPathComponent + "/stream.m3u8"
@@ -1227,7 +1227,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
     private var syncMarkerGate = SyncMarker.Gate()
 
     /// What the player knows now, for a sync marker. Reads only; playback is untouched.
-    func syncMarkerState(now: Date = Date()) -> SyncMarker.State {
+    package func syncMarkerState(now: Date = Date()) -> SyncMarker.State {
         let item = player.currentItem
         let current = item.map { CMTimeGetSeconds($0.currentTime()) }
         let end = item?.seekableTimeRanges.last.map { CMTimeGetSeconds(CMTimeRangeGetEnd($0.timeRangeValue)) }
@@ -1239,13 +1239,13 @@ final class PlaybackModel: ObservableObject, Identifiable {
     /// #268: "Sound out of step" pressed: sends one `av-desync` event with the player's state. -> false when a press in
     /// the last 10 s was already sent (this one is ignored).
     @discardableResult
-    func markSoundOutOfStep(now: Date = Date()) -> Bool {
+    package func markSoundOutOfStep(now: Date = Date()) -> Bool {
         guard syncMarkerGate.accept(at: now) else { return false }
         report(SyncMarker.event(syncMarkerState(now: now)))
         return true
     }
 
-    nonisolated static func errorChain(_ error: NSError?) -> [PlayerErrorCode] {
+    nonisolated package static func errorChain(_ error: NSError?) -> [PlayerErrorCode] {
         var current = error
         var codes: [PlayerErrorCode] = []
         for _ in 0..<4 {
@@ -1274,7 +1274,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         return codes.isEmpty ? "No player codes supplied." : codes.joined(separator: " → ")
     }
 
-    func confirmRecordingStop() {
+    package func confirmRecordingStop() {
         guard recordingConflict != nil, !ended, resolveTask == nil else { return }
         // Only a deliberate button press enters this path. Never automatically
         // repeat a 409 with force, even if the previous recording has ended.
@@ -1282,13 +1282,13 @@ final class PlaybackModel: ObservableObject, Identifiable {
         start(force: true)
     }
 
-    func confirmViewerStop() {
+    package func confirmViewerStop() {
         guard viewerConflict != nil, !ended, resolveTask == nil else { return }
         viewerConflict = nil
         start(force: true)
     }
 
-    func keepWatching(_ prompt: RecordingPrompt) {
+    package func keepWatching(_ prompt: RecordingPrompt) {
         pendingDeclines.insert(prompt.scheduleId)
         recordingPrompt = nil
         // The poll loop retries transient failures quietly, without asking again.
@@ -1344,7 +1344,7 @@ final class PlaybackModel: ObservableObject, Identifiable {
         }
     }
 
-    func stop() async -> String? {
+    package func stop() async -> String? {
         if let stopTask { return await stopTask.value }
         ended = true
         stopping = true

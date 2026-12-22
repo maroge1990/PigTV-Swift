@@ -7,15 +7,15 @@ import Foundation
 // weekend cards in the same tile row, nothing else. IndyCar and NASCAR (C-V `race`): the entry list (alphabetical), the
 // last winner and the next race; no standings and no running order. Pure (tests `SportMotorTests`).
 
-nonisolated enum SportMotorText {
+nonisolated package enum SportMotorText {
     /// #345 review: an F1 session is over (`F1PageText.finished`: the server's live wins, its done is over, a scheduled
     /// one past its end); its tile then plays only its recording, never a channel still airing the coverage after it.
-    static func finished(_ session: F1Session, now: Date) -> Bool { F1PageText.finished(session, now: now) }
+    package static func finished(_ session: F1Session, now: Date) -> Bool { F1PageText.finished(session, now: now) }
 
     /// The session's C-R card id (the one a recording of it carries). #347: the session's own `card`, whether or not the
     /// front page still has it; from an older server (no `card`), the front's F1 card for the same session, by name and
     /// start (within an hour), else nil.
-    static func gameId(_ session: F1Session, in front: SportFront?) -> String? {
+    package static func gameId(_ session: F1Session, in front: SportFront?) -> String? {
         if let card = session.card { return card }
         return front?.games.first { game in
             game.league == "F1" && game.session?.caseInsensitiveCompare(session.name) == .orderedSame
@@ -23,23 +23,23 @@ nonisolated enum SportMotorText {
         }?.id
     }
 
-    struct Tile: Equatable, Identifiable, Sendable {
-        enum State: Equatable, Sendable { case live, next, done, later }
+    package struct Tile: Equatable, Identifiable, Sendable {
+        package enum State: Equatable, Sendable { case live, next, done, later }
         /// The session's id ("practice 1", "race").
-        var id: String
-        var title: String
-        var when: Date
-        var state: State
+        package var id: String
+        package var title: String
+        package var when: Date
+        package var state: State
         /// "Fastest · Leclerc", "Pole · Antonelli", "Winner · Norris"; "Finished" with spoilers hidden; "On now" live;
         /// "On air · starts 3:10 pm" while the coverage is on before the session (#203).
-        var line: String?
+        package var line: String?
         /// The live pill's word: "Live", or "On air" before the session (#203: the live dot, never as live).
-        var liveWord: String = "Live"
+        package var liveWord: String = "Live"
     }
 
     /// A session's name short enough to sit beside its LIVE or NEXT pill on a narrow tile: "Practice 1" → "FP1",
     /// "Qualifying" → "Quali", "Sprint Qualifying" / "Sprint Shootout" → "Sprint Quali"; others as they are.
-    static func shortTitle(_ name: String) -> String {
+    package static func shortTitle(_ name: String) -> String {
         let lower = name.lowercased()
         if lower.hasPrefix("practice "), let n = lower.split(separator: " ").last, n.count == 1 { return "FP\(n)" }
         if lower.hasPrefix("free practice "), let n = lower.split(separator: " ").last, n.count == 1 { return "FP\(n)" }
@@ -49,7 +49,7 @@ nonisolated enum SportMotorText {
     }
 
     /// A session's start on two lines, so a narrow tile never cuts it: "Thu 10 Dec" and "2:40 pm".
-    static func whenLines(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> (day: String, time: String) {
+    package static func whenLines(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> (day: String, time: String) {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = calendar
@@ -65,7 +65,7 @@ nonisolated enum SportMotorText {
     }
 
     /// The weekend's sessions as tiles, in order (five on a weekend; six on a sprint weekend's older shape).
-    static func tiles(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [Tile] {
+    package static func tiles(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [Tile] {
         weekend.sessions.map { session in
             switch F1PageText.pill(session, in: weekend, now: now, spoilerFree: spoilerFree) {
             case .live: return Tile(id: session.id, title: session.name, when: session.start, state: .live, line: "On now")
@@ -79,28 +79,28 @@ nonisolated enum SportMotorText {
         }
     }
 
-    struct ListRow: Equatable, Sendable {
-        var pos: Int
-        var name: String
+    package struct ListRow: Equatable, Sendable {
+        package var pos: Int
+        package var name: String
         /// The team (grid and drivers), else nil.
-        var detail: String?
-        var teamColor: String?
-        var points: String?
-        var followed: Bool
+        package var detail: String?
+        package var teamColor: String?
+        package var points: String?
+        package var followed: Bool
     }
 
-    struct Lists: Equatable, Sendable {
+    package struct Lists: Equatable, Sendable {
         /// "Starting grid", "Last race · Mexico City GP"; nil without results.
-        var gridTitle: String?
-        var grid: [ListRow]
-        var drivers: [ListRow]
-        var constructors: [ListRow]
+        package var gridTitle: String?
+        package var grid: [ListRow]
+        package var drivers: [ListRow]
+        package var constructors: [ListRow]
         /// Spoiler-free (or the choice not known yet): every list is hidden.
-        var hidden: Bool
+        package var hidden: Bool
     }
 
     /// The three lists, ten rows each. `followed`: the account's followed drivers (exact names, any case).
-    static func lists(_ page: F1Page, followed: [String], spoilerFree: Bool) -> Lists {
+    package static func lists(_ page: F1Page, followed: [String], spoilerFree: Bool) -> Lists {
         let wanted = Set(followed.map { $0.lowercased() })
         let grid = (page.results?.rows ?? []).prefix(10).map {
             ListRow(pos: $0.pos, name: $0.driver, detail: $0.team, teamColor: $0.teamColor, points: nil,
@@ -123,19 +123,19 @@ nonisolated enum SportMotorText {
     }
 
     /// The account's followed F1 drivers: the sport's names (C-U, under any of its leagues) and the older single follow.
-    static func followedDrivers(_ preferences: SportPagePreferences) -> [String] {
+    package static func followedDrivers(_ preferences: SportPagePreferences) -> [String] {
         var out = preferences.teams["F1"] ?? []
         if let one = preferences.f1Following, !out.contains(one) { out.append(one) }
         return out
     }
 
     /// MotoGP and Supercars, whose feeds have only C-R cards: the league's cards in start order, at most six.
-    static func cardTiles(_ games: [SportsGame]) -> [SportsGame] {
+    package static func cardTiles(_ games: [SportsGame]) -> [SportsGame] {
         Array(games.sorted { $0.start < $1.start }.prefix(6))
     }
 
     /// "Mon 9 Nov · 7:00 am".
-    static func nextLine(_ next: SportEventsPage.Next?) -> String? {
+    package static func nextLine(_ next: SportEventsPage.Next?) -> String? {
         guard let start = next?.start else { return nil }
         return F1PageText.when(SportFrontText.date(start))
     }

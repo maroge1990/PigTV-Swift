@@ -3,7 +3,7 @@ import Observation
 
 /// #49 groundwork (Apple 105): what the app-level presentation layer can show. Each page is drawn by the root host
 /// (`appPresentations`), above every tab, so a page never sits under another page's cover.
-enum AppPresentation: Identifiable {
+package enum AppPresentation: Identifiable {
     case recording(Recording)
     case channelSchedule(GuideChannel)
     /// D-44 (Apple 114): the record page (More options…, every Record button, Change recording), the Guide's and Sport's.
@@ -29,7 +29,7 @@ enum AppPresentation: Identifiable {
     /// 1.9.0 (iPad, G2): a channel's card (on now, then its schedule in one scrolling column).
     case channelCard(GuideChannel, origin: String)
 
-    var id: String {
+    package var id: String {
         switch self {
         case .recording(let recording): "recording:\(recording.id)"
         case .channelSchedule(let channel): "schedule:\(channel.id)"
@@ -45,7 +45,7 @@ enum AppPresentation: Identifiable {
     }
 
     /// 1.9.0: an iPad card (A2: centred over the dimmed page, full screen so the page stays under it).
-    var isPadCard: Bool {
+    package var isPadCard: Bool {
         switch self {
         case .programmeCard, .channelCard: true
         default: false
@@ -54,7 +54,7 @@ enum AppPresentation: Identifiable {
 
     /// 1.11.1 (item 13): a centred pop-up on the iPad (Record, the Watch card, the programme and channel cards), hosted
     /// over the blurred page (`PigPopUpHost`) rather than in a sheet or a cover. The rest are pages or players.
-    var isPadPopUp: Bool {
+    package var isPadPopUp: Bool {
         switch self {
         case .record, .watchAsk, .watchLiveAsk, .programmeCard, .channelCard: true
         default: false
@@ -62,12 +62,12 @@ enum AppPresentation: Identifiable {
     }
 
     /// Shown by the iPad's pop-up host on this device: a pop-up, on an iPad.
-    var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
+    package var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
 
     /// Presented through `pigPopUp`: the iPad's host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
     /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them). The iPhone keeps
     /// its pages.
-    var presentsAsPopUp: Bool {
+    package var presentsAsPopUp: Bool {
         #if os(tvOS)
         isPadPopUp
         #else
@@ -77,7 +77,7 @@ enum AppPresentation: Identifiable {
 
     /// 1.12.0 (item 8): a programme opens its card (a pop-up) rather than its page: on the Apple TV and the iPad. The
     /// iPhone keeps the pages.
-    static var programmesOpenCards: Bool {
+    package static var programmesOpenCards: Bool {
         #if os(tvOS)
         true
         #else
@@ -86,7 +86,7 @@ enum AppPresentation: Identifiable {
     }
 
     /// Shown full screen on every platform (a player), not as a page.
-    var isPlayer: Bool {
+    package var isPlayer: Bool {
         switch self {
         case .recordingPlayer, .playRecording: true
         default: false
@@ -95,7 +95,7 @@ enum AppPresentation: Identifiable {
 
     /// Covers the whole screen on touch rather than being a page sheet: a player, and Search (D-66: its page is too wide
     /// for a narrow iPad sheet). On the TV every page covers the screen.
-    var coversScreen: Bool {
+    package var coversScreen: Bool {
         if isPlayer { return true }
         #if os(iOS)
         if case .search = self { return true }
@@ -112,36 +112,36 @@ enum AppPresentation: Identifiable {
 /// `offerUndo` commits when its 10 s run out or when the app goes to the background (`commitPendingUndo`), unless Undo
 /// (`undoPending`) cancels it. No screen uses it yet; the existing covers move to it with #49.
 @Observable @MainActor
-final class AppPresenter {
+final package class AppPresenter {
     /// On screen now.
-    private(set) var presented: AppPresentation?
+    private(set) package var presented: AppPresentation?
     /// Waiting for the open one to finish closing (the latest request wins).
-    private(set) var queued: AppPresentation?
+    private(set) package var queued: AppPresentation?
     /// The open one was asked to close and its dismissal has not finished.
-    private(set) var closing = false
+    private(set) package var closing = false
     /// #398 item 1: nothing open, closing or waiting to open (a swap's queued card opens after didDismiss).
-    var idle: Bool { presented == nil && queued == nil && !closing }
+    package var idle: Bool { presented == nil && queued == nil && !closing }
     /// #452 (Codex R2, high): moves on each time what is on screen changes (a presentation put up, closed or dropped), so
     /// work that started under one presentation can tell whether it still owns the screen (`isShowing`). Not drawn.
-    @ObservationIgnored private(set) var generation = 0
+    @ObservationIgnored private(set) package var generation = 0
 
     /// #452 (Codex R2, high): something is on screen and it is still the presentation that was up at `generation` (a
     /// Record card's save that answers late closes only its own card, never a newer one opened meanwhile).
-    func isShowing(_ generation: Int) -> Bool { presented != nil && self.generation == generation }
+    package func isShowing(_ generation: Int) -> Bool { presented != nil && self.generation == generation }
     /// #452 (1.20.1, Apple TV): the full list's cover (All live games, Coming up) presenting the pop-ups over itself while
     /// it is up (`appPopUpsOver`), since a cover cannot present over another from under it; nil: the root's.
-    private(set) var popUpLayer: UUID?
+    private(set) package var popUpLayer: UUID?
 
     /// #452: a full list's cover takes the pop-ups while it is up (`appPopUpsOver`).
-    func claimPopUps(_ layer: UUID) { popUpLayer = layer }
+    package func claimPopUps(_ layer: UUID) { popUpLayer = layer }
 
     /// #452: and gives them back to the root as it goes (a later list's claim stays).
-    func releasePopUps(_ layer: UUID) {
+    package func releasePopUps(_ layer: UUID) {
         if popUpLayer == layer { popUpLayer = nil }
     }
 
     /// #452: whether the layer `layer` (nil: the root's) draws `item` now: a pop-up, where the claimed layer is.
-    func popUp(for layer: UUID?) -> AppPresentation? {
+    package func popUp(for layer: UUID?) -> AppPresentation? {
         guard popUpLayer == layer, let item = presented, item.presentsAsPopUp else { return nil }
         return item
     }
@@ -149,15 +149,15 @@ final class AppPresenter {
     #if os(iOS)
     /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it
     /// then, and clears it). Touch only since 1.12.0 (Codex R1 #9: the Apple TV has no Jump to, item 11).
-    var guideJump: Date?
+    package var guideJump: Date?
     #endif
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
-    @ObservationIgnored var refusing = false
+    @ObservationIgnored package var refusing = false
     /// 1.12.0 (Codex R2 #8): the close-covers notification's observer (`outsidePlay`).
     @ObservationIgnored private nonisolated(unsafe) var outsidePlayObserver: (any NSObjectProtocol)?
 
-    init() {
+    package init() {
         // 1.12.0 (Codex R2 #8): a play started from outside (a Top Shelf channel, a "watch when it starts" reminder) posts
         // `pigCloseCovers`. The hosts only set their binding back, which never reached `queued` or `afterClose`.
         outsidePlayObserver = NotificationCenter.default.addObserver(forName: .pigCloseCovers, object: nil, queue: nil) { [weak self] _ in
@@ -177,13 +177,13 @@ final class AppPresenter {
     /// waiting for it (the channel card of a programme → channel swap) and the actions waiting for it (a Watch kept for
     /// after a page: `dismiss(then:)`) are dropped. Nothing opens or plays when the native dismissal finishes
     /// (`didDismiss`). Before, the presenter's binding was set back but a swap's `queued` card opened over the outside play.
-    func outsidePlay() {
+    package func outsidePlay() {
         queued = nil
         afterClose = []
         close()
     }
 
-    func present(_ item: AppPresentation) {
+    package func present(_ item: AppPresentation) {
         guard !refusing else { return }
         if presented == nil && !closing {
             presented = item
@@ -195,7 +195,7 @@ final class AppPresenter {
     }
 
     /// Closes what is open; `action` runs once it has gone (at once when nothing is open).
-    func dismiss(then action: (() -> Void)? = nil) {
+    package func dismiss(then action: (() -> Void)? = nil) {
         queued = nil
         if let action { afterClose.append(action) }
         if presented == nil && !closing { finish(); return }
@@ -203,12 +203,12 @@ final class AppPresenter {
     }
 
     /// The host's binding: a nil write is the viewer closing the page (Menu, a swipe).
-    func hostSet(_ item: AppPresentation?) {
+    package func hostSet(_ item: AppPresentation?) {
         if item == nil { close() } else if let item { present(item) }
     }
 
     /// The host's onDismiss: the page has gone.
-    func didDismiss() {
+    package func didDismiss() {
         closing = false
         guard !refusing else { return } // #54: nothing waiting runs, nothing queued opens, while a session ends
         finish()
@@ -239,7 +239,7 @@ final class AppPresenter {
     /// never run. The host resolves a page against whatever session exists when it draws, so one left here would reopen
     /// in the next session (another server or account). The host's late onDismiss for the page that was open then finds
     /// nothing to run.
-    func endSession() {
+    package func endSession() {
         presented = nil
         generation += 1
         queued = nil
@@ -252,31 +252,31 @@ final class AppPresenter {
 
     // MARK: Undo toast
 
-    struct PendingUndo: Identifiable {
-        let id = UUID()
-        let message: String
+    package struct PendingUndo: Identifiable {
+        package let id = UUID()
+        package let message: String
         /// The toast's second line (D-44 R5-Undo; #341: none by default).
-        var detail: String? = nil
+        package var detail: String? = nil
         /// #313 item 3: what the action removes (`PendingRemoval.key`, "rule:7"), so a caller can settle this one only.
-        var key: String? = nil
+        package var key: String? = nil
         fileprivate let commit: () -> Void
         /// Apple 122: puts back what the action hid at once (Undo).
         fileprivate var undone: (() -> Void)? = nil
     }
 
-    static let undoWindow: Duration = .seconds(10)
+    package static let undoWindow: Duration = .seconds(10)
     /// The toast on screen, if any.
-    private(set) var pendingUndo: PendingUndo?
+    private(set) package var pendingUndo: PendingUndo?
     /// Mac gate (1.18.1, Codex check of 660): how the last toast ended (by Undo or not) and whether its Undo still had
     /// focus then; a page puts focus back only for its own toast, and only when the viewer had not moved on.
-    struct UndoEnd: Equatable {
-        let id: UUID
-        let undone: Bool
-        let hadFocus: Bool
+    package struct UndoEnd: Equatable {
+        package let id: UUID
+        package let undone: Bool
+        package let hadFocus: Bool
     }
-    private(set) var lastUndoEnd: UndoEnd?
+    private(set) package var lastUndoEnd: UndoEnd?
     /// The toast's Undo has focus now (the toast reports it).
-    @ObservationIgnored var undoButtonFocused = false
+    @ObservationIgnored package var undoButtonFocused = false
 
     private func ended(_ pending: PendingUndo, undone: Bool) {
         lastUndoEnd = UndoEnd(id: pending.id, undone: undone, hadFocus: undoButtonFocused)
@@ -284,13 +284,13 @@ final class AppPresenter {
     }
     @ObservationIgnored private var undoTimer: Task<Void, Never>?
     /// The clock (tests inject one).
-    @ObservationIgnored var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    @ObservationIgnored package var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     /// Shows the toast; `commit` runs when the 10 s end or the app goes to the background, never after Undo. A new
     /// offer commits the one before it first.
     /// `undone` runs on Undo instead (Apple 122: it shows again what the action hid at once).
     /// `key` names what it removes (`commitPendingUndo(key:)`).
-    func offerUndo(_ message: String, detail: String? = nil, key: String? = nil, undone: (() -> Void)? = nil,
+    package func offerUndo(_ message: String, detail: String? = nil, key: String? = nil, undone: (() -> Void)? = nil,
                    commit: @escaping () -> Void) {
         commitPendingUndo()
         let pending = PendingUndo(message: message, detail: detail, key: key, commit: commit, undone: undone)
@@ -314,7 +314,7 @@ final class AppPresenter {
     /// (takes it back or commits it), or releases it. Undo by the viewer, and the app going to the background, still act.
     /// Codex V1 (medium): one Record's hold on one Undo (by that Undo's id, not its key), so overlapping Records each
     /// hold it: an older Record can never release a newer one's hold, nor a later press wipe out that the 10 s ran out.
-    struct UndoReservation {
+    package struct UndoReservation {
         fileprivate let undo: UUID
         fileprivate let claim = UUID()
     }
@@ -325,7 +325,7 @@ final class AppPresenter {
     @ObservationIgnored private var reservedUndoExpired = false
 
     /// Reserves the open Undo of `key` for one Record; nil when it is not the one open.
-    func reserveUndo(key: String) -> UndoReservation? {
+    package func reserveUndo(key: String) -> UndoReservation? {
         guard let pending = pendingUndo, pending.key == key else { return nil }
         if reservedUndoID != pending.id {
             reservedUndoID = pending.id
@@ -339,7 +339,7 @@ final class AppPresenter {
 
     /// Ends one Record's hold: once no Record holds it, an Undo still open whose 10 s ran out meanwhile commits now. A
     /// hold on an Undo already gone (taken back, committed, replaced) does nothing.
-    func releaseUndo(_ reservation: UndoReservation) {
+    package func releaseUndo(_ reservation: UndoReservation) {
         guard reservedUndoID == reservation.undo, undoClaims.remove(reservation.claim) != nil, undoClaims.isEmpty else { return }
         let expired = reservedUndoExpired
         clearUndoReservation()
@@ -353,7 +353,7 @@ final class AppPresenter {
     }
 
     /// Undo: the pending action never runs.
-    func undoPending() {
+    package func undoPending() {
         undoTimer?.cancel()
         undoTimer = nil
         clearUndoReservation()
@@ -364,13 +364,13 @@ final class AppPresenter {
     }
 
     /// #313 item 3: runs the pending action now only when it removes `key` (another action's Undo stays open).
-    func commitPendingUndo(key: String) {
+    package func commitPendingUndo(key: String) {
         guard pendingUndo?.key == key else { return }
         commitPendingUndo()
     }
 
     /// Runs the pending action now (its time is up, or the app is going to the background).
-    func commitPendingUndo() {
+    package func commitPendingUndo() {
         guard let pending = pendingUndo else { return }
         undoTimer?.cancel()
         undoTimer = nil
@@ -383,7 +383,7 @@ final class AppPresenter {
 
 extension View {
     /// The presentation layer's host, at the tab container (LibraryView): the presenter's page as a detail cover.
-    func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+    package func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen || $0.presentsAsPopUp ? nil : $0 } },
                                   set: { presenter.hostSet($0) }),
                     onDismiss: { presenter.didDismiss() }) { item in
@@ -455,7 +455,7 @@ extension View {
     /// recording, the Watch card) present over the list while it is up, so the list stays under their backdrop and Menu
     /// on them goes back to the row that opened them (a cover cannot present over another from under it). The Undo toast
     /// (Record's Cancel recording) is drawn here too: the root's is under the list's cover.
-    func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+    package func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         modifier(AppPopUpLayer(presenter: presenter, app: app, browse: browse))
     }
     #endif
@@ -530,8 +530,8 @@ private struct AppPopUp: View {
 
 /// The Undo toast (D-44 R5-Undo): what was done and the Undo button, gone after 10 s
 /// (AppPresenter). An overlay, never a cover. On the TV it takes focus when it appears, so Select undoes at once.
-struct UndoToast: View {
-    let presenter: AppPresenter
+package struct UndoToast: View {
+    package let presenter: AppPresenter
     @FocusState private var focused: Bool
     #if os(iOS)
     /// The iPhone's tab bar is at the bottom: the toast sits above it.
@@ -551,7 +551,7 @@ struct UndoToast: View {
     private static let bottom: CGFloat = 24
     #endif
 
-    var body: some View {
+    package var body: some View {
         if let pending = presenter.pendingUndo {
             HStack(spacing: PigSpacing.l) {
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -589,15 +589,19 @@ struct UndoToast: View {
             #endif
         }
     }
+
+    package init(presenter: AppPresenter) {
+        self.presenter = presenter
+    }
 }
 
 /// Work that must finish once started, even if the app goes to the background meanwhile (an Undo's committed call):
 /// it runs as a background task, ended when the work is done or the system's time runs out.
 @MainActor
-enum BackgroundWork {
+package enum BackgroundWork {
     @MainActor private final class Token { var id = UIBackgroundTaskIdentifier.invalid }
 
-    static func run(_ name: String, _ work: @escaping @MainActor () async -> Void) {
+    package static func run(_ name: String, _ work: @escaping @MainActor () async -> Void) {
         let token = Token()
         token.id = UIApplication.shared.beginBackgroundTask(withName: name) {
             MainActor.assumeIsolated { end(token) }
@@ -617,22 +621,26 @@ enum BackgroundWork {
 
 /// #49 (maroge1990/PigTV#280): something to do once an event has happened (a page has closed, a step has appeared), in
 /// place of a guessed wait for it. Pure.
-nonisolated struct PendingUntil<Value: Equatable & Sendable>: Equatable, Sendable {
-    private(set) var value: Value?
+nonisolated package struct PendingUntil<Value: Equatable & Sendable>: Equatable, Sendable {
+    private(set) package var value: Value?
 
     /// Asks for `value` once the event comes (a newer request replaces it).
-    mutating func request(_ value: Value) { self.value = value }
+    mutating package func request(_ value: Value) { self.value = value }
 
     /// The event came: what was asked for, once.
-    mutating func take() -> Value? {
+    mutating package func take() -> Value? {
         defer { value = nil }
         return value
     }
 
     /// The event for `value` came (a step appeared): true, once, when that is what was asked for.
-    mutating func take(when appeared: Value) -> Bool {
+    mutating package func take(when appeared: Value) -> Bool {
         guard value == appeared else { return false }
         value = nil
         return true
+    }
+
+    package init(value: Value? = nil) {
+        self.value = value
     }
 }

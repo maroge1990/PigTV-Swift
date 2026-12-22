@@ -11,26 +11,26 @@ import Combine
 // be hidden, so the one close button, Skip break, the scrubber and Picture in
 // Picture are all PigTV's.
 @MainActor
-final class RecordingPlayerModel: ObservableObject {
-    let recording: Recording
-    let player = AVPlayer()
+final package class RecordingPlayerModel: ObservableObject {
+    package let recording: Recording
+    package let player = AVPlayer()
     /// The item is installed and the player view can replace the spinner.
-    @Published private(set) var ready = false
+    @Published private(set) package var ready = false
     /// The player has really begun playing (`timeControlStatus == .playing`
     /// once). Stays true through pauses and stalls; `ready` only means the
     /// item was handed to the player, so the spinner waits for this.
-    @Published private(set) var hasPlayed = false { didSet { if hasPlayed { playedOnce = true } } }
-    @Published private(set) var error: String?
-    @Published private(set) var preparing = false
-    @Published private(set) var canRetry = false
-    @Published private(set) var inBreak: CommercialBreak?
-    @Published private(set) var breaks: [CommercialBreak] = []
+    @Published private(set) package var hasPlayed = false { didSet { if hasPlayed { playedOnce = true } } }
+    @Published private(set) package var error: String?
+    @Published private(set) package var preparing = false
+    @Published private(set) package var canRetry = false
+    @Published private(set) package var inBreak: CommercialBreak?
+    @Published private(set) package var breaks: [CommercialBreak] = []
     /// Seconds to offer "Resume from" before anything plays (nil: no question).
-    @Published private(set) var resumePrompt: Double?
+    @Published private(set) package var resumePrompt: Double?
     #if os(tvOS)
-    @Published private(set) var displayCriteria: AVDisplayCriteria?
+    @Published private(set) package var displayCriteria: AVDisplayCriteria?
     #endif
-    @Published var autoSkip = UserDefaults.standard.bool(forKey: "pigtv.recordings.autoSkip") {
+    @Published package var autoSkip = UserDefaults.standard.bool(forKey: "pigtv.recordings.autoSkip") {
         didSet { UserDefaults.standard.set(autoSkip, forKey: "pigtv.recordings.autoSkip") }
     }
     private let client: APIClient
@@ -42,7 +42,7 @@ final class RecordingPlayerModel: ObservableObject {
     private var markersTask: Task<Void, Never>?
     private var rateObservation: NSKeyValueObservation?
     /// Break markers are a nicety: past this they are simply not offered.
-    var markersBudget: Duration = .seconds(3)
+    package var markersBudget: Duration = .seconds(3)
     private var lastSkipped: Int?
     private var generation = UUID()
     private var lastServerSave: Double?
@@ -66,16 +66,16 @@ final class RecordingPlayerModel: ObservableObject {
     /// the restarts after an initial failure (which would otherwise carry on at 0, the start).
     private var liveJoinPending: Bool
     /// Playing the in-progress recording's live playlist (not its file).
-    @Published private(set) var watchingLive = false
+    @Published private(set) package var watchingLive = false
     /// #335: after "Go to live", where the viewer was (offered as "Back to …" for 8 s).
-    @Published private(set) var goLiveUndo: RecordingGoLive.Undo?
+    @Published private(set) package var goLiveUndo: RecordingGoLive.Undo?
     private var goLiveUndoTask: Task<Void, Never>?
     /// Where to carry on after a switch (live playlist ended → the file); no
     /// resume question is asked then.
     private var continueAt: Double?
     private var liveRestarts = 0
     private var liveEndObserver: NSObjectProtocol?
-    static let maxLiveRestarts = 3
+    package static let maxLiveRestarts = 3
     /// iPad offline downloads: the recording's file on this device. It plays without asking the server to prepare it,
     /// with the break markers saved beside it; `offline` (opened from the Offline screen) asks the server nothing at
     /// all, the saved position is this device's.
@@ -84,11 +84,11 @@ final class RecordingPlayerModel: ObservableObject {
     private var savesToServer: Bool { download?.offline != true }
     /// #378: scrub previews, only for a finished recording played from the server on one that makes them (nil
     /// otherwise: the player shows the time only). Started once playback is ready, stopped with the player.
-    let thumbnails: PlayerThumbnailStore?
+    package let thumbnails: PlayerThumbnailStore?
     /// #378: the server the card's logos and artwork come from (this play's own client).
-    var artworkClient: APIClient { client }
+    package var artworkClient: APIClient { client }
 
-    init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
+    package init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
          fromBeginning: Bool = false, resumeAt: Double? = nil, download: RecordingOfflineMedia? = nil) {
         self.fromBeginning = fromBeginning
         self.resumeAt = resumeAt.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
@@ -143,7 +143,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     #if DEBUG
-    func showReviewStatus(_ state: String) {
+    package func showReviewStatus(_ state: String) {
         started = true
         if state == "recording-error" { error = "The recording couldn’t be loaded. Try again, or close the player."; canRetry = true }
         if state == "recording-preparing" { preparing = true }
@@ -151,7 +151,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// `breaks` false (#58, PIGTV_UI_TEST_NO_BREAKS): none found; `seek`: start there (seconds, PIGTV_UI_TEST_SEEK).
-    func playReviewMedia(_ url: URL, live: Bool = false, breaks: Bool = true, seek: Double? = nil) {
+    package func playReviewMedia(_ url: URL, live: Bool = false, breaks: Bool = true, seek: Double? = nil) {
         started = true
         watchingLive = live
         // As a real start does (PiP is only "supported" under the playback category).
@@ -170,7 +170,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
     #endif
 
-    func start() {
+    package func start() {
         guard !started, !stopped else { return }
         started = true
         error = nil
@@ -361,7 +361,7 @@ final class RecordingPlayerModel: ObservableObject {
 
     /// What AVPlayer's failure handlers call; also the seam RealPlaybackTests
     /// drives (a fixture cannot make AVPlayer fail on cue).
-    func handleLiveStreamEnded() { liveEnded(generation: generation) }
+    package func handleLiveStreamEnded() { liveEnded(generation: generation) }
 
     /// The live playlist stopped (finished and removed, or failed): start again
     /// at the same position, which plays the file once the server says it has
@@ -383,7 +383,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// The viewer's answer to the resume question.
-    func chooseResume(_ resume: Bool) {
+    package func chooseResume(_ resume: Bool) {
         guard let at = resumePrompt, !stopped else { return }
         resumePrompt = nil
         let generation = generation
@@ -450,7 +450,7 @@ final class RecordingPlayerModel: ObservableObject {
         }
     }
 
-    func retry() {
+    package func retry() {
         guard canRetry, !stopped, startupTask == nil else { return }
         liveRestarts = 0
         watchingLive = false
@@ -484,7 +484,7 @@ final class RecordingPlayerModel: ObservableObject {
         }
     }
 
-    func skipBreak(_ marker: CommercialBreak? = nil) {
+    package func skipBreak(_ marker: CommercialBreak? = nil) {
         guard let marker = marker ?? inBreak else { return }
         lastSkipped = marker.id
         player.seek(to: CMTime(seconds: marker.endMs / 1000, preferredTimescale: 600))
@@ -494,7 +494,7 @@ final class RecordingPlayerModel: ObservableObject {
     // MARK: Transport (tvOS recording player)
 
     /// Position and seekable end.
-    func timeline() -> RecordingTimeline? {
+    package func timeline() -> RecordingTimeline? {
         guard let item = player.currentItem else { return nil }
         let current = CMTimeGetSeconds(item.currentTime())
         let end = item.seekableTimeRanges.last.map { CMTimeGetSeconds(CMTimeRangeGetEnd($0.timeRangeValue)) }
@@ -502,30 +502,30 @@ final class RecordingPlayerModel: ObservableObject {
         return RecordingTimeline(current: current, end: end)
     }
 
-    func seek(toFraction fraction: Double) {
+    package func seek(toFraction fraction: Double) {
         guard let timeline = timeline() else { return }
         player.seek(to: CMTime(seconds: timeline.end * min(1, max(0, fraction)), preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    func skip(_ seconds: Double) {
+    package func skip(_ seconds: Double) {
         guard let timeline = timeline() else { return }
         let target = RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    var paused: Bool { player.rate == 0 }
+    package var paused: Bool { player.rate == 0 }
 
     /// #378: the transport's bounds: the recording's start to its seekable end; `current` overrides where the play is (a
     /// scan's own position, ahead of the seeks it has asked for).
-    func transportBounds(current: Double? = nil) -> PlayerTransport.Bounds? {
+    package func transportBounds(current: Double? = nil) -> PlayerTransport.Bounds? {
         guard let timeline = timeline() else { return nil }
         return PlayerTransport.Bounds(lower: 0, upper: timeline.end, current: current ?? timeline.elapsed)
     }
 
     /// #378: seeks to `time` inside the recording: exact for a click, a commit or a cancel; within a second for a scan's
     /// step or a scrub's preview.
-    func seek(toTime time: Double, exact: Bool = true) {
+    package func seek(toTime time: Double, exact: Bool = true) {
         guard let timeline = timeline(), time.isFinite else { return }
         let target = min(max(0, time), timeline.end)
         guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
@@ -547,22 +547,22 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// The player's transport is scanning or scrubbing (set by the view): auto-skip waits. Cleared with the item.
-    var transportActive = false
+    package var transportActive = false
     /// The transport's seeks: one in flight, the latest waiting. Cleared with the item.
     private var seekQueue = PlayerSeekQueue()
     private var transportSeeks: Int { (seekQueue.inFlight == nil ? 0 : 1) + (seekQueue.waiting == nil ? 0 : 1) }
 
     /// Auto-skip acts only in ordinary playback: playing, the transport at rest and none of its seeks landing. Pure.
-    nonisolated static func autoSkipAllowed(rate: Float, transportActive: Bool, pendingSeeks: Int) -> Bool {
+    nonisolated package static func autoSkipAllowed(rate: Float, transportActive: Bool, pendingSeeks: Int) -> Bool {
         rate != 0 && !transportActive && pendingSeeks == 0
     }
 
-    func play() {
+    package func play() {
         player.play()
         objectWillChange.send()
     }
 
-    func pause() {
+    package func pause() {
         player.pause()
         objectWillChange.send()
     }
@@ -579,18 +579,18 @@ final class RecordingPlayerModel: ObservableObject {
 
     /// Item 30 (Mark 14 Dec 2026): the Apple TV card holds Go to live's place in its row for the whole play of a file still
     /// being made (its live playlist plays), so the other buttons never move as Go to live comes and goes.
-    var holdsGoLive: Bool { watchingLive && !noLive }
+    package var holdsGoLive: Bool { watchingLive && !noLive }
 
     /// "Go to live" is offered: the recording is still being made (its live playlist plays) and the playhead is more
     /// than 30 s short of the live point.
-    var canGoLive: Bool {
+    package var canGoLive: Bool {
         guard let item = player.currentItem else { return false }
         return RecordingGoLive.available(watchingLive: watchingLive, current: item.currentTime().seconds,
                                          ranges: seekableRanges(), noLive: noLive)
     }
 
     /// Jumps to the live point (where "Play from live" joins) and offers the way back for 8 s.
-    func goLive(now: Date = Date()) {
+    package func goLive(now: Date = Date()) {
         guard let item = player.currentItem else { return }
         let current = item.currentTime().seconds
         guard let target = RecordingGoLive.target(watchingLive: watchingLive, current: current, ranges: seekableRanges(),
@@ -609,7 +609,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// "Back to …": returns to exactly where the viewer was before Go to live, while it is offered.
-    func undoGoLive(now: Date = Date()) {
+    package func undoGoLive(now: Date = Date()) {
         let position = RecordingGoLive.back(goLiveUndo, at: now)
         clearGoLiveUndo()
         guard let position else { return }
@@ -622,23 +622,23 @@ final class RecordingPlayerModel: ObservableObject {
         goLiveUndo = nil
     }
 
-    func togglePause() {
+    package func togglePause() {
         if player.rate == 0 { player.play() } else { player.pause() }
         objectWillChange.send()
     }
 
     // MARK: Audio and subtitle tracks (K18, as PlaybackModel's R09)
 
-    @Published private(set) var audioTracks: [PlaybackModel.MediaTrack] = []
-    @Published private(set) var subtitleTracks: [PlaybackModel.MediaTrack] = []
+    @Published private(set) package var audioTracks: [PlaybackModel.MediaTrack] = []
+    @Published private(set) package var subtitleTracks: [PlaybackModel.MediaTrack] = []
     private var audioGroup: AVMediaSelectionGroup?
     private var subtitleGroup: AVMediaSelectionGroup?
     private var trackOptions: [String: AVMediaSelectionOption] = [:]
     /// A choice worth showing: more than one audio option, or any subtitles (else the button stays hidden).
-    var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
+    package var hasTrackChoice: Bool { audioTracks.count > 1 || !subtitleTracks.isEmpty }
 
     /// Reads the current item's audio and subtitle options (called once playback begins; the view may call it again).
-    func loadTracks() async {
+    package func loadTracks() async {
         guard let item = player.currentItem else { return }
         let asset = item.asset
         let audio = try? await asset.loadMediaSelectionGroup(for: .audible)
@@ -678,7 +678,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// Chooses an audio option, a subtitle option or `PlaybackModel.subtitleOffID`.
-    func selectTrack(_ id: String) {
+    package func selectTrack(_ id: String) {
         guard let item = player.currentItem else { return }
         if id == PlaybackModel.subtitleOffID {
             if let group = subtitleGroup { item.select(nil, in: group) }
@@ -731,7 +731,7 @@ final class RecordingPlayerModel: ObservableObject {
         return final
     }
 
-    func stop() async {
+    package func stop() async {
         stopped = true
         thumbnails?.stop()
         let pending = startupTask
@@ -747,7 +747,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 }
 
-struct RecordingPlayerScreen: View {
+package struct RecordingPlayerScreen: View {
     @StateObject private var model: RecordingPlayerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pigRecordingPlayerCover) private var cover
@@ -758,7 +758,7 @@ struct RecordingPlayerScreen: View {
 
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
-    init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
+    package init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
          fromBeginning: Bool = false, resumeAt: Double? = nil, download: RecordingOfflineMedia? = nil,
          onClose: (() -> Void)? = nil) {
         _model = StateObject(wrappedValue: RecordingPlayerModel(recording: recording, client: client, fromStart: fromStart,
@@ -767,7 +767,7 @@ struct RecordingPlayerScreen: View {
         self.onClose = onClose
     }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let error = model.error {
@@ -847,16 +847,16 @@ struct RecordingPlayerScreen: View {
 /// #374 (Codex round 7): position sends, one queue per recording (its local resume key: server, account, recording),
 /// shared by every player of it.
 @MainActor
-enum PositionSends {
+package enum PositionSends {
     private static var last: [String: Task<Void, Never>] = [:]
 
     /// Once every send queued for `key` so far has landed.
-    static func settled(_ key: String) async {
+    package static func settled(_ key: String) async {
         await last[key]?.value
     }
 
     @discardableResult
-    static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    package static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let previous = last[key]
         let next = Task { @MainActor in
             await previous?.value
@@ -875,11 +875,17 @@ enum PositionSends {
 
 /// What the loaded Sport data says, for a recording's sport info card on the Apple TV: the games, the teams known by
 /// name, whether scores are hidden. Read when the card draws (the app root hands over a reader, `pigRecordingSport`).
-nonisolated struct RecordingSportContext: Sendable {
-    var games: [SportsGame] = []
-    var known: [RecordTeam] = []
+nonisolated package struct RecordingSportContext: Sendable {
+    package var games: [SportsGame] = []
+    package var known: [RecordTeam] = []
     /// The household hides scores; unknown counts as hidden (fail closed).
-    var hidesScores = true
+    package var hidesScores = true
+
+    package init(games: [SportsGame] = [], known: [RecordTeam] = [], hidesScores: Bool = true) {
+        self.games = games
+        self.known = known
+        self.hidesScores = hidesScores
+    }
 }
 
 private struct PigRecordingSportKey: EnvironmentKey {

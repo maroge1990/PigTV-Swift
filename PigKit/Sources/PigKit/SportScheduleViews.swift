@@ -60,16 +60,16 @@ struct SportScheduleMarkSlot: View {
 enum SportScheduleRowStyle { case columns, stacked }
 
 /// The shared row: when, badges or logo, title with the S4 star and its sub-line, competition, the rose mark.
-struct SportScheduleRowView: View {
-    let row: SportScheduleRules.Row
-    var style: SportScheduleRowStyle = .columns
+package struct SportScheduleRowView: View {
+    package let row: SportScheduleRules.Row
+    package var style: SportScheduleRowStyle = .columns
     /// Search's sub-line (competition · channel) in place of the row's own.
-    var subtitle: String? = nil
-    let client: APIClient?
+    package var subtitle: String? = nil
+    package let client: APIClient?
 
     private typealias M = SportScheduleRowMetrics
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: PigSpacing.m) {
             when
             art.frame(width: M.artWidth, alignment: .leading)
@@ -142,6 +142,18 @@ struct SportScheduleRowView: View {
                 Text(line).font(.system(size: M.detail)).foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
             }
         }
+    }
+
+    package init(
+        row: SportScheduleRules.Row,
+        style: SportScheduleRowStyle = .columns,
+        subtitle: String? = nil,
+        client: APIClient?
+    ) {
+        self.row = row
+        self.style = style
+        self.subtitle = subtitle
+        self.client = client
     }
 }
 
@@ -864,8 +876,8 @@ struct SportSessionsPanel: View {
 /// when there is one (badges, logo, star, mark), else from the guide's event (words only). Programme and channel
 /// results are unchanged; the player's Live games switcher keeps its own rows.
 @MainActor
-enum SportSearchGameRow {
-    static func row(_ event: SportEvent, browse: BrowseModel, now: Date) -> SportScheduleRules.Row {
+package enum SportSearchGameRow {
+    package static func row(_ event: SportEvent, browse: BrowseModel, now: Date) -> SportScheduleRules.Row {
         let front = browse.sportFront.front
         let card = front.flatMap { SportScheduleRules.card(for: event, in: $0.games) }
         let context = SportScheduleRules.Context(labels: browse.sportFront.labels,

@@ -8,12 +8,12 @@ import SwiftUI
 
 /// The TV Guide's grid on Apple TV and iPad (`GuideGridView`): the time header, then rows of a channel tile and programme
 /// cells of the grid's own pitch.
-struct GuideGridPlaceholder: View {
+package struct GuideGridPlaceholder: View {
     private let metrics = GuideGridMetrics()
     /// Half-hour columns per cell, a row at a time (they repeat).
     private static let rows: [[CGFloat]] = [[1, 1, 1, 1, 1], [2, 1, 2], [1, 2, 1, 1], [3, 2], [1, 1, 2, 1], [2, 2, 1]]
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "guide.loading") {
             GeometryReader { geometry in
                 let timeline = max(0, geometry.size.width - metrics.channelWidth)
@@ -46,18 +46,20 @@ struct GuideGridPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }
 
 #if os(iOS)
 /// The iPhone's On now list (`OnNowList`): rows of a logo tile, the channel's line, the title and the progress bar.
-struct OnNowPlaceholder: View {
+package struct OnNowPlaceholder: View {
     /// The list's row insets (OnNowList: 6 above and below each row, 16 leading, 12 trailing).
     private static let rowGap: CGFloat = 12
     private static let leading: CGFloat = 16
     private static let trailing: CGFloat = 12
     private static let top: CGFloat = 6
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "guide.loading") {
             VStack(alignment: .leading, spacing: Self.rowGap) {
                 ForEach(0..<9, id: \.self) { row in
@@ -77,18 +79,20 @@ struct OnNowPlaceholder: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
+
+    package init() {}
 }
 #endif
 
 /// Search's results (`GuideSearchPage`): the section's line, then result rows (a logo tile, the title and its line).
-struct SearchResultsPlaceholder: View {
+package struct SearchResultsPlaceholder: View {
     #if os(tvOS)
     private let logo = CGSize(width: 136, height: 76)
     #else
     private let logo = CGSize(width: 72, height: 40)
     #endif
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "search.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 PigPlaceholderBar(width: 260).padding(.top, PigSpacing.xs)
@@ -107,11 +111,13 @@ struct SearchResultsPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }
 
 /// Recordings on Apple TV and iPad: the featured recording (its art, the kicker, title, line and three buttons), then
 /// "Ready to watch" and its cards.
-struct RecordingsPlaceholder: View {
+package struct RecordingsPlaceholder: View {
     /// Play or Resume, Details and Delete, at their sizes (they fit beside the art on the narrowest iPad).
     #if os(tvOS)
     private static let chips: [CGFloat] = [200, 150, 150]
@@ -119,7 +125,7 @@ struct RecordingsPlaceholder: View {
     private static let chips: [CGFloat] = [110, 86, 86]
     #endif
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "recordings.loading") {
             VStack(alignment: .leading, spacing: RecordingsMetrics.gap) {
                 HStack(alignment: .center, spacing: RecordingsMetrics.gap * 1.6) {
@@ -162,13 +168,15 @@ struct RecordingsPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }
 
 /// The Coming up strip (Apple TV, iPad) and card (iPhone) while the schedules load: a surface of their size, no
 /// "Nothing scheduled" before the answer.
-struct ComingUpPlaceholder: View {
-    var card = false
-    var body: some View {
+package struct ComingUpPlaceholder: View {
+    package var card = false
+    package var body: some View {
         PigLoadingPage(identifier: "recordings.comingUp.loading") {
             PigPlaceholderBlock(height: card ? RecordingsMetrics.comingUpCardHeight : RecordingsMetrics.comingUpStripHeight,
                                 radius: card ? PigRadius.hero : PigRadius.card) {
@@ -182,12 +190,16 @@ struct ComingUpPlaceholder: View {
             }
         }
     }
+
+    package init(card: Bool = false) {
+        self.card = card
+    }
 }
 
 #if os(iOS)
 /// The iPhone's recording card (`RecordingStackCard`): the art, the kicker and title, Play and More.
-struct RecordingsPhonePlaceholder: View {
-    var body: some View {
+package struct RecordingsPhonePlaceholder: View {
+    package var body: some View {
         PigLoadingPage(identifier: "recordings.loading") {
             VStack(alignment: .leading, spacing: 0) {
                 // The art gives way when the screen is short (an iPhone on its side), as the real card's does inside its
@@ -212,20 +224,22 @@ struct RecordingsPhonePlaceholder: View {
         }
         .layoutPriority(1) // its full height before the page's spacer below it, where the screen has room
     }
+
+    package init() {}
 }
 #endif
 
 /// Scheduled's Coming up (and the rules column): rows of the day and time, the title and its line, and the row's button.
-struct ScheduledRowsPlaceholder: View {
-    var rows = 4
-    var compact = false
+package struct ScheduledRowsPlaceholder: View {
+    package var rows = 4
+    package var compact = false
     #if os(tvOS)
     private let height: CGFloat = 96
     #else
     private let height: CGFloat = 66
     #endif
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "scheduled.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(0..<rows, id: \.self) { row in
@@ -250,11 +264,16 @@ struct ScheduledRowsPlaceholder: View {
             }
         }
     }
+
+    package init(rows: Int = 4, compact: Bool = false) {
+        self.rows = rows
+        self.compact = compact
+    }
 }
 
 /// Settings › Sport: Hide scores, the "Your sport" heading, then the sports' rows (#280: Score delay is one level down).
-struct SettingsSportPlaceholder: View {
-    var body: some View {
+package struct SettingsSportPlaceholder: View {
+    package var body: some View {
         PigLoadingPage(identifier: "settings.sport.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 #if os(tvOS)
@@ -275,4 +294,6 @@ struct SettingsSportPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }

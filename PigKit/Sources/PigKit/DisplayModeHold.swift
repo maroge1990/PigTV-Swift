@@ -98,22 +98,22 @@ nonisolated struct HeldCriteria: Equatable {
 }
 
 /// The one holder of the TV's display mode for the player views (live and recordings), across channel changes.
-final class TVDisplayModeHold {
-    static let shared = TVDisplayModeHold()
+final package class TVDisplayModeHold {
+    package static let shared = TVDisplayModeHold()
 
-    private(set) var hold = DisplayCriteriaHold<HeldCriteria, UUID>()
+    private(set) package var hold = DisplayCriteriaHold<HeldCriteria, UUID>()
     /// The window that last showed a player: a play with no view (tuning, an error) still clears the mode there.
     private weak var window: UIWindow?
     /// What reaches the display manager; tests record it instead.
-    var setCriteria: (UIWindow, AVDisplayCriteria?) -> Void = TVDisplayModeHold.displayManager
+    package var setCriteria: (UIWindow, AVDisplayCriteria?) -> Void = TVDisplayModeHold.displayManager
     /// The real one: the window's display manager.
-    static let displayManager: (UIWindow, AVDisplayCriteria?) -> Void = { window, criteria in
+    package static let displayManager: (UIWindow, AVDisplayCriteria?) -> Void = { window, criteria in
         window.avDisplayManager.preferredDisplayCriteria = criteria
     }
 
-    init() {}
+    package init() {}
 
-    func shown(_ criteria: AVDisplayCriteria?, mode: DisplayMode?, by play: UUID, in window: UIWindow) {
+    package func shown(_ criteria: AVDisplayCriteria?, mode: DisplayMode?, by play: UUID, in window: UIWindow) {
         self.window = window
         switch hold.shown(criteria.map { HeldCriteria(criteria: $0, mode: mode) }, by: play) {
         case .apply(let held): setCriteria(window, held.criteria)
@@ -122,23 +122,23 @@ final class TVDisplayModeHold {
         }
     }
 
-    func handOver(from old: UUID, to new: UUID) {
+    package func handOver(from old: UUID, to new: UUID) {
         hold.handOver(from: old, to: new)
     }
 
-    func ended(_ play: UUID) {
+    package func ended(_ play: UUID) {
         guard hold.ended(play) == .clear, let window else { return }
         setCriteria(window, nil)
     }
 
-    func confirmedNone(by play: UUID) {
+    package func confirmedNone(by play: UUID) {
         guard hold.confirmedNone(by: play) == .clear, let window else { return }
         setCriteria(window, nil)
     }
 
     #if DEBUG
     /// Tests: start from the TV's default mode, nothing held.
-    func resetForTesting() {
+    package func resetForTesting() {
         hold = DisplayCriteriaHold()
         window = nil
     }

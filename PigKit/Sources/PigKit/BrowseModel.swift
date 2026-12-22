@@ -7,60 +7,60 @@ private final class WatchedSend { var error: Error? }
 
 /// 1.5.0 (Codex validate of round 1, medium): a Watched press the lists must not undo. Kept from the press until a
 /// recordings read begun after its send has been published; `sent` is nil while the send waits or runs.
-struct WatchedOverride: Equatable {
-    var press: UUID
-    var watched: Bool
-    var sent: Date?
+package struct WatchedOverride: Equatable {
+    package var press: UUID
+    package var watched: Bool
+    package var sent: Date?
 }
 
 @MainActor
-final class BrowseModel: ObservableObject {
+final package class BrowseModel: ObservableObject {
     // Audit R05: the published state lives in small stores (BrowseStores.swift)
     // so a screen observes only what it draws. This model publishes nothing
     // itself; its old properties forward to the stores.
-    let guideStore = GuideStore()
-    let recordingStore = RecordingsStore()
-    let library = LibraryStore()
-    let actions = ActionState()
-    let marks: ScheduleMarks
+    package let guideStore = GuideStore()
+    package let recordingStore = RecordingsStore()
+    package let library = LibraryStore()
+    package let actions = ActionState()
+    package let marks: ScheduleMarks
 
-    var guide: [GuideChannel] { get { guideStore.guide } set { guideStore.guide = newValue } }
-    var guideBusy: Bool { get { guideStore.guideBusy } set { guideStore.change(\.guideBusy, to: newValue) } }
-    var guideError: String? { get { guideStore.guideError } set { guideStore.change(\.guideError, to: newValue) } }
-    var guideHasMore: Bool { get { guideStore.guideHasMore } set { guideStore.change(\.guideHasMore, to: newValue) } }
+    package var guide: [GuideChannel] { get { guideStore.guide } set { guideStore.guide = newValue } }
+    package var guideBusy: Bool { get { guideStore.guideBusy } set { guideStore.change(\.guideBusy, to: newValue) } }
+    package var guideError: String? { get { guideStore.guideError } set { guideStore.change(\.guideError, to: newValue) } }
+    package var guideHasMore: Bool { get { guideStore.guideHasMore } set { guideStore.change(\.guideHasMore, to: newValue) } }
     /// Later guide pages are being fetched now (not the retry cursor `guideHasMore`).
-    var guidePaging: Bool { get { guideStore.guidePaging } set { guideStore.change(\.guidePaging, to: newValue) } }
+    package var guidePaging: Bool { get { guideStore.guidePaging } set { guideStore.change(\.guidePaging, to: newValue) } }
     /// What the Guide treats as "more channels coming": a page in flight or paging that is still running.
-    var guidePagingActive: Bool { guideBusy || guidePaging }
-    var window: Date { get { guideStore.window } set { guideStore.change(\.window, to: newValue) } }
-    private(set) var guideTotal: Int { get { guideStore.guideTotal } set { guideStore.change(\.guideTotal, to: newValue) } }
-    private(set) var guideLoadedAt: Date? { get { guideStore.guideLoadedAt } set { guideStore.change(\.guideLoadedAt, to: newValue) } }
-    private(set) var fromCache: Bool { get { guideStore.fromCache } set { guideStore.change(\.fromCache, to: newValue) } }
-    private(set) var guideLoadedUntil: Date { get { guideStore.guideLoadedUntil } set { guideStore.change(\.guideLoadedUntil, to: newValue) } }
-    private(set) var guideEnded: Bool { get { guideStore.guideEnded } set { guideStore.change(\.guideEnded, to: newValue) } }
-    private(set) var guideProgrammesVersion: Int { get { guideStore.guideProgrammesVersion } set { guideStore.guideProgrammesVersion = newValue } }
-    var recordings: [Recording] { get { recordingStore.recordings } set { recordingStore.recordings = newValue } }
-    var schedules: [ScheduledRecording] { get { recordingStore.schedules } set { recordingStore.schedules = newValue } }
-    var recordingsBusy: Bool { get { recordingStore.recordingsBusy } set { recordingStore.change(\.recordingsBusy, to: newValue) } }
-    var recordingsError: String? { get { recordingStore.recordingsError } set { recordingStore.change(\.recordingsError, to: newValue) } }
-    var favourites: [Channel] { get { library.favourites } set { library.favourites = newValue } }
-    var favouritesBusy: Bool { get { library.favouritesBusy } set { library.favouritesBusy = newValue } }
-    var favouritesError: String? { get { library.favouritesError } set { library.favouritesError = newValue } }
-    var mutationBusy: Bool { get { actions.mutationBusy } set { actions.change(\.mutationBusy, to: newValue) } }
-    var actionMessage: String? { get { actions.actionMessage } set { actions.change(\.actionMessage, to: newValue) } }
+    package var guidePagingActive: Bool { guideBusy || guidePaging }
+    package var window: Date { get { guideStore.window } set { guideStore.change(\.window, to: newValue) } }
+    private(set) package var guideTotal: Int { get { guideStore.guideTotal } set { guideStore.change(\.guideTotal, to: newValue) } }
+    private(set) package var guideLoadedAt: Date? { get { guideStore.guideLoadedAt } set { guideStore.change(\.guideLoadedAt, to: newValue) } }
+    private(set) package var fromCache: Bool { get { guideStore.fromCache } set { guideStore.change(\.fromCache, to: newValue) } }
+    private(set) package var guideLoadedUntil: Date { get { guideStore.guideLoadedUntil } set { guideStore.change(\.guideLoadedUntil, to: newValue) } }
+    private(set) package var guideEnded: Bool { get { guideStore.guideEnded } set { guideStore.change(\.guideEnded, to: newValue) } }
+    private(set) package var guideProgrammesVersion: Int { get { guideStore.guideProgrammesVersion } set { guideStore.guideProgrammesVersion = newValue } }
+    package var recordings: [Recording] { get { recordingStore.recordings } set { recordingStore.recordings = newValue } }
+    package var schedules: [ScheduledRecording] { get { recordingStore.schedules } set { recordingStore.schedules = newValue } }
+    package var recordingsBusy: Bool { get { recordingStore.recordingsBusy } set { recordingStore.change(\.recordingsBusy, to: newValue) } }
+    package var recordingsError: String? { get { recordingStore.recordingsError } set { recordingStore.change(\.recordingsError, to: newValue) } }
+    package var favourites: [Channel] { get { library.favourites } set { library.favourites = newValue } }
+    package var favouritesBusy: Bool { get { library.favouritesBusy } set { library.favouritesBusy = newValue } }
+    package var favouritesError: String? { get { library.favouritesError } set { library.favouritesError = newValue } }
+    package var mutationBusy: Bool { get { actions.mutationBusy } set { actions.change(\.mutationBusy, to: newValue) } }
+    package var actionMessage: String? { get { actions.actionMessage } set { actions.change(\.actionMessage, to: newValue) } }
     /// #148: the clash the last successful schedule() found (nil when none), for callers that word their own notice.
-    private(set) var scheduleClash: String?
+    private(set) package var scheduleClash: String?
     /// #329: the last schedule found the game already set to record: what to say instead of "scheduled".
-    private(set) var scheduleAlready: String?
-    var actionError: String? { get { actions.actionError } set { actions.change(\.actionError, to: newValue) } }
-    var scheduledKeys: Set<String> { marks.scheduledKeys }
+    private(set) package var scheduleAlready: String?
+    package var actionError: String? { get { actions.actionError } set { actions.change(\.actionError, to: newValue) } }
+    package var scheduledKeys: Set<String> { marks.scheduledKeys }
     /// Codex review of 465: each airing's schedule status (the grid's marks).
-    var scheduleStatuses: [String: String] { marks.statusByKey }
-    var recordingChannels: Set<String> { marks.recordingChannels }
+    package var scheduleStatuses: [String: String] { marks.statusByKey }
+    package var recordingChannels: Set<String> { marks.recordingChannels }
     private var initialGuideLoad: Task<Void, Never>?
     /// Set only by the offline UI fixtures: Home then makes no requests.
-    var isFixture = false
-    let client: APIClient
+    package var isFixture = false
+    package let client: APIClient
     private var guideGeneration = UUID()
     // A1.1: the guide's paging cursor; nil before the first page and once the last has arrived.
     private var guideCursor: String?
@@ -72,7 +72,7 @@ final class BrowseModel: ObservableObject {
     // currently held in `guide`/on disk. Captured once before a full load
     // starts and committed only when that load completes, so a change to the
     // guide mid-load is never masked by a stale "still fresh" version.
-    private(set) var guideCacheVersion: String?
+    private(set) package var guideCacheVersion: String?
     private var loadingVersion: String?
     private var guidePrefetch: Task<Void, Never>?
     // Set during a refresh: the visible guide is kept until the first new page
@@ -80,7 +80,7 @@ final class BrowseModel: ObservableObject {
     private var replacePending = false
     /// #360/#361 (C1): the rows on screen are the small first page (`fetchGuidePreview`), not a guide: the full guide's
     /// first page replaces them, and they are never saved, never commit a version and never set `guideLoadedUntil`.
-    private(set) var guideIsPreview = false
+    private(set) package var guideIsPreview = false
     /// #360 (G6, C2): a refresh that keeps the rows on screen (`loadGuide(swap: true)`) collects its pages here and swaps
     /// the whole new guide in once its last page has arrived (one change of `guide`); nil otherwise.
     private var stagedGuide: [GuideChannel]?
@@ -92,17 +92,17 @@ final class BrowseModel: ObservableObject {
     /// Codex review of 1.18.1 (high, #393): the day a jump outside the loaded data asks for (GuideView's reload, rows kept
     /// on screen). `window`, `guideLoadedUntil` and the rows change together when its first page arrives; until then, and
     /// if it fails, they stay the old day's, so the Guide never shows the asked day over the old day's rows.
-    private(set) var guideAskedWindow: Date?
+    private(set) package var guideAskedWindow: Date?
     private var guideExtending = false
     // Private to this server and account (R14); retired on sign-out.
     private let guideCache: GuideCacheStore
     /// A2 (build 48): the Top Shelf generation this session publishes under.
-    let topShelfGeneration = TopShelfPublication.shared.current
+    package let topShelfGeneration = TopShelfPublication.shared.current
     /// #362 (review of 373): false for the offline UI fixtures, whose synthetic line-up must never reach the shared Top
     /// Shelf snapshot or prune its cards: their exports then do nothing. True (publishing) everywhere else.
-    var publishesTopShelf = true
+    package var publishesTopShelf = true
 
-    init(client: APIClient, accountID: Int? = nil, guideCacheDirectory: URL = GuideCacheStore.defaultDirectory) {
+    package init(client: APIClient, accountID: Int? = nil, guideCacheDirectory: URL = GuideCacheStore.defaultDirectory) {
         self.client = client
         marks = ScheduleMarks(following: recordingStore)
         guideCache = GuideCacheStore(scope: CacheScope(address: client.address, accountID: accountID), directory: guideCacheDirectory)
@@ -111,13 +111,13 @@ final class BrowseModel: ObservableObject {
     }
 
     /// The offline UI fixtures' Settings padding (they make no request).
-    var fixtureRecordDefaults: RecordPlan.PadDefaults?
+    package var fixtureRecordDefaults: RecordPlan.PadDefaults?
 
     /// #358: Settings' usual padding for the record page's steppers (`GET /api/settings`, C-M), read every time a record
     /// page opens and never kept: Codex sign-off of 368 (high), a session-long copy went stale once Finish late changed on
     /// the web (5 to 30) and one + sent 6. Nil when it can't be read (the page's steppers then stay off) or the session
     /// has been retired.
-    func loadRecordDefaults() async -> RecordPlan.PadDefaults? {
+    package func loadRecordDefaults() async -> RecordPlan.PadDefaults? {
         if isFixture { return fixtureRecordDefaults }
         guard !isRetired, let answer = try? await client.response("settings") else { return nil }
         guard !isRetired else { return nil }
@@ -126,7 +126,7 @@ final class BrowseModel: ObservableObject {
 
     /// Sign-out or a server/account switch: delete this account's guide cache
     /// and drop any save still in flight.
-    func retirePrivateCaches() {
+    package func retirePrivateCaches() {
         // #357 (Codex sign-off of 359-364, high): retired for good, before its workers are cancelled, so a press-time read
         // or a late answer that returns afterwards sends nothing on this session's token.
         isRetired = true
@@ -146,7 +146,7 @@ final class BrowseModel: ObservableObject {
     // `swap` (#360 G6, C2; the stale-guide refresh and Try again on a guide on screen): the rows on screen stay until the
     // whole new guide has arrived, then it replaces them at once (never page 1's 500 rows first, then the rest).
     // `day` (a staged refresh): the window the new guide is for; it becomes `window` only when that guide is swapped in.
-    func loadGuide(reset: Bool = true, keepVisible: Bool = false, preview: Bool = false, swap: Bool = false,
+    package func loadGuide(reset: Bool = true, keepVisible: Bool = false, preview: Bool = false, swap: Bool = false,
                    day: Date? = nil) async {
         let sp = PigTVSignpost.begin("GuideLoad"); defer { PigTVSignpost.end("GuideLoad", sp) }
         let generation: UUID
@@ -366,13 +366,13 @@ final class BrowseModel: ObservableObject {
 
     #if DEBUG
     /// Tests (C3): told, as each forward extension's merge runs, whether it runs on the main thread.
-    nonisolated(unsafe) static var extendMergeObserver: (@Sendable (_ onMainThread: Bool) -> Void)?
-    nonisolated static func noteExtendMerge() { extendMergeObserver?(Thread.isMainThread) }
+    nonisolated(unsafe) package static var extendMergeObserver: (@Sendable (_ onMainThread: Bool) -> Void)?
+    nonisolated package static func noteExtendMerge() { extendMergeObserver?(Thread.isMainThread) }
 
     // Test seam: shrinks (or removes) the retry backoff so tests can
     // exercise `requestGuidePage`'s retry behaviour without waiting ~20 s in
     // real time. Never read outside DEBUG builds.
-    static var guidePageRetryDelaysOverride: [TimeInterval]?
+    package static var guidePageRetryDelaysOverride: [TimeInterval]?
     #endif
 
     /// The guide error's and stale notice's "Try again": an empty guide (the very first page
@@ -381,7 +381,7 @@ final class BrowseModel: ObservableObject {
     /// channel on screen is asked again with those channels kept. #280 (H2): the failure stays
     /// on screen until the attempt succeeds (it was cleared first, so the page showed its
     /// loading shape, or a failed refresh's notice vanished without a request being made).
-    func retryGuide() async {
+    package func retryGuide() async {
         #if DEBUG
         if fixtureHoldsGuide { return }
         #endif
@@ -410,7 +410,7 @@ final class BrowseModel: ObservableObject {
     /// programmes at all — the provider's guide has ended. A page failure is
     /// retried like the initial load; if it still fails, `guideLoadedUntil`
     /// is simply left where it was and the next viewport move tries again.
-    func extendGuideForward() async {
+    package func extendGuideForward() async {
         // #393 (Codex, high): not while a jump's day is asked for (its rows replace these).
         guard !guideExtending, !guideEnded, !guideBusy, !guideHasMore, !guide.isEmpty, !guideIsPreview,
               guideAskedWindow == nil else { return }
@@ -464,7 +464,7 @@ final class BrowseModel: ObservableObject {
     /// The first guide load, shared by whichever screen appears first (Home
     /// or the Guide): the cached guide when it still covers the present,
     /// then the network. A second caller waits for the same load.
-    func loadInitialGuide() async {
+    package func loadInitialGuide() async {
         #if DEBUG
         if fixtureHoldsGuide { return }
         #endif
@@ -501,7 +501,7 @@ final class BrowseModel: ObservableObject {
     // Cached guide: used only while nothing is loaded, and only if it still
     // covers the present. The network load that follows replaces it, unless a
     // version check (below) shows that load is unnecessary.
-    func loadCachedGuide() async {
+    package func loadCachedGuide() async {
         guard guide.isEmpty, !guideBusy else { return }
         let generation = guideGeneration
         let store = guideCache
@@ -535,7 +535,7 @@ final class BrowseModel: ObservableObject {
 
     #if DEBUG
     /// Tests: runs off the main actor just before the saved guide is read (a test holds the read there).
-    nonisolated(unsafe) static var cacheReadGateForTesting: (@Sendable () -> Void)?
+    nonisolated(unsafe) package static var cacheReadGateForTesting: (@Sendable () -> Void)?
     #endif
 
     private func saveCache() {
@@ -567,7 +567,7 @@ final class BrowseModel: ObservableObject {
     // Review of 383-385 (medium): a load still paging (a staged refresh on a slow connection) is joined, never restarted;
     // a staged refresh whose paging stopped on a failure resumes from its cursor (the same day and limit: the server's
     // cursor is an offset into that query), and is committed only when its last page arrives.
-    func refreshGuideIfStale(maxAge: TimeInterval = 4 * 3600) async {
+    package func refreshGuideIfStale(maxAge: TimeInterval = 4 * 3600) async {
         let loaded = guideLoadedAt ?? .distantPast
         guard fromCache || Date().timeIntervalSince(loaded) > maxAge, !guideBusy, !guidePaging else { return }
         if stagedGuide != nil, guideHasMore {
@@ -589,48 +589,48 @@ final class BrowseModel: ObservableObject {
                         day: GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn))
     }
 
-    func guideChannel(id: String) -> GuideChannel? {
+    package func guideChannel(id: String) -> GuideChannel? {
         guideStore.channel(id: id)
     }
-    func programmes(for channel: Channel) -> [GuideProgramme] {
+    package func programmes(for channel: Channel) -> [GuideProgramme] {
         guideChannel(id: channel.id)?.programmes ?? []
     }
-    func asChannel(_ channel: GuideChannel) -> Channel {
+    package func asChannel(_ channel: GuideChannel) -> Channel {
         Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name,
             logo: logo(for: channel), category: channel.category, now: nil, next: nil, stableId: channel.stableId,
             number: number(for: channel), measured: channel.measured?.known)
     }
     /// #372: the player's channels from guide rows (channel up and down, its list, the warmer's guess): the rows in their
     /// order, without the divider channels the Guide draws as section headings (rows of the loaded guide, by id).
-    func playableChannels(_ rows: [GuideChannel]) -> [Channel] {
+    package func playableChannels(_ rows: [GuideChannel]) -> [Channel] {
         let headings = guideHeadingIDs
         return rows.filter { !headings.contains($0.id) }.map(asChannel)
     }
 
     /// #372: the loaded guide's divider channels (section headings), by id; found once per change of the guide.
-    var guideHeadingIDs: Set<String> { guideStore.headingIDs }
+    package var guideHeadingIDs: Set<String> { guideStore.headingIDs }
 
-    func isGuideHeading(id: String) -> Bool { guideHeadingIDs.contains(id) }
+    package func isGuideHeading(id: String) -> Bool { guideHeadingIDs.contains(id) }
     // C-A: the channel's number, a label only.
-    func number(for channel: GuideChannel) -> Int? { channel.number }
+    package func number(for channel: GuideChannel) -> Int? { channel.number }
     // C-G: the guide marks a channel unreliable from its `health`.
-    func isFlaky(_ channel: GuideChannel) -> Bool { channel.health == "flaky" }
+    package func isFlaky(_ channel: GuideChannel) -> Bool { channel.health == "flaky" }
     // C-X (#265, Mark 9 Nov 2026): a channel's picture quality, with `channelQuality` (an older server, or a stale
     // cache, has none). The record page shows any label; the guide's channel column only the two that tell you
     // something (`guideQuality`): UHD, and SD as a warning. Plain HD is nearly every channel, so it shows nothing.
-    func quality(of channel: GuideChannel) -> SportQuality? {
+    package func quality(of channel: GuideChannel) -> SportQuality? {
         client.info?.features.channelQuality == true ? SportQuality(label: channel.quality) : nil
     }
-    func guideQuality(of channel: GuideChannel) -> SportQuality? {
+    package func guideQuality(of channel: GuideChannel) -> SportQuality? {
         quality(of: channel).flatMap { $0 == .uhd || $0 == .sd ? $0 : nil }
     }
     /// D-67 (#265): a channel's measured quality: its own, else its guide row's; nil when the server has not measured it.
-    func measured(for channel: Channel) -> MeasuredQuality? {
+    package func measured(for channel: Channel) -> MeasuredQuality? {
         channel.measured?.known ?? guideChannel(id: channel.id)?.measured?.known
     }
     // The row's own logo, or nil when it has none.
-    func logo(for channel: GuideChannel) -> String? { logo(current: channel.logo) }
-    func logo(for channel: Channel) -> String? { logo(current: channel.logo) }
+    package func logo(for channel: GuideChannel) -> String? { logo(current: channel.logo) }
+    package func logo(for channel: Channel) -> String? { logo(current: channel.logo) }
     private func logo(current: String?) -> String? {
         guard let current = current?.trimmingCharacters(in: .whitespacesAndNewlines), !current.isEmpty else { return nil }
         return current
@@ -647,7 +647,7 @@ final class BrowseModel: ObservableObject {
     // data, errors and flags are not re-published. Explicit Refresh/Retry
     // and the periodic refreshes still call the plain loads.
 
-    static let appearMaxAge: TimeInterval = 60
+    package static let appearMaxAge: TimeInterval = 60
     private var lastLoads: [String: Date] = [:]
     private var recordingsLoading = false
     /// #345 (Codex review): the recordings load in flight, which a second caller joins instead of returning before it
@@ -656,7 +656,7 @@ final class BrowseModel: ObservableObject {
     /// 1.5.0 (Codex validate of round 2, medium): Deletes begun per recording, Undone or not: a Watch press that saw
     /// one begin while it waited opens nothing (`deletesBegun(for:)`).
     private var deletesBegun: [Int: Int] = [:]
-    func deletesBegun(for id: Int) -> Int { deletesBegun[id] ?? 0 }
+    package func deletesBegun(for id: Int) -> Int { deletesBegun[id] ?? 0 }
     /// 1.5.0: Watched presses the lists must not undo, by recording id (`WatchedOverride`).
     private var watchedOverrides: [Int: WatchedOverride] = [:]
     /// A recordings load: `files`, the `/recordings` answer (nil when it arrived and was published, else its error);
@@ -667,7 +667,7 @@ final class BrowseModel: ObservableObject {
         let files: Task<Error?, Never>
         let task: Task<Void, Never>
     }
-    private(set) var recordingsPublishedAt: Date?
+    private(set) package var recordingsPublishedAt: Date?
 
     private func isFresh(_ key: String, maxAge: TimeInterval, now: Date = Date()) -> Bool {
         lastLoads[key].map { now.timeIntervalSince($0) < maxAge } ?? false
@@ -678,12 +678,12 @@ final class BrowseModel: ObservableObject {
     /// #308 (Codex checks of 414 and 416): a new shared recordings load, started now (synchronously, on the main actor), when
     /// none is in flight and none began within `maxAge`; else nil, and nothing is asked. Only a caller that gets a task
     /// started a read.
-    func startRecordingsLoadIfStale(maxAge: TimeInterval) -> Task<Void, Never>? {
+    package func startRecordingsLoadIfStale(maxAge: TimeInterval) -> Task<Void, Never>? {
         guard !isFixture, !isRetired, recordingsInFlight == nil, !isFresh("recordings", maxAge: maxAge) else { return nil }
         return beginRecordingsLoad(quietly: true).task
     }
 
-    func loadRecordingsIfStale(maxAge: TimeInterval = appearMaxAge, quietly: Bool = false) async {
+    package func loadRecordingsIfStale(maxAge: TimeInterval = appearMaxAge, quietly: Bool = false) async {
         // The offline fixture has no server: a failed load would only add a
         // "Could not connect" banner (or, on a machine with a server, replace it).
         guard !isFixture, !isFresh("recordings", maxAge: maxAge) else { return }
@@ -693,7 +693,7 @@ final class BrowseModel: ObservableObject {
     /// #345: the recordings to choose from (a finished game's Sport card): joins a load in flight, then loads unless the
     /// last recordings answer is younger than `maxAge`. Nil when there is no answer that fresh (the loads failed): the
     /// caller then chooses nothing rather than from a stale list.
-    func freshRecordings(maxAge: TimeInterval, now: () -> Date = { Date() }) async -> [Recording]? {
+    package func freshRecordings(maxAge: TimeInterval, now: () -> Date = { Date() }) async -> [Recording]? {
         guard !isFixture else { return recordings }
         // Codex sign-off: only the `/recordings` answer is waited for, never the scheduled list after it.
         if let inFlight = recordingsInFlight { _ = await inFlight.files.value }
@@ -731,14 +731,14 @@ final class BrowseModel: ObservableObject {
         return task
     }
 
-    func loadFavouritesIfStale(maxAge: TimeInterval = appearMaxAge) async {
+    package func loadFavouritesIfStale(maxAge: TimeInterval = appearMaxAge) async {
         guard !isFresh("favourites", maxAge: maxAge) else { return }
         await loadFavourites()
     }
 
     #if DEBUG
     /// Tests: when the favourites were last loaded, so a test can age them without waiting.
-    func setFavouritesLoaded(at date: Date) { lastLoads["favourites"] = date }
+    package func setFavouritesLoaded(at date: Date) { lastLoads["favourites"] = date }
     #endif
 
     /// `quietly`: a refresh nobody asked for (Home's minute loop, the Guide's
@@ -746,19 +746,19 @@ final class BrowseModel: ObservableObject {
     /// is not re-rendered, twice, by a refresh that finds nothing new.
     /// A call while one is in flight waits for that one's answer (#345, Codex review: it returned at once, before
     /// anything was published).
-    func loadRecordings(quietly: Bool = false) async {
+    package func loadRecordings(quietly: Bool = false) async {
         await beginRecordingsLoad(quietly: quietly).task.value
     }
 
     /// When the last recordings load began (in flight or done), nil before the first.
-    var recordingsLoadBegan: Date? { lastLoads["recordings"] }
+    package var recordingsLoadBegan: Date? { lastLoads["recordings"] }
 
     /// Codex sign-off of 408 (Start over's programme boundary): the shared recordings load for a boundary at `date`: one
     /// in flight that began at or after it, else a new one when none is in flight and none began since. Never the
     /// cache's age, which a load before `date` (an in-player Record, say) could make look fresh. Codex check of 410: it
     /// never waits and never queues a follow-up: with an older load in flight it returns nil ("not yet") and the
     /// player's own tick asks again later. Nil also when nothing is to do.
-    func loadRecordings(beganSince date: Date) -> Task<Void, Never>? {
+    package func loadRecordings(beganSince date: Date) -> Task<Void, Never>? {
         guard !isFixture, !isRetired else { return nil }
         if let inFlight = recordingsInFlight { return inFlight.began >= date ? inFlight.task : nil }
         if let began = lastLoads["recordings"], began >= date { return nil }
@@ -768,7 +768,7 @@ final class BrowseModel: ObservableObject {
     /// After a write (a schedule made, changed or cancelled): a load whose reads began after `write`. A load in flight
     /// that began before it is waited out, never joined: its scheduled list may have been read before the write (Codex
     /// sign-off of #347: the new schedule was then missing from the list `schedule()` returned with).
-    func loadRecordings(startedAfter write: Date) async {
+    package func loadRecordings(startedAfter write: Date) async {
         while let inFlight = recordingsInFlight, inFlight.began < write { await inFlight.task.value }
         await beginRecordingsLoad(quietly: false).task.value
     }
@@ -852,7 +852,7 @@ final class BrowseModel: ObservableObject {
     /// #280: what an action that did not work says: `plain` (what could not be done), or a sentence the server or this
     /// app wrote to be shown (C-B, #147); never the system's description of the error or a code. Nil when it was
     /// cancelled (not a failure).
-    static func actionText(_ plain: String, _ error: Error) -> String? {
+    package static func actionText(_ plain: String, _ error: Error) -> String? {
         if UserMessage.isCancellation(error) { return nil }
         switch error as? PigTVError {
         case .serverMessage(let text, _), .viewerConflict(let text), .message(let text): return text
@@ -863,25 +863,25 @@ final class BrowseModel: ObservableObject {
     }
 
     /// What the TV Guide shows (and Search, which looks through it).
-    var guideState: PageState {
+    package var guideState: PageState {
         PageState.guide(channels: guide.count, busy: guideBusy, paging: guideHasMore, failed: guideError != nil,
                         loadedAt: guideLoadedAt)
     }
 
     /// What a page drawn from the recordings answer shows (`isEmpty`: what it lists is empty), with `failure` its words.
-    func recordingsState(isEmpty: Bool, failure: PageFailure = PageWords.recordingsFailed) -> PageState {
+    package func recordingsState(isEmpty: Bool, failure: PageFailure = PageWords.recordingsFailed) -> PageState {
         PageState.list(loaded: recordingStore.loaded, isEmpty: isEmpty, failed: recordingsError != nil,
                        since: recordingStore.updatedAt, failure: failure)
     }
 
     /// One retry clock (#280): the polling says when it asks next. Published only while that list has failed (it is the
     /// failed page's countdown), so a healthy page is not redrawn by it.
-    func notePolls(recordingsAfter recordings: Duration?, guideAfter guide: Duration?) {
+    package func notePolls(recordingsAfter recordings: Duration?, guideAfter guide: Duration?) {
         if let recordings, recordingsError != nil { recordingStore.schedule = RefreshSchedule(after: recordings) }
         if let guide, guideError != nil, self.guide.isEmpty { guideStore.schedule = RefreshSchedule(after: guide) }
     }
 
-    func loadFavourites() async {
+    package func loadFavourites() async {
         guard !favouritesBusy else { return }
         lastLoads["favourites"] = Date()
         favouritesBusy = true
@@ -905,7 +905,7 @@ final class BrowseModel: ObservableObject {
 
     /// The guide's row for a channel: by id, else by stable identity (a
     /// playlist reorder changes the id but not the identity).
-    func guideRow(id: String, identityKey: String) -> GuideChannel? {
+    package func guideRow(id: String, identityKey: String) -> GuideChannel? {
         if let row = guideChannel(id: id) { return row }
         guard identityKey != id else { return nil }
         return guide.first { $0.identityKey == identityKey }
@@ -914,34 +914,34 @@ final class BrowseModel: ObservableObject {
     // MARK: Sport (C-I)
 
     /// Sport events (the Guide's "Watch on…").
-    private(set) lazy var sport = SportModel(client: client)
-    var sportEnabled: Bool { client.info?.features.sportsEvents == true }
+    private(set) lazy package var sport = SportModel(client: client)
+    package var sportEnabled: Bool { client.info?.features.sportsEvents == true }
     /// C-P (#21): the Formula 1 page, only with the server's `sportPages` flag.
-    private(set) lazy var f1Page = F1PageModel(client: client)
-    var sportPagesEnabled: Bool { client.info?.features.sportPages == true }
+    private(set) lazy package var f1Page = F1PageModel(client: client)
+    package var sportPagesEnabled: Bool { client.info?.features.sportPages == true }
     /// C-Q (#21): the NFL page, only with the server's `sportPageNfl` flag.
-    private(set) lazy var nflPage = NFLPageModel(client: client)
-    var nflPageEnabled: Bool { client.info?.features.sportPageNfl == true }
+    private(set) lazy package var nflPage = NFLPageModel(client: client)
+    package var nflPageEnabled: Bool { client.info?.features.sportPageNfl == true }
     /// C-S (#21): the Cricket page, only with the server's `sportPageCricket` flag.
-    private(set) lazy var cricketPage = CricketPageModel(client: client)
-    var cricketPageEnabled: Bool { client.info?.features.sportPageCricket == true }
+    private(set) lazy package var cricketPage = CricketPageModel(client: client)
+    package var cricketPageEnabled: Bool { client.info?.features.sportPageCricket == true }
     /// C-T (#21, D-43): any team league's page, only for the leagues the server's `sportPageLeagues` lists.
-    private(set) lazy var leaguePages = LeaguePageModel(client: client)
-    var leaguePageLeagues: [String] { client.info?.features.sportPageLeagues?.items ?? [] }
+    private(set) lazy package var leaguePages = LeaguePageModel(client: client)
+    package var leaguePageLeagues: [String] { client.info?.features.sportPageLeagues?.items ?? [] }
     /// C-V (#197, D-43): the tennis, golf, UFC, IndyCar and NASCAR pages, only with the server's `sportPageEvents` flag.
-    private(set) lazy var eventPages = SportEventsPageModel(client: client)
-    var eventPagesEnabled: Bool { client.info?.features.sportPageEvents == true }
+    private(set) lazy package var eventPages = SportEventsPageModel(client: client)
+    package var eventPagesEnabled: Bool { client.info?.features.sportPageEvents == true }
     /// C-R (#21, D-39): the Sport front page (the Sport tab).
-    private(set) lazy var sportFront = SportFrontModel(client: client)
+    private(set) lazy package var sportFront = SportFrontModel(client: client)
     /// #232: the minute pass has asked for the account's Hide scores for the Top Shelf this session (`AppFreshness`).
-    var topShelfPreferencesAsked = false
+    package var topShelfPreferencesAsked = false
     /// #214: the Sport tab's pushed sport pages (the tab bar returns it to the front page).
-    private(set) lazy var sportNavigation = SportNavigation()
+    private(set) lazy package var sportNavigation = SportNavigation()
     /// 1.12.0 (fix 4): the Recordings tab's request to show its home page (the tab bar asks, RecordingsView obeys).
-    private(set) lazy var recordingsNavigation = RecordingsNavigation()
+    private(set) lazy package var recordingsNavigation = RecordingsNavigation()
     /// C-U (#200): Settings › Sport, only with the server's `sportFollows` flag. A spoiler-free change saved there makes
     /// the sport pages (whose preferences the F1 page model holds) ask for the choice again.
-    private(set) lazy var sportFollows: SportFollowSettingsModel = {
+    private(set) lazy package var sportFollows: SportFollowSettingsModel = {
         let model = SportFollowSettingsModel(client: client)
         // #278: its "Record every game" switches read and change the one set of rules (Scheduled's).
         model.ruleOwner = self
@@ -959,16 +959,16 @@ final class BrowseModel: ObservableObject {
         }
         return model
     }()
-    var sportFollowsEnabled: Bool { client.info?.features.sportFollows == true }
+    package var sportFollowsEnabled: Bool { client.info?.features.sportFollows == true }
     /// C-AB (server 1025): Settings › TV Guide › Categories and the Guide list card's "Edit categories…".
-    var guideCategoriesEnabled: Bool { client.info?.features.guideCategories == true }
+    package var guideCategoriesEnabled: Bool { client.info?.features.guideCategories == true }
     /// C-AB: the account's categories as Settings › TV Guide › Categories edits them.
-    private(set) lazy var guideCategories = GuideCategoriesModel(client: client)
+    private(set) lazy package var guideCategories = GuideCategoriesModel(client: client)
 
     /// The Channel the player needs for one of an event's channels: its
     /// guide row when loaded (logo fallback, stable identity), else the
     /// event's own fields.
-    func playable(_ channel: SportEventChannel) -> Channel {
+    package func playable(_ channel: SportEventChannel) -> Channel {
         let row = guideRow(id: channel.id, identityKey: channel.identityKey)
         return Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name, logo: logo(for: channel),
                        category: row?.category, now: nil, next: nil, stableId: channel.stableId ?? row?.stableId,
@@ -977,37 +977,37 @@ final class BrowseModel: ObservableObject {
     }
 
     /// The logo to draw for an event's channel (the event's, else the guide's).
-    func logo(for channel: SportEventChannel) -> String? {
+    package func logo(for channel: SportEventChannel) -> String? {
         if let logo = channel.logo { return logo }
         return guideRow(id: channel.id, identityKey: channel.identityKey).flatMap { logo(for: $0) }
     }
 
     /// A guide row for recording an event on one of its channels: the event
     /// is the only programme, so `schedule` records exactly its times.
-    func recordingRow(_ event: SportEvent, on channel: SportEventChannel) -> GuideChannel {
+    package func recordingRow(_ event: SportEvent, on channel: SportEventChannel) -> GuideChannel {
         GuideChannel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name, logo: logo(for: channel),
                      category: nil, programmes: [event.programme(on: channel)], stableId: channel.stableId, number: channel.number)
     }
 
     /// True when a recording of this event on this channel is scheduled.
-    func isScheduled(_ event: SportEvent, on channel: SportEventChannel) -> Bool {
+    package func isScheduled(_ event: SportEvent, on channel: SportEventChannel) -> Bool {
         scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: event.airing(on: channel).start))
     }
 
     // Matched on the stable identity (server 0097): one favourite covers every
     // listing of a cross-listed channel, as it does on the server.
-    func isFavourite(_ channel: Channel) -> Bool {
+    package func isFavourite(_ channel: Channel) -> Bool {
         favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
     }
 
     /// The same for a guide row (Q1 A, D-85: the guide's channel column marks favourites).
-    func isFavourite(_ channel: GuideChannel) -> Bool {
+    package func isFavourite(_ channel: GuideChannel) -> Bool {
         favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
     }
 
     // Used by the player's action row; the favourites list is reloaded so the
     // guide filter and the heart stay in agreement with the server.
-    func setFavourite(_ channel: Channel, _ value: Bool) async -> Bool {
+    package func setFavourite(_ channel: Channel, _ value: Bool) async -> Bool {
         do {
             let result: ActionResult = try await client.request("favorites", method: value ? "POST" : "DELETE",
                 body: FavouriteBody(sourceId: channel.sourceId, itemId: channel.rawID))
@@ -1025,7 +1025,7 @@ final class BrowseModel: ObservableObject {
     /// same rule as the page shows (its slots resolve each cancelling schedule to its own guide slot); never a stricter one.
     /// `ownsSlot` (1.12.0, Codex R1 #3): the caller already holds the mutation slot (`record`, after committing a held
     /// cancel): the write is that operation's last step, never refused as busy; the slot is released when it ends.
-    func schedule(channel: GuideChannel, programme: GuideProgramme, guideEnd: Double? = nil, before: Int?, after: Int?,
+    package func schedule(channel: GuideChannel, programme: GuideProgramme, guideEnd: Double? = nil, before: Int?, after: Int?,
                   gameId: String? = nil, context: (request: RecordRequest, airing: RecordRequest.Airing)? = nil,
                   ownsSlot: Bool = false) async -> Bool {
         // The request is checked before anything else happens (Codex review of 320: never settle a cancellation for a
@@ -1123,7 +1123,7 @@ final class BrowseModel: ObservableObject {
     /// `keepsBooking` (1.15.0, Codex R2 high): a press that records one session at once (the Upcoming sessions panel)
     /// never moves a booking of the same game it finds at the press (another device's, on another feed of the session):
     /// it keeps it and says it is already set; a move is the Record pop-up's own choice.
-    func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?,
+    package func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?,
                 keepsBooking: Bool = false) async -> Bool {
         // 1.12.0 (Codex R2 #3, high): the held cancel this Record depends on is reserved at the press, before anything is
         // awaited, so its Undo cannot run out and send the cancel while the press-time read or the wait for the slot is
@@ -1259,16 +1259,16 @@ final class BrowseModel: ObservableObject {
 
     /// What one scheduled-list read came to: `published` (its answer is the list on show), `superseded` (it answered, but
     /// a newer list was published first, so its answer was discarded), or `failed` (no answer).
-    enum ScheduleReadOutcome: Equatable { case published, superseded, failed }
+    package enum ScheduleReadOutcome: Equatable { case published, superseded, failed }
 
     /// One read of the scheduled list now, published when it is the newest: true when it answered.
     @discardableResult
-    func readSchedulesNow() async -> Bool {
+    package func readSchedulesNow() async -> Bool {
         await readSchedulesOnce() != .failed
     }
 
     /// One read of the scheduled list now, published when it is the newest (#347 finding 1: the press needs to know which).
-    func readSchedulesOnce() async -> ScheduleReadOutcome {
+    package func readSchedulesOnce() async -> ScheduleReadOutcome {
         guard let read = try? await readSchedules() else { return .failed }
         guard scheduleTickets.publish(read.ticket) else { return .superseded }
         publishSchedules(read)
@@ -1318,10 +1318,10 @@ final class BrowseModel: ObservableObject {
         }
     }
 
-    static let cancelNeedsUpdate = "Update PigTV on the server to cancel recordings from here."
-    static let chooseNeedsUpdate = "Update PigTV on the server to choose between clashing recordings from here."
+    package static let cancelNeedsUpdate = "Update PigTV on the server to cancel recordings from here."
+    package static let chooseNeedsUpdate = "Update PigTV on the server to choose between clashing recordings from here."
 
-    func cancel(_ item: ScheduledRecording) async {
+    package func cancel(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
         mutationBusy = true
         actionError = nil
@@ -1337,13 +1337,13 @@ final class BrowseModel: ObservableObject {
         } catch { actionError = Self.actionText(PageWords.cancelFailed, error) }
     }
 
-    static let cannotChangeText = "This server can't change recordings yet."
+    package static let cannotChangeText = "This server can't change recordings yet."
 
     /// C-M since 0444 (Apple 114, the record page's Change recording): a schedule's padding. Only the fields given are
     /// sent (Start early not once it records: 409). An older server has no such route (404/405): it says so rather than
     /// failing quietly; a 404 for a schedule that has finished or gone says that. The server's own words for a value it
     /// refuses (400, 409) are shown. True when it changed.
-    func changeSchedule(_ item: ScheduledRecording, _ change: ScheduleChangeBody) async -> Bool {
+    package func changeSchedule(_ item: ScheduledRecording, _ change: ScheduleChangeBody) async -> Bool {
         guard !mutationBusy else { return false }
         mutationBusy = true
         actionError = nil
@@ -1374,7 +1374,7 @@ final class BrowseModel: ObservableObject {
     /// game and padding (the web's words when it has: "Now recording on B instead of A."). A refusal says why in the
     /// server's words (it started recording meanwhile, or something else has that slot).
     /// `ownsSlot` (1.12.0, Codex R1 #3): as `schedule`'s.
-    func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool {
+    package func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool {
         guard ownsSlot || !mutationBusy, !isRetired else { return false }
         mutationBusy = true
         actionError = nil
@@ -1403,13 +1403,13 @@ final class BrowseModel: ObservableObject {
 
     /// An Undo whose time ran out (Codex, batch 4 high): `cancel` returns at once while another change is in flight,
     /// so the committed cancel waits for that change to finish instead of being dropped.
-    func cancelCommitted(_ item: ScheduledRecording) async {
+    package func cancelCommitted(_ item: ScheduledRecording) async {
         await waitForMutation()
         await cancel(item)
     }
 
     /// Until no other change is in flight (each mutation returns at once while one is).
-    func waitForMutation() async {
+    package func waitForMutation() async {
         while mutationBusy {
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -1418,12 +1418,12 @@ final class BrowseModel: ObservableObject {
     // MARK: Undo (Apple 122, D-44 point 9; persisted since 124)
 
     /// The removals this process has committed and not yet seen confirmed (shared by every session; tests use their own).
-    var removalLog = PendingRemovalLog.shared
+    package var removalLog = PendingRemovalLog.shared
     /// The app's Undo presenter (set by `AppModel`), so Settings › Sport can settle a removal's open Undo (#301).
-    weak var presenter: AppPresenter?
+    weak package var presenter: AppPresenter?
 
     /// This server and account, for the removal log (nil without an account: then nothing is persisted).
-    var removalScope: String? {
+    package var removalScope: String? {
         client.accountID.map { CacheScope(address: client.address, accountID: $0).digest }
     }
 
@@ -1473,14 +1473,14 @@ final class BrowseModel: ObservableObject {
     /// (a transport error) until a scheduled-list refresh has answered. A refused one is not (the schedule stands); a
     /// confirmed one is not (the schedule is gone).
     /// `exceptHeld` (1.12.0 item 1, fix 3): this device's own cancel still held by its open Undo does not count.
-    func cancellationInProgress(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
+    package func cancellationInProgress(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
         schedule.isCancelling // the server's own state (#347 C-M "Cancelling"), whoever cancelled it
             || cancellingHere(schedule, exceptHeld: exceptHeld)
     }
 
     /// A cancellation this device has made and the server may not list yet: its Undo open, or sent with no answer.
     /// `exceptHeld`: one whose Undo is still open (nothing sent) does not count (`heldHere`).
-    func cancellingHere(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
+    package func cancellingHere(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool {
         if exceptHeld, heldHere(schedule) { return false }
         let key = PendingRemoval.key(.cancelSchedule, schedule.id)
         return (recordingStore.pendingRemovals.contains(key) && recordingStore.tombstones[key] == nil)
@@ -1491,7 +1491,7 @@ final class BrowseModel: ObservableObject {
     /// schedule, held by its Undo (open on screen, nothing sent yet). A Record pressed then commits it first
     /// (`record`); a cancel already sent, one with no answer, or one another device made (the server lists it
     /// "cancelling") is never held.
-    func heldHere(_ schedule: ScheduledRecording) -> Bool {
+    package func heldHere(_ schedule: ScheduledRecording) -> Bool {
         let key = PendingRemoval.key(.cancelSchedule, schedule.id)
         guard openUndoKeys.contains(key), let host = undoHosts[key], host.pendingUndo?.key == key else { return false }
         return recordingStore.pendingRemovals.contains(key) && recordingStore.tombstones[key] == nil
@@ -1499,7 +1499,7 @@ final class BrowseModel: ObservableObject {
     }
 
     /// The held cancel (`heldHere`) an airing waits for, by the same overlap as `cancellingEarlier`.
-    func heldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> ScheduledRecording? {
+    package func heldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> ScheduledRecording? {
         let bounds = airing.guideBounds
         return schedules.first { schedule in
             schedule.program_start < bounds.end
@@ -1558,7 +1558,7 @@ final class BrowseModel: ObservableObject {
     /// `slots`: a sport request's airings, which resolve a schedule to its own slot first (`scheduleGuideEnd`).
     /// A Record the server refused 409 "cancelling" (#357) waits too, by the airing it tried, whatever the list on show.
     /// `exceptHeld` (1.12.0 item 1, fix 3): this device's own cancel held by its open Undo does not count (`heldHere`).
-    func cancellingEarlier(gameId: String?, channel: GuideChannel, start: Double, end: Double,
+    package func cancellingEarlier(gameId: String?, channel: GuideChannel, start: Double, end: Double,
                            onlyHere: Bool = false, slots: [RecordRequest.Airing] = [], exceptHeld: Bool = false) -> Bool {
         if recordingStore.refusedAirings.values.joined().contains(where: { $0.covers(gameId: gameId, channel: channel, start: start, end: end) }) {
             return true
@@ -1576,7 +1576,7 @@ final class BrowseModel: ObservableObject {
     /// (a sport request's airing, the channel being asked about, or the loaded guide), since a schedule made while its
     /// game overran stores the rolled end as `program_end` and may have no `program_end_original`; the stored end only
     /// when no slot is found (the server does the same since 0874).
-    func scheduleGuideEnd(_ schedule: ScheduledRecording, channel: GuideChannel? = nil, slots: [RecordRequest.Airing] = []) -> Double {
+    package func scheduleGuideEnd(_ schedule: ScheduledRecording, channel: GuideChannel? = nil, slots: [RecordRequest.Airing] = []) -> Double {
         let start = Int64(schedule.program_start)
         if let slot = slots.first(where: { Int64($0.programme.startTime) == start && Self.sameChannel(schedule, $0.channel) }) {
             return slot.guideBounds.end
@@ -1595,7 +1595,7 @@ final class BrowseModel: ObservableObject {
 
     /// The server's identity of a schedule's channel (Codex check of 320): its source and item, or stable id where both
     /// have one; the display name only for a row without identity (an older server). A renamed channel is the same one.
-    nonisolated static func sameChannel(_ schedule: ScheduledRecording, _ channel: GuideChannel) -> Bool {
+    nonisolated package static func sameChannel(_ schedule: ScheduledRecording, _ channel: GuideChannel) -> Bool {
         guard let source = schedule.source_id else { return schedule.channel_name == channel.name }
         guard source == channel.sourceId else { return false }
         if let stable = schedule.channel_stable_id, !stable.isEmpty, let mine = channel.stableId, !mine.isEmpty {
@@ -1611,7 +1611,7 @@ final class BrowseModel: ObservableObject {
     /// server, or nothing being cancelled) the client's own inference decides.
     /// `exceptHeld` (1.12.0 item 1, fix 3): the record pop-up's Record stays on while the only wait is this device's own
     /// cancel held by its open Undo (`record` commits it first). The server's own entries never are such a cancel.
-    func cancellingEarlier(_ request: RecordRequest, airing: RecordRequest.Airing, exceptHeld: Bool = false) -> Bool {
+    package func cancellingEarlier(_ request: RecordRequest, airing: RecordRequest.Airing, exceptHeld: Bool = false) -> Bool {
         let bounds = airing.guideBounds
         guard var entries = request.serverCancelling else {
             return cancellingEarlier(gameId: request.gameId, channel: airing.channel, start: bounds.start, end: bounds.end,
@@ -1633,14 +1633,14 @@ final class BrowseModel: ObservableObject {
     }
 
     /// Any of a request's airings waits.
-    func cancellingEarlier(_ request: RecordRequest) -> Bool {
+    package func cancellingEarlier(_ request: RecordRequest) -> Bool {
         request.airings.contains { cancellingEarlier(request, airing: $0) }
     }
 
     /// 1.12.0 (Codex R1 #2; item 1, fix 3): a hold menu's quick Record (its first airing, C-R #353) waits: by the record
     /// pop-up's own rule, so this device's own cancel still held by its open Undo does not (`exceptHeld`; the quick
     /// Record goes through `record`, which commits that cancel first). One already sent, or another device's, does.
-    func quickRecordWaits(_ request: RecordRequest) -> Bool {
+    package func quickRecordWaits(_ request: RecordRequest) -> Bool {
         guard let first = request.airings.first else { return false }
         return cancellingEarlier(request, airing: first, exceptHeld: true)
     }
@@ -1651,12 +1651,12 @@ final class BrowseModel: ObservableObject {
     /// 359-360: it gave up, and Record stayed disabled for the session while `/recordings` was down).
     /// The answer decides: the row gone (cancelled), or listed with another status than "cancelling" (the cancel failed:
     /// it stands); while the server lists it "cancelling" (C-M, #347) it is still in progress and the reads go on.
-    var reconcileRetry: Duration = .seconds(5)
-    var reconcileTries = 24
-    var reconcileMaxRetry: Duration = .seconds(60)
+    package var reconcileRetry: Duration = .seconds(5)
+    package var reconcileTries = 24
+    package var reconcileMaxRetry: Duration = .seconds(60)
 
     /// The wait before read `attempt` (from 0) of a cancellation's own reads.
-    func reconcileWait(before attempt: Int) -> Duration {
+    package func reconcileWait(before attempt: Int) -> Duration {
         guard attempt > 0 else { return .zero }
         guard attempt >= reconcileTries else { return reconcileRetry }
         let doubled = reconcileRetry * (1 << min(attempt - reconcileTries + 1, 16))
@@ -1664,7 +1664,7 @@ final class BrowseModel: ObservableObject {
     }
 
     /// Signed out, or replaced by another server or account (`retirePrivateCaches`): for good.
-    private(set) var isRetired = false
+    private(set) package var isRetired = false
 
     /// The reads settling each unresolved cancellation, by its key (#357, Codex review of 359-360): one worker per
     /// schedule (a new mark replaces it, so its first read is at once), running while any mark of that schedule is
@@ -1723,7 +1723,7 @@ final class BrowseModel: ObservableObject {
     /// newer list (after a schedule or a cancel) no longer has. `cancelling`: the cancellation keys of the rows listed
     /// "cancelling" (#347). The read only takes its ticket; whoever publishes the answer advances the watermark
     /// (`ScheduleTickets.publish`), after checking it still owns the answer (Codex sign-off of #347).
-    typealias ScheduleRead = (list: [ScheduledRecording], ticket: Int, cancelling: Set<String>, askedAt: Date)
+    package typealias ScheduleRead = (list: [ScheduledRecording], ticket: Int, cancelling: Set<String>, askedAt: Date)
 
     private func readSchedules() async throws -> ScheduleRead {
         let ticket = scheduleTickets.ask()
@@ -1808,7 +1808,7 @@ final class BrowseModel: ObservableObject {
     /// The removals committed but never confirmed, for this server and account (a process killed in the background
     /// before they were sent): each is hidden and sent once, through the same path. At launch and on every return to
     /// the foreground while signed in (ContentView).
-    func replayPendingRemovals() {
+    package func replayPendingRemovals() {
         guard !isFixture, let scope = removalScope else { return }
         for op in removalLog.pending(scope: scope)
         where !removalLog.inFlight.contains(op.flightKey) && !openUndoKeys.contains(op.key) {
@@ -1831,7 +1831,7 @@ final class BrowseModel: ObservableObject {
     }
 
     /// `unknown`: no answer came (a transport error or a timeout): the server may or may not have done it.
-    enum RemovalOutcome: Equatable { case done, failed(String), unknown(String) }
+    package enum RemovalOutcome: Equatable { case done, failed(String), unknown(String) }
 
     /// One removal's call. The item already gone (404, or the server's "not found") counts as done.
     /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
@@ -1879,7 +1879,7 @@ final class BrowseModel: ObservableObject {
         }
     }
 
-    func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
+    package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
         removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
     }
@@ -1891,7 +1891,7 @@ final class BrowseModel: ObservableObject {
     /// ordinary Delete.
     /// `confirmedLive` (Codex R1 high): a recording still in progress is deleted only once its Stop and delete was
     /// asked and answered; otherwise it is left out, and one that has started recording meanwhile is kept at the commit.
-    func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) {
+    package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) {
         var seen = Set<Int>()
         let fresh = items.filter { item in
             let key = PendingRemoval.key(.recording, item.id)
@@ -1952,27 +1952,27 @@ final class BrowseModel: ObservableObject {
 
     /// 1.17.0 (Codex fix checks): Sign out has begun: a removal left with no answer from here on stays in the removal
     /// log, and `keptForReplay` tells the next session to send it (it may have run its replay pass meanwhile).
-    private(set) var signingOut = false
-    func markSigningOut() { signingOut = true }
+    private(set) package var signingOut = false
+    package func markSigningOut() { signingOut = true }
 
     /// Called (by AppModel) when a removal of a session that has gone was kept with no answer.
-    static var keptForReplay: (@MainActor () -> Void)?
+    package static var keptForReplay: (@MainActor () -> Void)?
 
     /// The answers of a delete of several, gathered; `finished` runs once with every failed and unanswered id.
     @MainActor
-    final class BatchRemoval {
+    final package class BatchRemoval {
         private let total: Int
         private var answered = 0
         private var failed: [Int] = []
         private var unconfirmed: [Int] = []
         private let finished: ([Int], [Int]) -> Void
 
-        init(total: Int, finished: @escaping ([Int], [Int]) -> Void) {
+        package init(total: Int, finished: @escaping ([Int], [Int]) -> Void) {
             self.total = total
             self.finished = finished
         }
 
-        func report(_ id: Int, _ outcome: RemovalOutcome) {
+        package func report(_ id: Int, _ outcome: RemovalOutcome) {
             switch outcome {
             case .done: break
             case .failed: failed.append(id)
@@ -1983,7 +1983,7 @@ final class BrowseModel: ObservableObject {
         }
     }
 
-    func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
+    package func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         let message = item.status == "recording" ? "Recording of \(item.title) stopped" : "Recording of \(item.title) cancelled"
         removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
     }
@@ -1991,7 +1991,7 @@ final class BrowseModel: ObservableObject {
     /// 1.18.0 (Mock 21): the same cancel (or skip, or stop) with the booking pop-up's own toast words ("Arsenal v
     /// Liverpool skipped"). -> whether it was offered (false: its removal is already under way).
     @discardableResult
-    func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool {
+    package func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool {
         let key = PendingRemoval.key(.cancelSchedule, item.id)
         guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
         removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
@@ -1999,18 +1999,18 @@ final class BrowseModel: ObservableObject {
     }
 
     /// A failed or missed schedule (Needs attention), with its partial files.
-    func deleteScheduleWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
+    package func deleteScheduleWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         removeWithUndo(.deleteSchedule, id: item.id, message: "\(item.title) deleted", presenter: presenter)
     }
 
-    func removeRuleWithUndo(_ rule: RecordingRule, presenter: AppPresenter) {
+    package func removeRuleWithUndo(_ rule: RecordingRule, presenter: AppPresenter) {
         removeWithUndo(.rule, id: rule.id, message: "Rule removed: \(rule.summary)", presenter: presenter)
     }
 
     /// 1.18.0 (Codex R1, medium): a confirmed "Record this one instead" is never dropped while another change is sent:
     /// it waits for that change, then goes only if the booking still loses its clash (else it says why).
     /// Codex R2 (medium): and only to the same winners the question named; a clash that changed meanwhile asks again.
-    func chooseWhenFree(_ item: ScheduledRecording) async {
+    package func chooseWhenFree(_ item: ScheduledRecording) async {
         await waitForMutation()
         guard let current = schedules.first(where: { $0.id == item.id }), current.canChoose,
               !recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, item.id)) else {
@@ -2024,12 +2024,12 @@ final class BrowseModel: ObservableObject {
         await choose(current)
     }
 
-    static let chooseGone = "That recording no longer clashes, or has started or gone."
-    static let chooseChanged = "That clash has changed. Look at it again, then choose."
+    package static let chooseGone = "That recording no longer clashes, or has started or gone."
+    package static let chooseChanged = "That clash has changed. Look at it again, then choose."
 
     /// Server 0410 (#12, D-42): "Record this one instead": the schedule wins its clashes from then on, and the ones
     /// it beat wait. 404 when it has already started or is gone. The schedules are reloaded either way.
-    func choose(_ item: ScheduledRecording) async {
+    package func choose(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
         mutationBusy = true
         actionError = nil
@@ -2055,7 +2055,7 @@ final class BrowseModel: ObservableObject {
 
     /// Deletes a failed or missed schedule (server 0207 also removes its
     /// partial files). The reply body is not needed, so any 2xx counts.
-    func deleteSchedule(_ item: ScheduledRecording) async {
+    package func deleteSchedule(_ item: ScheduledRecording) async {
         guard !mutationBusy else { return }
         mutationBusy = true
         actionError = nil
@@ -2069,13 +2069,13 @@ final class BrowseModel: ObservableObject {
     }
 
     /// Resume fraction and watched state, from the server's per-login values on the recordings list.
-    func progress(for recording: Recording) -> RecordingProgress { recording.progress() }
+    package func progress(for recording: Recording) -> RecordingProgress { recording.progress() }
 
     /// 1.5.0 (R1–R3): Watched / Unwatched. Shown at once (the Latest dot, Continue), then sent as this login's position
     /// with `watched` forced (server 0207). Codex round 1 (high): the send waits in the recording's position queue
     /// (`PositionSends`) behind any save a closing player made, and keeps the position the server has then, never the
     /// row's older one; presses go in order. A refused send is put back; a list read after the send settles it.
-    func toggleWatched(_ item: Recording, to target: Bool? = nil) async {
+    package func toggleWatched(_ item: Recording, to target: Bool? = nil) async {
         let current = recordings.first { $0.id == item.id } ?? item
         var body = RecordingActions.toggleBody(current, progress: progress(for: current))
         // Codex round 2 (medium): a button that says what it sets (Sport's Watched / Unwatched) sets that.
@@ -2145,7 +2145,7 @@ final class BrowseModel: ObservableObject {
 
     /// 1.5.0 (R1, R4; Codex round 2, medium): Watch decides from where this login is now: once any save a closing
     /// player queued has landed, from the server's position, else from the row. Partly watched asks; else from the start.
-    func watchStart(_ item: Recording) async -> RecordingActions.Start {
+    package func watchStart(_ item: Recording) async -> RecordingActions.Start {
         var current = recordings.first { $0.id == item.id } ?? item
         guard !isFixture else { return RecordingActions.start(current, progress: progress(for: current)) }
         await PositionSends.settled(client.localResumeKey(item.id) ?? "recording-\(item.id)")
@@ -2157,21 +2157,21 @@ final class BrowseModel: ObservableObject {
     }
 
     /// The removals of recordings whose Undo is open, and those done and not yet gone from the lists (`PendingRemoval.key`).
-    var recordingRemovalKeys: Set<String> {
+    package var recordingRemovalKeys: Set<String> {
         recordingStore.pendingRemovals.union(recordingStore.tombstones.keys).filter { $0.hasPrefix("recording:") }
     }
 
-    func isBeingRemoved(_ recording: Recording) -> Bool {
+    package func isBeingRemoved(_ recording: Recording) -> Bool {
         recordingRemovalKeys.contains(PendingRemoval.key(.recording, recording.id))
     }
 
-    func delete(_ item: Recording) async {
+    package func delete(_ item: Recording) async {
         await mutate("recordings/\(item.id)", method: "DELETE", success: "Recording deleted.")
     }
 
     // MARK: C-M recording rules
 
-    func loadRules() async throws -> [RecordingRule] {
+    package func loadRules() async throws -> [RecordingRule] {
         try await client.request("recordings/rules")
     }
 
@@ -2179,7 +2179,7 @@ final class BrowseModel: ObservableObject {
     /// Apple 127 (Codex 5b round 2, medium): rule loads may overlap. Each takes a generation; an answer older than the
     /// last one published is dropped (it could hold a rule removed since), and the tombstones are read when an answer
     /// is accepted, not when its request went.
-    func reloadRules() async {
+    package func reloadRules() async {
         guard !isFixture else { return }
         rulesGeneration += 1
         let generation = rulesGeneration
@@ -2205,7 +2205,7 @@ final class BrowseModel: ObservableObject {
 
     /// Adds a rule; the message says how many it scheduled. False on failure.
     @discardableResult
-    func addRule(_ body: RuleBody) async -> Bool {
+    package func addRule(_ body: RuleBody) async -> Bool {
         guard !mutationBusy else { return false }
         mutationBusy = true
         actionError = nil
@@ -2227,7 +2227,7 @@ final class BrowseModel: ObservableObject {
     /// A3 (build 48): one rule change at a time (the sheet's buttons are off meanwhile); the old
     /// message goes first, and a failure is kept in actionError, which the sheet shows. True when it worked.
     @discardableResult
-    func setRule(_ rule: RecordingRule, enabled: Bool) async -> Bool {
+    package func setRule(_ rule: RecordingRule, enabled: Bool) async -> Bool {
         guard !mutationBusy else { return false }
         mutationBusy = true
         actionError = nil
@@ -2251,12 +2251,12 @@ final class BrowseModel: ObservableObject {
     /// haptic: that page says what happened itself, so the request's error is thrown to it. The lists are reloaded
     /// either way, so Scheduled shows the change at once. -> whether a request was sent.
     @discardableResult
-    func changeRule(_ choose: () -> RuleChange?) async throws -> Bool {
+    package func changeRule(_ choose: () -> RuleChange?) async throws -> Bool {
         try await changeRuleAnswering(choose).sent
     }
 
     /// The same, with the rule the POST or PUT answered (Codex fix check: Record on goes by it).
-    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
+    package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
         await waitForMutation()
         guard let change = choose() else { return RuleAnswered(sent: false) }
         typealias Answer = RuleAnswered.Rule
@@ -2290,7 +2290,7 @@ final class BrowseModel: ObservableObject {
     }
 
     /// #234: "Record when it's listed": the game's `game` rule; its id, or nil (actionError says why).
-    func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? {
+    package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? {
         guard !mutationBusy else { return nil }
         mutationBusy = true
         actionError = nil
@@ -2311,7 +2311,7 @@ final class BrowseModel: ObservableObject {
 
     /// #234: a rule known only by its id (a card's `recordWhenListed`).
     @discardableResult
-    func deleteRule(id: Int) async -> Bool {
+    package func deleteRule(id: Int) async -> Bool {
         struct Deleted: Decodable { let cancelled: Int? }
         guard !mutationBusy else { return false }
         mutationBusy = true
@@ -2329,7 +2329,7 @@ final class BrowseModel: ObservableObject {
     }
 
     @discardableResult
-    func deleteRule(_ rule: RecordingRule) async -> Bool {
+    package func deleteRule(_ rule: RecordingRule) async -> Bool {
         struct Deleted: Decodable { let cancelled: Int? }
         guard !mutationBusy else { return false }
         mutationBusy = true
@@ -2368,15 +2368,15 @@ final class BrowseModel: ObservableObject {
     /// its own programme data past a single loaded day, with no server to
     /// extend it from — this tells the grid how far that data actually
     /// reaches, exactly what `extendGuideForward()` would otherwise set.
-    func setGuideLoadedUntilForFixture(_ date: Date) { guideLoadedUntil = date }
+    package func setGuideLoadedUntilForFixture(_ date: Date) { guideLoadedUntil = date }
 
     /// #280: a guide fixture in one of its states makes no requests (else the empty fixture would try the network).
-    private(set) var fixtureHoldsGuide = false
+    private(set) package var fixtureHoldsGuide = false
 
     /// #280 (`PIGTV_UI_TEST_GUIDE_STATE`): the TV Guide (and Search) in one of its states for the simulator and UI tests:
     /// `loading` (no channels, and none come), `empty` (an answer with no channels), `failed` (the first load failed),
     /// `stale` (the fixture's channels, a refresh failed 25 minutes after they came).
-    func setGuideFixtureState(_ state: String) {
+    package func setGuideFixtureState(_ state: String) {
         fixtureHoldsGuide = true
         let past = Date().addingTimeInterval(-25 * 60)
         switch state {
@@ -2403,7 +2403,7 @@ final class BrowseModel: ObservableObject {
     /// yet, the rules neither), `empty` (an answer with nothing recorded or scheduled, and no rules), `no-recordings` (nothing recorded, the fixture's schedules kept), `failed` (the first
     /// load failed), `stale` (the fixture's lists, the last refresh failed 25 minutes after they came), `empty-stale` (an
     /// answer with nothing in it, the last refresh failed 25 minutes after it came).
-    func setRecordingsFixtureState(_ state: String) {
+    package func setRecordingsFixtureState(_ state: String) {
         switch state {
         case "loading":
             recordings = []
@@ -2441,7 +2441,7 @@ final class BrowseModel: ObservableObject {
 
 /// #278 (audit D4/S1): one change to a recording rule, as Settings › Sport asks `BrowseModel.changeRule` for it. The
 /// requests are C-M's: `PUT rules/:id {enabled: true}`, `POST rules` with the body, `DELETE rules/:id`.
-nonisolated enum RuleChange: Sendable {
+nonisolated package enum RuleChange: Sendable {
     case enable(id: Int)
     case add(RuleBody)
     case delete(id: Int)
@@ -2450,7 +2450,7 @@ nonisolated enum RuleChange: Sendable {
 /// #278: what Settings › Sport needs of the one owner of the recording rules (`BrowseModel`, whose `RecordingsStore`
 /// Scheduled lists too): the store to read and observe, its reload (generations and tombstones) and its one-at-a-time
 /// change. Narrow, so a test can hand the page model a real `BrowseModel` over a local server.
-protocol RecordingRuleOwner: AnyObject {
+package protocol RecordingRuleOwner: AnyObject {
     var recordingStore: RecordingsStore { get }
     func reloadRules() async
     @discardableResult
@@ -2466,32 +2466,32 @@ protocol RecordingRuleOwner: AnyObject {
 }
 
 /// What a rule change came to: whether it was sent, and the rule's id and `enabled` as the server answered them.
-nonisolated struct RuleAnswered: Sendable {
-    nonisolated struct Rule: Decodable, Sendable {
-        let id: Int?
-        var enabled: Bool? = nil
+nonisolated package struct RuleAnswered: Sendable {
+    nonisolated package struct Rule: Decodable, Sendable {
+        package let id: Int?
+        package var enabled: Bool? = nil
         /// Server 1099: the rule books nothing now (its maker follows none of its sport's competitions).
-        var dormant: Bool? = nil
+        package var dormant: Bool? = nil
         /// 1.16.0: the team rule's ESPN id (nil: by name).
-        var espnId: String? = nil
+        package var espnId: String? = nil
     }
-    let sent: Bool
-    var rule: Rule? = nil
+    package let sent: Bool
+    package var rule: Rule? = nil
 }
 
 extension RecordingRuleOwner {
     /// An owner that answers no rule (a test's): the list decides.
-    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
+    package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
         RuleAnswered(sent: try await changeRule(choose))
     }
     /// An owner with no Undo (a test's) offers none.
-    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
+    package func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
 }
 
 extension BrowseModel: RecordingRuleOwner {
-    func settlePendingRemoval(_ key: String) { presenter?.commitPendingUndo(key: key) }
+    package func settlePendingRemoval(_ key: String) { presenter?.commitPendingUndo(key: key) }
 
-    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool {
+    package func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool {
         let key = PendingRemoval.key(.rule, rule.id)
         guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
         removeWithUndo(.rule, id: rule.id, message: message, presenter: presenter)
@@ -2503,17 +2503,17 @@ extension BrowseModel: RecordingRuleOwner {
 /// asked for; an answer is published only if it was asked after the last one published, and only publishing advances
 /// that watermark, so an answer its reader drops (no longer its own) never refuses an older one still to be published.
 /// Pure (`ScheduleTicketsTests`).
-nonisolated struct ScheduleTickets: Sendable, Equatable {
-    private(set) var asked = 0
-    private(set) var published = 0
+nonisolated package struct ScheduleTickets: Sendable, Equatable {
+    private(set) package var asked = 0
+    private(set) package var published = 0
 
-    mutating func ask() -> Int {
+    mutating package func ask() -> Int {
         asked += 1
         return asked
     }
 
     /// True when `ticket`'s answer is newer than every one published: it is published, and the watermark moves to it.
-    mutating func publish(_ ticket: Int) -> Bool {
+    mutating package func publish(_ ticket: Int) -> Bool {
         guard ticket > published else { return false }
         published = ticket
         return true

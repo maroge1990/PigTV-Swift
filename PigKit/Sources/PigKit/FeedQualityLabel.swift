@@ -6,13 +6,13 @@ import Foundation
 // label as the fallback before the name's, and the rows of a ✓ list of feeds (the Record pop-up's Quality page, Q6 A).
 // Pure and nonisolated: the player's Quality list may use the same label (`FeedQualityLabelTests`).
 
-nonisolated enum FeedQualityLabel {
+nonisolated package enum FeedQualityLabel {
     /// What a feed with no known quality says.
-    static let unknown = "Quality unknown"
+    package static let unknown = "Quality unknown"
 
     /// A feed's quality in words: measured ("4K · 50 fps", "HD 1080", "HD 720", "SD"), else the server's label for the
     /// channel ("4K", "HD 1080", "HD", "SD"), else what the channel's name says ("4K", "HD", "SD"); nil when none says.
-    static func quality(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> String? {
+    package static func quality(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> String? {
         if measured?.known != nil { return detail(measured: measured, channelName: channelName) }
         if let server { return words(server) }
         return nameQuality(channelName)
@@ -20,7 +20,7 @@ nonisolated enum FeedQualityLabel {
 
     /// The player's Quality row words (`PadPlayerCard.feedDetail`): measured ("4K · 50 fps", "HD 1080", "HD 720", "SD"),
     /// else what the name says. Here, not in PadPlayerModel, so the contract checks build it without the player's views.
-    static func detail(measured: MeasuredQuality?, channelName: String) -> String? {
+    package static func detail(measured: MeasuredQuality?, channelName: String) -> String? {
         if let known = measured?.known, let label = known.label {
             let words: String
             switch label {
@@ -35,7 +35,7 @@ nonisolated enum FeedQualityLabel {
     }
 
     /// The quality a channel's name gives ("Fox Sports 4K", "Kayo UHD", "Seven HD"), as a word: nil when it says none.
-    static func nameQuality(_ name: String) -> String? {
+    package static func nameQuality(_ name: String) -> String? {
         let words = name.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         if words.contains("4K") || words.contains("UHD") { return "4K" }
         if words.contains("HD") || words.contains("FHD") { return "HD" }
@@ -44,7 +44,7 @@ nonisolated enum FeedQualityLabel {
     }
 
     /// The server's label (not measured) as the Quality list's words; plain "HD" is not claimed as 720.
-    static func words(_ quality: SportQuality) -> String {
+    package static func words(_ quality: SportQuality) -> String {
         switch quality {
         case .uhd: "4K"
         case .fhd: "HD 1080"
@@ -54,34 +54,34 @@ nonisolated enum FeedQualityLabel {
     }
 
     /// A feed's two lines: the quality (or "Quality unknown") over the channel's name.
-    static func lines(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> (title: String, detail: String) {
+    package static func lines(measured: MeasuredQuality?, server: SportQuality? = nil, channelName: String) -> (title: String, detail: String) {
         (quality(measured: measured, server: server, channelName: channelName) ?? unknown, channelName)
     }
 
     // MARK: The ✓ list (the Record pop-up's Quality page)
 
     /// One feed to choose: its quality, its channel's name and its guide start (milliseconds).
-    struct Feed: Equatable, Sendable {
-        var measured: MeasuredQuality?
-        var server: SportQuality?
-        var channelName: String
-        var start: Double
+    package struct Feed: Equatable, Sendable {
+        package var measured: MeasuredQuality?
+        package var server: SportQuality?
+        package var channelName: String
+        package var start: Double
     }
 
     /// A row of the list: the feed it chooses (`copy`, an index of the feeds), every feed it stands for (copies that
     /// read the same and start together fold into one row), its two lines, and whether it starts at another time than
     /// the best feed (only then does it show its start).
-    struct Row: Equatable, Sendable, Identifiable {
-        let copy: Int
-        let indices: [Int]
-        let title: String
-        let channel: String
-        let startsDifferently: Bool
-        var id: Int { copy }
+    package struct Row: Equatable, Sendable, Identifiable {
+        package let copy: Int
+        package let indices: [Int]
+        package let title: String
+        package let channel: String
+        package let startsDifferently: Bool
+        package var id: Int { copy }
     }
 
     /// The rows, best first: the feeds' own order (the server's, best first), one row per feed (no channel numbers).
-    static func rows(_ feeds: [Feed]) -> [Row] {
+    package static func rows(_ feeds: [Feed]) -> [Row] {
         guard let best = feeds.first else { return [] }
         var rows: [Row] = []
         for (index, feed) in feeds.enumerated() {
@@ -101,14 +101,14 @@ nonisolated enum FeedQualityLabel {
     }
 
     /// The row the ✓ is on: the one standing for the chosen feed (the best, row 0, until another is chosen).
-    static func tickedRow(_ rows: [Row], chosen: Int) -> Int? {
+    package static func tickedRow(_ rows: [Row], chosen: Int) -> Int? {
         rows.firstIndex { $0.indices.contains(chosen) }
     }
 
     /// Whether the Quality row is a choice (it opens the list): more than one row to choose. A single feed shows its
     /// quality and takes no focus.
-    static func isChoice(_ rows: [Row]) -> Bool { rows.count > 1 }
+    package static func isChoice(_ rows: [Row]) -> Bool { rows.count > 1 }
 
     /// A row's start, when it differs ("Starts 7:55 am"); `time` is the start as the app formats it.
-    static func startsText(_ time: String) -> String { "Starts \(time)" }
+    package static func startsText(_ time: String) -> String { "Starts \(time)" }
 }

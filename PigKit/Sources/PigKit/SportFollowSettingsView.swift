@@ -11,11 +11,11 @@ import Combine
 
 /// Asks one SportQuestion at a time as an alert on the screen that owns it, and hands the answer back to the model.
 @MainActor
-final class SportQuestionPresenter: ObservableObject {
-    @Published private(set) var current: SportQuestion?
+final package class SportQuestionPresenter: ObservableObject {
+    @Published private(set) package var current: SportQuestion?
     private var continuation: CheckedContinuation<Bool, Never>?
 
-    func ask(_ question: SportQuestion) async -> Bool {
+    package func ask(_ question: SportQuestion) async -> Bool {
         if let current { answer(current.dismissAnswer) }
         return await withCheckedContinuation { c in
             continuation = c
@@ -24,7 +24,7 @@ final class SportQuestionPresenter: ObservableObject {
     }
 
     /// Answers the question shown (once; later calls do nothing).
-    func answer(_ value: Bool) {
+    package func answer(_ value: Bool) {
         let c = continuation
         continuation = nil
         current = nil
@@ -32,7 +32,7 @@ final class SportQuestionPresenter: ObservableObject {
     }
 
     /// The alert went away without a choice (Menu, or its screen closed).
-    func dismiss() {
+    package func dismiss() {
         if let current { answer(current.dismissAnswer) }
     }
 }
@@ -57,10 +57,10 @@ private struct SportQuestionAlert: ViewModifier {
 }
 
 /// A question's button role: its destructive choice, the safe Cancel, or a plain one.
-nonisolated enum SportQuestionRole: Equatable, Sendable {
+nonisolated package enum SportQuestionRole: Equatable, Sendable {
     case destructive, cancel, plain
 
-    var button: ButtonRole? {
+    package var button: ButtonRole? {
         switch self {
         case .destructive: .destructive
         case .cancel: .cancel
@@ -100,28 +100,28 @@ extension View {
 /// their logos where the loaded Sport data has them, else monograms, a ★ after each on the iPhone only), the league suggestions and Add a
 /// sport. On the TV a sport opens its page as a cover; on iOS it is pushed.
 /// A page one level down from Settings › Sport: a cover on the TV, pushed on iOS (by the page, outside its Form).
-enum SportSettingsRoute: Identifiable, Hashable {
+package enum SportSettingsRoute: Identifiable, Hashable {
     case sport(String)
     case addSport
     case scoreDelay
-    var id: Self { self }
+    package var id: Self { self }
 }
 
-struct SportSettingsSection: View {
-    @ObservedObject var model: SportFollowSettingsModel
+package struct SportSettingsSection: View {
+    @ObservedObject package var model: SportFollowSettingsModel
     /// The signed-in user's name, for "(set by …)" on a rule someone else made.
-    let me: String?
+    package let me: String?
     /// The loaded Sport front page's follows, for their cached logos (C-R `follows[].logo`).
-    var frontFollows: [SportFront.Follow] = []
+    package var frontFollows: [SportFront.Follow] = []
     /// Owned by the page, which pushes Score delay's page on iOS.
-    @ObservedObject var delay: ScoreDelaySetting
+    @ObservedObject package var delay: ScoreDelaySetting
     /// The page open one level down (the page owns it: on iOS it pushes it from outside the Form).
-    @Binding var route: SportSettingsRoute?
+    @Binding package var route: SportSettingsRoute?
 
     #if os(iOS)
     /// The page a route opens (iPhone, iPad). 1.12.0 (Codex R2 #1): static, so the caller passes the cached follows.
     @ViewBuilder
-    static func destination(_ route: SportSettingsRoute, model: SportFollowSettingsModel, delay: ScoreDelaySetting,
+    package static func destination(_ route: SportSettingsRoute, model: SportFollowSettingsModel, delay: ScoreDelaySetting,
                             me: String?, frontFollows: [SportFront.Follow]) -> some View {
         switch route {
         case .sport(let sport): SportFollowScreen(model: model, sport: sport, me: me, frontFollows: frontFollows)
@@ -143,7 +143,7 @@ struct SportSettingsSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
 
-    var body: some View {
+    package var body: some View {
         content
             #if os(tvOS)
             .detailCover(item: $route, onDismiss: {
@@ -469,6 +469,20 @@ struct SportSettingsSection: View {
         .accessibilityIdentifier("settings.sport.add")
         #endif
     }
+
+    package init(
+        model: SportFollowSettingsModel,
+        me: String?,
+        frontFollows: [SportFront.Follow] = [],
+        delay: ScoreDelaySetting,
+        route: Binding<SportSettingsRoute?>
+    ) {
+        _model = ObservedObject(wrappedValue: model)
+        self.me = me
+        self.frontFollows = frontFollows
+        _delay = ObservedObject(wrappedValue: delay)
+        _route = route
+    }
 }
 
 /// Score delay: −10, the delay, +10 (C-O; only where the server keeps it). #280: one level down from Settings › Sport.
@@ -620,12 +634,12 @@ private struct FollowedNames: View {
 /// Build 2 D14 (M4 option A): a sport lifted to move: a rose ring, a deeper shadow and scale 1.03 (no scale under
 /// Reduce Motion). Not a focus look: the row is focused as well, and keeps the shared focus treatment. Also the lift of
 /// Settings › TV Guide › Categories.
-struct SportReorderLift: ViewModifier {
+package struct SportReorderLift: ViewModifier {
     /// The row is lifted (lit) to move.
-    let lit: Bool
+    package let lit: Bool
     /// #462 (1.21.0): the lift draws its own rose ring; off where the focus ring is already the lifted one's only ring
     /// (Settings › Sport's tiles: `SettingsSportHomeMetrics.tileLiftRing`).
-    var ring: Bool = true
+    package var ring: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -634,7 +648,7 @@ struct SportReorderLift: ViewModifier {
     private static let shadowRadius: CGFloat = 17
     private static let shadowY: CGFloat = 18
 
-    func body(content: Content) -> some View {
+    package func body(content: Content) -> some View {
         content
             .overlay {
                 RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
@@ -649,22 +663,27 @@ struct SportReorderLift: ViewModifier {
             .scaleEffect(lit && !reduceMotion ? Self.scale : 1)
             .pigAnimation(value: lit, moves: true)
     }
+
+    package init(lit: Bool, ring: Bool = true) {
+        self.lit = lit
+        self.ring = ring
+    }
 }
 #endif
 
-nonisolated enum SettingsSportMetrics {
+nonisolated package enum SettingsSportMetrics {
     #if os(tvOS)
-    static let tileHeight: CGFloat = 108
-    static let rowHeight: CGFloat = 84
-    static let numberWidth: CGFloat = 36
-    static let delayWidth: CGFloat = 76
-    static let badge: CGFloat = 30
+    package static let tileHeight: CGFloat = 108
+    package static let rowHeight: CGFloat = 84
+    package static let numberWidth: CGFloat = 36
+    package static let delayWidth: CGFloat = 76
+    package static let badge: CGFloat = 30
     #else
-    static let tileHeight: CGFloat = 0
-    static let rowHeight: CGFloat = 52
-    static let numberWidth: CGFloat = 0
-    static let delayWidth: CGFloat = 46
-    static let badge: CGFloat = 22
+    package static let tileHeight: CGFloat = 0
+    package static let rowHeight: CGFloat = 52
+    package static let numberWidth: CGFloat = 0
+    package static let delayWidth: CGFloat = 46
+    package static let badge: CGFloat = 22
     #endif
 }
 
@@ -734,14 +753,14 @@ private struct SportSuggestionRow: View {
 /// A followed sport: Stop following, its leagues (unless the catalogue has one), and its teams or people. Its order is
 /// set in Settings › Sport: dragged on iPhone and iPad, held and moved on the Apple TV's numbered rows (build 2 D10/D14).
 /// No Move up / Move down on this page (#317).
-struct SportFollowScreen: View {
-    @ObservedObject var model: SportFollowSettingsModel
+package struct SportFollowScreen: View {
+    @ObservedObject package var model: SportFollowSettingsModel
     /// #278: the recording rules' store (Scheduled's too), so a rule changed or removed there redraws the switches.
     private let ruleStore: RecordingsStore
-    let sport: String
-    let me: String?
+    package let sport: String
+    package let me: String?
 
-    init(model: SportFollowSettingsModel, sport: String, me: String?, frontFollows: [SportFront.Follow] = []) {
+    package init(model: SportFollowSettingsModel, sport: String, me: String?, frontFollows: [SportFront.Follow] = []) {
         self.model = model
         self.ruleStore = model.ruleStore
         self.sport = sport
@@ -757,13 +776,13 @@ struct SportFollowScreen: View {
     @State private var unfollowing: String?
     @State private var held: String?
     /// The followed teams' cached logos (the sport list has them; none: the monogram disc).
-    var frontFollows: [SportFront.Follow] = []
+    package var frontFollows: [SportFront.Follow] = []
     #if os(iOS)
     /// R9 (iPad): this page is a step beside the Settings menu; it opens the search as a step and finishes by going back.
     @Environment(\.settingsSteps) private var steps
     #endif
 
-    var body: some View {
+    package var body: some View {
         page
             .sportQuestions(questions)
             .onAppear {
@@ -1049,17 +1068,17 @@ struct SportFollowScreen: View {
 // MARK: Add a sport
 
 /// The catalogue's sports not followed yet; choosing one follows it (with its first league) and closes the list.
-struct SportAddSportScreen: View {
-    @ObservedObject var model: SportFollowSettingsModel
+package struct SportAddSportScreen: View {
+    @ObservedObject package var model: SportFollowSettingsModel
     /// The sport just followed (nil: none).
-    let done: (String?) -> Void
+    package let done: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     #if os(iOS)
     /// R9 (iPad): a step beside the Settings menu; a sport added goes back to Settings › Sport.
     @Environment(\.settingsSteps) private var steps
     #endif
 
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         DetailPage(title: "Add a sport") {
             VStack(alignment: .leading, spacing: PigSpacing.m) { list }
@@ -1104,14 +1123,19 @@ struct SportAddSportScreen: View {
             #endif
         }
     }
+
+    package init(model: SportFollowSettingsModel, done: @escaping (String?) -> Void) {
+        _model = ObservedObject(wrappedValue: model)
+        self.done = done
+    }
 }
 
 // MARK: Follow a team or person
 
 /// A search over the names the sport's followed leagues offer (deduped, any case, not followed already, up to 30).
-struct SportNameSearchScreen: View {
-    @ObservedObject var model: SportFollowSettingsModel
-    let sport: String
+package struct SportNameSearchScreen: View {
+    @ObservedObject package var model: SportFollowSettingsModel
+    package let sport: String
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
     #if os(iOS)
@@ -1119,7 +1143,7 @@ struct SportNameSearchScreen: View {
     @Environment(\.settingsSteps) private var steps
     #endif
 
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         DetailPage(title: title) {
             VStack(alignment: .leading, spacing: PigSpacing.m) { content }
@@ -1179,6 +1203,11 @@ struct SportNameSearchScreen: View {
             #endif
             dismiss()
         }
+    }
+
+    package init(model: SportFollowSettingsModel, sport: String) {
+        _model = ObservedObject(wrappedValue: model)
+        self.sport = sport
     }
 }
 

@@ -7,94 +7,108 @@ import Foundation
 // C-R card when the front page has it (its channels, the card actions and the 95 record choice), else the game's own
 // C-I channels. Pure (tests `SportFixtureTests`).
 
-nonisolated struct FixtureLeague: Equatable, Sendable {
-    struct Side: Equatable, Sendable {
-        var id: String
-        var abbr: String
-        var name: String
-        var logo: String?
-        var color: String?
+nonisolated package struct FixtureLeague: Equatable, Sendable {
+    package struct Side: Equatable, Sendable {
+        package var id: String
+        package var abbr: String
+        package var name: String
+        package var logo: String?
+        package var color: String?
         /// The team's record ("5-3", NFL), hidden with spoilers.
-        var record: String?
-        var score: String?
-        var followed: Bool
+        package var record: String?
+        package var score: String?
+        package var followed: Bool
     }
 
-    struct Game: Equatable, Identifiable, Sendable {
-        var id: String
-        var start: Double
+    package struct Game: Equatable, Identifiable, Sendable {
+        package var id: String
+        package var start: Double
         /// scheduled | live | break | done | postponed | cancelled.
-        var status: String
-        var detail: String?
+        package var status: String
+        package var detail: String?
         /// The live situation (NFL: down and distance), hidden with spoilers.
-        var situation: String?
-        var home: Side
-        var away: Side
-        var channels: [SportEventChannel]
+        package var situation: String?
+        package var home: Side
+        package var away: Side
+        package var channels: [SportEventChannel]
         /// #347: the page's `card` (C-Q, C-T): the front page's card id for this game; nil from an older server.
-        var card: String? = nil
+        package var card: String? = nil
         /// Round 50: this account's recording of the game.
-        var rec: SportRec? = nil
-        var followed: Bool { home.followed || away.followed }
-        var ongoing: Bool { status == "live" || status == "break" }
+        package var rec: SportRec? = nil
+        package var followed: Bool { home.followed || away.followed }
+        package var ongoing: Bool { status == "live" || status == "break" }
     }
 
-    struct Round: Equatable, Identifiable, Sendable {
-        var key: String
-        var label: String
-        var current: Bool
-        var games: [Game]
+    package struct Round: Equatable, Identifiable, Sendable {
+        package var key: String
+        package var label: String
+        package var current: Bool
+        package var games: [Game]
         /// NFL: "Bye: Eagles, 49ers".
-        var note: String?
-        var id: String { key }
+        package var note: String?
+        package var id: String { key }
     }
 
-    struct Row: Equatable, Sendable {
-        var id: String
-        var rank: Int?
-        var abbr: String
-        var name: String
-        var logo: String?
-        var values: [String?]
-        var followed: Bool
+    package struct Row: Equatable, Sendable {
+        package var id: String
+        package var rank: Int?
+        package var abbr: String
+        package var name: String
+        package var logo: String?
+        package var values: [String?]
+        package var followed: Bool
     }
 
-    struct Table: Equatable, Sendable {
-        var title: String?
-        var columns: [String]
-        var rows: [Row]
+    package struct Table: Equatable, Sendable {
+        package var title: String?
+        package var columns: [String]
+        package var rows: [Row]
     }
 
     /// A standings view ("Division", "Conference", "Overall", or one unnamed view) and its tables.
-    struct View: Equatable, Sendable {
-        var name: String
-        var tables: [Table]
+    package struct View: Equatable, Sendable {
+        package var name: String
+        package var tables: [Table]
     }
 
-    var league: String
-    var rounds: [Round]
-    var views: [View]
+    package var league: String
+    package var rounds: [Round]
+    package var views: [View]
     /// The NFL lists the away team first ("Packers at Lions").
-    var awayFirst = false
+    package var awayFirst = false
     /// Round 50: the answer's strip, counts, off-season and spoiler fields.
-    var skeleton = SportSkeletonFields()
+    package var skeleton = SportSkeletonFields()
+
+    package init(
+        league: String,
+        rounds: [Round],
+        views: [View],
+        awayFirst: Bool = false,
+        skeleton: SportSkeletonFields = SportSkeletonFields()
+    ) {
+        self.league = league
+        self.rounds = rounds
+        self.views = views
+        self.awayFirst = awayFirst
+        self.skeleton = skeleton
+    }
 }
 
-nonisolated enum FixtureText {
+nonisolated package enum FixtureText {
     /// Only same-server logo-cache paths (as `cachedLogo`).
-    static func cached(_ logo: String?) -> String? {
+    package static func cached(_ logo: String?) -> String? {
         logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
     }
 
     /// A followed name matches a team by its name, full name or abbreviation, any case.
-    static func follows(_ names: [String], name: String?, full: String?, abbr: String) -> Bool {
+    package static func follows(_ names: [String], name: String?, full: String?, abbr: String) -> Bool {
         let wanted = Set(names.map { $0.lowercased() })
         return [name, full, abbr].compactMap { $0?.lowercased() }.contains { wanted.contains($0) }
     }
 
     // MARK: From the NFL page (C-Q)
 
-    static func nfl(_ page: NFLPage, following: [String], spoilerFree: Bool) -> FixtureLeague {
+    package static func nfl(_ page: NFLPage, following: [String], spoilerFree: Bool) -> FixtureLeague {
         func side(_ s: NFLGame.Side, game: NFLGame) -> FixtureLeague.Side {
             let team = page.teams[s.abbr]
             return FixtureLeague.Side(id: s.abbr, abbr: s.abbr, name: team?.name ?? s.abbr, logo: cached(team?.logo),
@@ -134,7 +148,7 @@ nonisolated enum FixtureText {
 
     // MARK: From a C-T page
 
-    static func league(_ page: LeaguePage, league: String, following: [String], spoilerFree: Bool) -> FixtureLeague {
+    package static func league(_ page: LeaguePage, league: String, following: [String], spoilerFree: Bool) -> FixtureLeague {
         func isFollowed(_ id: String?, abbr: String) -> Bool {
             if let id, id == page.following { return true }
             let team = id.flatMap { page.teams[$0] }
@@ -170,13 +184,13 @@ nonisolated enum FixtureText {
     }
 
     /// A standings value as drawn: ESPN's text, except a percentage, to one decimal ("137.200" → "137.2", #211).
-    static func standingValue(_ value: String?, key: String) -> String? {
+    package static func standingValue(_ value: String?, key: String) -> String? {
         guard key == "percentage", let value, let number = Double(value.trimmingCharacters(in: .whitespaces)) else { return value }
         return String(format: "%.1f", number)
     }
 
     /// The detail as it may be drawn: before the start none; with spoilers hidden only neutral words ("Live", "Played").
-    static func detail(_ detail: String?, status: String, spoilerFree: Bool) -> String? {
+    package static func detail(_ detail: String?, status: String, spoilerFree: Bool) -> String? {
         switch status {
         case "scheduled": return nil
         case "postponed": return "Postponed"
@@ -196,37 +210,37 @@ nonisolated enum FixtureText {
     // MARK: Choices
 
     /// The round the page opens on: the current one, else the last.
-    static func openingRound(_ league: FixtureLeague) -> String? {
+    package static func openingRound(_ league: FixtureLeague) -> String? {
         (league.rounds.first(where: \.current) ?? league.rounds.last)?.key
     }
 
     /// The round shown: the chosen one while the answer still has it, else the opening one.
-    static func round(_ chosen: String?, in league: FixtureLeague) -> FixtureLeague.Round? {
+    package static func round(_ chosen: String?, in league: FixtureLeague) -> FixtureLeague.Round? {
         if let chosen, let round = league.rounds.first(where: { $0.key == chosen }) { return round }
         let key = openingRound(league)
         return league.rounds.first { $0.key == key }
     }
 
     /// The standings view shown: the chosen one while the league has it, else the first.
-    static func view(_ chosen: String?, in league: FixtureLeague) -> FixtureLeague.View? {
+    package static func view(_ chosen: String?, in league: FixtureLeague) -> FixtureLeague.View? {
         league.views.first { $0.name == chosen } ?? league.views.first
     }
 
     /// The followed team's table first (the rest in the order sent).
-    static func tables(_ view: FixtureLeague.View) -> [FixtureLeague.Table] {
+    package static func tables(_ view: FixtureLeague.View) -> [FixtureLeague.Table] {
         view.tables.filter { $0.rows.contains(where: \.followed) } + view.tables.filter { !$0.rows.contains(where: \.followed) }
     }
 
     /// A table group under the standings' buttons.
-    struct TableGroup: Equatable, Sendable {
-        var name: String
-        var tables: [FixtureLeague.Table]
+    package struct TableGroup: Equatable, Sendable {
+        package var name: String
+        package var tables: [FixtureLeague.Table]
     }
 
     /// The view's tables in groups of at most `size`, so every table is a button press away: up to `size` tables are one
     /// group; more go by their title's first word ("AFC East" → AFC, the followed team's group first), and a group still
     /// too big, or tables without such titles, in runs of `size` ("Tables 5–8").
-    static func groups(_ view: FixtureLeague.View, size: Int = 4) -> [TableGroup] {
+    package static func groups(_ view: FixtureLeague.View, size: Int = 4) -> [TableGroup] {
         let all = tables(view)
         guard all.count > size else { return [TableGroup(name: "", tables: all)] }
         var named: [TableGroup] = []
@@ -245,7 +259,7 @@ nonisolated enum FixtureText {
     /// The game's C-R card on the front page (same league, both teams named, starting within 90 minutes), whose channels
     /// and actions Watch and Record use; nil when the front page has none. #347: a game with a `card` is that card or
     /// none (exactly; the name-and-time match is only for a game without one, from an older server).
-    static func card(for game: FixtureLeague.Game, league: String, in front: SportFront?) -> SportsGame? {
+    package static func card(for game: FixtureLeague.Game, league: String, in front: SportFront?) -> SportsGame? {
         guard let front else { return nil }
         if let id = game.card { return front.game(id) }
         return front.games.first { card in
@@ -260,7 +274,7 @@ nonisolated enum FixtureText {
     }
 
     /// A game without a C-R card as a C-I event on its own channels, so Watch and Record still work.
-    static func event(_ game: FixtureLeague.Game, league: String) -> SportEvent {
+    package static func event(_ game: FixtureLeague.Game, league: String) -> SportEvent {
         let start = game.channels.compactMap(\.startTime).min() ?? game.start
         let end = game.channels.compactMap(\.endTime).max() ?? (game.start + 3 * 3600 * 1000)
         return SportEvent(id: "\(league):\(game.id)", title: "\(game.home.name) v \(game.away.name)", league: league,

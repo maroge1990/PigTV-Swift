@@ -86,8 +86,8 @@ nonisolated enum TuningText {
 }
 
 /// #6: a mid-play wait for data, so a stall reads as buffering rather than a frozen app.
-struct BufferingPill: View {
-    var body: some View {
+package struct BufferingPill: View {
+    package var body: some View {
         HStack(spacing: PigSpacing.s) {
             ProgressView()
             Text("Buffering…").font(.headline)
@@ -99,16 +99,18 @@ struct BufferingPill: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Buffering")
     }
+
+    package init() {}
 }
 
 /// #348: "Sportsnet Event has nothing on · Playing Sportsnet One": a short, non-blocking pill at the top of the player
 /// (BufferingPill's look) for `seconds`, read by VoiceOver once; it takes no touch, press or focus and has no button.
-struct FallbackNotice: View {
-    @ObservedObject var playback: PlaybackModel
-    static let seconds: Double = 4
+package struct FallbackNotice: View {
+    @ObservedObject package var playback: PlaybackModel
+    package static let seconds: Double = 4
     @State private var shown: String?
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let shown {
                 HStack(spacing: PigSpacing.s) {
@@ -139,6 +141,10 @@ struct FallbackNotice: View {
             try? await Task.sleep(for: .seconds(Self.seconds))
             if !Task.isCancelled { shown = nil }
         }
+    }
+
+    package init(playback: PlaybackModel) {
+        _playback = ObservedObject(wrappedValue: playback)
     }
 }
 
@@ -177,12 +183,12 @@ enum TuningMetrics {
 /// 1.12.0 (item 4, T17; TC1): one card, two contents (`TuningCardContent`), its rows always in this order: identity row,
 /// middle, timing row, grey line, spinner + "Tuning…" (or "Reconnecting…"), then the slow-start line. No "Next" row. On
 /// Apple TV nothing is drawn under it (TC4: Menu/Back closes the player; the call site makes the card hold the focus).
-struct TuningCard: View {
-    @ObservedObject var playback: PlaybackModel
-    let browse: BrowseModel?
+package struct TuningCard: View {
+    @ObservedObject package var playback: PlaybackModel
+    package let browse: BrowseModel?
     /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
-    var sportEventID: String? = nil
-    let message: String
+    package var sportEventID: String? = nil
+    package let message: String
     @State private var shownAt = Date()
 
     /// TC2/TC3 from cached data only (no network wait): the Sport answer as the player's Live games rows read it.
@@ -197,7 +203,7 @@ struct TuningCard: View {
                                       labels: browse.sportFront.labels, channel: playback.channel.name, programme: programme)
     }
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(spacing: PlayerMetrics.tuningPadding * 0.375) {
                 switch content(at: context.date) {
@@ -228,6 +234,13 @@ struct TuningCard: View {
         // #349, UI tests only: the card's identity (when it first appeared), so a test sees a rebuilt card.
         .modifier(TuningCardProbe(shownAt: shownAt))
         #endif
+    }
+
+    package init(playback: PlaybackModel, browse: BrowseModel?, sportEventID: String? = nil, message: String) {
+        _playback = ObservedObject(wrappedValue: playback)
+        self.browse = browse
+        self.sportEventID = sportEventID
+        self.message = message
     }
 }
 
@@ -513,69 +526,69 @@ struct PlayerRowPanel: ViewModifier {
 }
 
 /// #334 (D-67): one live game in the player's list, as drawn. Pure (`PlayerGames`, tests `PlayerGamesTests`).
-nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
-    struct Side: Equatable, Sendable {
-        let name: String
+nonisolated package struct PlayerGame: Equatable, Identifiable, Sendable {
+    package struct Side: Equatable, Sendable {
+        package let name: String
         /// The competitor's abbreviation, else the first three letters of its name in capitals.
-        let code: String
+        package let code: String
         /// A same-server logo path, or nil (the monogram disc).
-        let logo: String?
+        package let logo: String?
         /// Nil: no score drawn (hidden, recording, no scores feed, or none sent).
-        let score: String?
+        package let score: String?
         /// L1 (live switcher, 14 Dec 2026): the TV switcher's name, ESPN's short name ("Eagles"), else the abbreviation,
         /// else the name (`SportsGame.Competitor.switcherName`).
-        var shortName: String? = nil
+        package var shortName: String? = nil
         /// L1: this side has the ball (NFL, the served `situation.possession`, while play is on).
-        var possession = false
+        package var possession = false
 
         /// The name the TV switcher's rows draw.
-        var switcherName: String { shortName ?? name }
+        package var switcherName: String { shortName ?? name }
     }
 
-    let game: SportsGame
-    let league: String
+    package let game: SportsGame
+    package let league: String
     /// Where the game is up to ("Q4 0:17", "2nd half 67'", "On air · starts 3:10 pm", "LIVE").
-    let clock: String
+    package let clock: String
     /// Both competitors in the server's order; nil for a game without two (a race): its title and clock only.
-    let sides: [Side]?
+    package let sides: [Side]?
     /// The household has a schedule for it: no score is drawn (D-66). The mark comes from `recordingStatus`.
-    let recording: Bool
+    package let recording: Bool
     /// S1, N7 (D-85): under way (the red dot and red clock); false for coverage on air before play (grey, no dot).
-    var live: Bool = true
+    package var live: Bool = true
     /// S4: the sides the household follows (the follow tint and a star after the name).
-    var followedSides: [Int] = []
+    package var followedSides: [Int] = []
     /// The channel it plays on now (the status column's detail: "League · channel"): the playable airing's, not the
     /// first listed (Codex review of 465, finding 5).
-    var channel: String? = nil
+    package var channel: String? = nil
     /// Codex review of 465 (finding 3): the schedule's status ("scheduled", "waiting", "recording", "completed"); the mark
     /// and the spoken words come from it: a ring when set, the words while waiting, filled only while it captures.
-    var recordingStatus: String? = nil
+    package var recordingStatus: String? = nil
     /// L2: the competition badge, as on the Sport home tiles (`SportRowTile.badge`, `badgeColorName`); nil: none.
-    var badge: String? = nil
-    var badgeColor: String? = nil
+    package var badge: String? = nil
+    package var badgeColor: String? = nil
 
-    var id: String { game.id }
+    package var id: String { game.id }
 
     /// The rose mark in the row's corner, from the schedule's status.
-    var recordingMark: PigRecordingState? { PigScheduleMark.state(status: recordingStatus) }
+    package var recordingMark: PigRecordingState? { PigScheduleMark.state(status: recordingStatus) }
     /// What the row says about its recording ("Set to record", "Waiting to record", "Recording").
-    var recordingWords: String? { PigScheduleMark.words(status: recordingStatus) }
+    package var recordingWords: String? { PigScheduleMark.words(status: recordingStatus) }
 
     /// Q7 C (D-85): the status column: the clock (red with the dot while live), then "League · channel", or
     /// "League · Watching" for the game playing.
-    func status(playing: Bool) -> SportSkeletonStatus {
+    package func status(playing: Bool) -> SportSkeletonStatus {
         SportSkeletonStatus(text: Self.statusText(clock, live: live), tone: live ? .live : .upcoming,
                             detail: Self.statusDetail(league: league, channel: channel, playing: playing))
     }
 
     /// Codex review of 478 (finding E): a waiting schedule says so above the sides ("Waiting to record"), so the status
     /// column keeps the channel that will play the game.
-    var waitingLine: String? { recordingStatus == "waiting" ? PigScheduleMark.waitingWords : nil }
+    package var waitingLine: String? { recordingStatus == "waiting" ? PigScheduleMark.waitingWords : nil }
 
     /// The status column's first line. Codex review of 465 (finding 6): the column is 124 pt on touch, so coverage on air
     /// before play says "Starts 3:10 pm" (it was "On air · starts 3:10 pm", clipped); N2: the Sport fallback word in
     /// sentence case.
-    static func statusText(_ clock: String, live: Bool) -> String {
+    package static func statusText(_ clock: String, live: Bool) -> String {
         if clock.caseInsensitiveCompare("live") == .orderedSame { return "Live" }
         guard !live, let range = clock.range(of: "starts ", options: .caseInsensitive) else { return clock }
         let rest = clock[range.upperBound...]
@@ -585,11 +598,37 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
     /// The status column's detail. "Watching" leads for the game playing, so a truncated line never loses it (finding 6);
     /// otherwise the league and the channel it plays on, also while its schedule waits (that is `waitingLine`, Codex
     /// review of 478, finding E).
-    static func statusDetail(league: String, channel: String?, playing: Bool) -> String {
+    package static func statusDetail(league: String, channel: String?, playing: Bool) -> String {
         if playing { return ["Watching", league].joined(separator: " · ") }
         return [league, channel].compactMap { $0 }.joined(separator: " · ")
     }
-    var title: String { game.title }
+    package var title: String { game.title }
+
+    package init(
+        game: SportsGame,
+        league: String,
+        clock: String,
+        sides: [Side]?,
+        recording: Bool,
+        live: Bool = true,
+        followedSides: [Int] = [],
+        channel: String? = nil,
+        recordingStatus: String? = nil,
+        badge: String? = nil,
+        badgeColor: String? = nil
+    ) {
+        self.game = game
+        self.league = league
+        self.clock = clock
+        self.sides = sides
+        self.recording = recording
+        self.live = live
+        self.followedSides = followedSides
+        self.channel = channel
+        self.recordingStatus = recordingStatus
+        self.badge = badge
+        self.badgeColor = badgeColor
+    }
 }
 
 /// #334 (D-67): a live play started from Sport lists the live games instead of the channels: the Sport front page's
@@ -597,13 +636,13 @@ nonisolated struct PlayerGame: Equatable, Identifiable, Sendable {
 /// followed games first, each group in the answer's order. Scores follow D-66: hidden when the household hides them
 /// (or the preference is unknown), when the game is being recorded, without the scores feed, or when the server sent
 /// none (fail closed).
-nonisolated enum PlayerGames {
-    static let header = "Live games"
-    static let channelsHeader = "Channels"
-    static let noOthers = "No other games live"
+nonisolated package enum PlayerGames {
+    package static let header = "Live games"
+    package static let channelsHeader = "Channels"
+    package static let noOthers = "No other games live"
 
     /// A game picked from the list is no longer on air on its channel.
-    static func notOnAir(_ title: String) -> String { "\(title) isn’t on air now" }
+    package static func notOnAir(_ title: String) -> String { "\(title) isn’t on air now" }
 
     /// `hidden`: the screen's decision (`SportSpoilers.hidden`, from the account's preference); the answer's own switch
     /// still hides here. `labels`: the catalogue's league names.
@@ -613,7 +652,7 @@ nonisolated enum PlayerGames {
     /// in the household's order. Within the followed group and the rest, games take that order; ties and older servers
     /// (nil) keep the feed's order. The production callers (`current`, `TopShelfGames`) pass
     /// the answer's `SportFront.sportOrder`.
-    static func list(_ front: SportFront?, hidden: Bool, labels: [String: String] = [:], sportOrder: [String]? = nil,
+    package static func list(_ front: SportFront?, hidden: Bool, labels: [String: String] = [:], sportOrder: [String]? = nil,
                      calendar: Calendar = .current, now: Date = Date()) -> [PlayerGame] {
         guard let front else { return [] }
         let live = front.games.filter {
@@ -628,7 +667,7 @@ nonisolated enum PlayerGames {
 
     /// Rule 48: the games in the server's sport order (by league, else the league's sport), stable: the feed's order for
     /// ties and for games the order does not name (after those it does).
-    static func ordered(_ games: [SportsGame], sportOrder: [String]?, sportOf: [String: String] = [:]) -> [SportsGame] {
+    package static func ordered(_ games: [SportsGame], sportOrder: [String]?, sportOf: [String: String] = [:]) -> [SportsGame] {
         guard let sportOrder, !sportOrder.isEmpty else { return games }
         func rank(_ game: SportsGame) -> Int {
             if let index = sportOrder.firstIndex(of: game.league) { return index }
@@ -641,7 +680,7 @@ nonisolated enum PlayerGames {
         }.map(\.element)
     }
 
-    static func row(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String] = [:],
+    package static func row(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String] = [:],
                     calendar: Calendar = .current, now: Date = Date()) -> PlayerGame {
         let recording = game.recording != nil
         let withheld = hidden || recording
@@ -669,12 +708,12 @@ nonisolated enum PlayerGames {
     /// Where the game is up to. L2: at a break, its served words ("Half", "End Q1", "HT"), else "Break": never the clock
     /// it stopped on ("Q2 0:00", photo 13 Dec 2026). 1.12.0 (fix 5): `SportFrontText.cardClock` (the Sport home tiles) does
     /// that itself now, so this is the same line.
-    static func clock(_ game: SportsGame, in front: SportFront, hidden: Bool, calendar: Calendar = .current) -> String {
+    package static func clock(_ game: SportsGame, in front: SportFront, hidden: Bool, calendar: Calendar = .current) -> String {
         SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
     }
 
     /// L1: the competitor id with the ball: NFL, while play is on, from the served `situation.possession`.
-    static func possession(_ game: SportsGame) -> String? {
+    package static func possession(_ game: SportsGame) -> String? {
         guard game.family == .americanFootball, game.status == "live",
               let holder = game.situation?.possession, !holder.isEmpty else { return nil }
         return holder
@@ -682,7 +721,7 @@ nonisolated enum PlayerGames {
 
     /// L4 (live switcher, Mark 13 Dec 2026): the Apple TV's Live games rows: every live game but the one playing (the same
     /// match on its other channels is This game). The pill's count is `liveCount` of these.
-    static func switcherGames(_ games: [PlayerGame], playing: Int?) -> [PlayerGame] {
+    package static func switcherGames(_ games: [PlayerGame], playing: Int?) -> [PlayerGame] {
         guard let playing, games.indices.contains(playing) else { return games }
         let id = games[playing].id
         return games.filter { $0.id != id }
@@ -691,31 +730,31 @@ nonisolated enum PlayerGames {
     /// L4: the row Live games opens on: the game next to the one playing in list order (the one after it, or before it
     /// when it was last), with the one playing left out; the first when no game in the list is playing. Replaces K4 for
     /// Live games.
-    static func switcherOpeningRow(playing: Int?, count: Int) -> Int {
+    package static func switcherOpeningRow(playing: Int?, count: Int) -> Int {
         guard let playing, count > 0 else { return 0 }
         return min(max(0, playing), count - 1)
     }
 
     /// The competitor's abbreviation, else the first three letters (or digits) of its name in capitals.
-    static func code(_ team: SportsGame.Competitor) -> String {
+    package static func code(_ team: SportsGame.Competitor) -> String {
         if let abbreviation = team.abbreviation { return abbreviation }
         let letters = String(team.name.filter { $0.isLetter || $0.isNumber }.prefix(3)).uppercased()
         return letters.isEmpty ? "?" : letters
     }
 
     /// A badge without a logo shows the team code ("GB"), as the row does, not the name's initials ("GP").
-    static func monogram(_ side: PlayerGame.Side) -> String { side.code }
+    package static func monogram(_ side: PlayerGame.Side) -> String { side.code }
 
     /// L1 (the switcher's game peek), #464 (the iPad's Live games rows): "21 – 17" when the row draws both scores, else
     /// "v" (Scores off, a recording, none sent: D-66).
-    static func switcherScore(_ sides: [PlayerGame.Side]) -> String {
+    package static func switcherScore(_ sides: [PlayerGame.Side]) -> String {
         guard sides.count == 2, let home = sides[0].score, let away = sides[1].score else { return PlayerRecordingScore.hiddenMark }
         return "\(home) – \(away)"
     }
 
     /// The row of the game playing: the event the play began with, else the game whose preferred channel is the one
     /// playing, else one that is on it at all.
-    static func playing(_ games: [PlayerGame], eventID: String?, channelID: String?) -> Int? {
+    package static func playing(_ games: [PlayerGame], eventID: String?, channelID: String?) -> Int? {
         if let eventID, let index = games.firstIndex(where: { $0.id == eventID || SportFrontText.event($0.game)?.id == eventID }) {
             return index
         }
@@ -725,12 +764,12 @@ nonisolated enum PlayerGames {
     }
 
     /// The section that lists the channels of the game playing ("Watch another channel" inside the player, #348).
-    static let gameChannelsHeader = "Other channels"
+    package static let gameChannelsHeader = "Other channels"
 
     /// #348: the channels of the game playing, as its C-I event lists them (best first), when it has more than one: the
     /// Other channels section. A play not from Sport, or a game on one channel, has none.
     @MainActor
-    static func gameChannels(sportPlay: SportPlay?, zapList: [Channel]) -> [Channel] {
+    package static func gameChannels(sportPlay: SportPlay?, zapList: [Channel]) -> [Channel] {
         guard sportPlay != nil, zapList.count > 1 else { return [] }
         return zapList
     }
@@ -739,7 +778,7 @@ nonisolated enum PlayerGames {
     /// other channels and the other live games are separate lists, no longer one list under two sub-headers): Other
     /// channels when the game is on more than one, Live games when a game other than the one playing is live.
     @MainActor
-    static func sections(_ games: [PlayerGame], playing: Int?, gameChannels: [Channel]) -> [PlayerListSection] {
+    package static func sections(_ games: [PlayerGame], playing: Int?, gameChannels: [Channel]) -> [PlayerListSection] {
         var result: [PlayerListSection] = []
         if games.indices.contains(where: { $0 != playing }) { result.append(.liveGames) }
         if gameChannels.count > 1 { result.append(.otherChannels) }
@@ -748,14 +787,14 @@ nonisolated enum PlayerGames {
 
     /// The section a list opens on: the one asked for when it has somewhere to go, else the other one; nil when
     /// neither has (the list stays closed and the player says `noOthers`).
-    static func openingSection(_ available: [PlayerListSection],
+    package static func openingSection(_ available: [PlayerListSection],
                                preferred: PlayerListSection = .liveGames) -> PlayerListSection? {
         available.contains(preferred) ? preferred : available.first
     }
 
     /// The TV's Left/Right in the open list: the section beside the open one in the heading's order (Live games, then
     /// Other channels), in the direction pressed, when it has somewhere to go; nil at the end or with nowhere to go.
-    static func neighbour(of current: PlayerListSection, step: Int,
+    package static func neighbour(of current: PlayerListSection, step: Int,
                           in available: [PlayerListSection]) -> PlayerListSection? {
         let order = PlayerListSection.order
         guard let index = order.firstIndex(of: current) else { return nil }
@@ -769,13 +808,13 @@ nonisolated enum PlayerGames {
 
     /// The TV heading's tabs: the sections with somewhere to go, and the open one even if it has emptied since it opened
     /// (Codex review of #373: the heading never hides the section shown or the one Left/Right still reaches).
-    static func tabs(open: PlayerListSection, available: [PlayerListSection]) -> [PlayerListSection] {
+    package static func tabs(open: PlayerListSection, available: [PlayerListSection]) -> [PlayerListSection] {
         PlayerListSection.order.filter { $0 == open || available.contains($0) }
     }
 
     /// The row a section opens on: Other channels on the channel playing, Live games on the game playing, else the first.
     @MainActor
-    static func openingRow(section: PlayerListSection, gameChannels: [Channel], playingChannel: String,
+    package static func openingRow(section: PlayerListSection, gameChannels: [Channel], playingChannel: String,
                            playingGame: Int?) -> Int {
         switch section {
         case .otherChannels: gameChannels.firstIndex { $0.id == playingChannel } ?? 0
@@ -784,16 +823,16 @@ nonisolated enum PlayerGames {
     }
 
     /// The heading's count: the games under way (coverage on air before play is not counted).
-    static func liveCount(_ games: [PlayerGame]) -> Int { games.filter(\.live).count }
+    package static func liveCount(_ games: [PlayerGame]) -> Int { games.filter(\.live).count }
 
     /// Q7 C (D-85): the open list's heading: "Live games · 3 live" (the count of games under way), else its title.
-    static func heading(_ section: PlayerListSection, live: Int?) -> String {
+    package static func heading(_ section: PlayerListSection, live: Int?) -> String {
         guard section == .liveGames, let live, live > 0 else { return title(section) }
         return "\(header) · \(live) live"
     }
 
     /// The section's title (the panel's and the TV list's heading, the touch player's pill).
-    static func title(_ section: PlayerListSection) -> String {
+    package static func title(_ section: PlayerListSection) -> String {
         switch section {
         case .otherChannels: gameChannelsHeader
         case .liveGames: header
@@ -804,11 +843,11 @@ nonisolated enum PlayerGames {
 /// The player's two lists for a play from Sport (Mark, 8 Dec 2026): the other channels of the game playing (alternative
 /// coverage, #348), and the other live games with their scores (#334). Each is its own list: the touch player opens
 /// each from its own pill, the TV's list switches between them with Left/Right.
-nonisolated enum PlayerListSection: Hashable, Sendable {
+nonisolated package enum PlayerListSection: Hashable, Sendable {
     case liveGames, otherChannels
 
     /// The heading's order, left to right.
-    static let order: [PlayerListSection] = [.liveGames, .otherChannels]
+    package static let order: [PlayerListSection] = [.liveGames, .otherChannels]
 }
 
 /// The TV list's heading for a play from Sport. Q7 C (D-85): the sections as pills (the open one on the rose selection
@@ -883,7 +922,7 @@ struct PlayerGamesReader<Content: View>: View {
 
 extension PlayerGames {
     /// The list from the models as they are now (the TV player's remote reads it at the moment of a press).
-    @MainActor static func current(front: SportFrontModel, preferences: F1PageModel) -> [PlayerGame] {
+    @MainActor package static func current(front: SportFrontModel, preferences: F1PageModel) -> [PlayerGame] {
         let hidden = SportSpoilers.hidden(preference: preferences.hidesSpoilers, answer: front.front?.spoilerFree, page: false)
         return list(front.front, hidden: hidden, labels: front.labels, sportOrder: front.front?.sportOrder)
     }
@@ -976,16 +1015,16 @@ extension AppModel {
 /// they hide after 4 idle seconds unless playback is paused or a panel (the
 /// channel list, Go to number) is open. Dragging the scrub bar counts as
 /// input, so the controls never hide under the finger.
-nonisolated enum PlayerChromeTimer {
-    static let idle: TimeInterval = 4
+nonisolated package enum PlayerChromeTimer {
+    package static let idle: TimeInterval = 4
 
     /// Visibility after a tap on the picture (taps on PigTV's own buttons
     /// never reach it).
-    static func afterTap(visible: Bool) -> Bool { !visible }
+    package static func afterTap(visible: Bool) -> Bool { !visible }
 
     /// `held` (Codex review of 406): a finger is down on one of the player's controls or scrubbing: the controls stay
     /// until it lifts (idle counts from then: `PlayerControlHold.lastInput`).
-    static func shouldHide(visible: Bool, lastInput: Date, now: Date, paused: Bool, panelOpen: Bool, held: Bool = false) -> Bool {
+    package static func shouldHide(visible: Bool, lastInput: Date, now: Date, paused: Bool, panelOpen: Bool, held: Bool = false) -> Bool {
         visible && !paused && !panelOpen && !held && now.timeIntervalSince(lastInput) >= idle
     }
 }
@@ -1005,55 +1044,55 @@ nonisolated enum LiveCatchUp {
     }
 }
 
-nonisolated struct PlayerSeekWindow: Equatable, Sendable {
-    var start: Double
-    var end: Double
-    var current: Double
+nonisolated package struct PlayerSeekWindow: Equatable, Sendable {
+    package var start: Double
+    package var end: Double
+    package var current: Double
     /// A live playlist (no end): only then is a play held back from the end (build 57, Codex review of 56).
-    var live: Bool = true
+    package var live: Bool = true
     /// How far behind the live edge a live play is held (build 56). Some providers deliver in bursts with pauses of up
     /// to ~16 s, and a healthy one fell 18.3 s behind (server FINDINGS FR-8); AVPlayer's default start, about three
     /// target durations (~12 s), runs dry in one. The server calls a feed lost at 24 s, before this runs out.
     /// Since build 72 (#7, D-36) a play builds this hold at `LiveCatchUp.slowRate` instead of starting with it.
-    static let liveOffset: Double = 30
+    package static let liveOffset: Double = 30
     /// Within this many seconds of the end reads as live (as on the TV): the held offset plus slack.
-    static let liveMargin: Double = liveOffset + 10
+    package static let liveMargin: Double = liveOffset + 10
 
     /// The furthest a seek goes: for a live playlist the held offset from the end, never before the window's
     /// start; for one that ends (a finite source), the end itself.
-    static func liveTarget(start: Double, end: Double, live: Bool) -> Double { live ? max(start, end - liveOffset) : end }
+    package static func liveTarget(start: Double, end: Double, live: Bool) -> Double { live ? max(start, end - liveOffset) : end }
 
     /// Nil when there is nothing meaningful to scrub (under 5 s, or not finite).
-    init?(start: Double, end: Double, current: Double, live: Bool = true) {
+    package init?(start: Double, end: Double, current: Double, live: Bool = true) {
         guard start.isFinite, end.isFinite, current.isFinite, end - start > 5 else { return nil }
         self.start = start; self.end = end; self.current = current; self.live = live
     }
 
-    var duration: Double { end - start }
+    package var duration: Double { end - start }
     /// Where the picture is, 0…1 through the window.
-    var fraction: Double { Self.clamp((current - start) / duration) }
-    func time(at fraction: Double) -> Double { start + Self.clamp(fraction) * duration }
-    func behindLive(at fraction: Double) -> Double { max(0, end - time(at: fraction)) }
-    func isLive(at fraction: Double) -> Bool { behindLive(at: fraction) <= Self.liveMargin }
+    package var fraction: Double { Self.clamp((current - start) / duration) }
+    package func time(at fraction: Double) -> Double { start + Self.clamp(fraction) * duration }
+    package func behindLive(at fraction: Double) -> Double { max(0, end - time(at: fraction)) }
+    package func isLive(at fraction: Double) -> Bool { behindLive(at: fraction) <= Self.liveMargin }
     /// The target of a ±seconds skip, clamped to the window and never nearer the edge than the held offset. A play still
     /// building its hold (nearer the edge than the offset, build 72) is never moved back by a forward skip.
-    func skipTarget(_ seconds: Double) -> Double {
+    package func skipTarget(_ seconds: Double) -> Double {
         min(max(current + seconds, start), max(current, Self.liveTarget(start: start, end: end, live: live)))
     }
     /// Where a scrub released at `fraction` lands: never nearer the edge than the held offset, and, for a play still
     /// building its hold, never further forward than where it is (#159).
-    func scrubTarget(at fraction: Double) -> Double {
+    package func scrubTarget(at fraction: Double) -> Double {
         min(time(at: fraction), max(current, Self.liveTarget(start: start, end: end, live: live)))
     }
 
     /// A drag's x position on a track `width` wide → fraction.
-    static func fraction(forX x: Double, width: Double) -> Double {
+    package static func fraction(forX x: Double, width: Double) -> Double {
         guard width > 0 else { return 0 }
         return clamp(x / width)
     }
 
     /// "Live", or "2:15 behind live" / "1 h 05 min behind live" (S1, N2: sentence case).
-    func readout(at fraction: Double) -> String {
+    package func readout(at fraction: Double) -> String {
         isLive(at: fraction) ? "Live" : "\(PlayerTimeMath.behindText(behindLive(at: fraction))) behind live"
     }
 

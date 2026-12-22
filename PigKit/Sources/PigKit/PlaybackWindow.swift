@@ -10,9 +10,9 @@ import AVKit
 /// The orientations the app allows right now (`policy`). An iPad: everything. An iPhone (Mark, TestFlight 504): portrait,
 /// except the full-screen player (landscape only) and the TV Guide tab (it may turn). The Info.plist's iPhone keys keep
 /// landscape listed so those two can turn; this mask narrows it everywhere else.
-enum OrientationLock {
-    static var mask: UIInterfaceOrientationMask = launchMask
-    static var defaultMask: UIInterfaceOrientationMask { policy(phone: isPhone, player: false, guide: false) }
+package enum OrientationLock {
+    package static var mask: UIInterfaceOrientationMask = launchMask
+    package static var defaultMask: UIInterfaceOrientationMask { policy(phone: isPhone, player: false, guide: false) }
     /// The mask at launch. A UI test that opens straight into a player (`PIGTV_UI_TEST_SCREEN` player…, recording-…)
     /// launches as a player is shown, in landscape: a portrait launch turned by the player reports its elements' frames
     /// in the portrait space (TouchPlayerButtonsUITests), unlike any viewer's phone, which turns as the player opens.
@@ -31,7 +31,7 @@ enum OrientationLock {
         #endif
         return defaultMask
     }
-    static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    package static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     /// The TV Guide tab is the one showing (`LibraryView`).
     private static var guideShowing = false
     /// A Guide UI test screen: the Guide shows throughout (`launchMask`).
@@ -41,17 +41,17 @@ enum OrientationLock {
 
     /// 1.6.1 (B2): whether a Guide test screen's hold stays after the Guide reports `showing`: until it first shows.
     /// Pure (tests `OrientationLockTests`).
-    nonisolated static func fixtureHolds(_ holds: Bool, guideShowing showing: Bool) -> Bool { holds && !showing }
+    nonisolated package static func fixtureHolds(_ holds: Bool, guideShowing showing: Bool) -> Bool { holds && !showing }
 
     /// The orientations allowed. Pure (tests `OrientationLockTests`).
-    nonisolated static func policy(phone: Bool, player: Bool, guide: Bool) -> UIInterfaceOrientationMask {
+    nonisolated package static func policy(phone: Bool, player: Bool, guide: Bool) -> UIInterfaceOrientationMask {
         guard phone else { return .all }
         if player { return .landscape }
         return guide ? .allButUpsideDown : .portrait
     }
 
     /// A player went full screen: turn the phone to landscape however it is held.
-    static func landscape() {
+    package static func landscape() {
         guard isPhone else { return }
         trackDevice()
         playerShowing = true
@@ -61,7 +61,7 @@ enum OrientationLock {
 
     /// The player closed: back to what the page under it allows. On the TV Guide a phone held sideways stays
     /// sideways; anywhere else it turns back to portrait.
-    static func release() {
+    package static func release() {
         guard isPhone else { return }
         playerShowing = false
         leavingPlayer = true
@@ -69,7 +69,7 @@ enum OrientationLock {
     }
 
     /// The TV Guide tab came into view or went out of it.
-    static func guide(showing: Bool) {
+    package static func guide(showing: Bool) {
         guard isPhone else { return }
         // 1.6.1 (B2): a Guide test screen holds the Guide's mask only until its Guide first reports itself showing; from
         // then on other tabs turn the phone upright as they do for a viewer
@@ -127,11 +127,11 @@ enum OrientationLock {
 
     /// #336: the geometry request's error handler. UIKit may call it on any queue, so it is nonisolated and touches no
     /// UI state: a refused rotation leaves the phone as it is held, which is all that can be done.
-    nonisolated static func geometryUpdateFailed(_ error: Error) {}
+    nonisolated package static func geometryUpdateFailed(_ error: Error) {}
 }
 
-final class PigTVAppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication,
+final package class PigTVAppDelegate: NSObject, UIApplicationDelegate {
+    package func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // Picture in Picture reads as unsupported until the audio session's
         // category is playback, and NativePlayer sets PiP up when its view is
@@ -146,14 +146,14 @@ final class PigTVAppDelegate: NSObject, UIApplicationDelegate {
 
     /// Offline downloads: iOS woke (or relaunched) the app because the downloads session has news; the session's delegate
     /// calls `completionHandler` once it has handled it all.
-    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+    package func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == RecordingDownloads.sessionIdentifier else { return completionHandler() }
         RecordingDownloads.shared.activate()
         RecordingDownloads.shared.handleBackgroundEvents(completionHandler)
     }
 
-    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+    package func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         OrientationLock.mask
     }
 }
@@ -161,24 +161,24 @@ final class PigTVAppDelegate: NSObject, UIApplicationDelegate {
 /// Whether a Picture in Picture window is up (or about to be), so leaving the
 /// app does not end the playback behind it.
 @MainActor
-final class PictureInPictureState {
-    static let shared = PictureInPictureState()
-    private(set) var active = false
+final package class PictureInPictureState {
+    package static let shared = PictureInPictureState()
+    private(set) package var active = false
     /// Auto-PiP is armed while a player is on screen and playing video.
-    var armed = false
-    func set(active: Bool) { self.active = active }
+    package var armed = false
+    package func set(active: Bool) { self.active = active }
 }
 
 /// Start Picture in Picture from PigTV's own controls (AVPlayerViewController
 /// has no API for it, so the live picture is an AVPlayerLayer view).
 @MainActor
-final class PiPHandle: ObservableObject {
+final package class PiPHandle: ObservableObject {
     /// Asked each time: it reads false until the audio session category is
     /// playback (set at launch, see PigTVAppDelegate). The iPhone simulator
     /// always reports false; the iPad simulator and devices report true.
-    var supported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
-    var controller: AVPictureInPictureController?
-    func start() { controller?.startPictureInPicture() }
+    package var supported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
+    package var controller: AVPictureInPictureController?
+    package func start() { controller?.startPictureInPicture() }
 }
 #endif
 

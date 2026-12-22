@@ -5,16 +5,16 @@ import SwiftUI
 /// canvas, the drawing in its lower-right 270 x 250, one 2.3 stroke in #F5F1F4 at 12 % for the whole drawing (crossing
 /// lines do not add up), faded toward the upper left (the text side). Use: anchored bottom right, scaled to the card's or
 /// tile's full height, clipped by the card's rounded corner. Compact live tiles draw none.
-nonisolated enum SportLineArtRules {
-    static let canvas = CGSize(width: 568, height: 300)
-    static let strokeWidth: CGFloat = 2.3
-    static let opacity: Double = 0.12
+nonisolated package enum SportLineArtRules {
+    package static let canvas = CGSize(width: 568, height: 300)
+    package static let strokeWidth: CGFloat = 2.3
+    package static let opacity: Double = 0.12
     /// The fade: transparent at (236, 64), full at (408, 140), in canvas points (the SVGs' linearGradient).
-    static let fadeStart = CGPoint(x: 236, y: 64)
-    static let fadeEnd = CGPoint(x: 408, y: 140)
+    package static let fadeStart = CGPoint(x: 236, y: 64)
+    package static let fadeEnd = CGPoint(x: 408, y: 140)
 
     /// League -> catalogue sport, as the server's `sportCatalog.js` (a fallback for when no catalogue is loaded).
-    static let sportOfLeague: [String: String] = {
+    package static let sportOfLeague: [String: String] = {
         let table: [String: [String]] = [
             "Australian football": ["AFL", "AFLW"],
             "Football": ["EPL", "Championship", "Scottish Premiership", "La Liga", "Bundesliga", "Serie A", "Ligue 1",
@@ -42,7 +42,7 @@ nonisolated enum SportLineArtRules {
 
     /// The drawing's sport for a card: the sport itself when it has a drawing, else the sport of its league (the server
     /// catalogue's, then the built-in table). nil: no drawing (the card shows none).
-    static func sport(sport: String? = nil, league: String?, catalog: SportCatalog? = nil) -> String? {
+    package static func sport(sport: String? = nil, league: String?, catalog: SportCatalog? = nil) -> String? {
         if let sport, SportLineArtData.strokes[sport] != nil { return sport }
         guard let league = league?.trimmingCharacters(in: .whitespacesAndNewlines), !league.isEmpty else { return nil }
         if let found = catalog?.sports.first(where: { entry in
@@ -52,7 +52,7 @@ nonisolated enum SportLineArtRules {
     }
 
     /// The strokes of one sport as points in the canvas; empty when the sport has no drawing.
-    static func strokes(_ sport: String) -> [[CGPoint]] {
+    package static func strokes(_ sport: String) -> [[CGPoint]] {
         (SportLineArtData.strokes[sport] ?? []).compactMap { text in
             let numbers = text.split(separator: " ").compactMap { Double($0) }
             guard numbers.count >= 4, numbers.count.isMultiple(of: 2) else { return nil }
@@ -61,12 +61,12 @@ nonisolated enum SportLineArtRules {
     }
 
     /// Canvas -> a box of `size`: scaled to the box's full height, the canvas's bottom-right corner on the box's.
-    static func transform(for size: CGSize) -> CGAffineTransform {
+    package static func transform(for size: CGSize) -> CGAffineTransform {
         let scale = size.height / canvas.height
         return CGAffineTransform(translationX: size.width - canvas.width * scale, y: 0).scaledBy(x: scale, y: scale)
     }
 
-    static func path(_ sport: String, in size: CGSize) -> Path {
+    package static func path(_ sport: String, in size: CGSize) -> Path {
         var path = Path()
         for stroke in strokes(sport) {
             guard let first = stroke.first else { continue }
@@ -117,14 +117,14 @@ struct SportLineArt: View {
 /// slot: the whole drawing fitted to `badgeShare` of the badge, centred, in the text colour at 80 %, a stroke a badge
 /// can carry (`badgeStroke`). Never initials.
 nonisolated extension SportLineArtRules {
-    static let badgeShare: CGFloat = 0.8
-    static let badgeOpacity: Double = 0.8
+    package static let badgeShare: CGFloat = 0.8
+    package static let badgeOpacity: Double = 0.8
 
     /// The stroke on a badge `side` points square.
-    static func badgeStroke(_ side: CGFloat) -> CGFloat { max(1.5, (side / 22 * 10).rounded() / 10) }
+    package static func badgeStroke(_ side: CGFloat) -> CGFloat { max(1.5, (side / 22 * 10).rounded() / 10) }
 
     /// The drawing's bounds in the canvas (every stroke's points); nil for a sport with no drawing.
-    static func bounds(_ sport: String) -> CGRect? {
+    package static func bounds(_ sport: String) -> CGRect? {
         let points = strokes(sport).flatMap { $0 }
         guard let first = points.first else { return nil }
         return points.dropFirst().reduce(CGRect(origin: first, size: .zero)) { box, point in
@@ -133,7 +133,7 @@ nonisolated extension SportLineArtRules {
     }
 
     /// The drawing fitted (aspect kept, centred) into `badgeShare` of a `side` x `side` badge.
-    static func badgePath(_ sport: String, side: CGFloat) -> Path? {
+    package static func badgePath(_ sport: String, side: CGFloat) -> Path? {
         guard let box = bounds(sport), box.width > 0 || box.height > 0, side > 0 else { return nil }
         let room = side * badgeShare
         let scale = room / max(box.width, box.height)

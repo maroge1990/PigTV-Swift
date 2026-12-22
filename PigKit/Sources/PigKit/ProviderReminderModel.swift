@@ -6,8 +6,8 @@ import Combine
 /// never a cover, never focusable on tvOS). Shown at most once per local day
 /// on this device, never during playback, gone after 15 s or on its button.
 @MainActor
-final class ProviderReminderModel: ObservableObject {
-    @Published private(set) var message: String?
+final package class ProviderReminderModel: ObservableObject {
+    @Published private(set) package var message: String?
 
     private let defaults: UserDefaults
     private let clock: () -> Date
@@ -16,7 +16,7 @@ final class ProviderReminderModel: ObservableObject {
     private var dismissTask: Task<Void, Never>?
     private var checking = false
 
-    init(defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init,
+    package init(defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init,
          timeZone: TimeZone = .current, autoDismiss: Duration = .seconds(15)) {
         self.defaults = defaults
         self.clock = clock
@@ -27,7 +27,7 @@ final class ProviderReminderModel: ObservableObject {
     /// Call on launch/sign-in, on foreground and when playback ends. Does
     /// nothing while playing, while a banner is up, or after
     /// today's popup; a failed request is silent.
-    func check(client: APIClient?, playing: () -> Bool) async {
+    package func check(client: APIClient?, playing: () -> Bool) async {
         guard let client, !playing(), message == nil, !checking else { return }
         let schedule = ProviderReminderSchedule(defaults: defaults)
         guard !schedule.shownToday(now: clock(), timeZone: timeZone) else { return }
@@ -49,7 +49,7 @@ final class ProviderReminderModel: ObservableObject {
     }
 
     /// Hides the banner (the button, the 15 s timer, or playback starting).
-    func dismiss() {
+    package func dismiss() {
         dismissTask?.cancel()
         dismissTask = nil
         message = nil

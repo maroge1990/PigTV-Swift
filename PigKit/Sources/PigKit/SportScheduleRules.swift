@@ -7,19 +7,19 @@ import Foundation
 // followed team and its sub-line, the competition, and at the right edge the rose ring when it will record (Q1 A: booked
 // by you, by a rule, or waiting for a channel; recording now is the rose dot). No status column, no buttons.
 
-nonisolated enum SportScheduleRules {
+nonisolated package enum SportScheduleRules {
 
     // MARK: The row
 
     /// One side's badge: its logo-cache path (the monogram disc when none).
-    struct Badge: Equatable, Sendable {
-        let name: String
-        let logo: String?
-        let monogram: String?
+    package struct Badge: Equatable, Sendable {
+        package let name: String
+        package let logo: String?
+        package let monogram: String?
     }
 
     /// What stands before the title: the two sides' badges, else the competition's logo, else nothing (words only).
-    enum Art: Equatable, Sendable {
+    package enum Art: Equatable, Sendable {
         case badges([Badge])
         case logo(String)
         case none
@@ -27,71 +27,71 @@ nonisolated enum SportScheduleRules {
 
     /// A session or broadcast behind a row: an F1 weekend's sessions (each its own card), a Test's days, a tennis or UFC
     /// event's broadcasts (its airings: no court or bout in the feeds).
-    struct Session: Identifiable, Equatable, Sendable {
-        let id: String
+    package struct Session: Identifiable, Equatable, Sendable {
+        package let id: String
         /// "Practice 1", "Day 2", "Part 1".
-        let name: String
+        package let name: String
         /// The best feed's start (ms): the panel's time and date, and the airing a press records.
-        let start: Double
+        package let start: Double
         /// Every start among the session's feeds (overlapping alternate feeds): its mark and a press look at all of them.
-        var starts: [Double] = []
+        package var starts: [Double] = []
         /// The session's own card (an F1 session), else the row's.
-        let game: SportsGame?
+        package let game: SportsGame?
         /// The airing's best channel; nil past the guide (no listing yet).
-        let channel: SportEventChannel?
+        package let channel: SportEventChannel?
     }
 
-    struct Row: Identifiable, Equatable, Sendable {
-        let id: String
+    package struct Row: Identifiable, Equatable, Sendable {
+        package let id: String
         /// ms.
-        let start: Double
+        package let start: Double
         /// "Fri 5 Mar", "12:30 pm".
-        let day: String
-        let time: String
+        package let day: String
+        package let time: String
         /// On now (Search only: Upcoming lists nothing live).
-        let live: Bool
-        let art: Art
-        let title: String
-        let subtitle: String?
+        package let live: Bool
+        package let art: Art
+        package let title: String
+        package let subtitle: String?
         /// S4 (Q2 A): a followed team's game: the rose star after the title and the follow tint.
-        let followed: Bool
+        package let followed: Bool
         /// The competition in words ("Premier League").
-        let competition: String
-        let league: String
+        package let competition: String
+        package let league: String
         /// The sport the filters group it under ("Football").
-        let sport: String
+        package let sport: String
         /// The sides' names (the teams filter).
-        let teams: [String]
+        package let teams: [String]
         /// Q1 A: the rose ring (will record) or dot (recording now); nil when nothing will record.
-        let mark: PigRecordingState?
+        package let mark: PigRecordingState?
         /// Two or more: pressing opens the sessions panel; one or none: the Record pop-up.
-        let sessions: [Session]
+        package let sessions: [Session]
         /// The C-R card behind it, when there is one; else the C-I event.
-        let game: SportsGame?
-        let event: SportEvent?
+        package let game: SportsGame?
+        package let event: SportEvent?
         /// #437 (1.20.0, C-AC): a season-schedule or calendar card past the near window (no listing yet): date and time
         /// only, no record or watch action, no hold menu. Nil for a card or event that can be acted on.
-        var planned: Planned? = nil
+        package var planned: Planned? = nil
 
-        var multiSession: Bool { sessions.count > 1 }
+        package var multiSession: Bool { sessions.count > 1 }
     }
 
     /// #437: what a planned row is: a followed team's season game (`schedule`) or an event of a followed driver's or
     /// player's calendar (`calendar`: F1, tennis, golf).
-    enum Planned: Equatable, Sendable { case schedule, calendar }
+    package enum Planned: Equatable, Sendable { case schedule, calendar }
 
     /// What the row builders need besides the item.
-    struct Context: Sendable {
-        var labels: [String: String] = [:]
-        var timeZone: TimeZone = .current
-        var now: Date = Date()
+    package struct Context: Sendable {
+        package var labels: [String: String] = [:]
+        package var timeZone: TimeZone = .current
+        package var now: Date = Date()
         /// The sport a league belongs to (`SportFrontLayout.sport(of:in:)`).
-        var sport: @Sendable (String) -> String = { $0 }
+        package var sport: @Sendable (String) -> String = { $0 }
         /// #458: the household's followed competitions (the front page's `sports[].league`, where its cards come from).
         /// All events keeps a guide event only in one of them; nil: not known, every league kept.
-        var followedLeagues: Set<String>? = nil
+        package var followedLeagues: Set<String>? = nil
 
-        var calendar: Calendar {
+        package var calendar: Calendar {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             return calendar
@@ -102,7 +102,7 @@ nonisolated enum SportScheduleRules {
 
     /// The row for a card (or an F1 weekend's cards, `group`, soonest first). `mark`: the card's own mark
     /// (`SportHomeRules.mark`, which counts a rule waiting for the guide).
-    static func row(_ group: [SportsGame], context: Context, mark: (SportsGame) -> PigRecordingState?) -> Row? {
+    package static func row(_ group: [SportsGame], context: Context, mark: (SportsGame) -> PigRecordingState?) -> Row? {
         guard let game = group.first else { return nil }
         let top = SportHomeRules.topLine(game, labels: context.labels)
         let twoSided = game.competitors.count == 2
@@ -128,13 +128,13 @@ nonisolated enum SportScheduleRules {
     }
 
     /// Recording now beats will record; nil when none of them will.
-    static func strongest(_ marks: [PigRecordingState?]) -> PigRecordingState? {
+    package static func strongest(_ marks: [PigRecordingState?]) -> PigRecordingState? {
         if marks.contains(.recording) { return .recording }
         return marks.contains(.willRecord) ? .willRecord : nil
     }
 
     /// An F1 weekend's sessions: one per card.
-    static func weekendSessions(_ group: [SportsGame]) -> [Session] {
+    package static func weekendSessions(_ group: [SportsGame]) -> [Session] {
         group.map { game in
             let name = game.session?.trimmingCharacters(in: .whitespaces)
             return Session(id: game.id, name: name?.isEmpty == false ? name! : game.title,
@@ -146,12 +146,12 @@ nonisolated enum SportScheduleRules {
 
     /// One card's airings to come (a Test's days, a tennis or UFC event's broadcasts, C-R `slots`): one per start, its
     /// best channel (the first listed), soonest first. Named "Day N" when each falls on its own day, else "Part N".
-    static func slots(_ game: SportsGame, context: Context) -> [Session] {
+    package static func slots(_ game: SportsGame, context: Context) -> [Session] {
         sessions(of: game.recordSlots, fallbackStart: game.start, id: game.id, game: game, context: context)
     }
 
     /// A C-I event's airings, as `slots`.
-    static func slots(_ event: SportEvent, context: Context) -> [Session] {
+    package static func slots(_ event: SportEvent, context: Context) -> [Session] {
         sessions(of: event.channels, fallbackStart: event.startTime, id: event.id, game: nil, context: context)
     }
 
@@ -194,7 +194,7 @@ nonisolated enum SportScheduleRules {
     /// The front page's cards to come as Upcoming lists them: an F1 weekend's session cards (a single event with a
     /// session, the same league and title, starting within four days of the first) as one row; every other card alone.
     /// In start order.
-    static func groups(_ games: [SportsGame]) -> [[SportsGame]] {
+    package static func groups(_ games: [SportsGame]) -> [[SportsGame]] {
         let sorted = games.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         var out: [[SportsGame]] = []
         var open: [String: Int] = [:]
@@ -211,7 +211,7 @@ nonisolated enum SportScheduleRules {
     }
 
     /// Four days (ms): a race weekend's span from its first session.
-    static let weekend: Double = 4 * 24 * 3600 * 1000
+    package static let weekend: Double = 4 * 24 * 3600 * 1000
 
     private static func weekendKey(_ game: SportsGame) -> String? {
         guard game.competitors.count != 2, let session = game.session?.trimmingCharacters(in: .whitespaces),
@@ -223,7 +223,7 @@ nonisolated enum SportScheduleRules {
 
     /// A C-I event with no card: its title, competition and airings (no badges or logo: the guide has none).
     /// `card`: the front page's card for the same game (Search draws its badges, star and mark).
-    static func row(_ event: SportEvent, card: SportsGame? = nil, context: Context, mark: PigRecordingState?) -> Row {
+    package static func row(_ event: SportEvent, card: SportsGame? = nil, context: Context, mark: PigRecordingState?) -> Row {
         let when = SportHomeRules.when(event.startTime, calendar: context.calendar)
         let live = event.isLive(at: context.now)
         if let card, let base = row([card], context: context, mark: { _ in mark }) {
@@ -240,14 +240,14 @@ nonisolated enum SportScheduleRules {
     }
 
     /// Q3 A: Search's sub-line: the competition and the best channel ("Premier League · Stan Sport").
-    static func searchLine(_ row: Row) -> String {
+    package static func searchLine(_ row: Row) -> String {
         [row.competition, row.event?.best?.name ?? row.game?.channels.first?.name].compactMap { $0 }
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The front page's card for a guide event: the card that lists the airing, else one of the same league starting
     /// within 30 minutes on one of the same channels.
-    static func card(for event: SportEvent, in games: [SportsGame]) -> SportsGame? {
+    package static func card(for event: SportEvent, in games: [SportsGame]) -> SportsGame? {
         if let found = games.first(where: { $0.events.contains { $0.id == event.id } }) { return found }
         return games.first { game in
             guard game.league == event.league, abs(game.start - event.startTime) <= 30 * 60 * 1000 else { return false }
@@ -260,11 +260,11 @@ nonisolated enum SportScheduleRules {
 
     /// #433 (1.19.0, FIXES item 17): the pop-up's title is the home column's name, "Coming up": one name for one list
     /// (it said "Upcoming" while the column it opens from says "Coming up").
-    static let title = SportHomeRules.Column.comingUp.title
+    package static let title = SportHomeRules.Column.comingUp.title
 
-    enum Scope: String, CaseIterable, Sendable {
+    package enum Scope: String, CaseIterable, Sendable {
         case following, all
-        var title: String { self == .following ? "Following" : "All events" }
+        package var title: String { self == .following ? "Following" : "All events" }
     }
 
     /// Following (pack §5.1): the front page's cards to come (`SportHomeRules.comingUp`, the household's competitions)
@@ -273,7 +273,7 @@ nonisolated enum SportScheduleRules {
     /// competition that no card covers (replays left out). Soonest first.
     /// #423 (1.19.0): Following kept every card, so it listed every game in the followed competitions.
     /// #458: All events listed every guide sport event, whatever its competition.
-    static func rows(_ scope: Scope, cards: [SportsGame], allCards: [SportsGame], events: [SportEvent], context: Context,
+    package static func rows(_ scope: Scope, cards: [SportsGame], allCards: [SportsGame], events: [SportEvent], context: Context,
                      mark: (SportsGame) -> PigRecordingState?, eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
         let kept = groups(cards).filter { scope == .all || followed($0) }
         var rows = kept.compactMap { row($0, context: context, mark: mark) }
@@ -291,20 +291,20 @@ nonisolated enum SportScheduleRules {
 
     /// #423: a row's cards involve someone followed: a followed team's game, or a weekend (or event) any of whose
     /// sessions has a followed driver or player.
-    static func followed(_ group: [SportsGame]) -> Bool {
+    package static func followed(_ group: [SportsGame]) -> Bool {
         group.contains { $0.followed == true }
     }
 
     // MARK: Filters (All sports, All leagues, All teams)
 
-    struct Filter: Equatable, Sendable {
-        var sport: String?
-        var league: String?
-        var team: String?
+    package struct Filter: Equatable, Sendable {
+        package var sport: String?
+        package var league: String?
+        package var team: String?
     }
 
     /// The rows that pass: each choice narrows (a team matches either side).
-    static func filtered(_ rows: [Row], _ filter: Filter) -> [Row] {
+    package static func filtered(_ rows: [Row], _ filter: Filter) -> [Row] {
         rows.filter { row in
             (filter.sport == nil || row.sport == filter.sport)
                 && (filter.league == nil || row.competition == filter.league)
@@ -313,15 +313,15 @@ nonisolated enum SportScheduleRules {
     }
 
     /// The sports among the rows, in the order they first appear.
-    static func sports(_ rows: [Row]) -> [String] { unique(rows.map(\.sport)) }
+    package static func sports(_ rows: [Row]) -> [String] { unique(rows.map(\.sport)) }
 
     /// The competitions within the sport chosen, in the order they first appear.
-    static func leagues(_ rows: [Row], _ filter: Filter) -> [String] {
+    package static func leagues(_ rows: [Row], _ filter: Filter) -> [String] {
         unique(filtered(rows, Filter(sport: filter.sport)).map(\.competition))
     }
 
     /// The teams within the sport and competition chosen, followed teams' first, then by name.
-    static func teams(_ rows: [Row], _ filter: Filter) -> [String] {
+    package static func teams(_ rows: [Row], _ filter: Filter) -> [String] {
         let kept = filtered(rows, Filter(sport: filter.sport, league: filter.league))
         let followed = Set(kept.filter(\.followed).flatMap(\.teams))
         return unique(kept.flatMap(\.teams)).sorted { a, b in
@@ -333,7 +333,7 @@ nonisolated enum SportScheduleRules {
 
     /// A refreshed list (or a changed choice above) drops a choice that no longer has rows: a sport that has gone, a
     /// competition outside the sport, a team outside both.
-    static func normalized(_ filter: Filter, rows: [Row]) -> Filter {
+    package static func normalized(_ filter: Filter, rows: [Row]) -> Filter {
         var out = filter
         if let sport = out.sport, !sports(rows).contains(sport) { out.sport = nil }
         if let league = out.league, !leagues(rows, out).contains(league) { out.league = nil }
@@ -348,35 +348,35 @@ nonisolated enum SportScheduleRules {
 
     /// #429 (1.19.0): where Upcoming was when a hold-menu action closed it (its scope, its filters, the held row), so it
     /// opens there again once the action's pop-up has gone.
-    struct Place: Equatable, Sendable {
-        var scope: Scope
-        var filter: Filter
-        var row: String
+    package struct Place: Equatable, Sendable {
+        package var scope: Scope
+        package var filter: Filter
+        package var row: String
     }
 
     // MARK: The header's range and time zone
 
     /// The account's time zone (C-R `timezone`, an IANA name), else the device's.
-    static func timeZone(_ identifier: String?) -> TimeZone {
+    package static func timeZone(_ identifier: String?) -> TimeZone {
         identifier.flatMap { TimeZone(identifier: $0) } ?? .current
     }
 
     /// "Sydney time": the zone's city in words.
-    static func zoneWords(_ timeZone: TimeZone) -> String {
+    package static func zoneWords(_ timeZone: TimeZone) -> String {
         let city = timeZone.identifier.split(separator: "/").last.map(String.init) ?? timeZone.identifier
         return "\(city.replacingOccurrences(of: "_", with: " ")) time"
     }
 
     /// The real horizon: today to the last row's day ("5 – 12 Mar", "28 Feb – 6 Mar", "5 Mar"), never a promised
     /// fortnight; nil with no rows. Taken over every row of the scope, not only those a filter keeps.
-    static func horizon(_ rows: [Row], now: Date, timeZone: TimeZone, locale: Locale = .current) -> String? {
+    package static func horizon(_ rows: [Row], now: Date, timeZone: TimeZone, locale: Locale = .current) -> String? {
         guard let last = rows.map(\.start).max() else { return nil }
         let end = Date(timeIntervalSince1970: last / 1000)
         return range(from: min(now, end), to: max(now, end), timeZone: timeZone, locale: locale, spaced: true)
     }
 
     /// Two days as a range: the month once when both share it ("5 – 12 Mar"; the panel's kicker "5–7 Mar").
-    static func range(from: Date, to: Date, timeZone: TimeZone, locale: Locale = .current, spaced: Bool) -> String {
+    package static func range(from: Date, to: Date, timeZone: TimeZone, locale: Locale = .current, spaced: Bool) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let a = calendar.dateComponents([.year, .month, .day], from: from)
@@ -396,7 +396,7 @@ nonisolated enum SportScheduleRules {
 
     /// A row that has gone (finished, or filtered away by a refresh) moves focus to its next neighbour, then its previous
     /// one; nil when the focused row is still there (or nothing is left).
-    static func focusAfterRefresh(focused: String?, old: [String], new: [String]) -> String? {
+    package static func focusAfterRefresh(focused: String?, old: [String], new: [String]) -> String? {
         guard let focused, !new.contains(focused) else { return nil }
         let kept = Set(new)
         if let index = old.firstIndex(of: focused) {
@@ -408,17 +408,17 @@ nonisolated enum SportScheduleRules {
 
     // MARK: The sessions panel (Mock 7)
 
-    struct PanelHeader: Equatable, Sendable {
+    package struct PanelHeader: Equatable, Sendable {
         /// "Formula 1 · 5–7 Mar".
-        let kicker: String
-        let title: String
+        package let kicker: String
+        package let title: String
         /// "Albert Park · Melbourne"; nil when the feed has no venue.
-        let venue: String?
+        package let venue: String?
         /// "Race weekend", "Days", "Coverage".
-        let heading: String
+        package let heading: String
     }
 
-    static func panelHeader(_ row: Row, timeZone: TimeZone, locale: Locale = .current) -> PanelHeader {
+    package static func panelHeader(_ row: Row, timeZone: TimeZone, locale: Locale = .current) -> PanelHeader {
         let starts = row.sessions.map(\.start)
         let first = Date(timeIntervalSince1970: (starts.min() ?? row.start) / 1000)
         let last = Date(timeIntervalSince1970: (starts.max() ?? row.start) / 1000)
@@ -436,7 +436,7 @@ nonisolated enum SportScheduleRules {
     }
 
     /// Motorsport: "Race weekend"; cricket: "Days"; anything else (tennis, UFC, a broadcast list): "Coverage".
-    static func sessionsHeading(_ row: Row) -> String {
+    package static func sessionsHeading(_ row: Row) -> String {
         if let game = row.game {
             switch game.family {
             case .motorsport: return "Race weekend"
@@ -450,15 +450,15 @@ nonisolated enum SportScheduleRules {
     }
 
     /// The session row's line: "Fox Sports · FHD" (the quality as the guide labels it), else "No listing yet".
-    static func channelLine(_ session: Session, quality: String?) -> String {
+    package static func channelLine(_ session: Session, quality: String?) -> String {
         guard let channel = session.channel else { return noListing }
         return [channel.name, quality].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    static let noListing = "No listing yet"
+    package static let noListing = "No listing yet"
 
     /// What VoiceOver reads for a row.
-    static func speech(_ row: Row, search: Bool = false) -> String {
+    package static func speech(_ row: Row, search: Bool = false) -> String {
         // #437: a planned row whose time is to be decided (or a calendar event) has the day alone.
         var parts = [row.live ? "Live now" : [row.day, row.time].filter { !$0.isEmpty }.joined(separator: ", "), row.title]
         if let subtitle = row.subtitle { parts.append(subtitle) }

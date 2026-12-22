@@ -8,21 +8,21 @@ import SwiftUI
 // an hour, then its button moves the grid there), as before 1.12.0.
 
 /// The search over the loaded guide. Pure; tested (GuidePagesTests).
-nonisolated enum GuideSearch {
-    struct Results: Equatable, Sendable {
-        var channels: [GuideChannel] = []
-        var programmes: [GuideSearchHit] = []
-        static func == (a: Results, b: Results) -> Bool {
+nonisolated package enum GuideSearch {
+    package struct Results: Equatable, Sendable {
+        package var channels: [GuideChannel] = []
+        package var programmes: [GuideSearchHit] = []
+        package static func == (a: Results, b: Results) -> Bool {
             a.channels.map(\.id) == b.channels.map(\.id) && a.programmes == b.programmes
         }
     }
 
     /// The window programmes are searched in.
-    static let horizon: TimeInterval = 24 * 3600
+    package static let horizon: TimeInterval = 24 * 3600
 
     /// Channels whose name contains `query` (each listing once, by its stable identity), and programmes whose title
     /// contains it that have not ended and start within the next 24 hours, soonest first. Two letters at least.
-    static func run(_ query: String, in guide: [GuideChannel], now: Date, channelLimit: Int = 12,
+    package static func run(_ query: String, in guide: [GuideChannel], now: Date, channelLimit: Int = 12,
                     programmeLimit: Int = 60) -> Results {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 2 else { return Results() }
@@ -73,23 +73,23 @@ nonisolated enum GuideJump {
 
 /// What Search's rows do (#57, D-66). The Guide's page and the app-level page (every tab's magnifier) each supply their
 /// own: the Guide plays from its grid, the app-level page closes itself first.
-struct SearchActions {
+package struct SearchActions {
     /// Watch a channel (a channel row, or a programme on now).
-    var watchChannel: (GuideChannel) -> Void = { _ in }
+    package var watchChannel: (GuideChannel) -> Void = { _ in }
     /// Watch a live game: the sport player (the live games list).
-    var watchGame: (SportEvent) -> Void = { _ in }
+    package var watchGame: (SportEvent) -> Void = { _ in }
     /// Record a game: the record flow (the game's channels).
-    var recordGame: (SportEvent) -> Void = { _ in }
+    package var recordGame: (SportEvent) -> Void = { _ in }
     /// Record a programme: the record page.
-    var recordProgramme: (GuideChannel, GuideProgramme) -> Void = { _, _ in }
+    package var recordProgramme: (GuideChannel, GuideProgramme) -> Void = { _, _ in }
     /// Play a recording: the recording player.
-    var playRecording: (Recording) -> Void = { _ in }
+    package var playRecording: (Recording) -> Void = { _ in }
 
-    static let none = SearchActions()
+    package static let none = SearchActions()
 
     /// Through the app's presentation layer: a play closes what is open first (the player cannot present over a page);
     /// a record page replaces the search page.
-    @MainActor static func app(_ app: AppModel, browse: BrowseModel) -> SearchActions {
+    @MainActor package static func app(_ app: AppModel, browse: BrowseModel) -> SearchActions {
         SearchActions(
             watchChannel: { channel in
                 // #372: never a channel the loaded guide draws as a section heading (checked again at the press).
@@ -103,24 +103,38 @@ struct SearchActions {
             },
             playRecording: { recording in app.presenter.present(.playRecording(recording)) })
     }
+
+    package init(
+        watchChannel: @escaping (GuideChannel) -> Void = { _ in },
+        watchGame: @escaping (SportEvent) -> Void = { _ in },
+        recordGame: @escaping (SportEvent) -> Void = { _ in },
+        recordProgramme: @escaping (GuideChannel, GuideProgramme) -> Void = { _, _ in },
+        playRecording: @escaping (Recording) -> Void = { _ in }
+    ) {
+        self.watchChannel = watchChannel
+        self.watchGame = watchGame
+        self.recordGame = recordGame
+        self.recordProgramme = recordProgramme
+        self.playRecording = playRecording
+    }
 }
 
-struct GuideSearchPage: View {
+package struct GuideSearchPage: View {
     /// The page reads the guide once per search and the logos; it observes the guide's store only for its state (#280:
     /// still loading, failed, or loaded), and searches again when a load finishes.
-    let model: BrowseModel
+    package let model: BrowseModel
     private let guideStore: GuideStore
     #if os(iOS)
     /// The grid can be moved (not the iPhone's upright On now list).
-    let canJump: Bool
+    package let canJump: Bool
     /// Jump to… opened the page: focus starts on the selected day, not the search field.
-    let startWithJump: Bool
-    let showGuide: (Date) -> Void
+    package let startWithJump: Bool
+    package let showGuide: (Date) -> Void
     #endif
-    let openChannel: (GuideChannel) -> Void
-    let openProgramme: (GuideChannel, GuideProgramme) -> Void
-    var pushedFrom: String? = nil
-    let actions: SearchActions
+    package let openChannel: (GuideChannel) -> Void
+    package let openProgramme: (GuideChannel, GuideProgramme) -> Void
+    package var pushedFrom: String? = nil
+    package let actions: SearchActions
 
     @State private var query = ""
     /// #57: the server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
@@ -147,7 +161,7 @@ struct GuideSearchPage: View {
 
     #if os(iOS)
     /// Touch: Jump to beside Search when `canJump` (no jump when the defaults are left).
-    init(model: BrowseModel, date: Date = Date(), canJump: Bool = false, startWithJump: Bool = false,
+    package init(model: BrowseModel, date: Date = Date(), canJump: Bool = false, startWithJump: Bool = false,
          openChannel: @escaping (GuideChannel) -> Void, openProgramme: @escaping (GuideChannel, GuideProgramme) -> Void,
          showGuide: @escaping (Date) -> Void = { _ in }, pushedFrom: String? = nil, actions: SearchActions = .none) {
         self.model = model
@@ -163,7 +177,7 @@ struct GuideSearchPage: View {
         _runner = StateObject(wrappedValue: Self.runner(for: model))
     }
     #else
-    init(model: BrowseModel,
+    package init(model: BrowseModel,
          openChannel: @escaping (GuideChannel) -> Void, openProgramme: @escaping (GuideChannel, GuideProgramme) -> Void,
          pushedFrom: String? = nil, actions: SearchActions = .none) {
         self.model = model
@@ -177,7 +191,7 @@ struct GuideSearchPage: View {
     #endif
 
     /// The server's search, except in the offline fixtures (no server); the loaded guide's when it answers 404.
-    static func runner(for model: BrowseModel) -> LibrarySearchRunner {
+    package static func runner(for model: BrowseModel) -> LibrarySearchRunner {
         let client = model.client
         var fetch: LibrarySearchRunner.Fetch?
         // #372 (Codex review of 404): the server's answer without the channels the loaded guide draws as section headings
@@ -203,7 +217,7 @@ struct GuideSearchPage: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         DetailPage(pushedFrom: pushedFrom) {
             #if os(iOS)
             // Codex R1 #9: touch keeps Jump to beside (the iPad's regular width) or under (the iPhone) Search.

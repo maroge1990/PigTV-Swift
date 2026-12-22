@@ -8,22 +8,22 @@ import Foundation
 // "Stop recording Arsenal games" / "Stop recording this series". Every action acts at once with the 10 s Undo. The views
 // are ScheduledSection.swift; the iPhone keeps ScheduledPage.
 
-nonisolated enum ScheduledRules {
+nonisolated package enum ScheduledRules {
     /// Item 4: the empty sections, words only.
-    static let nothingScheduled = "Nothing scheduled"
-    static let noRecurring = "No recurring recordings"
+    package static let nothingScheduled = "Nothing scheduled"
+    package static let noRecurring = "No recurring recordings"
 
     /// The key a schedule or rule is hidden by while its removal waits on the Undo (as `RecordingsHome.key`).
-    static func key(schedule id: Int) -> String { "schedule:\(id)" }
-    static func key(rule id: Int) -> String { "rule:\(id)" }
+    package static func key(schedule id: Int) -> String { "schedule:\(id)" }
+    package static func key(rule id: Int) -> String { "rule:\(id)" }
 
     /// The bookings Scheduled lists while a rule's Stop waits on its Undo: that rule's bookings still to start go with it
     /// (the server cancels them when the rule is deleted, C-M), so Scheduled N drops at once; one recording now stays.
     /// 1.18.0 (Codex R1, medium): a stopped rule's bookings, hidden from its confirmed removal until a schedules read
     /// that began after it (`BrowseModel.sendRemoval`); never "rule:" (that one settles with the rules).
-    static func key(stoppedRule id: Int) -> String { "rule-bookings:\(id)" }
+    package static func key(stoppedRule id: Int) -> String { "rule-bookings:\(id)" }
 
-    static func withoutStoppedRules(_ items: [ScheduledRecording], hidden: Set<String>) -> [ScheduledRecording] {
+    package static func withoutStoppedRules(_ items: [ScheduledRecording], hidden: Set<String>) -> [ScheduledRecording] {
         items.filter { item in
             guard let rule = item.rule_id,
                   hidden.contains(key(rule: rule)) || hidden.contains(key(stoppedRule: rule)) else { return true }
@@ -34,16 +34,16 @@ nonisolated enum ScheduledRules {
     // MARK: Scheduled: the days (item 1)
 
     /// One date heading and its bookings, in start order.
-    struct Day: Equatable, Sendable, Identifiable {
+    package struct Day: Equatable, Sendable, Identifiable {
         /// "2026-12-19": the day's own key (the heading's words can repeat across years).
-        let id: String
-        let title: String
-        let items: [ScheduledRecording]
+        package let id: String
+        package let title: String
+        package let items: [ScheduledRecording]
     }
 
     /// The bookings under their date headings, each day in start order (then id). A booking already under way (recording
     /// now, or its slot begun and waiting) started before today goes under Today, where it is happening.
-    static func days(_ items: [ScheduledRecording], now: Date, calendar: Calendar = .current) -> [Day] {
+    package static func days(_ items: [ScheduledRecording], now: Date, calendar: Calendar = .current) -> [Day] {
         let sorted = items.sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
         let today = calendar.startOfDay(for: now)
         var out: [Day] = []
@@ -60,7 +60,7 @@ nonisolated enum ScheduledRules {
     }
 
     /// "Today", "Tomorrow", else the weekday, day and month in full ("Saturday 6 March"), in that order on every device.
-    static func dayTitle(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+    package static func dayTitle(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return "Tomorrow"
@@ -75,7 +75,7 @@ nonisolated enum ScheduledRules {
     }
 
     /// The Start column: "3:00 pm" (the day is the heading).
-    static func startTime(_ date: Date, calendar: Calendar = .current) -> String {
+    package static func startTime(_ date: Date, calendar: Calendar = .current) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar,
                                         timeZone: calendar.timeZone))
             .replacingOccurrences(of: "\u{202F}", with: " ")
@@ -86,7 +86,7 @@ nonisolated enum ScheduledRules {
     /// The Scheduled by column: a series rule's "Series · New episodes" (or "Series · Every episode"), a team rule's
     /// "Team · Arsenal", a Sport follow rule's "Sport · AFL"; a booking of its own, or one game's rule (a game set to record
     /// once it is listed), "One-off"; a rule not loaded (yet), "From a rule".
-    static func scheduledBy(_ item: ScheduledRecording, rules: [RecordingRule]) -> String {
+    package static func scheduledBy(_ item: ScheduledRecording, rules: [RecordingRule]) -> String {
         guard let id = item.rule_id else { return "One-off" }
         guard let rule = rules.first(where: { $0.id == id }) else { return "From a rule" }
         switch rule.kind {
@@ -100,7 +100,7 @@ nonisolated enum ScheduledRules {
     /// The state the row keeps visible (today's words and marks), under its title: recording now, waiting for its
     /// channel, waiting for the slot or a viewer, the cancel under way, the clash it loses (why it waits) or wins; nil for a
     /// booking that will simply record (its ring says so).
-    static func statusLine(_ item: ScheduledRecording, all: [ScheduledRecording]) -> String? {
+    package static func statusLine(_ item: ScheduledRecording, all: [ScheduledRecording]) -> String? {
         if item.isCancelling { return item.statusLabel }
         if item.status == "recording" { return recordingNow }
         if item.isWaitingForChannel { return ScheduledRecording.waitingForChannelWords }
@@ -109,23 +109,23 @@ nonisolated enum ScheduledRules {
         return nil
     }
 
-    static let recordingNow = "Recording now"
+    package static let recordingNow = "Recording now"
 
     /// It clashes (#12): it loses its clash, or another schedule needs its connection (the row's warning tint).
-    static func clashes(_ item: ScheduledRecording) -> Bool {
+    package static func clashes(_ item: ScheduledRecording) -> Bool {
         item.isBeaten || !(item.conflictsWith ?? []).isEmpty
     }
 
     // MARK: Booking options (item 2)
 
     /// The one action a booking's pop-up offers, and (a clash it loses, still to start) "Record this one instead".
-    enum Action: String, Equatable, Sendable, Identifiable {
+    package enum Action: String, Equatable, Sendable, Identifiable {
         case skip, cancel, stop, chooseInstead
-        var id: String { rawValue }
+        package var id: String { rawValue }
     }
 
     /// A booking a rule made (and will not make again once skipped): any rule but one game's.
-    static func isRuleBooking(_ item: ScheduledRecording, rules: [RecordingRule]) -> Bool {
+    package static func isRuleBooking(_ item: ScheduledRecording, rules: [RecordingRule]) -> Bool {
         guard let id = item.rule_id, !item.isWaitingForChannel else { return false }
         return rules.first(where: { $0.id == id })?.kind != "game"
     }
@@ -133,7 +133,7 @@ nonisolated enum ScheduledRules {
     /// The pop-up's actions, its one action first (focused): Stop recording while it records (brief default), Skip for a
     /// rule's booking, Cancel recording for a one-off (and a game waiting for its channel); a clash it loses adds
     /// "Record this one instead" (today's choice, which still asks). Nothing while it is being cancelled.
-    static func actions(_ item: ScheduledRecording, rules: [RecordingRule]) -> [Action] {
+    package static func actions(_ item: ScheduledRecording, rules: [RecordingRule]) -> [Action] {
         if item.isCancelling { return [] }
         if item.status == "recording" { return [.stop] }
         var out: [Action] = [isRuleBooking(item, rules: rules) ? .skip : .cancel]
@@ -141,7 +141,7 @@ nonisolated enum ScheduledRules {
         return out
     }
 
-    static func actionTitle(_ action: Action, _ item: ScheduledRecording, rules: [RecordingRule]) -> String {
+    package static func actionTitle(_ action: Action, _ item: ScheduledRecording, rules: [RecordingRule]) -> String {
         switch action {
         case .skip:
             switch rules.first(where: { $0.id == item.rule_id })?.kind {
@@ -156,7 +156,7 @@ nonisolated enum ScheduledRules {
     }
 
     /// The Undo toast's words ("Arsenal v Liverpool skipped"). Stop has none: it asks first, then stops (`asksFirst`).
-    static func undoWords(_ action: Action, _ item: ScheduledRecording) -> String {
+    package static func undoWords(_ action: Action, _ item: ScheduledRecording) -> String {
         switch action {
         case .skip: return "\(item.title) skipped"
         case .cancel: return "\(item.title) cancelled"
@@ -168,30 +168,30 @@ nonisolated enum ScheduledRules {
 
     /// Stopping a recording in progress cannot be put back, so it asks first (as Sign out does); once answered it stops
     /// at once, with no Undo. Skip and Cancel (nothing started yet) act at once with Undo.
-    static func asksFirst(_ action: Action) -> Bool { action == .stop }
+    package static func asksFirst(_ action: Action) -> Bool { action == .stop }
 
     /// What a press on the booking pop-up's action does (the view does exactly this, `RecordingsScheduledSection.picked`):
     /// Stop asks, then (answered) stops now, with no Undo and not waiting for the pop-up to close; Skip and Cancel go with
     /// Undo; the clash choice asks its own question.
-    enum PickOutcome: Equatable, Sendable { case ask, stopNow, withUndo(String), chooseInstead }
-    static func outcome(_ action: Action, _ item: ScheduledRecording, confirming: Bool) -> PickOutcome {
+    package enum PickOutcome: Equatable, Sendable { case ask, stopNow, withUndo(String), chooseInstead }
+    package static func outcome(_ action: Action, _ item: ScheduledRecording, confirming: Bool) -> PickOutcome {
         switch action {
         case .stop: return confirming ? .stopNow : .ask
         case .skip, .cancel: return .withUndo(undoWords(action, item))
         case .chooseInstead: return .chooseInstead
         }
     }
-    static func stopQuestion(_ item: ScheduledRecording) -> String { "Stop recording \(item.title)?" }
-    static let stopMessage = "What it has recorded so far is kept."
-    static let stopConfirm = "Stop recording"
-    static let stopKeep = "Keep recording"
+    package static func stopQuestion(_ item: ScheduledRecording) -> String { "Stop recording \(item.title)?" }
+    package static let stopMessage = "What it has recorded so far is kept."
+    package static let stopConfirm = "Stop recording"
+    package static let stopKeep = "Keep recording"
 
     // MARK: Recurring (item 3)
 
-    enum Group: String, CaseIterable, Equatable, Sendable, Identifiable {
+    package enum Group: String, CaseIterable, Equatable, Sendable, Identifiable {
         case teams, series
-        var id: String { rawValue }
-        var title: String {
+        package var id: String { rawValue }
+        package var title: String {
             switch self {
             case .teams: "Sports teams"
             case .series: "TV series"
@@ -200,14 +200,14 @@ nonisolated enum ScheduledRules {
     }
 
     /// One group's heading and its rules.
-    struct RuleGroup: Equatable, Sendable, Identifiable {
-        let group: Group
-        let rules: [RecordingRule]
-        var id: String { group.rawValue }
+    package struct RuleGroup: Equatable, Sendable, Identifiable {
+        package let group: Group
+        package let rules: [RecordingRule]
+        package var id: String { group.rawValue }
     }
 
     /// A rule's group: a team's (or a Sport follow's) games, or a series; nil for one game's rule (Scheduled lists it).
-    static func group(_ rule: RecordingRule) -> Group? {
+    package static func group(_ rule: RecordingRule) -> Group? {
         switch rule.kind {
         case "series": .series
         case "team", "sport": .teams
@@ -218,7 +218,7 @@ nonisolated enum ScheduledRules {
     /// The rules Recurring lists, by group (Sports teams, then TV series; a group with none is left out), each by name: only
     /// rules that record (on, and not dormant: server 1099's rule of a maker following none of its sport's competitions is
     /// shown as no rule), and none waiting on its Undo.
-    static func recurring(_ rules: [RecordingRule], hidden: Set<String> = []) -> [RuleGroup] {
+    package static func recurring(_ rules: [RecordingRule], hidden: Set<String> = []) -> [RuleGroup] {
         let shown = rules.filter { $0.isOn && $0.dormant != true && !hidden.contains(key(rule: $0.id)) && group($0) != nil }
         return Group.allCases.compactMap { group in
             let rows = shown.filter { Self.group($0) == group }.sorted { a, b in
@@ -230,12 +230,12 @@ nonisolated enum ScheduledRules {
     }
 
     /// Recurring N in the section strip.
-    static func recurringCount(_ rules: [RecordingRule], hidden: Set<String> = []) -> Int {
+    package static func recurringCount(_ rules: [RecordingRule], hidden: Set<String> = []) -> Int {
         recurring(rules, hidden: hidden).reduce(0) { $0 + $1.rules.count }
     }
 
     /// The Recording rule column's second line: a team's sport, a series' channel.
-    static func ruleDetail(_ rule: RecordingRule) -> String? {
+    package static func ruleDetail(_ rule: RecordingRule) -> String? {
         let text: String?
         switch rule.kind {
         case "team": text = rule.sport
@@ -248,7 +248,7 @@ nonisolated enum ScheduledRules {
 
     /// The Coverage column: a team rule covers the followed competitions of its sport ("Your football competitions",
     /// never "All competitions"); a series its new episodes ("New episodes") or every episode; a Sport follow every game.
-    static func coverage(_ rule: RecordingRule) -> String {
+    package static func coverage(_ rule: RecordingRule) -> String {
         switch rule.kind {
         case "team": RecordingRule.coverage(sport: rule.sport)
         case "series": rule.newOnly == true ? "New episodes" : "Every episode"
@@ -257,7 +257,7 @@ nonisolated enum ScheduledRules {
     }
 
     /// The rule's next recording: its soonest booking still to come or under way (not one waiting on its Undo).
-    static func next(_ rule: RecordingRule, schedules: [ScheduledRecording], hidden: Set<String> = []) -> ScheduledRecording? {
+    package static func next(_ rule: RecordingRule, schedules: [ScheduledRecording], hidden: Set<String> = []) -> ScheduledRecording? {
         schedules
             .filter { $0.rule_id == rule.id && $0.isActive && !hidden.contains(key(schedule: $0.id)) }
             .min { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
@@ -267,7 +267,7 @@ nonisolated enum ScheduledRules {
     /// "No upcoming games" (a team's) or "No new episodes" (a series'). #450 (1.20.1): a team rule with no booking of its
     /// own shows its team's next game from the server (`nextGame`, 3.15.0) when known: its day and time, the same words
     /// (whether it is booked is the ring, `nextMark`).
-    static func nextWords(_ rule: RecordingRule, next: ScheduledRecording?, now: Date, calendar: Calendar = .current) -> String {
+    package static func nextWords(_ rule: RecordingRule, next: ScheduledRecording?, now: Date, calendar: Calendar = .current) -> String {
         guard let next else {
             if let game = nextGame(rule) { return when(game.start, now: now, calendar: calendar) }
             return rule.kind == "series" ? "No new episodes" : "No upcoming games"
@@ -293,7 +293,7 @@ nonisolated enum ScheduledRules {
     /// #450 (1.20.1): a team rule's next game from the server (3.15.0's `nextGame`, its start known), and whether any
     /// active schedule records it (another rule's booking, such as a one-game rule made from Record on that game, or a
     /// viewer's); nil for another kind, an older server or no game known.
-    static func nextGame(_ rule: RecordingRule) -> (start: Date, booked: Bool)? {
+    package static func nextGame(_ rule: RecordingRule) -> (start: Date, booked: Bool)? {
         guard rule.kind == "team", let game = rule.nextGame, let start = game.start, start.isFinite else { return nil }
         return (Date(timeIntervalSince1970: start / 1000), game.booked)
     }
@@ -303,7 +303,7 @@ nonisolated enum ScheduledRules {
     /// no ring while nothing has booked it yet (a visual cue, not words).
     /// #450 (Codex R1, medium): booked as `nextGameBooked` decides it (`schedules`: the scheduled list this app holds, nil
     /// while none has been read).
-    static func nextMark(_ rule: RecordingRule, next: ScheduledRecording?, schedules: [ScheduledRecording]? = nil,
+    package static func nextMark(_ rule: RecordingRule, next: ScheduledRecording?, schedules: [ScheduledRecording]? = nil,
                          hidden: Set<String> = []) -> PigRecordingState? {
         if let next { return next.status == "recording" ? .recording : nil }
         guard nextGame(rule) != nil else { return nil }
@@ -316,7 +316,7 @@ nonisolated enum ScheduledRules {
     /// schedule (scheduled, waiting or recording; never one cancelling) records that game and is not being removed here
     /// (`hidden`: a cancel's Undo, a removal not yet settled, a stopped rule's bookings). Only with no list read yet, the
     /// server's `booked`.
-    static func nextGameBooked(_ rule: RecordingRule, schedules: [ScheduledRecording]?, hidden: Set<String> = []) -> Bool {
+    package static func nextGameBooked(_ rule: RecordingRule, schedules: [ScheduledRecording]?, hidden: Set<String> = []) -> Bool {
         guard let game = rule.nextGame else { return false }
         guard let schedules else { return game.booked }
         guard let id = game.gameId, !id.isEmpty else { return false }
@@ -326,24 +326,24 @@ nonisolated enum ScheduledRules {
     }
 
     /// #450: the column has a time to show (a booking of the rule's own, or the team's next game), not its "none" words.
-    static func hasNext(_ rule: RecordingRule, next: ScheduledRecording?) -> Bool {
+    package static func hasNext(_ rule: RecordingRule, next: ScheduledRecording?) -> Bool {
         next != nil || nextGame(rule) != nil
     }
 
     /// The rule's pop-up action ("Stop recording Arsenal games", "Stop recording this series").
-    static func stopTitle(_ rule: RecordingRule) -> String {
+    package static func stopTitle(_ rule: RecordingRule) -> String {
         rule.kind == "series" ? "Stop recording this series" : "Stop recording \(rule.match) games"
     }
 
     /// Its Undo toast ("Stopped recording Arsenal games", as Settings › Sport's Record all games off says it).
-    static func stoppedWords(_ rule: RecordingRule) -> String {
+    package static func stoppedWords(_ rule: RecordingRule) -> String {
         rule.kind == "series" ? "Stopped recording \(rule.match)" : "Stopped recording \(rule.match) games"
     }
 
     // MARK: Focus after a removal (items 2, 3)
 
     /// The row focus moves to once `removed` have gone: the focused one if it stays, else the next, else the previous.
-    static func focusAfterRemoval(order: [String], removed: Set<String>, focused: String?) -> String? {
+    package static func focusAfterRemoval(order: [String], removed: Set<String>, focused: String?) -> String? {
         guard let focused, let index = order.firstIndex(of: focused) else { return order.first { !removed.contains($0) } }
         if !removed.contains(focused) { return focused }
         if let next = order[(index + 1)...].first(where: { !removed.contains($0) }) { return next }

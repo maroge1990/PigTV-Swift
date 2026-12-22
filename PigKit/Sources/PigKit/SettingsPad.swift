@@ -142,34 +142,34 @@ nonisolated struct SettingsPadDetail: Equatable, Sendable {
 /// its card's content at 960 (`settingsPopUpCard`); the iPad's did nothing, so the competitions' full-width switch rows
 /// were not bound to the `PadCard`'s inner width and sat outside its edge. The content is bound to the card's width less
 /// its padding, and the switch rows are inset inside that. Pure.
-nonisolated enum SettingsPadPopUp {
-    static let card = PadCardWidth.medium
+nonisolated package enum SettingsPadPopUp {
+    package static let card = PadCardWidth.medium
     /// How far a switch row sits inside the content's edges.
-    static let rowInset: Double = 4
+    package static let rowInset: Double = 4
 
     /// The content's width: the card on a screen `screen` wide (`PadCardWidth.fitted`), less its padding each side.
-    static func contentWidth(screen: Double) -> Double {
+    package static func contentWidth(screen: Double) -> Double {
         max(0, card.fitted(screen: screen) - 2 * Double(PadCardMetrics.padding))
     }
 
     /// The widest the content gets (the card at its full width): what the view binds it to.
-    static var maxContentWidth: Double { max(0, card.points - 2 * Double(PadCardMetrics.padding)) }
+    package static var maxContentWidth: Double { max(0, card.points - 2 * Double(PadCardMetrics.padding)) }
 
     /// A switch row's width: the content's, less its inset each side.
-    static func rowWidth(screen: Double) -> Double { max(0, contentWidth(screen: screen) - 2 * rowInset) }
+    package static func rowWidth(screen: Double) -> Double { max(0, contentWidth(screen: screen) - 2 * rowInset) }
 }
 
 /// R9: Settings › TV Guide on the iPad: the categories in two columns. The left column takes the first half (one more when
 /// odd), the right the rest, each top to bottom, so the order reads down the left and then down the right. Pure.
-nonisolated enum GuideCategoryColumns {
-    static func split<T>(_ items: [T]) -> (left: [T], right: [T]) {
+nonisolated package enum GuideCategoryColumns {
+    package static func split<T>(_ items: [T]) -> (left: [T], right: [T]) {
         let half = (items.count + 1) / 2
         return (Array(items.prefix(half)), Array(items.dropFirst(half)))
     }
 
     /// A drag of the shown category `moving` onto the shown category `target`: it takes the target's place (the others
     /// close up). Hidden ones are not in `order` and never move.
-    static func moved(_ order: [String], moving: String, onto target: String) -> [String] {
+    package static func moved(_ order: [String], moving: String, onto target: String) -> [String] {
         guard moving != target, let from = order.firstIndex(of: moving), let to = order.firstIndex(of: target) else { return order }
         var next = order
         next.remove(at: from)
@@ -181,38 +181,43 @@ nonisolated enum GuideCategoryColumns {
 /// Codex r1: one ≡ drag in Settings › TV Guide on the iPad: the category it carries and the order previewed while it moves.
 /// Only a drag this editor started moves or saves anything, and its end (a drop elsewhere, a cancel) clears the preview,
 /// so no stale order is left on screen or saved by a later drop. Pure.
-nonisolated struct GuideCategoryDrag: Equatable, Sendable {
+nonisolated package struct GuideCategoryDrag: Equatable, Sendable {
     /// The category this editor's drag carries (nil: none under way).
-    private(set) var item: String?
+    private(set) package var item: String?
     /// The shown categories' order while it moves (nil: the account's order is drawn).
-    private(set) var order: [String]?
+    private(set) package var order: [String]?
 
     /// The ≡ of the shown category `id` is lifted; `shown` is the shown categories' order.
-    mutating func begin(_ id: String, shown: [String]) {
+    mutating package func begin(_ id: String, shown: [String]) {
         item = id
         order = shown
     }
 
     /// The drag passes over the shown category `target`: the dragged one takes its place.
-    mutating func entered(_ target: String, shown: [String]) {
+    mutating package func entered(_ target: String, shown: [String]) {
         guard let item else { return }
         order = GuideCategoryColumns.moved(order ?? shown, moving: item, onto: target)
     }
 
     /// Whether a drop here is this editor's drag under way (any other drop is refused).
-    var accepts: Bool { item != nil }
+    package var accepts: Bool { item != nil }
 
     /// The drop: the order to save (nil: unchanged, or not this editor's drag). The drag is over either way.
-    mutating func drop(shown: [String]) -> [String]? {
+    mutating package func drop(shown: [String]) -> [String]? {
         defer { self = Self() }
         guard item != nil, let order, order != shown else { return nil }
         return order
     }
 
     /// The drag of `id` ended without a drop here (released outside the editor, or cancelled): the preview goes.
-    mutating func end(_ id: String) {
+    mutating package func end(_ id: String) {
         guard item == id else { return }
         self = Self()
+    }
+
+    package init(item: String? = nil, order: [String]? = nil) {
+        self.item = item
+        self.order = order
     }
 }
 
@@ -261,12 +266,17 @@ struct SettingsBackLink: View {
 }
 
 /// R9: a button's words, with its icon only off the iPad (no icons on the iPad's buttons).
-struct SettingsPlainLabel: View {
-    let title: String
-    let systemImage: String
+package struct SettingsPlainLabel: View {
+    package let title: String
+    package let systemImage: String
 
-    var body: some View {
+    package var body: some View {
         if PadIdiom.isPad { Text(title) } else { Label(title, systemImage: systemImage) }
+    }
+
+    package init(title: String, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
     }
 }
 
@@ -279,11 +289,11 @@ extension View {
 }
 
 /// R9: one width for the buttons of a group (text only, never an icon) on the iPad's Settings pages.
-nonisolated enum SettingsPadButtons {
+nonisolated package enum SettingsPadButtons {
     /// A row's own action (Remove, Unfollow).
-    static let rowAction: CGFloat = 104
+    package static let rowAction: CGFloat = 104
     /// A pair of actions (Stay signed in / Sign out, Add / No thanks).
-    static let pair: CGFloat = 180
+    package static let pair: CGFloat = 180
 }
 
 /// R9: a text-only button of the iPad's Settings pages: the text colour on the neutral fill, `width` wide (nil: its words'

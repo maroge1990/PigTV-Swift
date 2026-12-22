@@ -136,12 +136,12 @@ struct PlayerChannelPanel: View {
 /// Its backdrop is progressively transparent, as the TV's list is (Mark, 8 Dec 2026): dark and blurred at the screen's
 /// edge, fading into the picture past the rows (`PlayerPanelBackdrop`); the rows fade out at the list's top and bottom.
 /// #334: on iPhone (`bottom`) the same see-through panel rises from the bottom edge, in place of the opaque system sheet.
-struct PlayerSidePanel: View {
-    let app: AppModel
+package struct PlayerSidePanel: View {
+    package let app: AppModel
     /// A play from Sport: which of its two lists this opens on (Live games or the game's Other channels).
-    var section: PlayerListSection = .liveGames
-    var bottom = false
-    let close: () -> Void
+    package var section: PlayerListSection = .liveGames
+    package var bottom = false
+    package let close: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// Codex review of 465 (finding 10): the list shown; the section pills switch it without closing the panel.
     @State private var shown: PlayerListSection?
@@ -167,7 +167,7 @@ struct PlayerSidePanel: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         ZStack(alignment: bottom ? .bottom : .leading) {
             Color.pigMediaCanvas.opacity(0.2).ignoresSafeArea() // brand: scrim (dims the video behind the panel; not a panel)
                 .contentShape(Rectangle())
@@ -214,16 +214,28 @@ struct PlayerSidePanel: View {
             .environment(\.colorScheme, .dark)
         }
     }
+
+    package init(
+        app: AppModel,
+        section: PlayerListSection = .liveGames,
+        bottom: Bool = false,
+        close: @escaping () -> Void
+    ) {
+        self.app = app
+        self.section = section
+        self.bottom = bottom
+        self.close = close
+    }
 }
 
 extension PlayerSidePanel {
     /// The iPad panel's width (its rows and header).
-    static let rowsWidth: CGFloat = 420
+    package static let rowsWidth: CGFloat = 420
     /// Its backdrop runs on past the rows and fades into the picture.
-    static let backdropWidth: CGFloat = 680
+    package static let backdropWidth: CGFloat = 680
     /// How far across the backdrop (0–1) it stays full before it starts to fade: most of the rows' width, so their text
     /// sits on at least ~85 % of the panel.
-    static let solidTo: Double = 0.55
+    package static let solidTo: Double = 0.55
 }
 
 /// The iPad side panel's progressively transparent backdrop, as the TV's list has (`CustomPlayerView.channelList`): the
@@ -296,21 +308,21 @@ private struct PlayerRowPressStyle: ButtonStyle {
 /// Build 31: the touch player's controls, shown and hidden together (a tap
 /// on the picture toggles them; `PlayerChromeTimer` hides them after 4 idle
 /// seconds unless paused). Always dark: it sits over video.
-struct TouchPlayerChrome: View {
-    @ObservedObject var playback: PlaybackModel
-    let app: AppModel
+package struct TouchPlayerChrome: View {
+    @ObservedObject package var playback: PlaybackModel
+    package let app: AppModel
     /// Not observed (audit R05): the controls draw the favourite heart and
     /// the EPG logo fallback.
-    let browse: BrowseModel
+    package let browse: BrowseModel
     /// Starts Picture in Picture (nil: no button).
-    let pip: PiPHandle?
+    package let pip: PiPHandle?
     private let library: LibraryStore
-    let close: () -> Void
+    package let close: () -> Void
     /// Opens the list: the channels, or for a play from Sport one of its two sections.
-    let openChannels: (PlayerListSection) -> Void
-    let enterNumber: () -> Void
+    package let openChannels: (PlayerListSection) -> Void
+    package let enterNumber: () -> Void
     /// Any interaction (keeps the controls up).
-    let touch: () -> Void
+    package let touch: () -> Void
     /// While the scrub bar is being dragged: where the finger is.
     @State private var dragFraction: Double?
     @State private var busy = false
@@ -321,7 +333,7 @@ struct TouchPlayerChrome: View {
     /// #268: Labs › Sync marker button.
     @AppStorage(Labs.syncMarker) private var syncMarker = false
 
-    init(playback: PlaybackModel, app: AppModel, browse: BrowseModel, pip: PiPHandle? = nil, close: @escaping () -> Void,
+    package init(playback: PlaybackModel, app: AppModel, browse: BrowseModel, pip: PiPHandle? = nil, close: @escaping () -> Void,
          openChannels: @escaping (PlayerListSection) -> Void, enterNumber: @escaping () -> Void,
          touch: @escaping () -> Void) {
         self.playback = playback
@@ -340,7 +352,7 @@ struct TouchPlayerChrome: View {
     /// iPhone in landscape: little height, so the bottom panel drops a line.
     private var short: Bool { verticalSizeClass == .compact }
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let window = playback.seekWindow()
             let paused = playback.player.timeControlStatus == .paused
@@ -636,12 +648,12 @@ nonisolated enum PlayerButtonFill {
 }
 
 /// A round control: white glyph on a dark translucent circle.
-struct PlayerCircleButton: View {
-    let icon: String
-    let label: String
-    var size: CGFloat = 44
-    let action: () -> Void
-    var body: some View {
+package struct PlayerCircleButton: View {
+    package let icon: String
+    package let label: String
+    package var size: CGFloat = 44
+    package let action: () -> Void
+    package var body: some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size * 0.4, weight: .semibold))
@@ -654,20 +666,27 @@ struct PlayerCircleButton: View {
         .buttonStyle(PlayerPressStyle())
         .accessibilityLabel(label)
     }
+
+    package init(icon: String, label: String, size: CGFloat = 44, action: @escaping () -> Void) {
+        self.icon = icon
+        self.label = label
+        self.size = size
+        self.action = action
+    }
 }
 
 /// A pill control: icon and label (or the icon alone in a 44 pt circle).
-struct PlayerPillButton: View {
-    let title: String
-    let icon: String
-    var prominent = false
-    var iconOnly = false
+package struct PlayerPillButton: View {
+    package let title: String
+    package let icon: String
+    package var prominent = false
+    package var iconOnly = false
     /// Label only on wide screens (the icon stays).
-    var compactLabel = false
-    var accessibility: String? = nil
-    let action: () -> Void
+    package var compactLabel = false
+    package var accessibility: String? = nil
+    package let action: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
-    var body: some View {
+    package var body: some View {
         Button(action: action) {
             Group {
                 if iconOnly {
@@ -690,14 +709,34 @@ struct PlayerPillButton: View {
         .buttonStyle(PlayerPressStyle())
         .accessibilityLabel(accessibility ?? title)
     }
+
+    package init(
+        title: String,
+        icon: String,
+        prominent: Bool = false,
+        iconOnly: Bool = false,
+        compactLabel: Bool = false,
+        accessibility: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.icon = icon
+        self.prominent = prominent
+        self.iconOnly = iconOnly
+        self.compactLabel = compactLabel
+        self.accessibility = accessibility
+        self.action = action
+    }
 }
 
 /// The touch players' press look. Codex review of 406: it also tells the player's `PlayerControlHold` while a finger is
 /// down on the control, so the idle timer never hides a control from under a press.
-struct PlayerPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
+package struct PlayerPressStyle: ButtonStyle {
+    package func makeBody(configuration: Configuration) -> some View {
         PlayerPressLabel(configuration: configuration)
     }
+
+    package init() {}
 }
 
 private struct PlayerPressLabel: View {
@@ -715,12 +754,12 @@ private struct PlayerPressLabel: View {
 /// Codex review of 406: the controls a finger is on (a player button from touch-down to release or cancel, the scrub
 /// bar while dragging). The touch players' idle timers do not hide the controls while it is held, and count the idle
 /// time from its release.
-@MainActor final class PlayerControlHold {
+@MainActor final package class PlayerControlHold {
     private var pressed = 0
-    private(set) var releasedAt: Date?
-    var held: Bool { pressed > 0 }
+    private(set) package var releasedAt: Date?
+    package var held: Bool { pressed > 0 }
 
-    func set(_ down: Bool, now: Date = Date()) {
+    package func set(_ down: Bool, now: Date = Date()) {
         if down { pressed += 1; return }
         guard pressed > 0 else { return }
         pressed -= 1
@@ -728,7 +767,7 @@ private struct PlayerPressLabel: View {
     }
 
     /// The later of `input` and the last release.
-    func lastInput(_ input: Date) -> Date { max(input, releasedAt ?? .distantPast) }
+    package func lastInput(_ input: Date) -> Date { max(input, releasedAt ?? .distantPast) }
 }
 
 private struct PlayerControlHoldKey: EnvironmentKey {
@@ -745,17 +784,17 @@ extension EnvironmentValues {
 
 /// The draggable scrub bar: a 44 pt tall touch area around a 6 pt track.
 /// `changed` follows the finger; `ended` seeks. VoiceOver adjusts by 15 s.
-struct TouchScrubBar: View {
-    let fraction: Double
-    let changed: (Double) -> Void
-    let ended: (Double) -> Void
-    let skip: (Double) -> Void
+package struct TouchScrubBar: View {
+    package let fraction: Double
+    package let changed: (Double) -> Void
+    package let ended: (Double) -> Void
+    package let skip: (Double) -> Void
     /// 1.10.0 (Codex): the drag let go or was cancelled; the iPad clears its preview (a cancel never seeks).
-    var released: (() -> Void)? = nil
+    package var released: (() -> Void)? = nil
     /// Codex review of 406: a drag in progress (reset by SwiftUI on a cancel too) holds the controls up.
     @GestureState private var dragging = false
     @Environment(\.playerControlHold) private var hold
-    var body: some View {
+    package var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let knob: CGFloat = 22
@@ -781,6 +820,20 @@ struct TouchScrubBar: View {
             skip(direction == .increment ? 15 : -15)
         }
         .accessibilityIdentifier("player.scrub")
+    }
+
+    package init(
+        fraction: Double,
+        changed: @escaping (Double) -> Void,
+        ended: @escaping (Double) -> Void,
+        skip: @escaping (Double) -> Void,
+        released: (() -> Void)? = nil
+    ) {
+        self.fraction = fraction
+        self.changed = changed
+        self.ended = ended
+        self.skip = skip
+        self.released = released
     }
 }
 #endif

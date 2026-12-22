@@ -6,13 +6,13 @@ import Combine
 // a list whose rows push their pages. Diagnostics (the Top Shelf) is on the Apple TV only.
 
 /// One page of Settings, in the menu's order.
-nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
+nonisolated package enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
     /// 1.16.0 (SPEC-sport-home.md, Mock 8): no Recording item; a team's Record all games is in Settings › Sport's team
     /// pop-up.
     case sport, tvGuide, account, appearance, labs, diagnostics, about
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .sport: "Sport"
         case .tvGuide: "TV Guide"
@@ -24,7 +24,7 @@ nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sen
         }
     }
 
-    var systemImage: String {
+    package var systemImage: String {
         switch self {
         case .sport: "sportscourt"
         case .tvGuide: "calendar"
@@ -185,9 +185,9 @@ nonisolated struct SettingsTVDetail: Equatable, Sendable {
     }
 }
 
-struct LibrarySettings: View {
-    let model: AppModel
-    var isTab: Bool = false
+package struct LibrarySettings: View {
+    package let model: AppModel
+    package var isTab: Bool = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("pigtv.appearance") private var appearance = "system"
@@ -238,7 +238,7 @@ struct LibrarySettings: View {
     }
     #endif
 
-    var body: some View {
+    package var body: some View {
         content
             .onAppear(perform: open)
             // #368: the row's follows are read when Settings opens (not when the Sport page does); nothing is asked when held.
@@ -565,8 +565,8 @@ struct LibrarySettings: View {
                           appBuild: Self.appBuild, serverInfo: model.serverInfo, compact: compact)
     }
 
-    static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
-    static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
+    package static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
+    package static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
 
     // MARK: Pages
 
@@ -653,38 +653,43 @@ struct LibrarySettings: View {
             .accessibilityValue(appearance == value ? "Selected" : "Not selected")
         }
     }
+
+    package init(model: AppModel, isTab: Bool = false) {
+        self.model = model
+        self.isTab = isTab
+    }
 }
 
-nonisolated enum SettingsMetrics {
+nonisolated package enum SettingsMetrics {
     #if os(tvOS)
-    static let menuWidth: CGFloat = 460
+    package static let menuWidth: CGFloat = 460
     /// What a focused first row may draw over the page's top (its lift and ring) before the fade under the tab bar.
-    static let barClearance: CGFloat = 22
-    static let columnSpacing: CGFloat = 40
-    static let menuSpacing: CGFloat = 10
-    static let menuPadding = EdgeInsets(top: 8, leading: 12, bottom: 24, trailing: 12)
-    static let rowPadding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
-    static let icon: CGFloat = 30
-    static let pageWidth: CGFloat = 1100
+    package static let barClearance: CGFloat = 22
+    package static let columnSpacing: CGFloat = 40
+    package static let menuSpacing: CGFloat = 10
+    package static let menuPadding = EdgeInsets(top: 8, leading: 12, bottom: 24, trailing: 12)
+    package static let rowPadding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
+    package static let icon: CGFloat = 30
+    package static let pageWidth: CGFloat = 1100
     /// #447 (1.20.1): Settings › Sport's page (its tiles and favourites grids); on the Apple TV as wide as any page.
-    static let widePageWidth: CGFloat = pageWidth
-    static let pagePadding: CGFloat = 8
-    static let confirmSpacing: CGFloat = 18
-    static let confirmPadding = EdgeInsets(top: 26, leading: 28, bottom: 26, trailing: 28)
+    package static let widePageWidth: CGFloat = pageWidth
+    package static let pagePadding: CGFloat = 8
+    package static let confirmSpacing: CGFloat = 18
+    package static let confirmPadding = EdgeInsets(top: 26, leading: 28, bottom: 26, trailing: 28)
     #else
-    static let menuWidth: CGFloat = 280
-    static let columnSpacing: CGFloat = 12
-    static let menuSpacing: CGFloat = 8
-    static let menuPadding = EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 4)
-    static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-    static let icon: CGFloat = 20
-    static let pageWidth: CGFloat = 680
+    package static let menuWidth: CGFloat = 280
+    package static let columnSpacing: CGFloat = 12
+    package static let menuSpacing: CGFloat = 8
+    package static let menuPadding = EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 4)
+    package static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+    package static let icon: CGFloat = 20
+    package static let pageWidth: CGFloat = 680
     /// #447 (1.20.1): Settings › Sport (its tiles and favourites grids) fills the detail column up to this (a 13-inch
     /// landscape's is about 1060); pages of text rows (toggles) keep `pageWidth`.
-    static let widePageWidth: CGFloat = 1040
-    static let pagePadding: CGFloat = 20
-    static let confirmSpacing: CGFloat = 12
-    static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
+    package static let widePageWidth: CGFloat = 1040
+    package static let pagePadding: CGFloat = 20
+    package static let confirmSpacing: CGFloat = 12
+    package static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
     #endif
 }
 
@@ -930,18 +935,18 @@ private struct SportSettingsPage: View {
     }
 }
 
-struct SettingsPageBody<Content: View>: View {
-    let title: String
-    var showsTitle = true
+package struct SettingsPageBody<Content: View>: View {
+    package let title: String
+    package var showsTitle = true
     /// The page's widest: `SettingsMetrics.pageWidth` (text rows); #447 (1.20.1) `widePageWidth` for Settings › Sport.
-    var maxWidth: CGFloat = SettingsMetrics.pageWidth
+    package var maxWidth: CGFloat = SettingsMetrics.pageWidth
     /// iPad: the room above the Form's first row, so its text sits level with the menu's first row's text (#227).
     /// #456 (1.20.1): 10 for a page that opens with a section heading (Settings › Sport), whose text is centred in a
     /// taller header than a row's.
-    var topMargin: CGFloat = 5
-    @ViewBuilder var content: Content
+    package var topMargin: CGFloat = 5
+    @ViewBuilder package var content: Content
 
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         ScrollView {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
@@ -967,6 +972,20 @@ struct SettingsPageBody<Content: View>: View {
             .accessibilityLabel(showsTitle ? title : "")
             .accessibilityIdentifier("settings.page")
         #endif
+    }
+
+    package init(
+        title: String,
+        showsTitle: Bool = true,
+        maxWidth: CGFloat = SettingsMetrics.pageWidth,
+        topMargin: CGFloat = 5,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.showsTitle = showsTitle
+        self.maxWidth = maxWidth
+        self.topMargin = topMargin
+        self.content = content()
     }
 }
 
@@ -1209,18 +1228,18 @@ private struct TopShelfDiagnosticsRows: View {
 
 // Read-only settings value. On TV it sits on the same cell surface as the
 // guide so the page matches the other tabs; elsewhere it is a Form row.
-struct SettingsRow: View {
-    let title: String
-    let value: String
-    var wraps = false
-    var monospaced = false
+package struct SettingsRow: View {
+    package let title: String
+    package let value: String
+    package var wraps = false
+    package var monospaced = false
     /// The value's most lines (default: 2 when it wraps, else 1).
-    var lines: Int?
+    package var lines: Int?
     @Environment(\.colorScheme) private var scheme
-    init(_ title: String, value: String, wraps: Bool = false, monospaced: Bool = false, lines: Int? = nil) {
+    package init(_ title: String, value: String, wraps: Bool = false, monospaced: Bool = false, lines: Int? = nil) {
         self.title = title; self.value = value; self.wraps = wraps; self.monospaced = monospaced; self.lines = lines
     }
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         HStack(alignment: .firstTextBaseline, spacing: PigSpacing.l) {
             Text(title).foregroundStyle(.secondary).fixedSize()

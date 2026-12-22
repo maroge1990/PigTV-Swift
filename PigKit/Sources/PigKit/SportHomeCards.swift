@@ -10,86 +10,86 @@ import SwiftUI
 
 /// The cards' sizes, from the card's own size (`base`: the smaller of its height and a share of its width), so the Apple
 /// TV, the iPad in landscape (13 and 11 inch) and in portrait draw the same card at their scale.
-nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
-    let width: CGFloat
-    let height: CGFloat
+nonisolated package struct SportHomeCardMetrics: Equatable, Sendable {
+    package let width: CGFloat
+    package let height: CGFloat
     /// 1.20.0 (L2b): the All live games pop-up's fixed sizes (`SportLiveGridRules.sizes`): its badge, name, score, top
     /// line and padding never follow the tile's size. #448 (1.20.1): the Sport home's E2 set too
     /// (`SportLiveGridRules.home`). nil: every size from `base`, as before (the Recordings page's cards).
-    var fixed: SportLiveGridRules.Sizes? = nil
+    package var fixed: SportLiveGridRules.Sizes? = nil
 
-    var base: CGFloat { min(height, width * 0.62) }
+    package var base: CGFloat { min(height, width * 0.62) }
     #if os(tvOS)
     /// The television's smallest text (brand 1.8 §15).
     private static let floor: CGFloat = PigType.minimum
     #else
     private static let floor: CGFloat = PigPadType.small
     #endif
-    var padding: CGFloat {
+    package var padding: CGFloat {
         if let fixed { return CGFloat(fixed.padding) }
         return (base * 0.085).rounded()
     }
-    var topLine: CGFloat {
+    package var topLine: CGFloat {
         if let fixed { return CGFloat(fixed.topLine) }
         return max(Self.floor, (base * 0.075).rounded())
     }
-    var name: CGFloat { max(Self.floor, (base * 0.11).rounded()) }
-    var score: CGFloat { max(Self.floor, (base * 0.14).rounded()) }
+    package var name: CGFloat { max(Self.floor, (base * 0.11).rounded()) }
+    package var score: CGFloat { max(Self.floor, (base * 0.14).rounded()) }
     /// #448 (E2): a single event's title is at the name size (two lines allowed).
-    var title: CGFloat {
+    package var title: CGFloat {
         if let family { return CGFloat(family.name) }
         return max(Self.floor, (base * 0.115).rounded())
     }
     /// #448 (E2): the session line under it.
-    var subtitle: CGFloat {
+    package var subtitle: CGFloat {
         if let session = family?.session { return CGFloat(session) }
         return max(Self.floor, (base * 0.08).rounded())
     }
-    var bottom: CGFloat { max(Self.floor, (base * 0.085).rounded()) }
-    var badge: CGFloat { (base * 0.16).rounded() }
+    package var bottom: CGFloat { max(Self.floor, (base * 0.085).rounded()) }
+    package var badge: CGFloat { (base * 0.16).rounded() }
     /// #448 (E2): a competition's logo is as tall as a badge and up to 1.6 badges wide.
-    var logoHeight: CGFloat {
+    package var logoHeight: CGFloat {
         if let family { return CGFloat(family.badge) }
         return (base * 0.17).rounded()
     }
-    var logoWidth: CGFloat {
+    package var logoWidth: CGFloat {
         if let family { return (CGFloat(family.badge) * 1.6).rounded() }
         return (base * 0.5).rounded()
     }
-    var bar: CGFloat {
+    package var bar: CGFloat {
         if let family, family.bar > 0 { return CGFloat(family.bar) }
         return max(4, (base * 0.02).rounded())
     }
-    var mark: CGFloat { max(12, (base * 0.075).rounded()) }
-    var liveDot: CGFloat { max(8, (base * 0.035).rounded()) }
+    package var mark: CGFloat { max(12, (base * 0.075).rounded()) }
+    package var liveDot: CGFloat { max(8, (base * 0.035).rounded()) }
 
     // MARK: #448 (1.20.1, Board E2): the card family
 
     /// The fixed set when it is Board E2's (or F1's) spread family; nil for the L2b Apple TV pop-up and derived cards.
     private var family: SportLiveGridRules.Sizes? { fixed?.spread == true ? fixed : nil }
     /// The top line, two rows and foot evenly spaced (E2, F1), else the top gap and side gap as given (L2b).
-    var spread: Bool { fixed?.spread ?? true }
-    var topLineHeight: CGFloat {
+    package var spread: Bool { fixed?.spread ?? true }
+    package var topLineHeight: CGFloat {
         if let fixed { return CGFloat(fixed.topLineHeight) }
         return (topLine * 1.3).rounded()
     }
-    var topGap: CGFloat { CGFloat(fixed?.topGap ?? 0) }
-    var sideGap: CGFloat { CGFloat(fixed?.sideGap ?? 0) }
-    var sidePadding: CGFloat {
+    package var topGap: CGFloat { CGFloat(fixed?.topGap ?? 0) }
+    package var sideGap: CGFloat { CGFloat(fixed?.sideGap ?? 0) }
+    package var sidePadding: CGFloat {
         if let fixed { return CGFloat(fixed.side ?? fixed.padding) }
         return padding
     }
-    var bottomPadding: CGFloat {
+    package var bottomPadding: CGFloat {
         if let fixed { return CGFloat(fixed.bottom ?? fixed.padding) }
         return padding
     }
     /// A cricket score's overs beside it.
-    var overs: CGFloat {
+    package var overs: CGFloat {
         if let overs = fixed?.overs { return CGFloat(overs) }
         return topLine
     }
     /// Between a badge and its name (and a competition logo and its title).
-    var rowGap: CGFloat {
+    package var rowGap: CGFloat {
         if let family { return (CGFloat(family.badge) * 0.25).rounded() }
         return padding * 0.55
     }
@@ -100,23 +100,29 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
     // portrait card's names still fit, and never below the shared sizes. 13-inch landscape (432 x 185): badges 50, names
     // 26, scores 40 (B2). The Apple TV keeps the shared sizes (A2: nothing on a card changes but its height).
     #if os(tvOS)
-    static let fillsLiveRows = false
+    package static let fillsLiveRows = false
     #else
-    static let fillsLiveRows = true
+    package static let fillsLiveRows = true
     #endif
     /// The height each of a Live now card's two side rows has.
-    var liveRow: CGFloat { max(0, min((height - 2 * padding - topLine * 1.25) / 2, width * 0.16)) }
-    var liveBadge: CGFloat {
+    package var liveRow: CGFloat { max(0, min((height - 2 * padding - topLine * 1.25) / 2, width * 0.16)) }
+    package var liveBadge: CGFloat {
         if let fixed { return CGFloat(fixed.badge) }
         return Self.fillsLiveRows ? max(badge, (liveRow * 0.74).rounded()) : badge
     }
-    var liveName: CGFloat {
+    package var liveName: CGFloat {
         if let fixed { return CGFloat(fixed.name) }
         return Self.fillsLiveRows ? max(name, (liveRow * 0.385).rounded()) : name
     }
-    var liveScore: CGFloat {
+    package var liveScore: CGFloat {
         if let fixed { return CGFloat(fixed.score) }
         return Self.fillsLiveRows ? max(score, (liveRow * 0.59).rounded()) : score
+    }
+
+    package init(width: CGFloat, height: CGFloat, fixed: SportLiveGridRules.Sizes? = nil) {
+        self.width = width
+        self.height = height
+        self.fixed = fixed
     }
 }
 
@@ -126,16 +132,16 @@ nonisolated struct SportHomeCardMetrics: Equatable, Sendable {
 /// home game card with two sides passes `fill: .sides`: the first side's tint on the left and the second's on the right
 /// along the 107.6 degree diagonal (solid 0-40 % and 60-100 %, blended between), the plum shade from the top (0) to the
 /// bottom (38 %) over them, and no rose tint (`SportCardTint`).
-struct SportHomeCardSurface: View {
-    let league: String?
-    var followed = false
+package struct SportHomeCardSurface: View {
+    package let league: String?
+    package var followed = false
     /// `SportHomeRules.lineArt`: nil draws none.
-    var art: String? = nil
+    package var art: String? = nil
     /// #421: `.league` is the league gradient above; `.sides` the team tints.
-    var fill: SportCardTint.Fill = .league
+    package var fill: SportCardTint.Fill = .league
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    package var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         let base = scheme == .light ? Color.pigSurface : Color.pigRaised
         ZStack {
@@ -165,6 +171,13 @@ struct SportHomeCardSurface: View {
         }
         .accessibilityHidden(true)
     }
+
+    package init(league: String?, followed: Bool = false, art: String? = nil, fill: SportCardTint.Fill = .league) {
+        self.league = league
+        self.followed = followed
+        self.art = art
+        self.fill = fill
+    }
 }
 
 extension SportCardTint.RGB {
@@ -174,17 +187,17 @@ extension SportCardTint.RGB {
 
 /// A competition's or series' logo (F1, UFC, a tour), from the logo cache; nothing while it loads or when it fails
 /// (never a drawn or invented logo).
-struct SportCompetitionLogo: View {
-    let logo: String
-    let client: APIClient?
-    let height: CGFloat
-    let maxWidth: CGFloat
+package struct SportCompetitionLogo: View {
+    package let logo: String
+    package let client: APIClient?
+    package let height: CGFloat
+    package let maxWidth: CGFloat
     /// #448 item 3: the sport's line art in its place when the logo cannot be had (nil: nothing, as before).
-    var fallbackArt: String? = nil
+    package var fallbackArt: String? = nil
     @State private var decoded: DecodedLogo?
     @State private var failed = false
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let decoded {
                 Image(uiImage: decoded.image).resizable().scaledToFit()
@@ -206,6 +219,14 @@ struct SportCompetitionLogo: View {
             decoded = result
             failed = result == nil
         }
+    }
+
+    package init(logo: String, client: APIClient?, height: CGFloat, maxWidth: CGFloat, fallbackArt: String? = nil) {
+        self.logo = logo
+        self.client = client
+        self.height = height
+        self.maxWidth = maxWidth
+        self.fallbackArt = fallbackArt
     }
 }
 
@@ -321,7 +342,7 @@ struct SportHomeEventLines: View {
 /// and red status (the rose dot or ring before them when it records); to come: the day in grey and the time in bold, the
 /// rose ring before them when it will record (in the right group, so it never moves the left label); a recording: its
 /// total length.
-nonisolated enum SportHomeCorner: Equatable, Sendable {
+nonisolated package enum SportHomeCorner: Equatable, Sendable {
     case live(status: String, mark: PigRecordingState?)
     case upcoming(day: String, time: String, mark: PigRecordingState?)
     case length(String?)
@@ -371,42 +392,42 @@ struct SportHomeCornerLine: View {
 /// spread set (E2, F1) the top line, the rows and the foot are evenly spaced, so the rows sit in the same places on
 /// every kind of card of a device (the bar is laid over the foot and takes no height). The surface: the sides' team
 /// tints (T4) when both colours are known, else the competition gradient; our line art lower right.
-struct SportHomeCard: View {
-    struct Side {
-        let name: String
-        let logo: String?
-        var monogram: String? = nil
-        var followed = false
-        var score: SportHomeRules.Score? = nil
+package struct SportHomeCard: View {
+    package struct Side {
+        package let name: String
+        package let logo: String?
+        package var monogram: String? = nil
+        package var followed = false
+        package var score: SportHomeRules.Score? = nil
     }
 
-    enum Content {
+    package enum Content {
         case sides([Side])
         case event(title: String, subtitle: String?, logo: String?, followed: Bool)
     }
 
-    let left: String?
-    let corner: SportHomeCorner
-    let content: Content
+    package let left: String?
+    package let corner: SportHomeCorner
+    package let content: Content
     /// The badges' league (their monogram colour) and the surface's.
-    let league: String?
-    let client: APIClient?
-    let metrics: SportHomeCardMetrics
-    var fill: SportCardTint.Fill = .league
+    package let league: String?
+    package let client: APIClient?
+    package let metrics: SportHomeCardMetrics
+    package var fill: SportCardTint.Fill = .league
     /// The rose follow tint (a followed single event, #421).
-    var rose = false
+    package var rose = false
     /// `SportHomeRules.lineArt`: nil draws none.
-    var art: String? = nil
+    package var art: String? = nil
     /// A recording's bar: the share watched (0: an empty track); nil draws no bar.
-    var progress: Double? = nil
+    package var progress: Double? = nil
     /// #448 item 3: the badges' chain with no team logo (the competition's logo, the sport's line art, never initials);
     /// its `sport` is also a single event's line art when it has no competition logo.
-    var badgeFallback: SportBadgeFallback? = nil
+    package var badgeFallback: SportBadgeFallback? = nil
     /// 1.20.0 (L2b, UI tests only): the side rows' probe prefix (`SportLiveGridProbe`).
-    var probe: String? = nil
+    package var probe: String? = nil
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    package var body: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             SportHomeCornerLine(left: left, corner: corner, metrics: metrics)
@@ -470,6 +491,34 @@ struct SportHomeCard: View {
         }
         .frame(height: metrics.bar)
         .accessibilityHidden(true)
+    }
+
+    package init(
+        left: String?,
+        corner: SportHomeCorner,
+        content: Content,
+        league: String?,
+        client: APIClient?,
+        metrics: SportHomeCardMetrics,
+        fill: SportCardTint.Fill = .league,
+        rose: Bool = false,
+        art: String? = nil,
+        progress: Double? = nil,
+        badgeFallback: SportBadgeFallback? = nil,
+        probe: String? = nil
+    ) {
+        self.left = left
+        self.corner = corner
+        self.content = content
+        self.league = league
+        self.client = client
+        self.metrics = metrics
+        self.fill = fill
+        self.rose = rose
+        self.art = art
+        self.progress = progress
+        self.badgeFallback = badgeFallback
+        self.probe = probe
     }
 }
 

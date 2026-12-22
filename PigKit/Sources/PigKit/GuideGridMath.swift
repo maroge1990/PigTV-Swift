@@ -14,90 +14,128 @@ import Foundation
 extension GuideGridMetrics {
     /// #372: a section heading's hairline.
     #if os(tvOS)
-    static let headingRule: CGFloat = 2
+    package static let headingRule: CGFloat = 2
     #else
-    static let headingRule: CGFloat = 1
+    package static let headingRule: CGFloat = 1
     #endif
 
     #if os(tvOS)
     /// Brand 1.8 §15 (#279, owner's choice): the time line at 23 pt above one title line cut with an ellipsis, so the
     /// 80 pt row pitch (and the number of channels on screen) stays.
-    static let cellLineSpacing: CGFloat = PigSpacing.xxs
-    static func titleLines(caption: Bool) -> Int { 1 }
+    package static let cellLineSpacing: CGFloat = PigSpacing.xxs
+    package static func titleLines(caption: Bool) -> Int { 1 }
     #else
-    static let cellLineSpacing: CGFloat = PigSpacing.xs
-    static func titleLines(caption: Bool) -> Int { caption ? 1 : 2 }
+    package static let cellLineSpacing: CGFloat = PigSpacing.xs
+    package static func titleLines(caption: Bool) -> Int { caption ? 1 : 2 }
     #endif
 }
 
-nonisolated struct GuideGridMetrics: Equatable, Sendable {
+nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     // Same numbers as GuideView (R16): one 8 pt gap everywhere. Round 53: the television's rows are on an 84 pitch (two
     // lines: the title, then the times and tags); touch keeps 80.
     // 1.9.0 (SPEC-1.9.0, iPad): channel cells 96 wide and rows 56 high, 6 apart, under a 28 pt time header
     // (GuidePadLayout). The iPhone keeps its own numbers.
     #if os(tvOS)
-    var channelWidth: CGFloat = 176
-    var rowHeight: CGFloat = 84
+    package var channelWidth: CGFloat = 176
+    package var rowHeight: CGFloat = 84
     #else
-    var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176
-    var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80
+    package var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176
+    package var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80
     #endif
     /// #372: a divider channel's section heading, about half a row (GuideGridRowGeometry).
     #if os(tvOS)
-    var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
-    var gap: CGFloat = 8
+    package var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
+    package var gap: CGFloat = 8
     #else
-    var headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40
-    var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8
+    package var headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40
+    package var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8
     #endif
     // Time header above the rows (a separate view that follows the
     // horizontal offset; the rows scroll beneath it, never under it).
     #if os(tvOS)
-    var headerHeight: CGFloat = 56
+    package var headerHeight: CGFloat = 56
     #else
-    var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34
+    package var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34
     #endif
     // Visible width of the timeline (the collection view width minus the
     // channel column); `visibleDuration` of programme time fits in it.
-    var timelineWidth: CGFloat = 1696
-    var visibleDuration: TimeInterval = GuideNavigation.visibleDuration
+    package var timelineWidth: CGFloat = 1696
+    package var visibleDuration: TimeInterval = GuideNavigation.visibleDuration
 
-    var inset: CGFloat { gap / 2 }
-    var pointsPerSecond: CGFloat { timelineWidth / CGFloat(visibleDuration) }
-    var columnWidth: CGFloat { CGFloat(GuideNavigation.step) * pointsPerSecond }
+    package var inset: CGFloat { gap / 2 }
+    package var pointsPerSecond: CGFloat { timelineWidth / CGFloat(visibleDuration) }
+    package var columnWidth: CGFloat { CGFloat(GuideNavigation.step) * pointsPerSecond }
+
+    #if os(tvOS)
+    package init(
+        channelWidth: CGFloat = 176,
+        rowHeight: CGFloat = 84,
+        headingHeight: CGFloat = 42,
+        gap: CGFloat = 8,
+        headerHeight: CGFloat = 56,
+        timelineWidth: CGFloat = 1696,
+        visibleDuration: TimeInterval = GuideNavigation.visibleDuration
+    ) {
+        self.channelWidth = channelWidth
+        self.rowHeight = rowHeight
+        self.headingHeight = headingHeight
+        self.gap = gap
+        self.headerHeight = headerHeight
+        self.timelineWidth = timelineWidth
+        self.visibleDuration = visibleDuration
+    }
+    #else
+    package init(
+        channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176,
+        rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80,
+        headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40,
+        gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8,
+        headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34,
+        timelineWidth: CGFloat = 1696,
+        visibleDuration: TimeInterval = GuideNavigation.visibleDuration
+    ) {
+        self.channelWidth = channelWidth
+        self.rowHeight = rowHeight
+        self.headingHeight = headingHeight
+        self.gap = gap
+        self.headerHeight = headerHeight
+        self.timelineWidth = timelineWidth
+        self.visibleDuration = visibleDuration
+    }
+    #endif
 }
 
-nonisolated enum GuideGridMath {
+nonisolated package enum GuideGridMath {
     // MARK: Positions
 
     /// Content x of a time (the timeline starts at `channelWidth`).
-    static func x(of time: Date, origin: Date, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func x(of time: Date, origin: Date, metrics m: GuideGridMetrics) -> CGFloat {
         m.channelWidth + CGFloat(time.timeIntervalSince(origin)) * m.pointsPerSecond
     }
 
     /// contentOffset.x that puts `viewport` at the left edge of the timeline.
-    static func offsetX(forViewport viewport: Date, origin: Date, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func offsetX(forViewport viewport: Date, origin: Date, metrics m: GuideGridMetrics) -> CGFloat {
         CGFloat(viewport.timeIntervalSince(origin)) * m.pointsPerSecond
     }
 
     /// Time at the left edge of the timeline for a contentOffset.x.
-    static func viewport(forOffsetX offsetX: CGFloat, origin: Date, metrics m: GuideGridMetrics) -> Date {
+    package static func viewport(forOffsetX offsetX: CGFloat, origin: Date, metrics m: GuideGridMetrics) -> Date {
         guard m.pointsPerSecond > 0 else { return origin }
         return origin.addingTimeInterval(TimeInterval(offsetX / m.pointsPerSecond))
     }
 
     /// Total content width for `duration` seconds of loaded programme data.
-    static func contentWidth(duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func contentWidth(duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
         m.channelWidth + CGFloat(duration) * m.pointsPerSecond
     }
 
     /// Largest viewport the content can show (the last two hours end at the
     /// content end).
-    static func maximumOffsetX(duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func maximumOffsetX(duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
         max(0, CGFloat(duration - m.visibleDuration) * m.pointsPerSecond)
     }
 
-    static func clampedOffsetX(_ x: CGFloat, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func clampedOffsetX(_ x: CGFloat, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGFloat {
         min(max(0, x), maximumOffsetX(duration: duration, metrics: m))
     }
 
@@ -105,7 +143,7 @@ nonisolated enum GuideGridMath {
     /// data reaches it, else where the offset clamps (the data's start, or its last screenful). The day strip's chosen chip,
     /// the header's day and Jump to's day read this, never a viewport the grid was asked for but cannot show yet (its load
     /// slow or failed).
-    static func shownStart(viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
+    package static func shownStart(viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
         let x = offsetX(forViewport: viewport, origin: origin, metrics: m)
         let clamped = clampedOffsetX(x, duration: duration, metrics: m)
         return clamped == x ? viewport : GuideGridMath.viewport(forOffsetX: clamped, origin: origin, metrics: m)
@@ -114,7 +152,7 @@ nonisolated enum GuideGridMath {
     /// Codex review of 1.18.1 (medium, #393): the time at the grid's left edge from where the grid actually is: at the
     /// committed viewport's place (within half a point), exactly `shownStart`; anywhere else (a move not finished, or
     /// stopped part way), the time at that offset. The chips follow this, never a destination the grid has not reached.
-    static func shownAt(offsetX: CGFloat, viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
+    package static func shownAt(offsetX: CGFloat, viewport: Date, origin: Date, duration: TimeInterval, metrics m: GuideGridMetrics) -> Date {
         let target = clampedOffsetX(self.offsetX(forViewport: viewport, origin: origin, metrics: m), duration: duration, metrics: m)
         if abs(offsetX - target) < 0.5 { return shownStart(viewport: viewport, origin: origin, duration: duration, metrics: m) }
         return self.viewport(forOffsetX: offsetX, origin: origin, metrics: m)
@@ -122,13 +160,13 @@ nonisolated enum GuideGridMath {
 
     /// #393: a move the grid could not make yet (its viewport lies beyond the loaded data): the time it is waiting for, nil
     /// once the grid shows it. The grid moves on to it when the data grows to reach it (a forward extension, a reload).
-    static func pendingJump(viewport: Date, shown: Date) -> Date? { shown == viewport ? nil : viewport }
+    package static func pendingJump(viewport: Date, shown: Date) -> Date? { shown == viewport ? nil : viewport }
 
     /// Build 29 (iPad free scrolling): where a pan's deceleration should end,
     /// the nearest whole half hour to the proposed offset, within the loaded
     /// content. Half hours are clock times, so this holds when `origin` (the
     /// loaded window's start) is not itself on a half hour.
-    static func snappedOffsetX(_ proposed: CGFloat, origin: Date, duration: TimeInterval,
+    package static func snappedOffsetX(_ proposed: CGFloat, origin: Date, duration: TimeInterval,
                                metrics m: GuideGridMetrics) -> CGFloat {
         let clamped = clampedOffsetX(proposed, duration: duration, metrics: m)
         let x = offsetX(forViewport: snapped(viewport(forOffsetX: clamped, origin: origin, metrics: m)), origin: origin, metrics: m)
@@ -141,19 +179,19 @@ nonisolated enum GuideGridMath {
         return clampedOffsetX(x < 0 ? x + step : x - step, duration: duration, metrics: m)
     }
 
-    static func rowMinY(_ row: Int, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func rowMinY(_ row: Int, metrics m: GuideGridMetrics) -> CGFloat {
         CGFloat(row) * m.rowHeight
     }
 
     /// Unclipped content frame of a programme cell: inset by half a gap on
     /// every side, like GuideView's cells.
-    static func programmeFrame(start: Date, end: Date, row: Int, origin: Date,
+    package static func programmeFrame(start: Date, end: Date, row: Int, origin: Date,
                                metrics m: GuideGridMetrics) -> CGRect {
         programmeFrame(start: start, end: end, minY: rowMinY(row, metrics: m), origin: origin, metrics: m)
     }
 
     /// #372: the same at a row's top (`GuideGridRowGeometry.minY`), for a guide with section headings.
-    static func programmeFrame(start: Date, end: Date, minY: CGFloat, origin: Date, metrics m: GuideGridMetrics) -> CGRect {
+    package static func programmeFrame(start: Date, end: Date, minY: CGFloat, origin: Date, metrics m: GuideGridMetrics) -> CGRect {
         let minX = x(of: start, origin: origin, metrics: m) + m.inset
         let width = max(1, CGFloat(end.timeIntervalSince(start)) * m.pointsPerSecond - m.gap)
         return CGRect(x: minX, y: minY + m.inset, width: width, height: m.rowHeight - m.gap)
@@ -162,14 +200,14 @@ nonisolated enum GuideGridMath {
     /// Left edge of the visible timeline in content coordinates: cells are
     /// clipped here so they slide under the pinned channel column with the
     /// same 8 pt gap as everywhere else.
-    static func clipX(offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func clipX(offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
         offsetX + m.channelWidth + m.inset
     }
 
     /// A programme frame clipped at the timeline's left edge, with the amount
     /// clipped (the cell uses it to keep its title on screen, like
     /// GuideView's `hiddenLeading`). Nil when the cell is wholly hidden.
-    static func clipped(_ frame: CGRect, offsetX: CGFloat, metrics m: GuideGridMetrics)
+    package static func clipped(_ frame: CGRect, offsetX: CGFloat, metrics m: GuideGridMetrics)
         -> (frame: CGRect, leadingClip: CGFloat)? {
         let edge = clipX(offsetX: offsetX, metrics: m)
         guard frame.maxX > edge + 0.5 else { return nil }
@@ -185,58 +223,58 @@ nonisolated enum GuideGridMath {
     /// visible part is narrower than the 160 pt the title needs. The cell
     /// re-renders its SwiftUI content only when this changes, not on every
     /// scroll frame that changes the clipped amount.
-    struct ClipAppearance: Equatable {
-        var clipped = false
-        var titleShift: CGFloat = 0
+    package struct ClipAppearance: Equatable {
+        package var clipped = false
+        package var titleShift: CGFloat = 0
     }
 
-    static func clipAppearance(leadingClip: CGFloat, visibleWidth: CGFloat) -> ClipAppearance {
+    package static func clipAppearance(leadingClip: CGFloat, visibleWidth: CGFloat) -> ClipAppearance {
         guard leadingClip > 0.5 else { return ClipAppearance() }
         return ClipAppearance(clipped: true, titleShift: min(0, (visibleWidth - 160).rounded()))
     }
 
     /// The pinned channel tile: always at the left of the visible area.
-    static func tileFrame(row: Int, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
+    package static func tileFrame(row: Int, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
         tileFrame(minY: rowMinY(row, metrics: m), offsetX: offsetX, metrics: m)
     }
 
-    static func tileFrame(minY: CGFloat, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
+    package static func tileFrame(minY: CGFloat, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
         CGRect(x: offsetX + m.inset, y: minY + m.inset, width: m.channelWidth - m.gap, height: m.rowHeight - m.gap)
     }
 
     /// The no-programme-information placeholder spans the whole loaded day,
     /// so it always lies under the time anchor.
-    static func placeholderFrame(row: Int, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGRect {
+    package static func placeholderFrame(row: Int, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGRect {
         placeholderFrame(minY: rowMinY(row, metrics: m), duration: duration, metrics: m)
     }
 
-    static func placeholderFrame(minY: CGFloat, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGRect {
+    package static func placeholderFrame(minY: CGFloat, duration: TimeInterval, metrics m: GuideGridMetrics) -> CGRect {
         CGRect(x: m.channelWidth + m.inset, y: minY + m.inset,
                width: max(1, CGFloat(duration) * m.pointsPerSecond - m.gap), height: m.rowHeight - m.gap)
     }
 
     /// #372: a section heading's band, pinned like the channel tile: from the channel column's left edge across the
     /// whole visible width (`visibleWidth`, the grid's width), half a gap in from each side, half a row high.
-    static func headingFrame(minY: CGFloat, offsetX: CGFloat, visibleWidth: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
+    package static func headingFrame(minY: CGFloat, offsetX: CGFloat, visibleWidth: CGFloat, metrics m: GuideGridMetrics) -> CGRect {
         CGRect(x: offsetX + m.inset, y: minY + m.inset, width: max(1, visibleWidth - m.gap), height: m.headingHeight - m.gap)
     }
 
     /// x of a half-hour label in the time header, whose left edge is the
     /// timeline's clip edge: labels line up with the cells below and slide
     /// with the content (the header clips them at the same edge).
-    static func headerLabelX(mark: Date, origin: Date, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func headerLabelX(mark: Date, origin: Date, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
         x(of: mark, origin: origin, metrics: m) + m.inset - clipX(offsetX: offsetX, metrics: m)
     }
 
     /// Half-hour marks covering the loaded day (the first at or before origin).
-    static func headerMarks(origin: Date, duration: TimeInterval) -> [Date] {
+    package static func headerMarks(origin: Date, duration: TimeInterval) -> [Date] {
         let first = GuideNavigation.rounded(origin)
         let count = Int(ceil(origin.addingTimeInterval(duration).timeIntervalSince(first) / GuideNavigation.step)) + 1
         return (0..<max(0, count)).map { first.addingTimeInterval(Double($0) * GuideNavigation.step) }
     }
 
     /// Rows intersecting a vertical range.
-    static func rows(in minY: CGFloat, _ maxY: CGFloat, count: Int, metrics m: GuideGridMetrics) -> Range<Int> {
+    package static func rows(in minY: CGFloat, _ maxY: CGFloat, count: Int, metrics m: GuideGridMetrics) -> Range<Int> {
         guard count > 0, m.rowHeight > 0 else { return 0..<0 }
         let first = max(0, Int(floor(minY / m.rowHeight)))
         let last = min(count - 1, Int(floor(maxY / m.rowHeight)))
@@ -245,7 +283,7 @@ nonisolated enum GuideGridMath {
 
     /// Programmes (ordered by start) that overlap [from, to): a binary search
     /// for the first start ≥ `to` bounds the scan.
-    static func indices(of programmes: [GuideProgramme], overlapping from: Date, _ to: Date) -> [Int] {
+    package static func indices(of programmes: [GuideProgramme], overlapping from: Date, _ to: Date) -> [Int] {
         let toMs = to.timeIntervalSince1970 * 1000
         let fromMs = from.timeIntervalSince1970 * 1000
         var low = 0, high = programmes.count
@@ -257,7 +295,7 @@ nonisolated enum GuideGridMath {
     }
 
     /// Cubic ease-in-out for the grid's own scroll animation (t in 0…1).
-    static func easeInOut(_ t: Double) -> CGFloat {
+    package static func easeInOut(_ t: Double) -> CGFloat {
         let t = min(1, max(0, t))
         return CGFloat(t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2)
     }
@@ -266,16 +304,16 @@ nonisolated enum GuideGridMath {
 
     /// The live baseline: the current half hour, where the guide opens and
     /// where "Now" and Left return to.
-    static func liveBaseline(now: Date) -> Date { GuideNavigation.rounded(now) }
+    package static func liveBaseline(now: Date) -> Date { GuideNavigation.rounded(now) }
 
     /// Column snapping: a viewport is always a whole half hour.
-    static func snapped(_ viewport: Date) -> Date {
+    package static func snapped(_ viewport: Date) -> Date {
         Date(timeIntervalSince1970: (viewport.timeIntervalSince1970 / GuideNavigation.step).rounded() * GuideNavigation.step)
     }
 
     /// The time anchor Up/Down keeps: the focused programme's start, or the
     /// viewport when it started earlier (as GuideView's `anchor`).
-    static func anchor(for programme: GuideProgramme, viewport: Date) -> Date {
+    package static func anchor(for programme: GuideProgramme, viewport: Date) -> Date {
         max(programme.start, viewport)
     }
 
@@ -284,7 +322,7 @@ nonisolated enum GuideGridMath {
     /// brought a whole column inside the right edge; a future programme
     /// clipped on the left brings its start column into view; a live one
     /// returns to the baseline. Otherwise the grid stays put.
-    static func horizontalTarget(for programme: GuideProgramme, viewport: Date, now: Date,
+    package static func horizontalTarget(for programme: GuideProgramme, viewport: Date, now: Date,
                                  duration: TimeInterval = GuideNavigation.visibleDuration) -> Date {
         if programme.start > viewport.addingTimeInterval(duration - GuideNavigation.step / 2) {
             return GuideNavigation.revealAhead(programme, from: viewport, duration: duration)
@@ -298,7 +336,7 @@ nonisolated enum GuideGridMath {
     /// Up/Down target in an adjacent row: the programme under the anchor
     /// (never a finished one: before now the anchor is treated as now), else
     /// the nearest unfinished programme, else nil (the channel tile).
-    static func verticalTarget(in programmes: [GuideProgramme], anchor: Date, now: Date) -> GuideProgramme? {
+    package static func verticalTarget(in programmes: [GuideProgramme], anchor: Date, now: Date) -> GuideProgramme? {
         let at = max(anchor, now)
         let open = programmes.filter { $0.end > now && $0.end > $0.start }
         if let hit = open.first(where: { $0.start <= at && at < $0.end }) { return hit }
@@ -311,7 +349,7 @@ nonisolated enum GuideGridMath {
 
     /// #377: how much of a cell (its full `frame`, gap included) is drawn on the visible timeline: after the layout's
     /// clipping at the pinned column (`clipped`, the layout's own rule) and left of the grid's right edge. 0: none.
-    static func drawnWidth(of frame: CGRect, offsetX: CGFloat, viewWidth: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
+    package static func drawnWidth(of frame: CGRect, offsetX: CGFloat, viewWidth: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
         guard let drawn = clipped(frame, offsetX: offsetX, metrics: m)?.frame else { return 0 }
         return max(0, min(drawn.maxX, offsetX + viewWidth) - drawn.minX)
     }
@@ -319,7 +357,7 @@ nonisolated enum GuideGridMath {
     /// #377: the programme focus coming down from the day strip takes in a row: the unfinished one nearest the anchor
     /// among those drawn at least 1 pt wide on screen (`drawnWidth`). A nearer airing hidden under the pinned column, or
     /// a sliver lost to the gap, never wins over a visible later one. nil: none drawn.
-    static func entryTarget(in programmes: [GuideProgramme], anchor: Date, now: Date,
+    package static func entryTarget(in programmes: [GuideProgramme], anchor: Date, now: Date,
                             drawnWidth: (GuideProgramme) -> CGFloat) -> GuideProgramme? {
         verticalTarget(in: programmes.filter { drawnWidth($0) >= 1 }, anchor: anchor, now: now)
     }
@@ -327,21 +365,21 @@ nonisolated enum GuideGridMath {
     /// #377: the handoff of a Down from the day strip to the grid's entry cell. After a handoff that failed (focus not
     /// in the grid half a second later), Down from outside is never refused until focus lands in the grid: UIKit may
     /// ask several times per move, so asking (`mayRefuse`) changes nothing.
-    struct EntryHandoff {
-        private(set) var pending: IndexPath?
-        private(set) var failed = false
+    package struct EntryHandoff {
+        private(set) package var pending: IndexPath?
+        private(set) package var failed = false
 
-        var mayRefuse: Bool { !failed }
+        package var mayRefuse: Bool { !failed }
 
         /// Starts a handoff to `entry`; false when it is already under way (a repeated ask for the same move).
-        mutating func begin(_ entry: IndexPath) -> Bool {
+        mutating package func begin(_ entry: IndexPath) -> Bool {
             guard pending != entry else { return false }
             pending = entry
             return true
         }
 
         /// The half-second check on the handoff to `entry`: true when it failed.
-        mutating func expire(_ entry: IndexPath, focusInGrid: Bool) -> Bool {
+        mutating package func expire(_ entry: IndexPath, focusInGrid: Bool) -> Bool {
             guard pending == entry else { return false }
             pending = nil
             if !focusInGrid { failed = true }
@@ -349,13 +387,13 @@ nonisolated enum GuideGridMath {
         }
 
         /// Focus is in the grid: the handoff is over, and Down from outside may be refused again.
-        mutating func landed() {
+        mutating package func landed() {
             pending = nil
             failed = false
         }
     }
 
-    enum LeftStep: Equatable {
+    package enum LeftStep: Equatable {
         /// Leave focus on the channel tile (the grid is at the live baseline).
         case tile
         /// Move the grid to `viewport` and focus the programme starting at
@@ -368,7 +406,7 @@ nonisolated enum GuideGridMath {
     /// that is right; ahead of it the grid steps back onto the previous
     /// unfinished programme, or returns to live when only finished ones lie
     /// behind (GuideView's `reachedEdge`, R02/R19).
-    static func leftStep(from startTime: Double?, in programmes: [GuideProgramme], viewport: Date, now: Date) -> LeftStep {
+    package static func leftStep(from startTime: Double?, in programmes: [GuideProgramme], viewport: Date, now: Date) -> LeftStep {
         let baseline = liveBaseline(now: now)
         guard viewport > baseline else { return .tile }
         if let startTime, startTime >= 0,
@@ -388,22 +426,22 @@ nonisolated enum GuideGridMath {
 /// Without headings every answer is the plain one (`row × rowHeight`, `GuideGridMath.rows(in:)`), computed the same way,
 /// so a guide with no divider channels lays out exactly as before. With them, a row's top is found by counting the
 /// headings above it (a binary search of `headings`), never by walking the rows.
-nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
+nonisolated package struct GuideGridRowGeometry: Equatable, Sendable {
     /// The heading rows, ascending.
-    let headings: [Int]
-    let rowHeight: CGFloat
-    let headingHeight: CGFloat
+    package let headings: [Int]
+    package let rowHeight: CGFloat
+    package let headingHeight: CGFloat
 
-    init(headings: [Int] = [], metrics m: GuideGridMetrics = GuideGridMetrics()) {
+    package init(headings: [Int] = [], metrics m: GuideGridMetrics = GuideGridMetrics()) {
         self.headings = headings
         rowHeight = m.rowHeight
         headingHeight = m.headingHeight
     }
 
-    var hasHeadings: Bool { !headings.isEmpty }
+    package var hasHeadings: Bool { !headings.isEmpty }
 
     /// Headings above `row` (rows before it).
-    func headingsBefore(_ row: Int) -> Int {
+    package func headingsBefore(_ row: Int) -> Int {
         var low = 0, high = headings.count
         while low < high {
             let mid = (low + high) / 2
@@ -412,26 +450,26 @@ nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
         return low
     }
 
-    func isHeading(_ row: Int) -> Bool {
+    package func isHeading(_ row: Int) -> Bool {
         guard hasHeadings else { return false }
         let index = headingsBefore(row)
         return index < headings.count && headings[index] == row
     }
 
-    func minY(_ row: Int) -> CGFloat {
+    package func minY(_ row: Int) -> CGFloat {
         guard hasHeadings else { return CGFloat(row) * rowHeight }
         return CGFloat(row) * rowHeight - CGFloat(headingsBefore(row)) * (rowHeight - headingHeight)
     }
 
-    func height(_ row: Int) -> CGFloat { isHeading(row) ? headingHeight : rowHeight }
+    package func height(_ row: Int) -> CGFloat { isHeading(row) ? headingHeight : rowHeight }
 
-    func maxY(_ row: Int) -> CGFloat { minY(row) + height(row) }
+    package func maxY(_ row: Int) -> CGFloat { minY(row) + height(row) }
 
     /// The content's height for `count` rows.
-    func contentHeight(count: Int) -> CGFloat { minY(max(0, count)) }
+    package func contentHeight(count: Int) -> CGFloat { minY(max(0, count)) }
 
     /// The row whose band holds `y` (clamped to 0 ..< count; 0 when there are no rows).
-    func row(at y: CGFloat, count: Int) -> Int {
+    package func row(at y: CGFloat, count: Int) -> Int {
         guard count > 0 else { return 0 }
         guard hasHeadings else { return min(count - 1, max(0, Int(floor(y / rowHeight)))) }
         var low = 0, high = count - 1
@@ -443,7 +481,7 @@ nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
     }
 
     /// Rows intersecting a vertical range (`GuideGridMath.rows(in:)` when there are no headings).
-    func rows(in minY: CGFloat, _ maxY: CGFloat, count: Int) -> Range<Int> {
+    package func rows(in minY: CGFloat, _ maxY: CGFloat, count: Int) -> Range<Int> {
         guard count > 0, rowHeight > 0 else { return 0..<0 }
         guard hasHeadings else {
             // GuideGridMath.rows(in:)'s own arithmetic.
@@ -459,7 +497,7 @@ nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
 
     /// The first row at or below `y` whose top is not above it (a row wholly on screen from `y` down), as
     /// `ceil(y / rowHeight)` without headings.
-    func firstRow(atOrBelow y: CGFloat, count: Int) -> Int {
+    package func firstRow(atOrBelow y: CGFloat, count: Int) -> Int {
         guard count > 0 else { return 0 }
         guard hasHeadings else { return min(max(0, Int((y / rowHeight).rounded(.up))), count - 1) }
         let row = row(at: y, count: count)
@@ -468,7 +506,7 @@ nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
 
     /// The nearest row to `row` that is not a heading: itself, else the next one down, else the next one up; nil when
     /// every row is a heading.
-    func nearestChannel(to row: Int, count: Int) -> Int? {
+    package func nearestChannel(to row: Int, count: Int) -> Int? {
         guard count > 0 else { return nil }
         let start = min(max(0, row), count - 1)
         guard hasHeadings else { return start }
@@ -485,8 +523,8 @@ nonisolated struct GuideGridRowGeometry: Equatable, Sendable {
 // by GuideView and the UIKit grid. Favourites match on the stable identity,
 // and a cross-listed channel is shown once in the Favourites filter (server
 // 0097 semantics).
-nonisolated enum GuideRowFilter {
-    static func rows(from guide: [GuideChannel], category: Category?, search: String,
+nonisolated package enum GuideRowFilter {
+    package static func rows(from guide: [GuideChannel], category: Category?, search: String,
                      onlyFavourites: Bool, favouriteKeys: Set<String>) -> [GuideChannel] {
         rows(from: guide, categories: category.map { [$0] }, search: search, onlyFavourites: onlyFavourites,
              favouriteKeys: favouriteKeys)
@@ -495,7 +533,7 @@ nonisolated enum GuideRowFilter {
     /// D-44 (Apple 106): `categories` nil shows every channel; else a channel in any of them (the Sport chip is every
     /// sport category). C-AB: `hidden`, the account's hidden categories, leave All (no category, not Favourites): a
     /// listing in one of them is not shown; the same channel listed in a shown category still is.
-    static func rows(from guide: [GuideChannel], categories: [Category]?, search: String,
+    package static func rows(from guide: [GuideChannel], categories: [Category]?, search: String,
                      onlyFavourites: Bool, favouriteKeys: Set<String>, hidden: [Category] = []) -> [GuideChannel] {
         var shownFavourites = Set<String>()
         let leavesOut = categories == nil && !onlyFavourites && !hidden.isEmpty

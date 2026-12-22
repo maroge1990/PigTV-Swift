@@ -8,54 +8,54 @@ import SwiftUI
 // PigPrimaryButtonStyle / GuideFilterStyle) and one type scale.
 
 /// Type scale for detail screens (tvOS sizes; iOS uses text styles).
-enum DetailType {
+package enum DetailType {
     #if os(tvOS)
-    static let title: Font = .system(size: PigType.hero, weight: .bold)
-    static let pageTitle: Font = .system(size: PigType.sectionTitle, weight: .bold)
-    static let channel: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let meta: Font = .system(size: PigType.body, weight: .medium)
-    static let body: Font = .system(size: PigType.cardTitle)
-    static let rowTitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let rowDetail: Font = .system(size: PigType.secondary)
-    static let eyebrow: Font = .system(size: PigType.secondary, weight: .bold)
-    static let section: Font = .system(size: PigType.body, weight: .semibold)
-    static let button: Font = .system(size: PigType.body, weight: .medium)
+    package static let title: Font = .system(size: PigType.hero, weight: .bold)
+    package static let pageTitle: Font = .system(size: PigType.sectionTitle, weight: .bold)
+    package static let channel: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let meta: Font = .system(size: PigType.body, weight: .medium)
+    package static let body: Font = .system(size: PigType.cardTitle)
+    package static let rowTitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let rowDetail: Font = .system(size: PigType.secondary)
+    package static let eyebrow: Font = .system(size: PigType.secondary, weight: .bold)
+    package static let section: Font = .system(size: PigType.body, weight: .semibold)
+    package static let button: Font = .system(size: PigType.body, weight: .medium)
     #else
-    static let title: Font = .title.bold()
-    static let pageTitle: Font = .title2.bold()
-    static let channel: Font = .headline
-    static let meta: Font = .subheadline
-    static let body: Font = .body
-    static let rowTitle: Font = .headline
-    static let rowDetail: Font = .subheadline
-    static let eyebrow: Font = .caption.bold()
-    static let section: Font = .headline
-    static let button: Font = .body
+    package static let title: Font = .title.bold()
+    package static let pageTitle: Font = .title2.bold()
+    package static let channel: Font = .headline
+    package static let meta: Font = .subheadline
+    package static let body: Font = .body
+    package static let rowTitle: Font = .headline
+    package static let rowDetail: Font = .subheadline
+    package static let eyebrow: Font = .caption.bold()
+    package static let section: Font = .headline
+    package static let button: Font = .body
     #endif
 }
 
-enum DetailMetrics {
+package enum DetailMetrics {
     #if os(tvOS)
     /// Round 53 (R53TvProgramme): the hero x 80–1206, "Later on" from x 1270.
-    static let tvHeroWidth: CGFloat = 1126
-    static let tvColumnGap: CGFloat = 64
-    static let pageWidth: CGFloat = .infinity
-    static let readingWidth: CGFloat = 1100
-    static let heroPadding: CGFloat = 52
-    static let logo = CGSize(width: 208, height: 117)
-    static let smallLogo = CGSize(width: 104, height: 58)
-    static let timeColumn: CGFloat = 170
-    static let spacing: CGFloat = PigSpacing.xl
-    static let radius = PigRadius.hero
+    package static let tvHeroWidth: CGFloat = 1126
+    package static let tvColumnGap: CGFloat = 64
+    package static let pageWidth: CGFloat = .infinity
+    package static let readingWidth: CGFloat = 1100
+    package static let heroPadding: CGFloat = 52
+    package static let logo = CGSize(width: 208, height: 117)
+    package static let smallLogo = CGSize(width: 104, height: 58)
+    package static let timeColumn: CGFloat = 170
+    package static let spacing: CGFloat = PigSpacing.xl
+    package static let radius = PigRadius.hero
     #else
-    static let pageWidth: CGFloat = 820
-    static let readingWidth: CGFloat = 680
-    static let heroPadding: CGFloat = 20
-    static let logo = CGSize(width: 112, height: 63)
-    static let smallLogo = CGSize(width: 72, height: 40)
-    static let timeColumn: CGFloat = 84
-    static let spacing: CGFloat = PigSpacing.xl
-    static let radius = PigRadius.hero
+    package static let pageWidth: CGFloat = 820
+    package static let readingWidth: CGFloat = 680
+    package static let heroPadding: CGFloat = 20
+    package static let logo = CGSize(width: 112, height: 63)
+    package static let smallLogo = CGSize(width: 72, height: 40)
+    package static let timeColumn: CGFloat = 84
+    package static let spacing: CGFloat = PigSpacing.xl
+    package static let radius = PigRadius.hero
     #endif
 }
 
@@ -74,18 +74,18 @@ private struct DetailPresentationBackground: ViewModifier {
 
 /// A full-screen detail page: the app's page background, a scroll view, and
 /// content at a comfortable width. iOS gets a Done button (tvOS uses Menu).
-struct DetailPage<Content: View>: View {
-    var title: String? = nil
+package struct DetailPage<Content: View>: View {
+    package var title: String? = nil
     /// D-44 (#49): pushed on a tab's NavigationStack (Back pops; the system back button on iOS, a "‹ TV Guide"
     /// caption on the TV) instead of presented over it.
-    var pushedFrom: String? = nil
-    @ViewBuilder var content: Content
+    package var pushedFrom: String? = nil
+    @ViewBuilder package var content: Content
     @Environment(\.dismiss) private var dismiss
     /// 1.11.1 (Codex round 2): in the iPad's pop-up host (the sport event card) Done closes the pop-up, which no SwiftUI
     /// presentation holds, and the page sets no presentation background of its own.
     @Environment(\.pigPopUpDismiss) private var closePopUp
 
-    var body: some View {
+    package var body: some View {
         if let pushedFrom {
             scroll(back: pushedFrom)
                 .background(PigPageBackground())
@@ -145,6 +145,12 @@ struct DetailPage<Content: View>: View {
             // Covers and sheets do not always inherit the app's default.
             .buttonStyle(PigSecondaryButtonStyle())
             #endif
+    }
+
+    package init(title: String? = nil, pushedFrom: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.pushedFrom = pushedFrom
+        self.content = content()
     }
 }
 
@@ -292,14 +298,14 @@ struct RecordingStatusMark: View {
 }
 
 /// The channel's logo tile (the guide's neutral tile, adaptive).
-struct ChannelLogoTile: View {
-    let logo: String?
-    let client: APIClient?
-    let name: String
-    var size = DetailMetrics.logo
+package struct ChannelLogoTile: View {
+    package let logo: String?
+    package let client: APIClient?
+    package let name: String
+    package var size = DetailMetrics.logo
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.logoTile(scheme))
             if logo != nil {
@@ -313,37 +319,55 @@ struct ChannelLogoTile: View {
         .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
     }
+
+    package init(logo: String?, client: APIClient?, name: String, size: DetailMetrics = DetailMetrics.logo) {
+        self.logo = logo
+        self.client = client
+        self.name = name
+        self.size = size
+    }
 }
 
 /// C-A, build 29: a channel number as small, muted text placed after the
 /// channel's name, never over artwork (Mark: numbers are secondary to him).
 /// `Text(verbatim:)` so it is never locale-grouped.
-struct ChannelNumberText: View {
-    let number: String
-    let font: Font
+package struct ChannelNumberText: View {
+    package let number: String
+    package let font: Font
     /// Over the player's always-dark chrome use a fixed white; elsewhere the
     /// hierarchy's tertiary style.
-    var onDark = false
-    var body: some View {
+    package var onDark = false
+    package var body: some View {
         Text(verbatim: number).font(font).pigFigures()
             .foregroundStyle(onDark ? AnyShapeStyle(Color.pigMediaText.opacity(0.5)) : AnyShapeStyle(.tertiary))
+    }
+
+    package init(number: String, font: Font, onDark: Bool = false) {
+        self.number = number
+        self.font = font
+        self.onDark = onDark
     }
 }
 
 /// Small uppercase label above a title ("ON NOW", "TOMORROW").
-struct Eyebrow: View {
-    let text: String
-    var colour: Color = .pigAccentText
-    var body: some View {
+package struct Eyebrow: View {
+    package let text: String
+    package var colour: Color = .pigAccentText
+    package var body: some View {
         Text(text.uppercased()).font(DetailType.eyebrow).tracking(2.5).foregroundStyle(colour)
+    }
+
+    package init(text: String, colour: Color = .pigAccentText) {
+        self.text = text
+        self.colour = colour
     }
 }
 
 /// The pink progress bar (Home cards, detail heroes).
-struct PigProgressBar: View {
-    let fraction: Double
-    var height: CGFloat = 4
-    var body: some View {
+package struct PigProgressBar: View {
+    package let fraction: Double
+    package var height: CGFloat = 4
+    package var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.pigBorder)
@@ -354,23 +378,32 @@ struct PigProgressBar: View {
         .frame(height: height)
         .accessibilityHidden(true)
     }
+
+    package init(fraction: Double, height: CGFloat = 4) {
+        self.fraction = fraction
+        self.height = height
+    }
 }
 
 /// A section heading on a detail page (Settings uses the same).
-struct PigSectionHeader: View {
-    let title: String
-    var body: some View {
+package struct PigSectionHeader: View {
+    package let title: String
+    package var body: some View {
         Text(title).font(DetailType.section).foregroundStyle(.secondary)
             .padding(.top, PigSpacing.s)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    package init(title: String) {
+        self.title = title
     }
 }
 
 /// The row of actions under a hero. On tvOS it is a focus section so Down
 /// from the hero lands in it.
-struct DetailActions<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
+package struct DetailActions<Content: View>: View {
+    @ViewBuilder package var content: Content
+    package var body: some View {
         #if os(tvOS)
         HStack(spacing: PigSpacing.l) { content }
             .font(DetailType.button)
@@ -383,27 +416,31 @@ struct DetailActions<Content: View>: View {
         .buttonStyle(PigSecondaryButtonStyle()) // #243: the one primary keeps its own style
         #endif
     }
+
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
 }
 
 /// Favourite toggle for detail screens: reads and writes BrowseModel's
 /// favourites (so the guide's Favourites filter and Home agree at once).
-struct FavouriteButton: View {
-    let model: BrowseModel
+package struct FavouriteButton: View {
+    package let model: BrowseModel
     private let library: LibraryStore
-    let channel: Channel
+    package let channel: Channel
     /// The words before the channel is a favourite (1.9.0: the iPad channel card says "Favourite").
-    let addTitle: String
+    package let addTitle: String
     @State private var busy = false
     @State private var failed = false
 
-    init(model: BrowseModel, channel: Channel, addTitle: String = "Add to favourites") {
+    package init(model: BrowseModel, channel: Channel, addTitle: String = "Add to favourites") {
         self.model = model
         self.library = model.library
         self.channel = channel
         self.addTitle = addTitle
     }
 
-    var body: some View {
+    package var body: some View {
         let saved = model.isFavourite(channel)
         Button {
             Task {
@@ -501,9 +538,9 @@ extension GuideProgramme {
     nonisolated var durationText: String { DetailText.duration(end.timeIntervalSince(start)) }
 }
 
-nonisolated enum DetailText {
+nonisolated package enum DetailText {
     /// "1 h 30 min", "45 min", "2 h".
-    static func duration(_ seconds: TimeInterval) -> String {
+    package static func duration(_ seconds: TimeInterval) -> String {
         let minutes = max(0, Int((seconds / 60).rounded()))
         if minutes < 60 { return "\(minutes) min" }
         let rest = minutes % 60
@@ -511,7 +548,7 @@ nonisolated enum DetailText {
     }
 
     /// "Today", "Tomorrow", else "Saturday 27 September".
-    static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+    package static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return "Tomorrow"

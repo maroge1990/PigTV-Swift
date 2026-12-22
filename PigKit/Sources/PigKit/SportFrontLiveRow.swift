@@ -311,11 +311,11 @@ struct SportRowTileFace: View {
 
 /// 1.4.0 (T3 option A): the competition badge on a row tile: 34 pt tall, 19 pt heavy text, ~10 pt padding, ~8 pt
 /// corners, in the colour of that sport's button below.
-struct SportCompetitionBadge: View {
-    let text: String
-    let colorName: String
+package struct SportCompetitionBadge: View {
+    package let text: String
+    package let colorName: String
 
-    var body: some View {
+    package var body: some View {
         Text(text)
             .font(.system(size: SportRowTile.badgeText, weight: .heavy)).lineLimit(1).fixedSize()
             .foregroundStyle(Color.pigOnStatus)
@@ -324,74 +324,79 @@ struct SportCompetitionBadge: View {
             .background(Color(colorName), in: RoundedRectangle(cornerRadius: SportRowTile.badgeRadius, style: .continuous))
             .accessibilityHidden(true)
     }
+
+    package init(text: String, colorName: String) {
+        self.text = text
+        self.colorName = colorName
+    }
 }
 
 /// 1.4.0 (D1): the row tile's geometry and words, pure (`SportFrontBannersTests`). `progress` 0 is the tile at rest, 1
 /// open; every value between is one frame of the opening.
-enum SportRowTile {
+package enum SportRowTile {
     #if os(tvOS)
-    static let openWidth: CGFloat = 580
-    static let badgeHeight: CGFloat = 34
-    static let badgeText: CGFloat = 19
-    static let badgePadding: CGFloat = 10
-    static let badgeRadius: CGFloat = 8
+    package static let openWidth: CGFloat = 580
+    package static let badgeHeight: CGFloat = 34
+    package static let badgeText: CGFloat = 19
+    package static let badgePadding: CGFloat = 10
+    package static let badgeRadius: CGFloat = 8
     #else
-    static let openWidth: CGFloat = 390
-    static let badgeHeight: CGFloat = 22
-    static let badgeText: CGFloat = 12
-    static let badgePadding: CGFloat = 6
-    static let badgeRadius: CGFloat = 5
+    package static let openWidth: CGFloat = 390
+    package static let badgeHeight: CGFloat = 22
+    package static let badgeText: CGFloat = 12
+    package static let badgePadding: CGFloat = 6
+    package static let badgeRadius: CGFloat = 5
     #endif
-    static var restWidth: CGFloat { SportFrontMetrics.miniWidth }
-    static var height: CGFloat { SportFrontMetrics.miniHeight }
-    static var padding: CGFloat { SportFrontMetrics.miniPadding }
+    package static var restWidth: CGFloat { SportFrontMetrics.miniWidth }
+    package static var height: CGFloat { SportFrontMetrics.miniHeight }
+    package static var padding: CGFloat { SportFrontMetrics.miniPadding }
     /// The content's height inside the padding.
-    static var inner: CGFloat { height - 2 * padding }
+    package static var inner: CGFloat { height - 2 * padding }
     /// O1 row 3's height ("stadium · channel"): what the inside leaves between the two sides and the bottom line.
-    static var placeHeight: CGFloat { inner - SportLiveTileLayout.contentHeight }
+    package static var placeHeight: CGFloat { inner - SportLiveTileLayout.contentHeight }
 
-    static func clamped(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
+    package static func clamped(_ progress: CGFloat) -> CGFloat { min(max(progress, 0), 1) }
     /// The tile's width: 236 at rest to 580 open (Apple TV).
-    static func width(progress: CGFloat) -> CGFloat { restWidth + (openWidth - restWidth) * clamped(progress) }
+    package static func width(progress: CGFloat) -> CGFloat { restWidth + (openWidth - restWidth) * clamped(progress) }
     /// O1: the one content column, the tile's inside at its width (no side column).
-    static func contentWidth(progress: CGFloat) -> CGFloat { width(progress: progress) - 2 * padding }
+    package static func contentWidth(progress: CGFloat) -> CGFloat { width(progress: progress) - 2 * padding }
     /// O2: where the bottom line (time bottom-left, badge bottom-right) sits in the tile: the same offsets from the
     /// tile's bottom-left and bottom-right corners at every width.
-    static func bottomLine(progress: CGFloat) -> CGRect {
+    package static func bottomLine(progress: CGFloat) -> CGRect {
         CGRect(x: padding, y: height - padding - SportLiveTileLayout.footer, width: contentWidth(progress: progress),
                height: SportLiveTileLayout.footer)
     }
     /// O1: a record's font ("7-6"): the names' size, semibold (the score is heavy).
-    static var recordFont: Font { .system(size: PigType.secondary, weight: .semibold) }
+    package static var recordFont: Font { .system(size: PigType.secondary, weight: .semibold) }
 
     /// Row 3's opacity: it fades in with the width, never ahead of it, and is clear at rest.
-    static func fade(_ progress: CGFloat) -> CGFloat { clamped((clamped(progress) - 0.2) / 0.6) }
+    package static func fade(_ progress: CGFloat) -> CGFloat { clamped((clamped(progress) - 0.2) / 0.6) }
 
     /// How far the open tile's lift and ring reach above it (the row label sits `rowLabelGap` above).
-    static var openLiftAbove: CGFloat {
+    package static var openLiftAbove: CGFloat {
         let scale = PigFocusLift.tile.scale(forWidth: openWidth)
         return height * (scale - 1) / 2 + PigFocus.ringOutset * scale
     }
 
-    struct Words: Equatable, Sendable {
+    package struct Words: Equatable, Sendable {
         /// The bottom line at rest AND open (O1: the time never gains a day): the clock ("Q3 12:04", "62'"; empty: the
         /// Live chip alone) or the start time alone ("7:15 pm").
-        let rest: String
+        package let rest: String
         /// For VoiceOver: the clock, or the start with its day when not today ("Sun 5 am"). Never drawn on the tile.
-        let open: String
-        let live: Bool
+        package let open: String
+        package let live: Bool
         /// "Premier League", "International (men) · 3rd Test": the league in words, a stage that is not a league round.
         /// For VoiceOver only (O1: no competition words on the tile; the badge says it).
-        let competition: String
-        let channel: String?
+        package let competition: String
+        package let channel: String?
         /// The badge's short words ("EPL", "TEST", "NBA") and its colour (the sport button's, `leagueColorName`).
-        let badge: String
-        let badgeColor: String
+        package let badge: String
+        package let badgeColor: String
         /// O1 row 3: "Bank of America Stadium · CBS (Charlotte)", the channel alone with no stadium (`place`).
-        var place: String? = nil
+        package var place: String? = nil
     }
 
-    static func words(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String], now: Date,
+    package static func words(_ game: SportsGame, in front: SportFront, hidden: Bool, labels: [String: String], now: Date,
                       calendar: Calendar = .current) -> Words {
         let live = SportFrontText.showsLive(game)
         let rest: String
@@ -418,13 +423,13 @@ enum SportRowTile {
     }
 
     /// Statuses of a game that is over (its result shows).
-    nonisolated static let finishedStatuses: Set<String> = ["finished", "done", "final", "post"]
+    nonisolated package static let finishedStatuses: Set<String> = ["finished", "done", "final", "post"]
 
     /// Spec O3: each side's record for the open tile ("7-6", "3-10"), "" for a side without one (the space stays empty);
     /// nil, no records at all, while the game is live, at a break or finished (the score takes their place), whenever
     /// scores are hidden (Avoid spoilers: a record gives away past results; the server already leaves them out, this is
     /// belt and braces), and when neither side has one.
-    nonisolated static func records(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [String]? {
+    nonisolated package static func records(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [String]? {
         guard game.competitors.count == 2,
               !SportSpoilers.hidden(preference: false, answer: front.spoilerFree, page: hidden),
               !SportStatus.underWay(game.status), !finishedStatuses.contains(game.status) else { return nil }
@@ -434,20 +439,20 @@ enum SportRowTile {
 
     /// A record as the tile shows it: "" for none, and for one with no win, loss or draw yet ("0-0", "0-0-0"): never
     /// "0-0".
-    nonisolated static func shownRecord(_ record: String?) -> String {
+    nonisolated package static func shownRecord(_ record: String?) -> String {
         guard let record = record?.trimmingCharacters(in: .whitespacesAndNewlines), !record.isEmpty,
               record.contains(where: { $0.isNumber && $0 != "0" }) else { return "" }
         return record
     }
 
     /// O1 row 3: "stadium · channel"; with no stadium the channel alone, with no channel the stadium alone; nil: neither.
-    nonisolated static func place(venue: String?, channel: String?) -> String? {
+    nonisolated package static func place(venue: String?, channel: String?) -> String? {
         let parts = [venue, channel].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// "7:15 pm", "5 am" (no ":00"): the start time without its day.
-    static func time(_ date: Date, calendar: Calendar = .current) -> String {
+    package static func time(_ date: Date, calendar: Calendar = .current) -> String {
         var style = Date.FormatStyle(date: .omitted, time: .omitted, timeZone: calendar.timeZone)
             .hour(.defaultDigits(amPM: .abbreviated))
         if calendar.component(.minute, from: date) != 0 { style = style.minute(.twoDigits) }
@@ -455,13 +460,13 @@ enum SportRowTile {
     }
 
     /// A league's numbered round or week ("Round 20", "Week 5"): kept off tiles (D3).
-    static func leagueRound(_ stage: String) -> Bool {
+    package static func leagueRound(_ stage: String) -> Bool {
         stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// The badge's words: a cricket match's format ("TEST", "ODI", "T20"), else a short league code, else the league's
     /// initials.
-    nonisolated static func badge(_ game: SportsGame) -> String {
+    nonisolated package static func badge(_ game: SportsGame) -> String {
         if let format = game.format?.lowercased(), SportFrontBannerRules.internationalCricket.contains(game.league)
             || game.league.localizedCaseInsensitiveContains("cricket") {
             switch format {
@@ -477,19 +482,19 @@ enum SportRowTile {
         return String(initials.joined().uppercased().prefix(4))
     }
 
-    nonisolated static let shortLeagues: [String: String] = ["Champions League": "UCL", "Europa League": "UEL", "A-League": "ALM",
+    nonisolated package static let shortLeagues: [String: String] = ["Champions League": "UCL", "Europa League": "UEL", "A-League": "ALM",
                                                  "Big Bash": "BBL", "Six Nations": "6N", "Super Rugby": "SR",
                                                  "Rugby World Cup": "RWC", "Cricket": "INTL", "Women's Cricket": "INTL"]
 
     /// The colour of the sport button the game's sport has below the row (its first league's), so badge and button match.
-    nonisolated static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
+    nonisolated package static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
         let sport = front.sports.first { $0.league == game.league }?.sportName ?? game.league
         let chip = SportFrontBannerRules.chip(sport, in: front)
         return SportFrontText.leagueColorName(chip.league ?? game.league)
     }
 
     /// The games (of those to come) a divider goes before: the first of each day after today, with the day's name ("Sun").
-    static func dayBreaks(_ soon: [SportsGame], now: Date, calendar: Calendar = .current) -> [String: String] {
+    package static func dayBreaks(_ soon: [SportsGame], now: Date, calendar: Calendar = .current) -> [String: String] {
         var day = calendar.startOfDay(for: now)
         var out: [String: String] = [:]
         let formatter = DateFormatter()
@@ -506,7 +511,7 @@ enum SportRowTile {
     }
 
     /// What VoiceOver reads: the game, the score, live, its start or clock (with its day), the competition, the channel.
-    static func accessibilityLabel(_ game: SportsGame, words: Words, scores: [String]?, followed: Bool,
+    package static func accessibilityLabel(_ game: SportsGame, words: Words, scores: [String]?, followed: Bool,
                                    mark: SportCardMark? = nil) -> String {
         var parts = [game.title]
         if let scores { parts.append(scores.joined(separator: "–")) }
@@ -526,15 +531,15 @@ enum SportRowTile {
 /// 1.4.0 (D1): the Sport home row's tile opens in place under the same lift (capped to 10 pt an edge at 580 wide).
 /// 1.19.0 (#429): a full list's rows hand in `press`, where a press's start and end are noted, so a hold never also
 /// fires the row's action (`SportListPress.take`; one press at a time, so one state serves the whole list).
-struct SportGameTileStyle: ButtonStyle {
-    var press: Binding<SportListPress>? = nil
+package struct SportGameTileStyle: ButtonStyle {
+    package var press: Binding<SportListPress>? = nil
     @Environment(\.isFocused) private var focused
 
-    init(press: Binding<SportListPress>? = nil) {
+    package init(press: Binding<SportListPress>? = nil) {
         self.press = press
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         #if os(tvOS)
         configuration.label

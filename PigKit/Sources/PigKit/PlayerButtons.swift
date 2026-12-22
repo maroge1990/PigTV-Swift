@@ -4,38 +4,38 @@ import Foundation
 /// being made, a finished recording) on every device. Buttons that move you in time sit on the progress bar: Start over at
 /// its start, Skip break and Go to live at its end (the Apple TV recording card joins them to the row, `joinedRow`). Everything else sits in one row in a fixed order, a button that does
 /// not apply left out and the rest closing up. Pure (tests `PlayerButtonsTests`).
-nonisolated enum PlayerButton: String, Equatable, Hashable, Sendable {
+nonisolated package enum PlayerButton: String, Equatable, Hashable, Sendable {
     // On the bar.
     case startOver, skipBreak, goLive
     // In the row, in this order.
     case playPause, autoSkip, tracks, favourite, record, quality, lastChannel, syncMarker
 
     /// The row's order (the bar's is Start over, then Skip break, then Go to live).
-    static let rowOrder: [PlayerButton] = [.playPause, .autoSkip, .tracks, .favourite, .record, .quality, .lastChannel, .syncMarker]
-    static let barOrder: [PlayerButton] = [.startOver, .skipBreak, .goLive]
+    package static let rowOrder: [PlayerButton] = [.playPause, .autoSkip, .tracks, .favourite, .record, .quality, .lastChannel, .syncMarker]
+    package static let barOrder: [PlayerButton] = [.startOver, .skipBreak, .goLive]
     /// 1.12.0 (item 5, T5; Q9 C, Mark 15 Dec 2026): the Apple TV live sport card's row: Pause · Record · Quality · Audio &
     /// subtitles · Last channel (Labs' sync marker after them). No Favourite: a game is not a channel to keep.
-    static let liveSportOrder: [PlayerButton] = [.playPause, .record, .quality, .tracks, .lastChannel, .syncMarker]
+    package static let liveSportOrder: [PlayerButton] = [.playPause, .record, .quality, .tracks, .lastChannel, .syncMarker]
 
-    var onBar: Bool { Self.barOrder.contains(self) }
+    package var onBar: Bool { Self.barOrder.contains(self) }
 }
 
 /// The buttons one player shows now: the row and the bar, each left to right.
-nonisolated struct PlayerButtons: Equatable, Sendable {
-    let row: [PlayerButton]
-    let bar: [PlayerButton]
+nonisolated package struct PlayerButtons: Equatable, Sendable {
+    package let row: [PlayerButton]
+    package let bar: [PlayerButton]
     /// Empty cells kept after the row's last button (item 30: Go to live's place, held while it is not offered).
-    var trailingGap = 0
+    package var trailingGap = 0
     /// 1.18.1 (#399 item 4, Q6 A): buttons drawn in their place that take no focus (the remote passes over them, Select
     /// never runs them): the live sport card's Quality with a single feed, which shows that feed's quality only.
-    var inert: Set<PlayerButton> = []
+    package var inert: Set<PlayerButton> = []
 
-    init(_ shown: Set<PlayerButton>) {
+    package init(_ shown: Set<PlayerButton>) {
         row = PlayerButton.rowOrder.filter(shown.contains)
         bar = PlayerButton.barOrder.filter(shown.contains)
     }
 
-    init(row: [PlayerButton], bar: [PlayerButton], trailingGap: Int = 0, inert: Set<PlayerButton> = []) {
+    package init(row: [PlayerButton], bar: [PlayerButton], trailingGap: Int = 0, inert: Set<PlayerButton> = []) {
         self.row = row
         self.bar = bar
         self.trailingGap = trailingGap
@@ -43,13 +43,13 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     }
 
     /// The cells the right-aligned row is laid out in: its buttons and the held gap.
-    var rowCells: Int { row.count + trailingGap }
+    package var rowCells: Int { row.count + trailingGap }
 
     /// Item 30 (1.6.2; board PQ8 A, Mark 14 Dec 2026): the Apple TV recording card keeps nothing beside its bar. Skip break
     /// joins the round row at its left and Go to live its right end; Start over (live TV) stays on the bar. The row is
     /// right-aligned, and `holdingGoLive` (a file still being made, Mark 14 Dec) keeps Go to live's cell while it is not
     /// offered, so Pause, Auto-skip and Audio & subtitles never move during a play.
-    func joinedRow(holdingGoLive: Bool = false) -> PlayerButtons {
+    package func joinedRow(holdingGoLive: Bool = false) -> PlayerButtons {
         let goLive = bar.filter { $0 == .goLive }
         return PlayerButtons(row: bar.filter { $0 == .skipBreak } + row + goLive,
                              bar: bar.filter { $0 != .skipBreak && $0 != .goLive },
@@ -60,7 +60,7 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// `goLive`: behind the live point or paused; `tracks`: more than one sound track or any subtitles (Apple TV only);
     /// `lastChannel`: a remembered channel other than this one; `syncMarker`: Labs › Sync marker (Apple TV: last in the row).
     /// `pause`: Pause is a row button (the Apple TV); on iPad and iPhone it is the big centre button instead.
-    static func live(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
+    package static func live(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
                      pause: Bool = true) -> PlayerButtons {
         var shown: Set<PlayerButton> = [.favourite, .record]
         if pause { shown.insert(.playPause) }
@@ -77,7 +77,7 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// as for `live`; never Favourite. The bar is `live`'s (Start over, Go to live). 1.18.1 (#399 item 4, Q6 A):
     /// `qualityChoice` false (a single feed, `PlayerQualityList.isChoice`): Quality stays in its place showing the feed's
     /// quality, but is inert: no focus, no list.
-    static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
+    package static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
                           qualityChoice: Bool = true) -> PlayerButtons {
         var shown: Set<PlayerButton> = [.playPause, .record, .quality]
         if startOver { shown.insert(.startOver) }
@@ -94,7 +94,7 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// were found (Auto-skip breaks, no dead control otherwise); `canGoLive`: still being made and well short of its live
     /// point (#335, `RecordingGoLive`). `pause` as for `live`. `tracks` (K18, #378: the Apple TV): the file has more than one
     /// sound track or any subtitles.
-    static func recording(inBreak: Bool, hasBreaks: Bool, canGoLive: Bool, pause: Bool = true,
+    package static func recording(inBreak: Bool, hasBreaks: Bool, canGoLive: Bool, pause: Bool = true,
                           tracks: Bool = false) -> PlayerButtons {
         var shown: Set<PlayerButton> = []
         if pause { shown.insert(.playPause) }
@@ -105,7 +105,7 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
         return PlayerButtons(shown)
     }
 
-    func buttons(in line: PlayerCursor.Line) -> [PlayerButton] {
+    package func buttons(in line: PlayerCursor.Line) -> [PlayerButton] {
         switch line {
         case .row: row
         case .track: []
@@ -118,28 +118,28 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
 /// every press itself, not SwiftUI focus). It names the button it is on, so a button appearing or going elsewhere in the
 /// line never moves it; when its own row button goes it moves to the nearest one left in the row, and when its own bar
 /// button goes it returns to the row button it came from. Pure (tests `PlayerButtonsTests`).
-nonisolated struct PlayerCursor: Equatable, Sendable {
+nonisolated package struct PlayerCursor: Equatable, Sendable {
     /// `track` (1.4.1, R2): a recording's progress bar itself, between the row above it and the bar's buttons, which are
     /// Down from it. Left/Right there are the transport's, not the cursor's.
-    enum Line: String, Equatable, Sendable { case row, track, bar }
-    enum Move: Equatable, Sendable { case left, right, up, down }
+    package enum Line: String, Equatable, Sendable { case row, track, bar }
+    package enum Move: Equatable, Sendable { case left, right, up, down }
 
-    private(set) var line: Line = .row
+    private(set) package var line: Line = .row
     /// The position in the line (kept in range by `settle`).
-    private(set) var index = 0
+    private(set) package var index = 0
     /// The button it is on, when it is on one.
-    private(set) var button: PlayerButton?
+    private(set) package var button: PlayerButton?
     /// The row position it left for the bar, to return to.
     private var rowIndex = 0
     private var rowButton: PlayerButton?
     /// The card's progress bar takes the remote (a recording's, 1.4.1).
     private var hasTrack = false
 
-    init() {}
+    package init() {}
 
     /// The chrome opens: on the row, its first button (#335: never Go to live); with `onTrack` (a recording, 1.4.1) on the
     /// progress bar.
-    mutating func open(in buttons: PlayerButtons, onTrack: Bool = false) {
+    mutating package func open(in buttons: PlayerButtons, onTrack: Bool = false) {
         hasTrack = onTrack
         line = onTrack ? .track : .row
         index = 0
@@ -150,7 +150,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
 
     /// A press of the remote's arrows while the chrome shows. False: the chrome hides (Up from the row; Down from the bar,
     /// or from the row when the bar has nothing).
-    mutating func move(_ move: Move, in buttons: PlayerButtons) -> Bool {
+    mutating package func move(_ move: Move, in buttons: PlayerButtons) -> Bool {
         settle(in: buttons)
         let items = buttons.buttons(in: line)
         switch (move, line) {
@@ -193,7 +193,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
 
     /// Puts it on `target` (a break starting while the chrome shows: Skip break), when that is shown, in whichever line
     /// holds it (item 30: the TV recording card's Skip break is in the row).
-    mutating func select(_ target: PlayerButton, in buttons: PlayerButtons) {
+    mutating package func select(_ target: PlayerButton, in buttons: PlayerButtons) {
         let targetLine: Line = buttons.row.contains(target) ? .row : .bar
         guard let at = buttons.buttons(in: targetLine).firstIndex(of: target) else { return }
         if targetLine == .bar, line == .row { rowIndex = index; rowButton = button }
@@ -205,7 +205,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     /// The buttons changed: stay on the same button wherever it now is; a row button that has gone moves it to the nearest
     /// one left in the row. Codex review of 406: a bar button that goes (Skip break pressed or its break over, Go to live reached) returns the
     /// selection to the row button it came from, never onto another bar button: Go to live is selected only by a press.
-    mutating func settle(in buttons: PlayerButtons) {
+    mutating package func settle(in buttons: PlayerButtons) {
         if line == .track { return }
         let items = buttons.buttons(in: line)
         if let button, let at = items.firstIndex(of: button), !buttons.inert.contains(button) { index = at; return }
@@ -223,7 +223,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     }
 
     /// #399 item 4: the next position from `index` in the direction of `step` whose button is not inert; nil when none.
-    static func next(from index: Int, by step: Int, in items: [PlayerButton], skipping inert: Set<PlayerButton>) -> Int? {
+    package static func next(from index: Int, by step: Int, in items: [PlayerButton], skipping inert: Set<PlayerButton>) -> Int? {
         var at = index + step
         while items.indices.contains(at) {
             if !inert.contains(items[at]) { return at }
@@ -233,14 +233,14 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     }
 
     /// Where it is on these buttons, without moving it (what the screen draws between presses).
-    func settled(in buttons: PlayerButtons) -> PlayerCursor {
+    package func settled(in buttons: PlayerButtons) -> PlayerCursor {
         var copy = self
         copy.settle(in: buttons)
         return copy
     }
 
     /// The button Select runs, if any.
-    func current(in buttons: PlayerButtons) -> PlayerButton? {
+    package func current(in buttons: PlayerButtons) -> PlayerButton? {
         let at = settled(in: buttons)
         let items = buttons.buttons(in: at.line)
         // #399 item 4: Select never runs an inert button.
@@ -248,7 +248,7 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
     }
 
     /// Down from the row lands on the bar's right end (Skip break before Go to live), else Start over.
-    static func landing(_ bar: [PlayerButton]) -> Int? {
+    package static func landing(_ bar: [PlayerButton]) -> Int? {
         if let skip = bar.firstIndex(of: .skipBreak) { return skip }
         if let live = bar.firstIndex(of: .goLive) { return live }
         return bar.isEmpty ? nil : 0
@@ -271,27 +271,27 @@ nonisolated struct PlayerCursor: Equatable, Sendable {
 
 extension PlayerCursor {
     /// The players' DEBUG accessibility value: "action=<position in the line>; line=row|bar; button=<name>".
-    static func describe(_ cursor: PlayerCursor, _ buttons: PlayerButtons) -> String {
+    package static func describe(_ cursor: PlayerCursor, _ buttons: PlayerButtons) -> String {
         let at = cursor.settled(in: buttons)
         return "action=\(at.index); line=\(at.line.rawValue); button=\(at.current(in: buttons)?.rawValue ?? "none")"
     }
 }
 
 /// The words and symbols the players give their buttons (one place for the Apple TV and the touch players).
-nonisolated enum PlayerButtonText {
-    static let startOver = "Start over"
-    static let skipBreak = "Skip break"
+nonisolated package enum PlayerButtonText {
+    package static let startOver = "Start over"
+    package static let skipBreak = "Skip break"
     /// #378 (SPEC §2): the Apple TV card's Auto-skip button; its state is in the icon (`autoSkipIcon`).
-    static let autoSkipShort = "Auto-skip"
+    package static let autoSkipShort = "Auto-skip"
 
     /// "Auto-skip breaks: Off"; `short` (iPhone): "Auto-skip: Off".
-    static func autoSkip(on: Bool, short: Bool = false) -> String {
+    package static func autoSkip(on: Bool, short: Bool = false) -> String {
         "\(short ? "Auto-skip" : "Auto-skip breaks"): \(on ? "On" : "Off")"
     }
 
-    static func autoSkipIcon(on: Bool) -> String { on ? "circle.inset.filled" : "circle" }
+    package static func autoSkipIcon(on: Bool) -> String { on ? "circle.inset.filled" : "circle" }
 
-    static func icon(_ button: PlayerButton) -> String {
+    package static func icon(_ button: PlayerButton) -> String {
         switch button {
         case .startOver: return "backward.end.fill"
         case .skipBreak: return "forward.end.fill"
@@ -307,7 +307,7 @@ nonisolated enum PlayerButtonText {
         }
     }
 
-    static func label(_ button: PlayerButton) -> String {
+    package static func label(_ button: PlayerButton) -> String {
         switch button {
         case .startOver: return startOver
         case .skipBreak: return skipBreak
@@ -326,19 +326,19 @@ nonisolated enum PlayerButtonText {
     /// 1.12.0 (item 5; Fable review 1, B0 panel 7): the lines a round button's name takes under its 124 pt disc. A name
     /// too wide for one line breaks at one fixed place ("Audio &" / "subtitles", "Last" / "channel"), never wherever the
     /// cell happens to end, so every card draws it the same; the rest take one line.
-    static let cardBreaks: [String: [String]] = [
+    package static let cardBreaks: [String: [String]] = [
         "Audio & subtitles": ["Audio &", "subtitles"],
         "Last channel": ["Last", "channel"],
         "Sound out of step": ["Sound out", "of step"],
     ]
 
-    static func cardLines(_ label: String) -> [String] { cardBreaks[label] ?? [label] }
+    package static func cardLines(_ label: String) -> [String] { cardBreaks[label] ?? [label] }
 }
 
 extension BrowseModel {
     /// #308: Start over on live TV: the recording being made of the programme on this channel at `now`, when it can be
     /// watched from its start (the Guide's Watch from start, `recordingInProgress`); nil otherwise.
-    func startOverRecording(channel: Channel, at now: Date) -> Recording? {
+    package func startOverRecording(channel: Channel, at now: Date) -> Recording? {
         guard let row = guideRow(id: channel.id, identityKey: channel.identityKey),
               let programme = GuideNavigation.programme(in: row.programmes, at: now) else { return nil }
         return recordingInProgress(channel: row, programme: programme)
@@ -347,9 +347,9 @@ extension BrowseModel {
 
 /// #308 fixture (PIGTV_UI_TEST_START_OVER, `PlayerButtonsTests`): the programme on `channel` at `now` is being recorded
 /// and can be watched from its start: its schedule (status "recording", naming the channel by its item) and the recording.
-@MainActor enum PlayerButtonsFixture {
+@MainActor package enum PlayerButtonsFixture {
     @discardableResult
-    static func recordNow(_ channel: Channel, in browse: BrowseModel, at now: Date = Date(), watchLive: Bool = true) -> Recording? {
+    package static func recordNow(_ channel: Channel, in browse: BrowseModel, at now: Date = Date(), watchLive: Bool = true) -> Recording? {
         guard let row = browse.guideRow(id: channel.id, identityKey: channel.identityKey),
               let programme = GuideNavigation.programme(in: row.programmes, at: now) else { return nil }
         let id = 731
@@ -369,8 +369,8 @@ extension BrowseModel {
 /// through the recordings path every page uses (`loadRecordingsIfStale`, deduplicated, `/recordings` and the scheduled
 /// list): when the info opens, and at a programme boundary, never more often than `minimumGap`; no timer of its own.
 /// One per play (`PlaybackModel.startOverRefresh`). Pure (tests `PlayerButtonsTests`).
-nonisolated struct StartOverRefresh: Equatable, Sendable {
-    static let minimumGap: TimeInterval = 60
+nonisolated package struct StartOverRefresh: Equatable, Sendable {
+    package static let minimumGap: TimeInterval = 60
     private var lastAsked: Date?
     /// #308: `lastAsked` before the latest ask, for `declined()`.
     private var askedBefore: Date?
@@ -379,19 +379,19 @@ nonisolated struct StartOverRefresh: Equatable, Sendable {
     private var looked = false
     /// Codex sign-off of 407/408: when a programme boundary was seen whose recordings have not been read yet. It stays
     /// until a recordings load that began at or after it (in flight or done) is known (`loadBegan`).
-    private(set) var boundaryAt: Date?
+    private(set) package var boundaryAt: Date?
 
-    init() {}
+    package init() {}
 
     /// What to ask for: `stale`, the usual minute-old check (the info opened); `since(date)`, a load that began at or after
     /// the boundary.
-    enum Ask: Equatable, Sendable { case stale, since(Date) }
+    package enum Ask: Equatable, Sendable { case stale, since(Date) }
 
     /// What to ask for now, or nil. `infoOpened`: the info (Apple TV) or the controls (touch) just opened;
     /// `programmeStart`: the programme on air now; `loadBegan`: when the shared recordings load last began. The first
     /// look only notes the programme (the opening info asks). A boundary is kept until a load that began after it is
     /// known, and asked for (at most once a minute) until then.
-    mutating func due(now: Date, programmeStart: Double?, infoOpened: Bool, loadBegan: Date? = nil) -> Ask? {
+    mutating package func due(now: Date, programmeStart: Double?, infoOpened: Bool, loadBegan: Date? = nil) -> Ask? {
         // A load since the kept boundary settles it; then a new boundary (a later programme) is kept in its turn.
         if let boundary = boundaryAt, let loadBegan, loadBegan >= boundary { boundaryAt = nil }
         if looked && programmeStart != self.programmeStart && boundaryAt == nil { boundaryAt = now }
@@ -406,14 +406,14 @@ nonisolated struct StartOverRefresh: Equatable, Sendable {
 
     /// #308 (Codex sign-off of 410+411): the latest ask started no load (an older one was in flight): it does not use up
     /// the minute, so the boundary is asked for again at the next look once that load is over, not a minute later.
-    mutating func declined() { lastAsked = askedBefore }
+    mutating package func declined() { lastAsked = askedBefore }
 }
 
 extension PlaybackModel {
     /// Codex review of 406: asks for the recordings and schedules again when Start over's eligibility may have changed
     /// (`StartOverRefresh`). Returns the load, for tests.
     @discardableResult
-    func refreshStartOverIfDue(browse: BrowseModel?, at now: Date = Date(), infoOpened: Bool) -> Task<Void, Never>? {
+    package func refreshStartOverIfDue(browse: BrowseModel?, at now: Date = Date(), infoOpened: Bool) -> Task<Void, Never>? {
         guard let browse, !browse.isFixture, !ended,
               let ask = startOverRefresh.due(now: now, programmeStart: programme(at: now)?.startTime, infoOpened: infoOpened,
                                              loadBegan: browse.recordingsLoadBegan) else { return nil }
