@@ -107,16 +107,20 @@ nonisolated package struct RecordRequest: Identifiable, Sendable {
     package struct Listing: Sendable {
         package let game: SportsGame
         package let offer: SportFutureRecord.Offer
+        /// False when only the game's day is known (its time to be decided): the page says the day alone.
+        package let timeKnown: Bool
         /// This device's answer, so the cards say it at once: the rule added, or nil once removed (`SportPresenter`).
         package var answered: @MainActor @Sendable (Int?) -> Void = { _ in }
 
         package init(
             game: SportsGame,
             offer: SportFutureRecord.Offer,
+            timeKnown: Bool = true,
             answered: @escaping @MainActor @Sendable (Int?) -> Void = { _ in }
         ) {
             self.game = game
             self.offer = offer
+            self.timeKnown = timeKnown
             self.answered = answered
         }
     }
