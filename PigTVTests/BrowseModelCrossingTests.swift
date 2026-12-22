@@ -4,9 +4,9 @@ import XCTest
 @testable import RecordingsCore
 @testable import SportCore
 
-/// What the parts of `BrowseModel` (guide, recordings, sport) share, written before they became separate objects: one
-/// sign-out ends them all, one fixture flag quiets them all, and each keeps its own age. A part holding a copy of any of
-/// these instead of the one the others read fails here.
+/// What the parts of `BrowseModel` (guide, recordings, sport) share, written before they became separate objects: the
+/// session's end and its fixture flag reach the recordings, sign-out reaches the saved guide, and each keeps its own age.
+/// A part holding a copy of any of these instead of the one the others read fails here.
 @MainActor
 final class BrowseModelCrossingTests: XCTestCase {
     private func model(_ handler: @escaping LocalHTTPServer.Handler) throws -> (BrowseModel, LocalHTTPServer) {
@@ -40,7 +40,7 @@ final class BrowseModelCrossingTests: XCTestCase {
         XCTAssertNil(model.recordingsError, "a sign-out is not a failure")
     }
 
-    func testAfterSignOutNoPartStartsARequest() async throws {
+    func testAfterSignOutTheRecordingsPartStartsNoRequest() async throws {
         let log = Locked<[String]>([])
         let (model, http) = try model { request in log.value.append("\(request.method) \(request.path)"); return .json("[]") }
         defer { http.stop() }
@@ -60,7 +60,7 @@ final class BrowseModelCrossingTests: XCTestCase {
         XCTAssertEqual(log.value, [])
     }
 
-    func testTheOfflineFixtureMakesNoRequestInAnyPart() async throws {
+    func testTheOfflineFixtureFlagReachesTheRecordingsPart() async throws {
         let log = Locked<[String]>([])
         let (model, http) = try model { request in log.value.append("\(request.method) \(request.path)"); return .json("[]") }
         defer { http.stop() }
