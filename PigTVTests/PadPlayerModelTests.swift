@@ -127,9 +127,9 @@ final class PadPlayerModelTests: XCTestCase {
 
     func testTheSportCardHasNoFavouriteAndTwoListButtons() {
         let buttons = PadPlayerButton.liveSport(tracks: true, lastChannel: true)
-        XCTAssertEqual(buttons, [.tracks, .record, .lastChannel, .liveGames, .quality])
+        XCTAssertEqual(buttons, [.record, .quality, .tracks, .lastChannel, .liveGames])
         XCTAssertFalse(buttons.contains(.favourite))
-        XCTAssertEqual(PadPlayerButton.liveSport(tracks: false, lastChannel: false), [.record, .liveGames, .quality])
+        XCTAssertEqual(PadPlayerButton.liveSport(tracks: false, lastChannel: false), [.record, .quality, .liveGames])
         XCTAssertFalse(PadPlayerCard.showsNext(sport: true), "P3: no Next on the sport card")
     }
 
