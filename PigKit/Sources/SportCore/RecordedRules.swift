@@ -413,6 +413,19 @@ nonisolated package enum RecordedRules {
         }
     }
 
+    /// #416: where in the library (sorted by `sort`) a missed or failed recording goes: the index of the tile it is drawn
+    /// before, `library.count` for the end. One recording now stays first.
+    package static func place(date: Date, title: String, in library: [Tile], by sort: Sort) -> Int {
+        let time = date.timeIntervalSince1970 * 1000
+        return library.firstIndex { tile in
+            switch sort {
+            case .newest: !tile.isRecording && tile.newest < time
+            case .oldest: tile.oldest > time
+            case .title: fold(Self.title(tile)) > fold(title)
+            }
+        } ?? library.count
+    }
+
     package enum ContentType: String, CaseIterable, Identifiable, Sendable {
         case all, sport, shows
         package var id: String { rawValue }
