@@ -27,13 +27,13 @@ final class PlayerRowPanelTests: XCTestCase {
         XCTAssertEqual(PlayerBarPill.fill(selected: true, destructive: true), Color.pigDanger, "D-67: Go to live stays red")
     }
 
-    // Codex review of 465 (finding 12), N10: the bar pills and the round actions' names take the TV button type.
+    // Codex review of 465 (finding 12), N10: the bar pills take the TV button type. (The round actions of the old button
+    // row did too, until that row, drawn by nothing, was removed.)
     func testThePlayerBarFollowsN10() throws {
         XCTAssertGreaterThanOrEqual(PlayerBarPill.minHeight, 56)
         let text = try source("PlayerControls.swift")
         XCTAssertFalse(text.contains(".font(.system(size: PigType.body, weight: .semibold))"), "the 23 pt pill")
-        XCTAssertFalse(text.contains("Text(item.label).font(.system(size: PigType.caption"), "the 23 pt caption")
-        XCTAssertEqual(text.components(separatedBy: ".font(PigButtonType.tv)").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: ".font(PigButtonType.tv)").count - 1, 1)
     }
     #endif
 
