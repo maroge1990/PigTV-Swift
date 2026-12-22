@@ -9,4 +9,6 @@ nonisolated package enum SportHomeCorner: Equatable, Sendable {
     case live(status: String, mark: PigRecordingState?)
     case upcoming(day: String, time: String, mark: PigRecordingState?)
     case length(String?)
+    /// A missed or failed recording's amber word; the card takes the warning tint (#416).
+    case problem(String)
 }
