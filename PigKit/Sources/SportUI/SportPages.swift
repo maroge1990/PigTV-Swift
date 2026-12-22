@@ -363,13 +363,13 @@ extension View {
             get: { choosing.wrappedValue != nil }, set: { if !$0 { choosing.wrappedValue = nil } }
         ), titleVisibility: .visible, presenting: choosing.wrappedValue) { channel in
             if !browse.isScheduled(event, on: channel) {
-                Button("Record on \(channel.name)", systemImage: "record.circle") {
+                Button("Record on \(channel.name)") {
                     choosing.wrappedValue = nil
                     // Apple 114: the record page, on this channel (it lists the others too); this page closes first.
                     play { app.record(event, onChannel: channel.id, card: gameID) }
                 }
             }
-            Button("Watch \(channel.name) when it starts", systemImage: "alarm") {
+            Button("Watch \(channel.name) when it starts") {
                 choosing.wrappedValue = nil
                 play { app.watchWhenStarts(event, channel: channel, now: clock) }
             }
@@ -377,6 +377,15 @@ extension View {
         } message: { _ in
             Text(SportRows.timing(event, now: clock)).pigFigures()
         }
+    }
+}
+
+/// A channel's number in the channel picker: secondary, not the tertiary of `ChannelNumberText`, which was too pale on the
+/// recommended row's rose tint.
+struct SportChannelNumber: View {
+    let number: Int
+    var body: some View {
+        Text(verbatim: String(number)).font(DetailType.rowDetail).pigFigures().foregroundStyle(Color.pigSecondary).fixedSize()
     }
 }
 
@@ -396,7 +405,7 @@ private struct SportChannelTitle: View {
             HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
                 Text(channel.name).font(DetailType.rowTitle).lineLimit(1).pigMinimumScale(0.75, size: PigType.cardTitle).layoutPriority(1)
                 if let number = channel.number {
-                    ChannelNumberText(number: String(number), font: DetailType.rowDetail).fixedSize()
+                    SportChannelNumber(number: number)
                 }
             }
             if compact, chip != nil || isBest {
@@ -587,11 +596,11 @@ struct SportChannelPhoneRow: View {
                 }
                 if bestAction != .ended {
                     HStack(spacing: PigSpacing.m) {
-                        Button("Record…", systemImage: "record.circle") { open = false; record(best) }
+                        Button("Record…") { open = false; record(best) }
                             .pigSecondaryButton()
                             .accessibilityIdentifier("sport.channel.\(best.id).record")
                         if bestAction == .wait {
-                            Button("Watch at \(startText)", systemImage: "alarm") { open = false; watchAtStart(best) }
+                            Button("Watch at \(startText)") { open = false; watchAtStart(best) }
                                 .pigSecondaryButton()
                                 .accessibilityIdentifier("sport.channel.\(best.id).watchAt")
                         }

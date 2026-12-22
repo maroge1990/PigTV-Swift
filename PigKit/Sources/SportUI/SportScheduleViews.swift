@@ -614,7 +614,7 @@ struct SportUpcomingCard: View {
             } else if case .ask(_, let offer) = plannedPress(row) {
                 // #540: a planned row's menu is Record alone, and only when the press would record.
                 let item: SportHoldMenu.Row = offer == .record ? .record : .changeRecording
-                Button(item.title, systemImage: item.systemImage) {
+                Button(item.title) {
                     if let menuThen { menuThen(place) { pressPlanned(row) } } else { closeThen { pressPlanned(row) } }
                 }
                 .accessibilityIdentifier("menu.\(item.id)")
