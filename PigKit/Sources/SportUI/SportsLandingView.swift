@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PigState
 
 /// The Sport tab is the front page, whatever the server's flags say; a server without it gets the page's own
 /// error or empty state.

@@ -1,6 +1,10 @@
 import Foundation
 #if canImport(PigKit)
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import SportCore
+@testable import SportUI
 #endif
 
 private struct CheckFailure: Error, CustomStringConvertible {
@@ -386,9 +390,9 @@ enum ContractChecks {
         let categoryFixture = Data(#"{"total":1,"channels":[{"id":"7","sourceId":2,"name":"Sky News HD","logo":"  ","category":"News","programmes":[],"tvgId":"sky.news"}]}"#.utf8)
         let categorised = try JSONDecoder().decode(GuidePage.self, from: categoryFixture).channels[0]
         try expect(categorised.tvgId == "sky.news", "Guide rows carry the EPG channel ID when the server supplies it")
-        try expect(categorised.matches(Category(rawID: "news-id", sourceId: 2, name: "News", channelCount: 1)), "Category filter accepts the display name")
-        try expect(categorised.matches(Category(rawID: "News", sourceId: 2, name: "News & Sport", channelCount: 1)), "Category filter accepts the raw ID")
-        try expect(!categorised.matches(Category(rawID: "News", sourceId: 3, name: "News", channelCount: 1)), "Category filter is source-qualified")
+        try expect(categorised.matches(PigBase.Category(rawID: "news-id", sourceId: 2, name: "News", channelCount: 1)), "Category filter accepts the display name")
+        try expect(categorised.matches(PigBase.Category(rawID: "News", sourceId: 2, name: "News & Sport", channelCount: 1)), "Category filter accepts the raw ID")
+        try expect(!categorised.matches(PigBase.Category(rawID: "News", sourceId: 3, name: "News", channelCount: 1)), "Category filter is source-qualified")
 
         let cursoredPage = try JSONDecoder().decode(GuidePage.self, from: Data(#"{"total":1,"channels":[],"nextCursor":"page-2"}"#.utf8))
         try expect(cursoredPage.nextCursor == "page-2", "A cursor page must decode nextCursor")

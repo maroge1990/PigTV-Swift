@@ -1,6 +1,9 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerUI
+@testable import SportCore
+@testable import SportUI
 
 /// #405 (finding item 23, Mark's design 19 Dec 2026): the two-way choice (`PigTwoWayChoice`), first on Upcoming's
 /// Following / All events. Fails before 1.19.0: there was no `PigChoiceMetrics`/`PigChoiceLook`/`PigFocusLift.choice`,

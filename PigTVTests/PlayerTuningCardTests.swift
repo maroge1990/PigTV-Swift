@@ -1,5 +1,8 @@
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PlayerCore
+@testable import SportCore
 
 // #349: one tuning card from the resolve until the first picture, whether or not the item is installed underneath yet.
 // Before, PlayerScreen drew "Tuning…" in two places (the resolving state, and an overlay over the installed player) and

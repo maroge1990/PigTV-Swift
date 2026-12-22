@@ -1,5 +1,13 @@
 import Combine
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsUI
+import SportCore
+import SportUI
 
 /// D-44 (Apple 107): what the long-press menu is open on, and where (window coordinates).
 struct GuideMenuTarget {
@@ -197,7 +205,7 @@ package struct GuideView: View {
     }
 
     /// D-44 (Apple 106): the categories the chosen chip shows (nil: All or Favourites).
-    private var filterCategories: [Category]? { GuideChips.categories(for: filter, in: app.categories) }
+    private var filterCategories: [PigBase.Category]? { GuideChips.categories(for: filter, in: app.categories) }
     /// Favourite membership by identity (review F5): a list with the same
     /// count but different channels must still refresh the rows.
     private var favouriteKeys: [String] { model.favourites.map(\.identityKey) }

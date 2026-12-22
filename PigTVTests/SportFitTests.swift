@@ -1,6 +1,9 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 /// #298 (batch L, 11 Nov 2026): real Sport layouts that kept the Apple TV's fixed widths on screens with less room. Each is
 /// measured as its page lays it out, in a hosting controller proposed a width (`PlaceholderWidthTests`' way): it must

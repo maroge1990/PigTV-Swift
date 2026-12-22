@@ -1,4 +1,9 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 #if os(tvOS)
 /// 1.12.0 (item 9, T8 = Q3 A with Mark's change): the Apple TV's full list as a centred card in columns

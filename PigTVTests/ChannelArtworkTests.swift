@@ -1,6 +1,10 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SportCore
 
 /// maroge1990/PigTV#360 (G4): channel logos. A logo already decoded is drawn on the view's first frame (it used to be read
 /// only in `.task`, so a reused guide tile drew its placeholder first and the logo a frame or more later), and a logo

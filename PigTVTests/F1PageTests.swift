@@ -1,6 +1,9 @@
 import XCTest
 import SwiftUI
-@testable import PigKit
+@testable import PigBase
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // C-P (#21): the Formula 1 page. `f1-page-0346.json` is the server's own answer (server 0346's sportPageF1 over its
 // captured ESPN feed of 30 Oct 2026, the first session given one channel with its own airing), so the decoding is

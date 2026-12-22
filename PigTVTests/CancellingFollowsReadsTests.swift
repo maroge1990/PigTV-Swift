@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // Codex review of #347 (medium): the record page kept the card's `recordingCancelling` from when it opened. An entry
 // went on blocking Record after a newer scheduled-list read showed the cancellation finished, and a cancellation

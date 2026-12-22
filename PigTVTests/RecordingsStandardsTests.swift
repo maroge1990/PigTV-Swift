@@ -1,6 +1,8 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 /// D-85 rollout batch D (APP-STANDARDS-ROLLOUT.md §2, §3, §5, §7, §9): Recordings, Scheduled, the Record page, Settings,
 /// the stale notices and sign-in. Before build 465 a recording being made was a red "REC · NOW", clashes and notices were

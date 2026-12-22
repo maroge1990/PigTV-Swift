@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
 
 // C-R (#21, D-39): the Sport tab. The Apple TV and an iPad in landscape draw `SportFrontTVPage` (D-43, D-44: the iPad
 // follows the TV), the iPhone and an iPad in portrait `SportFrontPhonePage` (sport-followed-redesign, 8 Dec 2026); a
