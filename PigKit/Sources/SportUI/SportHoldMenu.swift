@@ -31,14 +31,6 @@ nonisolated enum SportHoldMenu {
             }
         }
 
-        var systemImage: String {
-            switch self {
-            case .record: "record.circle"
-            case .changeRecording: "checkmark.circle"
-            case .chooseQuality: "dial.medium"
-            }
-        }
-
         var id: String {
             switch self {
             case .record: "record"
