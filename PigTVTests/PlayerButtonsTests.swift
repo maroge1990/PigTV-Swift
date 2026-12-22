@@ -31,6 +31,12 @@ final class PlayerButtonsTests: XCTestCase {
                                           pause: false).row, [.favourite, .record, .lastChannel])
     }
 
+    /// The progress bar's buttons by name, on every player. Found by a planted fault (22 Dec 2026): Start over drawn as "Go to
+    /// live" failed no test.
+    func testTheProgressBarsButtonsSayWhatTheyDo() {
+        XCTAssertEqual(PlayerButton.barOrder.map(PlayerButtonText.label), ["Start over", "Skip break", "Go to live"])
+    }
+
     /// 1.12.0 (item 5, T5; Q9 C, Mark 15 Dec 2026): a play from Sport's card is Pause · Record · Quality · Audio & subtitles
     /// · Last channel, never Favourite; the bar keeps Start over and Go to live. Live TV keeps Favourite and has no Quality.
     /// Fails before: `liveSport` and `.quality` did not exist (the card was `live`'s: Favourite, no Quality).
