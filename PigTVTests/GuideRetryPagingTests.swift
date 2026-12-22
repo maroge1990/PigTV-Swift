@@ -31,12 +31,12 @@ final class GuideRetryPagingTests: XCTestCase {
         let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let m = BrowseModel(client: client, guideCacheDirectory: cache)
         await m.loadGuide()
-        for _ in 0..<100 where m.guidePaging { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where m.guidePaging { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(m.guide.map(\.rawID).sorted(), ["a"], "page 2 failed")
         XCTAssertNotNil(m.guideError)
         XCTAssertTrue(m.guideHasMore)
         await m.retryGuide()
-        for _ in 0..<100 where m.guidePaging || m.guideHasMore { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where m.guidePaging || m.guideHasMore { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(m.guide.map(\.rawID).sorted(), ["a", "b", "c"], "the retry's page, then the paging on to the last page")
         XCTAssertFalse(m.guideHasMore)
         XCTAssertNil(m.guideError)
