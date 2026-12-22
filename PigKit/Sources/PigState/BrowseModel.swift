@@ -64,9 +64,10 @@ final package class BrowseModel: ObservableObject {
     package var scheduleStatuses: [String: String] { marks.statusByKey }
     package var recordingChannels: Set<String> { marks.recordingChannels }
     private var initialGuideLoad: Task<Void, Never>?
-    /// Set only by the offline UI fixtures: Home then makes no requests.
-    package var isFixture = false
-    package let client: APIClient
+    /// The client, the offline fixture's flag and whether this session has ended: one object, read by every part.
+    package let session: AccountSession
+    package var isFixture: Bool { get { session.isFixture } set { session.isFixture = newValue } }
+    package var client: APIClient { session.client }
     private var guideGeneration = UUID()
     // A1.1: the guide's paging cursor; nil before the first page and once the last has arrived.
     private var guideCursor: String?
@@ -109,7 +110,7 @@ final package class BrowseModel: ObservableObject {
     package var publishesTopShelf = true
 
     package init(client: APIClient, accountID: Int? = nil, guideCacheDirectory: URL = GuideCacheStore.defaultDirectory) {
-        self.client = client
+        session = AccountSession(client: client)
         marks = ScheduleMarks(following: recordingStore)
         guideCache = GuideCacheStore(scope: CacheScope(address: client.address, accountID: accountID), directory: guideCacheDirectory)
         // 1.4.2 (item 14): a schedule or rule made, changed or cancelled anywhere reloads the Sport front at once.
@@ -135,7 +136,7 @@ final package class BrowseModel: ObservableObject {
     package func retirePrivateCaches() {
         // #357 (Codex sign-off of 359-364, high): retired for good, before its workers are cancelled, so a press-time read
         // or a late answer that returns afterwards sends nothing on this session's token.
-        isRetired = true
+        session.retire()
         guideCache.retire()
         // #357 (Codex review of 359-360): an old session's scheduled-list reads stop with it (never sent on its token).
         for worker in reconcilers.values { worker.cancel() }
@@ -1670,7 +1671,7 @@ final package class BrowseModel: ObservableObject {
     }
 
     /// Signed out, or replaced by another server or account (`retirePrivateCaches`): for good.
-    private(set) package var isRetired = false
+    package var isRetired: Bool { session.isRetired }
 
     /// The reads settling each unresolved cancellation, by its key (#357, Codex review of 359-360): one worker per
     /// schedule (a new mark replaces it, so its first read is at once), running while any mark of that schedule is
