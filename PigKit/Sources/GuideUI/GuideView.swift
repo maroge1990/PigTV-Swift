@@ -592,15 +592,15 @@ package struct GuideView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, sideInset)
+        .padding(.horizontal, Self.sideInset(pad: pad != nil))
     }
 
     /// The Apple TV's safe area is already the page's 80 pt margin (every other page starts there); this added 24 to it.
-    private var sideInset: CGFloat {
+    private static func sideInset(pad: Bool) -> CGFloat {
         #if os(tvOS)
         0
         #else
-        pad == nil ? PigSpacing.l : 0
+        pad ? 0 : PigSpacing.l
         #endif
     }
 
