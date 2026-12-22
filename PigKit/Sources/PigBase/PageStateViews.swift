@@ -13,42 +13,42 @@ import SwiftUI
 // A page fills its scroll area with a whole-page state with `pigStateFillsPage()`.
 
 /// Sizes of the state parts.
-nonisolated enum PigStateMetrics {
+nonisolated package enum PigStateMetrics {
     #if os(tvOS)
-    static let emptyMark: CGFloat = 110
-    static let ring: CGFloat = 200
-    static let ringWidth: CGFloat = 8
-    static let ringMark: CGFloat = 104
-    static let textWidth: CGFloat = 1000
-    static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
-    static let text: Font = .system(size: PigType.body)
-    static let countdown: Font = .system(size: PigType.body, weight: .medium)
-    static let notice: Font = .system(size: PigType.body, weight: .medium)
-    static let noticeIcon: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let emptyMark: CGFloat = 110
+    package static let ring: CGFloat = 200
+    package static let ringWidth: CGFloat = 8
+    package static let ringMark: CGFloat = 104
+    package static let textWidth: CGFloat = 1000
+    package static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
+    package static let text: Font = .system(size: PigType.body)
+    package static let countdown: Font = .system(size: PigType.body, weight: .medium)
+    package static let notice: Font = .system(size: PigType.body, weight: .medium)
+    package static let noticeIcon: Font = .system(size: PigType.cardTitle, weight: .semibold)
     #else
-    static var emptyMark: CGFloat { phone ? 64 : 72 }
-    static var ring: CGFloat { phone ? 130 : 140 }
-    static let ringWidth: CGFloat = 6
-    static var ringMark: CGFloat { phone ? 66 : 70 }
-    static let textWidth: CGFloat = 520
-    static let title: Font = .title2.bold()
-    static let text: Font = .body
-    static let countdown: Font = .subheadline
-    static let notice: Font = .footnote.weight(.medium)
-    static let noticeIcon: Font = .subheadline.weight(.semibold)
+    package static var emptyMark: CGFloat { phone ? 64 : 72 }
+    package static var ring: CGFloat { phone ? 130 : 140 }
+    package static let ringWidth: CGFloat = 6
+    package static var ringMark: CGFloat { phone ? 66 : 70 }
+    package static let textWidth: CGFloat = 520
+    package static let title: Font = .title2.bold()
+    package static let text: Font = .body
+    package static let countdown: Font = .subheadline
+    package static let notice: Font = .footnote.weight(.medium)
+    package static let noticeIcon: Font = .subheadline.weight(.semibold)
     private static var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     #endif
     /// The stale notice's outline.
     /// S7 (D-85): a notice's warning tint (it was a 2 pt warning outline).
-    static let noticeTint: Double = 0.14
+    package static let noticeTint: Double = 0.14
 }
 
 /// #280 (one rule on every page, Apple TV; review of 204–205, M5): a state's button never takes focus from a control that
 /// has it (the tab bar, where the viewer may be moving from tab to tab, or a banner row a league's answer arrived under);
 /// it claims focus only when focus would otherwise be nowhere (nothing focused, or the focused control has just left the
 /// screen with the content it belonged to). Down reaches it from above (it is the page's default focus).
-enum PigStateFocus {
-    @MainActor static func mayTake() -> Bool {
+package enum PigStateFocus {
+    @MainActor package static func mayTake() -> Bool {
         #if os(tvOS)
         // The scene's focus system (UIScreen.focusedItem asserts in a scene-based app).
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -61,7 +61,7 @@ enum PigStateFocus {
     }
 
     /// Pure, for the tests: whether `focused` (the focus system's item) leaves focus nowhere.
-    @MainActor static func mayTake(focused: UIFocusItem?) -> Bool {
+    @MainActor package static func mayTake(focused: UIFocusItem?) -> Bool {
         guard let focused else { return true }
         // A view that has left its window (the placeholder or old content the state replaced) holds focus for nothing.
         if let view = focused as? UIView { return view.window == nil }
@@ -71,12 +71,19 @@ enum PigStateFocus {
 }
 
 /// The page's one action in an empty state.
-struct PigStateAction {
-    let label: String
-    var systemImage: String? = nil
+package struct PigStateAction {
+    package let label: String
+    package var systemImage: String? = nil
     /// The rose primary; false where the screen already has one (one rose per screen): the secondary style.
-    var prominent = true
-    let run: () -> Void
+    package var prominent = true
+    package let run: () -> Void
+
+    package init(label: String, systemImage: String? = nil, prominent: Bool = true, run: @escaping () -> Void) {
+        self.label = label
+        self.systemImage = systemImage
+        self.prominent = prominent
+        self.run = run
+    }
 }
 
 private extension View {
@@ -87,27 +94,27 @@ private extension View {
 
 extension View {
     /// A whole-page state (loading, empty, failed) fills its scroll view's height, centred.
-    func pigStateFillsPage() -> some View {
+    package func pigStateFillsPage() -> some View {
         containerRelativeFrame(.vertical, alignment: .center)
     }
 }
 
 // MARK: Empty (E1)
 
-struct PigEmptyState: View {
-    let title: String
-    let text: String
-    var action: PigStateAction? = nil
-    var identifier: String = "page.empty"
+package struct PigEmptyState: View {
+    package let title: String
+    package let text: String
+    package var action: PigStateAction? = nil
+    package var identifier: String = "page.empty"
     /// Round 53 (R53TvRecEmpty): the TV Recordings banner draws the words alone, without the pig.
-    var showsMark = true
+    package var showsMark = true
     /// Above and below the words (1.6.2 item 31: the TV Recordings hero's place is the banner's height).
-    var verticalPadding: CGFloat = PigSpacing.empty
+    package var verticalPadding: CGFloat = PigSpacing.empty
     #if os(tvOS)
     @FocusState private var focused: Bool
     #endif
 
-    var body: some View {
+    package var body: some View {
         VStack(spacing: PigSpacing.m) {
             if showsMark {
                 PigBrandMark(width: PigStateMetrics.emptyMark, height: PigStateMetrics.emptyMark * 797 / 1000)
@@ -144,18 +151,34 @@ struct PigEmptyState: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
+
+    package init(
+        title: String,
+        text: String,
+        action: PigStateAction? = nil,
+        identifier: String = "page.empty",
+        showsMark: Bool = true,
+        verticalPadding: CGFloat = PigSpacing.empty
+    ) {
+        self.title = title
+        self.text = text
+        self.action = action
+        self.identifier = identifier
+        self.showsMark = showsMark
+        self.verticalPadding = verticalPadding
+    }
 }
 
 // MARK: Error (R1)
 
-struct PigErrorState: View {
-    let failure: PageFailure
+package struct PigErrorState: View {
+    package let failure: PageFailure
     /// Loads the page again; the countdown starts over when it returns.
-    let retry: () async -> Void
-    var identifier: String = "page.error"
+    package let retry: () async -> Void
+    package var identifier: String = "page.error"
     /// The model's own next request (its polling): the ring and countdown follow it and the view keeps no timer of its
     /// own. Without one (a model that does not poll) the view retries every 20 s itself.
-    var schedule: RefreshSchedule? = nil
+    package var schedule: RefreshSchedule? = nil
     /// When the countdown to the next automatic attempt began (the last attempt, or the state appearing).
     @State private var started = Date()
     @State private var trying = false
@@ -163,7 +186,7 @@ struct PigErrorState: View {
     @FocusState private var focused: Bool
     #endif
 
-    var body: some View {
+    package var body: some View {
         VStack(spacing: PigSpacing.l) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: PigSpacing.l) {
@@ -212,7 +235,7 @@ struct PigErrorState: View {
     }
 
     /// Whether the view runs the automatic retry itself (pure, PageStateTests).
-    nonisolated static func ownsRetryClock(schedule: RefreshSchedule?) -> Bool { schedule == nil }
+    nonisolated package static func ownsRetryClock(schedule: RefreshSchedule?) -> Bool { schedule == nil }
 
     private func fraction(now: Date) -> Double {
         schedule?.fraction(now: now) ?? RetryCountdown.fraction(from: started, now: now)
@@ -230,18 +253,30 @@ struct PigErrorState: View {
         trying = false
         started = Date()
     }
+
+    package init(
+        failure: PageFailure,
+        retry: @escaping () async -> Void,
+        identifier: String = "page.error",
+        schedule: RefreshSchedule? = nil
+    ) {
+        self.failure = failure
+        self.retry = retry
+        self.identifier = identifier
+        self.schedule = schedule
+    }
 }
 
 // MARK: Stale (R1, content on screen)
 
-struct PigStaleNotice: View {
+package struct PigStaleNotice: View {
     /// When what is shown was received.
-    let since: Date?
-    let retry: () async -> Void
-    var identifier: String = "page.stale"
+    package let since: Date?
+    package let retry: () async -> Void
+    package var identifier: String = "page.stale"
     @State private var trying = false
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: PigSpacing.m) {
             Image(systemName: "exclamationmark.triangle").font(PigStateMetrics.noticeIcon).foregroundStyle(Color.pigWarning)
                 .accessibilityHidden(true)
@@ -270,68 +305,87 @@ struct PigStaleNotice: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
+
+    package init(since: Date?, retry: @escaping () async -> Void, identifier: String = "page.stale") {
+        self.since = since
+        self.retry = retry
+        self.identifier = identifier
+    }
 }
 
 // MARK: Loading (L1)
 
 /// The placeholder shapes' sizes: a line of text, a title line, a chip or button, a badge.
-nonisolated enum PigPlaceholderMetrics {
+nonisolated package enum PigPlaceholderMetrics {
     #if os(tvOS)
-    static let line: CGFloat = 22
-    static let title: CGFloat = 32
-    static let chip: CGFloat = 56
-    static let disc: CGFloat = 32
-    static let rowHeight: CGFloat = 44
+    package static let line: CGFloat = 22
+    package static let title: CGFloat = 32
+    package static let chip: CGFloat = 56
+    package static let disc: CGFloat = 32
+    package static let rowHeight: CGFloat = 44
     #else
-    static let line: CGFloat = 12
-    static let title: CGFloat = 20
-    static let chip: CGFloat = 34
-    static let disc: CGFloat = 24
-    static let rowHeight: CGFloat = 30
+    package static let line: CGFloat = 12
+    package static let title: CGFloat = 20
+    package static let chip: CGFloat = 34
+    package static let disc: CGFloat = 24
+    package static let rowHeight: CGFloat = 30
     #endif
     /// How dim a placeholder gets at the bottom of its pulse, and half the pulse's period.
-    static let pulseLow: Double = 0.45
-    static let pulseHalf: Double = 0.8
+    package static let pulseLow: Double = 0.45
+    package static let pulseHalf: Double = 0.8
 }
 
 /// A line of text that has not come yet.
-struct PigPlaceholderBar: View {
-    var width: CGFloat? = nil
-    var height: CGFloat = PigPlaceholderMetrics.line
-    var body: some View {
+package struct PigPlaceholderBar: View {
+    package var width: CGFloat? = nil
+    package var height: CGFloat = PigPlaceholderMetrics.line
+    package var body: some View {
         // At most `width` (all of it when nil), narrower when the space is: a bar never pushes its card wider.
         Capsule().fill(Color.pigBorder).frame(maxWidth: width ?? .infinity).frame(height: height)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    package init(width: CGFloat? = nil, height: CGFloat = PigPlaceholderMetrics.line) {
+        self.width = width
+        self.height = height
     }
 }
 
 /// A button or chip that has not come yet: `width` wide, side by side with others. Where the row is narrower (an iPad in
 /// portrait), it gives way rather than widening the page (#280, review of 207: a fixed width pushed the Sport front's
 /// loading state, and the real header with it, past both edges).
-struct PigPlaceholderChip: View {
-    var width: CGFloat
-    var body: some View {
+package struct PigPlaceholderChip: View {
+    package var width: CGFloat
+    package var body: some View {
         Capsule().fill(Color.pigBorder)
             .frame(minWidth: 0, idealWidth: width, maxWidth: width)
             .frame(height: PigPlaceholderMetrics.chip)
     }
+
+    package init(width: CGFloat) {
+        self.width = width
+    }
 }
 
 /// A badge, logo or avatar that has not come yet.
-struct PigPlaceholderDisc: View {
-    var size: CGFloat = PigPlaceholderMetrics.disc
-    var body: some View { Circle().fill(Color.pigBorder).frame(width: size, height: size) }
+package struct PigPlaceholderDisc: View {
+    package var size: CGFloat = PigPlaceholderMetrics.disc
+    package var body: some View { Circle().fill(Color.pigBorder).frame(width: size, height: size) }
+
+    package init(size: CGFloat = PigPlaceholderMetrics.disc) {
+        self.size = size
+    }
 }
 
 /// A card, banner or list surface, with the shapes of what it will hold.
-struct PigPlaceholderBlock<Content: View>: View {
-    var width: CGFloat? = nil
-    var height: CGFloat? = nil
-    var radius: CGFloat = PigRadius.card
-    var inset: CGFloat = PigSpacing.l
-    @ViewBuilder var content: Content
+package struct PigPlaceholderBlock<Content: View>: View {
+    package var width: CGFloat? = nil
+    package var height: CGFloat? = nil
+    package var radius: CGFloat = PigRadius.card
+    package var inset: CGFloat = PigSpacing.l
+    @ViewBuilder package var content: Content
 
-    var body: some View {
+    package var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(inset)
@@ -339,25 +393,39 @@ struct PigPlaceholderBlock<Content: View>: View {
             .frame(maxWidth: width == nil ? .infinity : nil)
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
+
+    package init(
+        width: CGFloat? = nil,
+        height: CGFloat? = nil,
+        radius: CGFloat = PigRadius.card,
+        inset: CGFloat = PigSpacing.l,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.width = width
+        self.height = height
+        self.radius = radius
+        self.inset = inset
+        self.content = content()
+    }
 }
 
 extension PigPlaceholderBlock where Content == Color {
     /// A plain surface. (#280: its content is a clear colour, not EmptyView, which drops every modifier, so the surface
     /// was never drawn.)
-    init(width: CGFloat? = nil, height: CGFloat? = nil, radius: CGFloat = PigRadius.card) {
+    package init(width: CGFloat? = nil, height: CGFloat? = nil, radius: CGFloat = PigRadius.card) {
         self.init(width: width, height: height, radius: radius) { Color.clear }
     }
 }
 
 /// A page's placeholder layout: pulsing gently (still under Reduce Motion), not focusable or pressable, one "Loading"
 /// for VoiceOver.
-struct PigLoadingPage<Content: View>: View {
-    var identifier: String = "page.loading"
-    @ViewBuilder var content: Content
+package struct PigLoadingPage<Content: View>: View {
+    package var identifier: String = "page.loading"
+    @ViewBuilder package var content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dim = false
 
-    var body: some View {
+    package var body: some View {
         content
             .opacity(dim && !reduceMotion ? PigPlaceholderMetrics.pulseLow : 1)
             .allowsHitTesting(false)
@@ -372,15 +440,20 @@ struct PigLoadingPage<Content: View>: View {
                 withAnimation(.easeInOut(duration: PigPlaceholderMetrics.pulseHalf).repeatForever(autoreverses: true)) { dim = true } // motion: L1's pulse (owner's pick, 11 Nov)
             }
     }
+
+    package init(identifier: String = "page.loading", @ViewBuilder content: () -> Content) {
+        self.identifier = identifier
+        self.content = content()
+    }
 }
 
 // MARK: Placeholder parts shared by the page layouts
 
 /// A card in a rail: a kicker, a title and a line.
-struct PigPlaceholderCard: View {
-    var width: CGFloat? = nil
-    var height: CGFloat
-    var body: some View {
+package struct PigPlaceholderCard: View {
+    package var width: CGFloat? = nil
+    package var height: CGFloat
+    package var body: some View {
         PigPlaceholderBlock(width: width, height: height, inset: PigSpacing.m) {
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
                 PigPlaceholderBar(width: 110)
@@ -389,19 +462,28 @@ struct PigPlaceholderCard: View {
             }
         }
     }
+
+    package init(width: CGFloat? = nil, height: CGFloat) {
+        self.width = width
+        self.height = height
+    }
 }
 
 /// A section's title line.
-struct PigPlaceholderTitle: View {
-    var width: CGFloat = 300
-    var body: some View { PigPlaceholderBar(width: width, height: PigPlaceholderMetrics.title) }
+package struct PigPlaceholderTitle: View {
+    package var width: CGFloat = 300
+    package var body: some View { PigPlaceholderBar(width: width, height: PigPlaceholderMetrics.title) }
+
+    package init(width: CGFloat = 300) {
+        self.width = width
+    }
 }
 
 /// A list of rows: a badge, a name and a value each.
-struct PigPlaceholderRows: View {
-    var count: Int
-    var badge = true
-    var body: some View {
+package struct PigPlaceholderRows: View {
+    package var count: Int
+    package var badge = true
+    package var body: some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             ForEach(0..<count, id: \.self) { _ in
                 HStack(spacing: PigSpacing.m) {
@@ -414,24 +496,45 @@ struct PigPlaceholderRows: View {
             }
         }
     }
+
+    package init(count: Int, badge: Bool = true) {
+        self.count = count
+        self.badge = badge
+    }
 }
 
 /// A grid of game cards, `columns` across (or as many as fit: cards of `cardWidth`, or at least `minimum` wide and
 /// sharing the row, as the real grid's columns are).
-struct PigPlaceholderGrid: View {
-    var count: Int
-    var cardWidth: CGFloat?
-    var cardHeight: CGFloat
-    var columns: Int? = nil
-    var minimum: CGFloat? = nil
-    var gap: CGFloat
+package struct PigPlaceholderGrid: View {
+    package var count: Int
+    package var cardWidth: CGFloat?
+    package var cardHeight: CGFloat
+    package var columns: Int? = nil
+    package var minimum: CGFloat? = nil
+    package var gap: CGFloat
 
-    var body: some View {
+    package var body: some View {
         let items: [GridItem] = columns.map { Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: $0) }
             ?? [GridItem(.adaptive(minimum: cardWidth ?? minimum ?? 260, maximum: cardWidth ?? .infinity), spacing: gap,
                          alignment: .topLeading)]
         LazyVGrid(columns: items, alignment: .leading, spacing: gap) {
             ForEach(0..<count, id: \.self) { _ in PigPlaceholderCard(width: columns == nil ? cardWidth : nil, height: cardHeight) }
         }
+    }
+
+    package init(
+        count: Int,
+        cardWidth: CGFloat? = nil,
+        cardHeight: CGFloat,
+        columns: Int? = nil,
+        minimum: CGFloat? = nil,
+        gap: CGFloat
+    ) {
+        self.count = count
+        self.cardWidth = cardWidth
+        self.cardHeight = cardHeight
+        self.columns = columns
+        self.minimum = minimum
+        self.gap = gap
     }
 }

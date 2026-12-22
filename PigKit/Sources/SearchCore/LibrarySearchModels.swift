@@ -1,11 +1,16 @@
 import Foundation
 
 /// One programme found: keyed by the channel's id and the programme's start (stable across refreshes).
-nonisolated struct GuideSearchHit: Identifiable, Equatable, Sendable {
-    let channel: GuideChannel
-    let programme: GuideProgramme
-    var id: String { "\(channel.id)|\(programme.startTime)" }
-    static func == (a: GuideSearchHit, b: GuideSearchHit) -> Bool { a.id == b.id && a.programme == b.programme }
+nonisolated package struct GuideSearchHit: Identifiable, Equatable, Sendable {
+    package let channel: GuideChannel
+    package let programme: GuideProgramme
+    package var id: String { "\(channel.id)|\(programme.startTime)" }
+    package static func == (a: GuideSearchHit, b: GuideSearchHit) -> Bool { a.id == b.id && a.programme == b.programme }
+
+    package init(channel: GuideChannel, programme: GuideProgramme) {
+        self.channel = channel
+        self.programme = programme
+    }
 }
 
 // #57 (Apple half, D-66): Search asks the server (`GET /api/library/search?q=&limit=20`) for teams, games, programmes,
@@ -14,20 +19,20 @@ nonisolated struct GuideSearchHit: Identifiable, Equatable, Sendable {
 // does not decode is skipped, never the whole answer.
 
 /// A team the search found (`teams[]`).
-nonisolated struct LibrarySearchTeam: Decodable, Identifiable, Equatable, Sendable {
-    let id: String
-    let name: String
-    let league: String
-    let logo: String?
-    let followed: Bool
+nonisolated package struct LibrarySearchTeam: Decodable, Identifiable, Equatable, Sendable {
+    package let id: String
+    package let name: String
+    package let league: String
+    package let logo: String?
+    package let followed: Bool
 
-    init(id: String, name: String, league: String, logo: String? = nil, followed: Bool = false) {
+    package init(id: String, name: String, league: String, logo: String? = nil, followed: Bool = false) {
         self.id = id; self.name = name; self.league = league; self.logo = logo; self.followed = followed
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, league, logo, followed }
+    package enum CodingKeys: String, CodingKey { case id, name, league, logo, followed }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
         id = LibrarySearchDecoding.string(c, .id) ?? name
@@ -37,30 +42,30 @@ nonisolated struct LibrarySearchTeam: Decodable, Identifiable, Equatable, Sendab
     }
 
     /// Only a same-server cached logo (as a Sport card's).
-    var cachedLogo: String? {
+    package var cachedLogo: String? {
         logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
     }
 }
 
 /// The search's answer. Every list is optional on the wire.
-nonisolated struct LibrarySearchResponse: Decodable, Sendable {
-    var q: String
-    var channels: [GuideChannel]
-    var programmes: [GuideSearchHit]
-    var events: [SportEvent]
-    var teams: [LibrarySearchTeam]
-    var recordings: [Recording]
+nonisolated package struct LibrarySearchResponse: Decodable, Sendable {
+    package var q: String
+    package var channels: [GuideChannel]
+    package var programmes: [GuideSearchHit]
+    package var events: [SportEvent]
+    package var teams: [LibrarySearchTeam]
+    package var recordings: [Recording]
 
-    init(q: String, channels: [GuideChannel] = [], programmes: [GuideSearchHit] = [], events: [SportEvent] = [],
+    package init(q: String, channels: [GuideChannel] = [], programmes: [GuideSearchHit] = [], events: [SportEvent] = [],
          teams: [LibrarySearchTeam] = [], recordings: [Recording] = []) {
         self.q = q; self.channels = channels; self.programmes = programmes; self.events = events
         self.teams = teams; self.recordings = recordings
     }
 
-    enum CodingKeys: String, CodingKey { case q, channels, programmes, events, teams, recordings }
+    package enum CodingKeys: String, CodingKey { case q, channels, programmes, events, teams, recordings }
 
     /// #372: the answer without the channels `ids` names (the loaded guide's section headings) and their programmes.
-    func removingChannels(_ ids: Set<String>) -> LibrarySearchResponse {
+    package func removingChannels(_ ids: Set<String>) -> LibrarySearchResponse {
         guard !ids.isEmpty else { return self }
         var copy = self
         copy.channels = channels.filter { !ids.contains($0.id) }
@@ -68,7 +73,7 @@ nonisolated struct LibrarySearchResponse: Decodable, Sendable {
         return copy
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         q = LibrarySearchDecoding.string(c, .q) ?? ""
         channels = LibrarySearchDecoding.list(c, .channels, of: SearchChannelRow.self).map(\.channel)
@@ -80,10 +85,10 @@ nonisolated struct LibrarySearchResponse: Decodable, Sendable {
 }
 
 /// A guide channel row as the search sends it: its programmes may be left out.
-nonisolated struct SearchChannelRow: Decodable, Sendable {
-    let channel: GuideChannel
+nonisolated package struct SearchChannelRow: Decodable, Sendable {
+    package let channel: GuideChannel
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: GuideChannel.CodingKeys.self)
         guard let id = LibrarySearchDecoding.string(c, .rawID) else {
             throw DecodingError.keyNotFound(GuideChannel.CodingKeys.rawID, .init(codingPath: c.codingPath, debugDescription: "no id"))
@@ -100,12 +105,12 @@ nonisolated struct SearchChannelRow: Decodable, Sendable {
 
 /// `programmes[]`: `{ channel: <guide channel row>, title, subtitle?, episode?, start, end, live?, new?, image? }`.
 /// `start` and `end` are milliseconds since 1970 (as the sport events' and the guide's).
-nonisolated struct SearchProgrammeRow: Decodable, Sendable {
-    let hit: GuideSearchHit
+nonisolated package struct SearchProgrammeRow: Decodable, Sendable {
+    package let hit: GuideSearchHit
 
-    enum CodingKeys: String, CodingKey { case channel, title, description, subtitle, episode, start, end, live, new, image }
+    package enum CodingKeys: String, CodingKey { case channel, title, description, subtitle, episode, start, end, live, new, image }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let channel = try c.decode(SearchChannelRow.self, forKey: .channel).channel
         let start = try c.decode(Double.self, forKey: .start)
@@ -125,9 +130,9 @@ nonisolated struct SearchProgrammeRow: Decodable, Sendable {
     }
 }
 
-nonisolated enum LibrarySearchDecoding {
+nonisolated package enum LibrarySearchDecoding {
     /// A trimmed, non-empty string; a number is read as its digits (ids); anything else is nil.
-    static func string<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
+    package static func string<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
         if let text = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
@@ -137,7 +142,7 @@ nonisolated enum LibrarySearchDecoding {
     }
 
     /// The rows that decode; a missing or odd list is empty.
-    static func list<K: CodingKey, T: Decodable & Sendable>(_ c: KeyedDecodingContainer<K>, _ key: K, of type: T.Type) -> [T] {
+    package static func list<K: CodingKey, T: Decodable & Sendable>(_ c: KeyedDecodingContainer<K>, _ key: K, of type: T.Type) -> [T] {
         ((try? c.decodeIfPresent(LossyList<T>.self, forKey: key)) ?? nil)?.items ?? []
     }
 }

@@ -7,7 +7,7 @@ import Foundation
 // system description. Pure, so the page models' states are tested without a view (`PageStateTests`).
 
 /// What a page shows.
-nonisolated enum PageState: Equatable, Sendable {
+nonisolated package enum PageState: Equatable, Sendable {
     /// The first answer has not come: the page's shape, pulsing (L1).
     case loading
     /// The answer, current.
@@ -24,7 +24,7 @@ nonisolated enum PageState: Equatable, Sendable {
     case failed(PageFailure)
 
     /// The page draws its content (current or stale).
-    var showsContent: Bool {
+    package var showsContent: Bool {
         switch self {
         case .content, .stale: true
         default: false
@@ -32,7 +32,7 @@ nonisolated enum PageState: Equatable, Sendable {
     }
 
     /// The page draws its empty layout (current or stale).
-    var showsEmpty: Bool {
+    package var showsEmpty: Bool {
         switch self {
         case .empty, .emptyStale: true
         default: false
@@ -40,7 +40,7 @@ nonisolated enum PageState: Equatable, Sendable {
     }
 
     /// The last refresh failed and what is shown (content or the empty layout) stays: the slim notice is drawn above it.
-    var isStale: Bool {
+    package var isStale: Bool {
         switch self {
         case .stale, .emptyStale: true
         default: false
@@ -48,7 +48,7 @@ nonisolated enum PageState: Equatable, Sendable {
     }
 
     /// When what a stale page shows was received (the notice's time); nil when not known or not stale.
-    var staleSince: Date? {
+    package var staleSince: Date? {
         switch self {
         case .stale(let since), .emptyStale(let since): since
         default: nil
@@ -56,14 +56,14 @@ nonisolated enum PageState: Equatable, Sendable {
     }
 
     /// A first answer that failed: what is not shown and why; with content on screen the notice says it instead.
-    var failure: PageFailure? {
+    package var failure: PageFailure? {
         if case .failed(let failure) = self { return failure }
         return nil
     }
 
     /// The state of a page that loads one answer: `hasAnswer` says whether one is held (an empty one included), `failed`
     /// whether the last attempt failed. A failure with an answer held keeps it (stale); with none, the page failed.
-    static func of(loaded: Bool, hasAnswer: Bool, isEmpty: Bool, failed: Bool, stale: Bool, since: Date?,
+    package static func of(loaded: Bool, hasAnswer: Bool, isEmpty: Bool, failed: Bool, stale: Bool, since: Date?,
                    failure: PageFailure) -> PageState {
         guard hasAnswer else { return loaded || failed ? .failed(failure) : .loading }
         if isEmpty { return stale ? .emptyStale(since: since) : .empty }
@@ -72,7 +72,7 @@ nonisolated enum PageState: Equatable, Sendable {
 
     /// #280: a list the app keeps current in the background (Recordings, Scheduled): `loaded` once one answer has come;
     /// `failed` while the last attempt failed. Its first answer that failed is the error; a later one keeps the list (stale).
-    static func list(loaded: Bool, isEmpty: Bool, failed: Bool, since: Date?, failure: PageFailure) -> PageState {
+    package static func list(loaded: Bool, isEmpty: Bool, failed: Bool, since: Date?, failure: PageFailure) -> PageState {
         of(loaded: loaded, hasAnswer: loaded, isEmpty: isEmpty, failed: failed, stale: failed, since: since, failure: failure)
     }
 
@@ -81,7 +81,7 @@ nonisolated enum PageState: Equatable, Sendable {
     /// channels came before it (`loadedAt` set): that empty guide stays, marked stale. It is empty only once a whole
     /// answer came with no channels; before the first answer (`loadedAt` nil) it is loading. A retry changes nothing on
     /// screen until it has its answer: `failed` holds until an attempt succeeds, whatever `busy` says.
-    static func guide(channels: Int, busy: Bool, paging: Bool, failed: Bool, loadedAt: Date?) -> PageState {
+    package static func guide(channels: Int, busy: Bool, paging: Bool, failed: Bool, loadedAt: Date?) -> PageState {
         if channels > 0 { return failed ? .stale(since: loadedAt) : .content }
         if failed { return loadedAt != nil ? .emptyStale(since: loadedAt) : .failed(PageWords.guideFailed) }
         if busy || paging || loadedAt == nil { return .loading }
@@ -90,7 +90,7 @@ nonisolated enum PageState: Equatable, Sendable {
 
     /// #280: the Guide's page as drawn: the model's state (`guide`), except that channels on screen which the chosen chip
     /// filters down to none (`rowsEmpty`, once paging is done) are its empty state too.
-    static func guideRows(_ guide: PageState, rowsEmpty: Bool, paging: Bool) -> PageState {
+    package static func guideRows(_ guide: PageState, rowsEmpty: Bool, paging: Bool) -> PageState {
         guard guide.showsContent && rowsEmpty && !paging else { return guide }
         return guide.isStale ? .emptyStale(since: guide.staleSince) : .empty
     }
@@ -104,12 +104,12 @@ nonisolated enum PageState: Equatable, Sendable {
     /// `favouritesPending`: the Favourites chip is chosen and the favourites' first answer (or failure) has not come.
     /// #355: the Favourites chip's page carries the favourites' own outcome. With none to show because their request
     /// failed, it is that failure (with Try again), never "No favourites", which is only for a successful empty answer.
-    static func guideChip(_ drawn: PageState, favouritesChip: Bool, favouritesEmpty: Bool, favouritesFailed: Bool) -> PageState {
+    package static func guideChip(_ drawn: PageState, favouritesChip: Bool, favouritesEmpty: Bool, favouritesFailed: Bool) -> PageState {
         guard favouritesChip, favouritesEmpty, favouritesFailed, drawn != .loading else { return drawn }
         return .failed(PageWords.favouritesFailed)
     }
 
-    static func guideSplashReady(_ drawn: PageState, rowsEmpty: Bool, favouritesPending: Bool = false) -> Bool {
+    package static func guideSplashReady(_ drawn: PageState, rowsEmpty: Bool, favouritesPending: Bool = false) -> Bool {
         if favouritesPending { return false }
         switch drawn {
         case .loading: return false
@@ -121,7 +121,7 @@ nonisolated enum PageState: Equatable, Sendable {
     /// #280: Search over the loaded guide. A query under two letters shows its prompt (content); while the guide has not
     /// loaded, or has failed, the page says so; until the first search has run, its shape; then the results or E1. A
     /// search waiting on its debounce keeps the last results on screen (nothing jumps while typing).
-    static func search(query: String, searched: String?, found: Bool, guide: PageState) -> PageState {
+    package static func search(query: String, searched: String?, found: Bool, guide: PageState) -> PageState {
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return .content }
         switch guide {
         case .loading: return .loading
@@ -136,30 +136,30 @@ nonisolated enum PageState: Equatable, Sendable {
 /// #280 (one retry clock): when a page model asks the server next, as its own polling schedules it. A failed page's
 /// error view counts down to this (its "Try again" asks now) instead of running a timer of its own, so a page asks no
 /// more often failed than healthy.
-nonisolated struct RefreshSchedule: Equatable, Sendable {
+nonisolated package struct RefreshSchedule: Equatable, Sendable {
     /// The next request.
-    let at: Date
+    package let at: Date
     /// The wait before it, in seconds (the model's healthy interval).
-    let interval: TimeInterval
+    package let interval: TimeInterval
 
-    init(after interval: Duration, from now: Date = Date()) {
+    package init(after interval: Duration, from now: Date = Date()) {
         let seconds = Double(interval.components.seconds) + Double(interval.components.attoseconds) / 1e18
         self.interval = seconds
         self.at = now.addingTimeInterval(seconds)
     }
 
     /// Whole seconds until the next request.
-    func remaining(now: Date) -> Int { max(0, Int(at.timeIntervalSince(now).rounded(.up))) }
+    package func remaining(now: Date) -> Int { max(0, Int(at.timeIntervalSince(now).rounded(.up))) }
     /// How much of the ring is drawn: 1 just after a request, 0 when the next is due.
-    func fraction(now: Date) -> Double {
+    package func fraction(now: Date) -> Double {
         guard interval > 0 else { return 0 }
         return min(1, max(0, at.timeIntervalSince(now) / interval))
     }
 }
 
 /// Why a page has nothing to show, in plain words: what happened, what still works. The action is always "Try again".
-nonisolated struct PageFailure: Equatable, Sendable {
-    enum Reason: Equatable, Sendable {
+nonisolated package struct PageFailure: Equatable, Sendable {
+    package enum Reason: Equatable, Sendable {
         /// The server did not answer, or answered with an error.
         case couldNotLoad
         /// The server answered `available: false` (C-P, C-Q, C-S, C-T, C-V): it has nothing yet from the sports feed, or
@@ -167,49 +167,49 @@ nonisolated struct PageFailure: Equatable, Sendable {
         case notAvailable
     }
 
-    let reason: Reason
-    let title: String
+    package let reason: Reason
+    package let title: String
     /// What happened.
-    let message: String
+    package let message: String
     /// What still works.
-    let stillWorks: String
+    package let stillWorks: String
 }
 
 /// The words of the page states (#280): sentence case, no exclamation marks, no codes. One name per thing: the retry
 /// action is "Try again" everywhere.
-nonisolated enum PageWords {
-    static let tryAgain = "Try again"
-    static let tryingAgain = "Trying again…"
+nonisolated package enum PageWords {
+    package static let tryAgain = "Try again"
+    package static let tryingAgain = "Trying again…"
     /// Leaving a player (live, recording, tuning, or after an error): one name, as the web's "Close player".
-    static let closePlayer = "Close player"
-    static let loading = "Loading"
+    package static let closePlayer = "Close player"
+    package static let loading = "Loading"
     /// A change to the sport preferences the server refused or did not get.
-    static let notSaved = "Your change wasn’t saved. Try again."
+    package static let notSaved = "Your change wasn’t saved. Try again."
 
     /// R1's slim notice over content whose refresh failed.
-    static func stale(since: Date?) -> String {
+    package static func stale(since: Date?) -> String {
         guard let since else { return "Couldn’t update. Showing what you had before." }
         return "Couldn’t update. Showing what you had at \(since.formatted(date: .omitted, time: .shortened))."
     }
 
     // MARK: Sport
 
-    static let sportStillWorks = "The TV Guide and your recordings still work."
-    static let leagueStillWorks = "Your other sports, the TV Guide and your recordings still work."
+    package static let sportStillWorks = "The TV Guide and your recordings still work."
+    package static let leagueStillWorks = "Your other sports, the TV Guide and your recordings still work."
 
     /// The Sport front page and the sport pages (they share one answer).
-    static let sportFailed = PageFailure(reason: .couldNotLoad, title: "Sport didn’t load",
+    package static let sportFailed = PageFailure(reason: .couldNotLoad, title: "Sport didn’t load",
                                          message: "PigTV couldn’t get today’s games from your server.",
                                          stillWorks: sportStillWorks)
 
     /// A league's own page (`label`: "Formula 1", "Premier League") that did not load.
-    static func leagueFailed(_ label: String) -> PageFailure {
+    package static func leagueFailed(_ label: String) -> PageFailure {
         PageFailure(reason: .couldNotLoad, title: "\(label) didn’t load",
                     message: "PigTV couldn’t get \(label) from your server.", stillWorks: leagueStillWorks)
     }
 
     /// A league's own page whose server answered `available: false`.
-    static func leagueNotAvailable(_ label: String) -> PageFailure {
+    package static func leagueNotAvailable(_ label: String) -> PageFailure {
         PageFailure(reason: .notAvailable, title: "\(label) isn’t available right now",
                     message: "Your server hasn’t had \(label) from the scores feed yet, or can’t reach it at the moment.",
                     stillWorks: leagueStillWorks)
@@ -217,148 +217,148 @@ nonisolated enum PageWords {
 
     /// The front page with nothing followed. With per-account follows (C-U) the button opens Settings › Sport; an older
     /// server keeps its follows in the web app, so the page says where and has no button.
-    static let followTitle = "Follow a sport to start"
-    static let followAction = "Choose your sport"
-    static func followText(settings: Bool) -> String {
+    package static let followTitle = "Follow a sport to start"
+    package static let followAction = "Choose your sport"
+    package static func followText(settings: Bool) -> String {
         settings ? "Choose the sports, leagues and teams you follow. Their games show here, on every device."
             : SportFrontText.followHelp(settings: false)
     }
 
     /// A league's empty page: the one thing the app can open from it.
-    static let openGuide = "Open the TV Guide"
+    package static let openGuide = "Open the TV Guide"
 
     /// A sport, or one of its leagues, with no games in the answer.
-    static let nothingSoonTitle = "Nothing in the next three days"
-    static func nothingSoonText(_ name: String) -> String { "\(name) has no games in the next three days." }
+    package static let nothingSoonTitle = "Nothing in the next three days"
+    package static func nothingSoonText(_ name: String) -> String { "\(name) has no games in the next three days." }
 
     /// B2: a league with nothing in the guide (an off-season league): what belongs here, when it returns, one way on.
-    static func offSeasonTitle(_ label: String) -> String { "No \(label) games on right now" }
-    static func offSeasonText(next: String?) -> String {
+    package static func offSeasonTitle(_ label: String) -> String { "No \(label) games on right now" }
+    package static func offSeasonText(next: String?) -> String {
         (next.map { "The next game is \($0). " } ?? "") + "Games show up here as soon as they’re in the guide."
     }
-    static let seeAllSports = "See all sports"
+    package static let seeAllSports = "See all sports"
 
     /// A fixture league with no rounds.
-    static func noRoundsTitle(_ label: String) -> String { "No \(label) games listed" }
-    static func noRoundsText(_ label: String) -> String { "The scores feed has no rounds for \(label) at the moment." }
+    package static func noRoundsTitle(_ label: String) -> String { "No \(label) games listed" }
+    package static func noRoundsText(_ label: String) -> String { "The scores feed has no rounds for \(label) at the moment." }
     /// An events league with nothing this week.
-    static func emptyWeekTitle(_ label: String) -> String { "Nothing in \(label) this week" }
-    static let emptyWeekText = "Its next events show here once the scores feed lists them."
+    package static func emptyWeekTitle(_ label: String) -> String { "Nothing in \(label) this week" }
+    package static let emptyWeekText = "Its next events show here once the scores feed lists them."
     /// Formula 1 with no weekend.
-    static let noRaceTitle = "No race scheduled"
-    static let noRaceText = "The next race weekend shows here once the scores feed lists it."
+    package static let noRaceTitle = "No race scheduled"
+    package static let noRaceText = "The next race weekend shows here once the scores feed lists it."
     /// Cricket with no match.
-    static let noCricketTitle = "No cricket today or tomorrow"
-    static let noCricketText = "Matches show here once the scores feed lists them."
+    package static let noCricketTitle = "No cricket today or tomorrow"
+    package static let noCricketText = "Matches show here once the scores feed lists them."
 
     // MARK: TV Guide and Search
 
-    static let guideFailed = PageFailure(reason: .couldNotLoad, title: "The TV Guide didn’t load",
+    package static let guideFailed = PageFailure(reason: .couldNotLoad, title: "The TV Guide didn’t load",
                                          message: "PigTV couldn’t get the programme times from your server.",
                                          stillWorks: "Sport and your recordings still work.")
     /// #355: the Favourites chip when the favourites' request failed (Try again asks again).
-    static let favouritesFailed = PageFailure(reason: .couldNotLoad, title: "Your favourites didn’t load",
+    package static let favouritesFailed = PageFailure(reason: .couldNotLoad, title: "Your favourites didn’t load",
                                               message: "PigTV couldn’t get your favourite channels from your server.",
                                               stillWorks: "Show all channels still works.")
     /// The guide's answer had no channels at all: nothing in the app adds one, so there is no button.
-    static let noChannelsTitle = "No channels yet"
-    static let noChannelsText = "Channels appear once a provider has been added in PigTV on the web."
+    package static let noChannelsTitle = "No channels yet"
+    package static let noChannelsText = "Channels appear once a provider has been added in PigTV on the web."
     /// The Favourites chip with none chosen.
-    static let noFavouritesTitle = "No favourites yet"
+    package static let noFavouritesTitle = "No favourites yet"
     #if os(tvOS)
-    static let noFavouritesText = "Choose a channel, then Details to add it to favourites."
+    package static let noFavouritesText = "Choose a channel, then Details to add it to favourites."
     #else
-    static let noFavouritesText = "Open a channel’s page, then add it to favourites."
+    package static let noFavouritesText = "Open a channel’s page, then add it to favourites."
     #endif
     /// A category chip with no channels in it.
-    static let noMatchingTitle = "No channels in this category"
-    static let noMatchingText = "Your server lists none here today. Another category, or all channels, may have what you want."
+    package static let noMatchingTitle = "No channels in this category"
+    package static let noMatchingText = "Your server lists none here today. Another category, or all channels, may have what you want."
     /// The filter empties' one action.
-    static let showAllChannels = "Show all channels"
+    package static let showAllChannels = "Show all channels"
 
     /// Which empty the Guide shows: no channels at all, none chosen as favourites, or none in the chosen category.
-    static func guideEmpty(filter: String, channels: Int) -> (title: String, text: String, showsAll: Bool) {
+    package static func guideEmpty(filter: String, channels: Int) -> (title: String, text: String, showsAll: Bool) {
         if channels == 0 { return (noChannelsTitle, noChannelsText, false) }
         return filter == "favourites" ? (noFavouritesTitle, noFavouritesText, true) : (noMatchingTitle, noMatchingText, true)
     }
 
     /// D-66 (#57): "Nothing found for “curling”".
-    static func searchNothingTitle(_ query: String) -> String { "Nothing found for “\(query)”" }
+    package static func searchNothingTitle(_ query: String) -> String { "Nothing found for “\(query)”" }
     /// The guide's search (an older server).
-    static let searchNothingText = "No channel, and no programme in the next 24 hours, has that in its name. Check the spelling, or try another word."
+    package static let searchNothingText = "No channel, and no programme in the next 24 hours, has that in its name. Check the spelling, or try another word."
     /// The server's search (#57).
-    static let searchNothingAnywhereText = "No team, game, programme, channel or recording has that in its name. Check the spelling, or try another word."
+    package static let searchNothingAnywhereText = "No team, game, programme, channel or recording has that in its name. Check the spelling, or try another word."
     /// The server's search did not answer: the results are the loaded guide's.
-    static let searchGuideOnly = "Showing channels and programmes from the guide only. Search will try the server again as you type."
-    static let clearSearch = "Clear search"
+    package static let searchGuideOnly = "Showing channels and programmes from the guide only. Search will try the server again as you type."
+    package static let clearSearch = "Clear search"
 
     // MARK: Recordings and Scheduled
 
-    static let recordingsStillWork = "Nothing has been deleted, and anything set to record will still record."
-    static let recordingsFailed = PageFailure(reason: .couldNotLoad, title: "Your recordings didn’t load",
+    package static let recordingsStillWork = "Nothing has been deleted, and anything set to record will still record."
+    package static let recordingsFailed = PageFailure(reason: .couldNotLoad, title: "Your recordings didn’t load",
                                               message: "PigTV couldn’t get the list from your server.",
                                               stillWorks: recordingsStillWork)
-    static let scheduledFailed = PageFailure(reason: .couldNotLoad, title: "Your scheduled recordings didn’t load",
+    package static let scheduledFailed = PageFailure(reason: .couldNotLoad, title: "Your scheduled recordings didn’t load",
                                              message: "PigTV couldn’t get them from your server.",
                                              stillWorks: recordingsStillWork)
-    static let noRecordingsTitle = "No recordings yet"
-    static let noRecordingsText = "Record a programme from the TV Guide, or a game from Sport. It shows here as soon as it starts."
-    static let nothingScheduledTitle = "Nothing scheduled"
-    static let nothingScheduledText = "Choose a programme in the TV Guide, or a game in Sport, and record it. It shows here until it starts."
+    package static let noRecordingsTitle = "No recordings yet"
+    package static let noRecordingsText = "Record a programme from the TV Guide, or a game from Sport. It shows here as soon as it starts."
+    package static let nothingScheduledTitle = "Nothing scheduled"
+    package static let nothingScheduledText = "Choose a programme in the TV Guide, or a game in Sport, and record it. It shows here until it starts."
     /// Scheduled's rules column when they did not load (the schedules themselves may have).
-    static let rulesFailed = "Your recording rules didn’t load. Anything they set to record will still record."
+    package static let rulesFailed = "Your recording rules didn’t load. Anything they set to record will still record."
 
     // MARK: Settings › Sport
 
-    static let sportSettingsFailed = PageFailure(reason: .couldNotLoad, title: "Your sport didn’t load",
+    package static let sportSettingsFailed = PageFailure(reason: .couldNotLoad, title: "Your sport didn’t load",
                                                  message: "PigTV couldn’t get the sports you follow from your server.",
                                                  stillWorks: "Your other settings, the TV Guide and your recordings still work.")
     /// TV Guide categories (C-AB): Settings › TV Guide › Categories could not read the account's list.
-    static let guideCategoriesFailed = PageFailure(reason: .couldNotLoad, title: "Your categories didn’t load",
+    package static let guideCategoriesFailed = PageFailure(reason: .couldNotLoad, title: "Your categories didn’t load",
                                                    message: "PigTV couldn’t get your TV Guide categories from your server.",
                                                    stillWorks: "The TV Guide and your other settings still work.")
-    static let noSportsTitle = "No sports followed yet"
-    static let noSportsText = "Add a sport to fill the Sport tab with its games."
-    static let addSport = "Add a sport"
+    package static let noSportsTitle = "No sports followed yet"
+    package static let noSportsText = "Add a sport to fill the Sport tab with its games."
+    package static let addSport = "Add a sport"
 
     // MARK: Actions that did not work (detail pages, the record page, Scheduled, the iPhone's On now menu)
 
     /// What could not be done, in plain words; "Try again" where trying again can help.
-    static let scheduleUnconfirmed = "The recording may not have been scheduled. Check Recordings before you try again, in case your server took it."
-    static let cancelFailed = "The recording couldn’t be cancelled. Try again."
-    static let changeFailed = "The recording couldn’t be changed. Try again."
-    static let removeFailed = "That couldn’t be removed. Try again."
+    package static let scheduleUnconfirmed = "The recording may not have been scheduled. Check Recordings before you try again, in case your server took it."
+    package static let cancelFailed = "The recording couldn’t be cancelled. Try again."
+    package static let changeFailed = "The recording couldn’t be changed. Try again."
+    package static let removeFailed = "That couldn’t be removed. Try again."
     /// Mark, 19 Nov 2026: Record while an earlier recording of the same thing is being cancelled.
-    static let cancelling = "Cancelling…"
+    package static let cancelling = "Cancelling…"
     /// Codex sign-off of #347: Record reads the recordings on the server first; it could not.
-    static let scheduleCheckFailed = "PigTV couldn’t check the recordings on your server, so nothing was recorded. Try again."
+    package static let scheduleCheckFailed = "PigTV couldn’t check the recordings on your server, so nothing was recorded. Try again."
     /// Codex sign-off of #347: the slot this game airs in holds another game's recording (the guide changed): nothing was
     /// recorded.
-    static let slotTakenText = "Another game’s recording is set for this channel and time, so this one wasn’t recorded. Refresh, then try again."
+    package static let slotTakenText = "Another game’s recording is set for this channel and time, so this one wasn’t recorded. Refresh, then try again."
     /// Codex sign-off of #347: a record page's recording can no longer be told apart from another channel's (the guide
     /// changed, or is still loading): nothing is changed or cancelled.
-    static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
-    static let cancellingLabel = "Cancelling the earlier recording"
-    static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."
+    package static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
+    package static let cancellingLabel = "Cancelling the earlier recording"
+    package static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."
     /// 1.6.2 (item 29, #329): Record on another channel of a game whose recording has started (it is never stopped to move).
-    static func cannotMoveRecordingText(_ channel: String?) -> String {
+    package static func cannotMoveRecordingText(_ channel: String?) -> String {
         guard let channel, !channel.isEmpty else { return "It’s recording now, so it can’t be moved." }
         return "It’s recording now on \(channel), so it can’t be moved."
     }
     /// #329: the game's recording moved to another channel (the web's words).
-    static func movedRecordingText(to channel: String, from was: String?) -> String {
+    package static func movedRecordingText(to channel: String, from was: String?) -> String {
         guard let was, !was.isEmpty, was != channel else { return "Now recording on \(channel)." }
         return "Now recording on \(channel) instead of \(was)."
     }
-    static let chooseFailed = "That recording couldn’t be chosen. Try again."
-    static let deleteFailed = "That couldn’t be deleted. Try again."
-    static let ruleAddFailed = "The rule couldn’t be added. Try again."
-    static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
-    static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
-    static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
-    static let followChangeFailed = "That couldn’t be changed. Try again."
-    static let actionFailed = "That couldn’t be done. Try again."
-    static var actionTexts: [String] {
+    package static let chooseFailed = "That recording couldn’t be chosen. Try again."
+    package static let deleteFailed = "That couldn’t be deleted. Try again."
+    package static let ruleAddFailed = "The rule couldn’t be added. Try again."
+    package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
+    package static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
+    package static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
+    package static let followChangeFailed = "That couldn’t be changed. Try again."
+    package static let actionFailed = "That couldn’t be done. Try again."
+    package static var actionTexts: [String] {
         [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, deleteFailed, ruleAddFailed,
          ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, followChangeFailed, actionFailed]
     }
@@ -366,18 +366,18 @@ nonisolated enum PageWords {
 
 /// #280: a sign-in that did not work, said on the form itself (no alert): what happened, and what to check. Never the
 /// system's description of the error, a status or a code; the form keeps what was typed.
-struct SignInFailure: Equatable {
-    let title: String
-    let check: String
+package struct SignInFailure: Equatable {
+    package let title: String
+    package let check: String
 
     /// Where the attempt was made, which decides the wording of a sentence the app or server wrote itself.
-    enum Step: Equatable, Sendable { case server, password, pairing, saved }
+    package enum Step: Equatable, Sendable { case server, password, pairing, saved }
 
     /// Review of 205 (M2): what the note's "Try again" retries after `error` at `step`: that same attempt, but only when
     /// trying it again can help (the server did not answer, or answered with an error); nil after a refusal that needs
     /// the person to change something first (a wrong password, an expired pairing code, a server too old), whose note
     /// says what to do. A saved sign-in's note always retries it (the server may have been restored meanwhile).
-    static func retry(after error: Error, step: Step) -> Step? {
+    package static func retry(after error: Error, step: Step) -> Step? {
         if UserMessage.isCancellation(error) { return nil }
         if step == .saved { return .saved }
         if error is URLError { return step }
@@ -388,7 +388,7 @@ struct SignInFailure: Equatable {
     }
 
     /// The words for `error` (nil for a cancelled request, which is not a failure).
-    static func of(_ error: Error, step: Step) -> SignInFailure? {
+    package static func of(_ error: Error, step: Step) -> SignInFailure? {
         if UserMessage.isCancellation(error) { return nil }
         if let url = error as? URLError {
             switch url.code {

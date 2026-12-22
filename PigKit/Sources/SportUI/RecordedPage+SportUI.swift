@@ -2,39 +2,39 @@ import SwiftUI
 
 // MARK: Pieces
 
-enum RecordedText {
+package enum RecordedText {
     #if os(tvOS)
-    static let heading = PigType.sectionTitle
-    static let title = PigType.cardTitle
-    static let meta = PigType.body
-    static let row = PigType.cardTitle
+    package static let heading = PigType.sectionTitle
+    package static let title = PigType.cardTitle
+    package static let meta = PigType.body
+    package static let row = PigType.cardTitle
     #else
-    static let heading = PigPadType.heading
-    static let title = PigPadType.cardTitle
-    static let meta = PigPadType.label
-    static let row = PigPadType.rowTitle
+    package static let heading = PigPadType.heading
+    package static let title = PigPadType.cardTitle
+    package static let meta = PigPadType.label
+    package static let row = PigPadType.rowTitle
     #endif
 }
 
-enum RecordedHeaderMetrics {
+package enum RecordedHeaderMetrics {
     #if os(tvOS)
-    static let badge: CGFloat = 56
-    static let padding: CGFloat = 24
-    static let cardWidth: CGFloat = 720
-    static let cardPadding: CGFloat = 40
+    package static let badge: CGFloat = 56
+    package static let padding: CGFloat = 24
+    package static let cardWidth: CGFloat = 720
+    package static let cardPadding: CGFloat = 40
     #else
-    static let badge: CGFloat = 32
-    static let padding: CGFloat = 14
-    static let cardWidth: CGFloat = 420
-    static let cardPadding: CGFloat = 20
+    package static let badge: CGFloat = 32
+    package static let padding: CGFloat = 14
+    package static let cardWidth: CGFloat = 420
+    package static let cardPadding: CGFloat = 20
     #endif
 }
 
 /// A pop-up's row (Mocks 14, 17): words at the left, a value at the right, a full-width target.
-struct RecordedRowStyle: ButtonStyle {
+package struct RecordedRowStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous)
         #if os(tvOS)
         configuration.label
@@ -54,4 +54,6 @@ struct RecordedRowStyle: ButtonStyle {
             .opacity(PigPress.opacity(pressed: configuration.isPressed))
         #endif
     }
+
+    package init() {}
 }

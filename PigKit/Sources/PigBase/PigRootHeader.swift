@@ -9,36 +9,36 @@ import UIKit
 // unchanged, it reads the mark's frame). Pushed pages have no pig. On iPhone and iPad `PigPageHeader` keeps its own
 // header (#226).
 
-nonisolated enum PigRootHeaderMetrics {
+nonisolated package enum PigRootHeaderMetrics {
     /// The pig's height (it was 48 in the tab header before round 53) and its width (the mark's 1000:797 ink).
-    static let markHeight: CGFloat = 66
-    static let markWidth: CGFloat = 80
+    package static let markHeight: CGFloat = 66
+    package static let markWidth: CGFloat = 80
     /// The row is the pig's height; pills and the Search pill are 66 high too.
-    static let rowHeight: CGFloat = markHeight
-    static let pillHeight: CGFloat = 66
-    static let pillPadding: CGFloat = 28
-    static let titleSize: CGFloat = PigType.pageTitle
-    static let pillSize: CGFloat = PigType.cardTitle
-    static let gap: CGFloat = 24
-    static let pillSpacing: CGFloat = 12
+    package static let rowHeight: CGFloat = markHeight
+    package static let pillHeight: CGFloat = 66
+    package static let pillPadding: CGFloat = 28
+    package static let titleSize: CGFloat = PigType.pageTitle
+    package static let pillSize: CGFloat = PigType.cardTitle
+    package static let gap: CGFloat = 24
+    package static let pillSpacing: CGFloat = 12
 }
 
 /// A header pill: a filter on a tab root. 26 pt; the chosen one on the rose selection tint with rose text; at rest the
 /// translucent fill (S5); focus draws the shared ring and lift.
-struct PigRootPillStyle: ButtonStyle {
-    var selected = false
+package struct PigRootPillStyle: ButtonStyle {
+    package var selected = false
     /// 1.12.0 (Codex R1 #14 follow-up, spec item 2 "never cut"): the Record pop-up's show pills. Their label sets its own
     /// lines (`RecordPillLabel`: shrinks to fit, then wraps, never "…") and the pill grows to them, never under its height.
-    var wraps = false
+    package var wraps = false
     @Environment(\.isFocused) private var focused
 
     /// The pill's fill: focus first, then the chosen one's rose tint, else the resting translucent fill.
-    static func fill(selected: Bool, focused: Bool) -> Color {
+    package static func fill(selected: Bool, focused: Bool) -> Color {
         if focused { return PigFocus.fill }
         return selected ? Color.pigSelection : Color.pigFillSecondary
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         // 1.12.0 (fix 2): the label is drawn once in bold and hidden, so the pill always has the bold width; the visible
         // one (bold when chosen, medium at rest) sits on top. The chosen pill no longer grows and pushes the others.
         ZStack {
@@ -63,5 +63,10 @@ struct PigRootPillStyle: ButtonStyle {
             .pigFocus(focused, in: Capsule(), lift: .control)
             #endif
             .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    package init(selected: Bool = false, wraps: Bool = false) {
+        self.selected = selected
+        self.wraps = wraps
     }
 }

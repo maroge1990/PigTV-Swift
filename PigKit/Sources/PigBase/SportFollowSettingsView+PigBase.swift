@@ -1,18 +1,18 @@
 import SwiftUI
 import Combine
 
-nonisolated enum SettingsSportMetrics {
+nonisolated package enum SettingsSportMetrics {
     #if os(tvOS)
-    static let tileHeight: CGFloat = 108
-    static let rowHeight: CGFloat = 84
-    static let numberWidth: CGFloat = 36
-    static let delayWidth: CGFloat = 76
-    static let badge: CGFloat = 30
+    package static let tileHeight: CGFloat = 108
+    package static let rowHeight: CGFloat = 84
+    package static let numberWidth: CGFloat = 36
+    package static let delayWidth: CGFloat = 76
+    package static let badge: CGFloat = 30
     #else
-    static let tileHeight: CGFloat = 0
-    static let rowHeight: CGFloat = 52
-    static let numberWidth: CGFloat = 0
-    static let delayWidth: CGFloat = 46
-    static let badge: CGFloat = 22
+    package static let tileHeight: CGFloat = 0
+    package static let rowHeight: CGFloat = 52
+    package static let numberWidth: CGFloat = 0
+    package static let delayWidth: CGFloat = 46
+    package static let badge: CGFloat = 22
     #endif
 }

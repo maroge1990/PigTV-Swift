@@ -1095,7 +1095,7 @@ struct SportBannerCarousel: View {
 extension SportGamePress {
     /// A banner's button or tile pressed (Apple TV panel, iPhone card): decided again from the answer (C-R's card for
     /// Watch live and Record).
-    static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
+    package static func banner(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String, front: SportFront,
                        banners: SportBanners? = nil, app: AppModel, presenter: SportPresenter?, flow: SportRecordFlow,
                        watched: Bool? = nil) {
         switch action {
@@ -1131,7 +1131,7 @@ extension SportGamePress {
     /// never another copy of the game), from the list as it is, else a fresh one; nothing when it has gone or is being
     /// removed. Delete acts at once with the 10 s Undo, as on Recordings.
     @discardableResult
-    static func recordingAction(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
+    package static func recordingAction(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?,
                                 app: AppModel, watched: Bool? = nil) -> Task<Void, Never>? {
         guard let browse = app.browse, let recordingId else { return nil }
         return Task {
@@ -1157,7 +1157,7 @@ extension SportGamePress {
     /// `exact` (1.14.0 Catch up, Codex R2): only the recording pressed, never another copy of the game.
     /// `asksLive` (item 11, the Sport hub's Catch up card): one still being recorded asks Watch from start or Watch from
     /// live (`SportHomeRules.catchUpLiveChoice`) rather than playing from its start.
-    static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?, exact: Bool = false,
+    package static func playRecording(_ action: SportFrontBannerRules.Action, gameId: String, recordingId: Int?, exact: Bool = false,
                               asksLive: Bool = false, app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
@@ -1216,7 +1216,7 @@ extension SportGamePress {
     /// card that asked is still the one up (Back meanwhile, or a newer screen, wins); a finished one opens the ordinary
     /// player at once (it asks Resume or Start again itself), with no second lookup.
     @discardableResult
-    static func playLiveChoice(_ recording: Recording, fromLive: Bool, app: AppModel) -> Task<Void, Never>? {
+    package static func playLiveChoice(_ recording: Recording, fromLive: Bool, app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         let card = app.presenter.presented?.id
         return Task {

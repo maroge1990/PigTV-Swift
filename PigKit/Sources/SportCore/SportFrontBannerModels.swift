@@ -9,42 +9,42 @@ import Foundation
 // Without the flag (an older server) the banner is built from C-R's follows (`SportFrontBannerRules.fallback`). What the
 // banner says is pure (`SportFrontBannerRules`; tests `SportFrontBannersTests`).
 
-nonisolated struct SportBanners: Decodable, Equatable, Sendable {
+nonisolated package struct SportBanners: Decodable, Equatable, Sendable {
     /// "team" | "driver" | "player" | "national"; anything else reads as a team.
-    enum Kind: String, Equatable, Sendable { case team, driver, player, national }
+    package enum Kind: String, Equatable, Sendable { case team, driver, player, national }
 
     /// An event's state; anything else is `unknown` (drawn as a game to come, with no action).
-    enum Status: String, Equatable, Sendable { case finished, live, scheduled, unknown }
+    package enum Status: String, Equatable, Sendable { case finished, live, scheduled, unknown }
 
     /// This login's watch state of a recording of the event; anything else is `none`.
-    enum WatchState: String, Equatable, Sendable { case none, unwatched, partial, watched }
+    package enum WatchState: String, Equatable, Sendable { case none, unwatched, partial, watched }
 
-    struct Follow: Decodable, Equatable, Sendable {
-        let name: String
-        let league: String
-        var sport: String? = nil
-        var kind: Kind = .team
-        var logo: String? = nil
+    package struct Follow: Decodable, Equatable, Sendable {
+        package let name: String
+        package let league: String
+        package var sport: String? = nil
+        package var kind: Kind = .team
+        package var logo: String? = nil
         /// The team's (a driver's team's) ESPN colour, six hex digits (C-Z since server 0928), for the banner's tint.
-        var color: String? = nil
+        package var color: String? = nil
         /// TestFlight 504 (A21): the series' logo (a logo-cache path), F1 driver follows only; absent from older servers.
         /// Drawn where an F1 tile or backdrop has no art of its own.
-        var seriesLogo: String? = nil
+        package var seriesLogo: String? = nil
 
         /// Only cached same-server logos (as `SportFront.Follow.cachedLogo`).
-        var cachedLogo: String? { SportBanners.cached(logo) }
-        var cachedSeriesLogo: String? { SportBanners.cached(seriesLogo) }
-        var key: String { "\(league)|\(name)" }
+        package var cachedLogo: String? { SportBanners.cached(logo) }
+        package var cachedSeriesLogo: String? { SportBanners.cached(seriesLogo) }
+        package var key: String { "\(league)|\(name)" }
 
-        enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo, color, seriesLogo }
+        package enum CodingKeys: String, CodingKey { case name, league, sport, kind, logo, color, seriesLogo }
 
-        init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil, color: String? = nil,
+        package init(name: String, league: String, sport: String? = nil, kind: Kind = .team, logo: String? = nil, color: String? = nil,
              seriesLogo: String? = nil) {
             self.name = name; self.league = league; self.sport = sport; self.kind = kind; self.logo = logo; self.color = color
             self.seriesLogo = seriesLogo
         }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             name = try c.decode(String.self, forKey: .name)
             league = ((try? c.decodeIfPresent(String.self, forKey: .league)) ?? nil) ?? ""
@@ -56,22 +56,22 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         }
     }
 
-    struct Watch: Decodable, Equatable, Sendable {
-        var state: WatchState = .none
-        var recordingId: Int? = nil
-        var positionSec: Double? = nil
-        var durationSec: Double? = nil
+    package struct Watch: Decodable, Equatable, Sendable {
+        package var state: WatchState = .none
+        package var recordingId: Int? = nil
+        package var positionSec: Double? = nil
+        package var durationSec: Double? = nil
 
-        static let none = Watch()
+        package static let none = Watch()
 
-        enum CodingKeys: String, CodingKey { case state, recordingId, positionSec, durationSec }
+        package enum CodingKeys: String, CodingKey { case state, recordingId, positionSec, durationSec }
 
-        init(state: WatchState = .none, recordingId: Int? = nil, positionSec: Double? = nil, durationSec: Double? = nil) {
+        package init(state: WatchState = .none, recordingId: Int? = nil, positionSec: Double? = nil, durationSec: Double? = nil) {
             self.state = state; self.recordingId = recordingId; self.positionSec = positionSec; self.durationSec = durationSec
         }
 
         /// Never throws: a field of the wrong type is left out.
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
             state = c.bannerText(.state).flatMap(WatchState.init(rawValue:)) ?? .none
             recordingId = (try? c.decodeIfPresent(Int.self, forKey: .recordingId)) ?? nil
@@ -81,21 +81,21 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
     }
 
     /// An F1 weekend's session or a Test's day.
-    struct Session: Decodable, Equatable, Sendable, Identifiable {
-        let id: String
-        let name: String
-        let start: Double
-        var end: Double? = nil
-        var status: Status = .scheduled
-        var watch: Watch = .none
+    package struct Session: Decodable, Equatable, Sendable, Identifiable {
+        package let id: String
+        package let name: String
+        package let start: Double
+        package var end: Double? = nil
+        package var status: Status = .scheduled
+        package var watch: Watch = .none
 
-        enum CodingKeys: String, CodingKey { case id, name, start, end, status, watch }
+        package enum CodingKeys: String, CodingKey { case id, name, start, end, status, watch }
 
-        init(id: String, name: String, start: Double, end: Double? = nil, status: Status = .scheduled, watch: Watch = .none) {
+        package init(id: String, name: String, start: Double, end: Double? = nil, status: Status = .scheduled, watch: Watch = .none) {
             self.id = id; self.name = name; self.start = start; self.end = end; self.status = status; self.watch = watch
         }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.bannerID(.id)
             name = try c.decode(String.self, forKey: .name)
@@ -106,58 +106,58 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         }
     }
 
-    struct Event: Decodable, Equatable, Sendable, Identifiable {
+    package struct Event: Decodable, Equatable, Sendable, Identifiable {
         /// The C-R card id (`espn:<path>:<id>`), what a recording's `gameId` carries.
-        let id: String
+        package let id: String
         /// "Arsenal v Brentford", "Bahrain Grand Prix".
-        let name: String
+        package let name: String
         /// "BRE", "Bahrain".
-        var short: String? = nil
+        package var short: String? = nil
         /// The opponent's badge or the circuit map (a logo-cache path); nil: nothing is drawn.
-        var logo: String? = nil
-        let start: Double
-        var end: Double? = nil
-        var status: Status = .scheduled
-        var competition: String? = nil
-        var venue: String? = nil
-        var channel: String? = nil
+        package var logo: String? = nil
+        package let start: Double
+        package var end: Double? = nil
+        package var status: Status = .scheduled
+        package var competition: String? = nil
+        package var venue: String? = nil
+        package var channel: String? = nil
         /// "W" | "L" | "D" | "1"… | "DNF"; nil when hidden or unknown.
-        var result: String? = nil
+        package var result: String? = nil
         /// "2–1"; nil when hidden or unknown.
-        var score: String? = nil
-        var watch: Watch = .none
+        package var score: String? = nil
+        package var watch: Watch = .none
         /// C-R's card `recording` (a scheduled or running recording), when there is one.
-        var recording: SportsGame.RecordingMark? = nil
-        var sessions: [Session] = []
+        package var recording: SportsGame.RecordingMark? = nil
+        package var sessions: [Session] = []
         /// 1.4.0 (C-Z, D2): the other side's name ("North Melbourne"); nil from an older server or when the server does
         /// not know the follow's side.
-        var opponent: String? = nil
+        package var opponent: String? = nil
         /// 1.4.0 (C-Z, D2): the follow's ground; nil on a neutral ground, when unknown, or from an older server.
-        var homeAway: HomeAway? = nil
+        package var homeAway: HomeAway? = nil
         /// 1.4.0 (C-Z, D3): the stage in ESPN's words ("Round 20", "Semifinals - 1st Leg", "3rd Test"); nil when unknown.
-        var stage: String? = nil
+        package var stage: String? = nil
         /// 1.4.2 (server 1043, #380): a game to come with no recording: whether Record can make its `game` rule (the
         /// server knows the game); nil from an older server or on any other event.
-        var recordable: Bool? = nil
+        package var recordable: Bool? = nil
         /// 1.4.2 (server 1043): the `game` rule it already has (made from this banner or elsewhere).
-        var gameRule: GameRule? = nil
+        package var gameRule: GameRule? = nil
 
-        enum HomeAway: String, Sendable { case home, away }
+        package enum HomeAway: String, Sendable { case home, away }
 
-        struct GameRule: Decodable, Equatable, Sendable {
-            let id: Int
+        package struct GameRule: Decodable, Equatable, Sendable {
+            package let id: Int
             /// The server's word: on, nothing scheduled yet, and the game still to come.
-            var waiting: Bool = false
+            package var waiting: Bool = false
         }
 
-        var cachedLogo: String? { SportBanners.cached(logo) }
+        package var cachedLogo: String? { SportBanners.cached(logo) }
 
-        enum CodingKeys: String, CodingKey {
+        package enum CodingKeys: String, CodingKey {
             case id, name, short, logo, start, end, status, competition, venue, channel, result, score, watch, recording, sessions
             case opponent, homeAway, stage, recordable, gameRule
         }
 
-        init(id: String, name: String, short: String? = nil, logo: String? = nil, start: Double, end: Double? = nil,
+        package init(id: String, name: String, short: String? = nil, logo: String? = nil, start: Double, end: Double? = nil,
              status: Status = .scheduled, competition: String? = nil, venue: String? = nil, channel: String? = nil,
              result: String? = nil, score: String? = nil, watch: Watch = .none,
              recording: SportsGame.RecordingMark? = nil, sessions: [Session] = [],
@@ -168,7 +168,7 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
             self.opponent = opponent; self.homeAway = homeAway; self.stage = stage
         }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.bannerID(.id)
             name = try c.decode(String.self, forKey: .name)
@@ -195,21 +195,21 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         }
     }
 
-    struct LadderRow: Decodable, Equatable, Sendable {
+    package struct LadderRow: Decodable, Equatable, Sendable {
         /// "7" (a number or a string in the answer).
-        let pos: String
-        let name: String
+        package let pos: String
+        package let name: String
         /// Points or a record ("200", "9–3"); nil when unknown.
-        var value: String? = nil
-        var followed = false
+        package var value: String? = nil
+        package var followed = false
 
-        enum CodingKeys: String, CodingKey { case pos, name, value, followed }
+        package enum CodingKeys: String, CodingKey { case pos, name, value, followed }
 
-        init(pos: String, name: String, value: String? = nil, followed: Bool = false) {
+        package init(pos: String, name: String, value: String? = nil, followed: Bool = false) {
             self.pos = pos; self.name = name; self.value = value; self.followed = followed
         }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             pos = c.bannerNumberText(.pos) ?? ""
             name = try c.decode(String.self, forKey: .name)
@@ -218,43 +218,43 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         }
     }
 
-    struct Ladder: Decodable, Equatable, Sendable {
-        let rows: [LadderRow]
+    package struct Ladder: Decodable, Equatable, Sendable {
+        package let rows: [LadderRow]
 
-        enum CodingKeys: String, CodingKey { case rows }
+        package enum CodingKeys: String, CodingKey { case rows }
 
-        init(rows: [LadderRow]) { self.rows = rows }
+        package init(rows: [LadderRow]) { self.rows = rows }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             rows = ((try? c.decodeIfPresent(LossyList<LadderRow>.self, forKey: .rows)) ?? nil)?.items ?? []
         }
     }
 
-    struct Banner: Decodable, Equatable, Sendable, Identifiable {
-        let follow: Follow
+    package struct Banner: Decodable, Equatable, Sendable, Identifiable {
+        package let follow: Follow
         /// An index into `events`; nil (or out of range) when there is nothing to feature.
-        var featured: Int? = nil
-        var ladder: Ladder? = nil
-        var events: [Event] = []
+        package var featured: Int? = nil
+        package var ladder: Ladder? = nil
+        package var events: [Event] = []
         /// TestFlight 504 (A2): the follow has nothing ahead this season (false when absent, as from an older server).
-        var offSeason = false
+        package var offSeason = false
         /// When the next season starts (ms), with `offSeason`; nil when not known.
-        var nextSeasonStart: Double? = nil
+        package var nextSeasonStart: Double? = nil
 
-        var id: String { follow.key }
+        package var id: String { follow.key }
         /// The featured index when it points at an event.
-        var featuredIndex: Int? { featured.flatMap { events.indices.contains($0) ? $0 : nil } }
+        package var featuredIndex: Int? { featured.flatMap { events.indices.contains($0) ? $0 : nil } }
 
-        enum CodingKeys: String, CodingKey { case follow, featured, ladder, events, offSeason, nextSeasonStart }
+        package enum CodingKeys: String, CodingKey { case follow, featured, ladder, events, offSeason, nextSeasonStart }
 
-        init(follow: Follow, featured: Int? = nil, ladder: Ladder? = nil, events: [Event] = [], offSeason: Bool = false,
+        package init(follow: Follow, featured: Int? = nil, ladder: Ladder? = nil, events: [Event] = [], offSeason: Bool = false,
              nextSeasonStart: Double? = nil) {
             self.follow = follow; self.featured = featured; self.ladder = ladder; self.events = events
             self.offSeason = offSeason; self.nextSeasonStart = nextSeasonStart
         }
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             follow = try c.decode(Follow.self, forKey: .follow)
             featured = (try? c.decodeIfPresent(Int.self, forKey: .featured)) ?? nil
@@ -266,21 +266,21 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         }
     }
 
-    let now: Double
-    let spoilerFree: Bool
+    package let now: Double
+    package let spoilerFree: Bool
     /// "fresh" | "stale" | "unavailable".
-    let scores: String
-    let banners: [Banner]
+    package let scores: String
+    package let banners: [Banner]
     /// Built on the device from C-R (an older server without C-Z): no ladder and no event tiles are drawn.
-    var fallback = false
+    package var fallback = false
 
-    enum CodingKeys: String, CodingKey { case now, spoilerFree, scores, banners }
+    package enum CodingKeys: String, CodingKey { case now, spoilerFree, scores, banners }
 
-    init(now: Double, spoilerFree: Bool, scores: String, banners: [Banner], fallback: Bool = false) {
+    package init(now: Double, spoilerFree: Bool, scores: String, banners: [Banner], fallback: Bool = false) {
         self.now = now; self.spoilerFree = spoilerFree; self.scores = scores; self.banners = banners; self.fallback = fallback
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         now = c.bannerOptionalTime(.now) ?? Date().timeIntervalSince1970 * 1000
         spoilerFree = ((try? c.decodeIfPresent(Bool.self, forKey: .spoilerFree)) ?? nil) ?? false
@@ -289,12 +289,12 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
         fallback = false
     }
 
-    var scoresUnavailable: Bool { scores == "unavailable" }
+    package var scoresUnavailable: Bool { scores == "unavailable" }
 
     /// Codex round 1 (high): these banners with every result, score and ladder taken out. A refresh whose C-Z read failed
     /// keeps the banners it had but not what they gave away: since they came, a game may have become one this login has
     /// not watched, which the server would now null (`SportFrontModel.banners(previous:refreshed:)`).
-    var withoutResults: SportBanners {
+    package var withoutResults: SportBanners {
         let stripped = banners.map { banner -> Banner in
             var banner = banner
             banner.ladder = nil
@@ -311,12 +311,12 @@ nonisolated struct SportBanners: Decodable, Equatable, Sendable {
 
     /// Codex round 1 (high): the times the answer may carry, in ms since 1970 (to the year 2286): a finite number outside
     /// this (1e20, -1e300) is not a time, and formatting or converting one can trap.
-    static let times: ClosedRange<Double> = 0...10_000_000_000_000
+    package static let times: ClosedRange<Double> = 0...10_000_000_000_000
     /// A recording's position or length in seconds (to about 115 days); anything else is left out.
-    static let seconds: ClosedRange<Double> = 0...10_000_000
+    package static let seconds: ClosedRange<Double> = 0...10_000_000
 
     /// Only cached same-server logos (a logo-cache path, as C-R's badges).
-    static func cached(_ logo: String?) -> String? {
+    package static func cached(_ logo: String?) -> String? {
         logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
     }
 }

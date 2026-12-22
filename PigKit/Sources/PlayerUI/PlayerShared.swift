@@ -86,8 +86,8 @@ nonisolated enum TuningText {
 }
 
 /// #6: a mid-play wait for data, so a stall reads as buffering rather than a frozen app.
-struct BufferingPill: View {
-    var body: some View {
+package struct BufferingPill: View {
+    package var body: some View {
         HStack(spacing: PigSpacing.s) {
             ProgressView()
             Text("Buffering…").font(.headline)
@@ -99,16 +99,18 @@ struct BufferingPill: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Buffering")
     }
+
+    package init() {}
 }
 
 /// #348: "Sportsnet Event has nothing on · Playing Sportsnet One": a short, non-blocking pill at the top of the player
 /// (BufferingPill's look) for `seconds`, read by VoiceOver once; it takes no touch, press or focus and has no button.
-struct FallbackNotice: View {
-    @ObservedObject var playback: PlaybackModel
-    static let seconds: Double = 4
+package struct FallbackNotice: View {
+    @ObservedObject package var playback: PlaybackModel
+    package static let seconds: Double = 4
     @State private var shown: String?
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let shown {
                 HStack(spacing: PigSpacing.s) {
@@ -139,6 +141,10 @@ struct FallbackNotice: View {
             try? await Task.sleep(for: .seconds(Self.seconds))
             if !Task.isCancelled { shown = nil }
         }
+    }
+
+    package init(playback: PlaybackModel) {
+        _playback = ObservedObject(wrappedValue: playback)
     }
 }
 
@@ -177,12 +183,12 @@ enum TuningMetrics {
 /// 1.12.0 (item 4, T17; TC1): one card, two contents (`TuningCardContent`), its rows always in this order: identity row,
 /// middle, timing row, grey line, spinner + "Tuning…" (or "Reconnecting…"), then the slow-start line. No "Next" row. On
 /// Apple TV nothing is drawn under it (TC4: Menu/Back closes the player; the call site makes the card hold the focus).
-struct TuningCard: View {
-    @ObservedObject var playback: PlaybackModel
-    let browse: BrowseModel?
+package struct TuningCard: View {
+    @ObservedObject package var playback: PlaybackModel
+    package let browse: BrowseModel?
     /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
-    var sportEventID: String? = nil
-    let message: String
+    package var sportEventID: String? = nil
+    package let message: String
     @State private var shownAt = Date()
 
     /// TC2/TC3 from cached data only (no network wait): the Sport answer as the player's Live games rows read it.
@@ -197,7 +203,7 @@ struct TuningCard: View {
                                       labels: browse.sportFront.labels, channel: playback.channel.name, programme: programme)
     }
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(spacing: PlayerMetrics.tuningPadding * 0.375) {
                 switch content(at: context.date) {
@@ -228,6 +234,13 @@ struct TuningCard: View {
         // #349, UI tests only: the card's identity (when it first appeared), so a test sees a rebuilt card.
         .modifier(TuningCardProbe(shownAt: shownAt))
         #endif
+    }
+
+    package init(playback: PlaybackModel, browse: BrowseModel?, sportEventID: String? = nil, message: String) {
+        _playback = ObservedObject(wrappedValue: playback)
+        self.browse = browse
+        self.sportEventID = sportEventID
+        self.message = message
     }
 }
 
@@ -669,16 +682,16 @@ extension AppModel {
 /// they hide after 4 idle seconds unless playback is paused or a panel (the
 /// channel list, Go to number) is open. Dragging the scrub bar counts as
 /// input, so the controls never hide under the finger.
-nonisolated enum PlayerChromeTimer {
-    static let idle: TimeInterval = 4
+nonisolated package enum PlayerChromeTimer {
+    package static let idle: TimeInterval = 4
 
     /// Visibility after a tap on the picture (taps on PigTV's own buttons
     /// never reach it).
-    static func afterTap(visible: Bool) -> Bool { !visible }
+    package static func afterTap(visible: Bool) -> Bool { !visible }
 
     /// `held` (Codex review of 406): a finger is down on one of the player's controls or scrubbing: the controls stay
     /// until it lifts (idle counts from then: `PlayerControlHold.lastInput`).
-    static func shouldHide(visible: Bool, lastInput: Date, now: Date, paused: Bool, panelOpen: Bool, held: Bool = false) -> Bool {
+    package static func shouldHide(visible: Bool, lastInput: Date, now: Date, paused: Bool, panelOpen: Bool, held: Bool = false) -> Bool {
         visible && !paused && !panelOpen && !held && now.timeIntervalSince(lastInput) >= idle
     }
 }
