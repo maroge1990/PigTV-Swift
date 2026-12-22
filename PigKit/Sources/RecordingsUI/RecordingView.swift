@@ -50,7 +50,7 @@ private enum ViewMetrics {
 
 /// What View recording says, as pure functions (RecordingsHomeTests).
 nonisolated enum RecordingFacts {
-    /// "SAT 1 NOV · 11:30 PM · OPTUS SPORT 1".
+    /// "Sat 1 Nov · 11:30 pm · Optus Sport 1" (N2: no capitals).
     static func eyebrow(_ item: Recording) -> String {
         var parts: [String] = []
         if let started = item.started {
@@ -58,7 +58,7 @@ nonisolated enum RecordingFacts {
             parts.append(started.formatted(date: .omitted, time: .shortened))
         }
         if let channel = item.channel_name { parts.append(channel) }
-        return parts.joined(separator: " · ").uppercased()
+        return parts.joined(separator: " · ")
     }
 
     /// Round 53 (R53TvRecording): the TV banner's kicker in sentence case: "Recording · Wed 9 Dec · 11:00 am" (or
@@ -293,7 +293,7 @@ package struct RecordingView: View {
     private var header: some View {
         let eyebrow = RecordingFacts.eyebrow(item)
         if !eyebrow.isEmpty {
-            Text(eyebrow).font(ViewMetrics.eyebrow).tracking(1.2).foregroundStyle(.secondary)
+            Text(eyebrow).font(ViewMetrics.eyebrow).foregroundStyle(.secondary)
                 .pigFigures().lineLimit(2)
         }
         Text(item.title).font(ViewMetrics.title).lineLimit(2).pigMinimumScale(0.7, size: PigType.hero)
@@ -412,21 +412,21 @@ package struct RecordingView: View {
     private var primary: some View {
         if item.playLabel != nil {
             Button { playing = RecordingPlay(recording: item) } label: {
-                Label(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                Text(progress.fraction == nil ? "Play" : "Resume").frame(maxWidth: compact ? .infinity : nil)
             }
             .pigPrimaryButton()
             .focused($playFocused)
             .accessibilityIdentifier("recording.play")
         } else if item.canWatchFromStart {
             Button { playing = RecordingPlay(recording: item, fromStart: true) } label: {
-                Label("Watch from start", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                Text("Watch from start").frame(maxWidth: compact ? .infinity : nil)
             }
             .pigPrimaryButton()
             .focused($playFocused)
             .accessibilityIdentifier("recording.watchFromStart")
             // #17: the same recording, joined near its live edge, with everything before it to rewind into.
             Button { playing = RecordingPlay(recording: item, fromLive: true) } label: {
-                Label(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right").frame(maxWidth: compact ? .infinity : nil)
+                Text(RecordingLiveEdge.title).frame(maxWidth: compact ? .infinity : nil)
             }
             .accessibilityIdentifier("recording.playFromLive")
         }
