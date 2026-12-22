@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PlayerUI
+import SportCore
 
 /// The line art as a background layer: fills its box (put it in the card's background, under the text, clipped by the
 /// card's shape). Draws nothing for a sport with no drawing.

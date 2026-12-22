@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import SportCore
 
 /// Follow on a team row: the sport whose followed leagues include the team's league. Pure; tested.
 nonisolated package enum LibrarySearchFollow {

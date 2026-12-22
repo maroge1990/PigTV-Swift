@@ -1,5 +1,10 @@
 import Foundation
 import Observation
+import PigBase
+import PigShared
+import PlayerCore
+import RecordingsCore
+import SportCore
 
 /// #50: @Observable, so each view is re-evaluated only by the properties its body reads (it was an ObservableObject:
 /// any change re-evaluated every root that held it). Stored state that was never published is @ObservationIgnored.

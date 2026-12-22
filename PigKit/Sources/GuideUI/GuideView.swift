@@ -1,5 +1,14 @@
 import Combine
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import RecordingsUI
+import SportCore
+import SportUI
 
 /// D-44 (Apple 107): what the long-press menu is open on, and where (window coordinates).
 struct GuideMenuTarget {

@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SportCore
+@testable import SportUI
 
 // Audit R05: what each screen observes. A screen's body is re-evaluated when a
 // store it reads changes, so the number of changes to the stores a screen reads

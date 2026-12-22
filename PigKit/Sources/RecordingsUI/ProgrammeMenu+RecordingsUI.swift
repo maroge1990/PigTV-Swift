@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import RecordingsCore
+import SportCore
 
 /// Programme details' recording action (`BrowseModel.programmeRecordAction`).
 package enum ProgrammeRecordAction: Equatable { case change, record, cancelling, nothing }

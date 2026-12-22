@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
 
 /// 1.12.0 (item 8, Q1 B): on the Apple TV a programme opens its card, a pop-up in the presentation layer's pop-up slot
 /// (`pigPopUp`), where before it pushed a page on the Guide's (or Search's) stack; and Channel on the card replaces it

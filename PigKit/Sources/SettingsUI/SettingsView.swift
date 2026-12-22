@@ -1,5 +1,13 @@
 import SwiftUI
 import Combine
+import GuideUI
+import PigBase
+import PigShared
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 /// What the menu lists and the one-line summary under each item (pure, `SettingsMenuTests`).
 nonisolated enum SettingsMenu {

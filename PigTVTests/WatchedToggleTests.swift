@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SportCore
 
 /// 1.5.0 Watched / Unwatched against a stub server (Codex round 1 and its validate pass).
 private final class WatchedRoutes: URLProtocol, @unchecked Sendable {

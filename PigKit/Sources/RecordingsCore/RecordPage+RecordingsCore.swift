@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportCore
 
 /// What the record page records.
 nonisolated package struct RecordRequest: Identifiable, Sendable {

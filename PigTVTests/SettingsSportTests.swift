@@ -1,6 +1,9 @@
 import XCTest
 import Foundation
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerCore
+@testable import SportCore
+@testable import SportUI
 
 /// The preferences route as scripted: GET answers the stored value; PUT answers `putStatus` (200 stores the change).
 private final class PreferencesRoutes: URLProtocol, @unchecked Sendable {

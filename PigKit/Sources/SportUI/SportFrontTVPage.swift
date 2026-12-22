@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed boards "AgreedTV" and "AgreedSt*"): the Apple TV Sport front page,
 // which an iPad in landscape draws too (D-44); the iPhone and an iPad in portrait draw `SportFrontPhonePage`. Under the

@@ -1,5 +1,13 @@
 import XCTest
+@testable import GuideUI
+@testable import PigBase
 @testable import PigKit
+@testable import PigState
+@testable import RecordingsCore
+@testable import SearchCore
+@testable import SearchUI
+@testable import SportCore
+@testable import SportUI
 
 // #57 (Apple half, D-66): Search asks the server's index. The answer decodes with or without each list and field, groups
 // in D-66's order with only non-empty groups, shows four rows a group then "Show all"; typing is debounced and a newer

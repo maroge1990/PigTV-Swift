@@ -14,22 +14,42 @@ let settings: [SwiftSetting] = [
     .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
+// The split by area, lowest first: each area uses only areas above it in this list. A change in one area can only reach
+// the areas that use it, which is what the area test runs rely on.
+let areas: [(name: String, uses: [String])] = [
+    ("PigShared", []),
+    ("PigBase", ["PigShared"]),
+    ("SportCore", ["PigBase"]),
+    ("RecordingsCore", ["PigShared", "PigBase", "SportCore"]),
+    ("PlayerCore", ["PigBase", "SportCore"]),
+    ("GuideCore", ["PigBase", "SportCore", "RecordingsCore"]),
+    ("SearchCore", ["PigBase", "SportCore", "GuideCore"]),
+    ("PigState", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore"]),
+    ("PlayerUI", ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "PigState"]),
+    ("SportUI", ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "PigState", "PlayerUI"]),
+    ("RecordingsUI", ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "PigState", "PlayerUI", "SportUI"]),
+    ("GuideUI", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI"]),
+    ("SearchUI", ["PigBase", "SportCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "SportUI", "RecordingsUI", "GuideUI"]),
+    ("SettingsUI", ["PigShared", "PigBase", "SportCore", "PlayerCore", "PigState", "PlayerUI", "SportUI", "GuideUI"]),
+    ("PigKit", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI"]),
+]
+
 let package = Package(
     name: "PigKit",
     platforms: [.iOS("26.5"), .tvOS("26.5")],
     products: [
         // Dynamic: the app and its hosted unit tests share one copy (a static copy in each would duplicate state).
-        .library(name: "PigKit", type: .dynamic, targets: ["PigKit"]),
+        .library(name: "PigKit", type: .dynamic, targets: areas.map(\.name)),
     ],
-    targets: [
+    targets: areas.map { area in
         .target(
-            name: "PigKit",
-            path: "Sources",
-            sources: ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI", "PigKit"],
+            name: area.name,
+            dependencies: area.uses.map { .init(stringLiteral: $0) },
+            path: "Sources/\(area.name)",
             swiftSettings: settings,
             // PigTVApp loads AVKit on tvOS (see PigTVApp.init); the app target links it too.
-            linkerSettings: [.linkedFramework("AVKit", .when(platforms: [.tvOS]))]
-        ),
-    ],
+            linkerSettings: area.name == "PigKit" ? [.linkedFramework("AVKit", .when(platforms: [.tvOS]))] : []
+        )
+    },
     swiftLanguageModes: [.v6]
 )

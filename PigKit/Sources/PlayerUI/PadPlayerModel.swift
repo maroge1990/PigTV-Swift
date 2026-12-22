@@ -1,4 +1,7 @@
 import Foundation
+import GuideCore
+import PigBase
+import SportCore
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif

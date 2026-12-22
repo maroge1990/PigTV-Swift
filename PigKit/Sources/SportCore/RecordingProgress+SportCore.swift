@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 /// What the Recordings page lists, as pure functions (`RecordingsRowsTests`).
 nonisolated package enum RecordingsRows {

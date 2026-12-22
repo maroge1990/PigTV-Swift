@@ -1,6 +1,10 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// #280 (review of 207): a loading layout must never be wider than the width its page gives it. On an iPad in portrait the
 /// Sport front's placeholder rails (four 260 pt cards side by side) and banner made the page about 1 100 pt wide, so the

@@ -1,4 +1,6 @@
 import SwiftUI
+import GuideCore
+import PigBase
 
 // D-44 (Apple 110, #57's Apple half, R5-Search-*), D-66: Search, pushed on the TV Guide's NavigationStack, or opened by any tab's magnifier (the app-level page, `AppSearchHost`). Search asks the
 // server's index (`LibrarySearchRunner`: teams, games, programmes, channels, recordings), grouped in that order, four rows

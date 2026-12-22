@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportCore
 
 extension GuideProgramme {
     /// "8:30 – 10:00 pm".

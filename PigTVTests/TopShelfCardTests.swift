@@ -1,7 +1,9 @@
 import XCTest
 import ImageIO
 import UniformTypeIdentifiers
-@testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import RecordingsCore
 
 // Build 32: the Top Shelf's rendered cards: sizing (never upscaling a logo),
 // file names, the full-size logo URL and the files' lifecycle.

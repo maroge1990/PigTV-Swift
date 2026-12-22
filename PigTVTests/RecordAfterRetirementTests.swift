@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #357 (Codex sign-off of 359-364, high): Record awaits its press-time scheduled-list read. Signing out (or switching
 // server or account) while that read was out left the task holding the old model, and it sent the POST on the old

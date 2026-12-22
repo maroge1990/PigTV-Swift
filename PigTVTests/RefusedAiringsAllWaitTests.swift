@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #357 (Codex sign-off of 359-364, medium): a second 409 "cancelling" for the same schedule replaced the first refusal's
 // airing. A Sport attempt on one channel refused by its game, then a Guide attempt on another channel refused by its

@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
+@testable import RecordingsCore
+@testable import SportUI
 
 /// 1.12.0 (item 8, T2 = Q1 B; Fable review 1): the Apple TV's programme card, a pop-up in the 1120 Record family. Before
 /// 1.12.0 the TV pushed a full programme page (hero, Watch live · Record, "Later on <channel>"); none of these rules or

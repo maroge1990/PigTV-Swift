@@ -2,7 +2,14 @@ import XCTest
 import AVFoundation
 import UIKit
 import Combine
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportUI
 
 // URLProtocol intercepts every request, including unexpected routes. No fixture
 // can fall through to a real server. Tests run serially in the shared scheme.

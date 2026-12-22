@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
 
 /// #49 groundwork (Apple 105): the app-level presenter shows one thing at a time and closes what is open first; the
 /// Undo toast's action commits when its time runs out or the app goes to the background, never after Undo.

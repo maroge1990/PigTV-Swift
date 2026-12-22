@@ -1,5 +1,11 @@
 import SwiftUI
 import Combine
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 // 1.16.0 (SPEC-sport-home.md Mocks 8-11): Settings › Sport on the Apple TV and the iPad, and its three pop-ups (the team,
 // Choose competitions, Add favourite), each centred over the S16 backdrop (`pigPopUp`): no Done, Back (TV) or a tap

@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsUI
+@testable import SportCore
 
 // Build 28: wording and grouping used by the redesigned detail screens.
 final class DetailTextTests: XCTestCase {

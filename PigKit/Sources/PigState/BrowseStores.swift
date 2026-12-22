@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import GuideCore
+import PigBase
+import SportCore
 
 // Audit R05: BrowseModel used to be one ObservableObject with ~25 @Published
 // properties, so any publish (a guide page arriving, a busy flag flipping)

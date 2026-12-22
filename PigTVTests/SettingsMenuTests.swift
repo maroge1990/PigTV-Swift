@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// D-44 batch 6 (Apple 128): what the Settings menu lists beside its page, and the summary under each item.
 final class SettingsMenuTests: XCTestCase {

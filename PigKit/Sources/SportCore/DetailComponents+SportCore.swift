@@ -1,4 +1,5 @@
 import SwiftUI
+import PigBase
 
 nonisolated package enum DetailText {
     /// "1 h 30 min", "45 min", "2 h".

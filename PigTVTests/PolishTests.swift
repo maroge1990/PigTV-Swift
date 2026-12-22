@@ -1,7 +1,13 @@
 import SwiftUI
 import UIKit
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // maroge1990/PigTV#280, the last package of batch L (Apple 206): words, the launch, Increase Contrast and Reduce
 // Transparency, the league colours, the guide's status marks, motion, haptics, the timers that stood in for events (#49)

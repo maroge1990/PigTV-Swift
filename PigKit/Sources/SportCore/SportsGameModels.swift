@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 /// C-O is a complete server-projected delayed state. Never tick its game clocks locally.
 nonisolated package struct SportsPreferences: Codable, Equatable, Sendable {

@@ -1,5 +1,6 @@
 import XCTest
 @testable import PigKit
+@testable import PigState
 
 /// 1.12.0 (fix 4): selecting the Recordings tab (again while on it, or coming back from another tab) asks its page for
 /// the home page, as Sport does (`LibraryView.tabSelected`, #214). Another tab leaves the request alone.

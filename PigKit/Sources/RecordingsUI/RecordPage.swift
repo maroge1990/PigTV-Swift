@@ -1,4 +1,12 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 extension AppModel {
     /// Opens the record page for a Sport event (its card when there is one) through the app's presentation layer.

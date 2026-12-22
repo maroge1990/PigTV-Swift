@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import PigBase
 
 // A2.1: the pure maths behind the UIKit guide grid (GuideGridLayout /
 // GuideGridView), kept free of UIKit so it is unit-tested directly.

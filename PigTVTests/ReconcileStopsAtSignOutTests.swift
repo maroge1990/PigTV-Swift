@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #357 (Codex review of 359-360, medium): the reads that settle a refused (or unanswered) cancellation ran in an
 // untracked task that outlived sign-out and an account switch, so they went on asking the old server with the old token.

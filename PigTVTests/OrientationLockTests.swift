@@ -1,6 +1,7 @@
 #if os(iOS)
 import XCTest
-@testable import PigKit
+@testable import PlayerUI
+@testable import RecordingsUI
 
 /// #336: the iPhone crashed (_dispatch_assert_queue_fail) when UIKit called `requestGeometryUpdate`'s error handler on a
 /// background queue: the handler was a closure written inside `OrientationLock`, main-actor isolated under the target's

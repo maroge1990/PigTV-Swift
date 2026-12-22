@@ -1,5 +1,10 @@
 import Foundation
 import Combine
+import PigBase
+import PigShared
+import PlayerCore
+import RecordingsCore
+import SportCore
 
 /// A Watched send's outcome, read once its queued send has run.
 @MainActor

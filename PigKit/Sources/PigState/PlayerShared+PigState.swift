@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PlayerCore
+import SportCore
 
 /// #334 (D-67): one live game in the player's list, as drawn. Pure (`PlayerGames`, tests `PlayerGamesTests`).
 nonisolated package struct PlayerGame: Equatable, Identifiable, Sendable {

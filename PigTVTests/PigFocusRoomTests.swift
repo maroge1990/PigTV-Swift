@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
 
 /// #422 (1.19.0): a focusable list or grid inside a card or pane keeps room for its focused item's lift and ring on each
 /// side. Fails before 1.19.0: `PigFocusLift.focusRoom(forWidth:)` did not exist (no room was reserved).

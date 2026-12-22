@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #347 finding 2 (Codex sign-off, medium): a 409 "cancelling" dropped its scheduleId and relied on a recordings reload to
 // show Cancelling…, but that reload stops at a failed `/recordings` before it reads the scheduled list, so Record stayed

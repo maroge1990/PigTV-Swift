@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import SportCore
+@testable import SportUI
 
 /// #438 (1.20.0, Mark's D1): moving a followed sport's tile in Settings › Sport › My sports on the Apple TV and the iPad
 /// (`SportTileReorder`). Fails before 1.20.0: the D2 tile grid (#436) had no way to change the order.

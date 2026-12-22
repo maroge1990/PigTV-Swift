@@ -1,3 +1,4 @@
+import PlayerCore
 #if os(tvOS)
 import SwiftUI
 import UIKit

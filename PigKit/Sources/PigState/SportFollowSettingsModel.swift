@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+import PigBase
+import RecordingsCore
+import SportCore
 
 /// Settings › Sport (#200, C-U, D-41): what this account follows, synced through the server. One per signed-in session,
 /// owned by BrowseModel; used only with the server's `sportFollows` flag. The web's "Your sport" panel

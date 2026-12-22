@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PlayerCore
+import SportCore
 
 // #280 (L1): the Sport pages' loading layouts, one per page type, drawn from the shared placeholder parts
 // (PageStateViews.swift) at the sizes of what they stand for (the banner, the game cards, the fixture grid and standings,

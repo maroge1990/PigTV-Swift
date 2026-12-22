@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
 
 /// D-85 P2, P3 (rules 13, 14, 41; S1; N7): the shared rose recording mark and red live marker. Before build 462 neither
 /// type existed and every recording mark outside Sport was `pigDanger`.

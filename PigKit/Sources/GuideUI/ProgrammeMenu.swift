@@ -1,4 +1,10 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import RecordingsUI
+import SportUI
 
 /// What each item does, supplied by the screen that opens the menu: whether the card stays (with the error to show in
 /// it, if any) or closes, then runs the item's next step.

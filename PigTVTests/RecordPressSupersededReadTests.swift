@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #347 finding 1 (Codex sign-off, high): the press-time read authorized Record whenever it answered, even when its answer
 // lost the ticket check to a poll published first and was discarded. Record then checked the poll's list, which can

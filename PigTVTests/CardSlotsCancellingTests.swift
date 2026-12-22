@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SportCore
+@testable import SportUI
 
 // C-R since #353 (server 0862+, additive; production's 0861 sends none of these): a card's `slots` (each later airing of
 // its channels, a Test's day two), `recordingCancelling` (the game's schedules being cancelled, with their guide slots)

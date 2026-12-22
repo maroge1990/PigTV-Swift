@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 nonisolated extension Recording {
     package func progress() -> RecordingProgress {

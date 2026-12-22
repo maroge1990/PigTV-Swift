@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #357 (Codex sign-off of 359-364, medium): a schedule can carry a Record refusal and a later cancel with no answer. An
 // accepted read asked for between the two clears the refusal and keeps the cancel. The schedule's reads compared the
