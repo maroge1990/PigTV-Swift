@@ -1,0 +1,46 @@
+# Trial branch only, never merged (PigTV #541): the recording playback tests on a GitHub Mac, on the fix and with it switched off.
+# Not a gate. Failures end green with a list; a run that could not test stays red.
+name: Recording start trial
+on:
+  push:
+    branches: ['units/recording-start-*']
+permissions:
+  contents: read
+concurrency:
+  group: units-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  trial:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: tvOS, match: 'Apple TV 4K' }
+          - { platform: iOS, match: 'iPhone 17' }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fix, then fix switched off
+        run: |
+          ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m '${{ matrix.match }}' \
+            '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
+          [ -n "$ID" ] || { echo "no simulator"; exit 1; }
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b > /dev/null
+          NEW="-only-testing:PigTVTests/RealPlaybackTests/testARecordingThatNeverStartsOffersTryAgainAndCarriesOnThere -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer -only-testing:PigTVTests/RealPlaybackTests/testALiveRecordingThatNeverStartsOffersTryAgain"
+          run() { # name, tests
+            name=$1; shift
+            xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" "$@" \
+              -derivedDataPath build -resultBundlePath "$name.xcresult" \
+              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > "$name.log" 2>&1 || true
+            echo "=== $name"
+            grep -E "error:|Test Case .*(passed|failed|skipped)|Executed .* tests" "$name.log" | sort -u | cut -c1-400 | tee -a "$GITHUB_STEP_SUMMARY" | head -200
+            grep -qE "Test Case .*(passed|failed)" "$name.log" || { tail -40 "$name.log"; exit 1; }
+          }
+          run fix -only-testing:PigTVTests/RealPlaybackTests
+          sed -i.bak 's|guard !hasPlayed, error == nil, player.timeControlStatus != .playing else { return }|return|' PigKit/Sources/PigKit/RecordingPlayback.swift
+          cmp -s PigKit/Sources/PigKit/RecordingPlayback.swift PigKit/Sources/PigKit/RecordingPlayback.swift.bak && exit 1
+          run off $NEW
