@@ -48,15 +48,30 @@ extension TVJourney {
         for _ in 0..<times { XCUIRemote.shared.press(button) }
     }
 
+    /// What has the focus now, in one query; nil when nothing does.
+    func focus(_ app: XCUIApplication) -> (id: String, label: String, frame: CGRect)? {
+        guard let now = try? focused(app).snapshot() else { return nil }
+        return (now.identifier, now.label, now.frame)
+    }
+
+    /// One press, then on as soon as the focus has moved (a press that moves nothing takes the whole `timeout`).
+    func step(_ app: XCUIApplication, _ button: XCUIRemote.Button, timeout: TimeInterval = 1) {
+        let before = focus(app)
+        XCUIRemote.shared.press(button)
+        _ = waitUntil(timeout) {
+            let now = focus(app)
+            return now?.id != before?.id || now?.label != before?.label
+        }
+    }
+
     /// Presses `button` until `condition` holds, at most `times`.
     @discardableResult
-    func press(_ button: XCUIRemote.Button, upTo times: Int, until condition: () -> Bool) -> Bool {
+    func press(_ app: XCUIApplication, _ button: XCUIRemote.Button, upTo times: Int, until condition: () -> Bool) -> Bool {
         for _ in 0..<times {
             if condition() { return true }
-            XCUIRemote.shared.press(button)
-            _ = waitUntil(1, condition)
+            step(app, button)
         }
-        return condition()
+        return waitUntil(1, condition)
     }
 
     /// Moves the focus to `target` by where the two are drawn. `onPage` says which identifiers belong to the page: from
@@ -66,25 +81,22 @@ extension TVJourney {
         XCTAssertTrue(target.waitForExistence(timeout: 10), "no \(target)", file: file, line: line)
         var last = "", stuck = false
         for _ in 0..<40 where !target.hasFocus {
-            let at = focused(app)
-            guard at.exists, onPage(at.identifier) else {
-                XCUIRemote.shared.press(.down)
-                _ = waitUntil(1) { target.hasFocus }
+            guard let at = focus(app), onPage(at.id) else {
+                step(app, .down)
                 continue
             }
             // A vertical press that went nowhere: go sideways once, then try again.
-            stuck = !stuck && at.identifier == last
-            last = at.identifier
+            stuck = !stuck && at.id == last
+            last = at.id
             let a = at.frame, b = target.frame
             let apart = a.maxY <= b.minY + 8 || a.minY >= b.maxY - 8
             if apart && !stuck {
-                XCUIRemote.shared.press(a.midY < b.midY ? .down : .up)
+                step(app, a.midY < b.midY ? .down : .up)
             } else {
-                XCUIRemote.shared.press(a.midX < b.midX ? .right : .left)
+                step(app, a.midX < b.midX ? .right : .left)
             }
-            _ = waitUntil(1) { target.hasFocus }
         }
-        XCTAssertTrue(target.hasFocus, "focus never reached \(target): \(focusedID(app))", file: file, line: line)
+        XCTAssertTrue(waitUntil(1) { target.hasFocus }, "focus never reached \(target): \(focusedID(app))", file: file, line: line)
     }
 
     /// The Undo toast takes the focus.
@@ -147,7 +159,7 @@ extension TVJourney {
     /// Down from a lane's cards to its button.
     func toLaneButton(_ app: XCUIApplication, _ lane: String) {
         let id = "sport.home.button.\(lane)"
-        XCTAssertTrue(press(.down, upTo: 6) { focusedID(app) == id }, "Down never reached \(id): \(focusedID(app))")
+        XCTAssertTrue(press(app, .down, upTo: 6) { focusedID(app) == id }, "Down never reached \(id): \(focusedID(app))")
     }
 
     /// Opens Upcoming from the home: Coming up's first card, down to its button, Select.

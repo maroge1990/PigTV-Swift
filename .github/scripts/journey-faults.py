@@ -12,8 +12,7 @@ from faults import ROOT, results
 # (journey, test, area folder/file, the rule as it is, the rule broken, how many places, what its failure says)
 FAULTS = [
     ("TV1", "testTheRemoteMovesThroughTheGrid", "GuideCore/GuideGridMath.swift",
-     "min(max(0, x), maximumOffsetX(duration: duration, metrics: m))",
-     "min(max(0, x), maximumOffsetX(duration: min(duration, 20 * 3600), metrics: m))", 1, "stops before the next day|stalled near the end|left the row"),
+     "let at = max(anchor, now)", "let at = now", 1, "is not under|did not come back to the programme"),
     ("TV2", "testTheDayStripAndTheWaysBackToNow", "GuideUI/GuideView.swift",
      ".onPlayPauseCommand { backToNow() }", ".onPlayPauseCommand { }", 1, "Play/Pause did not come back to now"),
     ("TV3", "testAProgrammesCardAndHoldMenuGiveTheFocusBack", "GuideUI/GuideView.swift",
@@ -23,11 +22,9 @@ FAULTS = [
     ("TV7", "testEditCategories", "GuideUI/GuideCategories.swift",
      "if let save { model.setShownOrder(save) }", "_ = save", 1, "the move did not land"),
     ("TV8", "testHoldWatchedSelectSeveralAndDelete", "RecordingsUI/RecordedPage.swift",
-     "let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)",
-     "let target: String? = nil", 1, "not on the next card"),
+     "guard let target = FocusAfterToast.target(", "guard Bool(false), let target = FocusAfterToast.target(", 1, "not on the next card"),
     ("TV9", "testMenuGoesBackToTheCardAndACancelledBookingMovesOn", "RecordingsUI/ScheduledSection.swift",
-     "let target = ScheduledRules.focusAfterRemoval(order: order, removed: removed, focused: from)",
-     "let target: String? = nil", 2, "the focus is on .*, not scheduled"),
+     "guard let target = FocusAfterToast.target(", "guard Bool(false), let target = FocusAfterToast.target(", 2, "the focus is on .*, not scheduled"),
     ("TV11", "testTheHomeItsLiveListAndRecording", "SportUI/SportHomePage.swift",
      ".contextMenu { SportCardMenu(flow: flow, game: game) }", "", 2, "a hold recorded|the menu's Record"),
     ("TV12", "testATopShelfLinkFromAnotherTabFocusesItsCard", "SportUI/SportHomePage.swift",
@@ -37,7 +34,7 @@ FAULTS = [
     ("TV13", "testUpcomingRecordsOverItselfAndTheWeekendOpensItsSessions", "SportUI/SportScheduleViews.swift",
      "row.sessions.first?.id", "row.sessions.last?.id", 2, "not on the first session"),
     ("TV16", "testTheMenuItsPagesAndSignOut", "SettingsUI/SettingsView.swift",
-     "focus = open ? .stay : .signOut", "focus = .signOut", 1, "not on Stay signed in"),
+     ".onExitCommand { close() }", ".onExitCommand { }", 1, "Menu left the question open"),
     ("TV17", "testTheSportPopUps", "SportUI/SettingsSportHomeView.swift",
      ".favourite)\n        .task {", ".record)\n        .task {", 1, "not on Favourite"),
 ]

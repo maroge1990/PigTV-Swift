@@ -42,7 +42,7 @@ final class RecordingsJourneysUITests: XCTestCase, TVJourney {
     @MainActor
     func testHoldWatchedSelectSeveralAndDelete() throws {
         let app = launch()
-        XCTAssertTrue(press(.down, upTo: 8) { focusedID(app).hasPrefix("recorded.card.") }, "Down never reached a card: \(focusedID(app))")
+        XCTAssertTrue(press(app, .down, upTo: 8) { focusedID(app).hasPrefix("recorded.card.") }, "Down never reached a card: \(focusedID(app))")
 
         let partly = card(app, "c:r:30")
         hold(app, partly)

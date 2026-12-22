@@ -21,12 +21,10 @@ final class SettingsJourneysUITests: XCTestCase, TVJourney {
     private func toMenu(_ app: XCUIApplication, _ page: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = menu(app, page)
         for _ in 0..<16 where !target.hasFocus {
-            let at = focused(app)
-            press(!at.exists || !at.identifier.hasPrefix("settings.") ? .down
-                  : !at.identifier.hasPrefix("settings.menu.") ? .left : at.frame.midY < target.frame.midY ? .down : .up)
-            _ = waitUntil(1) { target.hasFocus }
+            guard let at = focus(app), at.id.hasPrefix("settings.") else { step(app, .down); continue }
+            step(app, !at.id.hasPrefix("settings.menu.") ? .left : at.frame.midY < target.frame.midY ? .down : .up)
         }
-        XCTAssertTrue(target.hasFocus, "never reached the menu's \(page): \(focusedID(app))", file: file, line: line)
+        XCTAssertTrue(waitUntil(1) { target.hasFocus }, "never reached the menu's \(page): \(focusedID(app))", file: file, line: line)
     }
 
     /// Settings › Sport's controls, from the page, its menu or the tab bar.
@@ -152,7 +150,7 @@ final class SettingsJourneysUITests: XCTestCase, TVJourney {
         press(.select)
         XCTAssertTrue(waitUntil(5) { following.hasFocus }, "the sport's pop-up is not on Following: \(focusedID(app))")
         XCTAssertFalse(only.isEnabled, "the last competition can be switched off")
-        XCTAssertTrue(press(.down, upTo: 3) { bbl.hasFocus }, "Down did not pass over the last competition: \(focusedID(app))")
+        XCTAssertTrue(press(app, .down, upTo: 3) { bbl.hasFocus }, "Down did not pass over the last competition: \(focusedID(app))")
         press(.select)
         XCTAssertTrue(waitUntil(5) { bbl.value as? String == "On" && only.isEnabled }, "BBL was not added")
         press(.select)

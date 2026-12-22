@@ -187,7 +187,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
                                    ("menu.details", programmeCard, "card."),
                                    ("menu.schedule", channelCard, "card.")] {
             holdMenu()
-            XCTAssertTrue(press(.down, upTo: 6) { focusedID(app) == row }, "Down never reached \(row): \(focusedID(app))")
+            XCTAssertTrue(press(app, .down, upTo: 6) { focusedID(app) == row }, "Down never reached \(row): \(focusedID(app))")
             press(.select)
             XCTAssertTrue(page.waitForExistence(timeout: 5), "\(row) opened nothing")
             XCTAssertTrue(waitUntil { focusedID(app).hasPrefix(focus) }, "\(row): the focus is on \(focusedID(app))")
@@ -210,7 +210,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
         app.launch()
         let tab = app.tabBars.buttons["TV Guide"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15), "the tab bar")
-        XCTAssertTrue(press(.right, upTo: 3) { tab.hasFocus }, "could not reach the TV Guide's tab")
+        XCTAssertTrue(press(app, .right, upTo: 3) { tab.hasFocus }, "could not reach the TV Guide's tab")
         toCategoryButton(app)
         return app
     }
@@ -219,7 +219,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
     private func toCategoryButton(_ app: XCUIApplication) {
         let button = app.buttons["guide.category"]
         XCTAssertTrue(button.waitForExistence(timeout: 15), "no Category button")
-        XCTAssertTrue(press(.down, upTo: 6) { button.hasFocus }, "Down never reached the Category button: \(focusedID(app))")
+        XCTAssertTrue(press(app, .down, upTo: 6) { button.hasFocus }, "Down never reached the Category button: \(focusedID(app))")
     }
 
     private func openCategories(_ app: XCUIApplication, on row: String) {
@@ -275,7 +275,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
     func testEditCategories() throws {
         let app = launchBand()
         openCategories(app, on: "guide.filter.all")
-        XCTAssertTrue(press(.down, upTo: 12) { focusedID(app) == "guide.categories.edit" }, "could not reach Edit categories: \(focusedID(app))")
+        XCTAssertTrue(press(app, .down, upTo: 12) { focusedID(app) == "guide.categories.edit" }, "could not reach Edit categories: \(focusedID(app))")
         press(.select)
         let movies = app.buttons["settings.categories.row.1:movies"], news = app.buttons["settings.categories.row.1:news"]
         XCTAssertTrue(movies.waitForExistence(timeout: 8), "Settings › TV Guide did not open")
@@ -303,9 +303,9 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
         walk(app, to: movies, onPage: onRows)
         press(.select)
         XCTAssertTrue(waitUntil(3) { (movies.value as? String) == "Off" }, "Select did not hide Movies")
-        XCTAssertTrue(press(.menu, upTo: 4) { onTabBar(app) }, "Menu did not reach the tab bar: \(focusedID(app))")
+        XCTAssertTrue(press(app, .menu, upTo: 4) { onTabBar(app) }, "Menu did not reach the tab bar: \(focusedID(app))")
         let tab = app.tabBars.buttons["TV Guide"]
-        XCTAssertTrue(press(.left, upTo: 6) { tab.hasFocus }, "Left did not reach the TV Guide's tab")
+        XCTAssertTrue(press(app, .left, upTo: 6) { tab.hasFocus }, "Left did not reach the TV Guide's tab")
         toCategoryButton(app)
         openCategories(app, on: "guide.filter.all")
         XCTAssertFalse(app.buttons["guide.filter.1:movies"].exists, "a hidden category is still in the list")

@@ -56,7 +56,7 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         XCTAssertTrue(record.waitForNonExistence(timeout: 5), "Menu did not close Record")
 
         XCTAssertEqual(packers.frame.minY, top, accuracy: 12, "the page scrolled (a focus lift aside)")
-        XCTAssertTrue(press(.up, upTo: 8) { onTabBar(app) }, "Up never reached the tab bar: \(focusedID(app))")
+        XCTAssertTrue(press(app, .up, upTo: 8) { onTabBar(app) }, "Up never reached the tab bar: \(focusedID(app))")
         let clock = element(app, "page.clock")
         XCTAssertTrue(waitUntil(5) { clock.exists && clock.value as? String == "shown" }, "the clock shows with the tab bar")
     }
@@ -73,7 +73,7 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         let card = element(app, "sport.home.liveNow").buttons["sport.front.game.\(JourneyGame.nba)"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the NBA game is not a Live now card")
         toFirstLive(app)
-        XCTAssertTrue(press(.up, upTo: 8) { onTabBar(app) }, "Up never reached the tab bar: \(focusedID(app))")
+        XCTAssertTrue(press(app, .up, upTo: 8) { onTabBar(app) }, "Up never reached the tab bar: \(focusedID(app))")
         press(.right)
         XCTAssertTrue(element(app, "page.top.guide").waitForExistence(timeout: 10), "the TV Guide")
         sendGameLink()
@@ -169,7 +169,9 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
             press(.menu)
             XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Menu did not close Record")
             XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "\(how): the focus is not back on the row: \(focusedID(app))")
-            if how == "the hold menu" { press(.select) }
+            guard how == "the hold menu" else { continue }
+            Thread.sleep(forTimeInterval: 1) // the end of the close: the row has the focus before it takes a press
+            press(.select)
         }
 
         press(.down)
