@@ -113,8 +113,9 @@ final class SignInFlowTests: XCTestCase {
 
     // MARK: Pairing
 
-    /// A pairing server: `start` answers a code expiring `expiresIn` seconds from now; each poll answers `poll(n)` (n from 1).
-    private func pairingServer(expiresIn: TimeInterval = 60, poll: @escaping @Sendable (Int) -> String)
+    /// A pairing server: `start` answers a code expiring `expiresIn` seconds from now; each poll answers `poll(n)` (n from 1),
+    /// the first one only once `firstPollHeld` is false.
+    private func pairingServer(expiresIn: TimeInterval = 60, firstPollHeld: Locked<Bool>? = nil, poll: @escaping @Sendable (Int) -> String)
         throws -> (LocalHTTPServer, ServerAddress) {
         let polls = Locked(0)
         return try server { request in
@@ -124,7 +125,9 @@ final class SignInFlowTests: XCTestCase {
                 return .json(#"{"code":"ABCD12","expiresAt":\#(at),"expiresInSec":\#(Int(expiresIn))}"#)
             case "/api/devices/pair/poll":
                 polls.value += 1
-                return .json(poll(polls.value))
+                var answer = LocalHTTPServer.Response.json(poll(polls.value))
+                if polls.value == 1 { answer.held = firstPollHeld }
+                return answer
             case "/api/auth/me":
                 return .json(Self.me)
             default: return nil
@@ -133,20 +136,29 @@ final class SignInFlowTests: XCTestCase {
     }
 
     func testPairingShowsTheCodePollsAndAnApprovalSavesTheTokenAndSignsIn() async throws {
-        let (server, address) = try pairingServer { n in
-            n < 2 ? #"{"status":"pending"}"# : #"{"status":"approved","token":"paired-token"}"#
+        // The first poll is answered only once the test has seen the code (#444: on a busy simulator the pairing was over
+        // before it looked). Only the second is approved: an app that missed it would be told the code has expired.
+        let held = Locked(true)
+        defer { held.value = false }
+        let (server, address) = try pairingServer(firstPollHeld: held) { n in
+            switch n {
+            case 1: #"{"status":"pending"}"#
+            case 2: #"{"status":"approved","token":"paired-token"}"#
+            default: #"{"status":"expired"}"#
+            }
         }
         let model = AppModel()
         model.serverText = server.baseURL
         model.startPairing()
         try await eventually("the code is shown") { model.pairing?.code == "ABCD12" }
         XCTAssertTrue(model.authBusy)
+        held.value = false
         // Signed in once the token is accepted; the pairing is over once its categories have loaded too.
-        try await eventually("approved after the second poll", timeout: 15) { model.loggedIn && !model.authBusy }
+        try await eventually("approved after a pending answer", timeout: 30) { model.loggedIn && !model.authBusy }
         XCTAssertEqual(try KeychainStore().token(for: address), "paired-token")
         XCTAssertNil(model.pairing)
         XCTAssertFalse(model.authBusy)
-        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), 2)
+        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), 2, "a pending answer is asked again, an approval is not")
         let poll = try XCTUnwrap(server.requests.first { $0.path == "/api/devices/pair/poll" })
         XCTAssertEqual(poll.query, "code=ABCD12")
         let me = try XCTUnwrap(server.requests.first { $0.path == "/api/auth/me" })
