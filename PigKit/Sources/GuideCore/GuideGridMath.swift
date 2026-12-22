@@ -272,6 +272,27 @@ nonisolated package enum GuideGridMath {
         x(of: mark, origin: origin, metrics: m) + m.inset - clipX(offsetX: offsetX, metrics: m)
     }
 
+    /// Look review: how far the now line is from a cell's trailing edge (`end`, less half the gap), nil when it isn't in
+    /// the cell. Measured from the trailing edge because that one never clips: a programme that began before the window
+    /// is cut at its leading edge, and its share of the time gone by, taken of what is left of it, missed the line.
+    package static func nowInset(start: Date, end: Date, now: Date, metrics m: GuideGridMetrics) -> CGFloat? {
+        guard now > start, now < end else { return nil }
+        let inset = CGFloat(end.timeIntervalSince(now)) * m.pointsPerSecond - m.inset
+        return inset >= 1 ? inset : nil
+    }
+
+    /// The now line's height: down to the last row, never on down an empty page.
+    package static func nowLineHeight(offsetY: CGFloat, visibleHeight: CGFloat, contentHeight: CGFloat) -> CGFloat {
+        max(0, min(visibleHeight, contentHeight - offsetY))
+    }
+
+    /// The now pill's left edge in the header's strip: centred on `x`, kept whole inside what shows (`offsetX` and
+    /// `visibleWidth` across). Nil once the time itself is off either side, as the line then is.
+    package static func nowPillMinX(x: CGFloat, width: CGFloat, offsetX: CGFloat, visibleWidth: CGFloat) -> CGFloat? {
+        guard x >= offsetX, x <= offsetX + visibleWidth else { return nil }
+        return max(offsetX, min(x - width / 2, offsetX + visibleWidth - width))
+    }
+
     /// Half-hour marks covering the loaded day (the first at or before origin).
     package static func headerMarks(origin: Date, duration: TimeInterval) -> [Date] {
         let first = GuideNavigation.rounded(origin)
