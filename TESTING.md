@@ -89,9 +89,9 @@ runs them, Mark 21 Dec); the unit tests run once, on the Apple TV (the cloud tie
 tag); with no iOS suite selected, one iPhone build for testing still proves the iOS build. A selected suite that leaves no pass (skipped only, unless the map saw it skip on that device, or
 no result) fails the gate; resume reuses a pass only when no app source changed since it. The selector fails open (no map, a map over 60 commits old, the project file beyond build numbers and file entries, test
 plans, gate scripts, assets, plists, Shared/Top Shelf, the UI tests' helpers: the whole set) and is tested by
-`Tools/test_impact_test.py`. TestFlight builds come only
-from Xcode Cloud `tf/` tags (D-64); `Tools/testflight.sh` is retired and the `.ui-full-passed` marker a clean `all` still writes
-is only a record. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
+`Tools/test_impact_test.py`. A TestFlight from the
+Mac (`Tools/testflight.sh`) needs one `sh Tools/mac-gate.sh release` pass on its commit (Mark, 23 Dec 2026): every suite on the three
+devices, then the screenshot suites; `Tools/test_release_gate_test.sh` tries what must be refused. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
 
 **Test plans and Xcode Cloud (#351).** The scheme has two test plans. `PigTV.xctestplan` skips nothing; `Tools/test.sh` names it (`-testPlan PigTV`), and in Xcode choose it with Product › Test Plan. `XcodeCloud.xctestplan` is the scheme's Only the cloud plan sets `PIGTV_SOURCES_MAY_BE_ABSENT=1`, so only there does a source scan skip for want of the source tree; under the full plan a missing checkout fails (Codex review of 1.18.1, #411).
 default because the release workflow's Test actions can only "Use scheme settings" (Xcode 27): Xcode Cloud builds on one

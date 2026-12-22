@@ -19,8 +19,11 @@
 #   sh Tools/test.sh record   the test impact map: every UI suite alone with code coverage, on each of PIGTV_RECORD_PLATFORMS
 #                             (default "tvos iphone ipad"), merged into build/impact/map.json (Tools/mac-gate.sh record brings
 #                             it back as Tools/test-impact-map.json). Hours long; not a gate.
-#   sh Tools/test.sh all      push, then visual: the full UI run. CI does not run it (D-49); Tools/testflight.sh requires it
-#                             to have passed for the exact commit it uploads (see the marker below)
+#   sh Tools/test.sh all      push, then visual, on the Apple TV only. CI does not run it (D-49)
+#   sh Tools/test.sh release  the one full run before a TestFlight (Mark, 23 Dec 2026): everything `changed` can run and the
+#                             unit tests, on the Apple TV, the iPhone and the iPad, with no selection and nothing reused, then `visual` (the
+#                             Apple TV, as always), and every part must be proven by its results (Tools/release-evidence.py). It
+#                             unlocks an upload only through Tools/mac-gate.sh release, which checks the files and keeps the record
 #   sh Tools/test.sh perf     the speed tests only (#362): GuidePerfUITests and the 1,000-channel tab switch; prints their
 #                             GUIDE-SCROLL / TABSWITCH lines and the host's facts. In no other tier.
 #   sh Tools/test.sh profile  #360 (E1): a Time Profiler trace of the app while GuidePerfUITests.testProfileScenarios presses
@@ -48,10 +51,6 @@ PERF="GuidePerfUITests"
 
 # The contract checks run once, in the standalone step below; the unit-test wrapper that runs them again is skipped.
 UNIT="-only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts"
-
-# `all` leaves this marker (the commit it passed on) for Tools/testflight.sh; any other run removes it first.
-MARKER=".ui-full-passed"
-rm -f "$MARKER"
 
 # -testPlan PigTV: the full plan. The scheme's default is XcodeCloud, which Xcode Cloud's workflow can only take as "Use
 # scheme settings" (Xcode 27 offers no plan choice there, #351).
@@ -94,15 +93,37 @@ regression_ui() {
     for s in $VISUAL $PERF; do set -- "$@" "-skip-testing:PigTVUITests/$s"; done
     xc test-without-building -only-testing:PigTVUITests "$@"
 }
+# release: a part counts only when its result bundle shows that its tests ran on the right device (a clean exit alone also
+# follows skips, or no tests at all). First, before the part's time is spent, xcodebuild lists the tests it is about to run:
+# $1 the part's name, $2 device, $3 the suites the sources say must be there, $4 the test targets that must be there; the
+# rest = the run's own xcodebuild arguments. Then proven, with the same first four.
+listed() {
+    [ "$TIER" = release ] || return 0
+    PART="$1"; DEVICE="$2"; SUITES="$3"; TARGETS="$4"; shift 4
+    mkdir -p build; rm -rf "build/expected-$PART.json"
+    xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV "$@" test-without-building -enumerate-tests -test-enumeration-style flat \
+        -test-enumeration-format json -test-enumeration-output-path "build/expected-$PART.json" \
+        || { echo "NOT PROVEN $DEVICE: xcodebuild could not list the tests"; return 1; }
+    /usr/bin/python3 Tools/release-evidence.py list --device "$DEVICE" --expected "build/expected-$PART.json" --suites "$SUITES" --targets "$TARGETS"
+}
+proven() {
+    [ "$TIER" = release ] || return 0
+    [ -d "build/$1.xcresult" ] || { echo "NOT PROVEN $2: no result bundle (build/$1.xcresult)"; return 1; }
+    xcrun xcresulttool get test-results tests --path "build/$1.xcresult" 2>/dev/null \
+        | /usr/bin/python3 Tools/release-evidence.py check --device "$2" --expected "build/expected-$1.json" --suites "$3" --targets "$4"
+}
 visual_ui() {
     # BrandDepthUITests' player checks need a local review movie; make it when ffmpeg is here, else they skip.
     if [ ! -f /private/tmp/pig-deep-media/review.mp4 ] && command -v ffmpeg >/dev/null 2>&1; then
         zsh Tools/generate-brand-review-media.sh >/dev/null 2>&1 || echo "(review media not generated; the player checks will skip)"
     fi
     echo "== visual UI tests"
+    rm -rf build/visual.xcresult
     set --
     for s in $VISUAL; do set -- "$@" "-only-testing:PigTVUITests/$s"; done
-    xc test-without-building "$@"
+    listed visual "Apple TV" "$VISUAL" PigTVUITests -testPlan PigTV -destination "$DEST" "$@" || return 1
+    xc test-without-building -resultBundlePath build/visual.xcresult "$@" || return 1
+    proven visual "Apple TV" "$VISUAL" PigTVUITests
 }
 
 perf_facts() {
@@ -237,10 +258,18 @@ changed_ui() {
     fi
     P="$1"; D="$2"; PLAN="$3"; SEL="$4"; SKIPOK="$5"; shift 5
     RC=0
+    if [ "$TIER" = release ]; then
+        TARGETS="PigTVUITests PigTVTests"
+        case "$P" in tvos) ON="Apple TV"; TARGETS=PigTVUITests ;; iphone) ON=iPhone ;; *) ON=iPad ;; esac
+        SOURCES="$(/usr/bin/python3 Tools/test-impact.py suites --platform "$P" || echo unknown)"
+        xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" build-for-testing || return 1
+        listed "changed-$P" "$ON" "$SOURCES" "$TARGETS" -testPlan "$PLAN" -destination "$D" "$@" || return 1
+    fi
     xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" \
         -resultBundlePath "build/changed-$P.xcresult" test "$@" || RC=$?
     RES="$(impact_results "$P" "build/changed-$P.xcresult" "$RC")"
     printf '%s\n' "$RES"
+    if [ "$TIER" = release ]; then proven "changed-$P" "$ON" "$SOURCES" "$TARGETS" || RC=1; fi
     xcrun simctl shutdown all >/dev/null 2>&1 || true
     if [ "$SEL" != "*" ] && [ "$RC" = 0 ]; then
         for s in $SEL; do
@@ -263,18 +292,36 @@ review_media() {
     zsh Tools/generate-brand-review-media.sh >/dev/null 2>&1 && [ -f /private/tmp/pig-deep-media/review.mp4 ]
 }
 
+# A release run that can no longer pass stops here: the long parts are still to come, and all of it has to run again.
+# Not used between the devices' parts: once those have begun, the run goes on so that one run shows every failure.
+release_can_pass() {
+    [ "$TIER" != release ] || [ $FAILED = 0 ] || { echo "== release: failed already, so the rest is not run"; exit 1; }
+}
 changed_tier() {
     FAILED=0
     echo "== build for testing"
-    xc build-for-testing
+    xc build-for-testing || exit 1
     echo "== contract checks"
     sh Tools/test-contracts.sh || FAILED=1
     sh Tools/test_contracts_test.sh || FAILED=1
+    if [ "$TIER" = release ]; then
+        echo "== release gate tests"
+        sh Tools/test_release_gate_test.sh || FAILED=1
+        release_can_pass
+        # The tests of every Apple TV part are listed now, so a list that is not as expected stops the run here, not in 2 h.
+        # shellcheck disable=SC2086
+        listed unit "Apple TV" "" PigTVTests -testPlan PigTV -destination "$DEST" $UNIT || FAILED=1
+        release_can_pass
+    fi
     echo "== unit tests"
+    rm -rf build/unit.xcresult
     # shellcheck disable=SC2086
-    xc test-without-building $UNIT || FAILED=1
+    xc test-without-building $UNIT -resultBundlePath build/unit.xcresult || FAILED=1
+    proven unit "Apple TV" "" PigTVTests || FAILED=1
+    release_can_pass
     echo "== selector tests"
     /usr/bin/python3 Tools/test_impact_test.py >/dev/null 2>&1 || { /usr/bin/python3 Tools/test_impact_test.py; FAILED=1; }
+    release_can_pass
     # The player suites need the local review movie; without it they would only skip (and a selected one fails).
     review_media || echo "(review media not generated; a selected player suite will fail for want of it)"
     # Every platform's whole set is every suite but the speed suites and the screenshot suites (Mark, 21 Dec, "both
@@ -285,7 +332,10 @@ changed_tier() {
     # suites. The iPhone's run under Xcode Cloud's plan (its skips and missing sources apply, as on Cloud). The iOS
     # build is still proven: by a selected iOS suite, or else one iPhone build for testing; the cloud tier runs the
     # iOS unit tests before every tf tag, and GitHub CI builds both.
-    changed_ui iphone "$(IPHONE_DEST)" XcodeCloud "${PIGTV_SEL_IPHONE-*}" "$ALL" "${PIGTV_SKIPOK_IPHONE-}" || FAILED=1
+    # A release run leaves nothing out: there the iPhone has the full plan too, and both have the unit tests.
+    IPHONE_PLAN=XcodeCloud
+    if [ "$TIER" = release ]; then IPHONE_PLAN=PigTV; ALL="$ALL $UNIT"; fi
+    changed_ui iphone "$(IPHONE_DEST)" "$IPHONE_PLAN" "${PIGTV_SEL_IPHONE-*}" "$ALL" "${PIGTV_SKIPOK_IPHONE-}" || FAILED=1
     changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$ALL" "${PIGTV_SKIPOK_IPAD-}" || FAILED=1
     if [ -z "${PIGTV_SEL_IPHONE-*}" ] && [ -z "${PIGTV_SEL_IPAD-*}" ]; then
         echo "== iOS: no UI suite touched; one iPhone build for testing"
@@ -372,6 +422,18 @@ if [ "$TIER" = cloud ]; then
     echo "== cloud: passed (without the source tree, as on Xcode Cloud)"; exit 0
 fi
 if [ "$TIER" = changed ]; then changed_tier; exit $?; fi
+if [ "$TIER" = release ]; then
+    # Nothing from outside may narrow this run: no selection, no other device.
+    unset PIGTV_SEL_TVOS PIGTV_SEL_IPHONE PIGTV_SEL_IPAD PIGTV_SKIPOK_TVOS PIGTV_SKIPOK_IPHONE PIGTV_SKIPOK_IPAD
+    [ -z "${PIGTV_TEST_DESTINATION:-}${PIGTV_IPHONE_SIM:-}${PIGTV_IPAD_SIM:-}" ] \
+        || { echo "release: runs on the usual three simulators: unset PIGTV_TEST_DESTINATION, PIGTV_IPHONE_SIM and PIGTV_IPAD_SIM" >&2; exit 2; }
+    review_media || { echo "release: the review movie could not be made, so the player checks would only skip" >&2; exit 1; }
+    RELEASE_RC=0
+    changed_tier || RELEASE_RC=1
+    visual_ui || RELEASE_RC=1
+    [ $RELEASE_RC = 0 ] && echo "== release: passed"
+    exit $RELEASE_RC
+fi
 if [ "$TIER" = record ]; then record_tier; exit $?; fi
 echo "== build for testing"
 xc build-for-testing
@@ -382,14 +444,6 @@ case "$TIER" in
     all)    fast; regression_ui; visual_ui ;;
     perf)   perf_ui ;;
     profile) profile_ui ;;
-    *)      echo "usage: sh Tools/test.sh fast|push|changed|visual|all|perf|profile|ios|cloud|record" >&2; exit 2 ;;
+    *)      echo "usage: sh Tools/test.sh fast|push|changed|release|visual|all|perf|profile|ios|cloud|record" >&2; exit 2 ;;
 esac
-# The full UI run counts for TestFlight only on a clean, committed tree (tracked files; build/ is ignored).
-if [ "$TIER" = all ] && command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1 \
-    && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
-    git rev-parse HEAD > "$MARKER"
-    echo "== full UI run recorded for $(git rev-parse --short HEAD)"
-elif [ "$TIER" = all ]; then
-    echo "== note: the tree is dirty or not a git checkout, so this run does not unlock Tools/testflight.sh"
-fi
 echo "== $TIER: passed"

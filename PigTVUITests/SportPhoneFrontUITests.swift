@@ -227,6 +227,12 @@ final class SportPhoneFrontUITests: XCTestCase {
         let table = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
         XCTAssertTrue(table.waitForExistence(timeout: 15), "the standings")
         let grid = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
+        // The turn takes a moment: read before it, an iPad's upright width would skip the test.
+        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let frame = app.windows.firstMatch.frame
+            return frame.width > frame.height
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [turned], timeout: 15), .completed, "the iPad turned sideways")
         let window = app.windows.firstMatch.frame
         guard window.width >= 1100 else { throw XCTSkip("stacked below 1100 pt (\(window.width))") }
         XCTAssertLessThan(table.frame.minY, grid.frame.maxY, "beside the games")

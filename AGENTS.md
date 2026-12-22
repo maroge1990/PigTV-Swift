@@ -36,7 +36,8 @@ sh Tools/test.sh push      # fast, then the regression UI tests (the changed tie
 sh Tools/mac-gate.sh changed  # THE push gate (Mark, 19 Dec): contracts, every unit test (Apple TV), then only the UI suites the change touched on Apple TV, iPhone (Cloud's plan) and iPad, no screenshot suites (21 Dec); resumes a failed run
 sh Tools/mac-gate.sh record   # record the test impact map (Tools/test-impact-map.json; hours, in a free Mac slot); commit it (test-only)
 sh Tools/test.sh visual    # screenshot/appearance UI tests: before a release or a brand change
-sh Tools/test.sh all       # fast, regression and visual; a pass on a clean tree writes .ui-full-passed (the commit)
+sh Tools/mac-gate.sh release  # the one full run before a TestFlight (Mark, 23 Dec): every suite and unit test on all three devices, nothing reused, then the Apple TV screenshot suites (~2 h 15); the only run that unlocks Tools/testflight.sh
+sh Tools/test.sh all       # fast, regression and visual, on the Apple TV only
 sh Tools/test.sh cloud     # the Xcode Cloud plan on an iPhone, as Cloud's Test - iOS: once before every tf tag (1.16.0)
 python3 Tools/upgrade-check.py <old> <new>  # the new build installed over the old keeps the sign-in and settings (Apple TV, iPhone, iPad)
 sh Tools/test.sh perf      # only the speed suites (GuidePerfUITests' GUIDE-SCROLL lines, the 1,000-channel tab switch; TESTING.md)
@@ -114,7 +115,9 @@ code and change what it does in one commit.
    iPad; it falls back to a platform's whole set when it can't judge). After a failure, fix and run `changed` again: it
    reruns the failures and what the fix touched, and reuses what passed. Before a `tf/` tag: `sh Tools/mac-gate.sh cloud`
    once on the tagged commit (Xcode Cloud's iPhone plan; the full Apple TV run caught none of Cloud's failures, which were
-   all iPhone). The 45-minute `all` runs only for a Mac upload (`Tools/testflight.sh` needs it) when Cloud can't build.
+   all iPhone). A Mac upload
+   (`Tools/testflight.sh`) needs `sh Tools/mac-gate.sh release` instead, once, on the commit: it replaces `changed`, `push` and `all` there,
+   and the upload is refused unless the clone's files have the fingerprint that run tested.
    Re-record the map (`mac-gate.sh record`) when `select` says it is too old (60 commits) or a big change lands.
 2. A commit that changes app code runs `sh Tools/bump-build.sh` (`CURRENT_PROJECT_VERSION`, both app targets) and its
    subject starts with the build number (`63: what changed`); Settings → Version identifies the installed copy.
