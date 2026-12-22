@@ -1,32 +1,32 @@
 import SwiftUI
 
-enum SportSkeletonType {
+package enum SportSkeletonType {
     #if os(tvOS)
-    static let heading: Font = .system(size: PigType.cardTitle, weight: .heavy)
-    static let note: Font = .system(size: PigType.caption)
-    static let chipTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
-    static let chipStatus: Font = .system(size: PigType.caption)
-    static let name: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let score: Font = .system(size: PigType.cardTitle, weight: .heavy)
-    static let status: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let detail: Font = .system(size: PigType.caption)
-    static let kicker: Font = .system(size: PigType.caption)
-    static let table: Font = .system(size: PigType.secondary, weight: .semibold)
-    static let tableHead: Font = .system(size: PigType.caption)
-    static let more: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let heading: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    package static let note: Font = .system(size: PigType.caption)
+    package static let chipTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    package static let chipStatus: Font = .system(size: PigType.caption)
+    package static let name: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let score: Font = .system(size: PigType.cardTitle, weight: .heavy)
+    package static let status: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let detail: Font = .system(size: PigType.caption)
+    package static let kicker: Font = .system(size: PigType.caption)
+    package static let table: Font = .system(size: PigType.secondary, weight: .semibold)
+    package static let tableHead: Font = .system(size: PigType.caption)
+    package static let more: Font = .system(size: PigType.cardTitle, weight: .semibold)
     #else
-    static let heading: Font = .title3.weight(.heavy)
-    static let note: Font = .subheadline
-    static let chipTitle: Font = .headline.weight(.heavy)
-    static let chipStatus: Font = .subheadline
-    static let name: Font = .body.weight(.semibold)
-    static let score: Font = .body.weight(.heavy)
-    static let status: Font = .body.weight(.semibold)
-    static let detail: Font = .subheadline
-    static let kicker: Font = .subheadline
-    static let table: Font = .subheadline.weight(.semibold)
-    static let tableHead: Font = .subheadline
-    static let more: Font = .body.weight(.semibold)
+    package static let heading: Font = .title3.weight(.heavy)
+    package static let note: Font = .subheadline
+    package static let chipTitle: Font = .headline.weight(.heavy)
+    package static let chipStatus: Font = .subheadline
+    package static let name: Font = .body.weight(.semibold)
+    package static let score: Font = .body.weight(.heavy)
+    package static let status: Font = .body.weight(.semibold)
+    package static let detail: Font = .subheadline
+    package static let kicker: Font = .subheadline
+    package static let table: Font = .subheadline.weight(.semibold)
+    package static let tableHead: Font = .subheadline
+    package static let more: Font = .body.weight(.semibold)
     #endif
 }
 
@@ -74,7 +74,7 @@ nonisolated struct SportHalfDisc: Shape {
 
 extension View {
     /// The recording mark in the top trailing corner (nothing without one).
-    @ViewBuilder func sportRecCorner(_ rec: SportRec?) -> some View {
+    @ViewBuilder package func sportRecCorner(_ rec: SportRec?) -> some View {
         overlay(alignment: .topTrailing) {
             if let rec { SportRecMark(rec: rec).padding(SportSkeletonMetrics.recInset) }
         }
@@ -82,47 +82,69 @@ extension View {
 }
 
 /// The live dot (S1: red only means live).
-struct SportLiveDot: View {
-    var body: some View {
+package struct SportLiveDot: View {
+    package var body: some View {
         Circle().fill(Color.pigLiveText).frame(width: SportSkeletonMetrics.liveDot, height: SportSkeletonMetrics.liveDot)
             .accessibilityHidden(true)
     }
+
+    package init() {}
 }
 
 // MARK: Rows
 
 /// One side of a two-line row.
-struct SportSkeletonSide {
-    var name: String
-    var logo: String? = nil
-    var disc: (text: String, color: String?)? = nil
+package struct SportSkeletonSide {
+    package var name: String
+    package var logo: String? = nil
+    package var disc: (text: String, color: String?)? = nil
     /// The score as drawn ("2", "6 3", "–" hidden); nil for none (to come, or missing).
-    var score: String? = nil
-    var followed = false
+    package var score: String? = nil
+    package var followed = false
     /// A finished game's loser: dimmed (rule 5, 52).
-    var dimmed = false
+    package var dimmed = false
     /// UFC's winner (no score): a rose tick before the name (rule 5).
-    var tick = false
+    package var tick = false
     /// Draw a badge (team sports).
-    var badge = true
+    package var badge = true
+
+    package init(
+        name: String,
+        logo: String? = nil,
+        disc: (text: String, color: String?)? = nil,
+        score: String? = nil,
+        followed: Bool = false,
+        dimmed: Bool = false,
+        tick: Bool = false,
+        badge: Bool = true
+    ) {
+        self.name = name
+        self.logo = logo
+        self.disc = disc
+        self.score = score
+        self.followed = followed
+        self.dimmed = dimmed
+        self.tick = tick
+        self.badge = badge
+    }
 }
 
 /// A two-line row (a game, a match, a bout): each side's badge, name, star and score, a thin line, then the status
 /// column. Followed: the light rose tint. A recording: the mark in the corner.
-struct SportSkeletonRowLabel: View {
-    let sides: [SportSkeletonSide]
-    let league: String
-    let status: SportSkeletonStatus
-    var rec: SportRec? = nil
+package struct SportSkeletonRowLabel: View {
+    package let sides: [SportSkeletonSide]
+    package let league: String
+    package let status: SportSkeletonStatus
+    package var rec: SportRec? = nil
     /// UFC: the weight class above the names.
-    var kicker: String? = nil
-    let client: APIClient?
+    package var kicker: String? = nil
+    package let client: APIClient?
     /// 1.8.0 C3: the iPad page's 72 pt row (nil elsewhere: the platform's).
     @Environment(\.sportPadPage) private var pad
 
     private var height: CGFloat { pad == nil ? SportSkeletonMetrics.gameRow : CGFloat(SportPadPageLayout.gameRow) }
 
-    var body: some View {
+    package var body: some View {
         let followed = sides.contains { $0.followed }
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -176,5 +198,21 @@ struct SportSkeletonRowLabel: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(followed ? "Following" : "")
+    }
+
+    package init(
+        sides: [SportSkeletonSide],
+        league: String,
+        status: SportSkeletonStatus,
+        rec: SportRec? = nil,
+        kicker: String? = nil,
+        client: APIClient?
+    ) {
+        self.sides = sides
+        self.league = league
+        self.status = status
+        self.rec = rec
+        self.kicker = kicker
+        self.client = client
     }
 }

@@ -113,9 +113,9 @@ nonisolated enum SearchPadList {
 #if os(iOS)
 // MARK: The tab
 
-struct SearchTabPad: View {
-    let app: AppModel
-    let browse: BrowseModel
+package struct SearchTabPad: View {
+    package let app: AppModel
+    package let browse: BrowseModel
 
     @State private var query = ""
     @State private var filter: SearchTabFilter = .all
@@ -133,13 +133,13 @@ struct SearchTabPad: View {
     @State private var keyboardFrame: CGRect?
     @State private var window = SearchPadWindow()
 
-    init(app: AppModel, browse: BrowseModel) {
+    package init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
         _runner = StateObject(wrappedValue: GuideSearchPage.runner(for: browse))
     }
 
-    var body: some View {
+    package var body: some View {
         // The outer reader keeps the safe area (but not the keyboard's): its bottom inset is the tab bar's on iPadOS 17,
         // the home indicator's on later ones (Codex r2).
         GeometryReader { safe in

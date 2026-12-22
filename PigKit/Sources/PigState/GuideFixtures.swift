@@ -4,8 +4,8 @@ import UIKit
 
 // Synthetic guide data for offline UI iteration (the R14 block-slide work has
 // no server in the simulator). Launch with PIGTV_UI_TEST_SCREEN=guide.
-enum GuideFixtures {
-    static func categories() -> [Category] {
+package enum GuideFixtures {
+    package static func categories() -> [Category] {
         let base = [Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 6, sport: true),
          Category(rawID: "movies", sourceId: 1, name: "Movies", channelCount: 4),
          Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3),
@@ -30,7 +30,7 @@ enum GuideFixtures {
     // 24 h), so the offline "moves right past 24 h" UI test has next-day
     // programmes to navigate into with no real server to extend from. Kept
     // modest so the 1 000-channel perf fixtures stay about as heavy as before.
-    static let forwardHorizon: TimeInterval = 26 * 3600
+    package static let forwardHorizon: TimeInterval = 26 * 3600
 
     private static let names: [(String, String)] = [
         ("Sky Sports Main Event", "sports"), ("TSN 1", "sports"), ("Fox Footy 504", "sports"),
@@ -39,7 +39,7 @@ enum GuideFixtures {
         ("BBC News", "news"), ("Sky News", "news"), ("CNN International", "news"),
         ("CBeebies", "kids")]
 
-    static func channels(logos: Bool = false) -> [GuideChannel] {
+    package static func channels(logos: Bool = false) -> [GuideChannel] {
         let step = 1000.0 // ms per second
         let now = Date().timeIntervalSince1970 * step
         let hour = 3600.0 * step
@@ -100,11 +100,11 @@ enum GuideFixtures {
     /// Build 31: PIGTV_UI_TEST_CHANNELS=<n> enlarges the fixture guides to
     /// n channels (copies of the 14 with new ids, names and numbers), to
     /// measure tab switching on a realistic lineup (~1,000 channels).
-    static var requestedCount: Int? {
+    package static var requestedCount: Int? {
         ProcessInfo.processInfo.environment["PIGTV_UI_TEST_CHANNELS"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
     }
 
-    static func enlarged(_ base: [GuideChannel], to count: Int?) -> [GuideChannel] {
+    package static func enlarged(_ base: [GuideChannel], to count: Int?) -> [GuideChannel] {
         guard let count, count > base.count, !base.isEmpty else { return base }
         return base + (base.count..<count).map { index in
             let source = base[index % base.count]
@@ -116,11 +116,11 @@ enum GuideFixtures {
 
     // MARK: Section headings (#372, PIGTV_UI_TEST_GUIDE_SHAPE=headings)
 
-    static var headingsRequested: Bool { ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_SHAPE"] == "headings" }
+    package static var headingsRequested: Bool { ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_SHAPE"] == "headings" }
 
     /// The fixture's channels with divider channels between them, as some providers send them (a decorated name,
     /// programmes titled with symbols): one first, one by the channel with no programmes (TCM), two in a row, one last.
-    static func withHeadings(_ channels: [GuideChannel]) -> [GuideChannel] {
+    package static func withHeadings(_ channels: [GuideChannel]) -> [GuideChannel] {
         let before: [String: [String]] = ["Sky Sports Main Event": ["━━ SPORTS ━━"], "HBO": ["### MOVIES ###"],
                                           "BBC News": ["*** NEWS ***"], "CBeebies": ["=== KIDS ===", "••• JUNIOR •••"]]
         var result: [GuideChannel] = []
@@ -133,7 +133,7 @@ enum GuideFixtures {
     }
 
     /// A divider channel: 2-hour blocks titled with a run of one symbol across the fixture's span.
-    static func divider(_ name: String, index: Int) -> GuideChannel {
+    package static func divider(_ name: String, index: Int) -> GuideChannel {
         let hour = 3_600_000.0
         let now = Date().timeIntervalSince1970 * 1000
         let symbol = ["⬇️", "➡️", "▼", "━", "⭐️", "🔻"][index % 6]
@@ -167,7 +167,7 @@ enum GuideFixtures {
 
     /// Synthetic wordmark logos (a coloured tile with the channel's name),
     /// put straight into ChannelArtwork's cache so nothing is fetched.
-    @MainActor static func preloadLogos() {
+    @MainActor package static func preloadLogos() {
         let colours: [UIColor] = [
             UIColor(red: 0.05, green: 0.28, blue: 0.62, alpha: 1), UIColor(red: 0.78, green: 0.10, blue: 0.14, alpha: 1),
             UIColor(red: 0.10, green: 0.55, blue: 0.30, alpha: 1), UIColor(red: 0.85, green: 0.20, blue: 0.10, alpha: 1),
@@ -204,7 +204,7 @@ enum GuideFixtures {
     /// large "full size" logo (drawn capped to the card's logo box), Sky
     /// Sports Main Event a small 160 px one (kept small, never enlarged),
     /// HBO a dark wordmark on a transparent background (put on a plate).
-    @MainActor static func topShelfLogo(_ logo: String) -> UIImage? {
+    @MainActor package static func topShelfLogo(_ logo: String) -> UIImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         func tile(_ size: CGSize, _ colour: UIColor, _ text: String, font: CGFloat, clear: Bool = false) -> UIImage {
@@ -235,12 +235,12 @@ enum GuideFixtures {
         }
     }
 
-    static func favourites(from guide: [GuideChannel]) -> [GuideChannel] {
+    package static func favourites(from guide: [GuideChannel]) -> [GuideChannel] {
         [2, 0, 6, 10, 7, 4, 13].compactMap { guide.indices.contains($0) ? guide[$0] : nil }
     }
 
     /// A programme later today on channel 0, with a schedule for it.
-    static func scheduledProgramme(in guide: [GuideChannel]) -> (channel: GuideChannel, programme: GuideProgramme) {
+    package static func scheduledProgramme(in guide: [GuideChannel]) -> (channel: GuideChannel, programme: GuideProgramme) {
         let channel = guide[0]
         let now = Date()
         let later = channel.programmes.filter { $0.start > now.addingTimeInterval(2 * 3600) }.sorted { $0.start < $1.start }
@@ -248,16 +248,16 @@ enum GuideFixtures {
     }
 
     /// The fields the record-change fixture's row carries, to remake it with another status (PIGTV_UI_TEST_RECORD_FLIP).
-    struct ScheduleRow: Encodable {
-        let id: Int, title: String, channel_name: String?, program_start: Double, program_end: Double, status: String
-        let pre_buffer_min: Int?, post_buffer_min: Int?
-        init(_ row: ScheduledRecording, status: String) {
+    package struct ScheduleRow: Encodable {
+        package let id: Int, title: String, channel_name: String?, program_start: Double, program_end: Double, status: String
+        package let pre_buffer_min: Int?, post_buffer_min: Int?
+        package init(_ row: ScheduledRecording, status: String) {
             id = row.id; title = row.title; channel_name = row.channel_name; program_start = row.program_start
             program_end = row.program_end; self.status = status; pre_buffer_min = row.startEarly; post_buffer_min = row.finishLate
         }
     }
 
-    @MainActor static func addSchedules(to model: BrowseModel) {
+    @MainActor package static func addSchedules(to model: BrowseModel) {
         let target = scheduledProgramme(in: model.guide)
         let json = #"[{"id":90,"title":"\#(target.programme.title)","channel_name":"\#(target.channel.name)","program_start":\#(Int64(target.programme.startTime)),"program_end":\#(Int64(target.programme.endTime)),"status":"scheduled","pre_buffer_min":2,"post_buffer_min":15,"rule_id":7},{"id":91,"title":"Evening Match","channel_name":"Fox Footy 504","program_start":\#(Int64(target.programme.startTime) - 86_400_000),"program_end":\#(Int64(target.programme.endTime) - 86_400_000),"status":"failed","error":"No signal from the provider."}]"#
         model.schedules = (try? JSONDecoder().decode([ScheduledRecording].self, from: Data(json.utf8))) ?? []
@@ -279,14 +279,14 @@ enum GuideFixtures {
     }
 
     /// 1.18.0 (Mark, SPEC Q4): a one-off recording now, started 20 minutes ago, for an hour.
-    @MainActor static func addRecordingNow(to model: BrowseModel) {
+    @MainActor package static func addRecordingNow(to model: BrowseModel) {
         let from = Int64(Date().timeIntervalSince1970 * 1000) - 1_200_000, to = from + 3_600_000
         let json = #"[{"id":95,"title":"Evening News","channel_name":"ABC TV","program_start":\#(from),"program_end":\#(to),"status":"recording"}]"#
         model.schedules += (try? JSONDecoder().decode([ScheduledRecording].self, from: Data(json.utf8))) ?? []
     }
 
     /// 1.18.0: a booking made by the team rule 8 (Collingwood), tomorrow at 7:30 pm.
-    @MainActor static func addTeamBooking(to model: BrowseModel) {
+    @MainActor package static func addTeamBooking(to model: BrowseModel) {
         let calendar = Calendar.current
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
         let from = Int64(tomorrow.addingTimeInterval(19.5 * 3600).timeIntervalSince1970 * 1000), to = from + 10_800_000
@@ -296,13 +296,13 @@ enum GuideFixtures {
 
     /// #12 (D-42, server 0410), PIGTV_UI_TEST_CLASH=1: two schedules that clash for the recording limit; the first
     /// made (92) wins, the other (93) lists it in `beatenBy` and offers "Record this one instead".
-    @MainActor static func addClash(to model: BrowseModel, at start: Double) {
+    @MainActor package static func addClash(to model: BrowseModel, at start: Double) {
         let from = Int64(start) + 3_600_000, to = from + 5_400_000
         let json = #"[{"id":92,"title":"Evening Match","channel_name":"Fox Footy 504","program_start":\#(from),"program_end":\#(to),"status":"scheduled","conflictsWith":[93]},{"id":93,"title":"Late Movie","channel_name":"Movies 1","program_start":\#(from),"program_end":\#(to),"status":"scheduled","conflictsWith":[92],"beatenBy":[92]}]"#
         model.schedules += (try? JSONDecoder().decode([ScheduledRecording].self, from: Data(json.utf8))) ?? []
     }
 
-    static func recordings() -> [Recording] {
+    package static func recordings() -> [Recording] {
         let now = Date().timeIntervalSince1970 * 1000
         let hour = 3_600_000.0
         let rows = [
@@ -322,7 +322,7 @@ enum GuideFixtures {
 
     /// Plausible events on the fixture's sport channels: three live (one on
     /// three channels), three starting within the hour, one later on.
-    static func sportEvents(from guide: [GuideChannel]) -> [SportEvent] {
+    package static func sportEvents(from guide: [GuideChannel]) -> [SportEvent] {
         // On the five minutes, as real kick-off times are.
         let now = (Date().timeIntervalSince1970 / 300).rounded(.down) * 300_000
         let minute = 60_000.0
@@ -370,7 +370,7 @@ enum GuideFixtures {
     /// carried by Sky Sports F1 in eight copies (4K · 50 three times, 1080 · 50, 1080 · 25, 720 · 50, SD · 25 and one not
     /// measured) and Sky Sports Main Event in two, so the pickers draw their quality chips. Live, or starting in
     /// `startsIn` minutes. The copies borrow the guide's rows for their ids, and the logo of the guide row of their own name.
-    static func qualityEvent(from guide: [GuideChannel], startsIn: Double = -20) -> SportEvent? {
+    package static func qualityEvent(from guide: [GuideChannel], startsIn: Double = -20) -> SportEvent? {
         guard guide.count > 5 else { return nil }
         let now = (Date().timeIntervalSince1970 / 300).rounded(.down) * 300_000
         let copies: [(String, MeasuredQuality.Label?, Int?, SportQuality?)] = [
@@ -395,7 +395,7 @@ enum GuideFixtures {
     /// future days. Uses 8 distinct leagues and reuses guide's sport channels.
     /// Deterministic: no randomness. Selected when PIGTV_UI_TEST_SPORT_EVENTS
     /// env var is set to a number.
-    static func largeSportEvents(from guide: [GuideChannel], count: Int = 215, now date: Date = Date()) -> [SportEvent] {
+    package static func largeSportEvents(from guide: [GuideChannel], count: Int = 215, now date: Date = Date()) -> [SportEvent] {
         // On the five minutes, as real kick-off times are; `date` lets a test fix the clock.
         let now = (date.timeIntervalSince1970 / 300).rounded(.down) * 300_000
         let minute = 60_000.0
@@ -515,7 +515,7 @@ enum GuideFixtures {
         return events
     }
 
-    static func user() -> User {
+    package static func user() -> User {
         (try? JSONDecoder().decode(User.self, from: Data(#"{"id":1,"username":"tester","role":"user"}"#.utf8)))
             ?? (try! JSONDecoder().decode(User.self, from: Data(#"{"id":0,"username":"","role":""}"#.utf8)))
     }
@@ -539,7 +539,7 @@ enum GuideFixtures {
 
     /// PIGTV_UI_TEST_LIBRARY_SEARCH=1: the account follows AFL and Collingwood, so a team row in AFL offers Follow (a team
     /// in a league not followed offers nothing: Settings › Sport adds the league first).
-    @MainActor static func applySearchFollows(to model: BrowseModel) {
+    @MainActor package static func applySearchFollows(to model: BrowseModel) {
         model.sportFollows.setFixture(
             SportFollows(spoilerFree: false, sports: [.init(sport: "Australian Football", leagues: ["AFL"], teams: ["Collingwood"])]),
             catalog: SportCatalog(sports: [.init(sport: "Australian Football", leagues: [.init(league: "AFL")])]),
@@ -547,7 +547,7 @@ enum GuideFixtures {
     }
 
     /// The teams the fixture's search knows (Collingwood followed, as the fixture's rules).
-    static let searchTeams = [
+    package static let searchTeams = [
         LibrarySearchTeam(id: "17", name: "Collingwood", league: "AFL", followed: true),
         LibrarySearchTeam(id: "4", name: "Carlton", league: "AFL"),
         LibrarySearchTeam(id: "kc", name: "Kansas City Chiefs", league: "NFL"),
@@ -556,7 +556,7 @@ enum GuideFixtures {
     /// PIGTV_UI_TEST_LIBRARY_SEARCH=1: the server's search answer (`GET /api/library/search`) made from the fixtures, so
     /// every group has rows ("carlton": a team, a game, two programmes, a channel and a recording). Without it the
     /// fixture searches the loaded guide, as an older server.
-    static func librarySearch(_ query: String, guide: [GuideChannel]) -> LibrarySearchResponse {
+    package static func librarySearch(_ query: String, guide: [GuideChannel]) -> LibrarySearchResponse {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         func matches(_ text: String) -> Bool { !q.isEmpty && text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         let now = (Date().timeIntervalSince1970 / 300).rounded(.down) * 300_000

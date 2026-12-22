@@ -37,11 +37,11 @@ nonisolated extension SportLineArtRules {
 }
 
 /// #448 item 3: the sport's line art as a badge (`SportLineArtRules.badgePath`).
-struct SportLineArtBadge: View {
-    let sport: String
-    let size: CGFloat
+package struct SportLineArtBadge: View {
+    package let sport: String
+    package let size: CGFloat
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let path = SportLineArtRules.badgePath(sport, side: size) {
                 path.stroke(Color.pigText.opacity(SportLineArtRules.badgeOpacity),
@@ -53,5 +53,10 @@ struct SportLineArtBadge: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+
+    package init(sport: String, size: CGFloat) {
+        self.sport = sport
+        self.size = size
     }
 }

@@ -6,29 +6,29 @@ import Combine
 /// shared by every sport page. Loaded when the page opens and every 60 s while it is on screen (30 s while a match is in
 /// play: the server keeps ESPN's answer 2 min then, so a reload moves the score).
 @MainActor
-final class CricketPageModel: ObservableObject {
-    static let refreshInterval: Duration = .seconds(60)
-    static let liveRefreshInterval: Duration = .seconds(30)
+final package class CricketPageModel: ObservableObject {
+    package static let refreshInterval: Duration = .seconds(60)
+    package static let liveRefreshInterval: Duration = .seconds(30)
 
-    @Published private(set) var page: CricketPage?
-    @Published private(set) var loaded = false
-    @Published private(set) var error: String?
+    @Published private(set) package var page: CricketPage?
+    @Published private(set) package var loaded = false
+    @Published private(set) package var error: String?
     /// #280: the last refresh failed (or answered "not ready yet") while a page was on screen; when the page shown came.
-    @Published private(set) var stale = false
-    @Published private(set) var updatedAt: Date?
+    @Published private(set) package var stale = false
+    @Published private(set) package var updatedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) var schedule: RefreshSchedule?
-    var isFixture = false
-    let client: APIClient
+    @Published private(set) package var schedule: RefreshSchedule?
+    package var isFixture = false
+    package let client: APIClient
     private var inFlight: Task<Void, Never>?
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
-    var hasLiveMatch: Bool { page?.lead?.status == .live || page?.others.contains { $0.status == .live } == true }
+    package var hasLiveMatch: Bool { page?.lead?.status == .live || page?.others.contains { $0.status == .live } == true }
 
     /// #280: what the page shows (`label`: its name on screen). `available: false` with nothing on screen is the honest
     /// "not available right now", never a spinner; empty is no lead match and no others.
-    func state(label: String) -> PageState {
+    package func state(label: String) -> PageState {
         if let page {
             if !page.available { return .failed(PageWords.leagueNotAvailable(label)) }
             if page.lead == nil && page.others.isEmpty { return stale ? .emptyStale(since: updatedAt) : .empty }
@@ -38,7 +38,7 @@ final class CricketPageModel: ObservableObject {
                             failure: PageWords.leagueFailed(label))
     }
 
-    func load() async {
+    package func load() async {
         if let inFlight { await inFlight.value; return }
         #if DEBUG
         if holdsLoading { return }
@@ -82,7 +82,7 @@ final class CricketPageModel: ObservableObject {
     /// (Codex round 1, high): the answer is fetched alongside the preferences but published only once they have
     /// answered, so new scores never show under a spoiler choice that has since changed; a failed preferences request
     /// leaves the choice unknown, and the scores hidden.
-    func refresh(preferences: F1PageModel?) async {
+    package func refresh(preferences: F1PageModel?) async {
         #if DEBUG
         if holdsLoading { return }
         #endif
@@ -95,7 +95,7 @@ final class CricketPageModel: ObservableObject {
     /// Refreshes now, then again on the interval until the calling task is cancelled (the page went away). The page
     /// (re)appearing forgets the household's spoiler choice until it is answered again: the scores already on hand stay
     /// hidden meanwhile.
-    func keepFresh(preferences: F1PageModel? = nil) async {
+    package func keepFresh(preferences: F1PageModel? = nil) async {
         preferences?.invalidatePreferences()
         await refresh(preferences: preferences)
         while !Task.isCancelled {
@@ -108,11 +108,11 @@ final class CricketPageModel: ObservableObject {
 
     #if DEBUG
     /// #280: a fixture that stays loading.
-    var holdsLoading = false
+    package var holdsLoading = false
 
     /// #280 (`PIGTV_UI_TEST_LEAGUE_STATE`): the page in one of its states for the simulator and UI tests: `loading`,
     /// `failed`, `unavailable` (the server's `available: false`), `empty`, `stale` (the fixture's page, its refresh failed).
-    func setFixtureState(_ state: String) {
+    package func setFixtureState(_ state: String) {
         isFixture = true
         switch state {
         case "loading": holdsLoading = true; page = nil; loaded = false
@@ -124,7 +124,7 @@ final class CricketPageModel: ObservableObject {
         }
     }
 
-    func setFixture(_ page: CricketPage) {
+    package func setFixture(_ page: CricketPage) {
         isFixture = true
         self.page = page
         loaded = true
