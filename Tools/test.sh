@@ -24,6 +24,9 @@
 #                             unit tests, on the Apple TV, the iPhone and the iPad, with no selection and nothing reused, then `visual` (the
 #                             Apple TV, as always), and every part must be proven by its results (Tools/release-evidence.py). It
 #                             unlocks an upload only through Tools/mac-gate.sh release, which checks the files and keeps the record
+#   sh Tools/test.sh light    before a 0.0.1 TestFlight (Mark, 23 Dec 2026): the contract checks, every unit test on each device,
+#                             the UI suites Tools/mac-gate.sh light names, and the smoke tests below on each device, proven as
+#                             in `release`. What it leaves out, the full run each night covers.
 #   sh Tools/test.sh perf     the speed tests only (#362): GuidePerfUITests and the 1,000-channel tab switch; prints their
 #                             GUIDE-SCROLL / TABSWITCH lines and the host's facts. In no other tier.
 #   sh Tools/test.sh profile  #360 (E1): a Time Profiler trace of the app while GuidePerfUITests.testProfileScenarios presses
@@ -48,6 +51,11 @@ DEST="${PIGTV_TEST_DESTINATION:-platform=tvOS Simulator,name=Apple TV 4K (3rd ge
 VISUAL="SportRedesignShotsUITests SportLiveGridShotsUITests SportReorderShotsUITests RolloutShotsUITests GuideScreensUITests BrandDepthUITests TabFlashUITests BrandSplashUITests TopShelfCardsUITests PigTVUITests PigTVUITestsLaunchTests SnapshotBaselineUITests"
 # Speed suites (#362): minutes long and a record, not a gate; only the perf tier runs them.
 PERF="GuidePerfUITests"
+
+# The app opens, every tab, sign-in, play and record: single tests, always in the light tier, which must pass, not skip.
+SMOKE_TVOS="SplashPageReadyUITests/testTheSplashHandsOverOnlyOnceTheOpeningPageHasItsContent PageHeaderPlacementUITests/testThePigAndTitleStayPutAcrossTabs SignInUITests/testEachStepChangeFocusesItsFirstControl OutsidePlayUITests/testAPlayLinkClosesAnOpenGuidePageAndThePlayerAppears RecordPageUITests/testAProgrammeOffersWhatAndTwoRows"
+SMOKE_IPHONE="TouchLayoutUITests/testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime TouchPlayerButtonsUITests/testLiveTVHasStartOverAtTheBarsStartAndGoToLiveAtItsEnd"
+SMOKE_IPAD="IPadSportUpcomingUITests/testRecordFromARowOpensOverUpcomingAndClosingItLeavesUpcomingOpen PadPlayerUITests/testOneTapShowsCardPillsAndTransportAndASecondHidesThem"
 
 # The contract checks run once, in the standalone step below; the unit-test wrapper that runs them again is skipped.
 UNIT="-only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts"
@@ -97,8 +105,9 @@ regression_ui() {
 # follows skips, or no tests at all). First, before the part's time is spent, xcodebuild lists the tests it is about to run:
 # $1 the part's name, $2 device, $3 the suites the sources say must be there, $4 the test targets that must be there; the
 # rest = the run's own xcodebuild arguments. Then proven, with the same first four.
+strict() { [ "$TIER" = release ] || [ "$TIER" = light ]; }
 listed() {
-    [ "$TIER" = release ] || return 0
+    strict || return 0
     PART="$1"; DEVICE="$2"; SUITES="$3"; TARGETS="$4"; shift 4
     mkdir -p build; rm -rf "build/expected-$PART.json"
     xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV "$@" test-without-building -enumerate-tests -test-enumeration-style flat \
@@ -107,10 +116,10 @@ listed() {
     /usr/bin/python3 Tools/release-evidence.py list --device "$DEVICE" --expected "build/expected-$PART.json" --suites "$SUITES" --targets "$TARGETS"
 }
 proven() {
-    [ "$TIER" = release ] || return 0
+    strict || return 0
     [ -d "build/$1.xcresult" ] || { echo "NOT PROVEN $2: no result bundle (build/$1.xcresult)"; return 1; }
     xcrun xcresulttool get test-results tests --path "build/$1.xcresult" 2>/dev/null \
-        | /usr/bin/python3 Tools/release-evidence.py check --device "$2" --expected "build/expected-$1.json" --suites "$3" --targets "$4"
+        | /usr/bin/python3 Tools/release-evidence.py check --device "$2" --expected "build/expected-$1.json" --suites "$3" --targets "$4" --must "${5:-}"
 }
 visual_ui() {
     # BrandDepthUITests' player checks need a local review movie; make it when ffmpeg is here, else they skip.
@@ -239,7 +248,11 @@ for suite, rs in sorted(res.items()):
 # bundle; one that only skipped (unless the map says it skips here), or that has no result, fails the gate. The whole set
 # ("*") is judged by xcodebuild's exit code, as the push tier always was.
 changed_ui() {
-    [ -n "$4" ] || { echo "== $1: no UI suite touched"; return 0; }
+    SMOKE=""
+    if [ "$TIER" = light ]; then
+        case "$1" in tvos) SMOKE="$SMOKE_TVOS" ;; iphone) SMOKE="$SMOKE_IPHONE" ;; ipad) SMOKE="$SMOKE_IPAD" ;; esac
+    fi
+    [ -n "$4$SMOKE" ] || { echo "== $1: no UI suite touched"; return 0; }
     rm -rf "build/changed-$1.xcresult"
     if [ "$4" = "*" ]; then
         echo "== $1: every UI suite (the selection could not judge)"
@@ -252,16 +265,20 @@ changed_ui() {
             case " $PERF $VISUAL " in *" $s "*) echo "== $1: the selection names $s, a speed/screenshot suite this runner never runs here: the gate fails"; return 1 ;; esac
         done
         echo "== $1 UI suites: $4"
-        ARGS=""; for s in $4; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
+        [ -z "$SMOKE" ] || echo "== $1 smoke tests: $SMOKE"
+        ARGS=""; for s in $4 $SMOKE; do ARGS="$ARGS -only-testing:PigTVUITests/$s"; done
+        # The Apple TV cannot run the tests of the touch screens, and Xcode Cloud does not run before this upload.
+        [ "$TIER" != light ] || [ "$1" = tvos ] || ARGS="$ARGS $UNIT"
         # shellcheck disable=SC2086
         set -- "$1" "$2" "$3" "$4" "$6" $ARGS
     fi
     P="$1"; D="$2"; PLAN="$3"; SEL="$4"; SKIPOK="$5"; shift 5
     RC=0
-    if [ "$TIER" = release ]; then
+    if strict; then
         TARGETS="PigTVUITests PigTVTests"
         case "$P" in tvos) ON="Apple TV"; TARGETS=PigTVUITests ;; iphone) ON=iPhone ;; *) ON=iPad ;; esac
         SOURCES="$(/usr/bin/python3 Tools/test-impact.py suites --platform "$P" || echo unknown)"
+        [ "$TIER" != light ] || SOURCES="$SEL"
         xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan "$PLAN" -destination "$D" build-for-testing || return 1
         listed "changed-$P" "$ON" "$SOURCES" "$TARGETS" -testPlan "$PLAN" -destination "$D" "$@" || return 1
     fi
@@ -271,7 +288,7 @@ changed_ui() {
     printf '%s\n' "$RES"
     # how long each screen test took, one TIME line each (a report only, never a reason to fail)
     /usr/bin/python3 Tools/test-times.py "$P" "build/changed-$P.xcresult" 2>/dev/null | grep "^TIME" || true
-    if [ "$TIER" = release ]; then proven "changed-$P" "$ON" "$SOURCES" "$TARGETS" || RC=1; fi
+    if strict; then proven "changed-$P" "$ON" "$SOURCES" "$TARGETS" "$SMOKE" || RC=1; fi
     xcrun simctl shutdown all >/dev/null 2>&1 || true
     if [ "$SEL" != "*" ] && [ "$RC" = 0 ]; then
         for s in $SEL; do
@@ -297,7 +314,7 @@ review_media() {
 # A release run that can no longer pass stops here: the long parts are still to come, and all of it has to run again.
 # Not used between the devices' parts: once those have begun, the run goes on so that one run shows every failure.
 release_can_pass() {
-    [ "$TIER" != release ] || [ $FAILED = 0 ] || { echo "== release: failed already, so the rest is not run"; exit 1; }
+    ! strict || [ $FAILED = 0 ] || { echo "== $TIER: failed already, so the rest is not run"; exit 1; }
 }
 changed_tier() {
     FAILED=0
@@ -306,7 +323,7 @@ changed_tier() {
     echo "== contract checks"
     sh Tools/test-contracts.sh || FAILED=1
     sh Tools/test_contracts_test.sh || FAILED=1
-    if [ "$TIER" = release ]; then
+    if strict; then
         echo "== release gate tests"
         sh Tools/test_release_gate_test.sh || FAILED=1
         release_can_pass
@@ -334,8 +351,8 @@ changed_tier() {
     # suites. The iPhone's run under Xcode Cloud's plan (its skips and missing sources apply, as on Cloud). The iOS
     # build is still proven: by a selected iOS suite, or else one iPhone build for testing; the cloud tier runs the
     # iOS unit tests before every tf tag, and GitHub CI builds both.
-    # A release run leaves nothing out: there the iPhone has the full plan too, and both have the unit tests.
-    IPHONE_PLAN=XcodeCloud
+    # A release run leaves nothing out: there the iPhone has the full plan too, and both have the unit tests (as in light).
+    IPHONE_PLAN=XcodeCloud; [ "$TIER" != light ] || IPHONE_PLAN=PigTV
     if [ "$TIER" = release ]; then IPHONE_PLAN=PigTV; ALL="$ALL $UNIT"; fi
     changed_ui iphone "$(IPHONE_DEST)" "$IPHONE_PLAN" "${PIGTV_SEL_IPHONE-*}" "$ALL" "${PIGTV_SKIPOK_IPHONE-}" || FAILED=1
     changed_ui ipad "$(IPAD_DEST)" PigTV "${PIGTV_SEL_IPAD-*}" "$ALL" "${PIGTV_SKIPOK_IPAD-}" || FAILED=1
@@ -424,12 +441,21 @@ if [ "$TIER" = cloud ]; then
     echo "== cloud: passed (without the source tree, as on Xcode Cloud)"; exit 0
 fi
 if [ "$TIER" = changed ]; then changed_tier; exit $?; fi
+if [ "$TIER" = light ]; then
+    # The selection comes from Tools/mac-gate.sh; one that says "everything" is a release run's work.
+    for v in "${PIGTV_SEL_TVOS-*}" "${PIGTV_SEL_IPHONE-*}" "${PIGTV_SEL_IPAD-*}"; do
+        [ "$v" != "*" ] || { echo "light: no selection for a device: run sh Tools/mac-gate.sh light, or release" >&2; exit 2; }
+    done
+fi
+if strict; then
+    [ -z "${PIGTV_TEST_DESTINATION:-}${PIGTV_IPHONE_SIM:-}${PIGTV_IPAD_SIM:-}" ] \
+        || { echo "$TIER: runs on the usual three simulators: unset PIGTV_TEST_DESTINATION, PIGTV_IPHONE_SIM and PIGTV_IPAD_SIM" >&2; exit 2; }
+    review_media || { echo "$TIER: the review movie could not be made, so the player checks would only skip" >&2; exit 1; }
+fi
+if [ "$TIER" = light ]; then changed_tier || exit 1; echo "== light: passed"; exit 0; fi
 if [ "$TIER" = release ]; then
     # Nothing from outside may narrow this run: no selection, no other device.
     unset PIGTV_SEL_TVOS PIGTV_SEL_IPHONE PIGTV_SEL_IPAD PIGTV_SKIPOK_TVOS PIGTV_SKIPOK_IPHONE PIGTV_SKIPOK_IPAD
-    [ -z "${PIGTV_TEST_DESTINATION:-}${PIGTV_IPHONE_SIM:-}${PIGTV_IPAD_SIM:-}" ] \
-        || { echo "release: runs on the usual three simulators: unset PIGTV_TEST_DESTINATION, PIGTV_IPHONE_SIM and PIGTV_IPAD_SIM" >&2; exit 2; }
-    review_media || { echo "release: the review movie could not be made, so the player checks would only skip" >&2; exit 1; }
     RELEASE_RC=0
     changed_tier || RELEASE_RC=1
     visual_ui || RELEASE_RC=1
@@ -446,6 +472,6 @@ case "$TIER" in
     all)    fast; regression_ui; visual_ui ;;
     perf)   perf_ui ;;
     profile) profile_ui ;;
-    *)      echo "usage: sh Tools/test.sh fast|push|changed|release|visual|all|perf|profile|ios|cloud|record" >&2; exit 2 ;;
+    *)      echo "usage: sh Tools/test.sh fast|push|changed|light|release|visual|all|perf|profile|ios|cloud|record" >&2; exit 2 ;;
 esac
 echo "== $TIER: passed"

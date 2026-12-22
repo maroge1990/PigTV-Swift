@@ -12,7 +12,8 @@
 # error"), from the environment or ~/.pigtv-testflight.env (chmod 600); the names are in .env.example. The .p8 stays in
 # ~/.appstoreconnect/private_keys/ on the Mac: never in the repository or a chat.
 # An upload refuses unless the full run (`sh Tools/mac-gate.sh release`, all three devices) passed for exactly this commit
-# and these files: it leaves ~/pigtv-build/release-passed. The app is built from a private copy of the commit, made for this
+# and these files: it leaves ~/pigtv-build/release-passed. For a fix-only version (x.y.z, z above 0) `mac-gate.sh light` does
+# too: it leaves light-passed, and itself refuses any other version or a change that needs everything. The app is built from a private copy of the commit, made for this
 # upload and checked against the fingerprint that run tested, so nothing done in the clone meanwhile can get in, and two
 # runs of this script share nothing. The pass must still stand when the archive is sent. There is no bypass.
 # --archive and --export upload nothing, so they need only a clean tree.
@@ -22,7 +23,7 @@ cd "$(dirname "$0")/.."
 WHICH="${1:-both}"
 MODE="${2:-}"
 case "$MODE" in ""|--archive|--export) ;; *) echo "usage: sh Tools/testflight.sh tvos|ios|both [--archive|--export]" >&2; exit 2 ;; esac
-need="run 'sh Tools/mac-gate.sh release' on a clean, committed tree, then try again"
+need="run 'sh Tools/mac-gate.sh release' (or 'light' for a fix-only version) on a clean, committed tree, then try again"
 command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1 \
     || { echo "testflight: this is not a git checkout, so the tested commit cannot be known: use the Mac's clone, then $need" >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] \
@@ -34,7 +35,9 @@ TREE="$(git rev-parse "$COMMIT^{tree}")"
 passed() {
     [ -n "$MODE" ] && return 0
     P_COMMIT=""; P_TREE=""; P_XCODE=""
-    if [ -f "$HOME/pigtv-build/release-passed" ]; then read -r P_COMMIT P_TREE P_XCODE _ < "$HOME/pigtv-build/release-passed" || true; fi
+    for P_RECORD in light-passed release-passed; do
+        if [ -f "$HOME/pigtv-build/$P_RECORD" ]; then read -r P_COMMIT P_TREE P_XCODE _ < "$HOME/pigtv-build/$P_RECORD" || true; fi
+    done
     [ "$P_COMMIT" = "$COMMIT" ] && [ "$P_TREE" = "$TREE" ] \
         || { echo "testflight: the full run has not passed for this commit: $need" >&2; exit 1; }
     [ "$P_XCODE" = "$(xcodebuild -version | tr ' \n' '__')" ] \

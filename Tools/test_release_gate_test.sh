@@ -1,6 +1,6 @@
 #!/bin/sh
-# What must unlock a TestFlight upload, and what must not: the real Tools/mac-gate.sh, test.sh, testflight.sh, tree-id.sh and
-# release-evidence.py, with stand-ins for the Mac, Xcode and App Store Connect: sh Tools/test_release_gate_test.sh.
+# What must unlock a TestFlight upload, and what must not: the real Tools/mac-gate.sh, test.sh, testflight.sh, tree-id.sh,
+# test-impact.py and release-evidence.py, with stand-ins for the Mac, Xcode and App Store Connect: sh Tools/test_release_gate_test.sh.
 # Nothing is built, booted or sent.
 set -u
 cd "$(dirname "$0")/.."
@@ -11,11 +11,11 @@ FAILS=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; FAILS=$((FAILS + 1)); }
 
-mkdir -p "$S/bin" "$S/home" "$S/tmp" "$S/repo/Tools" "$S/repo/PigTV" "$S/repo/PigTV.xcodeproj" "$S/repo/PigTVUITests" "$S/repo/PigTVTests"
+mkdir -p "$S/repo/PigKit/Sources/PigBase" "$S/repo/PigKit/Sources/SportUI" "$S/repo/PigKit/Sources/GuideUI" "$S/bin" "$S/home" "$S/tmp" "$S/repo/Tools" "$S/repo/PigTV" "$S/repo/PigTV.xcodeproj" "$S/repo/PigTVUITests" "$S/repo/PigTVTests"
 export HOME="$S/home" PATH="$S/bin:$PATH" TMPDIR="$S/tmp" UPLOADS="$S/uploads" HOOK="$S/hook" CALLS="$S/calls" CLONE_DIR="$S/repo"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset PIGTV_MAC_HOST PIGTV_MAC_SSH_OPTS PIGTV_TEST_DESTINATION PIGTV_IPHONE_SIM PIGTV_IPAD_SIM PIGTV_REPO_ROOT TREE ONLY T REPO_G PIGTV_COMMIT
-RECORD="$HOME/pigtv-build/release-passed"; GSRC="$HOME/pigtv-build/gate-apple/src"
+RECORD="$HOME/pigtv-build/release-passed"; LIGHT="$HOME/pigtv-build/light-passed"; FULL="$HOME/pigtv-build/last-full"; GSRC="$HOME/pigtv-build/gate-apple/src"
 : > "$UPLOADS"
 # $HOOK.<name> files tell the stand-ins what goes wrong; hook clears them all, then sets the ones named.
 hook() { rm -f "$HOOK".*; for h in "$@"; do touch "$HOOK.$h"; done; }
@@ -26,6 +26,7 @@ cat > "$S/bin/ssh" <<'X'
 while [ "$1" = -o ]; do shift 2; done
 shift
 unset DEVELOPER_DIR
+case "$*" in *"mkdir "*"gate.lock"*) [ -f "$HOOK.baseline" ] && rm -f "$HOME/pigtv-build/last-full" ;; esac
 case "$*" in *"/gate-run.sh"*) [ -f "$HOOK.nostage" ] && exit 1 ;; esac
 sh -c "$*"; RC=$?
 case "$*" in *"tar -x"*) [ -f "$HOOK.send" ] && echo changed >> "$HOME/pigtv-build/gate-apple/src/PigTV/App.swift" ;; esac
@@ -84,11 +85,12 @@ if ios: only.remove("PigTVTests"); skip.discard("testServerContracts")
 listing = "-enumerate-tests" in a
 if not listing:
     with open(os.environ["CALLS"], "a") as f:
-        f.write("%s|%s|%s\n" % (device, value("-testPlan"), "unit" if unit else ("unit and " if ios else "") + "all but " + " ".join(sorted(skip)) if only == ["PigTVUITests"] else " ".join(o.split("/")[-1] for o in only)))
-suites = ["RulesTests"] if unit else [o.split("/")[-1] for o in only]
+        f.write("%s|%s|%s\n" % (device, value("-testPlan"), "unit" if unit else ("unit and " if ios else "") + "all but " + " ".join(sorted(skip)) if only == ["PigTVUITests"] else ("unit and " if ios else "") + " ".join(o.split("/")[-1] for o in only)))
+suites = ["RulesTests"] if unit else list(dict.fromkeys(o.split("/")[1] for o in only if "/" in o))
 if only == ["PigTVUITests"]:
-    suites = [s for s in re.findall(r"class (\w+): XCTestCase", "".join(open(p).read() for p in glob.glob("PigTVUITests/*.swift"))) if s not in skip]
+    suites = [s for s in re.findall(r"class (\w+): XCTestCase", "".join(open(p).read() for p in glob.glob("PigTVUITests/**/*.swift", recursive=True))) if s not in skip]
 if ios: suites.append("RulesTests")
+single = {o.split("/")[1]: o.split("/")[2] for o in only if o.count("/") == 2 and o.rsplit("/", 1)[0] not in only}
 part = "unit" if unit else "visual" if "BrandDepthUITests" in suites else device.replace(" ", "")
 case = lambda s, result, why="": {"nodeType": "Test Suite", "name": s, "children": [
     {"nodeType": "Test Case", "name": "testA()", "result": result, "children": [{"nodeType": "Skip Message", "name": why}] if why else []},
@@ -97,9 +99,15 @@ if listing:
     if hook("nolist-" + part): sys.exit(1)
     if hook("nounits-" + part): suites.remove("RulesTests")
     json.dump({"errors": [], "values": [{"testPlan": "PigTV", "disabledTests": [], "enabledTests":
-        [{"identifier": "%s/%s/%s" % ("PigTVTests" if s == "RulesTests" else "PigTVUITests", s, t)} for s in suites for t in ("testA", "testB()")]}]}, open(value("-test-enumeration-output-path"), "w"))
+        [{"identifier": "%s/%s/%s" % ("PigTVTests" if s == "RulesTests" else "PigTVUITests", s, t)} for s in suites for t in ([single[s]] if s in single else ["testA", "testB()"])]}]}, open(value("-test-enumeration-output-path"), "w"))
     sys.exit(0)
 nodes = []
+for s in [x for x in suites if x in single]:
+    why = "Test skipped - Apple TV and iPad only" if hook("smokeskip-" + part) and s == sorted(single)[0] else ""
+    if hook("smokelost-" + part) and s == sorted(single)[0]: continue
+    nodes.append({"nodeType": "Test Suite", "name": s, "children": [{"nodeType": "Test Case", "name": single[s] + "()", "result": "Skipped" if why else "Passed",
+        "children": [{"nodeType": "Skip Message", "name": why}] if why else []}]})
+suites = [x for x in suites if x not in single]
 for s in suites:
     if hook("lost-" + part) and s == suites[0]: continue
     if hook("needs-" + part) and s == suites[0]: nodes.append(case(s, "Skipped", "Test skipped - Generate local review media first."))
@@ -140,11 +148,26 @@ for f in test-contracts.sh test_contracts_test.sh test_release_gate_test.sh; do 
 echo 'pass' > Tools/test_impact_test.py
 cp "$SRC/.gitignore" "$SRC/PigTV.xctestplan" "$SRC/XcodeCloud.xctestplan" .
 echo '<plist/>' > Tools/ExportOptions-AppStore.plist
-echo 'CURRENT_PROJECT_VERSION = 789;' > PigTV.xcodeproj/project.pbxproj
+project() { printf 'CURRENT_PROJECT_VERSION = 789;\n\t\t\t\tMARKETING_VERSION = %s;\n\t\t\t\t%s\n' "$1" "${2-MARKETING_VERSION = $1;}" > PigTV.xcodeproj/project.pbxproj; } # $2 = the second configuration's line
+project 1.24.0
+# a package of three areas, one of them shared: SportUI names what PigBase/Look declares, nothing names PigBase/Quiet
+printf 'let areas: [(String, [String])] = [\n    ("PigBase", []),\n    ("SportUI", ["PigBase"]),\n    ("GuideUI", ["PigBase"])\n]\n' > PigKit/Package.swift
+printf 'package struct Look {\n}\n' > PigKit/Sources/PigBase/Look.swift
+printf 'package struct Quiet {\n}\n' > PigKit/Sources/PigBase/Quiet.swift
+printf 'struct Card { let look = Look() }\n' > PigKit/Sources/SportUI/Card.swift
+printf 'struct Row {}\n' > PigKit/Sources/GuideUI/Row.swift
 echo 'let a = 1' > PigTV/App.swift
 echo 'let b = 1' > 'PigTV/Name with space.swift'
 VISUAL="$(sed -n 's/^VISUAL="\(.*\)"$/\1/p' Tools/test.sh)"
-{ for c in $VISUAL GuidePerfUITests HomeUITests SearchUITests; do printf 'class %s: XCTestCase {\nfunc testA() {}\n}\n' "$c"; done
+SMOKE="$(sed -n 's/^SMOKE_[A-Z]*="\(.*\)"$/\1/p' Tools/test.sh)"
+SMOKED="$(for t in $SMOKE; do echo "${t%/*}"; done | sort -u)"
+/usr/bin/python3 - $SMOKED > Tools/test-areas.json <<'X'
+import json, sys
+suites = {"HomeUITests": ["SportUI"], "SearchUITests": ["GuideUI"], "RemoteUITests": ["GuideUI"], **{s: [] for s in sys.argv[1:]}}
+print(json.dumps({"version": 1, "areas": ["GuideUI", "SportUI"], "shared": {"PigBase": "x"}, "skips": {},
+                  "suites": {s: {"areas": a, "asserts": "x"} for s, a in suites.items()}}))
+X
+{ for c in $VISUAL GuidePerfUITests HomeUITests SearchUITests $SMOKED; do printf 'class %s: XCTestCase {\nfunc testA() {}\n}\n' "$c"; done
   printf '#if os(tvOS)\nclass RemoteUITests: XCTestCase {\nfunc testA() {}\n}\n#endif\n'; } > PigTVUITests/All.swift
 git init -q . && git add -A && git commit -qm one
 touch "$S/key.p8"; mkdir "$HOOK-media"
@@ -243,5 +266,56 @@ gate release; hook rerun; accepted "a release run started while sending"
 [ "$(cat "$HOOK.rerun")" = 4 ] && [ -f "$RECORD" ] && ok "that run had to wait" || bad "that run was let in"; hook
 mkdir "$HOME/pigtv-build/gate.lock"; refused "a gate run has the Mac" "a gate run has the Mac"; [ -d "$HOME/pigtv-build/gate.lock" ] && ok "its lock is left alone" || bad "its lock was taken"; rm -r "$HOME/pigtv-build/gate.lock"
 gate release && accepted "a clean run after all that" || bad "a clean run after all that"
+
+# --- light: a fix-only version on top of a full run that passed
+fix() { git reset -q --hard "$FULLY"; project "$2"; echo "// $1" >> "$1"; git add -A; git commit -qm "fix $1"; } # $1 = the file changed, $2 = the version
+FULLY="$(git rev-parse HEAD)"; UI=PigKit/Sources
+FULLRUN="$FULLY Xcode_27.3_Build_version_27D1_"; [ "$(cat "$FULL")" = "$FULLRUN" ] && ok "a full pass is remembered" || bad "a full pass is not remembered"
+names() { for t in $1; do echo "${t#*/}"; done | tr '\n' ' ' | sed 's/ $//'; }
+smoke() { names "$(sed -n "s/^SMOKE_$1=\"\(.*\)\"$/\1/p" Tools/test.sh)"; }
+fix $UI/SportUI/Card.swift 1.24.1; refused "a fix before its light run" "$NOPASS"
+gate light && ok "light: a fix in one area" || { bad "light: a fix in one area"; tail -5 "$S/gate.out"; tail -30 .gate-logs/*light.log; }
+printf 'Apple TV|PigTV|unit\nApple TV|PigTV|HomeUITests %s\niPhone|PigTV|unit and HomeUITests %s\niPad|PigTV|unit and HomeUITests %s\n' "$(smoke TVOS)" "$(smoke IPHONE)" "$(smoke IPAD)" > "$S/want"
+cmp -s "$S/want" "$CALLS" && ok "light runs the unit tests on each device, the area's suite and the smoke tests" || { bad "light ran something else"; diff "$S/want" "$CALLS"; }
+[ -f "$LIGHT" ] && [ ! -f "$RECORD" ] && [ "$(cat "$FULL")" = "$FULLRUN" ] && ok "light leaves its own record" || bad "light's records are wrong"
+accepted "a fix after its light run"
+for hooks in fail-unit fail-iPhone nounits-iPhone nounits-iPad nobundle-iPad short-AppleTV smokeskip-iPhone smokelost-AppleTV edit; do
+    gate light >/dev/null; hook $hooks
+    if gate light; then bad "light with $hooks passed"; else refused "light with $hooks" "$NOPASS"; fi; hook
+done
+fix $UI/PigBase/Look.swift 1.24.2; gate light && grep -q 'Apple TV|PigTV|HomeUITests ' "$CALLS" && ! grep -q SearchUITests "$CALLS" && ok "light: a shared file runs the area that uses it" || bad "light: a shared file"
+fix docs.md 1.24.1; gate light && grep -q "iPad|PigTV|unit and $(smoke IPAD)" "$CALLS" && ok "light: the smoke tests run whatever changed" || bad "light without an area"
+no_light() { # $1 = what, $2 = the words
+    : > "$CALLS"; gate light; [ $? = 2 ] && grep -q "$2" "$S/gate.out" && [ ! -s "$CALLS" ] && ok "light, $1: sent to a full run" || { bad "light, $1"; tail -3 "$S/gate.out"; }
+}
+git reset -q --hard "$FULLY"; mkdir -p PigTVUITests/More; printf 'class NewUITests: XCTestCase {\nfunc testA() {}\n}\n' > PigTVUITests/More/NewUITests.swift; project 1.24.1; git add -A; git commit -qm folder
+gate light && grep -q NewUITests "$CALLS" && ok "light: a new suite in a folder runs" || { bad "light: a new suite in a folder"; tail -5 "$S/gate.out"; }
+git reset -q --hard "$FULLY"; printf 'class OddUITests: SharedCase {\nfunc testA() {}\n}\n' > PigTVUITests/OddUITests.swift; project 1.24.1; git add -A; git commit -qm odd; no_light "a test file with no suite it can see" "needs every suite"
+fix $UI/PigBase/Quiet.swift 1.24.1; no_light "a shared file nobody names" "needs every suite"
+fix PigKit/Package.swift 1.24.1; no_light "the package's own file" "needs every suite"
+fix Tools/test.sh 1.24.1; no_light "a gate file" "needs every suite"
+fix $UI/SportUI/Card.swift 1.25.0; no_light "a feature version" "not a fix-only version"
+fix $UI/SportUI/Card.swift 1.24.00; no_light "a patch number of 00" "not a fix-only version"
+fix Tools/testflight.sh 1.24.1; no_light "the uploader" "needs every suite"
+fix $UI/SportUI/Card.swift 1.24.1; hook baseline; no_light "the last full run taken back meanwhile" "changed meanwhile"; hook; echo "$FULLRUN" > "$FULL"
+for line in 'MARKETING_VERSION=1.25.0;' 'MARKETING_VERSION  =  1.25.0 ;' 'MARKETING_VERSION = "1.25.0";' '"MARKETING_VERSION[sdk=*]" = 1.25.0;' 'MARKETING_VERSION
+= 1.25.0;'; do
+    fix $UI/SportUI/Card.swift 1.24.1; project 1.24.1 "$line"; git commit -qam other; no_light "one configuration with $line" "cannot read"
+done
+fix $UI/SportUI/Card.swift 1.24.1; project 1.24.1 'MARKETING_VERSION = 1.25.0;'; git commit -qam other; no_light "one configuration with another version" "not a fix-only version"
+fix $UI/SportUI/Card.swift 1.24.1; project 1.24.1 ''; git commit -qam none; no_light "one configuration without a version" "lost or gained"
+two() { fix $UI/SportUI/Card.swift 1.24.1; printf "$1" > PigTVUITests/TwoUITests.swift; git add -A; git commit -qm two; }
+two 'class TwoUITests: XCTestCase {\nfunc testA() {}\n}\nclass HiddenUITests:\n    XCTestCase {\nfunc testB() {}\n}\n'; no_light "a second suite it cannot see in a file" "needs every suite"
+two 'class TwoUITests: XCTestCase {\nfunc testA() {}\n}\nextension HomeUITests {\nfunc testB() {}\n}\n'; no_light "more tests for another file's suite" "needs every suite"
+fix $UI/SportUI/Card.swift 1.24.1; printf 'class BrandSplashUITests: XCTestCase {\nfunc testA() {}\n}\n' > PigTVUITests/BrandSplashUITests.swift; git add -A; git commit -qm splash; no_light "a screenshot suite" "needs every suite"
+git reset -q --hard "$FULLY"; printf 'class TabFlashUITests: XCTestCase {\nfunc testA() {}\n}\n' > PigTVUITests/TabFlashUITests.swift; sed '/class TabFlashUITests/,/^}/d' PigTVUITests/All.swift > "$S/all"; cp "$S/all" PigTVUITests/All.swift; git add -A; git commit -qm flash
+WITH="$(git rev-parse HEAD)"; echo "$WITH Xcode_27.3_Build_version_27D1_" > "$FULL"; git rm -q PigTVUITests/TabFlashUITests.swift; project 1.24.1; git commit -qam gone; no_light "a screenshot suite taken out" "needs every suite"; echo "$FULLRUN" > "$FULL"
+fix $UI/SportUI/Card.swift 1.24.1; : > "$CALLS"; hook xcode; gate light; RC=$?; hook
+[ $RC != 0 ] && [ ! -s "$CALLS" ] && grep -q "another Xcode" "$(ls -t .gate-logs/*light.log | head -1)" && ok "light with another Xcode than the full run: nothing tested" || bad "light with another Xcode than the full run"
+refused "a fix with another Xcode than the full run" "$NOPASS"
+fix $UI/SportUI/Card.swift 1.25.1; no_light "a fix on a version never fully tested" "not a fix on top of"
+fix $UI/SportUI/Card.swift 1.24.1; gate light; hook fail-visual; gate release && bad "the full run passed"; hook
+refused "a light pass after a full run that failed" "$NOPASS"; no_light "after a full run that failed" "did not pass"
+git reset -q --hard "$FULLY"; gate release; git checkout -q --orphan other; git commit -qm other; project 1.24.1; git commit -qam x; no_light "another history" "is not before this one"
 
 [ $FAILS = 0 ] && echo "release gate: all as it should be" || { echo "release gate: $FAILS wrong"; exit 1; }

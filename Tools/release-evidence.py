@@ -90,7 +90,7 @@ def list_problems(expected, suites, targets):
     return out + ["no %s test is listed" % t for t in targets if not any(n.startswith(t + "/") for n in expected)]
 
 
-def problems(data, device, suites, targets, expected):
+def problems(data, device, suites, targets, expected, must=()):
     out = []
     names = [str(d.get("deviceName", "")) + " " + str(d.get("modelName", "")) for d in data.get("devices") or []]
     if len(names) != 1 or device not in names[0]:
@@ -113,6 +113,7 @@ def problems(data, device, suites, targets, expected):
     out += ["%s has no result" % name for name in sorted(expected - seen)]
     out += list_problems(expected, suites, targets)
     out += ["no %s test passed" % t for t in targets if not any(n.startswith(t + "/") for n in passed)]
+    out += ["%s must pass here and did not" % t for t in must if "PigTVUITests/" + t not in passed]
     return out, len(passed), len(seen)
 
 
@@ -136,7 +137,7 @@ def cmd_check(a):
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("NOT PROVEN %s: no readable result bundle or list of tests (%s)" % (a.device, e))
         return 1
-    found, passed, total = problems(data, a.device, a.suites.split(), a.targets.split(), expected)
+    found, passed, total = problems(data, a.device, a.suites.split(), a.targets.split(), expected, a.must.split())
     for line in found:
         print("NOT PROVEN %s: %s" % (a.device, line))
     print("%s: %d of %d tests passed%s" % (a.device, passed, total, "" if found else ", the rest belong elsewhere"))
@@ -166,6 +167,7 @@ def main():
         c.add_argument("--device", required=True, choices=[TV, PHONE, PAD])
         for option in ("--expected", "--suites", "--targets"):
             c.add_argument(option, required=True)
+        c.add_argument("--must", default="", help="UI tests (Suite/test) that must pass, not skip: the smoke tests")
     s.add_parser("skips")
     a = p.parse_args()
     return {"check": cmd_check, "list": cmd_list, "skips": cmd_skips}[a.cmd](a)
