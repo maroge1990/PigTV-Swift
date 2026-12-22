@@ -276,4 +276,14 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertTrue(AppPresentation.playRecording(try recording(1)).coversScreen)
         XCTAssertFalse(AppPresentation.recording(try recording(1)).coversScreen)
     }
+
+    #if os(tvOS)
+    /// The split by area: a full list's cover (All live games, Coming up) draws the app's pop-ups through this. Unset, Record
+    /// over a list would open nothing and say nothing.
+    func testTheAppSetsThePopUpsAListsCoverDraws() {
+        AppPopUpPages.page = nil
+        _ = PigTVApp()
+        XCTAssertNotNil(AppPopUpPages.page)
+    }
+    #endif
 }
