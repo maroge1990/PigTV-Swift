@@ -151,4 +151,34 @@ final class BrowseModelCrossingTests: XCTestCase {
         model.guide = [row("a", "### NEWS ###", "###"), row("b", "One", "News")]
         XCTAssertEqual(model.playableChannels(model.guide).map(\.name), ["One"])
     }
+
+    /// Hide scores changed in Settings › Sport: the pages' choice is unknown again and the saved Top Shelf hides its scores
+    /// at once, before the choice is read again and the cards are written.
+    func testAHideScoresChangeIsForgottenThenHiddenThenWritten() async throws {
+        let log = Locked<[String]>([])
+        let http = try LocalHTTPServer { request in log.value.append("asked"); return .json(#"{"spoilerFree":false}"#) }
+        defer { http.stop() }
+        let sport = SportData(session: AccountSession(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)))
+        await sport.f1Page.revalidatePreferences()
+        XCTAssertTrue(sport.f1Page.preferencesKnown)
+        log.value = []
+        sport.hideShelfScores = { log.value.append(sport.f1Page.preferencesKnown ? "hidden, old choice kept" : "hidden, choice unknown") }
+        sport.exportTopShelf = { log.value.append("written") }
+        sport.sportFollows.onSpoilerFreeChange?()
+        XCTAssertEqual(log.value.first, "hidden, choice unknown")
+        await waitUntil { log.value.last == "written" }
+        XCTAssertEqual(log.value.last, "written")
+        XCTAssertTrue(log.value.contains("asked"), "the choice is read before the cards are written: \(log.value)")
+    }
+
+    /// The Top Shelf hooks are set where the parts are made. What they write is TopShelfTests' and TopShelfGamesTests'; no test
+    /// can see the write itself without the Apple TV's shared folder, so the wiring is read from the source.
+    func testTheTopShelfHooksAreSet() throws {
+        let source = try SourceFiles.text("BrowseModel.swift")
+        for line in ["guideData.exportTopShelf = { [weak self] in self?.exportTopShelf() }",
+                     "sportData.exportTopShelf = { [weak self] in self?.exportTopShelf() }",
+                     "TopShelfExport.hideScores(generation: self.topShelfGeneration)"] {
+            XCTAssertTrue(source.contains(line), line)
+        }
+    }
 }
