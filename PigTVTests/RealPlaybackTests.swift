@@ -669,6 +669,116 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// #541's fake: a recording whose media (not its playlist) never arrives while `held`; each held ask waits 120 s.
+    private func heldMediaServer(_ held: Locked<Bool>, position: LocalHTTPServer.Response? = nil,
+                                 watch: (@Sendable (Int) -> LocalHTTPServer.Response)? = nil) throws -> FakePigTVServer {
+        try FakePigTVServer(watch: watch, position: position, routes: .init(answer: { request in
+            guard held.value, request.path.hasPrefix("/api/recordings/"), let name = request.path.split(separator: "/").last.map(String.init),
+                  !name.hasSuffix(".m3u8"), let data = HLSFixture.contents[name] else { return nil }
+            return .init(status: 200, contentType: HLSFixture.contentType(name), body: data, delay: 120)
+        }))
+    }
+
+    /// #541: a recording that never starts (its media never arrives, the player reports nothing) stayed on "Loading
+    /// recording…" for ever. Now it ends in an error, and Try again plays from the position the viewer had chosen,
+    /// without asking again.
+    func testARecordingThatNeverStartsOffersTryAgainAndCarriesOnThere() async throws {
+        try requireFixture()
+        let held = Locked(true)
+        let server = try heldMediaServer(held, position: .json(#"{"position_sec":100,"watched":false}"#))
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
+        // The server's 100 s is asked about; the viewer starts over, so Try again must not go to it or ask again.
+        let playback = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the resume question") { playback.resumePrompt != nil }
+        try await Task.sleep(for: .seconds(2.5))
+        XCTAssertNil(playback.error, "the viewer's thinking time is not the recording's")
+        playback.chooseResume(false)
+        try await waitFor("the error", timeout: 10) { playback.error != nil }
+        XCTAssertTrue(playback.canRetry)
+        XCTAssertFalse(playback.hasPlayed)
+        held.value = false
+        playback.startTimeout = 30
+        playback.retry()
+        try await waitFor("the recording to play after Try again", timeout: 15) { playback.hasPlayed || playback.resumePrompt != nil }
+        XCTAssertNil(playback.resumePrompt, "it was already answered")
+        XCTAssertNil(playback.error)
+        XCTAssertLessThan(playback.player.currentTime().seconds, 2.5, "from the start, as chosen")
+        await playback.stop()
+
+        // Resume chosen on the card (3 s: the fixture's keyframe before it is at 2 s): the seek itself waits for the media.
+        held.value = true
+        let resumed = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(), resumeAt: 3)
+        resumed.autoSkip = false
+        resumed.startTimeout = 2
+        resumed.start()
+        try await waitFor("the error of the resumed one", timeout: 10) { resumed.error != nil }
+        XCTAssertTrue(resumed.canRetry)
+        held.value = false
+        resumed.startTimeout = 30
+        resumed.retry()
+        try await waitFor("the resumed one to play", timeout: 15) { resumed.hasPlayed }
+        XCTAssertGreaterThanOrEqual(resumed.player.currentTime().seconds, 1.9, "it carries on where it was to begin")
+        await resumed.stop()
+        server.http.stop()
+    }
+
+    /// #541: a pause before the first picture is the viewer's and is not timed; playing on begins the wait again. Once a
+    /// recording has played, no start wait is left to end it.
+    func testTheStartWaitFollowsThePlayer() async throws {
+        try requireFixture()
+        let held = Locked(true)
+        let server = try heldMediaServer(held)
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
+        let paused = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        paused.startTimeout = 3
+        paused.start()
+        try await waitFor("the player to be handed the recording") { paused.ready }
+        paused.pause()
+        try await Task.sleep(for: .seconds(4.5))
+        XCTAssertNil(paused.error, "a pause is not timed")
+        paused.play()
+        try await waitFor("the error once it is to play again", timeout: 10) { paused.error != nil }
+        await paused.stop()
+
+        held.value = false
+        let playing = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        playing.startTimeout = 3
+        playing.start()
+        try await waitFor("the recording to play") { playing.hasPlayed }
+        playing.pause()
+        try await Task.sleep(for: .seconds(4))
+        XCTAssertNil(playing.error, "it has played")
+        await playing.stop()
+        server.http.stop()
+    }
+
+    /// #541: the same for a recording watched while it is being made, whose own restarts do not hide the error.
+    func testALiveRecordingThatNeverStartsOffersTryAgain() async throws {
+        try requireFixture()
+        let held = Locked(true)
+        let server = try heldMediaServer(held, watch: { _ in .json(Self.liveWatch) })
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243)) }
+        let playback = RecordingPlayerModel(recording: try inProgressRecording(), client: try server.client(), fromStart: true)
+        playback.startTimeout = 2
+        playback.start()
+        try await waitFor("the error", timeout: 10) { playback.error != nil }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertNotNil(playback.error)
+        XCTAssertTrue(playback.canRetry)
+        held.value = false
+        playback.startTimeout = 30
+        playback.retry()
+        try await waitFor("the live recording to play after Try again", timeout: 15) { playback.hasPlayed }
+        XCTAssertTrue(playback.watchingLive)
+        await playback.stop()
+        server.http.stop()
+    }
+
     /// A1 (build 47): with the position request failing (the fake has
     /// no route: 404), the local fallback is this server and account's only. Another account's
     /// saved position for the same recording id is never offered; this account's is.
