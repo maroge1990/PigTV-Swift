@@ -174,10 +174,7 @@ struct PadLivePlayerChrome: View {
 
     /// Codex 1.10.0 (C-E): the time on screen: once behind live, the playhead's, so a rewind across a programme boundary
     /// shows the programme being watched, its start and what follows it.
-    private func viewing(_ now: Date) -> Date {
-        guard let window = playback.seekWindow(), !window.isLive(at: window.fraction) else { return now }
-        return now.addingTimeInterval(-window.behindLive(at: window.fraction))
-    }
+    private func viewing(_ now: Date) -> Date { playback.viewing(now) }
 
     private var hasLastChannel: Bool { app.previousChannel.map { $0.id != playback.channel.id } ?? false }
 
@@ -299,8 +296,7 @@ struct PadLivePlayerChrome: View {
         case .record:
             PadCardButton(button: button, accessibility: "Record this programme") {
                 touch()
-                let at = Date()
-                guard playback.programme(at: viewing(at))?.start == playback.programme(at: at)?.start else { return }
+                guard playback.canRecord() else { return }
                 busy = true
                 Task {
                     notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
@@ -308,7 +304,8 @@ struct PadLivePlayerChrome: View {
                 }
             }
             // Codex round 2: Record takes the programme on air; rewound into an earlier one (shown on the card), it waits.
-            .disabled(busy || playback.programme(at: viewing(now))?.start != playback.programme(at: now)?.start)
+            .disabled(busy || !playback.canRecord(at: now))
+            .opacity(playback.canRecord(at: now) ? 1 : LiveViewing.waitingOpacity)
         case .lastChannel:
             PadCardButton(button: button, accessibility: "Last channel, \(app.previousChannel?.name ?? "")") {
                 touch(); app.returnToPreviousChannelWithItsGame()

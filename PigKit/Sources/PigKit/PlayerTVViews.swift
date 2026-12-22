@@ -134,6 +134,8 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
     var tones: [PlayerCardButton.Tone] = []
     /// Empty cells held after the last button (item 30: a recording's Go to live place), so the others never move.
     var trailingGap = 0
+    /// The button drawn faint because it cannot be used now (Record while rewound into an earlier programme).
+    var waiting: Int? = nil
     /// 1.12.0 (item 5): words drawn in a button's disc instead of its icon, by position (the Quality button's feed).
     var discs: [Int: String] = [:]
     /// 1.12.0 (item 5): the button whose list is open above the card (tinted).
@@ -149,6 +151,7 @@ struct PlayerInfoCard<Lead: View, Progress: View>: View {
                 PlayerCardButton(icon: item.icon, label: item.label, selected: index == selected,
                                  tone: tones.indices.contains(index) ? tones[index] : .plain,
                                  disc: discs[index], open: index == open)
+                    .opacity(index == waiting ? LiveViewing.waitingOpacity : 1)
                     .cardPlaced(x: grid.buttonLeft(index, of: buttons.count + trailingGap),
                                 y: grid.centreLine - grid.buttonCircle / 2, width: grid.buttonCell,
                                 height: grid.card.maxY - (grid.centreLine - grid.buttonCircle / 2) - PigSpacing.xl,
