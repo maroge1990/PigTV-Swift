@@ -56,12 +56,12 @@ package struct QualityBadge: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous) }
 
     private var text: Color {
-        if chip.accent { return .pigOnAccent }
+        if chip.accent, !onDark { return .pigOnAccent }
         return onDark ? .pigMediaText : .pigSecondary
     }
 
     private var fill: Color {
-        if chip.accent { return .pigAccent }
+        if chip.accent, !onDark { return .pigAccent } // S5: nothing on the player's card is rose at rest
         if !chip.measured { return .clear }
         return onDark ? Color.pigMediaText.opacity(0.22) : .pigRaised
     }

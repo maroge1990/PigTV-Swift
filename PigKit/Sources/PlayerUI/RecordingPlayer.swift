@@ -69,10 +69,10 @@ struct RecordingPlayerView: View {
                     PlayerChromeLayer {
                         // #335: for 8 s after Go to live the way back takes the pill's place (and Select).
                         if chrome == .hidden, let undo = model.goLiveUndo {
-                            PlayerFloatingPill(icon: "arrow.uturn.backward", label: RecordingGoLive.backLabel(undo),
+                            PlayerFloatingPill(label: RecordingGoLive.backLabel(undo),
                                                identifier: "recording.goLiveUndo")
                         } else if chrome == .hidden, model.inBreak != nil {
-                            PlayerFloatingPill(icon: PlayerButtonText.icon(.skipBreak), label: PlayerButtonText.skipBreak,
+                            PlayerFloatingPill(label: PlayerButtonText.skipBreak,
                                                identifier: "recording.skipBreak")
                         }
                         if chrome == .info { infoCard(timeline: model.timeline()) }
