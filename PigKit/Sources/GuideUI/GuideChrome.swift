@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PigState
+import SportCore
 
 /// The chips the data has. Pure; tested (GuideChromeTests).
 /// D-44: an iPhone (compact width) lists what is on now when upright and

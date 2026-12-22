@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 // Codex review of #347 (medium): a recording first made while its game overran stores the rolled capture end as
 // `program_end`, with no `program_end_original`. Cancelling it made the next programme on the channel wait

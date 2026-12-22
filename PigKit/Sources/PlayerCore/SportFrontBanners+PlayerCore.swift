@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportCore
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed board "AgreedTV", motion "AgreedTVMotion"): the Apple TV Sport front
 // page's banner carousel (C-Z), one panel per follow in C-R's order; the current one full width with its neighbours

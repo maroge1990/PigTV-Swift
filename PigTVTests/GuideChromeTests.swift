@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // D-44 (Apple 106): the TV Guide's chips and focus strip.
 final class GuideChromeTests: XCTestCase {

@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 package enum SportSkeletonType {
     #if os(tvOS)

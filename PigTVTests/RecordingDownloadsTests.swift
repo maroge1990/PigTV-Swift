@@ -1,5 +1,13 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// iPad offline downloads: the rules, the manifest on disk, and what the downloads model reads back (no network: the
 /// background session is never made here).

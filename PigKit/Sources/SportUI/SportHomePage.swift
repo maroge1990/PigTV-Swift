@@ -1,6 +1,12 @@
 import Combine
 import SwiftUI
 import UIKit
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 // 1.14.0 (SPEC-sport-home.md; Mock 4, Mock 5 B): the Apple TV and iPad Sport home. Three columns, Catch up, Live now and
 // Coming up, three cards each, one screen with no scrolling; an iPad in portrait stacks them (each section's cards in a

@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerUI
+@testable import SportCore
+@testable import SportUI
 
 // 1.8.0: iPad-only layouts (the Apple TV keeps its own metrics), so these run on the iPad and iPhone simulators only.
 #if os(iOS)

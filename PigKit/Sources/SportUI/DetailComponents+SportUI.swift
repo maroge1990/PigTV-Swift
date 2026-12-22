@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 // Build 28 consistency pass: the parts every detail screen is built from, so
 // Programme, Channel, Schedule, Recording, Search, Jump to… and the sign-in

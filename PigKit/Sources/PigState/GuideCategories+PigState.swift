@@ -1,5 +1,7 @@
 import Combine
 import SwiftUI
+import PigBase
+import SportCore
 
 // TV Guide categories (spec of 12 Dec 2026, C1–C10; server C-AB `guideCategories`): each account orders the provider's
 // categories and hides some from its Guide, on every device signed in to it. The Apple TV shows and hides (Select) and

@@ -1,3 +1,6 @@
+import PigBase
+import SearchCore
+import SportCore
 #if DEBUG
 import Foundation
 import UIKit

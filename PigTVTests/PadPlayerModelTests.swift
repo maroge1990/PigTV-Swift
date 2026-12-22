@@ -1,5 +1,11 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import RecordingsUI
+@testable import SportCore
 
 /// App 1.10.0 (SPEC-1.10.0, iPad parity part 3: the players): the iPad card's grid, the lists' row counts (P6), the
 /// buttons each card has (P2, P3), the Quality circle (P2) and the tap rules (P1). Pure: `PadPlayerModel.swift`.

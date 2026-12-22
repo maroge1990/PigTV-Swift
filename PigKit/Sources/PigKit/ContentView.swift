@@ -1,5 +1,15 @@
 import SwiftUI
 import AVKit
+import GuideUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import RecordingsUI
+import SettingsUI
+import SportCore
+import SportUI
 
 struct ContentView: View {
     @State private var model = AppModel()

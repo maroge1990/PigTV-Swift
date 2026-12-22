@@ -1,5 +1,11 @@
 import Combine
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 #if os(tvOS)
 nonisolated enum GuideCategoryMetrics {

@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // C-Q (server 0379, flag `sportPageNfl`; #21): the NFL page. `GET /api/sports/pages/nfl` answers `{ available,
 // updatedAt, season, weeks, teams, standings }`: the week before the current one and the current one, each game with

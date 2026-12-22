@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import RecordingsCore
+import SportCore
 
 /// The page's choices. Pure; tested.
 nonisolated package enum RecordPlan {

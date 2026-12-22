@@ -1,5 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 // 1.9.0 (iPad parity, part 2; SPEC-1.9.0 G3, G4): the iPad Guide's one-line band (the Category button, then four equal day
 // chips), the Category list card that opens under its button, and Settings › TV Guide › Categories on touch (its Edit

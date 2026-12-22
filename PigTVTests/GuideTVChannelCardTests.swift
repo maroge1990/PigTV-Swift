@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
 
 /// 1.12.0 (item 8, T3 = Q1 B; Fable review 1): the Apple TV's channel card, a pop-up in the 1120 Record family. Before
 /// 1.12.0 the TV pushed the channel page (hero, UP NEXT, the days); the card's view did not exist, so the scans here fail

@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 /// Build 31: the server also lists replays of identifiable games
 /// (`kind: "replay"`); anything else, or no `kind`, is a live event.

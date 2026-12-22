@@ -1,6 +1,10 @@
 import Foundation
 #if canImport(PigKit)
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import SportCore
+@testable import SportUI
 #endif
 
 private struct CheckFailure: Error, CustomStringConvertible {

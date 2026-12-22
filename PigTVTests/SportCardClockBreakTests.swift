@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
 
 /// 1.12.0 (fix 5): the Sport home tiles read "Half" / "End Q1" at a break, not the clock the game stopped on ("Q2 0:00").
 /// The player's clock was fixed in 1.7.1 (L2) but `SportFrontText.cardClock`, which the tiles use, still built period + clock.

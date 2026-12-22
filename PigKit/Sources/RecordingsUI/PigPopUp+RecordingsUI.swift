@@ -1,5 +1,9 @@
 import SwiftUI
 import UIKit
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 /// R4 (Q1 A): what Watch asks on a recording partly watched. A centred card: the title, then two full-width buttons
 /// stacked, Resume (with the position at its end, focused) and Start again. Back closes it; focus goes back to the Watch

@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
 
 // R14: private caches are per server and account, artwork is keyed by
 // canonical URL, fetched once, bounded; Home sees same-id changes.

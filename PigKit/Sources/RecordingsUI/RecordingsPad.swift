@@ -1,4 +1,11 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 // 1.11.0 (iPad parity, SPEC-1.11.0 R1-R7; board S4RecordingsAgreed): the iPad Recordings tab. No banner (R1): a full-width
 // Continue row of the part-watched recordings, newest first, then Latest and Coming up. Every row is the Apple TV's
