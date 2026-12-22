@@ -179,6 +179,43 @@ final class SportUpcomingUITests: XCTestCase {
         attach(app, "452-sport-upcoming-after-record")
     }
 
+    /// The split by area (Codex, 22 Dec): Record over the list keeps what was chosen in it. Its page is drawn by the app's
+    /// root through a hook the list's cover calls (`AppPopUpPages`), so a redraw of the page under it must not start it again:
+    /// the feed chosen stays through a minute's clock change, Back returns inside Record first, then to the list's row.
+    @MainActor
+    func testRecordOverUpcomingKeepsTheChosenFeed() throws {
+        let app = try launch()
+        _ = openUpcoming(app)
+        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "on the Chiefs")
+        XCUIRemote.shared.press(.select)
+        let any = app.descendants(matching: .any)
+        let quality = app.buttons["record.row.quality"]
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "two feeds: Record has its Quality row")
+        let first = quality.label
+        for _ in 0..<6 where !quality.hasFocus { XCUIRemote.shared.press(.up); _ = waitUntil(1) { quality.hasFocus } }
+        for _ in 0..<6 where !quality.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { quality.hasFocus } }
+        XCTAssertTrue(quality.hasFocus, "on Quality: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        let other = app.buttons["record.feed.1"]
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the second feed")
+        for _ in 0..<3 where !other.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { other.hasFocus } }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "choosing returns to Record's main page")
+        let chosen = quality.label
+        XCTAssertNotEqual(chosen, first, "the second feed is chosen")
+        Thread.sleep(forTimeInterval: 65) // the page under it redraws with the clock
+        XCTAssertTrue(quality.exists, "Record is still up")
+        XCTAssertEqual(quality.label, chosen, "the choice stays")
+        attach(app, "split-upcoming-record-draft")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the feeds again")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "Menu goes back inside Record")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "Menu closes Record")
+        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "back on the Chiefs' row: \(focused(app).identifier)")
+    }
+
     /// Mock 7: a press on the weekend opens the sessions panel (focus inside it); Menu closes the panel only, with
     /// focus back on the weekend's row.
     @MainActor
