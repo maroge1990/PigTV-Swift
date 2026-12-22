@@ -349,7 +349,7 @@ nonisolated package enum RecordedRules {
         let lead = tile.lead
         let card = SportHomeRules.catchUpCard(lead, front: front, labels: labels)
         let sport = isSport || !card.sides.isEmpty || card.league != nil || card.sport != nil
-        let corner: SportHomeCorner = tile.isRecording ? .live(status: recordingWord, mark: .recording)
+        let corner: SportHomeCorner = tile.isRecording ? .live(status: recordingWord, mark: nil) // one dot, the red one
             : tile.isGroup ? .length(partsWords(tile)) : .length(card.length)
         let fraction = barFraction(tile, state: state, progress: progress)
         guard sport else {
@@ -744,8 +744,8 @@ nonisolated package enum RecordedRules {
         package var title: String {
             switch self {
             case .startAgain: RecordingActions.startAgain
-            case .watched: RecordingActions.watchedTitle(watched: false)
-            case .unwatched: RecordingActions.watchedTitle(watched: true)
+            case .watched: RecordingActions.watchedLabel(watched: false)
+            case .unwatched: RecordingActions.watchedLabel(watched: true)
             case .delete: "Delete"
             case .selectSeveral: "Select several"
             }
