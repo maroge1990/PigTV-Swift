@@ -162,19 +162,19 @@ final class TopShelfTests: XCTestCase {
 
     func testDiagnosticsLines() throws {
         let noGroup = TopShelfDiagnostics.lines(container: nil)
-        XCTAssertTrue(noGroup.snapshot.contains("no App Group"), noGroup.snapshot)
+        XCTAssertTrue(noGroup.snapshot.hasPrefix("Not working"), noGroup.snapshot)
         let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: container) }
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
         let format: (Date) -> String = { "T\(Int($0.timeIntervalSince1970))" }
         let empty = TopShelfDiagnostics.lines(container: container, format: format)
-        XCTAssertEqual(empty.snapshot, "Not written yet · App Group OK")
+        XCTAssertEqual(empty.snapshot, "Not updated yet")
         XCTAssertTrue(empty.extensionStatus.hasPrefix("Not asked yet"), empty.extensionStatus)
         let entry = TopShelfSnapshot.Entry(id: "a", sourceId: 1, name: "A", number: nil, logo: nil, programmes: [])
         XCTAssertTrue(TopShelfSnapshot(kind: "channels", channels: [entry, entry], savedAt: now).write(container: container))
         XCTAssertTrue(TopShelfExtensionStatus(askedAt: now.addingTimeInterval(60), items: 2, note: "returned 2 items").write(container: container))
         let written = TopShelfDiagnostics.lines(container: container, format: format)
-        XCTAssertEqual(written.snapshot, "Written T1800000000, 2 items, 0 cards rendered · App Group OK")
+        XCTAssertEqual(written.snapshot, "Updated T1800000000, 2 items, 0 pictures")
         XCTAssertEqual(written.extensionStatus, "Last asked T1800000060: returned 2 items")
         XCTAssertEqual(TopShelfExtensionStatus.read(container: container)?.items, 2)
     }
