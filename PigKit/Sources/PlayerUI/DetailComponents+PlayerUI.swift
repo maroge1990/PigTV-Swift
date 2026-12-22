@@ -30,8 +30,11 @@ package struct PigProgressBar: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.pigBorder)
-                Capsule().fill(Color.pigAccent)
-                    .frame(width: max(height, geometry.size.width * min(1, max(0, fraction))))
+                // Nothing watched draws nothing (it drew a rose dot).
+                if fraction > 0 {
+                    Capsule().fill(Color.pigAccent)
+                        .frame(width: max(height, geometry.size.width * min(1, fraction)))
+                }
             }
         }
         .frame(height: height)

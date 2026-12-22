@@ -41,12 +41,13 @@ package struct RecordingDownloadsPage: View {
     package var body: some View {
         List {
             if downloads.manifestUnreadable {
-                ContentUnavailableView("Downloads unavailable", systemImage: "exclamationmark.circle",
-                                       description: Text(RecordingDownloadsText.unreadable))
+                PigEmptyState(title: "Downloads unavailable", text: RecordingDownloadsText.unreadable, identifier: "downloads.unavailable")
+                    .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } else if rows.isEmpty {
-                ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
-                                       description: Text("Download a finished recording from its page to watch it without Wi-Fi."))
+                PigEmptyState(title: "No downloads", text: "Download a finished recording from its page to watch it without Wi-Fi.",
+                              identifier: "downloads.empty")
+                    .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } else {
                 Section {

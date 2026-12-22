@@ -456,7 +456,7 @@ struct BookingOptionsCard: View {
                 ForEach(request.actions) { action in
                     Button { pick(action) } label: {
                         Text(request.titles[action] ?? "")
-                            .foregroundStyle(action == .chooseInstead ? Color.pigText : Color.pigDangerText).lineLimit(1)
+                            .foregroundStyle(action == .stop ? Color.pigDangerText : Color.pigText).lineLimit(1)
                     }
                     .buttonStyle(RecordedRowStyle())
                     .focused($focused, equals: action)
