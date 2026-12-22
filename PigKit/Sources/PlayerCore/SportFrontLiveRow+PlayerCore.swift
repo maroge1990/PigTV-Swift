@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportCore
 
 /// 1.4.0 (D1): the row tile's geometry and words, pure (`SportFrontBannersTests`). `progress` 0 is the tile at rest, 1
 /// open; every value between is one frame of the opening.

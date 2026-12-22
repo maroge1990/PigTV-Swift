@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
 
 /// Codex batch 4 (high): the Guide's "Cancel recording" commits after its 10 s Undo. If another change (a schedule, a
 /// rule) was still in flight then, `cancel` returned at once and no DELETE was sent, though the toast had said

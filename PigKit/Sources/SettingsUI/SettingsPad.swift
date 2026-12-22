@@ -1,4 +1,10 @@
 import SwiftUI
+import GuideUI
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
+import SportUI
 
 // 1.11.0 R9 (iPad): Settings' right side is the live page, edited in place. A deeper step (a sport's page, Add a sport,
 // a sport's Follow search) replaces the right side, with "‹ <where it goes back to>" above it (rose, 14 pt semibold,

@@ -1,5 +1,12 @@
 import SwiftUI
 import Observation
+import GuideUI
+import PigBase
+import PigState
+import PlayerUI
+import RecordingsCore
+import RecordingsUI
+import SportUI
 
 extension View {
     /// The presentation layer's host, at the tab container (LibraryView): the presenter's page as a detail cover.

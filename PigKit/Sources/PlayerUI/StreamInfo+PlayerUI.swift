@@ -1,6 +1,9 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import PigBase
+import PigState
+import PlayerCore
 
 extension PlaybackModel {
     /// The current values for the Labs stream info line. Async because the

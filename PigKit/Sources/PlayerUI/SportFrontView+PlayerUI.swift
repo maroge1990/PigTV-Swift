@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PigState
+import SportCore
 
 /// A team's badge: its logo (a logo-cache path, as channel logos, through the same cache) or a monogram disc in the
 /// league's colour: without a logo, while it loads, and when it fails (C-R, D-39), never an empty disc.

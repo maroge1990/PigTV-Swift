@@ -1,6 +1,8 @@
 import Foundation
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import RecordingsCore
 
 /// 1.11.1 (items 13-14, POPUP-MOTION-SPEC option B "Fade and grow", S16): every iPad pop-up's motion values and the one
 /// pop-up slot, pure (`PigPopUpMotion`, `PigPopUpFlow`). On 1.11.0 neither existed: each pop-up was its own full-screen

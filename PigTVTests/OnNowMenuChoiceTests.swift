@@ -1,6 +1,9 @@
 #if os(iOS)
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SportUI
 
 /// Codex batch 4 (medium): the iPhone's On now menu showed one programme, but choosing an item recomputed "what is on
 /// now" with the clock at that moment, so a menu left open across a programme boundary acted on the next programme

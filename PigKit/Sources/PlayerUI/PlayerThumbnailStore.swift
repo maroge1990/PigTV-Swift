@@ -1,3 +1,7 @@
+import PigBase
+import PlayerCore
+import RecordingsCore
+import SportCore
 #if canImport(UIKit)
 import UIKit
 import Combine

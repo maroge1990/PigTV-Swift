@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // maroge1990/PigTV#203 (D-42 point 5, Mark 1 Nov): while a game's coverage is on air and play starts within about 30
 // minutes, it reads "On air · starts 3:10 pm" with the live dot and Watch, for every sport. The server marks it

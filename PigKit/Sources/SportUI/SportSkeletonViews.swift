@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // Round 50 (9 Dec 2026): the sport pages' shared skeleton views (rules: SportSkeletonModels.swift). The strip heading
 // and its five equal chips, a heading line, a game row of the platform's height (116 pt on the Apple TV, 92 on iPad)

@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SearchCore
+@testable import SearchUI
+@testable import SportCore
 
 // 1.11.0 R8: the iPad Search tab. The field at y 100 under the tab line, the pills 12 below it, the list 12 below them
 // ending above the keyboard (or the page's margin without one); how many rows fit there; what a row opens on the iPad
