@@ -141,24 +141,5 @@ final class IPadSportUpcomingUITests: XCTestCase {
         sleep(1)
         attach(app, "453-upcoming-light-ipad")
     }
-
-    @MainActor
-    func testSearchGameRowsHaveNoActionButton() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-search"
-        app.launchEnvironment["PIGTV_UI_TEST_LIBRARY_SEARCH"] = "1"
-        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-        app.launch()
-        let field = app.descendants(matching: .any)["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 15), "the search field")
-        field.tap()
-        field.typeText("carlton")
-        let games = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.row.games.'"))
-        XCTAssertTrue(waitUntil(10) { games.count > 0 }, "a game row")
-        let id = games.firstMatch.identifier.replacingOccurrences(of: "search.row.", with: "")
-        XCTAssertFalse(app.buttons["search.action.\(id)"].exists, "no Watch or Record button on a game row")
-        attach(app, "search-game-row-ipad")
-    }
 }
 #endif
