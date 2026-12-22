@@ -75,7 +75,7 @@ cp Tools/render-launch.swift "$tmp/main.swift"
 # roots only, Codex R1).
 layout=$(ls PigTV/BrandLayout.swift PigKit/Sources/PigBase/BrandLayout.swift 2>/dev/null || true)
 [ "$(printf '%s\n' "$layout" | grep -c .)" = 1 ] || { echo "sync-brand: BrandLayout.swift must be in exactly one source folder: $layout" >&2; exit 1; }
-swiftc -O "$layout" "$tmp/main.swift" -o "$tmp/render-launch"
+swiftc -O -package-name pigkit "$layout" "$tmp/main.swift" -o "$tmp/render-launch"
 mkdir -p "$assets/LaunchBrand.imageset"
 rm -f "$assets/LaunchBrand.imageset"/*.png
 "$tmp/render-launch" "$src/mark.svg" "$assets/LaunchBrand.imageset"

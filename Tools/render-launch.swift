@@ -4,7 +4,7 @@
 // Not run by hand: Tools/sync-brand.sh compiles it together with PigTV/BrandLayout.swift (the same numbers the SwiftUI
 // splash uses) and runs it:
 //   <tmp>/main.swift is a copy of this file (swiftc wants top-level code in main.swift)
-//   swiftc -O PigTV/BrandLayout.swift <tmp>/main.swift -o <tmp>/render-launch
+//   swiftc -O -package-name pigkit PigKit/Sources/PigBase/BrandLayout.swift <tmp>/main.swift -o <tmp>/render-launch
 //   <tmp>/render-launch <mark.svg> <LaunchBrand.imageset>
 //
 // Sizes follow the old LaunchBrand: tv @2x, phone @2x and @3x. The layout square S is 1080 pt on tvOS, 600 pt elsewhere
