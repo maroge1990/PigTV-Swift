@@ -186,7 +186,7 @@ nonisolated struct LossyList<Element: Decodable & Sendable>: Decodable, Sendable
     }
 }
 
-private extension KeyedDecodingContainer {
+extension KeyedDecodingContainer {
     /// A string that may arrive as a number (ids).
     nonisolated func decodeLenientString(_ key: Key) throws -> String {
         if let text = try? decode(String.self, forKey: key) { return text }

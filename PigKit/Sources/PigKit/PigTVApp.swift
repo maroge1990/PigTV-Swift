@@ -24,6 +24,7 @@ public struct PigTVApp: App {
     public init() {
         _ = AVPlayerViewController.self
         TabBarStyle.apply()
+        AppPopUpPages.install()
     }
     #endif
 
