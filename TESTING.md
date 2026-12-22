@@ -64,6 +64,11 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   decoding; `SportModelTests`: the model against the fake server, `live`/`soon`; `SportsGameTests`: the game labels the front page draws), `TopShelfTests` and `TopShelfCardTests`
   (snapshot storage, App Group paths, the extension's entry point, card layout and file names, diagnostics).
 
+- `*JourneyRulesTests` (Dec 2026): what a page shows and what a press does, on the real page in a window inside the
+  unit-test host (`Support/HostedScreen.swift` reads its accessibility tree: the same names and words a UI test reads, in
+  under a second instead of a launch). They replace UI tests that checked content and presses. Focus, holds, drags, Menu and
+  anything the system draws cannot be checked there and stay UI tests. **A new check starts here; it is a UI test only if it needs the remote's focus or a gesture.**
+
 **UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideGridNavigationUITests`,
 `RecordingsUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
 appearance: `BrandDepthUITests`, `TabFlashUITests`, `BrandSplashUITests`, `TopShelfCardsUITests`, `PigTVUITests`,
@@ -108,6 +113,9 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `GuideGridNavigationUITests`: the UIKit guide's remote navigation, Now/Earlier/Later, long-press menu, focus after details;
   build 33: moving right past 24 h reaches real next-day programmes instead of stalling (`GuideFixtures.forwardHorizon`, 26 h
   of offline fixture data, no server needed).
+- `GuideJourneysUITests`, `RecordingsJourneysUITests`, `SportJourneysUITests` (Dec 2026, shared steps in `TVJourney.swift`):
+  the Apple TV remote's focus and holds, several steps to one launch. A class here must say `: XCTestCase` itself, or
+  `Tools/test-impact.py` never sees it.
 - `RecordPageUITests` (Apple 114, push tier): the record page on the `record`, `record-sport` and `record-change`
   fixtures (#358: What, the Channel page best first, Extra time's left/right steppers, Set to record's Done and Cancel
   recording with Undo); `TouchLayoutUITests` draws each page on iPhone and iPad. `RecordPageTests` and `RecordSheetTests`
