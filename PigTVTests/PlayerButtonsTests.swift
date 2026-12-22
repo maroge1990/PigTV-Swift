@@ -1,6 +1,13 @@
 import XCTest
 import SwiftUI
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #58, #308, #369 (option B, Mark, 23 Nov 2026): the players' buttons. Time moves on the progress bar (Start over at its
 // start, Skip break and Go to live at its end), the rest in one row in a fixed order; on the Apple TV the remote moves

@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 /// Server 1046 (`recordingWatchedFlag`): the flag alone; the server keeps the position it has.
 nonisolated package struct RecordingWatchedFlagBody: Codable, Equatable, Sendable {

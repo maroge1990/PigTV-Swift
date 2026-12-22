@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // Round 50 (9 Dec 2026, the sport build spec §1; consistency rules 1–12, 17, 29, 36, 47, 51): every sport page is one
 // skeleton: the sport's title and league pills, a strip of up to five periods (matchweeks, Test days, F1 sessions,

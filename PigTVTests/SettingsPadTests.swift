@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// 1.11.0 R9 (iPad Settings): the menu's rows with a value line each, the TV Guide's categories in two columns, and a
 /// deeper step drawn in place of the right side with a back link above it.

@@ -1,7 +1,7 @@
 import XCTest
 import SwiftUI
 import Combine
-@testable import PigKit
+@testable import PigBase
 
 // Audit F4: nothing under the full-screen player keeps polling.
 final class WhileVisibleTests: XCTestCase {

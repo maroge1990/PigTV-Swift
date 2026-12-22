@@ -1,4 +1,6 @@
 import Foundation
+import PigBase
+import SportCore
 
 // 1.12.0 (item 4, T17; SPEC-1.12.0 tuning-screen TC1-TC4, decided 15 Dec 2026): the tuning card shows the game, not the
 // channel. One card, two contents: a play from Sport whose game is in the cached Sport answer draws the game

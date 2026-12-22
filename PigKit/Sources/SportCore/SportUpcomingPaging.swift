@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 // #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season. `GET sports/upcoming` answers a
 // page at a time, in start order: the near window (`/front`'s own cards, with their channels and recording state), then

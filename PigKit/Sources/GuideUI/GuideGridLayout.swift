@@ -1,4 +1,6 @@
 import UIKit
+import GuideCore
+import PigBase
 
 // A2.1: data and layout for the UIKit guide grid. Section = channel row;
 // item 0 = the pinned channel tile; items 1…n = programmes by time (or one

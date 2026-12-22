@@ -1,4 +1,9 @@
 import SwiftUI
+import GuideUI
+import PigBase
+import PigState
+import RecordingsUI
+import SportUI
 
 /// The app-level Search page (`AppPresentation.search`), with its own stack for the pages a result opens.
 struct AppSearchHost: View {

@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import SwiftUI
+import PigBase
 
 /// Audit R11: predictive channel warming, client side. When the server's
 /// admin turned "Warm the next channel" on (`warmingEnabled`), the player asks it to start the stream of the channel

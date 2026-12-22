@@ -1,4 +1,12 @@
 import SwiftUI
+import GuideUI
+import PigBase
+import PigState
+import PlayerCore
+import RecordingsUI
+import SearchCore
+import SportCore
+import SportUI
 
 // Build 2 D5/D8 (#57): Search is its own tab on the Apple TV (Sport · TV Guide · Recordings · Search · Settings). The
 // system search field and keyboard (`.searchable`, so dictation and the Remote app work), then filter pills (All · Teams ·

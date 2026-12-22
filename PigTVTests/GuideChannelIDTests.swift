@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
 
 /// maroge1990/PigTV#360 (G8): a guide row's `id` ("sourceId:rawID") is the grid's hot key (its store, every apply's diff,
 /// focus restore). It is made once with the row, not rebuilt on every read, and the wire format and the saved guide cache

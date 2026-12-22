@@ -1,6 +1,13 @@
 import XCTest
 import SwiftUI
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 // sport-followed-redesign (8 Dec 2026): the Apple TV Sport front page's banners (C-Z) and the rows under them.
 // `sport-front-banners.json` is shaped as the server's `GET /api/sports/front/banners` (C-Z): Oscar Piastri (a driver,

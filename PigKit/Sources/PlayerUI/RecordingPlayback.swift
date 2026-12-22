@@ -1,6 +1,11 @@
 import SwiftUI
 import AVKit
 import Combine
+import PigBase
+import PigState
+import PlayerCore
+import RecordingsCore
+import SportCore
 
 // Server playback contract: authenticated MP4 under /api/recordings/.
 // Capable servers prepare asynchronously; APIClient owns bounded polling.

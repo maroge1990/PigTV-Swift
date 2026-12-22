@@ -1,4 +1,6 @@
 import Foundation
+import PigBase
+import SportCore
 
 /// One programme found: keyed by the channel's id and the programme's start (stable across refreshes).
 nonisolated package struct GuideSearchHit: Identifiable, Equatable, Sendable {

@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportUI
 
 /// R9: Settings › TV Guide on the iPad: the categories in two columns. The left column takes the first half (one more when
 /// odd), the right the rest, each top to bottom, so the order reads down the left and then down the right. Pure.

@@ -1,4 +1,11 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 // 1.17.0 (BRIEF-1.17.0, Mocks 12-18): Recordings › Recorded on the Apple TV and the iPad. The header ("Recordings" and
 // the section strip Recorded / Scheduled N / Recurring N, the filter pill at the right), then Continue watching (partly

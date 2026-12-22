@@ -1,6 +1,11 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import SportCore
+@testable import SportUI
 
 /// Round 50: the sport skeleton's pure rules (SportSkeletonModels.swift, SportFixtureSkeletonRules): nine and "All N"
 /// (rule 47), the chip status (rule 2), the heading's counts, the recording mark's kind (rule 14), the strip without the

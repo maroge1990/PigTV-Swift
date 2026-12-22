@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
 
 // A2.1: the UIKit guide grid's layout and navigation maths.
 final class GuideGridMathTests: XCTestCase {
@@ -182,7 +184,7 @@ final class GuideGridMathTests: XCTestCase {
     }
 
     func testRowFilter() {
-        let sports = Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 2)
+        let sports = PigBase.Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 2)
         let a = GuideChannel(rawID: "a", sourceId: 1, name: "Alpha Sport", logo: nil, category: "sports", programmes: [], stableId: "x")
         let b = GuideChannel(rawID: "b", sourceId: 1, name: "Beta News", logo: nil, category: "news", programmes: [])
         let a2 = GuideChannel(rawID: "a2", sourceId: 1, name: "Alpha Sport HD", logo: nil, category: "sports", programmes: [], stableId: "x")
