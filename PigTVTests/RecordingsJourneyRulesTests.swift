@@ -44,8 +44,18 @@ final class RecordingsJourneyRulesTests: XCTestCase {
             .buttonStyle(PigSecondaryButtonStyle())
             .overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) })
         self.screen = screen
-        try await screen.find(fixture.section == .recorded ? "recorded" : "\(fixture.section.rawValue).section")
+        try await screen.until("\(fixture.section.rawValue) did not open") { shows(fixture.section, on: screen) }
         return (screen, browse)
+    }
+
+    /// The section is up. A full Scheduled or Recurring is a system scroll view, whose own name (`scheduled.section`) UI
+    /// automation reads but a test inside the app does not always get, so its first heading counts too.
+    private func shows(_ section: RecordedRules.Section, on screen: HostedScreen) -> Bool {
+        switch section {
+        case .recorded: screen.exists("recorded")
+        case .scheduled: screen.exists("scheduled.section") || !screen.identifiers(startingWith: "scheduled.day.").isEmpty
+        case .recurring: screen.exists("recurring.section") || !screen.identifiers(startingWith: "recurring.group.").isEmpty
+        }
     }
 
     /// Presses the control on screen with `identifier`.
@@ -87,7 +97,7 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         XCTAssertTrue(counts.hasPrefix("Newest first · ") && counts.contains("titles") && counts.contains("recordings"), counts)
 
         try await press(screen, "recordings.section.scheduled")
-        try await screen.find("scheduled.section", "the Scheduled pill did not show Scheduled")
+        try await screen.until("the Scheduled pill did not show Scheduled") { shows(.scheduled, on: screen) }
         try await screen.find("scheduled.row.90", "the series booking")
         XCTAssertFalse(screen.exists("recorded.filter"), "the filter is Recorded's alone")
     }

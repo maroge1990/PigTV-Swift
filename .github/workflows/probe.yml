@@ -31,38 +31,6 @@ jobs:
             grep -E "error:" build.log | sort -u | head -20 || true
             python3 .github/scripts/test-times.py "$1" "$1.xcresult" || tail -40 build.log
           }
-          # The eight tests themselves, with the reader's failure message carrying each object's class, name both ways and
-          # whether it is a view (changed in this checkout only).
-          python3 - <<'PY'
-          p = "PigTVTests/Support/HostedScreen.swift"
-          t = open(p).read()
-          a = "    var summary: String { "
-          assert a in t
-          t = t.replace(a, """    var tree: String {
-                  var lines: [String] = [], kept: [NSObject] = [], seen = Set<ObjectIdentifier>()
-                  func walk(_ object: NSObject, _ depth: Int) {
-                      guard seen.insert(ObjectIdentifier(object)).inserted else { lines.append("TREE " + String(repeating: "  ", count: depth) + "again \\(type(of: object))"); return }
-                      kept.append(object)
-                      let key = object.responds(to: Selector(("accessibilityIdentifier"))) ? object.value(forKey: "accessibilityIdentifier") as? String ?? "nil" : "none"
-                      let cast = object is UIAccessibilityIdentification
-                      let view = (object as? UIView).map { "hidden=\\($0.isHidden) alpha=\\($0.alpha)" } ?? "node"
-                      lines.append("TREE " + String(repeating: "  ", count: depth) + String(String(describing: type(of: object)).prefix(40)) + " key=\\(key) cast=\\(cast) axhidden=\\(object.accessibilityElementsHidden) \\(view) listed=\\(object.accessibilityElements?.count ?? -1)")
-                      var children: [NSObject] = []
-                      if let listed = object.accessibilityElements { children = listed.compactMap { $0 as? NSObject } }
-                      else {
-                          let count = object.accessibilityElementCount()
-                          if count != NSNotFound, count > 0 { children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject } }
-                      }
-                      if let view = object as? UIView { children += view.subviews }
-                      for child in children { walk(child, depth + 1) }
-                  }
-                  walk(window, 0)
-                  return withExtendedLifetime(kept) { lines.joined(separator: "\\n") }
-              }
-
-              var summary: String { print(tree); return """, 1)
-          open(p, "w").write(t)
-          PY
           # A press on an Upcoming row after a hold on it, and without one.
           cat > PigTVUITests/ProbePressUITests.swift <<'SWIFT'
           #if os(tvOS)
@@ -70,25 +38,28 @@ jobs:
           extension SportJourneysUITests {
               @MainActor
               func testProbeAPressAfterAHold() throws {
+                  var said: [String] = []
+                  continueAfterFailure = true
+                  defer { XCTFail(said.joined(separator: " | ")) }
                   for held in [true, false] {
                       let app = try launchSportHome { games, now in Self.chiefsToCome(&games, now) }
                       openUpcoming(app)
                       let chiefs = element(app, "sport.upcoming.row.\(JourneyGame.chiefs)"), record = element(app, "record.page")
-                      XCTAssertTrue(waitUntil(5) { chiefs.hasFocus })
+                      walk(app, to: chiefs, onPage: { $0.hasPrefix("sport.upcoming.") })
                       if held {
                           XCUIRemote.shared.press(.select, forDuration: 1.5)
                           Thread.sleep(forTimeInterval: 1)
                       }
                       press(.select)
-                      print("PROBE held=\(held) first opened=\(record.waitForExistence(timeout: 5))")
+                      said.append("PROBE held=\(held) first opened=\(record.waitForExistence(timeout: 5))")
                       Thread.sleep(forTimeInterval: 0.5)
                       press(.menu)
-                      print("PROBE held=\(held) closed=\(record.waitForNonExistence(timeout: 5)) back=\(waitUntil(5) { chiefs.hasFocus })")
+                      said.append("PROBE held=\(held) closed=\(record.waitForNonExistence(timeout: 5)) back=\(waitUntil(5) { chiefs.hasFocus })")
                       for n in 1...3 {
                           Thread.sleep(forTimeInterval: 2)
                           press(.select)
                           let opened = record.waitForExistence(timeout: 4)
-                          print("PROBE held=\(held) later press \(n) opened=\(opened) focus=\(focusedID(app))")
+                          said.append("PROBE held=\(held) later press \(n) opened=\(opened) focus=\(focusedID(app))")
                           if opened { break }
                       }
                       app.terminate()
@@ -98,6 +69,4 @@ jobs:
           #endif
           SWIFT
           run press -only-testing:PigTVUITests/SportJourneysUITests/testProbeAPressAfterAHold
-          grep -oE "PROBE .*" build.log || true
-          run eight -only-testing:PigTVTests/RecordingsJourneyRulesTests
-          grep -oE "TREE .*" build.log | cut -c1-200 | head -160 || true
+          grep -oE "PROBE .*" build.log | head -3 || true
