@@ -10,26 +10,26 @@ import Combine
 // from `/front`. The Sport home's Coming up lane is unchanged (its near window from `/front`).
 
 /// One item of `GET sports/upcoming`: a C-O card and what C-AC adds (`source`, `listed`, `timeValid`).
-nonisolated struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendable {
-    enum Source: String, Equatable, Sendable {
+nonisolated package struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendable {
+    package enum Source: String, Equatable, Sendable {
         case scoreboard, schedule, calendar
     }
 
-    let game: SportsGame
+    package let game: SportsGame
     /// Absent or unknown: a near-window card (`scoreboard`).
-    let source: Source
+    package let source: Source
     /// The guide lists an airing (`channels` not empty).
-    let listed: Bool
+    package let listed: Bool
     /// False when ESPN gives only the day (time to be decided): the date alone is shown.
-    let timeValid: Bool
+    package let timeValid: Bool
 
-    var id: String { game.id }
+    package var id: String { game.id }
 
     /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false), no record or watch
     /// action, until listings exist.
-    var planned: Bool { source != .scoreboard }
+    package var planned: Bool { source != .scoreboard }
 
-    init(game: SportsGame, source: Source = .scoreboard, listed: Bool? = nil, timeValid: Bool = true) {
+    package init(game: SportsGame, source: Source = .scoreboard, listed: Bool? = nil, timeValid: Bool = true) {
         self.game = game
         self.source = source
         self.listed = listed ?? !game.channels.isEmpty
@@ -64,7 +64,7 @@ nonisolated struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendab
     /// A full C-O card decodes as one; a schedule or calendar card, which leaves out what only a scoreboard card has
     /// (progress, availability, airings, competitor ids), is built from what it has. Unknown or missing optional fields
     /// never fail the item; one without an id, a league or a start does (the page skips it).
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         source = ((try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil).flatMap(Source.init(rawValue:)) ?? .scoreboard
         timeValid = ((try? c.decodeIfPresent(Bool.self, forKey: .timeValid)) ?? nil) ?? true
@@ -105,18 +105,18 @@ nonisolated struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendab
 }
 
 /// One page of `GET sports/upcoming`: `{ now, timezone, spoilerFree, horizon, complete, items, nextCursor }`.
-nonisolated struct SportUpcomingPage: Decodable, Equatable, Sendable {
-    var now: Double? = nil
-    var timezone: String? = nil
+nonisolated package struct SportUpcomingPage: Decodable, Equatable, Sendable {
+    package var now: Double? = nil
+    package var timezone: String? = nil
     /// The end of the near window (ms).
-    var horizon: Double? = nil
+    package var horizon: Double? = nil
     /// False when a season schedule or calendar could not be read: some games may be missing.
-    var complete: Bool = true
-    var items: [SportUpcomingItem] = []
+    package var complete: Bool = true
+    package var items: [SportUpcomingItem] = []
     /// The next page's cursor (opaque), nil on the last page.
-    var nextCursor: String? = nil
+    package var nextCursor: String? = nil
 
-    init(items: [SportUpcomingItem], nextCursor: String? = nil, complete: Bool = true) {
+    package init(items: [SportUpcomingItem], nextCursor: String? = nil, complete: Bool = true) {
         self.items = items
         self.nextCursor = nextCursor
         self.complete = complete
@@ -124,7 +124,7 @@ nonisolated struct SportUpcomingPage: Decodable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case now, timezone, horizon, complete, items, nextCursor }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         now = (try? c.decodeIfPresent(Double.self, forKey: .now)) ?? nil
         timezone = (try? c.decodeIfPresent(String.self, forKey: .timezone)) ?? nil
@@ -137,17 +137,17 @@ nonisolated struct SportUpcomingPage: Decodable, Equatable, Sendable {
 
 /// What a page is asked for: Following or All events, and a followed team's name (`team=`, as the account's follows
 /// give it) when the team filter names one.
-nonisolated struct SportUpcomingQuery: Equatable, Hashable, Sendable {
-    var scope: SportScheduleRules.Scope
-    var team: String? = nil
+nonisolated package struct SportUpcomingQuery: Equatable, Hashable, Sendable {
+    package var scope: SportScheduleRules.Scope
+    package var team: String? = nil
     /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home's probe asks for 1.
-    var limit: Int? = nil
+    package var limit: Int? = nil
     /// #437 (Codex R1, medium): `league=`, the canonical league (C-U) of the team's follow, when the league filter names
     /// one (`SportUpcomingPaging.teamQuery`).
-    var league: String? = nil
+    package var league: String? = nil
 
     /// The route's query: `scope`, `league` and `team` when set, `limit` when set, `cursor` for a page after the first.
-    func items(cursor: String?) -> [URLQueryItem] {
+    package func items(cursor: String?) -> [URLQueryItem] {
         var out = [URLQueryItem(name: "scope", value: scope.rawValue)]
         if let league { out.append(URLQueryItem(name: "league", value: league)) }
         if let team { out.append(URLQueryItem(name: "team", value: team)) }
@@ -155,36 +155,43 @@ nonisolated struct SportUpcomingQuery: Equatable, Hashable, Sendable {
         if let cursor { out.append(URLQueryItem(name: "cursor", value: cursor)) }
         return out
     }
+
+    package init(scope: SportScheduleRules.Scope, team: String? = nil, limit: Int? = nil, league: String? = nil) {
+        self.scope = scope
+        self.team = team
+        self.limit = limit
+        self.league = league
+    }
 }
 
 /// The paging's pure rules (`SportUpcomingPagingTests`).
-nonisolated enum SportUpcomingPaging {
+nonisolated package enum SportUpcomingPaging {
     /// The route (C-AC), under `/api`.
-    static let path = "sports/upcoming"
+    package static let path = "sports/upcoming"
 
     /// The quiet line under the list when `complete` is false.
-    static let incompleteWords = "Some games could not be loaded"
+    package static let incompleteWords = "Some games could not be loaded"
 
     /// #437 (Codex R1, high): the Sport home's question when its near window has nothing coming up (`comingUp`, the
     /// Coming up lane's count from `/front`): Following's first page, one item, so an account with nothing in the next
     /// 72 hours but games or race weekends later in the season (F1 between race weekends) keeps the Coming up lane and
     /// its button into Upcoming. Nil when the lane has cards (its button is there already).
-    static func probe(comingUp: Int) -> SportUpcomingQuery? {
+    package static func probe(comingUp: Int) -> SportUpcomingQuery? {
         comingUp == 0 ? SportUpcomingQuery(scope: .following, limit: 1) : nil
     }
 
     /// The probe's answer: Upcoming holds something later in the season.
-    static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
+    package static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
 
     /// #437 (Codex R2, high): the probe's identity: its query and the `/front` answer it was asked for (`updatedAt`, set
     /// by each successful refresh), so every refresh while the near window stays empty asks again (a probe that failed
     /// is never the last word). Nil when the lane has cards.
-    static func probe(comingUp: Int, refreshedAt: Date?) -> SportUpcomingProbe? {
+    package static func probe(comingUp: Int, refreshedAt: Date?) -> SportUpcomingProbe? {
         probe(comingUp: comingUp).map { SportUpcomingProbe(query: $0, refreshedAt: refreshedAt) }
     }
 
     /// #437 (Codex R2, high): what the Sport home's probe heard.
-    enum ProbeAnswer: Equatable, Sendable {
+    package enum ProbeAnswer: Equatable, Sendable {
         /// A page came (its items and `complete` decide).
         case page(SportUpcomingPage)
         /// 404: the route is not there (an older server).
@@ -196,7 +203,7 @@ nonisolated enum SportUpcomingPaging {
     /// #437 (Codex R2, high): on a server with `sportUpcoming`, Upcoming's entry (Coming up and its "All coming up"
     /// button) stays unless the server said for certain there is nothing: a page with no items that is complete, or a
     /// 404. A failure, or an empty page with `complete: false` (a season could not be read), keeps it.
-    static func keepsEntry(_ answer: ProbeAnswer) -> Bool {
+    package static func keepsEntry(_ answer: ProbeAnswer) -> Bool {
         switch answer {
         case .page(let page): return holdsLater(page) || !page.complete
         case .missing: return false
@@ -206,7 +213,7 @@ nonisolated enum SportUpcomingPaging {
 
     /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
     /// is never listed twice).
-    static func merged(_ earlier: [SportUpcomingItem], _ page: [SportUpcomingItem]) -> [SportUpcomingItem] {
+    package static func merged(_ earlier: [SportUpcomingItem], _ page: [SportUpcomingItem]) -> [SportUpcomingItem] {
         var seen = Set(earlier.map(\.id))
         var out = earlier
         for item in page where seen.insert(item.id).inserted { out.append(item) }
@@ -216,14 +223,14 @@ nonisolated enum SportUpcomingPaging {
     /// The follow name the server's `team=` takes for a team the filter names (a competitor's name, "Packers"): the
     /// account's follow in the same league with that name, else with the same logo, else the one follow there whose name
     /// holds it ("Green Bay Packers"). Nil when the team is not followed (the filter then works on the loaded pages).
-    static func followName(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> String? {
+    package static func followName(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> String? {
         follow(team: team, games: games, follows: follows)?.name
     }
 
     /// The account's follow behind `followName`, with its league. Codex R1 (medium): nil too when the name is a side in
     /// more than one league among `games` (two leagues' "Panthers"): which follow is meant cannot be told, so the filter
     /// works on the loaded pages (`teamQuery` narrows `games` to the chosen sport and league first).
-    static func follow(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> SportFront.Follow? {
+    package static func follow(team: String, games: [SportsGame], follows: [SportFront.Follow]) -> SportFront.Follow? {
         let playing = games.filter { game in game.competitors.contains { $0.name == team } }
         guard Set(playing.map(\.league)).count == 1 else { return nil }
         for game in playing {
@@ -241,7 +248,7 @@ nonisolated enum SportUpcomingPaging {
     /// of the chosen sport and league only (never another league's side of the same name), the follow's own name as
     /// `team=`, and its league as `league=` when the league filter names one. Nil when no team is chosen or it is not
     /// (or not unambiguously) followed: the filter then works on the scope's pages.
-    static func teamQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter, rows: [SportScheduleRules.Row],
+    package static func teamQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter, rows: [SportScheduleRules.Row],
                           follows: [SportFront.Follow]) -> SportUpcomingQuery? {
         guard let team = filter.team else { return nil }
         let within = SportScheduleRules.filtered(rows, SportScheduleRules.Filter(sport: filter.sport, league: filter.league))
@@ -252,13 +259,13 @@ nonisolated enum SportUpcomingPaging {
 
 extension SportUpcomingPaging {
     /// An older server: the route is not there.
-    @MainActor static func isMissing(_ error: Error) -> Bool {
+    @MainActor package static func isMissing(_ error: Error) -> Bool {
         if case .http(404)? = error as? PigTVError { return true }
         return false
     }
 
     /// A cursor the server no longer takes (400 `badCursor`; a GET's 400 reaches here as `http(400)`).
-    @MainActor static func isBadCursor(_ error: Error) -> Bool {
+    @MainActor package static func isBadCursor(_ error: Error) -> Bool {
         if case .http(400)? = error as? PigTVError { return true }
         if case .serverMessage(_, status: 400)? = error as? PigTVError { return true }
         return false
@@ -266,7 +273,7 @@ extension SportUpcomingPaging {
 
     /// #437 (Codex R2, high): asks the probe's page and says what was heard; nil when the ask was cancelled (a newer
     /// probe has the answer).
-    @MainActor static func probeAnswer(_ query: SportUpcomingQuery, fetch: SportUpcomingLoader.Fetch) async -> ProbeAnswer? {
+    @MainActor package static func probeAnswer(_ query: SportUpcomingQuery, fetch: SportUpcomingLoader.Fetch) async -> ProbeAnswer? {
         do {
             return .page(try await fetch(query, nil))
         } catch {
@@ -277,20 +284,20 @@ extension SportUpcomingPaging {
 }
 
 /// #437 (Codex R2, high): the Sport home's probe task identity (`SportUpcomingPaging.probe(comingUp:refreshedAt:)`).
-nonisolated struct SportUpcomingProbe: Hashable, Sendable {
-    let query: SportUpcomingQuery
+nonisolated package struct SportUpcomingProbe: Hashable, Sendable {
+    package let query: SportUpcomingQuery
     /// When the `/front` answer on screen arrived (`SportFrontModel.updatedAt`).
-    let refreshedAt: Date?
+    package let refreshedAt: Date?
 }
 
 /// #437 (Codex R1, medium): what the list's load-more trigger is keyed by: the query and the cursor it asks for next, so
 /// a page that adds nothing new (only cards already listed) but moves the cursor on still asks for the next one.
-nonisolated struct SportUpcomingMoreKey: Hashable, Sendable {
-    let query: SportUpcomingQuery
-    let cursor: String
+nonisolated package struct SportUpcomingMoreKey: Hashable, Sendable {
+    package let query: SportUpcomingQuery
+    package let cursor: String
     /// Codex fix check (medium): which first page this cursor came from, so a restarted list whose new first page gives
     /// the same opaque cursor back still asks for it (the trigger's identity changes with every first page that lands).
-    var revision: Int = 0
+    package var revision: Int = 0
 }
 
 /// Upcoming's pages for one query (`SportUpcomingCard` keeps one for its scope and one for a followed team): the first
@@ -299,12 +306,12 @@ nonisolated struct SportUpcomingMoreKey: Hashable, Sendable {
 /// once per query. Codex R1 (medium): a cursor already asked for ends the paging (never a loop); a later page that fails
 /// is `moreFailed` (the list's Try again, `retryMore`); a later page's 404 is `fallback` too.
 @MainActor
-final class SportUpcomingLoader: ObservableObject {
-    enum Phase: Equatable, Sendable {
+final package class SportUpcomingLoader: ObservableObject {
+    package enum Phase: Equatable, Sendable {
         case idle, loading, loaded, fallback, failed
     }
 
-    typealias Fetch = @MainActor (SportUpcomingQuery, String?) async throws -> SportUpcomingPage
+    package typealias Fetch = @MainActor (SportUpcomingQuery, String?) async throws -> SportUpcomingPage
 
     @Published private(set) var phase: Phase
     @Published private(set) var items: [SportUpcomingItem] = []
@@ -518,7 +525,7 @@ nonisolated extension SportScheduleRules {
     /// Upcoming from the server's pages: the near window's cards as `rows(_:cards:…)` lists them (the front page's own
     /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row; All events'
     /// guide events), then each season-schedule and calendar card as a planned row. Soonest first.
-    static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame], events: [SportEvent],
+    package static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame], events: [SportEvent],
                      context: Context, mark: (SportsGame) -> PigRecordingState?,
                      eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
         let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -549,7 +556,7 @@ nonisolated extension SportScheduleRules {
     /// A season-schedule card (the day and its time, the day alone when the time is to be decided) or a calendar card
     /// (the event's name, its first day, its dates under the title). No sessions, no mark: nothing to record until it is
     /// listed.
-    static func plannedRow(_ item: SportUpcomingItem, context: Context) -> Row? {
+    package static func plannedRow(_ item: SportUpcomingItem, context: Context) -> Row? {
         guard item.planned, let base = row([item.game], context: context, mark: { _ in nil }) else { return nil }
         let game = item.game
         let when = SportHomeRules.when(game.start, calendar: context.calendar)
@@ -574,24 +581,24 @@ nonisolated extension SportScheduleRules {
 /// #437 (T3): Upcoming's pages for the UI tests, offline: PIGTV_UI_TEST_UPCOMING_JSON (base64) is
 /// `{ "<scope>": [page, …], "<scope>|team:<follow name>": [page, …] }`, each page's `nextCursor` the next page's index
 /// ("1", "2") or null. A query with no key answers 404 (an older server: today's Upcoming).
-enum SportUpcomingFixture {
-    static let pages: [String: [SportUpcomingPage]]? = {
+package enum SportUpcomingFixture {
+    package static let pages: [String: [SportUpcomingPage]]? = {
         guard let base64 = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_JSON"],
               let data = Data(base64Encoded: base64) else { return nil }
         return try? JSONDecoder().decode([String: [SportUpcomingPage]].self, from: data)
     }()
 
     /// PIGTV_UI_TEST_UPCOMING_TEAM: Upcoming opens with this team chosen in its team filter.
-    static let team: String? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
+    package static let team: String? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_TEAM"].flatMap { $0.isEmpty ? nil : $0 }
 
     /// `<scope>`, `<scope>|team:<name>`, or with a league `<scope>|league:<league>|team:<name>` (the probe's `limit`
     /// answers the same pages).
-    static func key(_ query: SportUpcomingQuery) -> String {
+    package static func key(_ query: SportUpcomingQuery) -> String {
         let league = query.league.map { "|league:\($0)" } ?? ""
         return query.team.map { "\(query.scope.rawValue)\(league)|team:\($0)" } ?? query.scope.rawValue + league
     }
 
-    static func page(_ query: SportUpcomingQuery, cursor: String?) throws -> SportUpcomingPage {
+    package static func page(_ query: SportUpcomingQuery, cursor: String?) throws -> SportUpcomingPage {
         guard let list = pages?[key(query)] else { throw PigTVError.http(404) }
         let index = cursor.flatMap { Int($0) } ?? 0
         guard list.indices.contains(index) else { throw PigTVError.http(400) }

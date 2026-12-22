@@ -18,46 +18,46 @@ private extension KeyedDecodingContainer {
 }
 
 /// The C-V leagues (C-U): anything else is a 400.
-nonisolated enum SportEventLeagues {
-    static let all: Set<String> = ["Grand Slams", "ATP Tour", "WTA Tour", "Majors", "PGA Tour", "DP World Tour", "LIV", "LPGA",
+nonisolated package enum SportEventLeagues {
+    package static let all: Set<String> = ["Grand Slams", "ATP Tour", "WTA Tour", "Majors", "PGA Tour", "DP World Tour", "LIV", "LPGA",
                                    "UFC", "IndyCar", "NASCAR"]
 }
 
-nonisolated struct SportEventsPage: Decodable, Equatable, Sendable {
-    struct Winner: Decodable, Equatable, Sendable {
-        var name: String
-        var race: String?
-        var date: Double?
+nonisolated package struct SportEventsPage: Decodable, Equatable, Sendable {
+    package struct Winner: Decodable, Equatable, Sendable {
+        package var name: String
+        package var race: String?
+        package var date: Double?
     }
-    struct Next: Decodable, Equatable, Sendable {
-        var name: String
-        var start: Double?
+    package struct Next: Decodable, Equatable, Sendable {
+        package var name: String
+        package var start: Double?
     }
 
-    var available: Bool
-    var league: String?
-    var sport: String?
+    package var available: Bool
+    package var league: String?
+    package var sport: String?
     /// "tennis" | "golf" | "fight" | "race".
-    var kind: String?
-    var updatedAt: Double?
-    var events: [SportEventsEvent]
-    var lastWinner: Winner?
-    var next: Next?
+    package var kind: String?
+    package var updatedAt: Double?
+    package var events: [SportEventsEvent]
+    package var lastWinner: Winner?
+    package var next: Next?
     /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
-    var skeleton = SportSkeletonFields()
+    package var skeleton = SportSkeletonFields()
 
     /// Round 50 (C-AA as built): the event id the strip belongs to.
-    var periodEvent: String? = nil
+    package var periodEvent: String? = nil
 
-    enum CodingKeys: String, CodingKey { case available, league, sport, kind, updatedAt, events, lastWinner, next, periodEvent }
+    package enum CodingKeys: String, CodingKey { case available, league, sport, kind, updatedAt, events, lastWinner, next, periodEvent }
 
-    init(available: Bool = true, league: String? = nil, sport: String? = nil, kind: String? = nil, events: [SportEventsEvent] = [],
+    package init(available: Bool = true, league: String? = nil, sport: String? = nil, kind: String? = nil, events: [SportEventsEvent] = [],
          lastWinner: Winner? = nil, next: Next? = nil) {
         self.available = available; self.league = league; self.sport = sport; self.kind = kind; self.events = events
         self.lastWinner = lastWinner; self.next = next
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         available = c.eventOptional(Bool.self, .available) ?? false
         league = c.eventOptional(String.self, .league)
@@ -72,52 +72,52 @@ nonisolated struct SportEventsPage: Decodable, Equatable, Sendable {
     }
 }
 
-nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendable {
-    struct Venue: Decodable, Equatable, Sendable {
-        var name: String?
-        var city: String?
-        var country: String?
+nonisolated package struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendable {
+    package struct Venue: Decodable, Equatable, Sendable {
+        package var name: String?
+        package var city: String?
+        package var country: String?
     }
 
     /// The C-R card's id (`espn:<feed>:<event>`).
-    var id: String
-    var name: String
-    var start: Double
-    var end: Double?
-    var status: String
-    var breakLabel: String?
-    var venue: Venue?
+    package var id: String
+    package var name: String
+    package var start: Double
+    package var end: Double?
+    package var status: String
+    package var breakLabel: String?
+    package var venue: Venue?
     /// The account's followed names found in the event, spelt as the event spells them.
-    var followed: [String]
+    package var followed: [String]
     // Tennis
-    var matches: [TennisMatch]
-    var draws: [TennisDraw]
+    package var matches: [TennisMatch]
+    package var draws: [TennisDraw]
     // Golf
-    var round: Int?
-    var leaderboard: [GolfRow]
+    package var round: Int?
+    package var leaderboard: [GolfRow]
     // UFC
-    var bouts: [FightBout]
+    package var bouts: [FightBout]
     // IndyCar, NASCAR
-    var entryList: [String]
+    package var entryList: [String]
     /// Round 50 (additive): golf's whole field (the leaderboard itself may be cut); this account's recording.
-    var fieldCount: Int? = nil
+    package var fieldCount: Int? = nil
     /// Round 50 (C-AA as built): the leaderboard or draw is hidden for spoilers (its data still sent).
-    var hidden = false
+    package var hidden = false
     /// Codex round 2 H1 (server, being added): the event's results are withheld (delayed or hidden views), whatever the
     /// spoiler flags say. Optional on the wire; absent is false.
-    var resultsWithheld = false
-    var rec: SportRec? = nil
+    package var resultsWithheld = false
+    package var rec: SportRec? = nil
 
     /// The event's results are not shown: its own `hidden` or the server's `resultsWithheld`.
-    var hidesResults: Bool { hidden || resultsWithheld }
+    package var hidesResults: Bool { hidden || resultsWithheld }
 
-    enum CodingKeys: String, CodingKey {
+    package enum CodingKeys: String, CodingKey {
         case id, name, start, end, status, breakLabel, venue, followed, matches, draws, round, leaderboard, bouts, entryList
         case fieldCount, hidden, resultsWithheld
     }
     private struct Entry: Decodable { let name: String }
 
-    init(id: String, name: String, start: Double, end: Double? = nil, status: String, followed: [String] = [],
+    package init(id: String, name: String, start: Double, end: Double? = nil, status: String, followed: [String] = [],
          matches: [TennisMatch] = [], draws: [TennisDraw] = [], round: Int? = nil, leaderboard: [GolfRow] = [],
          bouts: [FightBout] = [], entryList: [String] = []) {
         self.id = id; self.name = name; self.start = start; self.end = end; self.status = status; self.followed = followed
@@ -125,7 +125,7 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
         self.entryList = entryList
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = c.eventOptional(String.self, .name) ?? id
@@ -148,35 +148,35 @@ nonisolated struct SportEventsEvent: Decodable, Equatable, Identifiable, Sendabl
     }
 }
 
-nonisolated struct TennisMatch: Decodable, Equatable, Identifiable, Sendable {
-    struct Player: Decodable, Equatable, Sendable {
+nonisolated package struct TennisMatch: Decodable, Equatable, Identifiable, Sendable {
+    package struct Player: Decodable, Equatable, Sendable {
         /// Nil while not drawn (TBD); a doubles pair "A / B".
-        var name: String?
-        var seed: Int?
-        var country: String?
-        var winner: Bool?
+        package var name: String?
+        package var seed: Int?
+        package var country: String?
+        package var winner: Bool?
         /// Round 2 H1: the draw entry ("DA", "WC", "SE", "PR", "Q", "LL"), when the server sends it; nil otherwise.
-        var entry: String? = nil
+        package var entry: String? = nil
     }
-    var id: String
-    var draw: String?
-    var round: String?
-    var start: Double
-    var status: String
-    var court: String?
-    var players: [Player]
+    package var id: String
+    package var draw: String?
+    package var round: String?
+    package var start: Double
+    package var status: String
+    package var court: String?
+    package var players: [Player]
     /// Per set, the two players' games, in the players' order; nil before play.
-    var sets: [[Int]]?
+    package var sets: [[Int]]?
     /// Round 50 (additive): this account's recording of the match.
-    var rec: SportRec? = nil
+    package var rec: SportRec? = nil
 
-    enum CodingKeys: String, CodingKey { case id, draw, round, start, status, court, players, sets }
-    init(id: String, draw: String? = nil, round: String? = nil, start: Double, status: String, court: String? = nil,
+    package enum CodingKeys: String, CodingKey { case id, draw, round, start, status, court, players, sets }
+    package init(id: String, draw: String? = nil, round: String? = nil, start: Double, status: String, court: String? = nil,
          players: [Player], sets: [[Int]]? = nil) {
         self.id = id; self.draw = draw; self.round = round; self.start = start; self.status = status; self.court = court
         self.players = players; self.sets = sets
     }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let id = c.eventText(.id) else {
             throw DecodingError.keyNotFound(CodingKeys.id, .init(codingPath: c.codingPath, debugDescription: "no id"))
@@ -193,59 +193,59 @@ nonisolated struct TennisMatch: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct TennisDraw: Decodable, Equatable, Sendable {
-    struct Round: Decodable, Equatable, Sendable {
-        var name: String
-        var matchIds: [String]
+nonisolated package struct TennisDraw: Decodable, Equatable, Sendable {
+    package struct Round: Decodable, Equatable, Sendable {
+        package var name: String
+        package var matchIds: [String]
     }
-    var name: String
-    var rounds: [Round]
+    package var name: String
+    package var rounds: [Round]
 }
 
-nonisolated struct GolfRow: Decodable, Equatable, Sendable {
+nonisolated package struct GolfRow: Decodable, Equatable, Sendable {
     /// "1", "T4"; nil after a missed cut or when the leaderboard did not answer.
-    var pos: String?
-    var name: String
-    var country: String?
+    package var pos: String?
+    package var name: String
+    package var country: String?
     /// "-7", "E", "+2".
-    var toPar: String?
+    package var toPar: String?
     /// Strokes per round once all 18 holes are in; nil while being played.
-    var rounds: [Int?]
+    package var rounds: [Int?]
     /// "cut" | "wd" | "dq" | nil.
-    var status: String?
+    package var status: String?
 
-    init(pos: String?, name: String, toPar: String?, rounds: [Int?] = [], status: String? = nil) {
+    package init(pos: String?, name: String, toPar: String?, rounds: [Int?] = [], status: String? = nil) {
         self.pos = pos; self.name = name; self.toPar = toPar; self.rounds = rounds; self.status = status
     }
 }
 
-nonisolated struct FightBout: Decodable, Equatable, Identifiable, Sendable {
-    struct Fighter: Decodable, Equatable, Sendable {
-        var name: String
-        var winner: Bool?
+nonisolated package struct FightBout: Decodable, Equatable, Identifiable, Sendable {
+    package struct Fighter: Decodable, Equatable, Sendable {
+        package var name: String
+        package var winner: Bool?
     }
-    struct Result: Decodable, Equatable, Sendable {
-        var round: Int?
-        var clock: String?
+    package struct Result: Decodable, Equatable, Sendable {
+        package var round: Int?
+        package var clock: String?
     }
-    var id: String
-    var start: Double?
-    var status: String
-    var weightClass: String?
+    package var id: String
+    package var start: Double?
+    package var status: String
+    package var weightClass: String?
     /// "main" | "prelims".
-    var card: String
-    var fighters: [Fighter]
-    var result: Result?
+    package var card: String
+    package var fighters: [Fighter]
+    package var result: Result?
     /// Round 50 (additive): this account's recording of the bout.
-    var rec: SportRec? = nil
+    package var rec: SportRec? = nil
 
-    enum CodingKeys: String, CodingKey { case id, start, status, weightClass, card, fighters, result, part }
-    init(id: String, start: Double? = nil, status: String, weightClass: String? = nil, card: String, fighters: [Fighter],
+    package enum CodingKeys: String, CodingKey { case id, start, status, weightClass, card, fighters, result, part }
+    package init(id: String, start: Double? = nil, status: String, weightClass: String? = nil, card: String, fighters: [Fighter],
          result: Result? = nil) {
         self.id = id; self.start = start; self.status = status; self.weightClass = weightClass; self.card = card
         self.fighters = fighters; self.result = result
     }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let id = c.eventText(.id) else {
             throw DecodingError.keyNotFound(CodingKeys.id, .init(codingPath: c.codingPath, debugDescription: "no id"))
@@ -263,11 +263,11 @@ nonisolated struct FightBout: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// What the event pages show, from the answer, the clock and the spoiler-free switch. Pure.
-nonisolated enum SportEventsText {
-    static let ongoing: Set<String> = SportStatus.underWayStatuses
+nonisolated package enum SportEventsText {
+    package static let ongoing: Set<String> = SportStatus.underWayStatuses
 
     /// A name is followed when the event's `followed` has it exactly (a doubles pair when either of its names is).
-    static func followed(_ name: String?, in event: SportEventsEvent) -> Bool {
+    package static func followed(_ name: String?, in event: SportEventsEvent) -> Bool {
         guard let name, !event.followed.isEmpty else { return false }
         let names = Set(event.followed)
         if names.contains(name) { return true }
@@ -275,7 +275,7 @@ nonisolated enum SportEventsText {
     }
 
     /// The event a one-event page leads with: one under way, else the next to start, else the latest.
-    static func focus(_ events: [SportEventsEvent]) -> SportEventsEvent? {
+    package static func focus(_ events: [SportEventsEvent]) -> SportEventsEvent? {
         events.first { ongoing.contains($0.status) }
             ?? events.filter { $0.status == "scheduled" }.min { $0.start < $1.start }
             ?? events.max { $0.start < $1.start }
@@ -283,19 +283,19 @@ nonisolated enum SportEventsText {
 
     // MARK: UFC
 
-    struct FightCard: Equatable, Sendable {
-        var main: [FightBout]
-        var prelims: [FightBout]
+    package struct FightCard: Equatable, Sendable {
+        package var main: [FightBout]
+        package var prelims: [FightBout]
     }
 
     /// The main card and the prelims, each in the feed's order (the first bout of the night first, the main event last).
-    static func card(_ event: SportEventsEvent) -> FightCard {
+    package static func card(_ event: SportEventsEvent) -> FightCard {
         FightCard(main: event.bouts.filter { $0.card != "prelims" }, prelims: event.bouts.filter { $0.card == "prelims" })
     }
 
     /// A bout's line: the winner with round and clock ("Szabová · R3 3:20") once finished (spoiler-free: "Finished"),
     /// "Live" while on, the main event or "Up next" before.
-    static func boutLine(_ bout: FightBout, isMainEvent: Bool, spoilerFree: Bool) -> String {
+    package static func boutLine(_ bout: FightBout, isMainEvent: Bool, spoilerFree: Bool) -> String {
         switch bout.status {
         case "finished", "done", "final":
             guard !spoilerFree else { return "Finished" }
@@ -309,26 +309,26 @@ nonisolated enum SportEventsText {
     }
 
     /// The bout's winner to mark (none with spoilers hidden or before the end).
-    static func winner(_ bout: FightBout, spoilerFree: Bool) -> Int? {
+    package static func winner(_ bout: FightBout, spoilerFree: Bool) -> Int? {
         spoilerFree ? nil : bout.fighters.firstIndex { $0.winner == true }
     }
 
-    static func surname(_ name: String) -> String {
+    package static func surname(_ name: String) -> String {
         name.split(separator: " ").last.map(String.init) ?? name
     }
 
     // MARK: Tennis
 
-    struct TennisRails: Equatable, Sendable {
-        var yourPlayers: [TennisMatch]
-        var liveNow: [TennisMatch]
-        var tonight: [TennisMatch]
-        var resultsToday: [TennisMatch]
+    package struct TennisRails: Equatable, Sendable {
+        package var yourPlayers: [TennisMatch]
+        package var liveNow: [TennisMatch]
+        package var tonight: [TennisMatch]
+        package var resultsToday: [TennisMatch]
     }
 
     /// The rails from every event's matches: Your players (only when a followed player plays this week: their matches,
     /// live first, then the next, then the finished), Live now, Tonight (the rest of today's), Results today.
-    static func rails(_ events: [SportEventsEvent], now: Date, calendar: Calendar = .current) -> TennisRails {
+    package static func rails(_ events: [SportEventsEvent], now: Date, calendar: Calendar = .current) -> TennisRails {
         let all = events.flatMap { event in event.matches.map { (event, $0) } }
         func today(_ ms: Double) -> Bool { calendar.isDate(Date(timeIntervalSince1970: ms / 1000), inSameDayAs: now) }
         let nowMs = now.timeIntervalSince1970 * 1000
@@ -344,24 +344,24 @@ nonisolated enum SportEventsText {
     }
 
     /// A player's set scores as drawn ("6", "4"…), one per set; none with spoilers hidden or before play.
-    static func sets(_ match: TennisMatch, player: Int, spoilerFree: Bool) -> [String] {
+    package static func sets(_ match: TennisMatch, player: Int, spoilerFree: Bool) -> [String] {
         guard !spoilerFree, let sets = match.sets else { return [] }
         return sets.compactMap { $0.indices.contains(player) ? String($0[player]) : nil }
     }
 
     /// "Alex de Minaur [6]", "TBD".
-    static func playerName(_ player: TennisMatch.Player) -> String {
+    package static func playerName(_ player: TennisMatch.Player) -> String {
         guard let name = player.name else { return "TBD" }
         return player.seed.map { "\(name) [\($0)]" } ?? name
     }
 
     /// A match's kicker: "MEN'S SINGLES · ROUND 1".
-    static func kicker(_ match: TennisMatch) -> String {
+    package static func kicker(_ match: TennisMatch) -> String {
         [match.draw, match.round].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// A match's state: "Live", the start ("9:00 pm"), "Final" (spoiler-free: "Finished").
-    static func state(_ match: TennisMatch, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {
+    package static func state(_ match: TennisMatch, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {
         if ongoing.contains(match.status) { return "Live" }
         if match.status == "scheduled" { return SportFrontText.when(SportFrontText.date(match.start), now: now, calendar: calendar) }
         return spoilerFree ? "Finished" : "Final"
@@ -369,42 +369,42 @@ nonisolated enum SportEventsText {
 
     // MARK: Golf
 
-    struct GolfCard: Equatable, Sendable {
-        var name: String
-        var pos: String?
-        var toPar: String?
-        var rounds: [Int?]
+    package struct GolfCard: Equatable, Sendable {
+        package var name: String
+        package var pos: String?
+        package var toPar: String?
+        package var rounds: [Int?]
         /// "9 behind", "Leader", "Level"; nil when either score is unknown.
-        var gap: String?
+        package var gap: String?
     }
 
-    struct GolfLayout: Equatable, Sendable {
+    package struct GolfLayout: Equatable, Sendable {
         /// The top 11 in ESPN's order (spoiler-free: none, the leaderboard is hidden).
-        var leaderboard: [GolfRow]
+        package var leaderboard: [GolfRow]
         /// The followed players in the field (an empty list: the right column holds Also this week only).
-        var yourPlayers: [GolfCard]
+        package var yourPlayers: [GolfCard]
     }
 
     /// "-7" → -7, "E" → 0, "+2" → 2 (a typographic minus too); nil otherwise.
-    static func par(_ text: String?) -> Int? {
+    package static func par(_ text: String?) -> Int? {
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
         if text.uppercased() == "E" { return 0 }
         return Int(text.replacingOccurrences(of: "\u{2212}", with: "-").replacingOccurrences(of: "+", with: ""))
     }
 
     /// The gap to the leader: "Leader", "9 behind"; nil without both scores.
-    static func gap(_ row: GolfRow, leader: GolfRow?) -> String? {
+    package static func gap(_ row: GolfRow, leader: GolfRow?) -> String? {
         guard let mine = par(row.toPar), let lead = par(leader?.toPar) else { return nil }
         let behind = mine - lead
         return behind <= 0 ? "Leader" : "\(behind) behind"
     }
 
     /// Rounds 1–3 (the fourth is today's, being played or just done; D-43 shows three).
-    static func firstRounds(_ row: GolfRow) -> [Int?] {
+    package static func firstRounds(_ row: GolfRow) -> [Int?] {
         (0..<3).map { $0 < row.rounds.count ? row.rounds[$0] : nil }
     }
 
-    static func golf(_ event: SportEventsEvent, spoilerFree: Bool) -> GolfLayout {
+    package static func golf(_ event: SportEventsEvent, spoilerFree: Bool) -> GolfLayout {
         let leader = event.leaderboard.first { $0.pos != nil }
         let cards = event.leaderboard.filter { followed($0.name, in: event) }.map { row in
             spoilerFree ? GolfCard(name: row.name, pos: nil, toPar: nil, rounds: [], gap: nil)
@@ -416,7 +416,7 @@ nonisolated enum SportEventsText {
 
     /// An Also this week row's right-hand words: the leader and score ("Yamashita -18"), or the state when spoiler-free
     /// or before it starts ("Round 4 in play", "Thu 5 Nov").
-    static func alsoLine(_ event: SportEventsEvent, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {
+    package static func alsoLine(_ event: SportEventsEvent, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {
         if event.status == "scheduled" {
             return SportFrontText.when(SportFrontText.date(event.start), now: now, calendar: calendar)
         }
@@ -430,16 +430,16 @@ nonisolated enum SportEventsText {
 
     // MARK: IndyCar, NASCAR
 
-    struct Race: Equatable, Sendable {
+    package struct Race: Equatable, Sendable {
         /// The event's entry list, alphabetical (never a running order).
-        var entries: [String]
+        package var entries: [String]
         /// "Ryan Blaney"; nil with spoilers hidden or none known.
-        var lastWinner: String?
-        var lastRace: String?
-        var next: SportEventsPage.Next?
+        package var lastWinner: String?
+        package var lastRace: String?
+        package var next: SportEventsPage.Next?
     }
 
-    static func race(_ page: SportEventsPage, event: SportEventsEvent?, spoilerFree: Bool) -> Race {
+    package static func race(_ page: SportEventsPage, event: SportEventsEvent?, spoilerFree: Bool) -> Race {
         Race(entries: (event?.entryList ?? []).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending },
              lastWinner: spoilerFree ? nil : page.lastWinner?.name, lastRace: page.lastWinner?.race, next: page.next)
     }

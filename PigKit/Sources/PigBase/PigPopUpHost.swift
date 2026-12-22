@@ -21,21 +21,21 @@ import UIKit
 /// One pop-up the host shows, or will once what is up has gone. Its content is the presenting site's, kept fresh by the
 /// site (`PigPopUpRelay`) and drawn in the site's environment, as a cover's would be.
 @Observable @MainActor
-final class PigPopUpEntry {
-    let token: PigPopUpFlow.Token
+final package class PigPopUpEntry {
+    package let token: PigPopUpFlow.Token
     /// The site's item (its id), so the site's next draw updates this one and not one closing before it.
-    let key: AnyHashable
-    var content: AnyView
-    var environment: EnvironmentValues
+    package let key: AnyHashable
+    package var content: AnyView
+    package var environment: EnvironmentValues
     /// Sets the site's binding back (a tap outside, Escape, a pop-up from another site replacing it).
-    let close: () -> Void
+    package let close: () -> Void
     /// Runs once it has gone, or once it was dropped without showing (an acknowledgement: the app presenter's).
-    let onDismiss: (() -> Void)?
+    package let onDismiss: (() -> Void)?
     /// Runs only if it was shown, once its close has finished: the viewer's own action from it (Codex round 2: a request
     /// dropped meanwhile never runs the shown one's action early).
-    let afterClose: (() -> Void)?
+    package let afterClose: (() -> Void)?
 
-    init(token: PigPopUpFlow.Token, key: AnyHashable, content: AnyView, environment: EnvironmentValues,
+    package init(token: PigPopUpFlow.Token, key: AnyHashable, content: AnyView, environment: EnvironmentValues,
          close: @escaping () -> Void, onDismiss: (() -> Void)?, afterClose: (() -> Void)? = nil) {
         self.token = token
         self.key = key
@@ -50,16 +50,16 @@ final class PigPopUpEntry {
 /// The iPad's one pop-up slot (`PigPopUpFlow`) and its motion's stage. Installed once at the root (`pigPopUpHost`) and
 /// reached through the environment (`pigPopUpHost`).
 @Observable @MainActor
-final class PigPopUpHost {
+final package class PigPopUpHost {
     /// The pop-up on screen (opening, open or closing).
-    private(set) var entry: PigPopUpEntry?
+    private(set) package var entry: PigPopUpEntry?
     /// #452 (1.20.1): the full list under `entry` (one level), drawn open under its own scrim; up again once `entry` has
     /// gone.
-    private(set) var under: PigPopUpEntry?
+    private(set) package var under: PigPopUpEntry?
     /// Where its motion is.
-    private(set) var stage: PigPopUpMotion.Stage = .before
+    private(set) package var stage: PigPopUpMotion.Stage = .before
     /// Its own content keeps it up for now (the Record pop-up while it saves: `pigPopUpDismissDisabled`).
-    var dismissDisabled = false
+    package var dismissDisabled = false
 
     @ObservationIgnored private var flow = PigPopUpFlow()
     /// Every pop-up handed over and not yet gone (up, or waiting), by its token's id.
@@ -67,20 +67,20 @@ final class PigPopUpHost {
     /// What VoiceOver was on when the pop-up opened: it goes back there once the pop-up has gone.
     @ObservationIgnored private var opener: Any?
     /// The clock (tests inject one).
-    @ObservationIgnored var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    @ObservationIgnored package var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     /// UI tests: Reduce Motion forced on (`PIGTV_UI_TEST_REDUCE_MOTION=1`); the system's setting is read by the views.
-    let forcesReduceMotion: Bool
+    package let forcesReduceMotion: Bool
     /// UI tests: every opening held this many milliseconds in (`PIGTV_UI_TEST_POPUP_HOLD`), for a mid-open screenshot.
-    let hold: Double?
+    package let hold: Double?
 
-    init(forcesReduceMotion: Bool = false, hold: Double? = nil) {
+    package init(forcesReduceMotion: Bool = false, hold: Double? = nil) {
         self.forcesReduceMotion = forcesReduceMotion
         self.hold = hold
     }
 
     /// The app's host; a UI test's launch may force Reduce Motion or hold the openings.
-    static func forLaunch() -> PigPopUpHost {
+    package static func forLaunch() -> PigPopUpHost {
         #if DEBUG
         let environment = ProcessInfo.processInfo.environment
         return PigPopUpHost(forcesReduceMotion: environment["PIGTV_UI_TEST_REDUCE_MOTION"] == "1",
@@ -93,7 +93,7 @@ final class PigPopUpHost {
     /// #453 (1.20.1): the environment a hosted pop-up is drawn in: its site's (as a cover's content inherits it), in the
     /// appearance the host has now. The site's copy is refreshed only when the site draws again, so after Dark to Light
     /// with a pop-up up (Live now, Coming up) it was drawn dark until the page under it refreshed.
-    static func drawnEnvironment(_ site: EnvironmentValues, colorScheme: ColorScheme) -> EnvironmentValues {
+    package static func drawnEnvironment(_ site: EnvironmentValues, colorScheme: ColorScheme) -> EnvironmentValues {
         var drawn = site
         drawn.colorScheme = colorScheme
         return drawn
@@ -101,26 +101,26 @@ final class PigPopUpHost {
 
     /// A pop-up is up and not closing (#452: or a list stays under the one closing): the backdrop takes every touch and
     /// the page is hidden from VoiceOver.
-    var blocksPage: Bool { entry != nil && (stage != .after || under != nil) }
+    package var blocksPage: Bool { entry != nil && (stage != .after || under != nil) }
 
     /// #452 (1.20.1): what the page's blur and the backdrop follow: open while a list stays under the pop-up on screen
     /// (the page stays blurred as the pop-up over the list comes and goes), else the pop-up's own stage.
-    var backdropStage: PigPopUpMotion.Stage { under != nil ? .open : stage }
+    package var backdropStage: PigPopUpMotion.Stage { under != nil ? .open : stage }
 
     /// #452: what is drawn, bottom first: the list under (if any), then the pop-up on screen.
-    var stack: [PigPopUpEntry] { [under, entry].compactMap { $0 } }
+    package var stack: [PigPopUpEntry] { [under, entry].compactMap { $0 } }
 
     /// #402 (1.20.1): the iPad's real tab bar is hidden (`PigPopUpTabBar`) while a pop-up is up: from its open until the
     /// last one starts to close. A pop-up over a list (#452), the list again once it has gone, or one waiting to replace
     /// the one closing keeps it hidden, so it never comes back between them.
     /// Codex R1 (1.21.0): this host's own hide of its window's tab bar (nothing on the Apple TV).
-    let tabBar = PigPopUpTabBar()
+    package let tabBar = PigPopUpTabBar()
 
-    var coversTabBar: Bool { Self.coversTabBar(shown: entry != nil, closing: stage == .after, under: under != nil,
+    package var coversTabBar: Bool { Self.coversTabBar(shown: entry != nil, closing: stage == .after, under: under != nil,
                                                queued: flow.queued != nil) }
 
     /// #402: `coversTabBar`, pure.
-    nonisolated static func coversTabBar(shown: Bool, closing: Bool, under: Bool, queued: Bool) -> Bool {
+    nonisolated package static func coversTabBar(shown: Bool, closing: Bool, under: Bool, queued: Bool) -> Bool {
         shown && (!closing || under || queued)
     }
 
@@ -128,7 +128,7 @@ final class PigPopUpHost {
 
     /// A site's binding holds `key`: shown now, or once what is up has closed. The same one again only refreshes it.
     /// `staysUnder` (#452): a full list, which another site's pop-up opens over instead of closing.
-    func present(owner: UUID, key: AnyHashable, content: AnyView, environment: EnvironmentValues,
+    package func present(owner: UUID, key: AnyHashable, content: AnyView, environment: EnvironmentValues,
                  close: @escaping () -> Void, onDismiss: (() -> Void)?, afterClose: (() -> Void)? = nil,
                  staysUnder: Bool = false) {
         if let same = pending(owner: owner, key: key) {
@@ -143,27 +143,27 @@ final class PigPopUpHost {
     }
 
     /// The site drew again: its pop-up's content and environment, as a cover's would follow the site.
-    func update(owner: UUID, key: AnyHashable, content: AnyView, environment: EnvironmentValues) {
+    package func update(owner: UUID, key: AnyHashable, content: AnyView, environment: EnvironmentValues) {
         guard let same = pending(owner: owner, key: key) else { return }
         same.content = content
         same.environment = environment
     }
 
     /// A site's binding went back (or the site went away): its pop-up closes, or stops waiting.
-    func dismiss(owner: UUID) {
+    package func dismiss(owner: UUID) {
         run(flow.dismiss(owner: owner))
     }
 
     // MARK: The overlay
 
     /// A tap outside, Escape, Command-. or VoiceOver's escape: closes from wherever the open has got to.
-    func requestClose() {
+    package func requestClose() {
         guard !dismissDisabled else { return }
         run(flow.closeShown())
     }
 
     /// The pop-up's first frame is drawn at its start: now it opens (or holds, under a UI test).
-    func appeared(_ id: UUID) {
+    package func appeared(_ id: UUID) {
         guard let entry, entry.token.id == id, stage == .before else { return }
         stage = hold.map { .held(milliseconds: $0) } ?? .open
         let token = entry.token
@@ -181,7 +181,7 @@ final class PigPopUpHost {
 
     /// The pop-up's view has left the tree: VoiceOver goes back to what opened it, unless another pop-up has taken its
     /// place (Codex round 1: posted before, VoiceOver could land on the leaving modal).
-    func left(_ id: UUID) {
+    package func left(_ id: UUID) {
         guard flow.shown == nil, entries[id] == nil else { return }
         announce(opener)
         opener = nil
@@ -279,16 +279,16 @@ final class PigPopUpHost {
 
     #if DEBUG
     /// UI tests: the card's width class, as the card reported it (`pigPopUpCard`).
-    @ObservationIgnored var cardWidth: PadCardWidth?
+    @ObservationIgnored package var cardWidth: PadCardWidth?
     /// #453 (UI tests): the appearance the card is drawn in, as the card reported it.
-    @ObservationIgnored var cardScheme: ColorScheme?
+    @ObservationIgnored package var cardScheme: ColorScheme?
     /// #402 (1.21.0, UI tests): where the page's scrim and the blurred page start, in window points (0: up under the
     /// status bar, so nothing of the window shows in the top strip).
-    @ObservationIgnored var scrimTop: CGFloat?
-    @ObservationIgnored var pageTop: CGFloat?
+    @ObservationIgnored package var scrimTop: CGFloat?
+    @ObservationIgnored package var pageTop: CGFloat?
 
     /// UI tests (`PigPopUpProbe`): the stage and the values drawn for it.
-    var probe: String {
+    package var probe: String {
         guard entry != nil else { return "none" }
         let reduceMotion = forcesReduceMotion || UIAccessibility.isReduceMotionEnabled
         let width = cardWidth ?? .medium
@@ -384,24 +384,24 @@ private struct PigPopUpCoverKey: EnvironmentKey {
 /// 1.12.0 (item 3, POPUP-MOTION-SPEC B on the Apple TV): one TV pop-up cover's motion (`pigPopUp` without the host on
 /// tvOS): where its fade and grow is, and whether its content keeps it up for now (Record while it saves).
 @Observable @MainActor
-final class PigPopUpCoverState {
-    var stage: PigPopUpMotion.Stage = .before
+final package class PigPopUpCoverState {
+    package var stage: PigPopUpMotion.Stage = .before
     /// `pigPopUpDismissDisabled`: Menu leaves it up.
-    var dismissDisabled = false
+    package var dismissDisabled = false
     /// The close playing now: its end lets the cover go only if no other close or open came meanwhile.
-    @ObservationIgnored var closing: UUID?
+    @ObservationIgnored package var closing: UUID?
     /// Codex R1 #4: the cover and its site's requests (`PigPopUpMotion.CoverFlow`): what is shown, closing or leaving,
     /// and what waits for it to have gone.
-    @ObservationIgnored var flow = PigPopUpMotion.CoverFlow()
+    @ObservationIgnored package var flow = PigPopUpMotion.CoverFlow()
     /// Codex R1 #5: the page under the cover, taken just before the cover is requested (the backdrop's S16 blur);
     /// nil when none was taken or the draw was incomplete (the plain dim). Released when the cover has gone.
-    var capture: UIImage?
+    package var capture: UIImage?
     /// #453 (1.20.1): how many of the screen's layers were under the cover when `capture` was taken (a new capture leaves
     /// out the cover itself and anything over it); nil: not a cover's capture (nothing is taken again).
-    @ObservationIgnored var captureLayers: Int?
+    @ObservationIgnored package var captureLayers: Int?
 
     /// The cover's first frame is drawn at the start values: now it opens.
-    func appeared() {
+    package func appeared() {
         if stage == .before { stage = .open }
     }
 
@@ -409,7 +409,7 @@ final class PigPopUpCoverState {
     /// #453 (1.20.1): the appearance changed while the cover is up (Dark to Light): the page under it draws again in the
     /// new appearance, but the capture was of the old one, so Live now and Coming up stayed dark behind the pop-up until
     /// it was opened again. The page under the cover is captured again once it has drawn (`recaptureWait`).
-    func recapture() {
+    package func recapture() {
         guard let layers = captureLayers, capture != nil else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: PigPopUpMotion.recaptureWait(layers: layers))
@@ -421,33 +421,33 @@ final class PigPopUpCoverState {
 }
 
 /// What a hosted pop-up's card grows by (`pigPopUpCard`): nil outside the host.
-nonisolated struct PigPopUpCardState: Equatable, Sendable {
-    var stage: PigPopUpMotion.Stage
-    var reduceMotion: Bool
+nonisolated package struct PigPopUpCardState: Equatable, Sendable {
+    package var stage: PigPopUpMotion.Stage
+    package var reduceMotion: Bool
 }
 
 extension EnvironmentValues {
     /// The iPad's pop-up host, under the root that installs it (`pigPopUpHost`); nil elsewhere (the Apple TV, the iPhone).
-    var pigPopUpHost: PigPopUpHost? {
+    package var pigPopUpHost: PigPopUpHost? {
         get { self[PigPopUpHostKey.self] }
         set { self[PigPopUpHostKey.self] = newValue }
     }
 
     /// Inside a hosted pop-up: its motion's stage, for the card's grow (`pigPopUpCard`); nil when not hosted.
-    var pigPopUpCard: PigPopUpCardState? {
+    package var pigPopUpCard: PigPopUpCardState? {
         get { self[PigPopUpCardKey.self] }
         set { self[PigPopUpCardKey.self] = newValue }
     }
 
     /// Inside a hosted pop-up: closes it (its own Done, which has no SwiftUI presentation to `dismiss`: Codex round 2);
     /// nil when not hosted.
-    var pigPopUpDismiss: (@MainActor () -> Void)? {
+    package var pigPopUpDismiss: (@MainActor () -> Void)? {
         get { self[PigPopUpDismissKey.self] }
         set { self[PigPopUpDismissKey.self] = newValue }
     }
 
     /// 1.12.0 (item 3): inside a TV pop-up's cover (`pigPopUp` on tvOS), its motion; nil elsewhere.
-    var pigPopUpCover: PigPopUpCoverState? {
+    package var pigPopUpCover: PigPopUpCoverState? {
         get { self[PigPopUpCoverKey.self] }
         set { self[PigPopUpCoverKey.self] = newValue }
     }
@@ -459,14 +459,14 @@ extension View {
     /// Installs `host` over this view on the iPad: the view (the tabs) blurs under the backdrop and the pop-up, and is
     /// hidden from VoiceOver while one is up. Elsewhere nothing changes.
     @ViewBuilder
-    func pigPopUpHost(_ host: PigPopUpHost) -> some View {
+    package func pigPopUpHost(_ host: PigPopUpHost) -> some View {
         if PadIdiom.isPad { modifier(PigPopUpRoot(host: host)) } else { self }
     }
 
     /// A tab's page: hidden from VoiceOver while a hosted pop-up covers it. The root's own `accessibilityHidden` does not
     /// reach into the TabView's tabs (each tab is hosted apart: the 1.11.1 gate found the Recordings page still in the
     /// tree under its card), so each tab carries this too. Nothing changes without a host (the Apple TV, the iPhone).
-    func pigPopUpCoveredPage() -> some View {
+    package func pigPopUpCoveredPage() -> some View {
         modifier(PigPopUpCoveredPage())
     }
 }
@@ -620,19 +620,19 @@ private struct PigPopUpLayer: View {
 }
 
 /// #402 (1.21.0): `PigPopUpTabBar`'s decisions, pure (every platform, for the unit tests).
-nonisolated enum PigPopUpTabBarRule {
-    nonisolated enum Step: Equatable, Sendable { case hide, show, none }
+nonisolated package enum PigPopUpTabBarRule {
+    nonisolated package enum Step: Equatable, Sendable { case hide, show, none }
 
     /// How many times a cover looks again (the controller not found yet, or a hide to check it held).
-    static let attempts = 4
+    package static let attempts = 4
     /// How long before each look again: after the hide's animation.
-    static let recheck: Duration = .milliseconds(250)
+    package static let recheck: Duration = .milliseconds(250)
 
     /// What to do with the bar now. `covers`: a pop-up is up (`PigPopUpHost.coversTabBar`); `found`: a tab bar controller
     /// was found; `barHidden`: its bar is hidden now; `hid`: this hid it and has not shown it again. A bar hidden by
     /// something else (the slim Guide) is left to it; one this hid that came back while a pop-up is still up is hidden
     /// again; and it shows only a bar it hid, once.
-    static func step(covers: Bool, found: Bool, barHidden: Bool, hid: Bool) -> Step {
+    package static func step(covers: Bool, found: Bool, barHidden: Bool, hid: Bool) -> Step {
         guard found else { return .none }
         if covers { return barHidden ? .none : .hide }
         return hid ? .show : .none
@@ -640,13 +640,13 @@ nonisolated enum PigPopUpTabBarRule {
 
     /// Whether to look again: a pop-up is still up, and the controller was not found or was just told to hide (checked
     /// once the animation is over, in case the TabView's own update showed the bar again).
-    static func checksAgain(covers: Bool, found: Bool, step: Step, attempt: Int) -> Bool {
+    package static func checksAgain(covers: Bool, found: Bool, step: Step, attempt: Int) -> Bool {
         covers && attempt < attempts && (!found || step == .hide)
     }
 
     /// The first node that `matches`, depth first: each root in order, then a node before its children and then what it
     /// presents. At most `limit` nodes are looked at.
-    static func first<Node>(in roots: [Node], children: (Node) -> [Node], presented: (Node) -> Node?, limit: Int = 500,
+    package static func first<Node>(in roots: [Node], children: (Node) -> [Node], presented: (Node) -> Node?, limit: Int = 500,
                             where matches: (Node) -> Bool) -> Node? {
         var pending = Array(roots.reversed())
         var looked = 0
@@ -662,7 +662,7 @@ nonisolated enum PigPopUpTabBarRule {
     /// Codex fix check (1.21.0): whether a tab bar controller shown in `shown` is the host's: only one in the host's own
     /// window (`own`). Before the host's anchor has given it a window none is, so a pop-up never hides another window's
     /// bar (the key window of another scene); its cover waits for the anchor.
-    static func belongs<Window: AnyObject>(_ shown: Window?, to own: Window?) -> Bool {
+    package static func belongs<Window: AnyObject>(_ shown: Window?, to own: Window?) -> Bool {
         guard let shown, let own else { return false }
         return shown === own
     }
@@ -679,7 +679,7 @@ nonisolated enum PigPopUpTabBarRule {
 /// Codex R1 (1.21.0): one per host (`PigPopUpHost.tabBar`), never process-wide, so a pop-up in one window never hides,
 /// or shows again, another window's bar; a host that leaves the screen shows the bar it hid. Nothing on the Apple TV.
 @MainActor
-final class PigPopUpTabBar {
+final package class PigPopUpTabBar {
     #if os(iOS)
     /// The bar this hid, and has not shown again yet.
     private var hid = false
@@ -693,12 +693,12 @@ final class PigPopUpTabBar {
     private var wanted = false
     private var check: Task<Void, Never>?
     /// The probe (#402, 1.21.0): how the controller was last found, and how often this hid and showed the bar.
-    private(set) var via = "none"
-    private(set) var hides = 0
-    private(set) var shows = 0
+    private(set) package var via = "none"
+    private(set) package var hides = 0
+    private(set) package var shows = 0
 
     /// The host's `coversTabBar` changed.
-    func cover(_ covers: Bool) {
+    package func cover(_ covers: Bool) {
         wanted = covers
         check?.cancel()
         check = nil
@@ -706,7 +706,7 @@ final class PigPopUpTabBar {
     }
 
     /// Codex R1: the host has left the screen: the bar it hid comes back, and nothing looks again.
-    func release() {
+    package func release() {
         cover(false)
     }
 
@@ -741,14 +741,14 @@ final class PigPopUpTabBar {
     }
 
     /// UI tests: the tab bar controller's own reading (nil: none found).
-    var hiddenNow: Bool? {
+    package var hiddenNow: Bool? {
         guard let tabs = hidden ?? controller() else { return nil }
         return tabs.isTabBarHidden
     }
 
     /// One of the host's anchors is in a window (`PigPopUpTabAnchor`): that is the host's window, and a tab's page finds
     /// the TabView's controller up its responder chain (the root's own anchor finds none, and keeps the one found).
-    func anchor(from view: UIView) {
+    package func anchor(from view: UIView) {
         var changed = false
         if let own = view.window, own !== window {
             window = own
@@ -775,7 +775,7 @@ final class PigPopUpTabBar {
     /// its children and what each presents; either only while it is shown in the host's window
     /// (`PigPopUpTabBarRule.belongs`). None before the host's anchor has given it a window (`via=waiting`): no other
     /// window's, not even the key window's (Codex fix check).
-    func controller() -> UITabBarController? {
+    package func controller() -> UITabBarController? {
         guard let window else {
             via = "waiting"
             return nil
@@ -882,13 +882,13 @@ private struct PigPopUpCloseKeys: UIViewRepresentable {
 extension View {
     /// A hosted pop-up's card: it grows about its own centre from 94 % (97 % for the widest card), and shrinks to 97 % as
     /// it closes; nothing under Reduce Motion or outside the host. PadCard and `pigPopUpPresentation` apply it.
-    func pigPopUpCard(width: PadCardWidth = .medium) -> some View {
+    package func pigPopUpCard(width: PadCardWidth = .medium) -> some View {
         modifier(PigPopUpCardMotion(width: width))
     }
 
     /// While `disabled`, a tap outside, Escape and Command-. leave the hosted pop-up up (the iPad's
     /// `interactiveDismissDisabled`).
-    func pigPopUpDismissDisabled(_ disabled: Bool) -> some View {
+    package func pigPopUpDismissDisabled(_ disabled: Bool) -> some View {
         modifier(PigPopUpDismissDisabled(disabled: disabled))
     }
 }
@@ -944,7 +944,7 @@ extension View {
     /// while that card closed. Without the host it runs after `onDismiss`, as the cover's dismissal.
     /// `staysUnder` (#452, 1.20.1): a full list (All live games, Coming up): on the iPad another site's pop-up opens over
     /// it, one level, and it stays up under it (`PigPopUpFlow.parent`). Nothing changes without the host.
-    func pigPopUp<Item: Identifiable, Card: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+    package func pigPopUp<Item: Identifiable, Card: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                    afterClose: (() -> Void)? = nil, staysUnder: Bool = false,
                                                    @ViewBuilder content: @escaping (Item) -> Card) -> some View {
         modifier(PigPopUpItem(item: item, onDismiss: onDismiss, afterClose: afterClose, card: content,
@@ -953,7 +953,7 @@ extension View {
 
     /// A pop-up while `isPresented`: on the iPad, in the root's host over the blurred page; elsewhere
     /// `fullScreenCover(isPresented:)` with the same arguments. `afterClose` as for `pigPopUp(item:)`.
-    func pigPopUp<Card: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+    package func pigPopUp<Card: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                               afterClose: (() -> Void)? = nil,
                               @ViewBuilder content: @escaping () -> Card) -> some View {
         modifier(PigPopUpFlag(isPresented: isPresented, onDismiss: onDismiss, afterClose: afterClose, card: content))
@@ -1072,12 +1072,12 @@ private struct PigPopUpFlag<Card: View>: ViewModifier {
 
 /// A request's cancel (Codex round 1): sets its site's binding back only while the binding still holds that request, so
 /// a late close (a tap outside as it closes, a waiting one dropped) never clears a newer one.
-enum PigPopUpCancel {
-    static func item<Item: Identifiable>(_ binding: Binding<Item?>, id: Item.ID) -> () -> Void {
+package enum PigPopUpCancel {
+    package static func item<Item: Identifiable>(_ binding: Binding<Item?>, id: Item.ID) -> () -> Void {
         { if binding.wrappedValue?.id == id { binding.wrappedValue = nil } }
     }
 
-    static func flag(_ binding: Binding<Bool>) -> () -> Void {
+    package static func flag(_ binding: Binding<Bool>) -> () -> Void {
         { if binding.wrappedValue { binding.wrappedValue = false } }
     }
 }
@@ -1257,14 +1257,14 @@ private struct PigPopUpRelay: UIViewRepresentable {
 #if DEBUG
 /// UI tests (PIGTV_UI_TEST_POPUP_PROBE=1): the host's state as an accessibility label ("debug.popUp"), for
 /// IPadPopUpMotionUITests.
-struct PigPopUpProbe: UIViewRepresentable {
-    static let enabled = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_POPUP_PROBE"] == "1"
-    let host: PigPopUpHost
+package struct PigPopUpProbe: UIViewRepresentable {
+    package static let enabled = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_POPUP_PROBE"] == "1"
+    package let host: PigPopUpHost
 
-    final class ProbeView: UIView {
-        weak var host: PigPopUpHost?
+    final package class ProbeView: UIView {
+        weak package var host: PigPopUpHost?
 
-        override init(frame: CGRect) {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isAccessibilityElement = true
             accessibilityIdentifier = "debug.popUp"
@@ -1272,20 +1272,20 @@ struct PigPopUpProbe: UIViewRepresentable {
             alpha = 0.02
         }
 
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        required package init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-        override var accessibilityLabel: String? {
+        override package var accessibilityLabel: String? {
             get { host?.probe ?? "none" }
             set {}
         }
     }
 
-    func makeUIView(context: Context) -> ProbeView {
+    package func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView(frame: CGRect(x: 0, y: 0, width: 8, height: 8))
         view.host = host
         return view
     }
 
-    func updateUIView(_ view: ProbeView, context: Context) { view.host = host }
+    package func updateUIView(_ view: ProbeView, context: Context) { view.host = host }
 }
 #endif

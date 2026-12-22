@@ -15,8 +15,13 @@ import SwiftUI
 // (`FeedQualityLabel`).
 
 /// A team on the page's header (a Sport card's competitor) and the name "Every <team> game" follows.
-nonisolated struct RecordTeam: Equatable, Sendable {
-    let name: String
+nonisolated package struct RecordTeam: Equatable, Sendable {
+    package let name: String
     /// A cached same-server logo, or nil (a monogram disc).
-    var logo: String? = nil
+    package var logo: String? = nil
+
+    package init(name: String, logo: String? = nil) {
+        self.name = name
+        self.logo = logo
+    }
 }

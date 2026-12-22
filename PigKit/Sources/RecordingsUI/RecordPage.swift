@@ -24,20 +24,20 @@ extension AppModel {
 
 // MARK: The page
 
-struct RecordPage: View {
+package struct RecordPage: View {
     /// Not observed (audit R05): the page draws the action state and the logos.
-    let model: BrowseModel
+    package let model: BrowseModel
     private let actions: ActionState
     /// The schedules, so Change recording follows its schedule while open (it starts recording, or ends).
     private let store: RecordingsStore
-    let presenter: AppPresenter
+    package let presenter: AppPresenter
     /// The request as opened; `request` is it for the chosen airing (`RecordPlan.forAiring`).
-    let opened: RecordRequest
-    let close: () -> Void
+    package let opened: RecordRequest
+    package let close: () -> Void
     private var request: RecordRequest { RecordPlan.forAiring(opened, airingIndex) }
 
     /// #358: the main page, or one of the two pages its rows open (inside the same sheet, with Back).
-    enum Screen: Hashable { case main, channel, extra }
+    package enum Screen: Hashable { case main, channel, extra }
 
     @State private var screen: Screen = .main
     @State private var what: RecordPlan.What = .this
@@ -56,7 +56,7 @@ struct RecordPage: View {
     /// 1.11.1 (item 13): non-nil in the iPad's pop-up host (a card over the blurred page, not a form sheet).
     @Environment(\.pigPopUpCard) private var hosted
 
-    init(model: BrowseModel, presenter: AppPresenter, request: RecordRequest, close: @escaping () -> Void) {
+    package init(model: BrowseModel, presenter: AppPresenter, request: RecordRequest, close: @escaping () -> Void) {
         self.model = model
         self.actions = model.actions
         self.store = model.recordingStore
@@ -116,7 +116,7 @@ struct RecordPage: View {
     /// The rows' group: filled with no border in the Apple TV design (the TV and iPad), outlined on the iPhone.
     private var groupFill: Color { look.groupBorder ? Metrics.groupFill : Color.pigRaised }
 
-    var body: some View {
+    package var body: some View {
         let now = Date()
         page(now: now)
         #if os(tvOS)
@@ -318,17 +318,17 @@ struct RecordPage: View {
 
     /// Round 53, F6 A: the TV kicker is the word "Record" in sentence case, rose, untracked (the league is on the date
     /// line). 1.12.1 (I1): the iPad's too (it was "RECORD · LEAGUE", tracked, grey). The iPhone draws no kicker.
-    static func kicker(league: String?) -> String { "Record" }
-    static let kickerTracking: CGFloat = 0
+    package static func kicker(league: String?) -> String { "Record" }
+    package static let kickerTracking: CGFloat = 0
 
     /// F6 A: the chosen option's name is rose on its 14% rose tint (TV; 1.12.1 I1: the iPad's Quality list too).
-    static func optionNameColor(chosen: Bool) -> Color {
+    package static func optionNameColor(chosen: Bool) -> Color {
         chosen ? Color.pigAccentText : Color.primary
     }
 
     /// F6 A: the league leads the date line ("NRL · Today · 7:50 am – 9:50 am") on every device: the kicker is "Record"
     /// (TV, and the iPad since 1.12.1) or absent (Mark's iPhone design).
-    static func metaLine(_ when: String, league: String?) -> String {
+    package static func metaLine(_ when: String, league: String?) -> String {
         guard let league, !league.isEmpty else { return when }
         return "\(league) · \(when)"
     }
@@ -387,7 +387,7 @@ struct RecordPage: View {
 
     /// A show pill's words. A show's three are fixed and short, so the UI tests drive the never-cut rule with longer
     /// ones (`PIGTV_UI_TEST_RECORD_LONG_PILLS=1`, DEBUG only; RecordPageUITests).
-    static func pillWords(_ words: String) -> String {
+    package static func pillWords(_ words: String) -> String {
         #if DEBUG
         if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORD_LONG_PILLS"] == "1" {
             return RecordPopUpRules.longFixturePillWords(words)

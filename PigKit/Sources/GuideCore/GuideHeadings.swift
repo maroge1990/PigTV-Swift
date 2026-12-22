@@ -14,16 +14,16 @@ import Foundation
 ///
 /// The name is checked first: almost every real channel's name begins with a letter, so the rule costs one character for
 /// it and never reads its programmes.
-nonisolated enum GuideHeading {
+nonisolated package enum GuideHeading {
     /// The section label when `channel` is a divider, else nil.
-    static func label(of channel: GuideChannel) -> String? {
+    package static func label(of channel: GuideChannel) -> String? {
         label(name: channel.name, titles: channel.programmes.lazy.map(\.title))
     }
 
-    static func isHeading(_ channel: GuideChannel) -> Bool { label(of: channel) != nil }
+    package static func isHeading(_ channel: GuideChannel) -> Bool { label(of: channel) != nil }
 
     /// The rule on its own inputs: the channel's name and its programmes' titles.
-    static func label<Titles: Sequence>(name: String, titles: Titles) -> String? where Titles.Element == String {
+    package static func label<Titles: Sequence>(name: String, titles: Titles) -> String? where Titles.Element == String {
         guard let label = decoratedLabel(name) else { return nil }
         var any = false
         for title in titles {
@@ -34,7 +34,7 @@ nonisolated enum GuideHeading {
     }
 
     /// The name without its decoration when it is wrapped in decoration around at least one letter, else nil.
-    static func decoratedLabel(_ name: String) -> String? {
+    package static func decoratedLabel(_ name: String) -> String? {
         let scalars = name.unicodeScalars
         guard let firstIndex = scalars.firstIndex(where: { !isSpace($0) }),
               let lastIndex = scalars.lastIndex(where: { !isSpace($0) }),
@@ -48,11 +48,11 @@ nonisolated enum GuideHeading {
     }
 
     /// The fewest symbols a divider's programme title has (`⬇️⬇️⬇️`, `***`, `━━━`).
-    static let minimumSymbols = 3
+    package static let minimumSymbols = 3
 
     /// A divider's programme title: no letter or digit, and at least `minimumSymbols` symbols besides spaces (an emoji's
     /// variation selector or joiner is not one more).
-    static func isSymbolRun(_ title: String) -> Bool {
+    package static func isSymbolRun(_ title: String) -> Bool {
         var symbols = 0
         for scalar in title.unicodeScalars {
             if isLetterOrDigit(scalar) { return false }
@@ -69,7 +69,7 @@ nonisolated enum GuideHeading {
 
     /// `channels` without their headings: what a channel list built from the Guide's rows offers (the player's channel
     /// up and down, its list, the warmer's guess, Go to number, Search, the Top Shelf, the iPhone's On now list).
-    static func playable(_ channels: [GuideChannel]) -> [GuideChannel] {
+    package static func playable(_ channels: [GuideChannel]) -> [GuideChannel] {
         channels.filter { !isHeading($0) }
     }
 

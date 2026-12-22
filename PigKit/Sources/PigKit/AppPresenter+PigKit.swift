@@ -3,7 +3,7 @@ import Observation
 
 extension View {
     /// The presentation layer's host, at the tab container (LibraryView): the presenter's page as a detail cover.
-    func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+    package func appPresentations(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         detailCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen || $0.presentsAsPopUp ? nil : $0 } },
                                   set: { presenter.hostSet($0) }),
                     onDismiss: { presenter.didDismiss() }) { item in
@@ -75,7 +75,7 @@ extension View {
     /// recording, the Watch card) present over the list while it is up, so the list stays under their backdrop and Menu
     /// on them goes back to the row that opened them (a cover cannot present over another from under it). The Undo toast
     /// (Record's Cancel recording) is drawn here too: the root's is under the list's cover.
-    func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+    package func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         modifier(AppPopUpLayer(presenter: presenter, app: app, browse: browse))
     }
     #endif

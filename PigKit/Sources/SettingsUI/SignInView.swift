@@ -26,8 +26,8 @@ nonisolated enum SignInStep: Equatable, Sendable {
     }
 }
 
-struct OnboardingView: View {
-    @Bindable var model: AppModel
+package struct OnboardingView: View {
+    @Bindable package var model: AppModel
     @State private var step: SignInStep? = OnboardingView.fixtureStep
     #if os(tvOS)
     @FocusState private var focus: SignInFocus?
@@ -47,7 +47,7 @@ struct OnboardingView: View {
 
     private var current: SignInStep { step ?? SignInStep.opening(server: model.serverText, askServer: model.signInAtServer) }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             PigPageBackground()
             ScrollView {
@@ -299,6 +299,10 @@ struct OnboardingView: View {
         .padding(SignInMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+    }
+
+    package init(model: AppModel) {
+        _model = Bindable(wrappedValue: model)
     }
 }
 

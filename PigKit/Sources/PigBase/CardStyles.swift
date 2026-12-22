@@ -6,7 +6,7 @@ import SwiftUI
 extension View {
     /// A tvOS focus section (Up/Down enter it as a whole); nothing on iOS.
     @ViewBuilder
-    func tvFocusSection() -> some View {
+    package func tvFocusSection() -> some View {
         #if os(tvOS)
         focusSection()
         #else
@@ -16,8 +16,8 @@ extension View {
 }
 
 /// "in 12 min" (rounded up, so a programme 30 s away reads "in 1 min").
-nonisolated enum Countdown {
-    static func text(to start: Date, now: Date) -> String {
+nonisolated package enum Countdown {
+    package static func text(to start: Date, now: Date) -> String {
         let seconds = start.timeIntervalSince(now)
         guard seconds > 0 else { return "starting now" }
         let minutes = Int((seconds / 60).rounded(.up))

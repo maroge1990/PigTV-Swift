@@ -4,7 +4,7 @@ import SwiftUI
 
 extension BrowseModel {
     /// A guide programme on its channel: Record, or Change recording when it is scheduled.
-    func recordRequest(channel: GuideChannel, programme: GuideProgramme) -> RecordRequest {
+    package func recordRequest(channel: GuideChannel, programme: GuideProgramme) -> RecordRequest {
         RecordRequest(title: programme.title, airings: [.init(channel: channel, programme: programme, quality: quality(of: channel),
                                                               measured: channel.measured?.known, nameKey: channel.nameKey)],
                       // Never Change recording of a schedule whose cancellation is in progress: the page shows
@@ -16,7 +16,7 @@ extension BrowseModel {
     /// carrying it that has not ended, best first; Change recording on the channel that is scheduled (`RecordPlan.bind`),
     /// or on `preferredChannel` when it is, else a new recording there.
     /// `card` (#347): a sport page item's front card id, the recording's game when there is no card (`game`) itself.
-    func recordRequest(event: SportEvent, game: SportsGame? = nil, team: String? = nil, now: Date = Date(),
+    package func recordRequest(event: SportEvent, game: SportsGame? = nil, team: String? = nil, now: Date = Date(),
                        preferredChannel: String? = nil, card: String? = nil) -> RecordRequest? {
         // C-R #353: the card's `slots` (each later airing of its channels too, a Test's day two), else its channels.
         let offered = game.flatMap { $0.slots?.value }.flatMap { $0.isEmpty ? nil : $0 }
@@ -57,7 +57,7 @@ extension BrowseModel {
 
     /// #345: a game to come that the guide does not list yet (#234): the page with no airings, "This game" its `game`
     /// rule. Nil when there is nothing to offer (it has a listing, has started, or is not a two-sided game).
-    func recordRequest(listing game: SportsGame, team: String? = nil, answered: SportFutureRecord.Answer? = nil,
+    package func recordRequest(listing game: SportsGame, team: String? = nil, answered: SportFutureRecord.Answer? = nil,
                        now: Date = Date(), note: @escaping @MainActor @Sendable (Int?) -> Void = { _ in }) -> RecordRequest? {
         guard let offer = SportFutureRecord.offer(game, now: now, answered: answered) else { return nil }
         let sides = recordSides(title: game.title, league: game.league, game: game, team: team)
@@ -69,7 +69,7 @@ extension BrowseModel {
 
     /// A game's teams for the header and the team rules, and the team those rules follow (#49). Also the Choose a
     /// channel card's discs (item 18).
-    func recordSides(title: String, league: String, game: SportsGame?, team: String?)
+    package func recordSides(title: String, league: String, game: SportsGame?, team: String?)
         -> (teams: [RecordTeam], followed: String?, followedTeams: [String]) {
         let teams: [RecordTeam]
         if let game, game.competitors.count == 2 {
@@ -104,7 +104,7 @@ extension BrowseModel {
 
 extension BrowseModel {
     /// The event on one chosen channel only (the Sports dashboard's "Record on <channel>").
-    func recordRequest(event: SportEvent, on channel: SportEventChannel) -> RecordRequest? {
+    package func recordRequest(event: SportEvent, on channel: SportEventChannel) -> RecordRequest? {
         recordRequest(event: SportEvent(id: event.id, title: event.title, league: event.league, startTime: event.startTime,
                                         endTime: event.endTime, channels: [channel], kind: event.kind))
     }

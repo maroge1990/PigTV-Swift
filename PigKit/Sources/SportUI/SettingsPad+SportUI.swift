@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// R9: a step one or more levels down from a Settings page on the iPad, drawn in place of the right side.
-nonisolated enum SettingsPadStep: Hashable, Sendable {
+nonisolated package enum SettingsPadStep: Hashable, Sendable {
     /// A followed sport's page (its leagues and its teams or people).
     case sport(String)
     case addSport
@@ -9,7 +9,7 @@ nonisolated enum SettingsPadStep: Hashable, Sendable {
     case follow(String)
 
     /// The step's name: its heading, and the back link's words on the step above it.
-    var title: String {
+    package var title: String {
         switch self {
         case .sport(let sport): sport
         case .addSport: "Add a sport"
@@ -40,11 +40,16 @@ nonisolated enum SettingsPadPopUp {
 }
 #if os(iOS)
 /// R9: the iPad's step actions, given to the pages beside the menu (nil on the iPhone: its pages push and pop).
-struct SettingsStepActions {
-    let open: @MainActor (SettingsPadStep) -> Void
+package struct SettingsStepActions {
+    package let open: @MainActor (SettingsPadStep) -> Void
     /// Closes the step these actions were given to (Codex r1: only that step, only while it is shown, once; on a page,
     /// nothing).
-    let close: @MainActor () -> Void
+    package let close: @MainActor () -> Void
+
+    package init(open: @escaping @MainActor (SettingsPadStep) -> Void, close: @escaping @MainActor () -> Void) {
+        self.open = open
+        self.close = close
+    }
 }
 
 private struct SettingsStepActionsKey: EnvironmentKey {
@@ -53,7 +58,7 @@ private struct SettingsStepActionsKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// R9: set beside the iPad's Settings menu; a page's deeper rows open steps in place, and a step's finish goes back.
-    var settingsSteps: SettingsStepActions? {
+    package var settingsSteps: SettingsStepActions? {
         get { self[SettingsStepActionsKey.self] }
         set { self[SettingsStepActionsKey.self] = newValue }
     }
@@ -78,21 +83,21 @@ extension View {
 }
 
 /// R9: one width for the buttons of a group (text only, never an icon) on the iPad's Settings pages.
-nonisolated enum SettingsPadButtons {
+nonisolated package enum SettingsPadButtons {
     /// A row's own action (Remove, Unfollow).
-    static let rowAction: CGFloat = 104
+    package static let rowAction: CGFloat = 104
     /// A pair of actions (Stay signed in / Sign out, Add / No thanks).
-    static let pair: CGFloat = 180
+    package static let pair: CGFloat = 180
 }
 
 /// R9: a text-only button of the iPad's Settings pages: the text colour on the neutral fill, `width` wide (nil: its words'
 /// width, for a button alone in its row).
-struct SettingsPadButtonStyle: ButtonStyle {
-    var width: CGFloat? = SettingsPadButtons.pair
-    var primary = false
+package struct SettingsPadButtonStyle: ButtonStyle {
+    package var width: CGFloat? = SettingsPadButtons.pair
+    package var primary = false
     @Environment(\.isEnabled) private var enabled
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.8)
@@ -103,6 +108,11 @@ struct SettingsPadButtonStyle: ButtonStyle {
             .frame(minHeight: CGFloat(PadMetrics.minTarget))
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : enabled ? 1 : 0.45)
+    }
+
+    package init(width: CGFloat? = SettingsPadButtons.pair, primary: Bool = false) {
+        self.width = width
+        self.primary = primary
     }
 }
 #endif

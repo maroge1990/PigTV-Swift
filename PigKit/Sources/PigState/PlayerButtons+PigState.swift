@@ -5,8 +5,8 @@ import Foundation
 /// through the recordings path every page uses (`loadRecordingsIfStale`, deduplicated, `/recordings` and the scheduled
 /// list): when the info opens, and at a programme boundary, never more often than `minimumGap`; no timer of its own.
 /// One per play (`PlaybackModel.startOverRefresh`). Pure (tests `PlayerButtonsTests`).
-nonisolated struct StartOverRefresh: Equatable, Sendable {
-    static let minimumGap: TimeInterval = 60
+nonisolated package struct StartOverRefresh: Equatable, Sendable {
+    package static let minimumGap: TimeInterval = 60
     private var lastAsked: Date?
     /// #308: `lastAsked` before the latest ask, for `declined()`.
     private var askedBefore: Date?
@@ -15,19 +15,19 @@ nonisolated struct StartOverRefresh: Equatable, Sendable {
     private var looked = false
     /// Codex sign-off of 407/408: when a programme boundary was seen whose recordings have not been read yet. It stays
     /// until a recordings load that began at or after it (in flight or done) is known (`loadBegan`).
-    private(set) var boundaryAt: Date?
+    private(set) package var boundaryAt: Date?
 
-    init() {}
+    package init() {}
 
     /// What to ask for: `stale`, the usual minute-old check (the info opened); `since(date)`, a load that began at or after
     /// the boundary.
-    enum Ask: Equatable, Sendable { case stale, since(Date) }
+    package enum Ask: Equatable, Sendable { case stale, since(Date) }
 
     /// What to ask for now, or nil. `infoOpened`: the info (Apple TV) or the controls (touch) just opened;
     /// `programmeStart`: the programme on air now; `loadBegan`: when the shared recordings load last began. The first
     /// look only notes the programme (the opening info asks). A boundary is kept until a load that began after it is
     /// known, and asked for (at most once a minute) until then.
-    mutating func due(now: Date, programmeStart: Double?, infoOpened: Bool, loadBegan: Date? = nil) -> Ask? {
+    mutating package func due(now: Date, programmeStart: Double?, infoOpened: Bool, loadBegan: Date? = nil) -> Ask? {
         // A load since the kept boundary settles it; then a new boundary (a later programme) is kept in its turn.
         if let boundary = boundaryAt, let loadBegan, loadBegan >= boundary { boundaryAt = nil }
         if looked && programmeStart != self.programmeStart && boundaryAt == nil { boundaryAt = now }
@@ -42,5 +42,5 @@ nonisolated struct StartOverRefresh: Equatable, Sendable {
 
     /// #308 (Codex sign-off of 410+411): the latest ask started no load (an older one was in flight): it does not use up
     /// the minute, so the boundary is asked for again at the next look once that load is over, not a minute later.
-    mutating func declined() { lastAsked = askedBefore }
+    mutating package func declined() { lastAsked = askedBefore }
 }

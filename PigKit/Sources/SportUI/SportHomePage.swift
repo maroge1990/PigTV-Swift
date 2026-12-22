@@ -12,58 +12,58 @@ import UIKit
 // (`SportCardMenu`; a recording's Start again, Watched, Delete). Apple TV: focus first lands on the first live game.
 
 /// The page's geometry, pure (SportHomeRulesTests).
-nonisolated struct SportHomeLayout: Equatable, Sendable {
+nonisolated package struct SportHomeLayout: Equatable, Sendable {
     /// Stacked sections (an iPad in portrait) or three columns.
-    let stacked: Bool
-    let cardWidth: Double
-    let cardHeight: Double
-    let gap: Double
-    let headingHeight: Double
+    package let stacked: Bool
+    package let cardWidth: Double
+    package let cardHeight: Double
+    package let gap: Double
+    package let headingHeight: Double
     /// #432 (B2): cards in a lane (columns: down; portrait: across): 4 on a 13-inch iPad in landscape, else 3.
-    var rows: Int = SportHomeRules.perColumn
+    package var rows: Int = SportHomeRules.perColumn
     /// #448 (1.20.1, Board E2): the device's one card family (`SportLiveGridRules.home`); nil: sizes from the card.
-    var family: SportLiveGridRules.Sizes? = nil
+    package var family: SportLiveGridRules.Sizes? = nil
     /// #448 (Codex R1, medium): the cards are at their least height (`minimumCardHeight`) and the lanes need more room
     /// than the window has (a short iPad multitasking window): the page scrolls.
-    var scrolls = false
+    package var scrolls = false
     /// #448 (Codex R2, medium): cards across a stacked section: 3, fewer in a narrow window (each card keeps
     /// `SportLiveGridRules.Sizes.minimumWidth`).
-    var perRow: Int = SportHomeRules.perColumn
+    package var perRow: Int = SportHomeRules.perColumn
 
     /// #448 (Codex R1, medium): a card is never shorter than its family's `minimumHeight` (both side rows whole), nor
     /// than 120 pt with sizes derived from the card.
-    static func minimumCardHeight(_ family: SportLiveGridRules.Sizes?) -> Double {
+    package static func minimumCardHeight(_ family: SportLiveGridRules.Sizes?) -> Double {
         max(120, family?.minimumHeight ?? 0)
     }
 
     #if os(tvOS)
-    static let margin: Double = 80
-    static let gap: Double = 24
-    static let cardGap: Double = 18
-    static let headingHeight: Double = 56
-    static let bottom: Double = 0
+    package static let margin: Double = 80
+    package static let gap: Double = 24
+    package static let cardGap: Double = 18
+    package static let headingHeight: Double = 56
+    package static let bottom: Double = 0
     /// #432 (A2): a lane's full-width button, the pack's 66 (cards 261 -> about 236 to make the room).
-    static let button: Double = 66
+    package static let button: Double = 66
     /// A2: the Apple TV keeps three rows.
-    static let allowsFourRows = false
+    package static let allowsFourRows = false
     #else
-    static let gap: Double = 16
-    static let cardGap: Double = 16
-    static let headingHeight: Double = 44
-    static let bottom: Double = 24
+    package static let gap: Double = 16
+    package static let cardGap: Double = 16
+    package static let headingHeight: Double = 44
+    package static let bottom: Double = 24
     /// #432 (B2): the iPad's 44-high card-cornered bar.
-    static let button: Double = 44
-    static let allowsFourRows = true
+    package static let button: Double = 44
+    package static let allowsFourRows = true
     #endif
     /// A failed refresh's slim notice above the columns.
-    static let notice: CGFloat = 44
+    package static let notice: CGFloat = 44
 
     /// `width`/`height`: the room the columns have (under the tab bar, inside the margins); `portrait`: an iPad upright.
     /// #432: each lane ends with its button (a gap above it), so the cards are shorter by the button and one gap.
     /// #448 (1.20.1): `device` picks the card family's fixed set (`SportLiveGridRules.home`); nil keeps the derived sizes.
     /// `fillsScreen` (#448, Codex fix check): the window is the whole screen: today's columns on every iPad (a mini in
     /// portrait too); only a narrower window (split view, Stage Manager) puts fewer across or stacks the lanes.
-    static func make(width: Double, height: Double, portrait: Bool,
+    package static func make(width: Double, height: Double, portrait: Bool,
                      device: SportLiveGridRules.Device? = nil, fillsScreen: Bool = true) -> SportHomeLayout {
         let family = device.map(SportLiveGridRules.home)
         let least = minimumCardHeight(family)
@@ -104,31 +104,31 @@ nonisolated struct SportHomeLayout: Equatable, Sendable {
     }
 
     /// #448 (E2): the lane's card at the device's one fixed set (Live now, Coming up and Catch up alike).
-    var metrics: SportHomeCardMetrics {
+    package var metrics: SportHomeCardMetrics {
         SportHomeCardMetrics(width: CGFloat(cardWidth), height: CGFloat(cardHeight), fixed: family)
     }
 
     /// #426: a lane `span` cards wide (its button is as wide); in portrait a section is the full width.
-    func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
+    package func laneWidth(span: Int) -> Double { Double(span) * cardWidth + Double(max(0, span - 1)) * gap }
 
     /// #426: cards in one row of a lane: the lane's span in columns, three across in portrait (#448 Codex R2: fewer in
     /// a narrow window, `perRow`).
-    func across(span: Int) -> Int { stacked ? perRow : span }
+    package func across(span: Int) -> Int { stacked ? perRow : span }
 }
 
 /// #448 (Codex fix check): whether the app's window is the whole screen's width. Only a narrower window (split view,
 /// Stage Manager) puts fewer Sport cards across (`SportHomeLayout.make`, `SportLiveGridRules.pad`): every full-screen
 /// iPad keeps today's columns, an iPad mini in portrait (744 pt, 208 pt pop-up cards) too.
-enum SportWindow {
+package enum SportWindow {
     /// Pure: `window` is the screen's width (`screen`, in the same orientation) to within a point; no screen known: yes.
-    nonisolated static func fillsScreen(window: Double, screen: Double?) -> Bool {
+    nonisolated package static func fillsScreen(window: Double, screen: Double?) -> Bool {
         guard let screen, screen > 0 else { return true }
         return window >= screen - 1
     }
 
     #if os(iOS)
     /// The app's window `width` against its scene's screen now.
-    @MainActor static func fillsScreen(width: Double) -> Bool {
+    @MainActor package static func fillsScreen(width: Double) -> Bool {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         return fillsScreen(window: width, screen: scene.map { Double($0.screen.bounds.width) })

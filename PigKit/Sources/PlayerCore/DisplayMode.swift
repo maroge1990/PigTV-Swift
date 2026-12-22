@@ -8,21 +8,21 @@ import CoreMedia
 // playlist never finished within its 3 s bound, and playback waited for it,
 // so every channel started ~3 s late (server log: first picture − resolve
 // ≈ 3.0 s). Nothing here waits on the network. Pure; tests `DisplayModeTests`.
-nonisolated struct DisplayMode: Equatable, Sendable {
-    enum Range: String, Sendable {
+nonisolated package struct DisplayMode: Equatable, Sendable {
+    package enum Range: String, Sendable {
         case sdr, pq, hlg
-        var isHDR: Bool { self != .sdr }
+        package var isHDR: Bool { self != .sdr }
     }
 
-    let refreshRate: Double
-    let range: Range
-    let codec: CMVideoCodecType
-    let width: Int32
-    let height: Int32
+    package let refreshRate: Double
+    package let range: Range
+    package let codec: CMVideoCodecType
+    package let width: Int32
+    package let height: Int32
 
     /// Mirrors the server's `parseFrameRate`: "25/1", "30000/1001" or "50";
     /// nil outside 1…240 fps (ffprobe says 90000/1 or 0/0 when it cannot tell).
-    static func frameRate(_ text: String?) -> Double? {
+    package static func frameRate(_ text: String?) -> Double? {
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
         let parts = text.split(separator: "/", omittingEmptySubsequences: false).map { Double($0) }
         let rate: Double?
@@ -37,7 +37,7 @@ nonisolated struct DisplayMode: Equatable, Sendable {
     }
 
     /// "PQ" → .pq, "HLG" → .hlg; anything else (null, "SDR") → .sdr.
-    static func range(_ text: String?) -> Range {
+    package static func range(_ text: String?) -> Range {
         switch text?.uppercased() {
         case "PQ": return .pq
         case "HLG": return .hlg
@@ -48,7 +48,7 @@ nonisolated struct DisplayMode: Equatable, Sendable {
     /// The mode for a resolve decision, or nil when the server gave no usable
     /// frame rate (then the asset's criteria are applied later, never awaited).
     /// An encoded video is SDR whatever the source was (the server's rule).
-    static func make(videoMode: String?, info: ResolveStreamInfo?) -> DisplayMode? {
+    package static func make(videoMode: String?, info: ResolveStreamInfo?) -> DisplayMode? {
         guard let info, let rate = frameRate(info.fps) else { return nil }
         let range = videoMode == "encode" ? .sdr : range(info.videoRange)
         let copied = videoMode != "encode"
@@ -63,23 +63,23 @@ nonisolated struct DisplayMode: Equatable, Sendable {
                            width: Int32(known ? width : 1920), height: Int32(known ? height : 1080))
     }
 
-    var transferFunction: CFString {
+    package var transferFunction: CFString {
         switch range {
         case .pq: return kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ
         case .hlg: return kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG
         case .sdr: return kCMFormatDescriptionTransferFunction_ITU_R_709_2
         }
     }
-    var colorPrimaries: CFString {
+    package var colorPrimaries: CFString {
         range.isHDR ? kCMFormatDescriptionColorPrimaries_ITU_R_2020 : kCMFormatDescriptionColorPrimaries_ITU_R_709_2
     }
-    var matrix: CFString {
+    package var matrix: CFString {
         range.isHDR ? kCMFormatDescriptionYCbCrMatrix_ITU_R_2020 : kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2
     }
 
     /// A video format description carrying the colour extensions the display
     /// manager reads (transfer function, primaries, matrix).
-    func formatDescription() -> CMVideoFormatDescription? {
+    package func formatDescription() -> CMVideoFormatDescription? {
         let extensions: [CFString: Any] = [
             kCMFormatDescriptionExtension_TransferFunction: transferFunction,
             kCMFormatDescriptionExtension_ColorPrimaries: colorPrimaries,
@@ -96,7 +96,7 @@ nonisolated struct DisplayMode: Equatable, Sendable {
     #if os(tvOS)
     /// `AVDisplayCriteria(refreshRate:formatDescription:)` is AVFoundation
     /// API (tvOS 17+), not an AVKit category.
-    func criteria() -> AVDisplayCriteria? {
+    package func criteria() -> AVDisplayCriteria? {
         guard let description = formatDescription() else { return nil }
         return AVDisplayCriteria(refreshRate: Float(refreshRate), formatDescription: description)
     }
@@ -106,7 +106,7 @@ nonisolated struct DisplayMode: Equatable, Sendable {
 extension RecordingWatch {
     /// C-L: the TV's display mode for a recording watched from its start (a
     /// copy of the source: its range and rate, as a resolve's `info`).
-    nonisolated var displayMode: DisplayMode? {
+    nonisolated package var displayMode: DisplayMode? {
         DisplayMode.make(videoMode: "copy", info: ResolveStreamInfo(fps: fps, videoRange: videoRange == "SDR" ? nil : videoRange))
     }
 }

@@ -1,14 +1,14 @@
 import Foundation
 
 /// What the Recordings page lists, as pure functions (`RecordingsRowsTests`).
-nonisolated enum RecordingsRows {
+nonisolated package enum RecordingsRows {
     /// Review F6: how often the Recordings page refreshes itself while it is on screen (it stops when it isn't).
     /// Often while something is changing (a recording running or due within five minutes, or a file being
     /// prepared, analysed or compressed), rarely otherwise. The TV has no pull-to-refresh.
-    static let busyRefresh: TimeInterval = 15
-    static let idleRefresh: TimeInterval = 60
+    package static let busyRefresh: TimeInterval = 15
+    package static let idleRefresh: TimeInterval = 60
 
-    static func refreshInterval(recordings: [Recording], schedules: [ScheduledRecording], now: Date) -> TimeInterval {
+    package static func refreshInterval(recordings: [Recording], schedules: [ScheduledRecording], now: Date) -> TimeInterval {
         let soon = now.addingTimeInterval(5 * 60)
         let changingSchedule = schedules.contains { item in
             ["recording", "waiting"].contains(item.status)
@@ -24,7 +24,7 @@ nonisolated enum RecordingsRows {
     }
 
     /// Partly watched, newest first.
-    static func continueWatching(_ recordings: [Recording], progress: (Recording) -> RecordingProgress) -> [Recording] {
+    package static func continueWatching(_ recordings: [Recording], progress: (Recording) -> RecordingProgress) -> [Recording] {
         recordings
             .filter { $0.status == "completed" && progress($0).fraction != nil }
             .sorted { ($0.started_at ?? 0, $0.id) > ($1.started_at ?? 0, $1.id) }
@@ -32,12 +32,12 @@ nonisolated enum RecordingsRows {
 
     /// Failed recordings that are not the other half of a listed problem
     /// schedule (those are counted once, as the schedule).
-    static func failedRecordings(_ recordings: [Recording], schedules: [ScheduledRecording]) -> [Recording] {
+    package static func failedRecordings(_ recordings: [Recording], schedules: [ScheduledRecording]) -> [Recording] {
         let covered = Set(problemSchedules(schedules).map(\.id))
         return recordings.filter { $0.status == "failed" && !($0.scheduled_id.map(covered.contains) ?? false) }
     }
 
-    static func problemSchedules(_ schedules: [ScheduledRecording]) -> [ScheduledRecording] {
+    package static func problemSchedules(_ schedules: [ScheduledRecording]) -> [ScheduledRecording] {
         schedules.filter { ["missed", "failed"].contains($0.status) }
     }
 }

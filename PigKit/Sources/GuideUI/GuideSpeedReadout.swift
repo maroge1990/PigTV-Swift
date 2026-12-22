@@ -3,11 +3,11 @@ import SwiftUI
 /// #362: Settings › About › Guide speed readout. A switch (off by default) for the Guide's speed probe, and while it is
 /// on one read-only line of what the Guide's moves have been like since it was switched on or reset, with Reset. The line
 /// is read when the page is shown (and after this row's own actions), never while the Guide is on screen.
-struct GuideSpeedReadoutRows: View {
+package struct GuideSpeedReadoutRows: View {
     @State private var on = GuidePerfProbe.isOn
     @State private var summary = ""
 
-    var body: some View {
+    package var body: some View {
         Group {
             switchRow
             if on {
@@ -103,4 +103,6 @@ struct GuideSpeedReadoutRows: View {
         .accessibilityIdentifier("settings.guideReadout.reset")
         #endif
     }
+
+    package init() {}
 }

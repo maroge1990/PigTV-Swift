@@ -4,20 +4,20 @@ import UIKit
 /// R4 (Q1 A): what Watch asks on a recording partly watched. A centred card: the title, then two full-width buttons
 /// stacked, Resume (with the position at its end, focused) and Start again. Back closes it; focus goes back to the Watch
 /// that opened it (the presentation restores it).
-struct WatchAskCard: View {
-    let title: String
-    let position: Double
+package struct WatchAskCard: View {
+    package let title: String
+    package let position: Double
     /// Item 11 (1.21.0): one still being recorded: the rows are Watch from start and Watch from live (the Recordings
     /// page's, `RecordedRules.choices(live: true)`); `resume` is the first, `startAgain` the second.
-    var live = false
-    let resume: () -> Void
-    let startAgain: () -> Void
-    let close: () -> Void
+    package var live = false
+    package let resume: () -> Void
+    package let startAgain: () -> Void
+    package let close: () -> Void
     @FocusState private var resumeFocused: Bool
     /// The TV pop-up's cover it is in, if any (its Menu closes it).
     @Environment(\.pigPopUpCover) private var cover
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: Metrics.gap) {
             Text(title).font(Metrics.title).lineLimit(2).foregroundStyle(Color.pigText)
                 .accessibilityAddTraits(.isHeader)
@@ -86,6 +86,22 @@ struct WatchAskCard: View {
         static let buttonGap: CGFloat = 12
         static let title: Font = .title3.weight(.heavy)
         #endif
+    }
+
+    package init(
+        title: String,
+        position: Double,
+        live: Bool = false,
+        resume: @escaping () -> Void,
+        startAgain: @escaping () -> Void,
+        close: @escaping () -> Void
+    ) {
+        self.title = title
+        self.position = position
+        self.live = live
+        self.resume = resume
+        self.startAgain = startAgain
+        self.close = close
     }
 }
 
