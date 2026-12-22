@@ -31,7 +31,8 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     var fillsScreen = true
 
     #if os(tvOS)
-    static let margin: CGFloat = 80
+    /// Nothing of its own: the page sits inside the 80 pt safe area, as every other page (it started at 160).
+    static let margin: CGFloat = 0
     static let top: CGFloat = 0
     #else
     /// #460: by the window, as the hub's (a 13-inch in portrait keeps its 24).
@@ -866,8 +867,8 @@ struct RecordedPill: View {
 }
 
 /// A library or Continue watching card. #460 (Board H, H1; Mark): the Sport hub's card itself (`SportHomeCard`, from
-/// `RecordedRules.hubCard`): the competition top left, the length (a group's parts, or the red "Recording" with the rose
-/// dot while it records) top right, the sides or the event, the team tints and line art, the pink bar on the foot. A
+/// `RecordedRules.hubCard`): the competition top left, the length (a group's parts, or the red dot and "Recording"
+/// while it records) top right, the sides or the event, the team tints and line art, the pink bar on the foot. A
 /// watched card keeps its full colour with a full bar (it was dimmed to 60 %). Select several: the tint and the tick.
 struct RecordedCard: View {
     let card: RecordedRules.HubCard
