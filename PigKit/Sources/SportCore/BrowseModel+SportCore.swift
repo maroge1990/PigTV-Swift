@@ -3,7 +3,7 @@ import Combine
 
 /// #278 (audit D4/S1): one change to a recording rule, as Settings › Sport asks `BrowseModel.changeRule` for it. The
 /// requests are C-M's: `PUT rules/:id {enabled: true}`, `POST rules` with the body, `DELETE rules/:id`.
-nonisolated enum RuleChange: Sendable {
+nonisolated package enum RuleChange: Sendable {
     case enable(id: Int)
     case add(RuleBody)
     case delete(id: Int)
@@ -12,7 +12,7 @@ nonisolated enum RuleChange: Sendable {
 /// #278: what Settings › Sport needs of the one owner of the recording rules (`BrowseModel`, whose `RecordingsStore`
 /// Scheduled lists too): the store to read and observe, its reload (generations and tombstones) and its one-at-a-time
 /// change. Narrow, so a test can hand the page model a real `BrowseModel` over a local server.
-protocol RecordingRuleOwner: AnyObject {
+package protocol RecordingRuleOwner: AnyObject {
     var recordingStore: RecordingsStore { get }
     func reloadRules() async
     @discardableResult
@@ -28,24 +28,29 @@ protocol RecordingRuleOwner: AnyObject {
 }
 
 /// What a rule change came to: whether it was sent, and the rule's id and `enabled` as the server answered them.
-nonisolated struct RuleAnswered: Sendable {
-    nonisolated struct Rule: Decodable, Sendable {
-        let id: Int?
-        var enabled: Bool? = nil
+nonisolated package struct RuleAnswered: Sendable {
+    nonisolated package struct Rule: Decodable, Sendable {
+        package let id: Int?
+        package var enabled: Bool? = nil
         /// Server 1099: the rule books nothing now (its maker follows none of its sport's competitions).
-        var dormant: Bool? = nil
+        package var dormant: Bool? = nil
         /// 1.16.0: the team rule's ESPN id (nil: by name).
-        var espnId: String? = nil
+        package var espnId: String? = nil
     }
-    let sent: Bool
-    var rule: Rule? = nil
+    package let sent: Bool
+    package var rule: Rule? = nil
+
+    package init(sent: Bool, rule: Rule? = nil) {
+        self.sent = sent
+        self.rule = rule
+    }
 }
 
 extension RecordingRuleOwner {
     /// An owner that answers no rule (a test's): the list decides.
-    func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
+    package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
         RuleAnswered(sent: try await changeRule(choose))
     }
     /// An owner with no Undo (a test's) offers none.
-    func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
+    package func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
 }

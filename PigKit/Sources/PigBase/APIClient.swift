@@ -1,10 +1,10 @@
 import Foundation
 import CryptoKit
 
-nonisolated struct ServerAddress: Equatable, Sendable {
-    let url: URL
+nonisolated package struct ServerAddress: Equatable, Sendable {
+    package let url: URL
 
-    init(_ text: String) throws {
+    package init(_ text: String) throws {
         guard var parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = parts.host, !host.isEmpty,
@@ -21,7 +21,7 @@ nonisolated struct ServerAddress: Equatable, Sendable {
         self.url = url
     }
 
-    func contains(_ candidate: URL) -> Bool {
+    package func contains(_ candidate: URL) -> Bool {
         candidate.scheme?.lowercased() == url.scheme &&
         candidate.host?.lowercased() == url.host &&
         (candidate.port ?? (candidate.scheme == "https" ? 443 : 80)) == (url.port ?? (url.scheme == "https" ? 443 : 80)) &&
@@ -61,17 +61,17 @@ private nonisolated final class ArtworkRedirects: NSObject, URLSessionTaskDelega
 /// #19 (Apple 84): what this app is, sent as `X-PigTV-Client` on every API request, so the server's Status page and
 /// Settings → Devices can say which device and build is playing: `PigTV/<build> (<OS> <version>; <model>)`, e.g.
 /// `PigTV/84 (tvOS 26.1; AppleTV14,1)` (server docs/CLIENT-CONTRACT.md § 2).
-nonisolated enum ClientIdentity {
-    static let headerField = "X-PigTV-Client"
+nonisolated package enum ClientIdentity {
+    package static let headerField = "X-PigTV-Client"
 
-    static func header(build: String, osName: String, osVersion: OperatingSystemVersion, model: String) -> String {
+    package static func header(build: String, osName: String, osVersion: OperatingSystemVersion, model: String) -> String {
         let version = osVersion.patchVersion > 0
             ? "\(osVersion.majorVersion).\(osVersion.minorVersion).\(osVersion.patchVersion)"
             : "\(osVersion.majorVersion).\(osVersion.minorVersion)"
         return "PigTV/\(build) (\(osName) \(version); \(model))"
     }
 
-    static let current: String = {
+    package static let current: String = {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
         let model = modelIdentifier()
         #if os(tvOS)
@@ -83,7 +83,7 @@ nonisolated enum ClientIdentity {
     }()
 
     /// The hardware model ("AppleTV14,1", "iPad13,4"); a simulator reports the device it simulates.
-    static func modelIdentifier() -> String {
+    package static func modelIdentifier() -> String {
         if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"], !simulated.isEmpty { return simulated }
         var info = utsname()
         uname(&info)
@@ -94,12 +94,12 @@ nonisolated enum ClientIdentity {
     }
 }
 
-final class APIClient {
-    let address: ServerAddress
-    let info: ServerInfo?
+final package class APIClient {
+    package let address: ServerAddress
+    package let info: ServerInfo?
     /// A1: the signed-in account's id (`auth/me`), which scopes this device's saved
     /// recording positions; nil before sign-in.
-    let accountID: Int?
+    package let accountID: Int?
     private let token: String?
     private let session: URLSession
     // Keyed by the canonical artwork key (server-qualified, token removed).
@@ -110,22 +110,22 @@ final class APIClient {
         return cache
     }()
     /// Largest artwork response accepted, enforced while it streams in.
-    var artworkMaxBytes = 4 * 1024 * 1024
+    package var artworkMaxBytes = 4 * 1024 * 1024
     private let artworkStore: ArtworkDiskStore
     /// #54: told when a request made with this client's token is answered 401 (the signed-in session's client only).
-    var unauthorisedHandler: (@MainActor (APIClient) -> Void)?
+    package var unauthorisedHandler: (@MainActor (APIClient) -> Void)?
     /// 1.4.2 (TestFlight 1.4.1 item 14): told when a schedule or recording rule was made, changed or cancelled through
     /// this client (`changesRecordings`), from any page: the Sport front then reloads at once (its banner marks).
-    var recordingsChangedHandler: (@MainActor () -> Void)?
+    package var recordingsChangedHandler: (@MainActor () -> Void)?
 
     /// A request that makes, changes or cancels a schedule or a recording rule (C-M): any method but GET on
     /// `recordings/schedule…` (schedule, scheduled/:id, its move and choose) or `recordings/rules…`. Pure.
-    nonisolated static func changesRecordings(method: String, path: String) -> Bool {
+    nonisolated package static func changesRecordings(method: String, path: String) -> Bool {
         method.uppercased() != "GET" && (path.hasPrefix("recordings/schedule") || path.hasPrefix("recordings/rules"))
     }
     /// #54: a client with the same address and token and nothing else (no handler, the default session): what a 401's
     /// confirming `auth/me` is asked with, as the launch restore asks it.
-    func confirmingClient() -> APIClient { APIClient(address: address, token: token) }
+    package func confirmingClient() -> APIClient { APIClient(address: address, token: token) }
     private let artworkProtocols: [AnyClass]?
     // One task per logo: several cells asking for it share one fetch. #360 (G4): cancelled, down to its URLSession task,
     // once every caller that may cancel (`cancellable`) has been and no other caller waits.
@@ -140,7 +140,7 @@ final class APIClient {
         return URLSession(configuration: configuration, delegate: ArtworkRedirects(address: address, token: token), delegateQueue: nil)
     }()
 
-    init(address: ServerAddress, token: String? = nil, session: URLSession? = nil, info: ServerInfo? = nil,
+    package init(address: ServerAddress, token: String? = nil, session: URLSession? = nil, info: ServerInfo? = nil,
          accountID: Int? = nil, artworkStore: ArtworkDiskStore = .shared) {
         self.accountID = accountID
         self.artworkStore = artworkStore
@@ -163,11 +163,11 @@ final class APIClient {
     deinit { session.invalidateAndCancel() }
 
     /// A1: this device's saved-position key for a recording on this server and account.
-    func localResumeKey(_ recordingID: Int) -> String? {
+    package func localResumeKey(_ recordingID: Int) -> String? {
         Recording.localResumeKey(recordingID, address: address, accountID: accountID)
     }
 
-    func requestURL(_ path: String, query: [URLQueryItem] = []) throws -> URL {
+    package func requestURL(_ path: String, query: [URLQueryItem] = []) throws -> URL {
         guard !path.contains("?"), !path.contains("#"), !path.contains(".."), !path.hasPrefix("/") else {
             throw PigTVError.invalidServerURL
         }
@@ -179,7 +179,7 @@ final class APIClient {
         return url
     }
 
-    func request<T: Decodable>(_ path: String, method: String = "GET",
+    package func request<T: Decodable>(_ path: String, method: String = "GET",
                                query: [URLQueryItem] = [], body: (any Encodable)? = nil) async throws -> T {
         let data = try await send(path, method: method, query: query, body: body)
         do { return try JSONDecoder().decode(T.self, from: data) }
@@ -189,7 +189,7 @@ final class APIClient {
     /// Build 31: like `request`, but the JSON is decoded off the main actor
     /// (recordings lists can be long; they were decoded on the main thread
     /// on every Recordings/Guide/Home appearance).
-    func decodedOffMain<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+    package func decodedOffMain<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
         let data = try await send(path, method: "GET", query: query)
         return try await Task.detached(priority: .userInitiated) {
             do { return try JSONDecoder().decode(T.self, from: data) }
@@ -202,13 +202,13 @@ final class APIClient {
         try await response(path, method: method, query: query, body: body).data
     }
 
-    struct Response {
-        let status: Int
-        let data: Data
-        let retryAfter: Double?
+    package struct Response {
+        package let status: Int
+        package let data: Data
+        package let retryAfter: Double?
     }
 
-    func response(_ path: String, method: String = "GET", query: [URLQueryItem] = [],
+    package func response(_ path: String, method: String = "GET", query: [URLQueryItem] = [],
                   body: (any Encodable)? = nil, timeout: TimeInterval? = nil) async throws -> Response {
         var request = URLRequest(url: try requestURL(path, query: query))
         if let timeout { request.timeoutInterval = max(0.1, timeout) }
@@ -299,7 +299,7 @@ final class APIClient {
     }
 
     // Contract C-B: the resolve `error` texts the client may show verbatim.
-    static let displayableResolveErrorPrefixes = [
+    package static let displayableResolveErrorPrefixes = [
         "The provider refused this channel",
         "The provider did not respond",
         "This channel is not available"
@@ -309,7 +309,7 @@ final class APIClient {
     /// generic mapping. The server promises these never contain a URL; one
     /// that does (defence in depth) is still treated as unknown. "HTTP 403"
     /// style status text is part of the approved wording and is kept.
-    static func displayableResolveError(_ error: String?) -> String? {
+    package static func displayableResolveError(_ error: String?) -> String? {
         guard let text = error?.trimmingCharacters(in: .whitespacesAndNewlines),
               displayableResolveErrorPrefixes.contains(where: { text.hasPrefix($0) }),
               !text.contains("://") else { return nil }
@@ -319,7 +319,7 @@ final class APIClient {
     // Asks with `async=1` and polls the server's 202. A terminal error must stop: the next request
     // after a preparation failure starts a fresh remux on the server.
     @MainActor
-    func recordingPlayback(id: Int, timeout: TimeInterval = 600,
+    package func recordingPlayback(id: Int, timeout: TimeInterval = 600,
                            now: () -> Date = Date.init,
                            sleep: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
                            preparing: () -> Void = {}) async throws -> RecordingPlayback {
@@ -349,7 +349,7 @@ final class APIClient {
     /// C-L: watch an in-progress (segmented) recording from its start. Polls
     /// the server's 202 while the first piece is made, like `recordingPlayback`;
     /// a 409 that says it has finished is `.finished` (play it the usual way).
-    func recordingWatch(id: Int, timeout: TimeInterval = 60,
+    package func recordingWatch(id: Int, timeout: TimeInterval = 60,
                         now: () -> Date = Date.init,
                         sleep: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) async throws -> RecordingWatchAnswer {
         let deadline = now().addingTimeInterval(timeout)
@@ -381,14 +381,14 @@ final class APIClient {
     }
 
     /// #378: the server makes scrub previews for finished recordings (`/api/info` flag `recordingThumbnails`; missing is off).
-    var recordingThumbnailsEnabled: Bool { info?.features.recordingThumbnails == true }
+    package var recordingThumbnailsEnabled: Bool { info?.features.recordingThumbnails == true }
 
     /// #378: a finished recording's preview manifest. 200 is `.ready` (only a usable manifest); 202 (being made) and 503
     /// (a capture running, the share or worker not answering) are `.preparing`, honouring `retryAfterSec` or
     /// `Retry-After`; 404, 409, 500, any other refusal and a server without the flag are `.unavailable`. A failed
     /// connection, a cancel, a refused sign-in (401, 403) or a rate limit (429) throws. Its own request (not
     /// `response(_:)`, which drops a 503's headers): the token as a Bearer header, this client's no-redirect session.
-    func recordingThumbnails(id: Int) async throws -> RecordingThumbnailsAnswer {
+    package func recordingThumbnails(id: Int) async throws -> RecordingThumbnailsAnswer {
         guard recordingThumbnailsEnabled else { return .unavailable }
         var request = URLRequest(url: try requestURL("recordings/\(id)/thumbnails"))
         request.timeoutInterval = 15
@@ -435,7 +435,7 @@ final class APIClient {
     /// #378: one preview sprite sheet (JPEG), from a manifest's `sheets`: on this server only, under `/api/recordings/`,
     /// the token as a Bearer header (never in the URL), redirects refused (this client's session). Throws `.http(status)`
     /// for a refusal (404: a superseded generation) and `.decoding` for a body that is not a JPEG or is too large.
-    func recordingThumbnailSheet(path: String) async throws -> Data {
+    package func recordingThumbnailSheet(path: String) async throws -> Data {
         guard let url = URL(string: path, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
               url.path.hasSuffix(".jpg"), !url.path.contains("..") else {
@@ -465,20 +465,20 @@ final class APIClient {
     /// a play (the same body resolve sends). Nil for 204 (setting off, nothing
     /// free, already watching it, any server-side failure: do nothing). The
     /// request may wait several seconds; callers run it in a cancellable task.
-    func warm(_ body: ResolveBody, timeout: TimeInterval = 25) async throws -> WarmResult? {
+    package func warm(_ body: ResolveBody, timeout: TimeInterval = 25) async throws -> WarmResult? {
         let result = try await response("playback/warm", method: "POST", body: body, timeout: timeout)
         guard result.status == 200 else { return nil }
         return try? JSONDecoder().decode(WarmResult.self, from: result.data)
     }
 
-    func reportPlaybackEvent(_ event: PlaybackEvent) async {
+    package func reportPlaybackEvent(_ event: PlaybackEvent) async {
         var event = event
         if let path = event.path { event.path = (try? playbackURL(path))?.path }
         _ = try? await response("playback/client-event", method: "POST", body: event, timeout: 3)
     }
 
     // Keep credentials on the configured origin, including for relative logos.
-    func artworkRequest(_ logo: String) -> URLRequest? {
+    package func artworkRequest(_ logo: String) -> URLRequest? {
         guard !logo.isEmpty,
               let url = URL(string: logo, relativeTo: address.url)?.absoluteURL,
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
@@ -492,14 +492,14 @@ final class APIClient {
     }
 
     /// The canonical cache key for a logo on this server.
-    func artworkKey(_ logo: String) -> String? { ArtworkKey.key(logo: logo, address: address) }
+    package func artworkKey(_ logo: String) -> String? { ArtworkKey.key(logo: logo, address: address) }
 
     // Logos persist on disk between launches (bounded: see ArtworkDiskStore),
     // so the guide does not re-download every channel's artwork each cold
     // start (only decoding is repeated).
     /// `cancellable` (#360 G4, the channel logos): cancelling the caller stops the fetch when no other caller waits.
     /// Other callers (the Top Shelf, Sport banners) leave it running to the end, as before.
-    func artworkData(_ logo: String, cancellable: Bool = false) async throws -> Data? {
+    package func artworkData(_ logo: String, cancellable: Bool = false) async throws -> Data? {
         guard let request = artworkRequest(logo), let url = request.url else { return nil }
         let key = ArtworkKey.canonical(url)
         if let cached = artworkCache.object(forKey: key as NSString) { return cached as Data }
@@ -546,13 +546,13 @@ final class APIClient {
 
     #if DEBUG
     /// Tests: told, before each logo's disk and network read, whether it runs on the main thread.
-    nonisolated(unsafe) static var artworkReadObserver: (@Sendable (_ onMainThread: Bool) -> Void)?
+    nonisolated(unsafe) package static var artworkReadObserver: (@Sendable (_ onMainThread: Bool) -> Void)?
     private nonisolated static func onMainThread() -> Bool { Thread.isMainThread }
     #endif
 
     /// A guide page and its body's size in bytes as received (after any transfer decoding): the speed figures'
     /// `firstPageBytes` (#360/#361, GuidePerf).
-    func sizedGuidePage(query: [URLQueryItem]) async throws -> (page: GuidePage, bytes: Int) {
+    package func sizedGuidePage(query: [URLQueryItem]) async throws -> (page: GuidePage, bytes: Int) {
         let data = try await send("library/guide", method: "GET", query: query)
         let page = try await Task.detached(priority: .userInitiated) {
             try JSONDecoder().decode(GuidePage.self, from: data)
@@ -562,14 +562,14 @@ final class APIClient {
     // A1.1: `library/guide/version`. Changes when channel data, visibility,
     // order, logos or EPG change — never merely because time passed.
     private struct GuideVersionResponse: Decodable { let version: String }
-    func guideVersion() async throws -> String {
+    package func guideVersion() async throws -> String {
         let result: GuideVersionResponse = try await request("library/guide/version")
         return result.version
     }
 
     /// C-W (#37): tells the server a live play is paused or resumed. True once the server has it; false on a failure
     /// (the caller tries again); true too for a stream the server no longer has (404: nothing left to tell).
-    func setLivePause(_ sessionID: String, paused: Bool) async -> Bool {
+    package func setLivePause(_ sessionID: String, paused: Bool) async -> Bool {
         guard validSessionID(sessionID) else { return true }
         struct Body: Encodable { let paused: Bool }
         struct Answer: Decodable { let pausedUntil: Double? }
@@ -583,7 +583,7 @@ final class APIClient {
         }
     }
 
-    func release(_ sessionID: String) async throws {
+    package func release(_ sessionID: String) async throws {
         guard validSessionID(sessionID) else {
             throw PigTVError.message("The server returned an invalid playback session identifier.")
         }
@@ -593,7 +593,7 @@ final class APIClient {
     // A displaced HLS player otherwise sees the same 404 as an ordinary
     // expiry. This check is deliberately best-effort: route errors and a
     // slow server must retain the existing one-time C2 recovery.
-    func sessionWasTakenOver(_ sessionID: String) async -> Bool {
+    package func sessionWasTakenOver(_ sessionID: String) async -> Bool {
         guard validSessionID(sessionID) else { return false }
         do {
             let result = try await response("playback/\(sessionID)/terminal-status", timeout: 3)
@@ -611,7 +611,7 @@ final class APIClient {
     /// iPad offline downloads: the request for a recording's file (the `recordings/{id}/playback` answer's URL), on this
     /// server only, under `/api/recordings/`, with the token as a Bearer header (never in the URL: a background download's
     /// URL can be logged by the system). Its account scopes where the file is kept (`RecordingDownloads`).
-    func recordingDownloadRequest(_ relative: String) throws -> URLRequest {
+    package func recordingDownloadRequest(_ relative: String) throws -> URLRequest {
         guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil, url.query == nil, url.path.hasPrefix("/api/recordings/"),
               !url.path.contains("..") else {
@@ -626,7 +626,7 @@ final class APIClient {
     /// transfer would follow one without asking), and says how big the file is. A HEAD request, so no body is ever read
     /// (a proxy that drops Range cannot send the whole recording into memory): its size from `Content-Length` (0 when it
     /// does not say), or nil when it was not a 200 from this very URL.
-    func answersDirectly(_ download: URLRequest) async -> Int64? {
+    package func answersDirectly(_ download: URLRequest) async -> Int64? {
         var probe = download
         probe.httpMethod = "HEAD"
         probe.timeoutInterval = 15
@@ -637,12 +637,12 @@ final class APIClient {
 
     /// #374: which saved credential this client signs in with (a hash, never the token): the offline downloads are shown
     /// only while the saved sign-in is still the one their owner was recorded with (Codex sign-off of 412, H2).
-    var credentialFingerprint: String? { token.map(Self.fingerprint(token:)) }
-    nonisolated static func fingerprint(token: String) -> String {
+    package var credentialFingerprint: String? { token.map(Self.fingerprint(token:)) }
+    nonisolated package static func fingerprint(token: String) -> String {
         SHA256.hash(data: Data("pigtv-credential|\(token)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    func playbackURL(_ relative: String) throws -> URL {
+    package func playbackURL(_ relative: String) throws -> URL {
         guard let url = URL(string: relative, relativeTo: address.url)?.absoluteURL,
               address.contains(url), url.fragment == nil,
               ["/api/proxy/stream"].contains(url.path) || url.path.hasPrefix("/api/transcode/")
@@ -660,7 +660,7 @@ final class APIClient {
 
     /// #329 (1.6.2 item 29): "Record on B instead": the schedule `id` (not started) moves to `target`, keeping its id,
     /// game and padding. Answers the moved row; a refusal (400, 409) throws the server's words (`serverMessage`).
-    func moveSchedule(id: Int, to target: ScheduleMoveBody) async throws -> ScheduledRecording {
+    package func moveSchedule(id: Int, to target: ScheduleMoveBody) async throws -> ScheduledRecording {
         try await request("recordings/scheduled/\(id)/move", method: "POST", body: target)
     }
 }
@@ -669,8 +669,8 @@ final class APIClient {
 /// it) once every caller that may cancel has been cancelled and none that may not is waiting. A finished or cancelled
 /// fetch is forgotten, so the next caller starts a new one. Lock-protected, so cancellation (on any thread) takes effect
 /// at once.
-nonisolated final class SharedFetches<Value: Sendable>: @unchecked Sendable {
-    final class Entry: @unchecked Sendable {
+nonisolated final package class SharedFetches<Value: Sendable>: @unchecked Sendable {
+    final package class Entry: @unchecked Sendable {
         fileprivate let task: Task<Value, any Error>
         // Guarded by the owner's lock.
         fileprivate var waiters = 0
@@ -682,10 +682,10 @@ nonisolated final class SharedFetches<Value: Sendable>: @unchecked Sendable {
     /// Told (on any thread) when a fetch is cancelled.
     private let onCancel: (@Sendable () -> Void)?
 
-    init(onCancel: (@Sendable () -> Void)? = nil) { self.onCancel = onCancel }
+    package init(onCancel: (@Sendable () -> Void)? = nil) { self.onCancel = onCancel }
 
     /// The fetch running for `key`, else a new one from `start` (`started`); then `wait` for it.
-    func join(_ key: String, cancellable: Bool, start: () -> Task<Value, any Error>) -> (entry: Entry, started: Bool) {
+    package func join(_ key: String, cancellable: Bool, start: () -> Task<Value, any Error>) -> (entry: Entry, started: Bool) {
         lock.lock()
         defer { lock.unlock() }
         var started = false
@@ -703,7 +703,7 @@ nonisolated final class SharedFetches<Value: Sendable>: @unchecked Sendable {
 
     /// The fetch's result. Cancelling a cancellable caller leaves it; the last one out (with no other caller waiting)
     /// cancels the fetch.
-    func wait(for entry: Entry, key: String, cancellable: Bool) async throws -> Value {
+    package func wait(for entry: Entry, key: String, cancellable: Bool) async throws -> Value {
         // Returning means the fetch has finished (or was cancelled): the next caller starts a new one.
         defer { forget(key, entry) }
         return try await withTaskCancellationHandler {

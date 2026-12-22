@@ -5,26 +5,26 @@ import Foundation
 // which games and recordings each column holds and in what order, the three-card cut, each card's words and mark, and
 // what a live card's scoreboard shows (never a score the front page withholds: `SportFrontBannerRules.miniScores`).
 
-nonisolated enum SportHomeRules {
+nonisolated package enum SportHomeRules {
     /// Cards in a column on the home (fewer when there are fewer): three, or four on a 13-inch iPad in landscape (`rows`).
-    static let perColumn = 3
+    package static let perColumn = 3
 
     /// #432 (Board B, B2; Mark 19 Dec 2026): the shortest card a four-row lane may have. A 13-inch iPad in landscape
     /// leaves 185 (four rows, Live now badges 50 / names 26 / scores 40); an 11-inch only 135, and small type was the
     /// complaint, so it keeps three (B2-iPad11-3rows).
-    static let fourRowMinimum: Double = 160
+    package static let fourRowMinimum: Double = 160
 
     /// #432: cards per lane, decided from the room (the height a four-row card would get), never from a device model:
     /// four where the screen allows it and the card would be at least `fourRowMinimum` high, else three. The Apple TV
     /// keeps three (A2: `allowsFour` false).
-    static func rows(fourRowCardHeight: Double, allowsFour: Bool) -> Int {
+    package static func rows(fourRowCardHeight: Double, allowsFour: Bool) -> Int {
         allowsFour && fourRowCardHeight >= fourRowMinimum ? 4 : perColumn
     }
 
-    enum Column: String, CaseIterable, Sendable {
+    package enum Column: String, CaseIterable, Sendable {
         case catchUp, liveNow, comingUp
 
-        var title: String {
+        package var title: String {
             switch self {
             case .catchUp: "Catch up"
             case .liveNow: "Live now"
@@ -34,7 +34,7 @@ nonisolated enum SportHomeRules {
 
         /// #432 (Board A, A2; Mark 19 Dec 2026): the full-width button under the lane that opens its full list (the
         /// heading is title and count only). Live now's has no count: the heading has it.
-        var buttonTitle: String {
+        package var buttonTitle: String {
             switch self {
             case .catchUp: "All recordings"
             case .liveNow: "All live games"
@@ -43,7 +43,7 @@ nonisolated enum SportHomeRules {
         }
 
         /// What an empty column says (words only, no hint, no button).
-        var emptyWords: String {
+        package var emptyWords: String {
             switch self {
             case .catchUp: "Nothing to catch up on"
             case .liveNow: "Nothing live right now"
@@ -56,14 +56,14 @@ nonisolated enum SportHomeRules {
 
     /// Live now: every game under way or on air in the front page's row (any sport), followed teams' games first, then
     /// the most recent start first (the row's order, `SportFrontBannerRules.tvRow`).
-    static func live(_ front: SportFront) -> [SportsGame] {
+    package static func live(_ front: SportFront) -> [SportsGame] {
         let row = SportFrontBannerRules.tvRow(front).live
         return row.filter { $0.followed == true } + row.filter { $0.followed != true }
     }
 
     /// Coming up: every game to come in the answer (the feed's own horizon, never a promised fortnight), soonest first;
     /// nothing live, finished, or left out of the row (an unfollowed associate nations' international).
-    static func comingUp(_ front: SportFront) -> [SportsGame] {
+    package static func comingUp(_ front: SportFront) -> [SportsGame] {
         front.games
             // Codex 1.14.0 R1 (medium): a quiet league's next-round fixture has no press or hold action, so it is left out.
             .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now
@@ -74,7 +74,7 @@ nonisolated enum SportHomeRules {
     /// Catch up: this login's sport recordings (those linked to a game) that are unwatched or partly watched and can be
     /// played (finished, or still recording and playable from the start), newest first. `removing`: one whose Delete is
     /// waiting on its Undo is left out.
-    static func catchUp(_ recordings: [Recording], removing: (Recording) -> Bool = { _ in false }) -> [Recording] {
+    package static func catchUp(_ recordings: [Recording], removing: (Recording) -> Bool = { _ in false }) -> [Recording] {
         recordings
             .filter { recording in
                 guard let game = recording.gameId, !game.isEmpty, recording.watched != true, !removing(recording) else { return false }
@@ -84,15 +84,15 @@ nonisolated enum SportHomeRules {
     }
 
     /// The home's cut: the first three (or the lane's `limit`).
-    static func shown<Item>(_ items: [Item], limit: Int = perColumn) -> [Item] { Array(items.prefix(limit)) }
+    package static func shown<Item>(_ items: [Item], limit: Int = perColumn) -> [Item] { Array(items.prefix(limit)) }
 
     // MARK: Lanes (#426 item 7, the sparse home)
 
     /// One lane of the home: its column, how many card widths it takes (1 or 2) and how many cards it shows.
-    struct Lane: Equatable, Sendable {
-        let column: Column
-        let span: Int
-        let limit: Int
+    package struct Lane: Equatable, Sendable {
+        package let column: Column
+        package let span: Int
+        package let limit: Int
     }
 
     /// #426 item 7 (Mark 19 Dec 2026; pack §4): the home's lanes, three card widths in all. With nothing to catch up on,
@@ -104,7 +104,7 @@ nonisolated enum SportHomeRules {
     /// (the page's empty state, or each lane's words), the three lanes of one width each. `rows`: cards in one lane.
     /// #437 (1.20.0 Codex R1, high): `later`, Upcoming (C-AC) holds games past the near window: an empty Coming up is
     /// never left out (Live now takes two lanes, Coming up keeps one: its words and its button into Upcoming).
-    static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int, later: Bool = false) -> [Lane] {
+    package static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int, later: Bool = false) -> [Lane] {
         func one(_ column: Column) -> Lane { Lane(column: column, span: 1, limit: rows) }
         func two(_ column: Column) -> Lane { Lane(column: column, span: 2, limit: 2 * rows) }
         func three(_ column: Column) -> Lane { Lane(column: column, span: 3, limit: 3 * rows) }
@@ -118,32 +118,32 @@ nonisolated enum SportHomeRules {
 
     /// A lane's cards in rows of `across` (a two-lane column fills left to right, then down; an iPad in portrait three
     /// across), the lane's cut first.
-    static func grid<Item>(_ items: [Item], limit: Int, across: Int) -> [[Item]] {
+    package static func grid<Item>(_ items: [Item], limit: Int, across: Int) -> [[Item]] {
         let cut = Self.shown(items, limit: limit)
         let step = max(1, across)
         return stride(from: 0, to: cut.count, by: step).map { Array(cut[$0..<min($0 + step, cut.count)]) }
     }
 
     /// A lane's button (#432) opens its full list only when it has something in it.
-    static func opens(count: Int) -> Bool { count > 0 }
+    package static func opens(count: Int) -> Bool { count > 0 }
 
     /// #437 (1.20.0 Codex R1, high): Coming up's button also opens Upcoming when its near window is empty but Upcoming
     /// (C-AC) holds games or race weekends later in the season (`later`); the lane keeps its empty words above it.
-    static func opens(_ column: Column, count: Int, later: Bool) -> Bool {
+    package static func opens(_ column: Column, count: Int, later: Bool) -> Bool {
         opens(count: count) || (column == .comingUp && later)
     }
 
     /// The page's own empty state (`SportFollowEmpty`) in place of the lanes: nothing in the answer or in any lane, and
     /// (#437 Codex R1) nothing later in Upcoming either.
-    static func pageEmpty(frontEmpty: Bool, catchUp: Int, live: Int, comingUp: Int, later: Bool) -> Bool {
+    package static func pageEmpty(frontEmpty: Bool, catchUp: Int, live: Int, comingUp: Int, later: Bool) -> Bool {
         frontEmpty && catchUp == 0 && live == 0 && comingUp == 0 && !later
     }
 
     /// A lane button's focus and accessibility key (#432).
-    static func buttonID(_ column: Column) -> String { "sport.home.button.\(column.rawValue)" }
+    package static func buttonID(_ column: Column) -> String { "sport.home.button.\(column.rawValue)" }
 
     /// Where focus first lands on the Apple TV: the first live game, else the first catch-up card, else the first to come.
-    static func firstFocus(catchUp: [Recording], live: [SportsGame], comingUp: [SportsGame]) -> String? {
+    package static func firstFocus(catchUp: [Recording], live: [SportsGame], comingUp: [SportsGame]) -> String? {
         if let game = live.first { return cardID(.liveNow, game.id) }
         if let recording = catchUp.first { return cardID(.catchUp, String(recording.id)) }
         if let game = comingUp.first { return cardID(.comingUp, game.id) }
@@ -151,7 +151,7 @@ nonisolated enum SportHomeRules {
     }
 
     /// A card's focus and accessibility key.
-    static func cardID(_ column: Column, _ id: String) -> String { "sport.home.\(column.rawValue).\(id)" }
+    package static func cardID(_ column: Column, _ id: String) -> String { "sport.home.\(column.rawValue).\(id)" }
 
     // MARK: Line art (#424 item 5)
 
@@ -159,7 +159,7 @@ nonisolated enum SportHomeRules {
     /// card's shape): every one of the 14 catalogue sports, found from the card's sport or else its league. None on a
     /// compact tile, none for a sport with no drawing or a card with no league. 1.20.0 (L2b): the All live games pop-up
     /// draws the Live now card (`SportLiveGridTile`), so it draws the line art too.
-    static func lineArt(league: String?, sport: String? = nil, compact: Bool) -> String? {
+    package static func lineArt(league: String?, sport: String? = nil, compact: Bool) -> String? {
         guard !compact else { return nil }
         return SportLineArtRules.sport(sport: sport, league: league)
     }
@@ -167,7 +167,7 @@ nonisolated enum SportHomeRules {
     /// #448 item 3 (1.20.1): a league's competition logo (C-R `competitionLogo`, a logo-cache path) from the front page's
     /// cards of that league: the badge's stand-in for a side, driver or follow with no logo of its own. nil when no
     /// card of the league carries one (never another league's).
-    static func competitionLogo(league: String?, in games: [SportsGame]) -> String? {
+    package static func competitionLogo(league: String?, in games: [SportsGame]) -> String? {
         guard let league = league?.trimmingCharacters(in: .whitespaces), !league.isEmpty else { return nil }
         return games.lazy.filter { $0.league.caseInsensitiveCompare(league) == .orderedSame }
             .compactMap(\.cachedCompetitionLogo).first
@@ -176,7 +176,7 @@ nonisolated enum SportHomeRules {
     /// #463: a favourite's competition logo: its own follow's (C-R `follows[].competitionLogo`, which the server fills
     /// with no game in range: F1 between races), else another follow's of the same league, else the front page's cards'
     /// (`competitionLogo(league:in:)`). nil: the line art.
-    static func competitionLogo(league: String?, name: String, follows: [SportFront.Follow], games: [SportsGame]) -> String? {
+    package static func competitionLogo(league: String?, name: String, follows: [SportFront.Follow], games: [SportsGame]) -> String? {
         guard let league = league?.trimmingCharacters(in: .whitespaces), !league.isEmpty else { return nil }
         let ofLeague = follows.filter { $0.league.caseInsensitiveCompare(league) == .orderedSame }
         return ofLeague.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.cachedCompetitionLogo
@@ -188,30 +188,30 @@ nonisolated enum SportHomeRules {
 
     /// Q1 (A): "will record" is the rose ring (`PigRecordingMark`), recording now the rose dot; never red, never words.
     /// A game rule waiting for its listing also will record. Nothing for a game with no recording.
-    static func mark(_ game: SportsGame, waiting: Bool) -> PigRecordingState? {
+    package static func mark(_ game: SportsGame, waiting: Bool) -> PigRecordingState? {
         if let mark = game.recordingMark { return mark.isRecording ? .recording : .willRecord }
         return waiting ? .willRecord : nil
     }
 
     // MARK: Live now's scoreboard
 
-    struct Score: Equatable, Sendable {
+    package struct Score: Equatable, Sendable {
         /// "2", "287/5"; "–" for a side with nothing yet.
-        let value: String
+        package let value: String
         /// Cricket: the batting side's overs ("84.2 ov"), drawn beside its score.
-        let overs: String?
+        package let overs: String?
     }
 
-    static let noScore = "–"
+    package static let noScore = "–"
 
     /// The two sides' scores as the live card draws them, or nil (scores hidden, or no scores feed: then no score at all).
     /// A cricket score's current innings only, its overs apart ("326/4 & 120/2 (35.2 ov)" -> "120/2", "35.2 ov").
-    static func scores(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [Score]? {
+    package static func scores(_ game: SportsGame, in front: SportFront, hidden: Bool) -> [Score]? {
         guard let scores = SportFrontBannerRules.miniScores(game, in: front, hidden: hidden) else { return nil }
         return scores.map(score)
     }
 
-    static func score(_ raw: String) -> Score {
+    package static func score(_ raw: String) -> Score {
         let innings = raw.split(separator: "&").last.map(String.init) ?? raw
         let parts = innings.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)
         let value = parts[0].trimmingCharacters(in: .whitespaces)
@@ -224,7 +224,7 @@ nonisolated enum SportHomeRules {
     }
 
     /// The live card's top-right words: the clock ("62'", "Q3 4:12"), else "Live" (no scores feed or no fresh clock).
-    static func liveStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date,
+    package static func liveStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date,
                            calendar: Calendar = .current) -> String {
         let clock = SportFrontBannerRules.miniStatus(game, in: front, hidden: hidden, now: now, calendar: calendar)
         return clock.isEmpty ? "Live" : clock
@@ -234,12 +234,12 @@ nonisolated enum SportHomeRules {
 
     /// Left: the competition in words ("Premier League"); right (cards to come): the stage when it says more than the
     /// competition ("Quarter-finals", "2nd Test"), never a league's numbered round.
-    struct TopLine: Equatable, Sendable {
-        let competition: String
-        let stage: String?
+    package struct TopLine: Equatable, Sendable {
+        package let competition: String
+        package let stage: String?
     }
 
-    static func topLine(_ game: SportsGame, labels: [String: String]) -> TopLine {
+    package static func topLine(_ game: SportsGame, labels: [String: String]) -> TopLine {
         let competition = SportLabels.label(game.league, in: labels)
         var stage: String?
         if let value = game.stage?.value?.trimmingCharacters(in: .whitespaces), !value.isEmpty,
@@ -252,19 +252,19 @@ nonisolated enum SportHomeRules {
     }
 
     /// A league's numbered round or week ("Round 20", "Week 5"): never on a card (as the row's tiles, D3).
-    static func leagueRound(_ stage: String) -> Bool {
+    package static func leagueRound(_ stage: String) -> Bool {
         stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// A single event (F1, UFC, a tennis session): its title and, when it has one, the session ("Practice 1").
-    static func eventLines(_ game: SportsGame) -> (title: String, subtitle: String?) {
+    package static func eventLines(_ game: SportsGame) -> (title: String, subtitle: String?) {
         let session = game.session?.trimmingCharacters(in: .whitespaces)
         if let session, !session.isEmpty, session != game.title { return (game.title, session) }
         return (game.title, nil)
     }
 
     /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
-    static func when(_ start: Double, calendar: Calendar = .current) -> (day: String, time: String) {
+    package static func when(_ start: Double, calendar: Calendar = .current) -> (day: String, time: String) {
         let date = SportFrontText.date(start)
         // Mock 4: "Fri 5 Mar" whatever the region's order or punctuation (en_US would give "Fri, Mar 5").
         let formatter = DateFormatter()
@@ -278,8 +278,8 @@ nonisolated enum SportHomeRules {
 
     // MARK: Catch up's card
 
-    struct CatchUpCard: Equatable, Sendable {
-        enum Bottom: Equatable, Sendable {
+    package struct CatchUpCard: Equatable, Sendable {
+        package enum Bottom: Equatable, Sendable {
             /// The pink word "Unwatched" (Q1: a word, not a dot).
             case unwatched
             /// Partly watched: "4 h 20 min left", "6 h 30 min total" and the bar's fraction.
@@ -288,39 +288,39 @@ nonisolated enum SportHomeRules {
         /// The competition as the Live now card words it ("Premier League", "NFL"): the game's while the front page has
         /// it, else the recording's own `league` (its catalogue label) or `sport` (server 3.15.0). #448 item 11 (1.20.1):
         /// never the recording's title (the match-up); nil when none is known (an older server, a game long gone).
-        let competition: String?
+        package let competition: String?
         /// The stage ("2nd Test"), only from the game (VoiceOver; the card's top right is the length).
-        let stage: String?
+        package let stage: String?
         /// The two sides (badges, names), when the server knows them.
-        let sides: [RecordingSides.Side]
+        package let sides: [RecordingSides.Side]
         /// A single event's heading and subtitle (no sides).
-        let title: String
-        let subtitle: String?
+        package let title: String
+        package let subtitle: String?
         /// The game's league, else the recording's (#448 item 10: the line art and the league tint need it).
-        let league: String?
-        let bottom: Bottom
+        package let league: String?
+        package let bottom: Bottom
         /// #448 (1.20.1): the recording's catalogue sport (server 3.15.0), nil when not sent.
-        var sport: String? = nil
+        package var sport: String? = nil
         /// #448 items 8/18 (Board E2): the top right, the recording's total length ("2 h 40 min"); nil when unknown.
-        var length: String? = nil
+        package var length: String? = nil
         /// #448 item 6 (Board E2): the surface, the two sides' team tints (T4 `.sides`) when their colours are known,
         /// else the league gradient.
-        var fill: SportCardTint.Fill = .league
+        package var fill: SportCardTint.Fill = .league
         /// Item 11 (1.21.0, Mark): still being recorded: the corner says "Recording" with the rose dot (as the
         /// Recordings page's card, #460) and a press asks Watch from start or Watch from live.
-        var recordingNow = false
+        package var recordingNow = false
     }
 
     /// Item 11: a Catch up card's top right: "Recording" with the rose dot while it records (the Recordings page's
     /// corner, `RecordedRules.hubCard`), else its length.
-    static func catchUpCorner(_ card: CatchUpCard) -> SportHomeCorner {
+    package static func catchUpCorner(_ card: CatchUpCard) -> SportHomeCorner {
         card.recordingNow ? .live(status: RecordingsHome.recordingWord, mark: .recording) : .length(card.length)
     }
 
     /// Item 11: what a Catch up card's press does with a recording still being recorded: the Recordings page's choice,
     /// Watch from start or Watch from live (`RecordedRules.choices(live: true)`), on the Apple TV and the iPad; the
     /// iPhone plays it from the start, as before. nil: not recording (Watch as before).
-    static func catchUpLiveChoice(_ recording: Recording, asks: Bool) -> [RecordedRules.Choice]? {
+    package static func catchUpLiveChoice(_ recording: Recording, asks: Bool) -> [RecordedRules.Choice]? {
         guard asks, recording.canWatchFromStart else { return nil }
         return RecordedRules.choices(live: true)
     }
@@ -328,7 +328,7 @@ nonisolated enum SportHomeRules {
     /// Item 11, Codex R1 (medium): what a Watch from start / Watch from live choice plays, from the recording's fresh copy:
     /// still recording, the recording player there; finished meanwhile, Watch as for a finished one (never "from live"
     /// landing at its beginning); gone (deleted, or no fresh list), nothing.
-    enum LiveChoicePlay: Equatable, Sendable {
+    package enum LiveChoicePlay: Equatable, Sendable {
         case recordingPlayer(fromLive: Bool)
         case finished
         case gone
@@ -336,9 +336,9 @@ nonisolated enum SportHomeRules {
 
     /// Fix check (medium): how old the recordings list a Watch from start / live choice is checked against may be: one
     /// asked for the choice (the app's 55 s list could be from before it finished).
-    static let choiceMaxAge: TimeInterval = 1
+    package static let choiceMaxAge: TimeInterval = 1
 
-    static func liveChoicePlay(fromLive: Bool, fresh: Recording?) -> LiveChoicePlay {
+    package static func liveChoicePlay(fromLive: Bool, fresh: Recording?) -> LiveChoicePlay {
         guard let fresh else { return .gone }
         if fresh.canWatchFromStart { return .recordingPlayer(fromLive: fromLive) }
         return fresh.playLabel != nil ? .finished : .gone
@@ -347,7 +347,7 @@ nonisolated enum SportHomeRules {
     /// The card for a recording: the game's competition and stage while the front page still has the game; else the
     /// recording's own league or sport (#448, server 3.15.0), never its title. Two sides from the recording, else the
     /// game's; each side's colours from the recording, else from the game's side.
-    static func catchUpCard(_ recording: Recording, front: SportFront?, labels: [String: String]) -> CatchUpCard {
+    package static func catchUpCard(_ recording: Recording, front: SportFront?, labels: [String: String]) -> CatchUpCard {
         let game = recording.gameId.flatMap { front?.game($0) }
         var sides = recording.teams?.sides ?? []
         if sides.count != 2, let game, game.competitors.count == 2 {
@@ -383,7 +383,7 @@ nonisolated enum SportHomeRules {
 
     /// #448 item 6: a recording's surface. Each side's colour is the recording's (server 3.15.0), else the front game's
     /// side at the same place; two sides with a colour tint the card as a Live now card (`SportCardTint.fill`).
-    static func catchUpFill(_ sides: [RecordingSides.Side], game: SportsGame?, league: String?) -> SportCardTint.Fill {
+    package static func catchUpFill(_ sides: [RecordingSides.Side], game: SportsGame?, league: String?) -> SportCardTint.Fill {
         guard sides.count == 2 else { return .league }
         let gameSides = game.map { $0.competitors.count == 2 ? $0.competitors : [] } ?? []
         let tints = sides.indices.map { index in
@@ -396,14 +396,14 @@ nonisolated enum SportHomeRules {
 
     /// #448 (Board E2): the bar on a recording's foot, no words: the share watched; unwatched is an empty track (the
     /// word "Unwatched" went, VoiceOver still says it).
-    static func barFraction(_ bottom: CatchUpCard.Bottom) -> Double {
+    package static func barFraction(_ bottom: CatchUpCard.Bottom) -> Double {
         switch bottom {
         case .unwatched: 0
         case .progress(_, _, let fraction): min(1, max(0, fraction))
         }
     }
 
-    static func bottom(_ recording: Recording) -> CatchUpCard.Bottom {
+    package static func bottom(_ recording: Recording) -> CatchUpCard.Bottom {
         guard let fraction = recording.progress().fraction, let total = recording.duration_sec, total > 0 else {
             return .unwatched
         }
@@ -413,7 +413,7 @@ nonisolated enum SportHomeRules {
     }
 
     /// "4 h 20 min", "1 h", "26 min" (whole minutes, at least one).
-    static func duration(_ seconds: Double) -> String {
+    package static func duration(_ seconds: Double) -> String {
         let minutes = max(1, Int((seconds / 60).rounded()))
         guard minutes >= 60 else { return "\(minutes) min" }
         return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
@@ -422,16 +422,16 @@ nonisolated enum SportHomeRules {
     // MARK: All live games (Mock 5 B)
 
     /// "15 games", "1 game".
-    static func gamesCount(_ count: Int) -> String { count == 1 ? "1 game" : "\(count) games" }
+    package static func gamesCount(_ count: Int) -> String { count == 1 ? "1 game" : "\(count) games" }
 
-    enum Order: String, CaseIterable, Sendable {
+    package enum Order: String, CaseIterable, Sendable {
         case followingFirst, startTime
-        var title: String { self == .followingFirst ? "Following first" : "Start time" }
+        package var title: String { self == .followingFirst ? "Following first" : "Start time" }
     }
 
     /// The pop-up's games: one sport's or all ("All sports"), followed first or by start (most recent first for live
     /// games, soonest first for games to come, as the home orders them).
-    static func filtered(_ games: [SportsGame], sport: String?, order: Order, in front: SportFront) -> [SportsGame] {
+    package static func filtered(_ games: [SportsGame], sport: String?, order: Order, in front: SportFront) -> [SportsGame] {
         let kept = sport.map { name in games.filter { SportFrontLayout.sport(of: $0.league, in: front) == name } } ?? games
         guard order == .followingFirst else { return kept }
         return kept.filter { $0.followed == true } + kept.filter { $0.followed != true }
@@ -439,22 +439,22 @@ nonisolated enum SportHomeRules {
 
     /// The recordings a press may play: every one (a banner plays any copy of its game), or with `exact` only the one
     /// pressed (a Catch up card is one recording; Codex 1.14.0 R2).
-    static func playable(_ recordings: [Recording], recordingId: Int?, exact: Bool) -> [Recording] {
+    package static func playable(_ recordings: [Recording], recordingId: Int?, exact: Bool) -> [Recording] {
         guard exact else { return recordings }
         return recordings.filter { $0.id == recordingId }
     }
 
     /// The first arrival of focus on the page (`old` nil: it came from the tab bar): where to move it, or nil to leave
     /// it (already there, nothing to go to, or focus moved within the page).
-    static func arrivalFocus(from old: String?, to new: String?, first: String?) -> String? {
+    package static func arrivalFocus(from old: String?, to new: String?, first: String?) -> String? {
         guard old == nil, let new, let first, new != first else { return nil }
         return first
     }
 
     /// Where a Top Shelf link to `id` lands: its card when the home shows it, else the column's full list, else nowhere.
-    enum RevealTarget: Equatable, Sendable { case card(Column), list(Column) }
+    package enum RevealTarget: Equatable, Sendable { case card(Column), list(Column) }
 
-    static func revealTarget(_ id: String, live: [SportsGame], comingUp: [SportsGame], liveLimit: Int = perColumn,
+    package static func revealTarget(_ id: String, live: [SportsGame], comingUp: [SportsGame], liveLimit: Int = perColumn,
                              comingUpLimit: Int = perColumn) -> RevealTarget? {
         if shown(live, limit: liveLimit).contains(where: { $0.id == id }) { return .card(.liveNow) }
         if shown(comingUp, limit: comingUpLimit).contains(where: { $0.id == id }) { return .card(.comingUp) }
@@ -465,16 +465,16 @@ nonisolated enum SportHomeRules {
 
     /// What an open full list does when a new answer comes (Codex 1.14.0 R1): closes when it has no games left, drops a
     /// sport filter whose sport has gone, else stays as it is.
-    enum ListRefresh: Equatable, Sendable { case keep, allSports, close }
+    package enum ListRefresh: Equatable, Sendable { case keep, allSports, close }
 
-    static func listAfterRefresh(sport: String?, available: [String], count: Int) -> ListRefresh {
+    package static func listAfterRefresh(sport: String?, available: [String], count: Int) -> ListRefresh {
         if count == 0 { return .close }
         if let sport, !available.contains(sport) { return .allSports }
         return .keep
     }
 
     /// The sports among the games, in the order they first appear (the pill's choices after "All sports").
-    static func sports(_ games: [SportsGame], in front: SportFront) -> [String] {
+    package static func sports(_ games: [SportsGame], in front: SportFront) -> [String] {
         var seen: [String] = []
         for game in games {
             let sport = SportFrontLayout.sport(of: game.league, in: front)

@@ -15,41 +15,41 @@ import UIKit
 /// first PIGTV_UI_TEST_GUIDE_PAGE_DELAY_MS later, default 1000). Without paging the rows are put in place at once, as a finished
 /// load leaves them, and a forward extension still goes through the same pages. Every programme is a pure function of
 /// its channel and its time, so any window or slice the app asks for agrees with any other.
-nonisolated enum ProductionGuideFixture {
-    static let defaultChannels = 1250
-    static let pageSize = 500
-    static let host = "127.0.0.1"
-    static let port = 3000
-    static let address = "http://127.0.0.1:3000"
-    static let logoPrefix = "/api/logo/fixture-prod-"
+nonisolated package enum ProductionGuideFixture {
+    package static let defaultChannels = 1250
+    package static let pageSize = 500
+    package static let host = "127.0.0.1"
+    package static let port = 3000
+    package static let address = "http://127.0.0.1:3000"
+    package static let logoPrefix = "/api/logo/fixture-prod-"
 
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
-    static var requested: Bool { environment["PIGTV_UI_TEST_GUIDE_SHAPE"] == "production" }
-    static var paged: Bool { environment["PIGTV_UI_TEST_GUIDE_PAGED"] == "1" }
-    static var channelCount: Int {
+    package static var requested: Bool { environment["PIGTV_UI_TEST_GUIDE_SHAPE"] == "production" }
+    package static var paged: Bool { environment["PIGTV_UI_TEST_GUIDE_PAGED"] == "1" }
+    package static var channelCount: Int {
         environment["PIGTV_UI_TEST_CHANNELS"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil } ?? defaultChannels
     }
-    static var pageDelay: TimeInterval {
+    package static var pageDelay: TimeInterval {
         (environment["PIGTV_UI_TEST_GUIDE_PAGE_DELAY_MS"].flatMap(Double.init) ?? 1000) / 1000
     }
 
     /// Where a loaded day starts, as the app opens it (`GuideNavigation`: the half hour, two hours back).
-    static func window(now: Date = Date()) -> Date {
+    package static func window(now: Date = Date()) -> Date {
         GuideNavigation.rounded(now).addingTimeInterval(-GuideNavigation.leadIn)
     }
 
     // MARK: Categories
 
-    static let categoryNames = [
+    package static let categoryNames = [
         "Sport", "Football", "Motorsport", "News", "Business", "Movies", "Drama", "Comedy", "Documentary", "Kids",
         "Music", "Lifestyle", "Food", "Travel", "Science", "History", "Nature", "Entertainment", "Reality", "Crime",
         "Faith", "Shopping", "Local", "Regional", "International", "UK", "USA", "Australia", "New Zealand", "Canada",
         "Ireland", "India", "Asia", "Europe", "Latin", "Arabic", "4K", "Radio", "Classic TV", "Learning"]
-    static let sportCategories = 3
+    package static let sportCategories = 3
 
-    static func categoryID(_ index: Int) -> String { "pcat\(index % categoryNames.count)" }
+    package static func categoryID(_ index: Int) -> String { "pcat\(index % categoryNames.count)" }
 
-    static func categories(count: Int = channelCount) -> [Category] {
+    package static func categories(count: Int = channelCount) -> [Category] {
         categoryNames.indices.map { index in
             let members = count > index ? (count - 1 - index) / categoryNames.count + 1 : 0
             return Category(rawID: "pcat\(index)", sourceId: 1, name: categoryNames[index], channelCount: members,
@@ -67,30 +67,30 @@ nonisolated enum ProductionGuideFixture {
         "MTV", "VH1", "Comedy Central", "Food Network", "Travel Channel", "HGTV", "Crime+Investigation", "ABC",
         "Nine", "Seven", "Ten", "SBS", "TVNZ 1", "Three", "CBC", "RTÉ One", "Star Plus", "Sony Max"]
 
-    static func name(_ index: Int) -> String {
+    package static func name(_ index: Int) -> String {
         // #372: a divider's name is wrapped in decoration, as real guides write them, so the Guide draws it as a heading.
         if rowKind(index) == .divider { return "### SECTION \(index / 34 + 1) ###" }
         let brand = brands[index % brands.count]
         return index < brands.count ? brand : "\(brand) \(index / brands.count + 1)"
     }
 
-    static func logoPath(_ index: Int) -> String { "\(logoPrefix)\(index)" }
+    package static func logoPath(_ index: Int) -> String { "\(logoPrefix)\(index)" }
 
-    static func channel(_ index: Int, from: Double, to: Double) -> GuideChannel {
+    package static func channel(_ index: Int, from: Double, to: Double) -> GuideChannel {
         GuideChannel(rawID: "p\(index)", sourceId: 1, name: name(index), logo: logoPath(index), category: categoryID(index),
                      programmes: programmes(channel: index, from: from, to: to), stableId: "prod-\(index)",
                      number: 101 + index, quality: index % 12 == 0 ? "UHD" : index % 9 == 0 ? "SD" : "HD")
     }
 
     /// Every channel, with the programmes overlapping `window` … `window` + a loaded day.
-    static func channels(count: Int = channelCount, window: Date) -> [GuideChannel] {
+    package static func channels(count: Int = channelCount, window: Date) -> [GuideChannel] {
         let from = window.timeIntervalSince1970 * 1000
         let to = from + GuideNavigation.loadedDuration * 1000
         return (0..<count).map { channel($0, from: from, to: to) }
     }
 
     /// Programme lengths in minutes: 8 programmes in 8 hours, the cycle shifted per channel by a quarter hour step.
-    static let cycleMinutes: [Double] = [60, 30, 90, 60, 45, 75, 60, 60]
+    package static let cycleMinutes: [Double] = [60, 30, 90, 60, 45, 75, 60, 60]
     private static let minute = 60_000.0
 
     // MARK: Rows the real guide has besides ordinary channels (#360)
@@ -99,25 +99,25 @@ nonisolated enum ProductionGuideFixture {
     /// about 15 in every 500 rows of a real guide) or a channel with no programmes at all (about 6 in 500). Spread through
     /// the guide at those proportions, the first divider on row 5 and the first empty row on row 20, so every scroll
     /// scenario passes some.
-    nonisolated enum RowKind: Equatable { case ordinary, divider, empty }
+    nonisolated package enum RowKind: Equatable { case ordinary, divider, empty }
 
-    static func rowKind(_ index: Int) -> RowKind {
+    package static func rowKind(_ index: Int) -> RowKind {
         if index % 83 == 20 { return .empty }
         if index % 34 == 5 { return .divider }
         return .ordinary
     }
 
     /// The symbols a divider's titles repeat (a run of one each, as real guides write them).
-    static let dividerSymbols = ["⬇️", "⭐️", "🏆", "▼", "━", "🔻"]
-    static let dividerRun = 14
+    package static let dividerSymbols = ["⬇️", "⭐️", "🏆", "▼", "━", "🔻"]
+    package static let dividerRun = 14
     private static let dividerBlock = 120 * minute
 
-    static func dividerTitle(channel: Int) -> String {
+    package static func dividerTitle(channel: Int) -> String {
         String(repeating: dividerSymbols[(channel / 34) % dividerSymbols.count], count: dividerRun)
     }
 
     /// The programmes overlapping `from` ..< `to` (epoch ms), as the server answers a window.
-    static func programmes(channel: Int, from: Double, to: Double) -> [GuideProgramme] {
+    package static func programmes(channel: Int, from: Double, to: Double) -> [GuideProgramme] {
         switch rowKind(channel) {
         case .empty: return []
         case .divider:
@@ -171,7 +171,7 @@ nonisolated enum ProductionGuideFixture {
     ]
 
     /// 150–300 characters: the title, then sentences until there are 150, cut back to a word under 300.
-    static func description(channel: Int, k: Int, title: String) -> String {
+    package static func description(channel: Int, k: Int, title: String) -> String {
         var text = title.hasSuffix("?") ? title : "\(title)."
         var n = abs(channel &* 31 &+ k)
         while text.count < 150 {
@@ -185,7 +185,7 @@ nonisolated enum ProductionGuideFixture {
         return text
     }
 
-    static func programme(channel: Int, k: Int, start: Double, end: Double) -> GuideProgramme {
+    package static func programme(channel: Int, k: Int, start: Double, end: Double) -> GuideProgramme {
         let title = titles[abs(channel &* 7 &+ k) % titles.count]
         let episode = k % 3 == 0 ? "S\(1 + channel % 9) E\(1 + abs(k) % 22)" : nil
         return GuideProgramme(title: title, description: description(channel: channel, k: k, title: title),
@@ -202,7 +202,7 @@ nonisolated enum ProductionGuideFixture {
     }
 
     /// `library/guide`: the channels from `cursor` (an offset), `limit` at a time, with the programmes of start ..< end.
-    static func pageJSON(query: [String: String], total: Int) -> Data {
+    package static func pageJSON(query: [String: String], total: Int) -> Data {
         let from = query["start"].flatMap(Double.init) ?? window().timeIntervalSince1970 * 1000
         let to = query["end"].flatMap(Double.init) ?? from + GuideNavigation.loadedDuration * 1000
         let limit = query["limit"].flatMap(Int.init) ?? pageSize
@@ -214,7 +214,7 @@ nonisolated enum ProductionGuideFixture {
     }
 
     /// A channel's logo: its name on a coloured plate, a 400 × 225 PNG (the size of a typical provider logo).
-    static func logoPNG(_ index: Int) -> Data {
+    package static func logoPNG(_ index: Int) -> Data {
         let size = CGSize(width: 400, height: 225)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -237,7 +237,7 @@ nonisolated enum ProductionGuideFixture {
     }
 
     /// A session whose requests to the fixture address are answered by `ProductionGuideServer`.
-    static func session() -> URLSession {
+    package static func session() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ProductionGuideServer.self] + (configuration.protocolClasses ?? [])
         configuration.timeoutIntervalForRequest = 35
@@ -249,10 +249,10 @@ nonisolated enum ProductionGuideFixture {
 /// #360 (C2, C3): figures about guide loading measured in the app on the production fixture (DEBUG, launch variable
 /// PIGTV_UI_TEST_GUIDE_FIGURES=1, read by GuidePerfUITests through the probe's JSON): what a second guide costs while a
 /// refresh holds the old one on screen (C2's swap), in MB of heap in use.
-nonisolated enum ProductionGuideFigures {
-    static var requested: Bool { ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_FIGURES"] == "1" }
+nonisolated package enum ProductionGuideFigures {
+    package static var requested: Bool { ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_FIGURES"] == "1" }
 
-    static func measure(channels count: Int = defaultCount) -> [String: Double] {
+    package static func measure(channels count: Int = defaultCount) -> [String: Double] {
         let window = ProductionGuideFixture.window()
         guard let json = try? JSONEncoder().encode(ProductionGuideFixture.channels(count: count, window: window)),
               let first = try? JSONDecoder().decode([GuideChannel].self, from: json) else { return [:] }
@@ -285,10 +285,10 @@ nonisolated enum ProductionGuideFigures {
         return figures
     }
 
-    static let defaultCount = ProductionGuideFixture.defaultChannels
+    package static let defaultCount = ProductionGuideFixture.defaultChannels
 
     /// Heap bytes in use in every malloc zone (no mach globals: the app builds in Swift 6 mode).
-    static func footprint() -> UInt64 {
+    package static func footprint() -> UInt64 {
         var stats = malloc_statistics_t()
         malloc_zone_statistics(nil, &stats)
         return UInt64(stats.size_in_use)
@@ -297,22 +297,22 @@ nonisolated enum ProductionGuideFigures {
 
 /// #362: the fixture's server, inside the app's URL loading (DEBUG only). `library/guide` and its version, the
 /// channels' logos and an empty favourites list; anything else is a 404 at once, so nothing reaches the network.
-nonisolated final class ProductionGuideServer: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var channelCount = ProductionGuideFixture.defaultChannels
-    nonisolated(unsafe) static var pageDelay: TimeInterval = 0
+nonisolated final package class ProductionGuideServer: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) package static var channelCount = ProductionGuideFixture.defaultChannels
+    nonisolated(unsafe) package static var pageDelay: TimeInterval = 0
     /// A LAN round trip for each logo.
-    nonisolated(unsafe) static var logoDelay: TimeInterval = 0.02
+    nonisolated(unsafe) package static var logoDelay: TimeInterval = 0.02
     private let lock = NSLock()
     private var cancelled = false
 
-    override class func canInit(with request: URLRequest) -> Bool {
+    override package class func canInit(with request: URLRequest) -> Bool {
         request.url?.host == ProductionGuideFixture.host && request.url?.port == ProductionGuideFixture.port
     }
 
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override package class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     /// Status, body and content type for a request (pure but for the logo drawing; unit-tested).
-    static func answer(for url: URL) -> (status: Int, body: Data, type: String) {
+    package static func answer(for url: URL) -> (status: Int, body: Data, type: String) {
         let path = url.path
         if path == "/api/library/guide/version" { return (200, Data(#"{"version":"fixture-production-1"}"#.utf8), "application/json") }
         if path == "/api/library/guide" {
@@ -328,7 +328,7 @@ nonisolated final class ProductionGuideServer: URLProtocol, @unchecked Sendable 
         return (404, Data(#"{"error":"not in the fixture"}"#.utf8), "application/json")
     }
 
-    override func startLoading() {
+    override package func startLoading() {
         guard let url = request.url else { return }
         // The first page at once (its own encoding is the wait); each later page (a cursor) after `pageDelay`.
         let delay = url.path == "/api/library/guide" ? (url.query?.contains("cursor=") == true ? Self.pageDelay : 0)
@@ -346,6 +346,6 @@ nonisolated final class ProductionGuideServer: URLProtocol, @unchecked Sendable 
         }
     }
 
-    override func stopLoading() { lock.withLock { cancelled = true } }
+    override package func stopLoading() { lock.withLock { cancelled = true } }
 }
 #endif
