@@ -47,7 +47,8 @@ final class RecordPageJourneyRulesTests: XCTestCase {
             .overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) })
         self.screen = screen
         app.presenter.present(.record(request))
-        try await screen.find("record.schedule", "no record page")
+        // Something already set to record has no main button until something changes.
+        try await screen.find(kind == .scheduled ? "record.cancelRecording" : "record.schedule", "no record page")
         return (screen, browse)
     }
 
@@ -125,18 +126,17 @@ final class RecordPageJourneyRulesTests: XCTestCase {
         XCTAssertFalse(screen.exists("record.schedule"), "the page replaces the main one")
     }
 
-    /// testSetToRecordHasDoneAndCancelsWithUndo.
-    func testSetToRecordHasDoneAndCancelsWithUndo() async throws {
+    /// testSetToRecordHasDoneAndCancelsWithUndo. Mark, 23 Dec: nothing changed, so there is nothing to save and no Done.
+    func testSetToRecordCancelsWithUndo() async throws {
         let (screen, _) = try await open(.scheduled)
-        let done = try await screen.find("record.schedule")
-        XCTAssertEqual(done.label, "Done")
-        XCTAssertTrue(done.isEnabled)
+        try await screen.find("record.cancelRecording", "no record page")
+        XCTAssertFalse(screen.exists("record.schedule"), "nothing changed: no button repeats Back")
         XCTAssertTrue(label(screen, "record.state").contains("Set to record"), label(screen, "record.state"))
         XCTAssertFalse(screen.exists("record.what.this"), "one schedule: no What")
         XCTAssertNotEqual(screen.element("record.row.quality")?.isButton, true, "it records where it was set")
         XCTAssertTrue(label(screen, "record.row.extra").hasSuffix("2 min early, 15 min late"), label(screen, "record.row.extra"))
         try await press(screen, "record.cancelRecording")
-        try await screen.until("the page did not close") { !screen.exists("record.schedule") }
+        try await screen.until("the page did not close") { !screen.exists("record.cancelRecording") }
         try await screen.find("undo.toast", "no Undo")
     }
 
@@ -175,6 +175,7 @@ final class RecordPageJourneyRulesTests: XCTestCase {
             screen.element("record.cancelRecording")?.isEnabled == false
         }
         XCTAssertNotEqual(screen.element("record.row.extra")?.isButton, true, "no change to a schedule that is gone")
+        XCTAssertEqual(label(screen, "record.schedule"), "Done", "somewhere for the remote to stand")
         XCTAssertTrue(screen.says("This recording has finished or no longer exists, so it cannot be changed."))
         XCTAssertTrue(label(screen, "record.state").contains("Ended"), label(screen, "record.state"))
     }

@@ -120,7 +120,7 @@ package struct ProgrammeDetails: View {
                         }
                         #if !os(tvOS)
                         if let openSchedule {
-                            Button("Channel schedule", systemImage: "list.bullet.rectangle", action: openSchedule)
+                            Button("Channel schedule", action: openSchedule)
                         }
                         #endif
                     }
@@ -430,7 +430,7 @@ package struct ChannelPageView: View {
 
     private func upNext(_ next: GuideProgramme, now: Date) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Text("UP NEXT").font(DetailType.eyebrow).tracking(1.4).foregroundStyle(Color.pigSecondary)
+            Text("Up next").font(DetailType.eyebrow).foregroundStyle(Color.pigSecondary)
                 .accessibilityAddTraits(.isHeader)
             Text("\(Countdown.text(to: next.start, now: now)) · \(next.start.formatted(date: .omitted, time: .shortened))")
                 .font(DetailType.rowDetail.weight(.bold)).foregroundStyle(Color.pigAccentText).pigFigures()

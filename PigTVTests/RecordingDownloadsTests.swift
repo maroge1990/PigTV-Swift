@@ -1124,7 +1124,7 @@ final class RecordingDownloadsTests: XCTestCase {
         item.received = 420
         XCTAssertEqual(RecordingDownloadsText.stopTitle(item), "Stop download · 42%")
         let view = try SourceFiles.text("RecordingDownloadsView.swift")
-        XCTAssertTrue(view.contains("Label(RecordingDownloadsText.stopTitle(item), systemImage: \"stop.circle\")"),
+        XCTAssertTrue(view.contains("Text(RecordingDownloadsText.stopTitle(item))"),
                       "the listing's stop button draws those words")
     }
     #endif
