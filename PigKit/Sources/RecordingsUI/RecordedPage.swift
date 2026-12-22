@@ -163,6 +163,8 @@ struct RecordedPage<Other: View>: View {
     let presenter: AppPresenter
     /// The recordings shown (the shelf, without those being removed).
     let shelf: [Recording]
+    /// #416: the missed and failed ones, drawn in the library while no filter narrows it.
+    let attention: [AttentionItem]
     /// Content (the library), or the state's own view (loading, failed, empty) under the header.
     let hasContent: Bool
     /// A recording with nothing to play yet: its page (the TV) or card (the iPad).
@@ -178,6 +180,7 @@ struct RecordedPage<Other: View>: View {
     @State private var panel: RecordedPanel?
     @State private var choice: RecordedChoiceRequest?
     @State private var hold: RecordedHoldRequest?
+    @State private var problem: AttentionRequest?
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
     @State private var selecting = false
     @State private var selection = RecordedRules.Selection()
@@ -194,13 +197,14 @@ struct RecordedPage<Other: View>: View {
     @FocusState private var focus: String?
     #endif
 
-    init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], hasContent: Bool,
+    init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], attention: [AttentionItem] = [], hasContent: Bool,
          openDetails: @escaping (Recording) -> Void, play: @escaping (RecordingPlay) -> Void,
          showsDownloads: Bool = false, openDownloads: @escaping () -> Void = {},
          @ViewBuilder other: @escaping () -> Other) {
         self.model = model
         self.presenter = presenter
         self.shelf = shelf
+        self.attention = attention
         self.hasContent = hasContent
         self.openDetails = openDetails
         self.play = play
@@ -222,7 +226,11 @@ struct RecordedPage<Other: View>: View {
         let labels = model.sportFront.labels
         let games = games, known = known
         var table: [Int: RecordedRules.Facts] = [:]
-        for item in shelf {
+        let failed = attention.compactMap { item -> Recording? in
+            if case .recording(let value) = item { return value }
+            return nil
+        }
+        for item in shelf + failed {
             let game = RecordingsTV.game(for: item, in: games)
             let teams = RecordingTeams.match(item, games: games, known: known)?.map(\.name) ?? []
             // #460: the recording's own league and sport (server 3.15.0) once the front page no longer has its game.
@@ -310,8 +318,10 @@ struct RecordedPage<Other: View>: View {
         let tiles = RecordedRules.tiles(shelf, facts: facts)
         let filter = RecordedRules.normalized(navigation.recordedFilter, tiles: tiles, facts: facts, progress: progress)
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
+        let entries = LibraryEntry.merged(library, attention: filter.isActive ? [] : attention, sort: filter.sort)
         let continuing = filter.isActive || selecting ? [] : RecordedRules.continueWatching(shelf, progress: progress)
-        return GeometryReader { proxy in
+        // In two steps: one chain with every pop-up is past what the compiler can type-check.
+        let content = GeometryReader { proxy in
             #if os(iOS)
             let fills = SportWindow.fillsScreen(width: Double(proxy.size.width)) // #460 Codex R1: a narrow window
             #else
@@ -319,7 +329,7 @@ struct RecordedPage<Other: View>: View {
             #endif
             let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height, fillsScreen: fills)
             ZStack(alignment: .trailing) {
-                page(layout: layout, tiles: tiles, library: library, continuing: continuing, filter: filter, facts: facts)
+                page(layout: layout, tiles: tiles, library: library, entries: entries, continuing: continuing, filter: filter, facts: facts)
                     .opacity(panel == nil ? 1 : 0.45)
                     #if os(tvOS)
                     .disabled(panel != nil)
@@ -341,27 +351,7 @@ struct RecordedPage<Other: View>: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
         .pigAnimation(value: panel)
-        .onChange(of: library.map(\.id)) { old, new in
-            selection.keep(library) // Codex R2 (high): only what is on screen stays chosen
-            if case .group(let id) = panel, !new.contains(id) { panel = nil }
-            #if os(tvOS)
-            // Default (brief): after a removal focus goes to the next card, else the previous one.
-            if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
-                let id = String(focused.dropFirst(2))
-                let removed = Set(old).subtracting(new)
-                if removed.contains(id) {
-                    let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)
-                    // Codex check of 661: saved with no neighbour too (Undo brings it back), and the first removal under a
-                    // toast keeps its record (a later change of the library cannot replace it).
-                    if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
-                        afterToast = .init(toast: toast, removed: focused, target: target.map { "l:" + $0 },
-                                           order: old.map { "l:" + $0 })
-                    }
-                    if let target { Task { focus = "l:" + target } }
-                }
-            }
-            #endif
-        }
+        .onChange(of: entries.map(\.id)) { old, new in libraryChanged(old, new, library: library) }
         #if os(tvOS)
         .onChange(of: focus) { _, now in if let now, now.hasPrefix("l:") { lastCard = now } }
         .onChange(of: presenter.lastUndoEnd) { _, end in
@@ -369,44 +359,82 @@ struct RecordedPage<Other: View>: View {
             guard let end, let saved = afterToast, saved.toast == end.id else { return }
             afterToast = nil
             guard let target = FocusAfterToast.target(saved, toast: end.id, undone: end.undone, hadFocus: end.hadFocus,
-                                                      shown: library.map { "l:" + $0.id }) else { return }
+                                                      shown: entries.map { "l:" + $0.id }) else { return }
             Task { focus = target }
         }
         #endif
         .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }
-        .pigPopUp(item: $choice, afterClose: runAfter) { asked in
-            RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })
-                .pigPopUpPresentation(width: .narrow)
-        }
-        .pigPopUp(item: $hold, afterClose: runAfter) { asked in
-            RecordedHoldCard(request: asked, client: model.client, pick: { holdPicked($0, asked) },
-                             download: { downloadPicked(asked) }, close: { hold = nil })
-                .pigPopUpPresentation(width: .narrow)
-        }
-        .closesForOutsidePlay {
-            choice = nil
-            hold = nil
-        }
-        .onDisappear { watchPress = nil }
-        // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
-        .onChange(of: panel) { watchPress = nil }
-        // Codex R1 (medium): the Sport data the cards and filter read, when nothing has loaded it yet (the iPad opened
-        // straight on Recordings).
-        .task {
-            if model.sportEnabled, sport.front == nil { await sport.load() }
-        }
+        return popUps(content)
+            .onDisappear { watchPress = nil }
+            // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
+            .onChange(of: panel) { watchPress = nil }
+            // Codex R1 (medium): the Sport data the cards and filter read, when nothing has loaded it yet (the iPad opened
+            // straight on Recordings).
+            .task {
+                if model.sportEnabled, sport.front == nil { await sport.load() }
+            }
         #if DEBUG
-        .overlay(alignment: .topLeading) {
-            // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
-            if model.isFixture {
-                Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
-                    .font(.system(size: PigType.caption)).opacity(0.01).allowsHitTesting(false)
-                    .accessibilityIdentifier("fixture.cancels")
+            .overlay(alignment: .topLeading) {
+                // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
+                if model.isFixture {
+                    Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
+                        .font(.system(size: PigType.caption)).opacity(0.01).allowsHitTesting(false)
+                        .accessibilityIdentifier("fixture.cancels")
+                }
+            }
+        #endif
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("recorded")
+    }
+
+    /// The page's pop-ups: which recording to play, a hold's choices, and a missed or failed one's.
+    private func popUps(_ content: some View) -> some View {
+        content
+            .pigPopUp(item: $choice, afterClose: runAfter) { asked in
+                RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .pigPopUp(item: $hold, afterClose: runAfter) { asked in
+                RecordedHoldCard(request: asked, client: model.client, pick: { holdPicked($0, asked) },
+                                 download: { downloadPicked(asked) }, close: { hold = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .pigPopUp(item: $problem, afterClose: runAfter) { asked in
+                AttentionOptionsCard(request: asked, client: model.client, delete: {
+                    let model = model, presenter = presenter
+                    after.choose { ScheduledRows.delete(asked.item, model: model, presenter: presenter) }
+                    problem = nil
+                }, close: { problem = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .closesForOutsidePlay {
+                problem = nil
+                choice = nil
+                hold = nil
+            }
+    }
+
+    /// What a change of the library leaves chosen, open and focused.
+    private func libraryChanged(_ old: [String], _ new: [String], library: [RecordedRules.Tile]) {
+        selection.keep(library) // Codex R2 (high): only what is on screen stays chosen
+        if case .group(let id) = panel, !new.contains(id) { panel = nil }
+        #if os(tvOS)
+        // Default (brief): after a removal focus goes to the next card, else the previous one.
+        if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
+            let id = String(focused.dropFirst(2))
+            let removed = Set(old).subtracting(new)
+            if removed.contains(id) {
+                let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)
+                // Codex check of 661: saved with no neighbour too (Undo brings it back), and the first removal under a
+                // toast keeps its record (a later change of the library cannot replace it).
+                if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
+                    afterToast = .init(toast: toast, removed: focused, target: target.map { "l:" + $0 },
+                                       order: old.map { "l:" + $0 })
+                }
+                if let target { Task { focus = "l:" + target } }
             }
         }
         #endif
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recorded")
     }
 
     private func runAfter() {
@@ -417,7 +445,7 @@ struct RecordedPage<Other: View>: View {
     // MARK: The page
 
     private func page(layout: RecordedLayout, tiles: [RecordedRules.Tile], library: [RecordedRules.Tile],
-                      continuing: [Recording], filter: RecordedRules.Filter,
+                      entries: [LibraryEntry], continuing: [Recording], filter: RecordedRules.Filter,
                       facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             header(library: library, filter: filter)
@@ -437,7 +465,7 @@ struct RecordedPage<Other: View>: View {
                         if !continuing.isEmpty {
                             continueRow(continuing, tiles: tiles, layout: layout, facts: facts)
                         }
-                        libraryGrid(library, filter: filter, layout: layout, facts: facts)
+                        libraryGrid(library, entries: entries, filter: filter, layout: layout, facts: facts)
                     }
                     .padding(.bottom, PigSpacing.l)
                     .padding(.vertical, PigSpacing.s)
@@ -558,7 +586,7 @@ struct RecordedPage<Other: View>: View {
 
     // MARK: Library (item 2)
 
-    private func libraryGrid(_ library: [RecordedRules.Tile], filter: RecordedRules.Filter, layout: RecordedLayout,
+    private func libraryGrid(_ library: [RecordedRules.Tile], entries: [LibraryEntry], filter: RecordedRules.Filter, layout: RecordedLayout,
                              facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
@@ -567,7 +595,7 @@ struct RecordedPage<Other: View>: View {
                     .foregroundStyle(Color.pigSecondary).pigFigures().lineLimit(1)
                     .accessibilityIdentifier("recorded.counts")
             }
-            if library.isEmpty {
+            if entries.isEmpty {
                 Text("Nothing matches").font(.system(size: RecordedText.title)).foregroundStyle(Color.pigSecondary)
                     .padding(.vertical, PigSpacing.l)
                     .accessibilityIdentifier("recorded.library.empty")
@@ -576,10 +604,15 @@ struct RecordedPage<Other: View>: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.cardWidth), spacing: RecordedLayout.gap, alignment: .top),
                                          count: layout.columns),
                           alignment: .leading, spacing: RecordedLayout.gap) {
-                    ForEach(library) { tile in
-                        let lead = facts(tile.lead)
-                        cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
-                                   metrics: metrics, facts: facts)
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .tile(let tile):
+                            let lead = facts(tile.lead)
+                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
+                                       metrics: metrics, facts: facts)
+                        case .attention(let item):
+                            attentionButton(item, id: "l:" + entry.id, metrics: metrics, facts: facts)
+                        }
                     }
                 }
                 #if os(tvOS)
@@ -617,6 +650,45 @@ struct RecordedPage<Other: View>: View {
         #endif
         .accessibilityLabel(RecordedCard.words(tile: tile, look: look, state: state, selected: selected))
         .accessibilityAddTraits(selected == true ? .isSelected : [])
+        .accessibilityIdentifier("recorded.card.\(id)")
+    }
+
+    // MARK: Missed and failed (#416)
+
+    private func attentionLook(_ item: AttentionItem, facts: (Recording) -> RecordedRules.Facts) -> RecordedLook {
+        switch item {
+        case .recording(let value):
+            var look = look(value, facts: facts(value))
+            if look.logo == nil, !look.isSport { look.logo = value.image ?? value.channel_logo }
+            return look
+        case .schedule(let value):
+            var look = BookingLook.make(value, front: front, labels: model.sportFront.labels).header(title: value.title)
+            if look.competition == nil { look.competition = value.channel_name }
+            if look.logo == nil { look.logo = value.image }
+            return look
+        }
+    }
+
+    private func attentionButton(_ item: AttentionItem, id: String, metrics: SportHomeCardMetrics,
+                                 facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        let look = attentionLook(item, facts: facts)
+        let day = item.date.map { RecordingsTV.date(of: $0, now: Date()) }
+        return Button {
+            watchPress = nil
+            let time = item.date.map { $0.formatted(date: .omitted, time: .shortened) }
+            problem = AttentionRequest(item: item, look: look,
+                                       meta: [look.competition ?? item.channel, day, time].compactMap { $0 }.joined(separator: " · "))
+        } label: {
+            AttentionCard(item: item, look: look, client: model.client, metrics: metrics)
+        }
+        .buttonStyle(SportGameTileStyle())
+        // Select several deletes recordings; there is nothing here to choose.
+        .disabled(selecting)
+        .opacity(selecting ? 0.45 : 1)
+        #if os(tvOS)
+        .focused($focus, equals: id)
+        #endif
+        .accessibilityLabel(AttentionCard.words(item, look: look, day: day))
         .accessibilityIdentifier("recorded.card.\(id)")
     }
 
