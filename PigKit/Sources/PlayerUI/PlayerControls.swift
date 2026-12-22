@@ -12,12 +12,11 @@ import AVKit
 /// translucent white. Q2 B (D-85, S5 in the players): while the remote is on it, rose (`pigMediaAccent`) with the dark
 /// on-accent label and the focus ring outside it. `destructive` (#335): the recording player's Go to live, red (D-67).
 struct PlayerBarPill: View {
-    let icon: String
     let label: String
     let selected: Bool
     var destructive = false
     var body: some View {
-        Label(label, systemImage: icon)
+        Text(label)
             // N10 (D-85; Codex review of 465, finding 12): 26 semibold and at least 56 high, as every TV button.
             .font(PigButtonType.tv).lineLimit(1).fixedSize()
             .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)

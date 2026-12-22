@@ -286,9 +286,10 @@ nonisolated enum PadPlayerList {
 nonisolated package enum PadPlayerButton: String, Equatable, Hashable, Sendable {
     case tracks, favourite, record, lastChannel, liveGames, quality, channels, autoSkip
 
-    /// Live sport (P2, P3): no Favourite (the favourite is the channel's), Live games and Quality as two buttons.
+    /// Live sport (P2, P3): no Favourite (the favourite is the channel's), Live games and Quality as two buttons. In the
+    /// TV's order (Mark, 23 Dec 2026, `PlayerButton.liveSportOrder`), Live games, which only the iPad has here, last.
     package static func liveSport(tracks: Bool, lastChannel: Bool) -> [PadPlayerButton] {
-        [tracks ? .tracks : nil, .record, lastChannel ? .lastChannel : nil, .liveGames, .quality].compactMap { $0 }
+        [.record, .quality, tracks ? .tracks : nil, lastChannel ? .lastChannel : nil, .liveGames].compactMap { $0 }
     }
 
     /// Live TV (the TV's general card): Favourite kept; Channels opens the channel list (P6).
@@ -322,7 +323,7 @@ nonisolated package enum PadPlayerButton: String, Equatable, Hashable, Sendable 
     package var icon: String {
         switch self {
         case .tracks: return "captions.bubble"
-        case .favourite: return "heart"
+        case .favourite: return "star"
         case .record: return "record.circle"
         case .lastChannel: return "arrow.uturn.backward"
         case .liveGames: return "sportscourt"
