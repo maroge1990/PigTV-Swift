@@ -135,4 +135,310 @@ final class SportPagesJourneyRulesTests: XCTestCase {
         XCTAssertFalse(screen.exists("sport.race.standings"), "no Standings card that only explains their absence")
         XCTAssertFalse(screen.exists("sport.strip.chip.race"), "F1's sessions stayed under NASCAR")
     }
+
+    /// testF1SpoilerFreeAndALiveRace, first half.
+    func testF1HidesTheResultsWhenSpoilerFree() async throws {
+        let (screen, _) = try await open("Motorsport", Options(spoilers: true, f1: .weekend))
+        try await screen.find("sport.strip.chip.race", "the session chips")
+        try await screen.until("the results say they are hidden") { screen.says("Scores hidden") }
+        XCTAssertFalse(screen.says("Kimi Antonelli"), "a driver's name is left on screen")
+    }
+
+    /// testF1SpoilerFreeAndALiveRace, second half: one session on now, its word inside its own chip, no capital badge.
+    func testALiveF1RaceIsOneLiveChip() async throws {
+        let (screen, _) = try await open("Motorsport", Options(f1: .live))
+        try await screen.find("sport.strip.chip.race")
+        let live = screen.elements.filter { $0.identifier.hasPrefix("sport.strip.chip.") && $0.label.contains("Live") }
+        XCTAssertEqual(Set(live.map(\.identifier)).count, 1, "the session on now: \(live)")
+        XCTAssertFalse(screen.words.contains("LIVE"), "a LIVE badge in capitals")
+        let chip = try XCTUnwrap(live.first).frame
+        for word in screen.elements where word.label == "Live" {
+            XCTAssertTrue(chip.contains(word.frame), "“Live” outside the live session's chip at \(word.frame)")
+        }
+        #if os(tvOS)
+        XCTAssertTrue(screen.says("Kimi Antonelli"), "results and standings shown")
+        #endif
+    }
+
+    #if os(tvOS)
+    /// testFootballShowsTheWeekStripTwoColumnsAndTheTable.
+    func testFootballShowsItsWeekAndTheChipChangesIt() async throws {
+        let (screen, _) = try await open("Football")
+        try await screen.find("sport.fixture.grid.1:15", "opens on the selected week")
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.strip.chip.").count, 5, "five chips")
+        func plainHeading() throws {
+            let heading = try XCTUnwrap(screen.element("sport.fixture.heading")).label
+            XCTAssertFalse(heading.contains("to come") || heading.contains("finished"), "counts in the heading: \(heading)")
+        }
+        try plainHeading()
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.fixture.game.").count, 10)
+        XCTAssertFalse(screen.exists("sport.fixture.all"), "ten games fit: no All row")
+        XCTAssertTrue(screen.exists("sport.fixture.table.all"), "the table")
+        let chip = try await screen.find("sport.strip.chip.1:14")
+        XCTAssertTrue(chip.press(), "the week's chip does nothing")
+        try await screen.find("sport.fixture.grid.1:14", "week 14")
+        XCTAssertFalse(screen.exists("sport.fixture.grid.1:15"), "week 15 stayed")
+        try plainHeading()
+    }
+
+    /// testTheNFLWeekShowsNineAndAllAndAConference, first half.
+    func testASixteenGameNFLWeekShowsNineAndAll() async throws {
+        let (screen, _) = try await open("American football", Options(nfl: .sixteenGames))
+        try await screen.find("sport.fixture.grid.8", "opens on week 8")
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.fixture.game.").count, 9, "nine games")
+        XCTAssertEqual(screen.element("sport.fixture.all")?.label.contains("All 16 games"), true, "\(String(describing: screen.element("sport.fixture.all")))")
+        XCTAssertTrue(screen.exists("sport.fixture.conference.NFC"), "NFC by seed")
+        XCTAssertTrue(screen.exists("sport.fixture.group.AFC"), "AFC one row away")
+        let chip = try await screen.find("sport.strip.chip.7", "week 7 to switch to")
+        XCTAssertTrue(chip.press())
+        try await screen.find("sport.fixture.grid.7", "week 7")
+        try await screen.until("week 7's finals") { screen.says("24") }
+    }
+
+    /// testTheNFLWeekShowsNineAndAllAndAConference, second half.
+    func testTheNFLHidesScoresAndStandingsWhenSpoilerFree() async throws {
+        let (screen, _) = try await open("American football", Options(spoilers: true, nfl: .asSent))
+        try await screen.find("sport.fixture.standings.hidden", "standings hidden")
+        XCTAssertFalse(screen.words.contains("27"), "a score with spoiler-free on")
+    }
+
+    /// testAFixtureLeagueShowsItsRoundAndStandings.
+    func testTheAFLShowsItsRoundAndTheChipChangesIt() async throws {
+        let (screen, _) = try await open("Australian football")
+        try await screen.find("sport.fixture.grid.1:21", "opens on the current round")
+        XCTAssertTrue(screen.exists("sport.fixture.game.1134005"), "Collingwood's live game")
+        XCTAssertTrue(screen.exists("sport.fixture.table.all"), "one table")
+        let chip = try await screen.find("sport.strip.chip.1:20")
+        XCTAssertTrue(chip.press())
+        try await screen.find("sport.fixture.grid.1:20", "the last round")
+        XCTAssertFalse(screen.exists("sport.fixture.grid.1:21"))
+    }
+    #endif
+
+    /// testALeagueLoadingAndFailedKeepTheHeader.
+    func testALeagueLoadingKeepsTheHeaderOverItsBlocks() async throws {
+        let (screen, _) = try await open("Football", Options(state: "loading"))
+        try await screen.find("sport.league.loading", "the skeleton's blocks")
+        XCTAssertTrue(screen.exists("sport.page.title"), "the title stays real")
+    }
+
+    func testALeagueThatFailedOffersOneTryAgain() async throws {
+        let (screen, _) = try await open("Football", Options(state: "failed"))
+        try await screen.find("sport.fixture.error.message", "the error")
+        XCTAssertEqual(screen.elements.filter { $0.isButton && $0.label == "Try again" }.count, 1, "one Try again")
+        XCTAssertTrue(screen.exists("sport.page.title"), "the title stays real")
+    }
+
+    /// testAFailedRefreshShowsItsAgeAndTryAgain, its three launches.
+    func testAFailedRefreshKeepsTheLeagueWithItsNotice() async throws {
+        let (screen, _) = try await open("Football", Options(state: "stale"))
+        try await screen.find("sport.fixture.stale", "the stale notice")
+        XCTAssertTrue(screen.exists("sport.strip"), "the page stays")
+    }
+
+    func testAFailedRefreshOfAnEmptyLeagueKeepsTheOffSeason() async throws {
+        let (screen, _) = try await open("Football", Options(state: "emptyStale"))
+        try await screen.find("sport.fixture.stale", "the empty page's stale notice")
+        XCTAssertTrue(screen.exists("sport.fixture.empty"), "the off-season stays")
+        XCTAssertNotNil(screen.button("Try again"))
+    }
+
+    func testAFailedRefreshOfALiveF1WeekendSaysSo() async throws {
+        let (screen, _) = try await open("Motorsport", Options(f1: .live, state: "stale"))
+        try await screen.find("f1.stale", "the F1 weekend's stale notice")
+    }
+
+    /// testCricketsTwoLeaguesShowTheirOwnMatches.
+    func testEachCricketLeagueShowsItsOwnMatches() async throws {
+        let (screen, _) = try await open("Cricket")
+        try await screen.find("sport.page.league.Cricket")
+        XCTAssertEqual(screen.element("sport.page.pill.0")?.label.hasPrefix("International (men)"), true)
+        try await screen.find("cricket.lead.1525661", "the Test leads the internationals")
+        let wbbl = try await screen.find("sport.page.pill.1")
+        XCTAssertTrue(wbbl.press())
+        try await screen.find("sport.page.league.WBBL")
+        try await screen.until("the Test left the WBBL's page") { !screen.exists("cricket.lead.1525661") }
+        try await screen.find("cricket.other.1543947", "the WBBL's matches")
+    }
+
+    #if os(tvOS)
+    /// testUFCShowsTheMainCardAndThePrelims.
+    func testUFCShowsTheMainCardAndThePrelims() async throws {
+        let (screen, _) = try await open("Combat")
+        try await screen.find("sport.fight.main")
+        XCTAssertTrue(screen.exists("sport.fight.prelims"))
+        let bout = try await screen.find("sport.bout.401914101")
+        XCTAssertTrue(bout.label.contains("R3 3:20"), bout.label)
+        XCTAssertFalse(bout.isButton, "a display-only row is not a button")
+        XCTAssertTrue(screen.exists("sport.fight.facts"), "the event's facts at the side")
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.strip.chip.").count, 2, "the week's two events")
+    }
+
+    /// testUFCHidesResultsWhenSpoilerFree.
+    func testUFCHidesResultsWhenSpoilerFree() async throws {
+        let (screen, _) = try await open("Combat", Options(spoilers: true))
+        let bout = try await screen.find("sport.bout.401914101")
+        XCTAssertFalse(bout.label.contains("R3"), bout.label)
+        XCTAssertTrue(bout.label.contains("–"), bout.label)
+    }
+
+    /// testTennisRoundsAndTheDraw, its two launches.
+    func testTennisShowsItsRoundsAndTheDraw() async throws {
+        let (screen, _) = try await open("Tennis")
+        try await screen.find("sport.tennis.heading")
+        XCTAssertTrue(screen.exists("sport.tennis.round.current"), "the selected round")
+        XCTAssertTrue(screen.exists("sport.tennis.draw"), "the draw")
+        let chips = screen.elements.filter { $0.identifier.hasPrefix("sport.strip.chip.") }
+        XCTAssertGreaterThanOrEqual(chips.count, 2)
+        for chip in chips { XCTAssertFalse(chip.label.contains("…"), "a chip label is never cut: \(chip.label)") }
+    }
+
+    func testTennisHidesTheDrawWhenSpoilerFree() async throws {
+        let (screen, _) = try await open("Tennis", Options(spoilers: true))
+        try await screen.find("sport.tennis.draw.hidden", "spoiler-free hides the draw")
+    }
+
+    /// testGolfLeaderboardNineAndAllPlayers, without the remote's way to the All row and Menu back.
+    func testGolfShowsNinePlayersAndAll() async throws {
+        let (screen, _) = try await open("Golf", Options(change: { Self.golfField(&$0, size: 78) }))
+        try await screen.find("sport.golf.leaderboard")
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.strip.chip.r").count, 4, "R1 to R4")
+        XCTAssertTrue(screen.exists("sport.golf.player.Min Woo Lee"), "the followed player is in the nine")
+        XCTAssertEqual(screen.identifiers(startingWith: "sport.golf.player.").count, 9)
+        XCTAssertTrue(screen.exists("sport.alsoThisWeek"))
+        let all = try await screen.find("sport.golf.all")
+        XCTAssertTrue(all.label.contains("All 78 players"), all.label)
+    }
+
+    private static func golfField(_ json: inout [String: Any], size: Int) {
+        guard var events = json["events"] as? [String: Any], var page = events["PGA Tour"] as? [String: Any],
+              var list = page["events"] as? [[String: Any]], var board = list.first?["leaderboard"] as? [[String: Any]] else { return }
+        for n in board.count..<size {
+            board.append(["pos": "T\(20 + n / 3)", "name": "Player \(n + 1)", "toPar": "-\(max(0, 12 - n / 6))", "rounds": [70, 69, 71, NSNull()]])
+        }
+        list[0]["leaderboard"] = board
+        page["events"] = list
+        events["PGA Tour"] = page
+        json["events"] = events
+    }
+
+    // MARK: SportFitUITests (Apple TV)
+
+    /// testTheFormula1PageFitsTheScreen on the Apple TV: title, chips and side column end inside the screen.
+    func testTheFormula1PageFitsTheTelevision() async throws {
+        let (screen, _) = try await open("Motorsport", Options(f1: .weekend))
+        try await screen.find("f1.standings.constructors")
+        let bounds = screen.window.frame.insetBy(dx: -0.5, dy: -0.5)
+        let title = try await screen.find("sport.page.title").frame
+        XCTAssertTrue(title.minX >= bounds.minX && title.maxX <= bounds.maxX, "the title: \(title)")
+        let chips = screen.elements.filter { $0.identifier.hasPrefix("sport.strip.chip.") }
+        XCTAssertGreaterThanOrEqual(chips.count, 5)
+        for chip in chips { XCTAssertLessThanOrEqual(chip.frame.maxX, bounds.maxX, "\(chip) runs off screen") }
+        let side = try await screen.find("f1.standings.constructors").frame
+        XCTAssertGreaterThan(side.width, 0)
+        XCTAssertLessThanOrEqual(side.maxX, bounds.maxX, "the side column: \(side)")
+        XCTAssertLessThanOrEqual(side.maxY, bounds.maxY, "the side column: \(side)")
+    }
+    #endif
+
+    // MARK: SportBannerUITests
+
+    /// `sport`'s page on sport-front-0427.json: leagues without a page of their own, so their games are cards.
+    private func openFront(_ sport: String) async throws -> (HostedScreen, BrowseModel) {
+        let app = AppModel()
+        app.injectHomeFixture(sportFront: true)
+        let browse = try XCTUnwrap(app.browse)
+        browse.sportFront.setFixture(try Self.decode(Self.json("sport-front-0427.json")))
+        browse.f1Page.setFixture(F1PageFixtures.page(live: false, guide: browse.guide))
+        browse.nflPage.setFixture(NFLPage(available: false))
+        return (try await show(sport, app: app, browse: browse), browse)
+    }
+
+    /// testASportPageOpensWithItsLeaguePills.
+    func testASportPageOpensOnTheLiveFollowsLeagueAndThePillFlipsIt() async throws {
+        let (screen, _) = try await openFront("Football")
+        XCTAssertFalse(screen.exists("sport.banner"), "no banner")
+        XCTAssertEqual(screen.element("sport.page.title")?.label, "Football")
+        let epl = try await screen.find("sport.page.pill.0")
+        XCTAssertTrue(epl.label.hasPrefix("EPL") && epl.label.hasSuffix("live"), "a league playing now: \(epl.label)")
+        let champions = try await screen.find("sport.page.pill.1")
+        XCTAssertTrue(champions.label.hasPrefix("Champions League"), champions.label)
+        XCTAssertFalse(screen.exists("sport.page.pill.2"))
+        try await screen.find("sport.page.league.EPL", "opens on the league of the follow live")
+        XCTAssertTrue(champions.press())
+        try await screen.find("sport.page.league.Champions League", "the league flipped")
+        XCTAssertFalse(screen.exists("sport.page.league.EPL"))
+        try await screen.find("sport.front.game.espn:soccer/uefa.champions:1", "its games as cards")
+    }
+
+    /// testAOneLeagueSportHasItsTitleAndNoPills.
+    func testAOneLeagueSportHasItsNameAndOnePill() async throws {
+        let (screen, _) = try await openFront("Motorsport")
+        XCTAssertEqual(screen.element("sport.page.title")?.label, "Motorsport")
+        XCTAssertTrue(screen.exists("sport.page.pill.0"))
+        XCTAssertFalse(screen.exists("sport.page.pill.1"))
+        XCTAssertFalse(screen.exists("sport.banner"), "no banner")
+        try await screen.find("sport.page.league.F1", "the F1 page under the title")
+        XCTAssertFalse(screen.exists("f1.following"), "the F1 page's own header")
+        #if os(tvOS)
+        try await screen.find("f1.standings.drivers")
+        XCTAssertTrue(screen.exists("f1.weekend"), "the weekend's name heads its sessions")
+        #endif
+    }
+
+    /// testAQuietSportShowsItsGamesAndATennisPageItsOwnContent.
+    func testAQuietSportShowsItsNextGame() async throws {
+        let (screen, _) = try await openFront("Basketball")
+        try await screen.find("sport.page.league.NBA", "opens on the league with the next game")
+        try await screen.find("sport.front.game.espn:basketball/nba:2", "the league's next game, as a card")
+    }
+
+    func testASportWithNothingOnIsNeverABlankPage() async throws {
+        let (screen, _) = try await openFront("Tennis")
+        try await screen.until("the tennis page's own content") {
+            screen.elements.contains { e in
+                ["sport.events.", "sport.page.league."].contains { e.identifier.hasPrefix($0) }
+                    || ["sport.page.offSeason", "sport.league.empty"].contains(e.identifier)
+            }
+        }
+    }
+
+    // MARK: CricketPageUITests
+
+    #if os(tvOS)
+    /// testTheCricketPageOpensAndWatchLivePlays, up to the press: that Watch reaches the player stays a UI journey.
+    func testALiveTestShowsItsDayInningsAndWatch() async throws {
+        let app = AppModel()
+        app.injectHomeFixture(sportFront: true, cricket: true)
+        let browse = try XCTUnwrap(app.browse)
+        browse.sportFront.setFixture(try Self.decode(JSONSerialization.jsonObject(with: Fixture.data("sport-front-0381.json"))))
+        browse.f1Page.setFixture(F1Page(available: false), preferences: SportPagePreferences(sports: ["Cricket"], teams: ["Cricket": ["Australia"]]))
+        browse.nflPage.setFixture(NFLPage(available: false))
+        var cricket = try XCTUnwrap(JSONSerialization.jsonObject(with: Fixture.data("cricket-page-0387-live.json")) as? [String: Any])
+        // As the UI test: the lead's first channel is on air now.
+        var lead = try XCTUnwrap(cricket["lead"] as? [String: Any])
+        var channels = try XCTUnwrap(lead["channels"] as? [[String: Any]])
+        let now = Date().timeIntervalSince1970 * 1000
+        channels[0]["start"] = now - 3_600_000
+        channels[0]["end"] = now + 3 * 3_600_000
+        lead["channels"] = channels
+        cricket["lead"] = lead
+        browse.cricketPage.setFixture(try Self.decode(cricket))
+        let screen = try await show("Cricket", app: app, browse: browse)
+        let title = try await screen.find("cricket.lead.title")
+        XCTAssertTrue(title.label.hasPrefix("3rd Test"), title.label)
+        XCTAssertTrue(screen.exists("sport.page.pill.0"))
+        XCTAssertFalse(screen.exists("sport.page.pill.1"))
+        XCTAssertEqual(screen.element("sport.strip.chip.day4")?.label.contains("Live"), true)
+        XCTAssertTrue(screen.exists("sport.strip.chip.day5"))
+        let innings = try await screen.find("cricket.lead.score.0").label
+        XCTAssertTrue(innings.contains("329") && innings.contains("294/5"), "South Africa's innings, by column: \(innings)")
+        XCTAssertTrue(screen.says("Rickelton 101* · Mulder 115*"), "the crease")
+        XCTAssertFalse(screen.exists("cricket.following"), "a header of its own")
+        XCTAssertTrue(screen.exists("cricket.series.1525661"), "the series, the current match")
+        let watch = try await screen.find("cricket.action.watch", "Watch live")
+        XCTAssertTrue(watch.isButton && watch.isEnabled)
+        XCTAssertFalse(screen.exists("cricket.action.channels"), "no Other channels on the Apple TV")
+    }
+    #endif
 }
