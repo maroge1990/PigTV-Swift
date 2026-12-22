@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import PigBase
 
 /// #540: what a planned Coming up row (a season game or event past the near window, `SportScheduleRules.Planned`) does when
@@ -71,5 +72,35 @@ nonisolated package struct SportPlannedRecord: Sendable {
         guard let schedule = schedules[game.id] else { return nil }
         if let rule = rules[game.id], schedule.rule_id == rule { return nil }
         return schedule
+    }
+}
+
+/// #540 (Codex R1): which of this device's answers the recording rules have caught up with. Those rules then say what is set, so
+/// a rule deleted on another device clears its row here (the season's card never changes, so nothing else would). Only a read
+/// that was published settles the answers held when it began: a slow earlier one, overtaken, says nothing of a later answer.
+@MainActor
+final package class SportPlannedAnswers: ObservableObject {
+    @Published private(set) package var settled: [String: SportFutureRecord.Answer] = [:]
+
+    package init() {}
+
+    /// This device's answer for a game, until the rules have been read after it.
+    package func pending(_ answer: SportFutureRecord.Answer?, for game: String) -> SportFutureRecord.Answer? {
+        answer == settled[game] ? nil : answer
+    }
+
+    /// One read of the rules. `rules`: -> whether it was published (`BrowseModel.readRules`).
+    package func read(answers: [String: SportFutureRecord.Answer], rules: @MainActor () async -> Bool) async {
+        guard await rules(), settled != answers else { return }
+        settled = answers
+    }
+
+    /// Reads the rules now and every `every` until its task ends (while Coming up is open).
+    package func keepReading(every: Duration = .seconds(30), answers: @MainActor () -> [String: SportFutureRecord.Answer],
+                             rules: @MainActor () async -> Bool) async {
+        while !Task.isCancelled {
+            await read(answers: answers(), rules: rules)
+            do { try await Task.sleep(for: every) } catch { return }
+        }
     }
 }

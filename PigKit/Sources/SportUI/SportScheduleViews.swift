@@ -206,8 +206,8 @@ struct SportUpcomingCard: View {
     @State private var scrolledToArrival = false
     /// #540: why a planned row cannot be recorded yet, or what records it already (shown over the list).
     @State private var notice: PlannedNotice?
-    /// #540: this device's answers the recording rules have been read after: those rules say what is set now.
-    @State private var settled: [String: SportFutureRecord.Answer] = [:]
+    /// #540: this device's answers, until the recording rules have been read after them.
+    @StateObject private var plannedAnswers = SportPlannedAnswers()
     @FocusState private var focus: String?
     /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
     /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
@@ -263,20 +263,8 @@ struct SportUpcomingCard: View {
                                   hidden: store.pendingRemovals.union(store.tombstones.keys))
     }
 
-    /// This device's answer for a planned game, until the rules have been read after it (one deleted elsewhere since must
-    /// not stay marked: the season's card never changes, so nothing else would clear it).
     private func plannedAnswer(_ game: SportsGame) -> SportFutureRecord.Answer? {
-        guard let answer = presenter?.futureAnswer(game), answer != settled[game.id] else { return nil }
-        return answer
-    }
-
-    /// The rules read again (on opening, and after an answer).
-    private func readRules() async {
-        guard !browse.isFixture else { return }
-        let answers = presenter?.futureAnswers ?? [:]
-        await browse.reloadRules()
-        guard !Task.isCancelled, browse.recordingStore.rulesLoaded, browse.recordingStore.rulesError == nil else { return }
-        settled = answers
+        plannedAnswers.pending(presenter?.futureAnswer(game), for: game.id)
     }
 
     /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
@@ -332,9 +320,15 @@ struct SportUpcomingCard: View {
                 #endif
                 if let panel, !new.contains(panel) { self.panel = nil }
             }
-            .task { await readRules() }
+            .task {
+                await plannedAnswers.keepReading(answers: { presenter?.futureAnswers ?? [:] }, rules: { await browse.readRules() })
+            }
             .background {
-                if let presenter { SportAnswersReader(presenter: presenter) { Task { await readRules() } } }
+                if let presenter {
+                    SportAnswersReader(presenter: presenter) { answers in
+                        Task { await plannedAnswers.read(answers: answers, rules: { await browse.readRules() }) }
+                    }
+                }
             }
             .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
                    presenting: notice) { _ in
@@ -691,6 +685,7 @@ struct SportUpcomingCard: View {
             let presenter = presenter
             // A schedule row with no time shown has its day alone (`timeValid`).
             guard let request = browse.recordRequest(listing: card, answered: plannedAnswer(card), timeKnown: !row.time.isEmpty,
+                                                     timeZone: timeZone,
                                                      note: { [weak presenter] rule in presenter?.noteFuture(card, rule: rule) })
             else { return }
             app.presenter.present(.record(request))
@@ -797,11 +792,11 @@ private struct PlannedNotice {
 /// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
 private struct SportAnswersReader: View {
     @ObservedObject var presenter: SportPresenter
-    let changed: () -> Void
+    let changed: ([String: SportFutureRecord.Answer]) -> Void
 
     var body: some View {
         Color.clear.accessibilityHidden(true)
-            .onChange(of: presenter.futureAnswers) { _, _ in changed() }
+            .onChange(of: presenter.futureAnswers) { _, answers in changed(answers) }
     }
 }
 
