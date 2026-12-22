@@ -103,8 +103,8 @@ server's `AGENTS.md` › Session checklist (issues first; the end-of-session doc
 **Keep each change in one area** (Mark, 22 Dec: "ensure that we compartmentalise builds, especially cross area fixes"). A fix that
 crosses areas is one commit per area, and shared code it needs is a small commit of its own, first. A build takes changes
 from one area, or from areas that belong together; unrelated areas wait for their own build. Before writing to `PigBase` or
-`PigState`, ask whether it can live in the area: a change there reaches every screen and runs every suite. A new UI suite names
-the areas it asserts in `Tools/test-areas.json`. Never move code and change what it does in one commit.
+`PigState`, ask whether it can live in the area: a change there reaches every screen and runs every suite. Never move
+code and change what it does in one commit.
 
 1. Before every commit: `sh Tools/test.sh fast` passes, plus the iOS build when shared code changed. Before every
    push the MacBook gate runs (`ssh mac`, tree rsynced to `~/pigtv-build/`, never git in the Mac's checkouts) (D-77). If it

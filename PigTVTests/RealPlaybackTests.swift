@@ -1287,7 +1287,9 @@ final class RealPlaybackTests: XCTestCase {
         playback.recoveryDelays = [] // no automatic reconnect: the failure is shown at once
         playback.start()
         try await waitFor("the best feed playing") { isPlaying(playback) }
-        XCTAssertTrue(playback.stepDown.isEmpty, "cleared at the first picture")
+        // PigTV #516: AVPlayer says it plays before the play has heard of it (its observer comes back through the main actor), so
+        // failing the play at once would fail it before its first picture.
+        try await waitFor("the step-down cleared at the first picture") { playback.stepDown.isEmpty }
 
         failing.value = true
         playback.playbackFailed(detail: "The stream stopped.", codeName: "StallTimeout")
