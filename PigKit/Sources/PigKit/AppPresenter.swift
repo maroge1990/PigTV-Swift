@@ -449,8 +449,10 @@ extension View {
             if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
         }
     }
+}
 
-    #if os(tvOS)
+#if os(tvOS)
+extension View {
     /// #452 (1.20.1, Apple TV): inside a full list's cover (All live games, Coming up): the app's pop-ups (Record, Change
     /// recording, the Watch card) present over the list while it is up, so the list stays under their backdrop and Menu
     /// on them goes back to the row that opened them (a cover cannot present over another from under it). The Undo toast
@@ -458,10 +460,14 @@ extension View {
     func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         modifier(AppPopUpLayer(presenter: presenter, app: app, browse: browse))
     }
-    #endif
 }
 
-#if os(tvOS)
+/// The split by area: the app's pop-ups are drawn by the root, which knows every area's pages (`AppPopUp`). A full list's
+/// cover is in an area below it, so `appPopUpsOver` draws them through this. `PigTVApp.init` sets it, before any view.
+enum AppPopUpPages {
+    static var page: ((AppPresentation, AppModel, BrowseModel, AppPresenter) -> AnyView)?
+}
+
 /// #452 (1.20.1): `appPopUpsOver`: claims the presenter's pop-ups while it is in the window.
 private struct AppPopUpLayer: ViewModifier {
     let presenter: AppPresenter
@@ -473,11 +479,21 @@ private struct AppPopUpLayer: ViewModifier {
         content
             .pigPopUp(item: Binding(get: { presenter.popUp(for: layer) }, set: { presenter.hostSet($0) }),
                       onDismiss: { presenter.didDismiss() }) { item in
-                if let browse { AppPopUp(item: item, app: app, browse: browse, presenter: presenter) }
+                if let browse, let page = AppPopUpPages.page { page(item, app, browse, presenter) }
             }
             .overlay(alignment: .bottom) { UndoToast(presenter: presenter) }
             .onAppear { presenter.claimPopUps(layer) }
             .onDisappear { presenter.releasePopUps(layer) }
+    }
+}
+#endif
+
+#if os(tvOS)
+extension AppPopUpPages {
+    static func install() {
+        page = { item, app, browse, presenter in
+            AnyView(AppPopUp(item: item, app: app, browse: browse, presenter: presenter))
+        }
     }
 }
 #endif
