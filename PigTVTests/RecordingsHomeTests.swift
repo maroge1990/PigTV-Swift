@@ -261,7 +261,7 @@ final class RecordingsHomeTests: XCTestCase {
     /// Apple 121: View recording's eyebrow, where it was left, its facts and its state.
     func testViewRecordingSaysWhereItWasLeftAndItsFacts() throws {
         let game = try recording(#"{"id":24,"title":"AFL: Collingwood v Carlton","channel_name":"Fox Footy 504","started_at":1762000000000,"status":"completed","duration_sec":9000,"file_size_bytes":5153960755,"is_partial":1}"#)
-        XCTAssertTrue(RecordingFacts.eyebrow(game).hasSuffix("· FOX FOOTY 504"), RecordingFacts.eyebrow(game))
+        XCTAssertTrue(RecordingFacts.eyebrow(game).hasSuffix("· Fox Footy 504"), RecordingFacts.eyebrow(game))
         XCTAssertEqual(RecordingFacts.position(game, progress: RecordingProgress(fraction: 0.5, watched: false)), "1:15:00 of 2:30:00")
         XCTAssertNil(RecordingFacts.position(game, progress: .none))
         let facts = RecordingFacts.facts(game)
