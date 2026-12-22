@@ -4,7 +4,7 @@ remote rule per journey in this checkout's app source (never committed), then ch
 not on something else on the way.
 
   journey-faults.py plant             edit the sources (run it in a throwaway checkout only)
-  journey-faults.py check <xcresult>
+  journey-faults.py check <xcresult> [test]   every journey, or only that one
 """
 import re, sys
 from faults import ROOT, results
@@ -46,9 +46,11 @@ def plant():
         print(f"planted {journey}: {name}")
 
 
-def check(bundle):
+def check(bundle, only=None):
     found, missed = results(bundle), 0
     for journey, test, name, *_, says in FAULTS:
+        if only and test != only:
+            continue
         words = [w for result, messages in found.get(test, []) if result == "Failed" for w in messages]
         caught = any(re.search(says, w) for w in words)
         missed += not caught
@@ -57,4 +59,4 @@ def check(bundle):
 
 
 if __name__ == "__main__":
-    sys.exit(plant() or 0 if sys.argv[1] == "plant" else (1 if check(sys.argv[2]) else 0))
+    sys.exit(plant() or 0 if sys.argv[1] == "plant" else (1 if check(*sys.argv[2:4]) else 0))

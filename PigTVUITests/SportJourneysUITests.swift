@@ -130,7 +130,7 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         assertFocused("over Upcoming")
     }
 
-    /// TV13: Upcoming opens on its first row; the hold menu and a press record over it and Menu returns to the row; a
+    /// TV13: Upcoming opens on its first row; a press and the hold menu record over it and Menu returns to the row; a
     /// race weekend opens its sessions and Menu returns to the weekend. (More games on scroll: SportUpcomingPagedUITests.)
     @MainActor
     func testUpcomingRecordsOverItselfAndTheWeekendOpensItsSessions() throws {
@@ -158,13 +158,7 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         let record = element(app, "record.page")
         XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "Upcoming did not open on its first row: \(focusedID(app))")
 
-        // The press comes before the hold: after a hold on the same row the app ignores one press.
-        for how in ["a press", "the hold menu"] {
-            if how == "the hold menu" {
-                XCUIRemote.shared.press(.select, forDuration: 1.5)
-                Thread.sleep(forTimeInterval: 1) // the system menu, outside the accessibility tree
-                XCTAssertFalse(record.exists, "a hold recorded instead of opening the menu")
-            }
+        func recordsOverUpcoming(_ how: String) {
             press(.select)
             XCTAssertTrue(record.waitForExistence(timeout: 5), "\(how) did not open the Record pop-up")
             XCTAssertTrue(waitUntil(5) { focusedID(app).hasPrefix("record.") }, "\(how): the focus is not in the pop-up: \(focusedID(app))")
@@ -174,6 +168,7 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
             XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "\(how): the focus is not back on the row: \(focusedID(app))")
             Thread.sleep(forTimeInterval: 1) // the end of the close
         }
+        recordsOverUpcoming("a press")
 
         press(.down)
         XCTAssertTrue(waitUntil(5) { weekend.hasFocus }, "Down did not reach the weekend: \(focusedID(app))")
@@ -186,6 +181,16 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Menu did not close the sessions")
         XCTAssertTrue(element(app, "sport.upcoming").exists, "Menu closed Upcoming too")
         XCTAssertTrue(waitUntil(5) { weekend.hasFocus }, "the focus is not back on the weekend: \(focusedID(app))")
+        Thread.sleep(forTimeInterval: 1) // the end of the close
+
+        // The hold is last: in the simulator the list ignores the next press after Record from a hold's menu
+        // (maroge1990/PigTV#521; a real Apple TV does not).
+        press(.up)
+        XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "Up did not reach the first row: \(focusedID(app))")
+        XCUIRemote.shared.press(.select, forDuration: 1.5)
+        Thread.sleep(forTimeInterval: 1) // the system menu, outside the accessibility tree
+        XCTAssertFalse(record.exists, "a hold recorded instead of opening the menu")
+        recordsOverUpcoming("the hold menu")
     }
 }
 #endif

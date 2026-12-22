@@ -2,6 +2,7 @@
 # The quicker tests' proof on the MacBook: every new test as the app is, then with its rule broken. Never merged.
 # From WSL, in a PigTV-Swift checkout at the commit with the new tests (series-new), with the coordinator's go:
 #   bash mac-proof.sh start            copies the commit over and starts it there, detached (it holds gate.lock)
+#   bash mac-proof.sh start <Suite/test>   one Apple TV journey only: three times as the app is, then with its rule broken
 #   bash mac-proof.sh status           the summary so far; its last line is DONE PASS or DONE FAIL when it has ended
 # On the Mac (called by start):  mac-proof.sh run <folder>
 set -uo pipefail
@@ -19,16 +20,16 @@ start)
   if ssh "$HOST" "rm -rf $WORK && mkdir -p $WORK/src" &&
      git -c core.autocrlf=false archive HEAD | ssh "$HOST" "tar -x -C $WORK/src" &&
      tar -C "$HERE" -c faults.py journey-faults.py test-times.py mac-proof.sh | ssh "$HOST" "mkdir -p $WORK/src/.github/scripts && tar -x -C $WORK/src/.github/scripts" &&
-     ssh "$HOST" "cd $WORK && { nohup caffeinate -i bash src/.github/scripts/mac-proof.sh run \"\$PWD\" > run.log 2>&1 < /dev/null & } && sleep 5 && test -s summary.txt"
+     ssh "$HOST" "cd $WORK && { nohup caffeinate -i bash src/.github/scripts/mac-proof.sh run \"\$PWD\" ${2:-} > run.log 2>&1 < /dev/null & } && sleep 5 && test -s summary.txt"
   then echo "started for $SHA"; else ssh "$HOST" "rm -rf pigtv-build/gate.lock"; echo "NOT started"; exit 1; fi
   exit ;;
 status) ssh -o BatchMode=yes "$HOST" "cat $WORK/summary.txt; tail -3 $WORK/run.log"; exit ;;
 run) ;;
-*) sed -n 2,7p "$0"; exit 2 ;;
+*) sed -n 2,8p "$0"; exit 2 ;;
 esac
 
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer PATH="/opt/homebrew/bin:$PATH"
-G="$2"; cd "$G/src" || exit 1
+G="$2"; ONE="${3:-}"; cd "$G/src" || exit 1
 SUM="$G/summary.txt"; FAILED=0
 TV='platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=27.0'
 PAD='platform=iOS Simulator,name=iPad Pro 13-inch (M5)'
@@ -76,6 +77,17 @@ say "start, ${#UNITS[@]} unit test classes"
 cp -Rp PigKit "$G/PigKit.asis"
 python3 .github/scripts/faults.py plant > "$G/plant.txt" && restore && python3 .github/scripts/journey-faults.py plant >> "$G/plant.txt" && restore ||
   { say "the planted faults no longer fit this code"; cat "$G/plant.txt" | tail -3; FAILED=1; exit 1; }
+
+if [ -n "$ONE" ]; then
+  build tv "$TV"
+  for n in 1 2 3; do tests "one-$n" "$TV" yes "-only-testing:PigTVUITests/$ONE"; done
+  python3 .github/scripts/journey-faults.py plant > /dev/null
+  build tv-broken "$TV"
+  tests one-broken "$TV" no "-only-testing:PigTVUITests/$ONE"
+  python3 .github/scripts/journey-faults.py check "$G/one-broken.xcresult" ${ONE#*/} > "$G/faults-one.txt" 2>&1 || FAILED=1
+  tee -a "$SUM" < "$G/faults-one.txt"
+  exit $FAILED
+fi
 
 # 0. The shortest step first: the three simulators are there, the Apple TV build works and its unit tests pass once.
 SIMS="$(xcrun simctl list devices available)"
