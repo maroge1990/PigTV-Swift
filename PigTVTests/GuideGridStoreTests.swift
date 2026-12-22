@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
 
 // The UIKit grid's row store: its per-channel programme cache must follow the
 // model's revision, not just the shape of a channel's list (audit R14).

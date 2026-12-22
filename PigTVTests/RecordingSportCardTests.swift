@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerUI
 
 /// maroge1990/PigTV#378 (SPEC §2, Fable review 3): a sport recording's info card on the Apple TV. Before, every recording
 /// had the same card (channel, date and title over a black fade), so a game recording never showed its teams, and nothing

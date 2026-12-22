@@ -1,6 +1,11 @@
 import UIKit
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import SearchCore
 
 /// maroge1990/PigTV#372, Codex review of Apple 404 (five mediums): a placeholder programme title or a bracketed name made a
 /// channel a heading; a zap list saved from the small first page, the server's Search, a saved favourite on the Top Shelf

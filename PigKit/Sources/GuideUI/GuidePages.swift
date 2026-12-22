@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PigState
 
 // D-44 (#49, Apple 108–110): the TV Guide's pages are pushed on its NavigationStack (Back pops, and the grid keeps its
 // focus underneath): programme details, the channel page and Search. Routes carry stable ids (the channel's

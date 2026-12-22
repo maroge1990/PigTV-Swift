@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigState
+@testable import PlayerUI
 
 /// maroge1990/PigTV#378 (Codex round 1): a track's id was its group and display name, so two audio tracks both named
 /// "English" (the main mix and a commentary) shared one id and only the last could be chosen.

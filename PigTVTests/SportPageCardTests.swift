@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #347 (Apple part): a sport page's own items (C-P F1 sessions, C-Q and C-T games, C-S matches) carry `card`, the front
 // page's card id for the same game, whether or not the front page still shows it. Recording from such an item sends it

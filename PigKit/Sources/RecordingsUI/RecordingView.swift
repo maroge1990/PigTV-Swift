@@ -1,4 +1,12 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 // D-44 batch 5 (Apple 121, R5-View-*): View recording, pushed on the Recordings tab's stack (and hosted by the app's
 // presentation layer). Full-width art (a game's two teams' badges, else the programme's artwork or the channel's logo),

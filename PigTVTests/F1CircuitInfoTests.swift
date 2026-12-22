@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigKit
+@testable import SportCore
 
 final class F1CircuitInfoTests: XCTestCase {
     func testTheCircuitInfoDecodesTheDarkMap() throws {

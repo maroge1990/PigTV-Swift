@@ -1,5 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 // 1.9.0 (iPad parity, part 2; SPEC-1.9.0 G3, G4): the iPad Guide's one-line band (the Category button, then four equal day
 // chips), the Category list card that opens under its button, and Settings › TV Guide › Categories on touch (its Edit
@@ -234,12 +241,12 @@ package struct GuideCategoriesTouchPage: View {
     }
 
     /// The list as drawn: the drag's order while one moves, else the account's.
-    private func arranged(_ categories: [Category]) -> [Category] {
+    private func arranged(_ categories: [PigBase.Category]) -> [PigBase.Category] {
         guard let order = drag.order else { return categories }
         return GuideCategoryList.reordered(categories, shownOrder: order)
     }
 
-    private func column(_ rows: [Category], id: String) -> some View {
+    private func column(_ rows: [PigBase.Category], id: String) -> some View {
         VStack(spacing: CGFloat(PadMetrics.gap)) {
             ForEach(rows) { category in row(category) }
         }
@@ -248,7 +255,7 @@ package struct GuideCategoriesTouchPage: View {
         .accessibilityIdentifier("settings.categories.column.\(id)")
     }
 
-    private func row(_ category: Category) -> some View {
+    private func row(_ category: PigBase.Category) -> some View {
         HStack(spacing: PigSpacing.m) {
             handle(category)
             // #405: the app's switch (was the system Toggle); a tap on the row past the handle flips it.
@@ -269,7 +276,7 @@ package struct GuideCategoriesTouchPage: View {
 
     /// ≡: dragged to move a shown category (hidden ones keep their place at the end and have none).
     @ViewBuilder
-    private func handle(_ category: Category) -> some View {
+    private func handle(_ category: PigBase.Category) -> some View {
         let glyph = Image(systemName: "line.3.horizontal").font(.body.weight(.semibold))
             .foregroundStyle(Color.pigSecondary)
             .frame(width: CGFloat(PadMetrics.minTarget), height: Self.rowHeight)
@@ -301,7 +308,7 @@ package struct GuideCategoriesTouchPage: View {
 
     fileprivate var acceptsDrop: Bool { drag.accepts }
 
-    fileprivate func dragEntered(_ target: Category) {
+    fileprivate func dragEntered(_ target: PigBase.Category) {
         guard !target.hidden else { return }
         drag.entered(target.id, shown: shownIDs)
     }
@@ -315,7 +322,7 @@ package struct GuideCategoriesTouchPage: View {
 
     /// A row the dragged category passes over takes it into its place; the drop saves the order made.
     private struct CategoryDrop: DropDelegate {
-        let target: Category
+        let target: PigBase.Category
         let page: GuideCategoriesTouchPage
 
         func validateDrop(info: DropInfo) -> Bool { page.acceptsDrop }

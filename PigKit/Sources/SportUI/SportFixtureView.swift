@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 // D-43 (1 Nov, mock-up V2-League-1) laid out as B2 (8 Dec 2026): a fixture league under its sport page's pills, the NFL
 // (C-Q) and any C-T league: the round's title with the other rounds to switch to beside it ("Matchweek 15  ‹ Matchweek

@@ -1,5 +1,9 @@
 import SwiftUI
 import AVKit
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 #if os(iOS)
 /// The recording player on iPhone and iPad: the picture (an AVPlayerLayer view,

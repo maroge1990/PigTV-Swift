@@ -3,6 +3,9 @@ import ImageIO
 import CryptoKit
 import UniformTypeIdentifiers
 import os
+import PigBase
+import PigShared
+import SportCore
 
 // Build 32 (Mark: "the logos are very pixelated when blown up to that size
 // … it's worse than nothing right now"). The Top Shelf's 16:9 items were
