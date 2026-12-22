@@ -72,14 +72,14 @@ final package class BrowseModel: ObservableObject {
     package var guideAskedWindow: Date? { guideData.guideAskedWindow }
     package func loadGuide(reset: Bool = true, keepVisible: Bool = false, preview: Bool = false, swap: Bool = false, day: Date? = nil) async { await guideData.loadGuide(reset: reset, keepVisible: keepVisible, preview: preview, swap: swap, day: day) }
     #if DEBUG
-    package static var extendMergeObserver: (@Sendable (_ onMainThread: Bool) -> Void)? { get { GuideData.extendMergeObserver } set { GuideData.extendMergeObserver = newValue } }
+    nonisolated package static var extendMergeObserver: (@Sendable (_ onMainThread: Bool) -> Void)? { get { GuideData.extendMergeObserver } set { GuideData.extendMergeObserver = newValue } }
     package static var guidePageRetryDelaysOverride: [TimeInterval]? { get { GuideData.guidePageRetryDelaysOverride } set { GuideData.guidePageRetryDelaysOverride = newValue } }
     #endif
     package func retryGuide() async { await guideData.retryGuide() }
     package func extendGuideForward() async { await guideData.extendGuideForward() }
     package func loadInitialGuide() async { await guideData.loadInitialGuide() }
     #if DEBUG
-    package static var cacheReadGateForTesting: (@Sendable () -> Void)? { get { GuideData.cacheReadGateForTesting } set { GuideData.cacheReadGateForTesting = newValue } }
+    nonisolated package static var cacheReadGateForTesting: (@Sendable () -> Void)? { get { GuideData.cacheReadGateForTesting } set { GuideData.cacheReadGateForTesting = newValue } }
     #endif
     package func refreshGuideIfStale(maxAge: TimeInterval = 4 * 3600) async { await guideData.refreshGuideIfStale(maxAge: maxAge) }
     package func guideChannel(id: String) -> GuideChannel? { guideData.guideChannel(id: id) }
