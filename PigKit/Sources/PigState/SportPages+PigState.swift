@@ -102,8 +102,8 @@ final package class SportPresenter: ObservableObject {
                 forget(game)
             } else if plannedAnswers[game] == .given {
                 plannedAnswers[game] = .confirmed
-                Task { [weak self, plannedKept] in
-                    try? await Task.sleep(for: plannedKept)
+                Task { [weak self, kept = plannedKept] in
+                    try? await Task.sleep(for: kept)
                     guard let self, self.futureAnswers[game] == answer, self.plannedAnswers[game] == .confirmed else { return }
                     self.forget(game)
                 }
