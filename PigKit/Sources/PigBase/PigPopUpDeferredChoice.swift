@@ -6,12 +6,12 @@ import Foundation
 /// notification itself (as `AppPresenter`), so a test drives it through the dismissal. The Watch/Resume card's choice
 /// (`watchAskPopUp`) is one.
 @MainActor
-final class PigPopUpDeferredChoice<Choice> {
+final package class PigPopUpDeferredChoice<Choice> {
     /// The choice waiting for the close; nil when none was made or an outside play dropped it.
-    private(set) var choice: Choice?
+    private(set) package var choice: Choice?
     private nonisolated(unsafe) var observer: (any NSObjectProtocol)?
 
-    init() {
+    package init() {
         observer = NotificationCenter.default.addObserver(forName: .pigCloseCovers, object: nil, queue: nil) { [weak self] _ in
             if Thread.isMainThread {
                 MainActor.assumeIsolated { self?.drop() }
@@ -26,17 +26,17 @@ final class PigPopUpDeferredChoice<Choice> {
     }
 
     /// The viewer chose: kept for the dismissal.
-    func choose(_ choice: Choice) {
+    package func choose(_ choice: Choice) {
         self.choice = choice
     }
 
     /// An outside play: nothing plays at the dismissal.
-    func drop() {
+    package func drop() {
         choice = nil
     }
 
     /// The dismissal: the choice, once.
-    func take() -> Choice? {
+    package func take() -> Choice? {
         defer { choice = nil }
         return choice
     }

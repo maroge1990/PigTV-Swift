@@ -6,19 +6,19 @@ import Combine
 // MARK: Sections
 
 /// Search's groups, in the order they are drawn (D-66): Team, Games, Programmes, Channels, Recordings.
-nonisolated enum LibrarySearchSection: String, CaseIterable, Identifiable, Sendable {
+nonisolated package enum LibrarySearchSection: String, CaseIterable, Identifiable, Sendable {
     case teams, games, programmes, channels, recordings
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
     /// Before typing, with no recent searches: what the server's search finds; the guide's words only for an older server
     /// (404), whose search looks through the loaded guide.
-    static func hint(guideOnly: Bool) -> String {
+    package static func hint(guideOnly: Bool) -> String {
         guideOnly ? "Type two letters or more: channels by name, and programmes in the next 24 hours."
                   : "Search programmes, channels, teams, games and recordings"
     }
 
     /// The group's heading. The guide's search (an older server) keeps its words for programmes: it looks a day ahead.
-    func title(count: Int, source: LibrarySearchResults.Source = .server) -> String {
+    package func title(count: Int, source: LibrarySearchResults.Source = .server) -> String {
         if self == .programmes && source == .guide { return "Programmes · next 24 hours" }
         return switch self {
         case .teams: count == 1 ? "Team" : "Teams"
@@ -31,28 +31,28 @@ nonisolated enum LibrarySearchSection: String, CaseIterable, Identifiable, Senda
 }
 
 /// What Search shows for one query. Pure; tested (LibrarySearchTests).
-nonisolated struct LibrarySearchResults: Sendable {
+nonisolated package struct LibrarySearchResults: Sendable {
     /// Where the results came from: the server's index, or the loaded guide (an older server, or the server failed).
-    nonisolated enum Source: Equatable, Sendable { case server, guide }
+    nonisolated package enum Source: Equatable, Sendable { case server, guide }
 
-    var query: String
-    var source: Source
-    var teams: [LibrarySearchTeam] = []
-    var games: [SportEvent] = []
-    var programmes: [GuideSearchHit] = []
-    var channels: [GuideChannel] = []
-    var recordings: [Recording] = []
+    package var query: String
+    package var source: Source
+    package var teams: [LibrarySearchTeam] = []
+    package var games: [SportEvent] = []
+    package var programmes: [GuideSearchHit] = []
+    package var channels: [GuideChannel] = []
+    package var recordings: [Recording] = []
     /// The server was asked and failed (not a 404): these are the guide's results instead.
-    var serverFailed = false
+    package var serverFailed = false
 
-    init(query: String, source: Source, teams: [LibrarySearchTeam] = [], games: [SportEvent] = [],
+    package init(query: String, source: Source, teams: [LibrarySearchTeam] = [], games: [SportEvent] = [],
          programmes: [GuideSearchHit] = [], channels: [GuideChannel] = [], recordings: [Recording] = [],
          serverFailed: Bool = false) {
         self.query = query; self.source = source; self.teams = teams; self.games = games; self.programmes = programmes
         self.channels = channels; self.recordings = recordings; self.serverFailed = serverFailed
     }
 
-    init(_ response: LibrarySearchResponse, query: String) {
+    package init(_ response: LibrarySearchResponse, query: String) {
         var seen = Set<String>()
         self.init(query: query, source: .server, teams: response.teams, games: response.events,
                   programmes: response.programmes,
@@ -62,12 +62,12 @@ nonisolated struct LibrarySearchResults: Sendable {
     }
 
     /// The loaded guide's search (`GuideSearch`): channels and programmes only.
-    init(guide: GuideSearch.Results, query: String, serverFailed: Bool = false) {
+    package init(guide: GuideSearch.Results, query: String, serverFailed: Bool = false) {
         self.init(query: query, source: .guide, programmes: guide.programmes, channels: guide.channels,
                   serverFailed: serverFailed)
     }
 
-    func count(_ section: LibrarySearchSection) -> Int {
+    package func count(_ section: LibrarySearchSection) -> Int {
         switch section {
         case .teams: teams.count
         case .games: games.count
@@ -78,50 +78,52 @@ nonisolated struct LibrarySearchResults: Sendable {
     }
 
     /// The sections drawn: only those with results, in D-66's order.
-    var sections: [LibrarySearchSection] { LibrarySearchSection.allCases.filter { count($0) > 0 } }
-    var isEmpty: Bool { sections.isEmpty }
+    package var sections: [LibrarySearchSection] { LibrarySearchSection.allCases.filter { count($0) > 0 } }
+    package var isEmpty: Bool { sections.isEmpty }
 }
 
 /// Four rows a section, then "Show all" in place.
-nonisolated enum LibrarySearchLayout {
-    static let collapsedRows = 4
+nonisolated package enum LibrarySearchLayout {
+    package static let collapsedRows = 4
 
     /// How many rows the section draws.
-    static func visible(_ count: Int, expanded: Bool) -> Int { expanded ? count : min(count, collapsedRows) }
+    package static func visible(_ count: Int, expanded: Bool) -> Int { expanded ? count : min(count, collapsedRows) }
     /// "Show all" is offered: there are more rows than the collapsed section draws.
-    static func offersShowAll(_ count: Int, expanded: Bool) -> Bool { !expanded && count > collapsedRows }
+    package static func offersShowAll(_ count: Int, expanded: Bool) -> Bool { !expanded && count > collapsedRows }
 }
 
 /// 1.3.1 (Codex): the lines Search shows of its follow presses, one a team row: a press answers for its own row only, so
 /// another row's success never takes away "still being recorded". Pure; tested.
-nonisolated struct SearchFollowNotes: Equatable, Sendable {
+nonisolated package struct SearchFollowNotes: Equatable, Sendable {
     private var notes: [(key: String, line: String)] = []
-    var lines: [String] { notes.map(\.line) }
+    package var lines: [String] { notes.map(\.line) }
 
-    mutating func set(_ line: String?, for key: String) {
+    mutating package func set(_ line: String?, for key: String) {
         notes.removeAll { $0.key == key }
         if let line { notes.append((key: key, line: line)) }
     }
 
-    static func == (a: Self, b: Self) -> Bool { a.notes.elementsEqual(b.notes) { $0 == $1 } }
+    package static func == (a: Self, b: Self) -> Bool { a.notes.elementsEqual(b.notes) { $0 == $1 } }
+
+    package init() {}
 }
 
 // MARK: Recent searches
 
 /// The last eight searches on this device (not synced: D-66), newest first, each once (case aside).
 @MainActor
-struct RecentSearches {
-    static let key = "pigtv.search.recent"
-    static let limit = 8
-    let defaults: UserDefaults
+package struct RecentSearches {
+    package static let key = "pigtv.search.recent"
+    package static let limit = 8
+    package let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    package init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    var all: [String] { Array((defaults.stringArray(forKey: Self.key) ?? []).prefix(Self.limit)) }
+    package var all: [String] { Array((defaults.stringArray(forKey: Self.key) ?? []).prefix(Self.limit)) }
 
     /// Keeps a search that was run (two letters or more). -> the list now.
     @discardableResult
-    func add(_ query: String) -> [String] {
+    package func add(_ query: String) -> [String] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= LibrarySearchRunner.minimumLength else { return all }
         let list = Array(([text] + all.filter { $0.caseInsensitiveCompare(text) != .orderedSame }).prefix(Self.limit))
@@ -130,20 +132,20 @@ struct RecentSearches {
     }
 
     @discardableResult
-    func remove(_ query: String) -> [String] {
+    package func remove(_ query: String) -> [String] {
         let list = all.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
         defaults.set(list, forKey: Self.key)
         return list
     }
 
-    func clear() { defaults.removeObject(forKey: Self.key) }
+    package func clear() { defaults.removeObject(forKey: Self.key) }
 }
 
 // MARK: Running a search
 
 extension APIClient {
     /// #57: `GET library/search`, decoded off the main actor. 400 for fewer than two letters; 404 on an older server.
-    func librarySearch(_ query: String, limit: Int = LibrarySearchRunner.serverLimit) async throws -> LibrarySearchResponse {
+    package func librarySearch(_ query: String, limit: Int = LibrarySearchRunner.serverLimit) async throws -> LibrarySearchResponse {
         try await decodedOffMain("library/search", query: [URLQueryItem(name: "q", value: query),
                                                            URLQueryItem(name: "limit", value: String(limit))])
     }
@@ -153,11 +155,11 @@ extension APIClient {
 /// before, and an answer for an older query is never shown). A 404 (an older server) switches to the loaded guide's
 /// search for the rest of the page's life; any other failure shows the guide's results for that query, marked.
 @MainActor
-final class LibrarySearchRunner: ObservableObject {
-    static let minimumLength = 2
-    static let serverLimit = 20
+final package class LibrarySearchRunner: ObservableObject {
+    package static let minimumLength = 2
+    package static let serverLimit = 20
 
-    typealias Fetch = @MainActor (String) async throws -> LibrarySearchResponse
+    package typealias Fetch = @MainActor (String) async throws -> LibrarySearchResponse
     typealias Fallback = @MainActor (String, _ serverFailed: Bool) async -> LibrarySearchResults
 
     /// The results shown (for `searched`); nil before the first search, and after the query is cleared.

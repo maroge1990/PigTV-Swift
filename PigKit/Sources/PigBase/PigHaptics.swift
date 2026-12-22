@@ -8,13 +8,13 @@ import UIKit
 // something removed (with its Undo). None on Apple TV. The system's own setting (Settings › Sounds & Haptics › System
 // Haptics) is respected by the feedback generators themselves. One helper, called where the action succeeds.
 
-nonisolated enum PigHaptic: Equatable, Sendable {
+nonisolated package enum PigHaptic: Equatable, Sendable {
     case record, follow, delete
 
-    enum Feedback: Equatable, Sendable { case success, lightImpact }
+    package enum Feedback: Equatable, Sendable { case success, lightImpact }
 
     /// What the device plays for `event` (nil: nothing, as on the television). Pure.
-    static func feedback(for event: PigHaptic, television: Bool) -> Feedback? {
+    package static func feedback(for event: PigHaptic, television: Bool) -> Feedback? {
         guard !television else { return nil }
         switch event {
         case .record, .follow: return .success
@@ -24,10 +24,10 @@ nonisolated enum PigHaptic: Equatable, Sendable {
 
     #if DEBUG
     /// Tests: each event played, in order.
-    @MainActor static var observer: ((PigHaptic) -> Void)?
+    @MainActor package static var observer: ((PigHaptic) -> Void)?
     #endif
 
-    @MainActor static func play(_ event: PigHaptic) {
+    @MainActor package static func play(_ event: PigHaptic) {
         #if DEBUG
         observer?(event)
         #endif
