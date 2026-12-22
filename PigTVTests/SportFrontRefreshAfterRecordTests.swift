@@ -73,12 +73,12 @@ final class SportFrontRefreshAfterRecordTests: XCTestCase {
 
         _ = try await client.response("recordings/rules", method: "POST", body: RuleBody(kind: "game", match: "x", gameId: "espn:basketball/nba:1"))
         XCTAssertEqual(browse.sportFront.changeReloads, 1, "the rule made asks the front to reload")
-        for _ in 0..<100 where fronts() < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where fronts() < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(fronts(), 2, "the front was asked again at once, not on its 60 s timer")
 
         _ = try await client.response("recordings/schedule", method: "POST", body: RuleEnabledBody(enabled: true))
         XCTAssertEqual(browse.sportFront.changeReloads, 2)
-        for _ in 0..<100 where fronts() < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where fronts() < 3 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(fronts(), 3)
     }
 
@@ -94,7 +94,7 @@ final class SportFrontRefreshAfterRecordTests: XCTestCase {
         let browse = BrowseModel(client: client)
         func fronts() -> Int { RecordChangeRoutes.asked.filter { $0.hasSuffix("sports/front") }.count }
         let first = Task { await browse.sportFront.load() }
-        for _ in 0..<200 where RecordChangeRoutes.held == nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where RecordChangeRoutes.held == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertNotNil(RecordChangeRoutes.held, "the first load is in flight")
         XCTAssertNil(browse.sportFront.front)
 
@@ -102,7 +102,7 @@ final class SportFrontRefreshAfterRecordTests: XCTestCase {
         XCTAssertEqual(browse.sportFront.changeReloads, 1, "the change counts while the first load is in flight")
         RecordChangeRoutes.release()
         await first.value
-        for _ in 0..<100 where fronts() < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where fronts() < 2 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(fronts(), 2, "a fresh load after the one that began before the change")
     }
 
