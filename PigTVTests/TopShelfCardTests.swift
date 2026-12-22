@@ -6,30 +6,33 @@ import UniformTypeIdentifiers
 @testable import PigState
 @testable import RecordingsCore
 
-// Build 32: the Top Shelf's rendered cards: sizing (never upscaling a logo),
+// Build 32: the Top Shelf's rendered cards: sizing (every logo at one size),
 // file names, the full-size logo URL and the files' lifecycle.
 @MainActor
 final class TopShelfCardTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func testLogoIsDrawnAtNoMoreThanItsNativePixelSize() {
-        // Small: 160×72 px at scale 2 is 80×36 pt, i.e. still 160×72 card pixels.
-        XCTAssertEqual(TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 160, height: 72)), CGSize(width: 80, height: 36))
-        // Large and wide: reduced to the box's height, aspect kept.
+    /// Mark, 22 Dec 2026: every logo at one size, a small one enlarged at most 3 times.
+    func testEveryLogoFillsOneBoxEnlargedAtMostThreeTimes() {
+        let box = TopShelfCardLayout.logoBox
+        XCTAssertEqual(box, CGSize(width: 360, height: 150))
+        // Small (a usual 190 px wide logo): 95 x 40 pt of its own, enlarged 3 times.
+        XCTAssertEqual(TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 190, height: 80)), CGSize(width: 285, height: 120))
+        // Enlarged only as far as the box: 160 x 100 px is 80 x 50 pt, 3 times to the box's height exactly.
+        XCTAssertEqual(TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 160, height: 100)), CGSize(width: 240, height: 150))
+        XCTAssertEqual(TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 400, height: 100)).width, box.width, accuracy: 0.01)
+        // Large: reduced to the box, aspect kept.
         let large = TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 1200, height: 540))
-        XCTAssertEqual(large.height, TopShelfCardLayout.logoBox.height, accuracy: 0.01)
+        XCTAssertEqual(large.height, box.height, accuracy: 0.01)
         XCTAssertEqual(large.width / large.height, 1200.0 / 540.0, accuracy: 0.001)
-        XCTAssertLessThanOrEqual(large.width, TopShelfCardLayout.logoBox.width)
-        // Very wide: limited by the box's width.
         let banner = TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 3000, height: 300))
-        XCTAssertEqual(banner.width, TopShelfCardLayout.logoBox.width, accuracy: 0.01)
+        XCTAssertEqual(banner.width, box.width, accuracy: 0.01)
         XCTAssertEqual(banner.width / banner.height, 10, accuracy: 0.001)
-        // Tall: limited by height.
         let tall = TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 200, height: 800))
-        XCTAssertEqual(tall, CGSize(width: 52.5, height: 210))
-        // Never larger than native, whatever the box.
+        XCTAssertEqual(tall, CGSize(width: 37.5, height: 150))
+        // Never more than 3 times its own size, whatever the box.
         let roomy = TopShelfCardLayout.logoSize(pixelSize: CGSize(width: 300, height: 100), box: CGSize(width: 5000, height: 5000))
-        XCTAssertEqual(roomy, CGSize(width: 150, height: 50))
+        XCTAssertEqual(roomy, CGSize(width: 450, height: 150))
         XCTAssertEqual(TopShelfCardLayout.logoSize(pixelSize: .zero), .zero)
         // The card is Apple's 16:9 Top Shelf size, rendered at 2x.
         XCTAssertEqual(TopShelfCardLayout.size, CGSize(width: 908, height: 512))

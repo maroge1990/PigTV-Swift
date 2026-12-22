@@ -42,18 +42,23 @@ nonisolated package enum TopShelfCardLayout {
     /// Render scale: 1816×1024 px files.
     package static let scale: CGFloat = 2
     /// The largest the logo may be drawn, in points.
-    package static let logoBox = CGSize(width: 520, height: 210)
+    /// Mark, 22 Dec 2026 ("Same size, no tile"): every channel's logo fills this one box, so a small one (most are 190 px
+    /// wide) no longer looks lost beside a big one.
+    package static let logoBox = CGSize(width: 360, height: 150)
+    /// A small logo is enlarged to fill the box, at most this many times its own size (past that it blurs).
+    package static let logoMost: CGFloat = 3
     /// Bumped whenever the design changes, so every card is redrawn.
     /// 2: D-85 (S1 live marker, S6 solid text): every cached card is drawn again.
-    package static let version = 2
+    /// 3: every logo at one size.
+    package static let version = 3
 
     /// The logo's drawn size in points: its native pixel size at the render
-    /// scale (one logo pixel per card pixel), reduced to fit `box` keeping
-    /// its aspect ratio, and never enlarged.
+    /// scale (one logo pixel per card pixel), fitted to `box` keeping its
+    /// aspect ratio, enlarged at most `logoMost` times.
     package static func logoSize(pixelSize: CGSize, box: CGSize = logoBox, scale: CGFloat = scale) -> CGSize {
         guard pixelSize.width > 0, pixelSize.height > 0, scale > 0 else { return .zero }
         let native = CGSize(width: pixelSize.width / scale, height: pixelSize.height / scale)
-        let fit = min(1, box.width / native.width, box.height / native.height)
+        let fit = min(logoMost, box.width / native.width, box.height / native.height)
         return CGSize(width: native.width * fit, height: native.height * fit)
     }
 
