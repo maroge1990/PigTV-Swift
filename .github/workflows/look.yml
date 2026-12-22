@@ -1,0 +1,388 @@
+# Advisory, on compile/look-fixes-* only (never merged, not a gate).
+name: Look fixes
+on:
+  push:
+    branches: ['compile/look-fixes-*']
+permissions:
+  contents: read
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  BASE: 6c172c954f64b5bdf92c8a9bddc805cb3f1e445e
+jobs:
+  units-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-2:
+    needs: units-1
+    if: always() && needs.units-1.result != 'skipped' && needs.units-1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-3:
+    needs: units-2
+    if: always() && needs.units-2.result != 'skipped' && needs.units-2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-4:
+    needs: units-3
+    if: always() && needs.units-3.result != 'skipped' && needs.units-3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-5:
+    needs: units-4
+    if: always() && needs.units-4.result != 'skipped' && needs.units-4.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-6:
+    needs: units-5
+    if: always() && needs.units-5.result != 'skipped' && needs.units-5.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-7:
+    needs: units-6
+    if: always() && needs.units-6.result != 'skipped' && needs.units-6.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-8:
+    needs: units-7
+    if: always() && needs.units-7.result != 'skipped' && needs.units-7.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-9:
+    needs: units-8
+    if: always() && needs.units-8.result != 'skipped' && needs.units-8.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-10:
+    needs: units-9
+    if: always() && needs.units-9.result != 'skipped' && needs.units-9.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  each-tvos-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-2:
+    needs: each-tvos-1
+    if: always() && needs.each-tvos-1.result != 'skipped' && needs.each-tvos-1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-3:
+    needs: each-tvos-2
+    if: always() && needs.each-tvos-2.result != 'skipped' && needs.each-tvos-2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-4:
+    needs: each-tvos-3
+    if: always() && needs.each-tvos-3.result != 'skipped' && needs.each-tvos-3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-5:
+    needs: each-tvos-4
+    if: always() && needs.each-tvos-4.result != 'skipped' && needs.each-tvos-4.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-6:
+    needs: each-tvos-5
+    if: always() && needs.each-tvos-5.result != 'skipped' && needs.each-tvos-5.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-7:
+    needs: each-tvos-6
+    if: always() && needs.each-tvos-6.result != 'skipped' && needs.each-tvos-6.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-8:
+    needs: each-tvos-7
+    if: always() && needs.each-tvos-7.result != 'skipped' && needs.each-tvos-7.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-9:
+    needs: each-tvos-8
+    if: always() && needs.each-tvos-8.result != 'skipped' && needs.each-tvos-8.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-10:
+    needs: each-tvos-9
+    if: always() && needs.each-tvos-9.result != 'skipped' && needs.each-tvos-9.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-ios-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-2:
+    needs: each-ios-1
+    if: always() && needs.each-ios-1.result != 'skipped' && needs.each-ios-1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-3:
+    needs: each-ios-2
+    if: always() && needs.each-ios-2.result != 'skipped' && needs.each-ios-2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-4:
+    needs: each-ios-3
+    if: always() && needs.each-ios-3.result != 'skipped' && needs.each-ios-3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-5:
+    needs: each-ios-4
+    if: always() && needs.each-ios-4.result != 'skipped' && needs.each-ios-4.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-6:
+    needs: each-ios-5
+    if: always() && needs.each-ios-5.result != 'skipped' && needs.each-ios-5.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-7:
+    needs: each-ios-6
+    if: always() && needs.each-ios-6.result != 'skipped' && needs.each-ios-6.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-8:
+    needs: each-ios-7
+    if: always() && needs.each-ios-7.result != 'skipped' && needs.each-ios-7.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-9:
+    needs: each-ios-8
+    if: always() && needs.each-ios-8.result != 'skipped' && needs.each-ios-8.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-10:
+    needs: each-ios-9
+    if: always() && needs.each-ios-9.result != 'skipped' && needs.each-ios-9.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
