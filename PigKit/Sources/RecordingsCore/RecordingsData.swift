@@ -1165,7 +1165,7 @@ final package class RecordingsData {
 
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
-        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
+        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted", presenter: presenter)
     }
 
     /// 1.17.0 (Mock 18, and a group's Delete in the hold menu): several recordings deleted at once, no question. Each is
