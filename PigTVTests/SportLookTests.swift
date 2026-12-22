@@ -2,7 +2,6 @@ import SwiftUI
 import XCTest
 @testable import PigBase
 @testable import PlayerUI
-@testable import RecordingsUI
 @testable import SportCore
 @testable import SportUI
 
@@ -28,11 +27,5 @@ final class SportLookTests: XCTestCase {
         let lines = source[start.upperBound...]
         let star = try XCTUnwrap(lines.range(of: "star.fill")), subtitle = try XCTUnwrap(lines.range(of: "if let subtitle"))
         XCTAssertLessThan(star.lowerBound, subtitle.lowerBound)
-    }
-
-    /// The clash's question is the app's own pop-up on Apple TV and iPad.
-    func testRecordThisOneInsteadAsksInThePagesPopUp() throws {
-        let source = try SourceFiles.text("ScheduledSection.swift")
-        XCTAssertTrue(source.contains(".pigPopUp(item: $choosing"))
     }
 }

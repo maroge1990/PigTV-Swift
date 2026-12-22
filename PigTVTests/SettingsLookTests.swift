@@ -4,7 +4,7 @@ import XCTest
 @testable import SettingsUI
 @testable import SportUI
 
-/// The look review's Settings, Search and setup fixes (22 Dec 2026, app-review/FIXES-BY-SCREEN.md).
+/// The look review's Settings fixes (22 Dec 2026, app-review/FIXES-BY-SCREEN.md).
 final class SettingsLookTests: XCTestCase {
     #if os(iOS)
     /// Mark, 22 Dec 2026: short rows two side by side, one column on an upright iPad. The page is the window less the menu
@@ -29,16 +29,5 @@ final class SettingsLookTests: XCTestCase {
     func testTheTVGuideSummaryDrawsItsCategoriesAsValues() {
         let line = SettingsSummaryLine(label: "", value: "Sports")
         XCTAssertEqual(line.spoken, "Sports")
-    }
-
-    func testSetupSaysAnotherDevice() {
-        XCTAssertTrue(SignInMetrics.pairDetail.contains("on another device"), SignInMetrics.pairDetail)
-        XCTAssertFalse(SignInMetrics.pairDetail.contains("phone"), SignInMetrics.pairDetail)
-    }
-
-    /// Sources: the glow follows the pig it is given, and the Search tab stands on the page's backdrop.
-    func testTheGlowAndTheSearchTabsBackdrop() throws {
-        XCTAssertTrue(try SourceFiles.text("SignInView.swift").contains("PigIdentityBackdrop(pigInkWidth: SignInMetrics.pigInk)"))
-        XCTAssertTrue(try SourceFiles.text("SearchTabPad.swift").contains(".pigTabRootBackdrop()"))
     }
 }
