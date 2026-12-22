@@ -229,6 +229,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         layout.invalidateLayout()
         collectionView.layoutIfNeeded()
         rebuildTimeHeader()
+        reconfigureVisible() // the now line's place in each cell follows the scale
         setOffset(for: viewport, animated: false)
     }
 
@@ -1124,7 +1125,10 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
                 caption: live && logo != nil ? channel.name : nil,
                 scheduleStatus: programme.flatMap { scheduled[ScheduledRecording.key(channel: channel.name, start: $0.startTime)] },
                 finished: programme.map { $0.end <= clock } ?? false,
-                progress: programme.flatMap { GuideGridProgrammeInfo.progress(of: $0, at: clock) })
+                progress: programme.flatMap { GuideGridProgrammeInfo.progress(of: $0, at: clock) },
+                nowInset: GuideGridMath.nowInset(start: programme?.start ?? layout.origin,
+                                                 end: programme?.end ?? layout.origin.addingTimeInterval(layout.loadedDuration),
+                                                 now: clock, metrics: layout.metrics)?.rounded())
         }
     }
 }
