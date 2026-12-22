@@ -1,6 +1,7 @@
 import XCTest
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SettingsUI
 
 /// #358 (Mark's final design, 20 Nov 2026; the web's Record window, server 0881–0882): the record page's two rows and the
