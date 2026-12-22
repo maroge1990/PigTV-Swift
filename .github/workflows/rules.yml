@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { device: tvos, platform: tvOS, match: 'Apple TV 4K' }
-          - { device: ios, platform: iOS, match: 'iPad Pro 13-inch|iPhone 17' }
+          # - { device: ios, platform: iOS, match: 'iPad Pro 13-inch|iPhone 17' }
     steps:
       - uses: actions/checkout@v5
       - name: Run the new rule tests

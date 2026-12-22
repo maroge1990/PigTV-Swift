@@ -1,0 +1,62 @@
+# Advisory, on this branch only (never merged): breaks app rules on purpose in the runner's own checkout and checks that
+# the JourneyRulesTests catch each one (.github/scripts/faults.py). Runs only when its own files change. Not a gate.
+name: Planted faults
+
+on:
+  push:
+    branches: ['claude/project-thread-v3apv0']
+    paths: ['.github/workflows/faults.yml', '.github/scripts/faults.py']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faults-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  faults:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: tvos, platform: tvOS, match: 'Apple TV 4K' }
+          - { device: ios, platform: iOS, match: 'iPad Pro 13-inch|iPhone 17' }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Break the rules, then run the new tests
+        run: |
+          set -o pipefail
+          # Four Settings controls have no press action in their accessibility element. The app thread owns the source, so
+          # the change is applied here only, until it lands there.
+          git apply .github/patches/settings-press.patch
+          python3 .github/scripts/faults.py plant
+          ONLY=""
+          for f in PigTVTests/*JourneyRulesTests.swift; do
+            [ -e "$f" ] || continue
+            for c in $(sed -nE 's/^(@MainActor )?final class ([A-Za-z0-9]+): XCTestCase.*/\2/p' "$f"); do ONLY="$ONLY -only-testing:PigTVTests/$c"; done
+          done
+          [ -n "$ONLY" ] || { echo "no new test files yet"; exit 0; }
+          RC=0
+          MATCHES='${{ matrix.match }}'
+          IFS='|'
+          for m in $MATCHES; do
+            unset IFS
+            ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m "$m" \
+              '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
+            [ -n "$ID" ] || { xcrun simctl list devices available; echo "no $m simulator"; exit 1; }
+            NAME="$(echo "$m" | tr -c 'A-Za-z0-9\n' '-')"
+            xcrun simctl boot "$ID" || true
+            xcrun simctl bootstatus "$ID" -b > /dev/null
+            xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" $ONLY -derivedDataPath build \
+              -resultBundlePath "rules-$NAME.xcresult" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+              > build.log 2>&1 || true
+            grep -E "error:" build.log | sort -u | head -80 || true
+            xcrun simctl shutdown "$ID" || true
+          done
+          python3 .github/scripts/faults.py check ${{ matrix.device }} rules-*.xcresult

@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Proves the JourneyRulesTests catch what they are for: breaks one rule each in this checkout's app source (never
+committed), then reads the test run and says whether the tests meant to catch each fault failed.
+
+  faults.py plant                    edit the sources (run it in a throwaway checkout only)
+  faults.py check tvos|ios <xcresult>...
+"""
+import json, pathlib, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2] / "PigKit/Sources/PigKit"
+
+# (file, the rule as it is, the rule broken, where: tvos / ios, the tests that must fail)
+FAULTS = [
+    ("SportEventsSkeleton.swift",
+     'if event.hidesResults || hidden {\n                SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.tennis.draw.hidden")',
+     'if event.hidesResults {\n                SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.tennis.draw.hidden")',
+     "tvos", ["testTennisHidesTheDrawWhenSpoilerFree"]),
+    ("SportMotorViews.swift",
+     "let spoilerFree = SportSpoilers.hidden(preference: model.hidesSpoilers, answer: nil, page: pageHidesSpoilers)\n        // #280: the page's state;",
+     "let spoilerFree = false\n        // #280: the page's state;",
+     "tvos", ["testF1HidesTheResultsWhenSpoilerFree"]),
+    ("SportFixtureSkeleton.swift", "if case .stale(let since) = state {", "if case .stale(let since) = state, Bool(false) {",
+     "tvos", ["testAFailedRefreshKeepsTheLeagueWithItsNotice"]),
+    ("SportFixtureSkeleton.swift", "if case .emptyStale(let since) = state {", "if case .emptyStale(let since) = state, Bool(false) {",
+     "tvos", ["testAFailedRefreshOfAnEmptyLeagueKeepsTheOffSeason"]),
+    ("SportMotorViews.swift",
+     "if case .stale(let since) = state {\n                    PigStaleNotice(since: since, retry: { await model.load() }, identifier: \"f1.stale\")\n                        .padding(",
+     "if case .stale(let since) = state, Bool(false) {\n                    PigStaleNotice(since: since, retry: { await model.load() }, identifier: \"f1.stale\")\n                        .padding(",
+     "tvos", ["testAFailedRefreshOfALiveF1WeekendSaysSo"]),
+    ("SportPageView.swift", "navigation.leagues[sport] = chosen", "_ = chosen",
+     "tvos", ["testMotorsportShowsF1sWeekendThenNASCARsRace", "testEachCricketLeagueShowsItsOwnMatches",
+              "testASportPageOpensOnTheLiveFollowsLeagueAndThePillFlipsIt"]),
+    ("RecordedRules.swift", "live ? [.watchFromStart, .watchFromLive] : [.resume, .startAgain]",
+     "live ? [.watchFromLive, .watchFromStart] : [.startAgain, .resume]",
+     "both", ["testAPartlyWatchedCardAsksResumeOrStartAgain|testAPartlyWatchedCardAsksResumeOrStartAgainOnTheIPad"]),
+    ("RecordedRules.swift", "tile.isGroup ? .panel : press(tile.lead", "press(tile.lead",
+     "tvos", ["testTwoPartsOfOneGameAreOneCardWhosePanelListsThem"]),
+    ("ScheduledRules.swift", "case .stop: return confirming ? .stopNow : .ask", "case .stop: return .stopNow",
+     "tvos", ["testStoppingARecordingInProgressAsksFirstThenSendsOneCancel"]),
+    ("ScheduledRules.swift", 'case .skip: return "\\(item.title) skipped"', 'case .skip: return "\\(item.title) cancelled"',
+     "tvos", ["testSkippingATeamBookingActsAtOnceAndUndoBringsItBack"]),
+    ("ScheduledRules.swift", "[isRuleBooking(item, rules: rules) ? .skip : .cancel]", "[.skip]",
+     "tvos", ["testAOneOffOffersCancelRecording"]),
+    ("ScheduledRules.swift", '"Stop recording this series" : "Stop recording \\(rule.match) games"', '"Stop recording this series" : "Stop recording"',
+     "tvos", ["testStoppingARuleTakesItsBookingsAndUndoBringsBothBack"]),
+    ("DVRModels.swift", ", which was scheduled first.", ".",
+     "tvos", ["testABookingThatLosesItsClashSaysSoAndOffersToRecordInstead"]),
+    ("SettingsView.swift", "case sport, tvGuide, account, appearance,", "case sport, account, tvGuide, appearance,",
+     "tvos", ["testTheMenuListsItsPagesInOrderBesideTheOpenOne"]),
+    ("GuideSpeedReadout.swift", "            if on {\n", "            if !on {\n",
+     "tvos", ["testTheGuideSpeedReadoutShowsItsLineWhileOn"]),
+    ("SettingsSportHomeView.swift", "enabled: model.canEdit && !last,", "enabled: model.canEdit,",
+     "tvos", ["testTheLastCompetitionStaysOnUntilAnotherIs"]),
+    ("SettingsSportHomeView.swift", '.accessibilityValue(favourite.records ? "Records every game" : "")', '.accessibilityValue("")',
+     "tvos", ["testATeamRecordedEveryGameSaysSoAndShowsItsNextRecording", "testRecordAllGamesFlipsAndOffOffersUndo"]),
+    ("SettingsSportHome.swift", '"Unfollowed \\(name)"', '"\\(name)"',
+     "tvos", ["testFavouriteOffUnfollowsAtOnceAndUndoBringsItBack"]),
+    ("ContentView.swift", "RetryCountdown.text(RetryCountdown.remaining(from: started, now: context.date))",
+     "RetryCountdown.text(RetryCountdown.remaining(from: started, now: started))",
+     "tvos", ["testOfflineCountsDownAndADifferentServerOpensSignInAtTheServer"]),
+    ("SignInView.swift", "model.cancelPairing()\n                go(.server)\n            }\n            .disabled(", "model.cancelPairing()\n            }\n            .disabled(",
+     "tvos", ["testAKnownServerOffersTheTwoTilesAndChangeGoesBackToTheServer"]),
+    ("GuideTVCardRules.swift", "live ? [.watchLive] : []", "[.watchLive]",
+     "tvos", ["testALaterProgrammesCardHasRecordAndChannelCentredInOneRow"]),
+    ("RecordPage.swift", 'live?.status == "recording" ? "Stop recording" : "Cancel recording"', '"Cancel recording"',
+     "tvos", ["testARecordingUnderWayOffersStopRecording"]),
+    ("RecordPage.swift", 'static func canChangeStartEarly(_ schedule: ScheduledRecording) -> Bool { schedule.status != "recording" }',
+     "static func canChangeStartEarly(_ schedule: ScheduledRecording) -> Bool { true }",
+     "tvos", ["testExtraTimeLocksStartEarlyOnceItRecords"]),
+    ("RecordPage.swift", 'if gone { return "Ended" }', 'if gone { return "Set to record" }',
+     "tvos", ["testSetToRecordSaysSoWhenItsScheduleIsGone"]),
+    ("SportHomeRules.swift", "row.filter { $0.followed == true } + row.filter { $0.followed != true }",
+     "row.filter { $0.followed != true } + row.filter { $0.followed == true }",
+     "tvos", ["testTheHomeIsItsColumnsOnOneScreen"]),
+    ("SportHomeRules.swift", "($0.started_at ?? 0, $0.id) > ($1.started_at ?? 0, $1.id)", "($0.started_at ?? 0, $0.id) < ($1.started_at ?? 0, $1.id)",
+     "tvos", ["testCatchUpShowsTheRecordingsNewestFirst"]),
+    ("SportHomePage.swift", '.accessibilityLabel("\\(column.title), \\(count)")', ".accessibilityLabel(column.title)",
+     "tvos", ["testAllLiveGamesOpensItsList"]),
+    ("SportScheduleViews.swift", 'Text([range, zone].compactMap { $0 }.joined(separator: " · "))', 'Text([range].compactMap { $0 }.joined(separator: " · "))',
+     "tvos", ["testUpcomingHasItsRangeFiltersAndOneRowForTheWeekend"]),
+    ("SportFrontPadPage.swift", ".padding(.top, frame.minY)", ".padding(.top, frame.minY + 10)",
+     "ios", ["testTheIPadsTabsHaveThePigOnTheTabLineAndNoHeaderRow"]),
+    ("GuidePadViews.swift", "y: CGFloat(layout.listOrigin.y))", "y: CGFloat(layout.listOrigin.y) - 40)",
+     "ios", ["testTheIPadsCategoryListOpensUnderItsButton"]),
+    ("RecordingsPad.swift", "            if item.playLabel != nil {\n                Button(action: watch) {",
+     "            if Bool(true) {\n                Button(action: watch) {",
+     "ios", ["testARecordingBeingMadeOpensItsCardWithDeleteAndNoWatch"]),
+    ("SportPhoneModels.swift", 'hidden ? "Scores hidden" : "Scores shown"', '"Scores shown"',
+     "ios", ["testEachLeaguePageHidesItsScoresWhenSpoilerFree"]),
+]
+
+
+def plant():
+    wrong = 0
+    for name, old, new, *_ in FAULTS:
+        path = ROOT / name
+        text = path.read_text()
+        if text.count(old) != 1:
+            print(f"FAULT NOT PLANTED ({text.count(old)} places) {name}: {old[:90]!r}")
+            wrong += 1
+            continue
+        path.write_text(text.replace(old, new))
+    print(f"{len(FAULTS) - wrong} of {len(FAULTS)} faults planted")
+    return wrong
+
+
+def results(bundle):
+    data = json.loads(subprocess.check_output(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle]))
+    found = {}
+
+    def visit(node):
+        if node.get("nodeType") == "Test Case":
+            words = []
+
+            def gather(n):
+                if n.get("nodeType") == "Failure Message":
+                    words.append(n.get("name", "").split("\n")[0][:200])
+                for child in n.get("children", []):
+                    gather(child)
+            gather(node)
+            found.setdefault(node["name"].removesuffix("()"), []).append((node.get("result"), words))
+        else:
+            for child in node.get("children", []):
+                visit(child)
+    for node in data.get("testNodes", []):
+        visit(node)
+    return found
+
+
+def check(where, bundles):
+    found = {}
+    for bundle in bundles:
+        for name, runs in results(bundle).items():
+            found.setdefault(name, []).extend(runs)
+    missed = 0
+    for name, old, _, place, tests in FAULTS:
+        if place not in (where, "both"):
+            continue
+        for test in tests:
+            runs = [r for one in test.split("|") for r in found.get(one, [])]
+            failed = [words for result, words in runs if result == "Failed"]
+            print(f"{'CAUGHT' if failed else 'MISSED'}\t{name}\t{test}\t{(failed[0] or [''])[0] if failed else [r for r, _ in runs]}")
+            missed += not failed
+    expected = {one for *_, tests in FAULTS for test in tests for one in test.split("|")}
+    for name, runs in sorted(found.items()):
+        if name not in expected and any(result == "Failed" for result, _ in runs):
+            print(f"ALSO FAILED\t{name}\t{[w[:1] for r, w in runs if r == 'Failed']}")
+    return missed
+
+
+if __name__ == "__main__":
+    sys.exit(1 if (plant() if sys.argv[1] == "plant" else check(sys.argv[2], sys.argv[3:])) else 0)
