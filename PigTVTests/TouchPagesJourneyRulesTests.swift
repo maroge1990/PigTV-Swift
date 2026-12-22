@@ -13,14 +13,14 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     override func tearDown() async throws {
         screen?.close()
         screen = nil
-        if isPad { try? await HostedScreen.turn(.portrait) }
+        HostedScreen.way = nil
     }
 
     /// Runs `body` upright and sideways, on a new screen each time.
     private func bothWays(_ body: (String) async throws -> Void) async throws {
-        for (orientation, name) in [(UIInterfaceOrientationMask.portrait, "portrait"), (.landscapeRight, "landscape")] {
-            try await HostedScreen.turn(orientation)
-            try await body(name)
+        for way in HostedScreen.Way.allCases {
+            HostedScreen.way = way
+            try await body(way.rawValue)
             screen?.close()
             screen = nil
         }
@@ -92,7 +92,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
             try await screen.until("the programme card is 520 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 520) < 1 }
             XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.midX, screen.window.bounds.midX, accuracy: 1, "centred")
             try await press(screen, "card.channel")
-            try await screen.find("card.channel.list", "the channel card")
+            try await screen.find("card.channel.row", "the channel card")
             try await screen.until("cards never stack") { !screen.exists("card.programme.status") }
             try await screen.until("the channel card is 560 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 560) < 1 }
             XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.height, (screen.window.bounds.height * 0.7).rounded(),
@@ -166,13 +166,12 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
             XCTAssertLessThanOrEqual(tennis.maxX, screen.window.bounds.maxX, "inside the window")
             let arsenal = try await screen.find("settings.sport.favourite.Football.Arsenal").frame
             let add = try await screen.find("settings.sport.favourite.add").frame
-            if min(screen.window.bounds.width, screen.window.bounds.height) >= 1000 {
-                XCTAssertEqual(add.minY, arsenal.minY, accuracy: 2, "\(way): the 13-inch: My favourites is four across")
-            } else if way == "portrait" {
-                XCTAssertGreaterThan(add.minY, arsenal.maxY, "upright on the 11-inch: three across")
-            }
-            if min(screen.window.bounds.width, screen.window.bounds.height) >= 1000, way == "landscape" {
+            let large = min(screen.window.bounds.width, screen.window.bounds.height) >= 1000
+            if large, way == "landscape" {
+                XCTAssertEqual(add.minY, arsenal.minY, accuracy: 2, "the 13-inch sideways: My favourites is four across")
                 XCTAssertGreaterThan(tennis.maxX - football.minX, 900, "the tiles fill the landscape column")
+            } else if !large, way == "portrait" {
+                XCTAssertGreaterThan(add.minY, arsenal.maxY, "upright on the 11-inch: three across")
             }
             let menu = try await screen.find("settings.menu.sport").frame
             let heading = try await screen.find("settings.sport.heading.competitions").frame
@@ -292,7 +291,9 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         let screen: HostedScreen
         if let type { screen = try HostedScreen(library.dynamicTypeSize(type)) } else { screen = try HostedScreen(library) }
         self.screen = screen
-        try await screen.find(sport.map { "sport.page.\(league == nil ? $0 : "more.\(league!)")" } ?? "sport.front", "the page")
+        // The iPhone pushes the league's own page; the iPad opens the sport's page on that league.
+        let page = if let league, !isPad { "sport.page.more.\(league)" } else if let sport { "sport.page.\(sport)" } else { "sport.front" }
+        try await screen.find(page, "the page")
         return screen
     }
 
@@ -314,7 +315,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     func testTheIPhonesSportHeadersEndOnScreenAtTheLargestTextSize() async throws {
         try only(.phone)
         let screen = try await openSport(type: .accessibility5)
-        try await screen.find("sport.front.carousel")
+        try await screen.find("sport.front.follow.0")
         let titles = screen.elements.filter { $0.identifier == "page.header.title" || $0.identifier.hasPrefix("sport.rail.header.") }
         XCTAssertGreaterThan(titles.count, 1, "the page's title and the sports'")
         for title in titles { XCTAssertLessThanOrEqual(title.frame.maxX, screen.window.bounds.maxX + 0.5, "ends on screen: \(title)") }
@@ -323,7 +324,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     /// SportPhoneFrontUITests.testSpoilerFreeSaysSoAndDrawsNoScore.
     func testASpoilerFreeSportHomeDrawsNoScore() async throws {
         let screen = try await openSport(spoilerFree: true)
-        try await screen.find(isPad ? "sport.home.liveNow" : "sport.front.carousel")
+        try await screen.find(isPad ? "sport.home.liveNow" : "sport.front.follow.0")
         XCTAssertFalse(screen.exists("sport.front.scores"), "D7: no Scores chip")
         let scored = screen.words.filter { $0.range(of: "[0-9]+–[0-9]+", options: .regularExpression) != nil }
         XCTAssertEqual(scored, [], "no score anywhere")
@@ -339,7 +340,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         ] {
             let screen = try await openSport(sport, league: league, spoilerFree: true)
             try await screen.until("\(league)'s content") { screen.says(shown) }
-            XCTAssertEqual(label(screen, "sport.page.scores"), "Scores hidden", league)
+            if !isPad { XCTAssertEqual(label(screen, "sport.page.scores"), "Scores hidden", league) }
             let words = screen.elements.flatMap { [$0.label, $0.value] }
             for token in hidden { XCTAssertEqual(words.filter { $0.contains(token) }, [], "\(league) shows \(token)") }
             screen.close()

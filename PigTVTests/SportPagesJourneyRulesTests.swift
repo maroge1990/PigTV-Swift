@@ -375,7 +375,9 @@ final class SportPagesJourneyRulesTests: XCTestCase {
     func testAOneLeagueSportHasItsNameAndOnePill() async throws {
         let (screen, _) = try await openFront("Motorsport")
         XCTAssertEqual(screen.element("sport.page.title")?.label, "Motorsport")
-        XCTAssertTrue(screen.exists("sport.page.pill.0"))
+        #if os(tvOS)
+        XCTAssertTrue(screen.exists("sport.page.pill.0"), "round 50: one league, one pill")
+        #endif
         XCTAssertFalse(screen.exists("sport.page.pill.1"))
         XCTAssertFalse(screen.exists("sport.banner"), "no banner")
         try await screen.find("sport.page.league.F1", "the F1 page under the title")

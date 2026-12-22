@@ -36,7 +36,15 @@ final class HostedScreen {
         try AccessibilityTree.on()
         previousKey = scene.windows.first(where: \.isKeyWindow)
         window = UIWindow(windowScene: scene)
-        if let size { window.frame = CGRect(origin: .zero, size: size) }
+        var frame = size
+        #if os(iOS)
+        if frame == nil, let way = Self.way {
+            let screen = scene.screen.bounds.size
+            let long = max(screen.width, screen.height), short = min(screen.width, screen.height)
+            frame = way == .portrait ? CGSize(width: short, height: long) : CGSize(width: long, height: short)
+        }
+        #endif
+        if let frame { window.frame = CGRect(origin: .zero, size: frame) }
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
@@ -51,21 +59,11 @@ final class HostedScreen {
     }
 
     #if os(iOS)
-    /// Turns the simulator's scene, as a UI test's XCUIDevice.orientation does. Call it before the screen is made, and put
-    /// portrait back in tearDown. It throws when the scene does not turn, so a test never passes on the wrong shape.
-    static func turn(_ orientation: UIInterfaceOrientationMask) async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let wide = orientation == .landscape || orientation == .landscapeLeft || orientation == .landscapeRight
-        func turned() -> Bool { (scene.screen.bounds.width > scene.screen.bounds.height) == wide }
-        if turned() { return }
-        var refusal: Error?
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { refusal = $0 }
-        let end = Date().addingTimeInterval(10)
-        while !turned() {
-            guard Date() < end else { throw Missing(what: "the scene turned (\(refusal.map { "\($0)" } ?? "no reason given"))") }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-    }
+    enum Way: String, CaseIterable { case portrait, landscape }
+    /// The shape of the screens made next: a window as large as this device's screen held that way. iPadOS refuses to turn
+    /// a windowed scene from inside the app, so the scene itself stays as it is; the pages lay out to their window. Put
+    /// nil back in tearDown.
+    static var way: Way?
     #endif
 
     // MARK: Reading

@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { device: tvos, platform: tvOS, match: 'Apple TV 4K' }
-          - { device: ios, platform: iOS, match: 'iPad Pro 13-inch|iPhone' }
+          - { device: ios, platform: iOS, match: 'iPad Pro 13-inch|iPhone 17' }
     steps:
       - uses: actions/checkout@v5
       - name: Run the new rule tests
@@ -44,7 +44,7 @@ jobs:
           for m in $MATCHES; do
             unset IFS
             ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m "$m" \
-              '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name|startswith($m))|.udid' | head -1)"
+              '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
             [ -n "$ID" ] || { xcrun simctl list devices available; echo "no $m simulator"; exit 1; }
             NAME="$(echo "$m" | tr -c 'A-Za-z0-9\n' '-')"
             xcrun simctl boot "$ID" || true

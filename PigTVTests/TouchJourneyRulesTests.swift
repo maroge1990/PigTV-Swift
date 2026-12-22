@@ -13,7 +13,7 @@ final class TouchJourneyRulesTests: XCTestCase {
     override func tearDown() async throws {
         screen?.close()
         screen = nil
-        if UIDevice.current.userInterfaceIdiom == .pad { try? await HostedScreen.turn(.portrait) }
+        HostedScreen.way = nil
     }
 
     private func only(_ idiom: UIUserInterfaceIdiom) throws {
@@ -207,8 +207,8 @@ final class TouchJourneyRulesTests: XCTestCase {
     /// both ways round.
     func testTheIPadsSportHomeIsOneScreen() async throws {
         try only(.pad)
-        for orientation in [UIInterfaceOrientationMask.portrait, .landscapeRight] {
-            try await HostedScreen.turn(orientation)
+        for way in HostedScreen.Way.allCases {
+            HostedScreen.way = way
             let screen = try await openSportPages()
             try await screen.find("sport.home.liveNow")
             try await screen.find("sport.home.comingUp")
@@ -223,7 +223,7 @@ final class TouchJourneyRulesTests: XCTestCase {
                 XCTAssertLessThanOrEqual(card.frame.maxX, screen.window.bounds.maxX, "inside the window: \(card)")
             }
             let live = try await screen.find("sport.home.liveNow").frame, coming = try await screen.find("sport.home.comingUp").frame
-            if orientation == .portrait {
+            if way == .portrait {
                 XCTAssertGreaterThan(coming.minY, live.minY, "upright: Coming up under Live now")
             } else {
                 XCTAssertGreaterThan(coming.minX, live.minX, "sideways: Coming up beside Live now")
@@ -236,8 +236,7 @@ final class TouchJourneyRulesTests: XCTestCase {
     func testTheIPhonesSportHomeHasItsFollowsAndACardPerSport() async throws {
         try only(.phone)
         let screen = try await openSportPages()
-        try await screen.find("sport.front.carousel")
-        XCTAssertTrue(screen.exists("sport.front.follow.0"), "the first follow's card")
+                XCTAssertTrue(screen.exists("sport.front.follow.0"), "the first follow's card")
         XCTAssertFalse(screen.exists("sport.front.scores"), "D7: no Scores chip")
         XCTAssertFalse(screen.exists("sport.pad.pig") || screen.exists("sport.front.allGames"), "nothing of the iPad's")
         XCTAssertGreaterThanOrEqual(screen.identifiers(startingWith: "sport.front.group.").count, 2, "a card per sport")
