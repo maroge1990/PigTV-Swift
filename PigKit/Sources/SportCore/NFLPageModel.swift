@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// C-Q (#21): the NFL page's data. One per signed-in session, owned by BrowseModel; used only when the server
 /// advertises `sportPageNfl`. The household's preferences (spoiler-free, the followed team) are the F1 page model's,

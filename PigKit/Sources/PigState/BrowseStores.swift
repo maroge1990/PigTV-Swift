@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import GuideCore
+import PigBase
+import SportCore
 
 /// The guide: its channels and programmes, the window it covers and the
 /// paging state. Changes a lot while a load pages in.

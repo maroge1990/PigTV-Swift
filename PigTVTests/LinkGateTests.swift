@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 // Codex review of Apple 325 (medium): with the foreground reset gone, a warm pigtv:// or Top Shelf link delivered after a
 // trip to the background but before the scene was active opened at once, and the trip's clean-up (AppModel.background(),

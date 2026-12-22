@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
+import SportUI
 
 nonisolated enum GuideDayStripMetrics {
     /// C8 (TV Guide categories, 12 Dec): four one-line chips under the Category button fill the band's left half (872).

@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 // 1.15.0 (SPEC-sport-home.md › Upcoming (Mock 6), Sessions panel (Mock 7), Q3 A): the one game row Upcoming and Search
 // draw (and, 1.18.0, Scheduled), the Upcoming pop-up and its sessions panel. What a row says is `SportScheduleRules`.

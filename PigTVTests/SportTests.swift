@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // C-I: sport events. The pure text and channel rules (`SportRows`), tolerant decoding, SportModel against
 // FakePigTVServer, and the SportsGame labels the front page draws.

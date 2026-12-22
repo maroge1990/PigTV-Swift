@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
 
 // One definition of "a game is under way" (`SportStatus.underWay`): live, break and suspended. Before it, the league page
 // counted only live and break, so a suspended game was polled at the slow 60 s rate there and the fast 30 s everywhere else.

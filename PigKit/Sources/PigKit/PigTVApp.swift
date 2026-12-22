@@ -6,6 +6,16 @@
 //
 
 import SwiftUI
+import GuideUI
+import PigBase
+import PigShared
+import PigState
+import PlayerUI
+import RecordingsCore
+import RecordingsUI
+import SettingsUI
+import SportCore
+import SportUI
 #if os(tvOS)
 import AVKit
 #endif

@@ -1,4 +1,5 @@
 import AVFoundation
+import PigBase
 
 @MainActor
 package enum PlaybackCapabilities {

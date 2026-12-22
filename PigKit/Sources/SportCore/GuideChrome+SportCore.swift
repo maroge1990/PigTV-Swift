@@ -1,4 +1,5 @@
 import SwiftUI
+import PigBase
 
 /// What the focus strip says about the focused programme (or channel tile). Pure; tested (GuideChromeTests).
 nonisolated package struct GuideStripText: Equatable, Sendable {

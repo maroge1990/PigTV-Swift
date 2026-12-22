@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// A3 (build 48): a recording-rule change that fails is shown, not hidden behind the successful
 /// reload that follows it, and only one change runs at a time. A local server answers the rule's

@@ -1,4 +1,5 @@
 import SwiftUI
+import PigBase
 
 // Lets a label style be chosen at runtime (SwiftUI's styles are distinct types).
 package struct AnyLabelStyle: LabelStyle {

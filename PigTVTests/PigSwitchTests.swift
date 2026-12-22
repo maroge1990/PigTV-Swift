@@ -1,5 +1,9 @@
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import SportUI
 
 /// #405 (finding item 23, Mark's design 19 Dec 2026): one app-drawn switch across the app (`PigSwitch`). Fails before
 /// 1.19.0: there was no `PigSwitchMetrics`/`PigSwitch` (the TV drew `SettingsSwitchGlyph`, grey with no edge when off and a

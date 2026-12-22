@@ -1,4 +1,6 @@
 import SwiftUI
+import GuideCore
+import PigBase
 
 // #280 (L1): the loading layouts of the TV Guide, Search, Recordings, Scheduled and Settings › Sport, drawn from the shared
 // placeholder parts (PageStateViews.swift) at the sizes of what they stand for (the grid's channel tiles and programme

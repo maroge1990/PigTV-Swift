@@ -1,4 +1,6 @@
 import Foundation
+import PigBase
+import SportCore
 
 /// The removals committed and not yet confirmed by the server, kept in UserDefaults so a process killed in the
 /// background replays them (Codex 5b round 1, high). `inFlight` is this process's sends, so a replay never sends one twice.

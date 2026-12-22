@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import PigKit
+@testable import PigBase
 
 /// 1.12.0 (Codex V1, R2 #8): the Watch/Resume card's choice (`watchAskPopUp`) is kept for after the card's close and
 /// played at its dismissal; a play started from outside (`pigCloseCovers`) while the close plays drops it. Driven here
