@@ -79,12 +79,4 @@ final class SportEventsTests: XCTestCase {
         XCTAssertEqual(SportEventsText.alsoLine(event, now: now, spoilerFree: true), "Round 4 in play")
         XCTAssertEqual(SportEventsText.alsoLine(event, now: now, spoilerFree: false), "Novak -23")
     }
-
-    func testToParReadsEvenAndATypographicMinus() {
-        XCTAssertEqual(SportEventsText.par("E"), 0)
-        XCTAssertEqual(SportEventsText.par("\u{2212}7"), -7)
-        XCTAssertEqual(SportEventsText.par("+2"), 2)
-        XCTAssertNil(SportEventsText.par(nil))
-        XCTAssertEqual(SportEventsText.gap(GolfRow(pos: "1", name: "A", toPar: "-23"), leader: GolfRow(pos: "1", name: "A", toPar: "-23")), "Leader")
-    }
 }

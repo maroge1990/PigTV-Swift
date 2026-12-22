@@ -63,49 +63,6 @@ nonisolated enum SportMotorText {
         }
     }
 
-    struct ListRow: Equatable, Sendable {
-        var pos: Int
-        var name: String
-        /// The team (grid and drivers), else nil.
-        var detail: String?
-        var teamColor: String?
-        var points: String?
-        var followed: Bool
-    }
-
-    struct Lists: Equatable, Sendable {
-        /// "Starting grid", "Last race · Mexico City GP"; nil without results.
-        var gridTitle: String?
-        var grid: [ListRow]
-        var drivers: [ListRow]
-        var constructors: [ListRow]
-        /// Spoiler-free (or the choice not known yet): every list is hidden.
-        var hidden: Bool
-    }
-
-    /// The three lists, ten rows each. `followed`: the account's followed drivers (exact names, any case).
-    static func lists(_ page: F1Page, followed: [String], spoilerFree: Bool) -> Lists {
-        let wanted = Set(followed.map { $0.lowercased() })
-        let grid = (page.results?.rows ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.driver, detail: $0.team, teamColor: $0.teamColor, points: nil,
-                    followed: wanted.contains($0.driver.lowercased()))
-        }
-        let drivers = (page.standings?.drivers ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.name, detail: $0.team, teamColor: $0.teamColor, points: F1PageText.points($0.points),
-                    followed: wanted.contains($0.name.lowercased()))
-        }
-        let constructors = (page.standings?.constructors ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.name, detail: nil, teamColor: $0.teamColor, points: F1PageText.points($0.points),
-                    followed: false)
-        }
-        let title = page.results.map { $0.kind == "grid" ? "Starting grid" : $0.title }
-        guard !spoilerFree else {
-            return Lists(gridTitle: title, grid: [], drivers: [], constructors: [], hidden: true)
-        }
-        return Lists(gridTitle: title, grid: Array(grid), drivers: Array(drivers), constructors: Array(constructors),
-                     hidden: false)
-    }
-
     /// The account's followed F1 drivers: the sport's names (C-U, under any of its leagues) and the older single follow.
     static func followedDrivers(_ preferences: SportPagePreferences) -> [String] {
         var out = preferences.teams["F1"] ?? []

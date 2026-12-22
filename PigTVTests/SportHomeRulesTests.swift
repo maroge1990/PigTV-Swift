@@ -319,14 +319,6 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(SportHomeRules.gamesCount(1), "1 game")
     }
 
-    func testTheListNeverBecomesAPage() {
-        XCTAssertNil(SportListCardRules.layout(count: 60), "sport pages keep their page past 45")
-        let layout = SportListCardRules.layout(count: 60, unbounded: true)
-        XCTAssertEqual(layout?.columns, 3)
-        XCTAssertEqual(layout?.scrolls, true)
-        XCTAssertEqual(SportListCardRules.layout(count: 15, unbounded: true)?.scrolls, false, "3 x 5 fits unscrolled")
-    }
-
     // MARK: Layout
 
     /// #448 (Codex R2, medium): a narrow iPad window (split view, Stage Manager) put three fixed-size cards across 335 pt,

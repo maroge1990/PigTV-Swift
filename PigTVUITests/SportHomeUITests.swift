@@ -96,7 +96,7 @@ final class SportHomeUITests: XCTestCase {
         XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
     }
 
-    /// All live games: SportTVListCard (`sport.list.card`).
+    /// All live games: `SportLiveGridTVCard` (`sport.list.card`).
     private func listCard(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == 'sport.list.card'")).firstMatch

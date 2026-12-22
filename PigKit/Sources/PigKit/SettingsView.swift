@@ -383,8 +383,8 @@ struct LibrarySettings: View {
                 // 1.3.1 (Mark's photo): the tab bar stays on screen while a page scrolls (Settings › Sport with many sports),
                 // so both columns end just under it, as the Sport page's content does (#263), instead of showing through.
                 .mask(alignment: .top) {
-                    SportPageTopMask(overdraw: SportFrontTVPage.overdraw)
-                        .padding(.top, isTab ? -SettingsMetrics.barClearance : -SportFrontTVPage.overdraw)
+                    SportPageTopMask(overdraw: SportPageTopMask.tvOverdraw)
+                        .padding(.top, isTab ? -SettingsMetrics.barClearance : -SportPageTopMask.tvOverdraw)
                 }
                 #endif
             }

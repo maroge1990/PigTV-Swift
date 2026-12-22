@@ -15,7 +15,7 @@ final class SportFrontModel: ObservableObject {
     /// ladders (Codex round 1, high: `banners(previous:refreshed:)`), or none (the page builds its banners from C-R's
     /// follows); it never fails the page. C-Z's outcome is applied whatever C-R's read did (Codex sign-off, high).
     @Published private(set) var banners: SportBanners?
-    /// The page that draws the carousel is on screen (`SportFrontTVPage`); the iPhone's page does not ask for it.
+    /// The page that draws the banners is on screen (the iPhone's, `SportFrontPhonePage`).
     var bannersWanted = false
     /// The server has C-Z (`features.sportFrontBanners`).
     var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }

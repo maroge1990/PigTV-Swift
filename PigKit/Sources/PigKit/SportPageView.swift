@@ -1,16 +1,15 @@
 import SwiftUI
 import Combine
 
-// D-43 (1 Nov) and B2 (8 Dec 2026, Mark's agreed sport pages): a sport's page, reached from the front page's sport chips,
-// a live game's sport or a follow. No banner (B2): the sport's title with its followed leagues as pills beside it (C-R
-// `sports[]` entries of that `sport`, in the order sent; the selected one tinted, no bar), 48 pt of room, then the
-// selected league's D-43 module laid out with more room: Formula 1's weekend (SportMotorViews), a fixture league's round
-// in two columns of rows and its table (the NFL and C-T, SportFixtureView), the selected cricket league's scoreboard,
-// tour and Also today (CricketPageView with its scope), a C-V league's events (SportEventsViews), MotoGP's and
-// Supercars' cards; without a page's server flag the league's games from C-R as cards. A league with nothing in the
-// answer says so (off-season) with See all sports. The page opens on the league of the game D-43's hero picked (a follow
-// live, a league game live, your next game, the league's next). Data: the front page's own answer (`SportFrontModel`);
-// rules `SportPageRules` (tests `SportPageTests`).
+// D-43 (1 Nov) and B2 (8 Dec 2026, Mark's agreed sport pages): a sport's page on the iPhone, reached from the front page's
+// sport headings and tiles, a live game's sport or a follow. No banner (B2): the sport's title with its followed leagues as
+// pills beside it (C-R `sports[]` entries of that `sport`, in the order sent; the selected one tinted, no bar), then the
+// selected league's module in one scrolling column: Formula 1's weekend, a fixture league's round and its table (the NFL
+// and C-T), the selected cricket league's scoreboard and tour (`CricketPageView` with its scope), a C-V league's events,
+// MotoGP's and Supercars' cards; without a page's server flag the league's games from C-R as cards. A league with nothing
+// in the answer says so (off-season). The page opens on the league of the game D-43's hero picked (a follow live, a league
+// game live, your next game, the league's next). Data: the front page's own answer (`SportFrontModel`); rules
+// `SportPageRules` (tests `SportPageTests`). The Apple TV and the iPad had these pages until Mark removed them (21 Dec 2026).
 
 /// A sport page in the front page's navigation stack.
 struct SportRoute: Hashable, Sendable {
@@ -75,12 +74,9 @@ nonisolated enum SportPageRules {
     }
 
     /// A league's games (its rails), in the server's order.
-    /// 1.11.1 (item 7): `topFlightOnly` (the iPad's International cricket pages) leaves out the games the Sport home's row
-    /// leaves out (`SportFrontBannerRules.inRow`).
-    static func games(league: String, in front: SportFront, topFlightOnly: Bool = false) -> [SportsGame] {
+    static func games(league: String, in front: SportFront) -> [SportsGame] {
         var seen = Set<String>()
-        let all = front.rails.filter { $0.league == league }.flatMap { front.games(in: $0) }.filter { seen.insert($0.id).inserted }
-        return topFlightOnly ? all.filter(SportFrontBannerRules.inRow) : all
+        return front.rails.filter { $0.league == league }.flatMap { front.games(in: $0) }.filter { seen.insert($0.id).inserted }
     }
 
     /// The hero: a follow of this sport live (the server's own pick when it is one, else the first in the order sent),
@@ -146,9 +142,9 @@ nonisolated enum SportPageRules {
         if sport == "Motorsport" && motorCardLeagues.contains(league) { return .motorCards }
         return .games
     }
-
 }
 
+#if os(iOS)
 struct SportPageView: View {
     let app: AppModel
     let browse: BrowseModel
@@ -166,8 +162,6 @@ struct SportPageView: View {
     @FocusState private var pillFocus: String?
     /// The opening focus on the selected pill was given (once per opening, never again on a refresh).
     @State private var openedFocus = false
-    /// Round 50 phase 3: the skeleton's shape on this screen.
-    @Environment(\.sportShape) private var shape
 
     init(app: AppModel, browse: BrowseModel, sport: String, list: SportListRoute? = nil) {
         self.app = app
@@ -184,9 +178,7 @@ struct SportPageView: View {
             content(now: context.date)
         }
         .pigPageBackdrop()
-        #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
-        #endif
         .whileVisible { await model.keepFresh(preferences: f1) }
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
         .sportRecordFlow(flow, app: app)
@@ -206,124 +198,12 @@ struct SportPageView: View {
 
     @ViewBuilder
     private func content(now: Date) -> some View {
-        // Round 50: the Apple TV and the iPad never scroll (the skeleton); the iPhone is one scrolling column (rule 29).
-        if shape.scrolls { scrolling(now: now) } else { skeleton(now: now) }
-    }
-
-    /// Round 50: the Apple TV's page never scrolls: the title and pills, then the league's skeleton (strip, main area,
-    /// side column) filling the rest. Focus opens on the league's live row, else its selected chip (rule 11).
-    @ViewBuilder
-    private func skeleton(now: Date) -> some View {
-        #if os(tvOS)
-        // A12: laid over the page's space from its top. A plain stack taller than the screen is centred by its parent: a
-        // newly chosen league's placeholders (a 21-row table block) overflowed the screen, so the whole page, title and
-        // pills too, moved up while the league loaded and back down when its page (which fits) arrived.
-        Color.clear.overlay(alignment: .topLeading) { skeletonStack(now: now) }
-        #else
-        if PadIdiom.isPad && shape.isPad {
-            // 1.8.0 C, A6: the iPad lays its page out in window coordinates from y 80 (below the system tab bar), with
-            // the A6 margin; the reader spans the whole window (under the tab bar) to measure it.
-            GeometryReader { geo in
-                let frame = geo.frame(in: .global)
-                let pad = SportPadPageLayout(width: Double(geo.size.width), height: Double(frame.maxY),
-                                             landscape: shape == .padLandscape)
-                skeletonStack(now: now, pad: pad)
-                    .padding(.top, max(0, CGFloat(pad.backTop) - frame.minY))
-                    .environment(\.sportPadPage, pad)
-            }
-            .ignoresSafeArea(.container, edges: .vertical)
-        } else {
-            skeletonStack(now: now)
-        }
-        #endif
-    }
-
-    @ViewBuilder
-    private func skeletonStack(now: Date, pad: SportPadPageLayout? = nil) -> some View {
-        let shownLeague = model.front.flatMap { shown(in: $0) }
-        // 1.8.0 C2: on an iPad the strip starts 12 below the title line.
-        let belowHeader = pad == nil ? SportSkeletonMetrics.belowHeader : CGFloat(SportPadPageLayout.stripGap)
-        VStack(alignment: .leading, spacing: 0) {
-            #if os(iOS)
-            // Round 2 M4: the iPad's fixed page has its accessible "‹ Sport" too (the full list keeps its rose chevron).
-            // 1.8.0 C1: on its own line, 4 above the title line.
-            if list == nil {
-                SportPageBack().padding(.bottom, pad == nil ? 0 : CGFloat(SportPadPageLayout.backGap))
-            }
-            #endif
-            switch model.state {
-            case .loading:
-                header(pills: [], shown: nil)
-                SportSkeletonPlaceholder().padding(.top, belowHeader)
-            case .failed(let failure):
-                header(pills: [], shown: nil)
-                PigErrorState(failure: failure, retry: { await model.load() }, identifier: "sport.page.error", schedule: model.schedule)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, belowHeader)
-            case .content, .stale, .empty, .emptyStale:
-                if let front = model.front {
-                    header(pills: SportPageRules.pills(sport, in: front, labels: model.labels), shown: shownLeague)
-                    if let shownLeague, skeletonDrawn(shownLeague) {
-                        SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
-                                           labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
-                            .padding(.top, belowHeader)
-                    } else {
-                        // Leagues not yet drawn in the skeleton keep their scrolling content under the real header.
-                        ScrollView(.vertical) {
-                            Group {
-                                if let shownLeague {
-                                    SportLeagueContent(app: app, browse: browse, sport: sport, league: shownLeague, front: front,
-                                                       labels: model.labels, hidden: hidesSpoilers, now: now, flow: flow, list: list)
-                                } else {
-                                    SportOffSeason(browse: browse, label: sport, now: now)
-                                }
-                            }
-                            .padding(.top, belowHeader)
-                            .padding(.bottom, PigSpacing.section)
-                        }
-                        .scrollClipDisabled()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        #if DEBUG
-        // Round 2 M5: PIGTV_UI_TEST_SHORT_PAGE=<points>, a short window (Split View, Stage Manager) for the UI tests.
-        .frame(maxHeight: Self.testHeight, alignment: .top)
-        #endif
-        #if os(iOS)
-        // 1.8.0 A6: the iPad's margin (24 pt on the 13-inch, 20 on the 11-inch); its top is the window's y 80.
-        .padding(.horizontal, pad.map { CGFloat($0.margin) } ?? PigSpacing.xl)
-        .padding(.top, pad == nil ? PigSpacing.m : 0)
-        #endif
-    }
-
-    #if DEBUG
-    static let testHeight: CGFloat? = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SHORT_PAGE"].flatMap(Double.init).map { CGFloat($0) }
-    #endif
-
-    /// The leagues the skeleton draws without scrolling (round 50, phase 2).
-    private func skeletonDrawn(_ league: String) -> Bool {
-        switch SportPageRules.content(league: league, sport: sport, f1: browse.sportPagesEnabled, nfl: browse.nflPageEnabled,
-                                      cricket: browse.cricketPageEnabled, leagues: browse.leaguePageLeagues,
-                                      events: browse.eventPagesEnabled) {
-        case .nfl, .league: return true
-        case .events: return ["fight", "golf", "tennis"].contains(browse.eventPages.pages[league]?.kind ?? "")
-        case .f1, .cricket: return true
-        default: return false
-        }
-    }
-
-    @ViewBuilder
-    private func scrolling(now: Date) -> some View {
         let shownLeague = model.front.flatMap { shown(in: $0) }
         ScrollView(.vertical) {
             // #280: the sport's page shares the front page's answer, and so its states (PageState): placeholders, the pig
             // in the retry ring, or the page.
             VStack(alignment: .leading, spacing: 0) {
-                #if os(iOS)
                 SportPageBack(title: list == nil ? "Sport" : (model.front.map { SportFrontLayout.sportTitle(sport, in: $0, labels: model.labels) } ?? sport))
-                #endif
                 switch model.state {
                 case .loading:
                     SportPagePlaceholder()
@@ -352,9 +232,7 @@ struct SportPageView: View {
                 }
             }
             .padding(.bottom, PigSpacing.empty)
-            #if os(iOS)
             .padding(.horizontal, PigSpacing.xl)
-            #endif
         }
         .scrollClipDisabled()
         .defaultFocus($pillFocus, shownLeague, priority: .userInitiated)
@@ -374,18 +252,7 @@ struct SportPageView: View {
             navigation.leagues[sport] = chosen
             // The full-list screen's pills: back to the page, on that league.
             if list != nil, !navigation.path.isEmpty { navigation.path.removeLast() }
-        }, back: listBack)
-    }
-
-    /// Rule 51 on the iPad: the full list's title, with a rose chevron in the margin, goes back to the page (the TV
-    /// uses Menu; the iPhone its "‹" line).
-    private var listBack: (() -> Void)? {
-        #if os(iOS)
-        guard list != nil, !shape.scrolls else { return nil }
-        return { if !navigation.path.isEmpty { navigation.path.removeLast() } }
-        #else
-        return nil
-        #endif
+        })
     }
 }
 
@@ -414,18 +281,17 @@ struct SportLeagueContent: View {
             case .f1: SportF1Content(app: app, browse: browse)
             case .nfl:
                 SportFixtureContent(app: app, browse: browse, source: .nfl, front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil, listKind: list?.kind, listGroup: list?.group)
+                                    sport: sport, fullList: list != nil, listGroup: list?.group)
             case .league:
                 SportFixtureContent(app: app, browse: browse, source: .league(league), front: front, label: label, flow: flow,
-                                    sport: sport, fullList: list != nil, listKind: list?.kind, listGroup: list?.group)
+                                    sport: sport, fullList: list != nil, listGroup: list?.group)
             case .cricket(let selected):
-                CricketPageView(app: app, browse: browse, embedded: true,
-                                scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games,
-                                                          follows: front.follows.map(\.name), topFlightOnly: CricketLeagueFilter.topFlightOnly(league: selected, pad: PadIdiom.isPad)),
-                                fallback: AnyView(games(selected)), list: list)
+                CricketPageView(app: app, browse: browse,
+                                scope: CricketLeagueScope(league: selected, leagues: leagues, labels: labels, games: front.games),
+                                fallback: AnyView(games(selected)))
             case .events:
                 SportEventsContent(app: app, browse: browse, league: league, leagues: leagues, front: front,
-                                   labels: labels, flow: flow, sport: sport, list: list)
+                                   labels: labels, flow: flow)
             case .motorCards:
                 SportMotorCardsContent(app: app, league: league, front: front, hidden: hidden, now: now,
                                        client: browse.client, label: label, flow: flow)
@@ -440,9 +306,7 @@ struct SportLeagueContent: View {
 
     @ViewBuilder
     private func games(_ league: String) -> some View {
-        // 1.11.1 (Codex round 1): the iPad's International and Women's cricket games, whichever route draws them.
-        let games = SportPageRules.games(league: league, in: front,
-                                         topFlightOnly: CricketLeagueFilter.topFlightOnly(league: league, pad: PadIdiom.isPad))
+        let games = SportPageRules.games(league: league, in: front)
         VStack(alignment: .leading, spacing: PigSpacing.m) {
             if games.isEmpty {
                 // B2 (off-season): what belongs here, when it returns, and See all sports.
@@ -464,31 +328,16 @@ struct SportLeagueContent: View {
     }
 }
 
-#if os(iOS)
 /// B2, iPad: "‹ Sport" above the title (the navigation bar is hidden; the Apple TV goes back with Menu).
 struct SportPageBack: View {
     /// Where it goes back to: "Sport", or the page above a full list (round 50).
     var title = "Sport"
     @Environment(\.dismiss) private var dismiss
-    /// 1.8.0 C1, A5: the iPad page's own line (nil on the iPhone).
-    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
         Button { dismiss() } label: {
-            if pad != nil {
-                // 1.8.0 C1, A5: rose, 14 pt semibold, a 20 pt line; its touch target still 44 pt (A6), outside the line.
-                let outset = CGFloat((PadMetrics.minTarget - SportPadPageLayout.backHeight) / 2)
-                let line = CGFloat(SportPadPageLayout.backHeight)
-                Text("‹ \(title)").font(.system(size: CGFloat(PadMetrics.backSize), weight: .semibold))
-                    .foregroundStyle(Color.pigAccentText).lineLimit(1)
-                    .frame(minWidth: CGFloat(PadMetrics.minTarget), minHeight: line, maxHeight: line, alignment: .leading)
-                    .padding(.vertical, outset)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -outset)
-            } else {
-                Text("‹ \(title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
-                    .pigTouchTarget(alignment: .leading)
-            }
+            Text("‹ \(title)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.pigAccentText)
+                .pigTouchTarget(alignment: .leading)
         }
         .pigPressable()
         .accessibilityLabel("Back to \(title)")

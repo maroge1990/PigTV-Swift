@@ -25,25 +25,6 @@ final class RecordingsHomeTests: XCTestCase {
         XCTAssertEqual(RecordingsHome.shelf([new, live], hidden: ["recording:4"]).map(\.id), [5], "one waiting on its Undo is gone")
     }
 
-    #if os(tvOS)
-    /// 1.4.2 (TestFlight 1.4.1 item 12): Latest lists every recording, the hero's too, so its rows match "All 3
-    /// recordings". Before, the Apple TV's Latest got `RecordingsHome.cards` (the shelf less the hero): two rows.
-    func testLatestListsEveryRecordingTheHerosToo() throws {
-        let a = try recording(#"{"id":3,"title":"A","started_at":3000,"status":"completed","duration_sec":1800}"#)
-        let b = try recording(#"{"id":2,"title":"B","started_at":2000,"status":"completed","duration_sec":1800}"#)
-        let c = try recording(#"{"id":1,"title":"C","started_at":1000,"status":"completed","duration_sec":1800}"#)
-        let shelf = RecordingsHome.shelf([a, b, c])
-        let hero = try XCTUnwrap(RecordingsHome.featured(shelf) { _ in .none })
-        let latest = RecordingsTV.latest(shelf)
-        XCTAssertEqual(latest.map(\.id), [3, 2, 1], "every recording, newest first")
-        XCTAssertTrue(latest.contains { $0.id == hero.id }, "the hero's recording is a row too")
-        XCTAssertEqual(latest.count, shelf.count, "the rows match the count")
-        let source = try SourceFiles.text("RecordingsView.swift")
-        XCTAssertFalse(source.contains("RecordingsHome.cards(tvShelf"), "Latest is not the shelf less the hero")
-        XCTAssertTrue(source.contains("RecordingsTVLatest(items: RecordingsTV.latest(tvShelf)"))
-    }
-    #endif
-
     /// 1.4.2 (TestFlight 1.4.1 item 9): a game set to record when it is listed (a game rule, no schedule yet: Arsenal v
     /// AFC Bournemouth, rule 3) is in Coming up as "Waiting for a channel" at the game's time, and leaves it once its
     /// schedule exists. Before, Coming up listed schedules only.
