@@ -215,7 +215,7 @@ final class SportFrontBannersTests: XCTestCase {
         func touch(_ state: SportBanners.WatchState) -> [String] {
             R.buttons(status: .finished, watch: .init(state: state), recording: nil, noun: nil, actions: false).map(\.label)
         }
-        XCTAssertEqual(touch(.partial), ["Resume", "From start"])
+        XCTAssertEqual(touch(.partial), ["Resume", "Start again"])
         XCTAssertEqual(touch(.unwatched), ["Watch"])
         XCTAssertEqual(touch(.watched), ["Watch again"])
         #if os(tvOS)
