@@ -361,11 +361,14 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
             for sport in ["Motorsport", "Australian football", "Cricket", "Combat", "Tennis", "Golf", "Football", "American football"] {
                 let screen = try await openSport(sport)
                 let title = try await screen.find("sport.page.title", sport)
-                try await Task.sleep(for: .milliseconds(300)) // the page's own layout pass
+                try await Task.sleep(for: .milliseconds(300)) // so a part that arrives late is looked at too
                 let bounds = screen.window.bounds
                 XCTAssertGreaterThanOrEqual(title.frame.minX, -0.5, "\(sport): the title starts on screen")
-                for part in screen.elements where part.identifier.hasPrefix("sport.") && part.frame.height > 0 && part.frame.height < bounds.height {
-                    XCTAssertLessThanOrEqual(part.frame.maxY, bounds.maxY + 1, "\(sport) \(way): past the foot: \(part)")
+                try await screen.until("\(sport) \(way): a part is past the foot of the screen") {
+                    screen.elements.allSatisfy {
+                        !$0.identifier.hasPrefix("sport.") || $0.frame.height == 0 || $0.frame.height >= bounds.height
+                            || $0.frame.maxY <= bounds.maxY + 1
+                    }
                 }
                 screen.close()
             }
