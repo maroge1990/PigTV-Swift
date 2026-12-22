@@ -2,6 +2,7 @@ import XCTest
 @testable import PigBase
 @testable import SettingsUI
 @testable import SportCore
+@testable import PigState
 
 /// 1.13.0 (Codex R1): Settings › Recording reads the rules even when Settings' menu row overtook the page's own read of
 /// the follows (on a cold session the menu's `loadFollowsIfNeeded` can start while the page's `load` waits; the page's
