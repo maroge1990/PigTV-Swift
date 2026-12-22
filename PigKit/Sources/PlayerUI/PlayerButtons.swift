@@ -302,7 +302,7 @@ nonisolated enum PlayerButtonText {
         case .playPause: return "pause.fill"
         case .autoSkip: return autoSkipIcon(on: false)
         case .tracks: return "captions.bubble"
-        case .favourite: return "heart"
+        case .favourite: return "star"
         case .record: return "record.circle"
         case .quality: return "sparkles.tv" // the TV card draws the feed's quality in its disc instead
         case .lastChannel: return "arrow.uturn.backward"

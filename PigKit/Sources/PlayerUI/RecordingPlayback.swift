@@ -776,22 +776,21 @@ package struct RecordingPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let error = model.error {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Unable to play \(model.recording.title)").font(.title2)
-                    Text(error)
-                    if model.canRetry { Button(PageWords.tryAgain) { model.retry() }.pigPrimaryButton() }
-                    Button(PageWords.closePlayer) { dismiss() }
-                }.padding(PigSpacing.section).foregroundStyle(.white)
+                PlayerStateCard(title: "\(model.recording.title) can’t play", message: error, hasActions: model.canRetry,
+                                close: { dismiss() }) {
+                    if model.canRetry {
+                        Button { model.retry() } label: { PigOneWidthLabel(PageWords.tryAgain) }.pigPrimaryButton()
+                    }
+                }
             } else if let position = model.resumePrompt {
-                VStack(spacing: PigSpacing.l) {
-                    Text(model.recording.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    Button("Resume from \(RecordingResume.clock(position))") { model.chooseResume(true) }
+                PlayerStateCard(title: model.recording.title, close: { dismiss() }) {
+                    Button { model.chooseResume(true) } label: { PigOneWidthLabel(RecordingActions.resume) }
                         .pigPrimaryButton()
                         .focused($resumeFocused)
-                    Button(RecordingActions.startAgain) { model.chooseResume(false) }
-                    Button(PageWords.closePlayer) { dismiss() }
+                        .accessibilityLabel("Resume from \(RecordingResume.clock(position))")
+                    Button { model.chooseResume(false) } label: { PigOneWidthLabel(RecordingActions.startAgain) }
+                        .pigSecondaryButton()
                 }
-                .padding(PigSpacing.section).foregroundStyle(.white)
                 .tvFocusSection()
                 .defaultFocus($resumeFocused, true)
                 .onAppear { resumeFocused = true }
@@ -804,7 +803,7 @@ package struct RecordingPlayerScreen: View {
             } else {
                 VStack(spacing: PigSpacing.l) {
                     ProgressView(model.preparing ? "Preparing recording…" : "Loading recording…")
-                    Button(PageWords.closePlayer) { dismiss() }
+                    if TuningCardContent.showsClose { Button(PageWords.closePlayer) { dismiss() } }
                 }.foregroundStyle(.white)
             }
         }
