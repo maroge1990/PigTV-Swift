@@ -415,20 +415,37 @@ EVERYWHERE = {"body", "id", "init", "title", "label"}
 DECLARED = r"(?m)^%s(?:[\w@()]+ )*?(?:struct|class|enum|protocol|actor|typealias|func|let|var|case) (\w+)"
 
 
-def area_users(sources, uses):
+MEMBER = r"(?m)^\s*(?:@\w+(?:\([^)]*\))? )*package (?:\w+(?:\(set\))? )*?(?:func|var|let|case) (\w+)"
+
+
+def area_users(sources, uses, shared=()):
     """{path: [areas with a file that names something this file declares]}: the screens a view, a word or a rule is used on,
     wherever its file lives (Opus review, 22 Dec 2026: sign-in's text field is in SportUI). By name, so it may add an area
-    that uses another thing of that name, never the other way round; only areas that can import the file's area."""
+    that uses another thing of that name; only areas that can import the file's area. A type's own members count where no other
+    area's file declares that name: `browse.record(...)` names no type, and BrowseModel, in a shared area, only passes it on. What
+    BrowseModel declares too counts for every file that declares it, where it is asked of `browse` or `model`. Another member whose name
+    several files declare is not followed; `--with-map` covers that while the choice is proven."""
     code = {p: re.sub(r"//.*", "", t) for p, t in sources.items()}
     words = {p: set(re.findall(r"\b[A-Za-z_]\w*", t)) for p, t in code.items()}
     area = lambda p: p.split("/")[2]
+    reached = {p: set(re.findall(r"\.(\w+)", t)) for p, t in code.items()}
+    asked = {p: set(re.findall(r"\b(?:browse|model)[?!]?\.(\w+)", t)) for p, t in code.items()}
+    declared, passed_on = {}, set()
+    for p, t in code.items():
+        if area(p) in shared and os.path.basename(p).startswith("BrowseModel"):
+            passed_on |= set(re.findall(MEMBER, t))
+        if area(p) not in shared:
+            for n in set(re.findall(r"\b(?:func|var|let|case) (\w+)", t)):
+                declared.setdefault(n, set()).add(p)
     out = {}
     for p, t in code.items():
         names = set(re.findall(DECLARED % "", t))
         for m in re.finditer(r"(?ms)^(?:[\w@()]+ )*?extension [\w.]+.*?^\}", t):
             names |= set(re.findall(DECLARED % " {4}", m.group(0)))
         names -= EVERYWHERE
-        out[p] = sorted(set(area(q) for q in code if area(p) in uses.get(area(q), []) and names & words[q]))
+        own = set(re.findall(MEMBER, t)) - EVERYWHERE
+        members, forwarded = set(n for n in own if declared.get(n) == {p}), own & passed_on
+        out[p] = sorted(set(area(q) for q in code if area(p) in uses.get(area(q), []) and (names & words[q] or members & reached[q] or forwarded & asked[q])))
     return out
 
 
@@ -530,7 +547,7 @@ def cmd_select(a):
         if table and not a.base:
             table, no_table = None, "an area selection needs --base, the last commit whose gate passed"
     if a.areas and table:
-        with_users = area_name(table, area_users(package_sources(rev), table["uses"]))
+        with_users = area_name(table, area_users(package_sources(rev), table["uses"], table["shared"]))
         result, state_bad = choose(area_map(table), a.base, with_users)
         if a.with_map:
             by_map, bad = choose(mapping, a.base)
@@ -571,7 +588,7 @@ def compare(base, head, mapping, table, suites, excluded=None, never=None):
     """{platform: (suites the map runs, suites the areas run)} for the push base..head; None for a side that runs every suite."""
     ok = project_ok(base, False, head)
     by_map = plan(changed_files(base, False, head), mapping, suites, ok, excluded=excluded, never=never)
-    by_area = plan(changed_files(base, False, head, area_name(table, area_users(package_sources(head), table["uses"]))), area_map(table), suites, ok, excluded=excluded, never=never)
+    by_area = plan(changed_files(base, False, head, area_name(table, area_users(package_sources(head), table["uses"], table["shared"]))), area_map(table), suites, ok, excluded=excluded, never=never)
     side = lambda r: None if r["mode"] == "full" else set(r["run"])
     return {p: (side(by_map[p]), side(by_area[p])) for p in PLATFORMS}
 

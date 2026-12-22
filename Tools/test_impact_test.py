@@ -427,7 +427,7 @@ class AreaTests(unittest.TestCase):
         table, problem = ti.load_areas(ti.DEFAULT_AREAS)
         self.assertIsNone(problem)
         sources = ti.package_sources()
-        return table, sources, ti.area_users(sources, table["uses"])
+        return table, sources, ti.area_users(sources, table["uses"], table["shared"])
 
     def test_a_file_used_on_another_areas_screen_runs_that_areas_suites(self):
         sources = {"PigKit/Sources/SportUI/Field.swift": "import PigBase\nextension View {\n    package func pigField() -> some View { self }\n}\n",
@@ -439,6 +439,18 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(users["PigKit/Sources/SportUI/Card.swift"], [])
         name = ti.area_name(TABLE, users)
         self.assertEqual(ti.plan(name("PigKit/Sources/SportUI/Field.swift"), ti.area_map(TABLE), SUITES)["tvos"]["run"], ["GuideUITests", "SportUITests"])
+
+    def test_a_member_reached_through_a_shared_forward_counts_for_its_owner(self):
+        sources = {"PigKit/Sources/SportCore/SportData.swift": "package final class SportData {\n    package func quickRecord() {}\n    package var count = 0\n}\n",
+                   "PigKit/Sources/PigBase/Browse.swift": "extension Browse {\n    package func quickRecord() { sport.quickRecord() }\n}\n",
+                   "PigKit/Sources/GuideUI/Page.swift": "struct Page { func press() { browse.quickRecord() } }\n",
+                   "PigKit/Sources/SportUI/List.swift": "struct List { let n = games.count }\nlet count = 1\n"}
+        users = ti.area_users(sources, {"GuideUI": ["PigBase", "SportCore"], "SportUI": ["PigBase", "SportCore"], "PigBase": []}, ["PigBase"])
+        self.assertEqual(users["PigKit/Sources/SportCore/SportData.swift"], ["GuideUI"], "a common name alone is no use of it")
+        sources["PigKit/Sources/PigBase/BrowseModel.swift"] = "package final class BrowseModel {\n    package var count: Int { sport.count }\n}\n"
+        sources["PigKit/Sources/SportUI/List.swift"] += "let n = browse?.count\n"
+        users = ti.area_users(sources, {"GuideUI": ["PigBase", "SportCore"], "SportUI": ["PigBase", "SportCore"], "PigBase": []}, ["PigBase"])
+        self.assertEqual(users["PigKit/Sources/SportCore/SportData.swift"], ["GuideUI", "SportUI"], "asked of browse, whoever else has the name")
 
     def test_the_reviews_faults_choose_the_suites_that_assert_them(self):
         """Opus review, 22 Dec 2026: each was skipped while a file counted for its own area only."""
