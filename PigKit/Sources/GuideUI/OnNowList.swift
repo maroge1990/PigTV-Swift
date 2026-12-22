@@ -51,10 +51,8 @@ struct OnNowList: View {
 
     private func menuButton(_ channel: GuideChannel, _ programme: GuideProgramme?, _ item: ProgrammeMenuItem) -> some View {
         Button { select(channel, programme, item) } label: {
-            Label {
-                Text(item.title)
-                if let detail = item.detail { Text(detail) }
-            } icon: { Image(systemName: item.systemImage) }
+            Text(item.title)
+            if let detail = item.detail { Text(detail) }
         }
         // Cancelling… is shown, disabled (ProgrammeMenuItem.isAvailable, as ProgrammeMenuCard).
         .disabled(!item.isAvailable)
