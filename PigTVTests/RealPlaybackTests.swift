@@ -101,7 +101,7 @@ final class RealPlaybackTests: XCTestCase {
         try await waitFor("the pause seen") { playback.isLivePaused }
         playback.player.play()
         try await waitFor("the resume seen") { !playback.isLivePaused && self.isPlaying(playback) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitFor("both told to the server") { server.http.requests(path: "/api/playback/s1/pause").count >= 2 }
         let asked = server.http.requests(path: "/api/playback/s1/pause").map { String(decoding: $0.body, as: UTF8.self) }
         // The pause, then the resume, first (CI's slow runner can see the 6 s fixture pause again on its own).
         XCTAssertEqual(Array(asked.prefix(2)), [#"{"paused":true}"#, #"{"paused":false}"#], "pause, then resume")
@@ -920,26 +920,29 @@ final class RealPlaybackTests: XCTestCase {
     /// position, even when that answer is slow; the ordinary Play still waits for it and offers Resume.
     func testFromTheBeginningNeverWaitsForTheSavedPosition() async throws {
         try requireFixture()
-        let server = try FakePigTVServer(position: .init(status: 200, contentType: "application/json",
-                                                         body: Data(#"{"position_sec":600,"watched":false}"#.utf8), delay: 4))
+        // The saved position does not answer until the test lets it, so a play that waited for it would never start (#444:
+        // not a time limit, which a busy Mac can miss).
+        let held = Locked(true)
+        var position = LocalHTTPServer.Response.json(#"{"position_sec":600,"watched":false}"#)
+        position.held = held
+        let server = try FakePigTVServer(position: position)
+        defer { held.value = false; server.http.stop() }
         UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
         defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
 
         let sport = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(), fromBeginning: true)
-        let began = Date()
         sport.start()
-        try await waitFor("the Sport card's recording to play", timeout: 6) { sport.hasPlayed }
-        XCTAssertLessThan(Date().timeIntervalSince(began), 3, "it waited for the saved position")
+        try await waitFor("the Sport card's recording to play, the saved position still unanswered", timeout: 20) { sport.hasPlayed }
         XCTAssertNil(sport.resumePrompt)
         XCTAssertEqual(server.http.requests(path: "/api/recordings/4242/position").count, 0, "never asked")
         await sport.stop()
 
+        held.value = false
         let ordinary = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
         ordinary.start()
         try await waitFor("the resume question", timeout: 8) { ordinary.resumePrompt != nil }
         XCTAssertEqual(ordinary.resumePrompt, 600)
         await ordinary.stop()
-        server.http.stop()
     }
 
     private func inProgressRecording() throws -> Recording {
