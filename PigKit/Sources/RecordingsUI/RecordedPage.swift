@@ -320,7 +320,8 @@ struct RecordedPage<Other: View>: View {
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
         let entries = LibraryEntry.merged(library, attention: filter.isActive ? [] : attention, sort: filter.sort)
         let continuing = filter.isActive || selecting ? [] : RecordedRules.continueWatching(shelf, progress: progress)
-        return GeometryReader { proxy in
+        // In two steps: one chain with every pop-up is past what the compiler can type-check.
+        let content = GeometryReader { proxy in
             #if os(iOS)
             let fills = SportWindow.fillsScreen(width: Double(proxy.size.width)) // #460 Codex R1: a narrow window
             #else
@@ -350,27 +351,7 @@ struct RecordedPage<Other: View>: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
         .pigAnimation(value: panel)
-        .onChange(of: entries.map(\.id)) { old, new in
-            selection.keep(library) // Codex R2 (high): only what is on screen stays chosen
-            if case .group(let id) = panel, !new.contains(id) { panel = nil }
-            #if os(tvOS)
-            // Default (brief): after a removal focus goes to the next card, else the previous one.
-            if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
-                let id = String(focused.dropFirst(2))
-                let removed = Set(old).subtracting(new)
-                if removed.contains(id) {
-                    let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)
-                    // Codex check of 661: saved with no neighbour too (Undo brings it back), and the first removal under a
-                    // toast keeps its record (a later change of the library cannot replace it).
-                    if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
-                        afterToast = .init(toast: toast, removed: focused, target: target.map { "l:" + $0 },
-                                           order: old.map { "l:" + $0 })
-                    }
-                    if let target { Task { focus = "l:" + target } }
-                }
-            }
-            #endif
-        }
+        .onChange(of: entries.map(\.id)) { old, new in libraryChanged(old, new, library: library) }
         #if os(tvOS)
         .onChange(of: focus) { _, now in if let now, now.hasPrefix("l:") { lastCard = now } }
         .onChange(of: presenter.lastUndoEnd) { _, end in
@@ -383,48 +364,77 @@ struct RecordedPage<Other: View>: View {
         }
         #endif
         .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }
-        .pigPopUp(item: $choice, afterClose: runAfter) { asked in
-            RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })
-                .pigPopUpPresentation(width: .narrow)
-        }
-        .pigPopUp(item: $hold, afterClose: runAfter) { asked in
-            RecordedHoldCard(request: asked, client: model.client, pick: { holdPicked($0, asked) },
-                             download: { downloadPicked(asked) }, close: { hold = nil })
-                .pigPopUpPresentation(width: .narrow)
-        }
-        .pigPopUp(item: $problem, afterClose: runAfter) { asked in
-            AttentionOptionsCard(request: asked, client: model.client, delete: {
-                let model = model, presenter = presenter
-                after.choose { ScheduledPage.delete(asked.item, model: model, presenter: presenter) }
-                problem = nil
-            }, close: { problem = nil })
-                .pigPopUpPresentation(width: .narrow)
-        }
-        .closesForOutsidePlay {
-            problem = nil
-            choice = nil
-            hold = nil
-        }
-        .onDisappear { watchPress = nil }
-        // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
-        .onChange(of: panel) { watchPress = nil }
-        // Codex R1 (medium): the Sport data the cards and filter read, when nothing has loaded it yet (the iPad opened
-        // straight on Recordings).
-        .task {
-            if model.sportEnabled, sport.front == nil { await sport.load() }
-        }
+        return popUps(content)
+            .onDisappear { watchPress = nil }
+            // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
+            .onChange(of: panel) { watchPress = nil }
+            // Codex R1 (medium): the Sport data the cards and filter read, when nothing has loaded it yet (the iPad opened
+            // straight on Recordings).
+            .task {
+                if model.sportEnabled, sport.front == nil { await sport.load() }
+            }
         #if DEBUG
-        .overlay(alignment: .topLeading) {
-            // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
-            if model.isFixture {
-                Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
-                    .font(.system(size: PigType.caption)).opacity(0.01).allowsHitTesting(false)
-                    .accessibilityIdentifier("fixture.cancels")
+            .overlay(alignment: .topLeading) {
+                // 1.18.0 UI tests (Codex validation): what the fixture was asked to cancel ("95", else "none"), never shown.
+                if model.isFixture {
+                    Text(model.recordingStore.fixtureCancels.isEmpty ? "none" : model.recordingStore.fixtureCancels.map(String.init).joined(separator: ","))
+                        .font(.system(size: PigType.caption)).opacity(0.01).allowsHitTesting(false)
+                        .accessibilityIdentifier("fixture.cancels")
+                }
+            }
+        #endif
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("recorded")
+    }
+
+    /// The page's pop-ups: which recording to play, a hold's choices, and a missed or failed one's.
+    private func popUps(_ content: some View) -> some View {
+        content
+            .pigPopUp(item: $choice, afterClose: runAfter) { asked in
+                RecordedChoiceCard(request: asked, client: model.client, pick: { pick($0, asked) }, close: { choice = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .pigPopUp(item: $hold, afterClose: runAfter) { asked in
+                RecordedHoldCard(request: asked, client: model.client, pick: { holdPicked($0, asked) },
+                                 download: { downloadPicked(asked) }, close: { hold = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .pigPopUp(item: $problem, afterClose: runAfter) { asked in
+                AttentionOptionsCard(request: asked, client: model.client, delete: {
+                    let model = model, presenter = presenter
+                    after.choose { ScheduledRows.delete(asked.item, model: model, presenter: presenter) }
+                    problem = nil
+                }, close: { problem = nil })
+                    .pigPopUpPresentation(width: .narrow)
+            }
+            .closesForOutsidePlay {
+                problem = nil
+                choice = nil
+                hold = nil
+            }
+    }
+
+    /// What a change of the library leaves chosen, open and focused.
+    private func libraryChanged(_ old: [String], _ new: [String], library: [RecordedRules.Tile]) {
+        selection.keep(library) // Codex R2 (high): only what is on screen stays chosen
+        if case .group(let id) = panel, !new.contains(id) { panel = nil }
+        #if os(tvOS)
+        // Default (brief): after a removal focus goes to the next card, else the previous one.
+        if let focused = focus ?? lastCard, focused.hasPrefix("l:") {
+            let id = String(focused.dropFirst(2))
+            let removed = Set(old).subtracting(new)
+            if removed.contains(id) {
+                let target = RecordedRules.focusAfterRemoval(order: old, removed: removed, focused: id)
+                // Codex check of 661: saved with no neighbour too (Undo brings it back), and the first removal under a
+                // toast keeps its record (a later change of the library cannot replace it).
+                if let toast = presenter.pendingUndo?.id, afterToast?.toast != toast {
+                    afterToast = .init(toast: toast, removed: focused, target: target.map { "l:" + $0 },
+                                       order: old.map { "l:" + $0 })
+                }
+                if let target { Task { focus = "l:" + target } }
             }
         }
         #endif
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recorded")
     }
 
     private func runAfter() {
