@@ -318,7 +318,8 @@ final class GuideLoadReviewTests: XCTestCase {
         saver.window = today
         await saver.loadGuide() // version request 0
         try await eventually { !saver.guidePagingActive && !saver.guideHasMore }
-        try await eventually { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
+        // Written by a low-priority task, which a busy Mac can leave waiting past 15 s (#444).
+        try await eventually(60) { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
         let m = try model()
         ReviewServer.version = "review-2" // changed: the saved guide is not marked fresh
         ReviewServer.holdVersionIndex = 1 // the launch's version check of its saved guide
@@ -352,7 +353,8 @@ final class GuideLoadReviewTests: XCTestCase {
         saver.window = today
         await saver.loadGuide()
         try await eventually { !saver.guidePagingActive && !saver.guideHasMore }
-        try await eventually { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
+        // Written by a low-priority task, which a busy Mac can leave waiting past 15 s (#444).
+        try await eventually(60) { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
         let m = try model()
         let gate = ReadGate()
         BrowseModel.cacheReadGateForTesting = { gate.wait() }

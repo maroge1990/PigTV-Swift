@@ -68,7 +68,7 @@ final class GuideModelTests: XCTestCase {
     }
 
     private func eventually(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<200 {
+        for _ in 0..<1500 { // up to 15 s: a busy Mac needs it, and it ends as soon as the condition holds (#444)
             if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }

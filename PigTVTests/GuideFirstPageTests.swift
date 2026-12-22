@@ -117,7 +117,8 @@ final class GuideFirstPageTests: XCTestCase {
         XCTAssertNil(fresh.guideError)
         XCTAssertNotNil(fresh.guideLoadedAt)
         // The saved guide: the same day, channels and committed version.
-        try await eventually { self.saved(directoryNew) != nil && self.saved(directoryOld) != nil }
+        // Written by a low-priority task, which a busy Mac can leave waiting past 10 s (#444).
+        try await eventually(60) { self.saved(directoryNew) != nil && self.saved(directoryOld) != nil }
         let savedNew = try XCTUnwrap(saved(directoryNew)), savedOld = try XCTUnwrap(saved(directoryOld))
         XCTAssertEqual(try encoder.encode(savedNew.channels), try encoder.encode(savedOld.channels))
         XCTAssertEqual(savedNew.window, savedOld.window)
@@ -178,7 +179,7 @@ final class GuideFirstPageTests: XCTestCase {
     func testASavedGuideIsShownWithoutTheSmallPage() async throws {
         let first = try model()
         await first.loadInitialGuide()
-        try await eventually { !first.guidePagingActive && !first.guideHasMore && self.saved(self.cacheDirectory)?.channels.count == 620 }
+        try await eventually(60) { !first.guidePagingActive && !first.guideHasMore && self.saved(self.cacheDirectory)?.channels.count == 620 }
         FirstPageServer.reset()
         FirstPageServer.version = "first-page-2" // changed: the saved guide is shown, then reloaded behind it
         let second = try model()
