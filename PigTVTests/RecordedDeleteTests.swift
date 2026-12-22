@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
 
 /// 1.17.0 (Mocks 17-18): Select several's Delete N, and a group's Delete, go at once with one Undo ("N recordings
 /// deleted"); Undo puts them all back without a call; the toast's end sends one DELETE each. Before 1.17.0 there was no

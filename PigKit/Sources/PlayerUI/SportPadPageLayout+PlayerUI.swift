@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import SportCore
 
 // 1.8.0 C (SPEC-1.8.0 C1–C8, A1, A2, A5, A6; board IP10FootballPage in docs/ipad-parity/round1): the iPad's sport page as
 // one screen, aligned to the Apple TV. Only an iPad (`PadIdiom.isPad`) in a pad shape (`SportShape.padLandscape`,

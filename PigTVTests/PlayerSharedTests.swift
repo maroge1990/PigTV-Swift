@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import SportCore
 
 // Build 29: the player pieces shared by tvOS and iOS (the tuning card's and
 // info overlay's text, the iOS chrome's visibility, the channel list).

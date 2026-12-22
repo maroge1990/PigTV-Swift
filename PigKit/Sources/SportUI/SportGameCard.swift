@@ -1,5 +1,10 @@
 import SwiftUI
 import Combine
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // D-43 (1 Nov): what the Apple TV front page and the sport pages share below and inside the banner: a game card (the
 // mock-up's 334 × 132: two team rows with badges and scores, or a session's kicker and title, then the state and the

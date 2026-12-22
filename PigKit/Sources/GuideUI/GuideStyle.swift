@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PlayerCore
 
 // The guide's shared look (split out of GuideView.swift in build 39): tiles (#280: the retry banner gave way to PigStaleNotice),
 // metrics, typography and colours, also used by other screens.

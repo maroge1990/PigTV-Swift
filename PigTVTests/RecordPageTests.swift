@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// D-44 batch 5 (Apple 114): the record page's choices (What, the padding chips, When it stops, Change recording's
 /// change) and what the model sends: a Sport card's `gameId` with the schedule (C-M since 0440), and Change

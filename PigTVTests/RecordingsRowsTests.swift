@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
 
 // The resume helper (server values vs this device's key), the Recordings
 // page's continue-watching list and the needs-attention count.

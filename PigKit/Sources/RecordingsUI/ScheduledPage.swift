@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import RecordingsCore
+import SportCore
+import SportUI
 
 // D-44 batch 5 (Apple 120, R5-Scheduled-*): Scheduled, pushed from the Recordings tab's Coming up. Two columns on the
 // Apple TV and the iPad: Coming up (each schedule with its day and time, the rule that made it, Cancel, and a clash's

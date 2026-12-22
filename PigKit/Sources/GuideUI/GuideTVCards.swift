@@ -1,4 +1,11 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import RecordingsCore
+import RecordingsUI
+import SportCore
+import SportUI
 
 // 1.12.0 (item 8, T2 = Q1 B): the Apple TV's programme card, a pop-up in the 1120 Record pop-up family over the page that
 // opened it (the Guide's grid, its long-press menu and its Search page, the Search tab), replacing the pushed programme

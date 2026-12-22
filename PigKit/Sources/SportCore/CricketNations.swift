@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // Which international cricket games are in the Sport front's row, and the ICC's full members (moved out of
 // SportFrontBannerRules in 1.11.1, unchanged, so CricketPageModels and Tools/test-contracts.sh need only this file).

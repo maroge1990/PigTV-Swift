@@ -1,5 +1,7 @@
 import Combine
 import SwiftUI
+import PigBase
+import SportCore
 
 /// 1.12.0 (fix 4): the Recordings tab's way back to its home page, as `SportNavigation.showFront()` is Sport's. The page's path and
 /// filter are its own @State (they survived a tab switch), so the tab bar (`LibraryView.tabSelected`) bumps a counter and

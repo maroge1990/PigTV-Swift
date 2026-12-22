@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportUI
 
 /// 1.12.1 (FIXES.md item G, Mark 17 Dec 2026): on the iPad's F1 banner each session's date sat on the bottom edge of its
 /// 48 pt box (a spacer pinned the name to the top and the date to the bottom, with the TV's 18 pt padding). The iPad's

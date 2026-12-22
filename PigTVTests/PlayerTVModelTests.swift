@@ -2,7 +2,10 @@ import XCTest
 #if canImport(UIKit)
 import UIKit
 #endif
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import SportCore
 
 /// maroge1990/PigTV#378 (player review SPEC P-D1..P-D7, app 1.3.0): the Apple TV players' remote map, Apple's transport,
 /// the three-row switcher stack and the info card's one grid. Before: Left/Right skipped 15 s and nothing else (no hold, no

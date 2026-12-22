@@ -1,7 +1,12 @@
 import XCTest
 import SwiftUI
 import UIKit
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 /// Round 53 (TV-TABS-DECISIONS.md), the Apple TV Guide: F3 B the day strip (Now, Tonight, Tomorrow, the weekdays to seven
 /// days (no recording dots since 1.4.2); Play/Pause returns to Now; Earlier / Later gone; Jump to… gone for good in 1.12.0), F2 A the focused programme's
