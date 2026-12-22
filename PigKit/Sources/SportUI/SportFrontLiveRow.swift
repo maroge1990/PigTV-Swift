@@ -314,15 +314,15 @@ struct SportRowTileFace: View {
 /// 1.4.0 (D1): the Sport home row's tile opens in place under the same lift (capped to 10 pt an edge at 580 wide).
 /// 1.19.0 (#429): a full list's rows hand in `press`, where a press's start and end are noted, so a hold never also
 /// fires the row's action (`SportListPress.take`; one press at a time, so one state serves the whole list).
-struct SportGameTileStyle: ButtonStyle {
-    var press: Binding<SportListPress>? = nil
+package struct SportGameTileStyle: ButtonStyle {
+    package var press: Binding<SportListPress>? = nil
     @Environment(\.isFocused) private var focused
 
-    init(press: Binding<SportListPress>? = nil) {
+    package init(press: Binding<SportListPress>? = nil) {
         self.press = press
     }
 
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         #if os(tvOS)
         configuration.label

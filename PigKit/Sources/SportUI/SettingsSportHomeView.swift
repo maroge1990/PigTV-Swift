@@ -207,15 +207,15 @@ enum SettingsSportUndo {
 // MARK: The page (Mock 8)
 
 /// Settings › Sport beside the menu (Apple TV, iPad). The page is always the model's: its follows, rules and score delay.
-struct SettingsSportHomePage: View {
-    let app: AppModel
-    let browse: BrowseModel
-    let title: String
+package struct SettingsSportHomePage: View {
+    package let app: AppModel
+    package let browse: BrowseModel
+    package let title: String
     /// The iPad draws the page title (PigPageHeader); the Apple TV never (the selected menu row says Sport).
-    let showsTitle: Bool
+    package let showsTitle: Bool
     /// The loaded Sport front page's follows (their cached logos) and games (Next recording's competition).
-    let frontFollows: [SportFront.Follow]
-    let frontGames: [SportsGame]
+    package let frontFollows: [SportFront.Follow]
+    package let frontGames: [SportsGame]
     @ObservedObject private var model: SportFollowSettingsModel
     @ObservedObject private var delay: ScoreDelaySetting
     @State private var popUp: SettingsSportPopUp?
@@ -254,7 +254,7 @@ struct SettingsSportHomePage: View {
     @State private var favouritesWidth: CGFloat = 0
     #endif
 
-    init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
+    package init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
          frontGames: [SportsGame]) {
         self.app = app
         self.browse = browse
@@ -267,7 +267,7 @@ struct SettingsSportHomePage: View {
         _delay = ObservedObject(wrappedValue: model.scoreDelay)
     }
 
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         let drawsTitle = false
         #else

@@ -8,15 +8,15 @@ import SwiftUI
 // ring and lift.
 
 /// The account's categories as Settings shows them: pure rules (`GuideCategoriesTests`).
-nonisolated enum GuideCategoryList {
+nonisolated package enum GuideCategoryList {
     /// Shown ones first in their order, then the hidden ones (C-AB `?all=1` sends them so; kept here too).
-    static func arranged(_ all: [Category]) -> [Category] {
+    package static func arranged(_ all: [Category]) -> [Category] {
         all.filter { !$0.hidden } + all.filter(\.hidden)
     }
 
     /// Select on a row: a shown one is hidden and goes to the top of the hidden ones; a hidden one is shown and goes to
     /// the end of the shown ones (the nearest place each side, so the row moves as little as it can).
-    static func toggled(_ all: [Category], id: String) -> [Category] {
+    package static func toggled(_ all: [Category], id: String) -> [Category] {
         let list = arranged(all)
         guard let index = list.firstIndex(where: { $0.id == id }) else { return list }
         var row = list[index]
@@ -28,7 +28,7 @@ nonisolated enum GuideCategoryList {
     }
 
     /// The shown ones in `order` (ids, from a D14 move); ids it does not name keep their place after it; hidden ones after.
-    static func reordered(_ all: [Category], shownOrder order: [String]) -> [Category] {
+    package static func reordered(_ all: [Category], shownOrder order: [String]) -> [Category] {
         let list = arranged(all)
         let shown = list.filter { !$0.hidden }
         let byID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -38,7 +38,7 @@ nonisolated enum GuideCategoryList {
     }
 
     /// The PUT body: every category in its order, and the hidden ones.
-    static func body(_ all: [Category]) -> GuideCategoriesBody {
+    package static func body(_ all: [Category]) -> GuideCategoriesBody {
         let list = arranged(all)
         return GuideCategoriesBody(order: list.map(GuideCategoriesBody.Ref.init),
                                    hidden: list.filter(\.hidden).map(GuideCategoriesBody.Ref.init))
@@ -47,7 +47,7 @@ nonisolated enum GuideCategoryList {
     /// The Guide's stored filter (`pigtv.guide.filter`) once the account's shown categories are known: All when it names a
     /// category that is not shown (hidden on this device or another, or gone), or Sport when no shown category is sport.
     /// Unchanged before the categories have loaded (`loaded` false), and for All and Favourites.
-    static func filter(_ filter: String, shown: [Category], loaded: Bool) -> String {
+    package static func filter(_ filter: String, shown: [Category], loaded: Bool) -> String {
         guard loaded, filter != "all", filter != "favourites" else { return filter }
         if filter == GuideChips.sport { return shown.contains(where: \.sport) ? filter : "all" }
         return shown.contains { $0.id == filter } ? filter : "all"
@@ -55,32 +55,32 @@ nonisolated enum GuideCategoryList {
 }
 
 /// `PUT /api/me/guide-categories` (C-AB): the whole list, last write wins.
-nonisolated struct GuideCategoriesBody: Encodable, Equatable, Sendable {
-    nonisolated struct Ref: Encodable, Equatable, Sendable {
-        let sourceId: Int
-        let id: String
-        init(_ category: Category) { sourceId = category.sourceId; id = category.rawID }
+nonisolated package struct GuideCategoriesBody: Encodable, Equatable, Sendable {
+    nonisolated package struct Ref: Encodable, Equatable, Sendable {
+        package let sourceId: Int
+        package let id: String
+        package init(_ category: Category) { sourceId = category.sourceId; id = category.rawID }
     }
-    let order: [Ref]
-    let hidden: [Ref]
+    package let order: [Ref]
+    package let hidden: [Ref]
 }
 
 /// Settings › TV Guide › Categories: the account's categories (`library/categories?all=1`), changed at once and saved in
 /// the order made (each save the whole list). A failed save puts back the list the server last confirmed, then reads it.
 @MainActor
-final class GuideCategoriesModel: ObservableObject {
+final package class GuideCategoriesModel: ObservableObject {
     /// Every category, shown ones first; nil until the first answer.
-    @Published private(set) var categories: [Category]?
+    @Published private(set) package var categories: [Category]?
     /// The page's read failed (the list may be out of date: it is not edited).
-    @Published private(set) var failed: PageFailure?
+    @Published private(set) package var failed: PageFailure?
     /// The list was read since the page opened, so an edit never sends an older list over another device's change
     /// (Codex round 2 on 1.2.0).
-    @Published private(set) var fresh = false
-    let client: APIClient
+    @Published private(set) package var fresh = false
+    package let client: APIClient
     /// Every category (shown first, then hidden) after every change, at once (`confirmed` false) and again with the
     /// server's answer (`confirmed` true): the Guide's list and its All follow; its stored filter falls back to All only on
     /// a confirmed list (Codex round 1 on 1.2.0).
-    var onChanged: (([Category], _ confirmed: Bool) -> Void)?
+    package var onChanged: (([Category], _ confirmed: Bool) -> Void)?
     private var saving: Task<Void, Never>?
     private var latest: GuideCategoriesBody?
     /// The list the server last confirmed (read, saved, or the app's own read), put back when a save fails.
@@ -90,10 +90,10 @@ final class GuideCategoriesModel: ObservableObject {
     /// The page's own read is under way (`refresh`).
     private var refreshing = false
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
     /// The page opened: read the list again before it can be edited.
-    func refresh() async {
+    package func refresh() async {
         #if DEBUG
         if isFixture { return }
         #endif
@@ -110,7 +110,7 @@ final class GuideCategoriesModel: ObservableObject {
     /// Reads the list; true when its answer was taken (no change made meanwhile). While the page reads again
     /// (`refresh`), only that read lifts the edit gate (a failed save's recovery read only shows its list).
     @discardableResult
-    func load(forRefresh: Bool = false) async -> Bool {
+    package func load(forRefresh: Bool = false) async -> Bool {
         #if DEBUG
         if isFixture { return false }
         #endif
@@ -135,7 +135,7 @@ final class GuideCategoriesModel: ObservableObject {
     }
 
     /// The list the app already read (shown and hidden), so the page draws at once; its own read then refreshes it.
-    func seed(_ all: [Category]) {
+    package func seed(_ all: [Category]) {
         guard categories == nil, latest == nil else { return }
         let arranged = GuideCategoryList.arranged(all)
         confirmed = arranged
@@ -143,27 +143,27 @@ final class GuideCategoriesModel: ObservableObject {
     }
 
     /// Select on a row: shown ↔ hidden.
-    func toggle(_ id: String) {
+    package func toggle(_ id: String) {
         guard let categories else { return }
         apply(GuideCategoryList.toggled(categories, id: id))
     }
 
     /// A D14 drop: the shown ones in this order.
-    func setShownOrder(_ order: [String]) {
+    package func setShownOrder(_ order: [String]) {
         guard let categories else { return }
         apply(GuideCategoryList.reordered(categories, shownOrder: order))
     }
 
     #if DEBUG
     /// Offline fixtures (UI tests): a list without a server.
-    func useFixture(_ all: [Category]) {
+    package func useFixture(_ all: [Category]) {
         let arranged = GuideCategoryList.arranged(all)
         confirmed = arranged
         categories = arranged
         failed = nil
         fresh = true
     }
-    var isFixture = false
+    package var isFixture = false
     #endif
 
     private func apply(_ next: [Category]) {

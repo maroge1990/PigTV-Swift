@@ -5,16 +5,16 @@ import Combine
 /// #374 (Codex round 7): position sends, one queue per recording (its local resume key: server, account, recording),
 /// shared by every player of it.
 @MainActor
-enum PositionSends {
+package enum PositionSends {
     private static var last: [String: Task<Void, Never>] = [:]
 
     /// Once every send queued for `key` so far has landed.
-    static func settled(_ key: String) async {
+    package static func settled(_ key: String) async {
         await last[key]?.value
     }
 
     @discardableResult
-    static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    package static func enqueue(_ key: String, _ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let previous = last[key]
         let next = Task { @MainActor in
             await previous?.value

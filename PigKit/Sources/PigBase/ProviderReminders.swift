@@ -4,9 +4,9 @@ import Foundation
 // once-a-day rule live here (unit-tested, no UI); ProviderReminderModel drives
 // the fetch and the banner.
 
-nonisolated enum ProviderReminderText {
+nonisolated package enum ProviderReminderText {
     /// "Tue 30 Mar" in the given time zone.
-    static func day(_ date: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+    package static func day(_ date: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = timeZone
@@ -17,7 +17,7 @@ nonisolated enum ProviderReminderText {
     /// "Trex expires Tue 30 Mar. Renew it with the provider; PigTV picks up
     /// the new date by itself." Several providers are listed in one sentence; one past
     /// its expiry reads "expired on …".
-    static func message(for reminders: [ProviderReminder], now: Date = Date(),
+    package static func message(for reminders: [ProviderReminder], now: Date = Date(),
                         timeZone: TimeZone = .current, locale: Locale = .current) -> String? {
         guard !reminders.isEmpty else { return nil }
         let clauses = reminders.sorted { $0.expiresAt < $1.expiresAt }.map { reminder -> String in
@@ -32,22 +32,22 @@ nonisolated enum ProviderReminderText {
 }
 
 /// At most one popup per local day on this device.
-nonisolated struct ProviderReminderSchedule {
-    static let key = "pigtv.providerReminderDay"
-    let defaults: UserDefaults
+nonisolated package struct ProviderReminderSchedule {
+    package static let key = "pigtv.providerReminderDay"
+    package let defaults: UserDefaults
 
-    static func dayStamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+    package static func dayStamp(_ date: Date, timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    func shownToday(now: Date, timeZone: TimeZone = .current) -> Bool {
+    package func shownToday(now: Date, timeZone: TimeZone = .current) -> Bool {
         defaults.string(forKey: Self.key) == Self.dayStamp(now, timeZone: timeZone)
     }
 
-    func markShown(now: Date, timeZone: TimeZone = .current) {
+    package func markShown(now: Date, timeZone: TimeZone = .current) {
         defaults.set(Self.dayStamp(now, timeZone: timeZone), forKey: Self.key)
     }
 }

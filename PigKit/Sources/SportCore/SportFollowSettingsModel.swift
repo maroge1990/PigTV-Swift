@@ -8,9 +8,9 @@ import Combine
 /// is what is shown. "Record every game" is a C-M rule of kind `team`; #278: those rules have one owner, `BrowseModel`
 /// and its `RecordingsStore` (what Scheduled lists), which this model reads and changes through `ruleOwner`.
 @MainActor
-final class SportFollowSettingsModel: ObservableObject {
+final package class SportFollowSettingsModel: ObservableObject {
     /// Asks a question (an alert) and answers with the choice; injectable so tests choose.
-    typealias Ask = @MainActor (SportQuestion) async -> Bool
+    package typealias Ask = @MainActor (SportQuestion) async -> Bool
 
     /// What the account follows: the server's last answer, or (offline) the last copy kept on this device.
     @Published private(set) var follows: SportFollows?
@@ -1190,17 +1190,17 @@ final class SportFollowSettingsModel: ObservableObject {
 #if DEBUG
 extension SportNames {
     /// A league's names for an offline fixture.
-    nonisolated struct Fixture: Sendable {
-        let kind: String
-        let names: [String]
+    nonisolated package struct Fixture: Sendable {
+        package let kind: String
+        package let names: [String]
     }
 }
 #endif
 
 #if DEBUG
 /// Offline data for Settings › Sport (PIGTV_UI_TEST_SCREEN=settings-sport).
-enum SportFollowFixtures {
-    static let catalog = SportCatalog(sports: [
+package enum SportFollowFixtures {
+    package static let catalog = SportCatalog(sports: [
         .init(sport: "Football", leagues: [
             .init(league: "Premier League", heading: "Domestic leagues"), .init(league: "A-League", heading: "Domestic leagues"),
             .init(league: "League Cup", heading: "Cups"), .init(league: "Champions League", heading: "Europe"),
@@ -1210,7 +1210,7 @@ enum SportFollowFixtures {
         .init(sport: "Rugby league", leagues: [.init(league: "NRL")]),
         .init(sport: "Tennis", leagues: [.init(league: "Grand Slams"), .init(league: "ATP Tour"), .init(league: "WTA Tour")])
     ])
-    static let follows = SportFollows(spoilerFree: true, sports: [
+    package static let follows = SportFollows(spoilerFree: true, sports: [
         .init(sport: "Football", leagues: ["Premier League", "Champions League"], teams: ["Arsenal", "Liverpool"],
               // 1.16.0: Arsenal's ESPN team (Liverpool has none: saved before the server kept ids).
               teamIds: [SportTeamID(name: "Arsenal", espnId: "359", league: "Premier League")]),
@@ -1218,7 +1218,7 @@ enum SportFollowFixtures {
     ])
 
     /// 1.3.1 (Mark's photo): more sports than the page is high, the longest names in each.
-    static let many = SportFollows(spoilerFree: true, sports: [
+    package static let many = SportFollows(spoilerFree: true, sports: [
         .init(sport: "Football", leagues: ["Premier League", "Champions League", "Internationals", "A-League"],
               teams: ["Wolverhampton Wanderers", "Western Sydney Wanderers", "Borussia Mönchengladbach", "Arsenal"]),
         .init(sport: "Cricket", leagues: ["Cricket", "BBL"], teams: ["Royal Challengers Bengaluru", "Sunrisers Eastern Cape", "Australia"]),
@@ -1230,7 +1230,7 @@ enum SportFollowFixtures {
         .init(sport: "Golf", leagues: ["PGA Tour"], teams: ["Christiaan Bezuidenhout"])
     ])
 
-    static func apply(to model: SportFollowSettingsModel?) {
+    package static func apply(to model: SportFollowSettingsModel?) {
         let day = 86_400_000.0
         let soon = (Date().timeIntervalSince1970 * 1000).rounded() + 3 * day
         model?.setFixture(follows, catalog: catalog, names: [
@@ -1250,7 +1250,7 @@ enum SportFollowFixtures {
     }
 
     /// 1.16.0: Add favourite's offline answers (the server's order: teams first, then people), by name.
-    static let searchResults: [SportNameSearch.Result] = [
+    package static let searchResults: [SportNameSearch.Result] = [
         .init(name: "Arsenal", espnId: "359", league: "Premier League", sport: "Football"),
         .init(name: "Aston Villa", espnId: "362", league: "Premier League", sport: "Football"),
         .init(name: "Sydney FC", espnId: "8200", league: "A-League", sport: "Football"),
@@ -1259,7 +1259,7 @@ enum SportFollowFixtures {
         .init(name: "Alex de Minaur", espnId: nil, league: "ATP Tour", sport: "Tennis", kind: "person")
     ]
 
-    static func search(_ query: String) -> [SportNameSearch.Result] {
+    package static func search(_ query: String) -> [SportNameSearch.Result] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard SportNameSearch.asks(q) else { return [] }
         return searchResults.filter { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
@@ -1268,8 +1268,8 @@ enum SportFollowFixtures {
 #endif
 
 /// Build 2 D10: `PUT sports/follows` with the sports' order alone (server 1022, C-U "Follows order").
-nonisolated struct SportOrderPatch: Encodable, Sendable {
-    let order: [String]
+nonisolated package struct SportOrderPatch: Encodable, Sendable {
+    package let order: [String]
 }
 
 /// 1.6.1 (A2): `PUT sports/follows` with only what changed, `{ spoilerFree }` or `{ sports }` (the server has taken either
@@ -1277,15 +1277,15 @@ nonisolated struct SportOrderPatch: Encodable, Sendable {
 /// by a follow change, nor a follow by a Hide scores change. A nil field is left out of the body.
 /// 1.16.0: each sport carries its `teamIds` only when the server has `sportTeamIds` (`teamIds`); an older server refuses an
 /// unknown field (400). Sent without them, the server keeps the ids of the names still followed.
-nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
-    var spoilerFree: Bool?
-    var sports: [SportFollows.Entry]?
+nonisolated package struct SportFollowsPatch: Encodable, Equatable, Sendable {
+    package var spoilerFree: Bool?
+    package var sports: [SportFollows.Entry]?
     /// Whether the sports carry their `teamIds` (the server's `sportTeamIds`).
-    var teamIds = false
+    package var teamIds = false
 
     /// What `next` changes in `current`, each field only if it changed; nil when nothing did (Codex round 1, high: a
     /// no-op Follow sent Hide scores as the read found it, over a change saved meanwhile).
-    static func between(_ current: SportFollows, _ next: SportFollows, teamIds: Bool = false) -> SportFollowsPatch? {
+    package static func between(_ current: SportFollows, _ next: SportFollows, teamIds: Bool = false) -> SportFollowsPatch? {
         let patch = SportFollowsPatch(spoilerFree: next.spoilerFree == current.spoilerFree ? nil : next.spoilerFree,
                                       sports: next.sports == current.sports ? nil : next.sports, teamIds: teamIds)
         return patch.spoilerFree == nil && patch.sports == nil ? nil : patch
@@ -1302,7 +1302,7 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey { case spoilerFree, sports }
 
-    func encode(to encoder: Encoder) throws {
+    package func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(spoilerFree, forKey: .spoilerFree)
         if let sports {
@@ -1314,8 +1314,8 @@ nonisolated struct SportFollowsPatch: Encodable, Equatable, Sendable {
 
 /// Codex R1: what a queued save's closure decided on the follows its turn read (set inside the closure, read once the save
 /// is over). Main-actor isolated (the module's default), as the save's closure is.
-final class SaveDecision<Value> {
-    var value: Value?
-    init() {}
+final package class SaveDecision<Value> {
+    package var value: Value?
+    package init() {}
 }
 

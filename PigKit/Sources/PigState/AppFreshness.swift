@@ -5,21 +5,21 @@ import Foundation
 /// the guide up to date (the cache, then the network, when nothing is loaded; a version check, then a reload, when it
 /// is stale) and the favourites, then exports the Top Shelf, whose "on now" moves with the clock.
 @MainActor
-enum AppFreshness {
-    static let interval: Duration = .seconds(60)
+package enum AppFreshness {
+    package static let interval: Duration = .seconds(60)
     /// Just under the interval, so each minute's pass finds them stale unless a page has just loaded them.
-    static let recordingsMaxAge: TimeInterval = 55
+    package static let recordingsMaxAge: TimeInterval = 55
 
     /// Favourites change only when this device or another edits them, so the minute pass asks at most every 5 minutes
     /// (pages that show them keep the 60 s `appearMaxAge`).
-    static let favouritesMaxAge: TimeInterval = 300
+    package static let favouritesMaxAge: TimeInterval = 300
     /// How often the loop looks again while the player is up (no request, only a flag read), so a pass follows the
     /// player's closing within about a second.
-    static let playerPoll: Duration = .seconds(1)
+    package static let playerPoll: Duration = .seconds(1)
 
     /// One pass. `export` is the Top Shelf export (tests count it). #278: while the full-screen player is up nobody can
     /// see the pages underneath, so a pass sends nothing and exports nothing (the retry clock rests with it).
-    static func refresh(_ browse: BrowseModel, playing: Bool = false,
+    package static func refresh(_ browse: BrowseModel, playing: Bool = false,
                         export: (BrowseModel) -> Void = { $0.exportTopShelf() }) async {
         guard !browse.isFixture, !playing else { return }
         if browse.guide.isEmpty {
@@ -46,9 +46,9 @@ enum AppFreshness {
     /// `sportFrontMaxAge` (the page polls every 20 to 60 s while it is on screen, so this then sends nothing). tvOS only:
     /// the Top Shelf is its only reader off the page. Only the foreground minute pass calls it (`refresh`; never the
     /// background export, and no pass runs while a player is up).
-    static let sportFrontMaxAge: TimeInterval = 55
+    package static let sportFrontMaxAge: TimeInterval = 55
 
-    static func refreshSportFrontIfStale(_ browse: BrowseModel, now: Date = Date(), topShelf: Bool = topShelfExists) async {
+    package static func refreshSportFrontIfStale(_ browse: BrowseModel, now: Date = Date(), topShelf: Bool = topShelfExists) async {
         guard topShelf, browse.client.info?.features.sportFront == true else { return }
         // The account's Hide scores, once per session (the first pass runs as the app opens), so the Top Shelf can show
         // the scores it allows without the Sport page having been opened. A failed read leaves the choice unknown, which
@@ -63,9 +63,9 @@ enum AppFreshness {
     }
 
     #if os(tvOS)
-    static let topShelfExists = true
+    package static let topShelfExists = true
     #else
-    static let topShelfExists = false
+    package static let topShelfExists = false
     #endif
 
     /// #301: the Top Shelf is written once as the app goes to the background, with no request (no pass runs while a
@@ -73,7 +73,7 @@ enum AppFreshness {
     /// #313 item 1: the export runs as background work (a UIApplication background task, `BackgroundWork`), held until
     /// the snapshot is written, so the app is not suspended between the logo loads and the write. `export` and `hold`
     /// are the export and the background task (tests inject them).
-    static func exportOnBackground(_ browse: BrowseModel,
+    package static func exportOnBackground(_ browse: BrowseModel,
                                    export: @escaping @MainActor (BrowseModel) async -> Void = { await $0.exportTopShelfUntilWritten() },
                                    hold: @MainActor (String, @escaping @MainActor () async -> Void) -> Void = BackgroundWork.run) {
         guard !browse.isFixture else { return }
@@ -83,7 +83,7 @@ enum AppFreshness {
     /// 1.6.2: the launch's first pass is over only once the work it started has finished too: the guide's other pages
     /// (the first pass waits for the first page only, `loadInitialGuide`) and the Top Shelf's cards, so neither runs
     /// under the splash's animation (`AppRootCover.keepFresh`). The splash waits for this at most `readyWaitCap`.
-    static func launchSettled(_ browse: BrowseModel, poll: Duration = .milliseconds(50)) async {
+    package static func launchSettled(_ browse: BrowseModel, poll: Duration = .milliseconds(50)) async {
         while browse.guidePaging, !Task.isCancelled { try? await Task.sleep(for: poll) }
         #if os(tvOS)
         await TopShelfCardExport.finish()
@@ -93,7 +93,7 @@ enum AppFreshness {
     /// A pass now, then one after every `interval` until the task is cancelled (the app leaves the foreground or the
     /// session ends). `sleep` is the clock (tests inject one). #278: while `playing()` is true no pass runs; the loop
     /// only looks again every `playerPoll`, and runs a pass as soon as the player has closed.
-    static func run(every interval: Duration = interval,
+    package static func run(every interval: Duration = interval,
                     playing: () -> Bool = { false },
                     sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
                     _ pass: () async -> Void) async {

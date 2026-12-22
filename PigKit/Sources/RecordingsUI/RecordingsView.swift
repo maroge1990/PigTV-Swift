@@ -46,13 +46,13 @@ extension View {
     }
 }
 
-struct RecordingsView: View {
+package struct RecordingsView: View {
     /// Not observed (audit R05): it draws the recordings store and the action state, and nothing else BrowseModel holds.
-    let model: BrowseModel
+    package let model: BrowseModel
     /// The app's presentation layer: its Undo toast (Apple 122).
-    let presenter: AppPresenter
+    package let presenter: AppPresenter
     /// #280: the empty pages' one action, Open the TV Guide (the tab bar's Guide tab).
-    var openGuide: () -> Void = {}
+    package var openGuide: () -> Void = {}
     private let store: RecordingsStore
     private let actions: ActionState
     /// 1.12.0 (fix 4): the tab bar's request to show the home page.
@@ -78,7 +78,7 @@ struct RecordingsView: View {
     @State private var padAfter: (@MainActor () -> Void)?
     #endif
 
-    init(model: BrowseModel, presenter: AppPresenter, openGuide: @escaping () -> Void = {}) {
+    package init(model: BrowseModel, presenter: AppPresenter, openGuide: @escaping () -> Void = {}) {
         self.model = model
         self.presenter = presenter
         self.openGuide = openGuide
@@ -119,7 +119,7 @@ struct RecordingsView: View {
         #endif
     }
 
-    var body: some View {
+    package var body: some View {
         NavigationStack(path: $path) {
             Group {
                 #if os(iOS)

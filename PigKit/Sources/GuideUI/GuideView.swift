@@ -97,13 +97,13 @@ private struct GuideRowsInput: Equatable {
     var programmesVersion: Int
 }
 
-struct GuideView: View {
-    let app: AppModel
+package struct GuideView: View {
+    package let app: AppModel
     /// Not observed itself (audit R05): the Guide draws from the guide
     /// store, the favourites and the schedule marks, and from nothing else
     /// BrowseModel holds, so a recordings refresh or a busy flag elsewhere
     /// does not re-render it.
-    let model: BrowseModel
+    package let model: BrowseModel
     private let guideStore: GuideStore
     private let library: LibraryStore
     private let marks: ScheduleMarks
@@ -178,7 +178,7 @@ struct GuideView: View {
     @State private var onNowError: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    init(app: AppModel, model: BrowseModel) {
+    package init(app: AppModel, model: BrowseModel) {
         self.app = app
         self.model = model
         self.guideStore = model.guideStore
@@ -202,7 +202,7 @@ struct GuideView: View {
     /// count but different channels must still refresh the rows.
     private var favouriteKeys: [String] { model.favourites.map(\.identityKey) }
 
-    var body: some View {
+    package var body: some View {
         let _ = GuidePerf.bodyEvaluated() // #362: counted, never changed
         NavigationStack(path: $path) {
             GeometryReader { geometry in
@@ -1212,9 +1212,9 @@ struct GuideView: View {
 
     #if DEBUG
     /// Tests: the Guide's clock ticks to the posted date (the notification's object), as its 30 s timer does.
-    static let clockTickForTesting = Notification.Name("au.markrogers.PigTV.guideClockTickForTesting")
+    package static let clockTickForTesting = Notification.Name("au.markrogers.PigTV.guideClockTickForTesting")
     /// Tests: the items the open menu card was last drawn with.
-    static var menuItemsForTesting: [ProgrammeMenuItem]?
+    package static var menuItemsForTesting: [ProgrammeMenuItem]?
     #endif
 
     /// Whether a chosen `item` may run at `now`, against `subject` rebuilt at the moment of choosing. A RECORD item runs
@@ -1222,7 +1222,7 @@ struct GuideView: View {
     /// `id`: never its status words or title, so "Recording scheduled" turning into "Recording now" still runs Change
     /// recording, while Record this / Record every are refused once a cancellation is under way or the programme has
     /// been scheduled meanwhile; Codex sign-offs of 380 and 381). The others always run.
-    static func stillOffered(_ item: ProgrammeMenuItem, _ subject: ProgrammeMenuSubject, now: Date) -> Bool {
+    package static func stillOffered(_ item: ProgrammeMenuItem, _ subject: ProgrammeMenuSubject, now: Date) -> Bool {
         guard item.isRecordSection else { return true }
         guard let programme = subject.programme, programme.end > now else { return false }
         return ProgrammeMenu.items(subject, now: now).contains { $0.id == item.id && $0.isAvailable }
@@ -1230,7 +1230,7 @@ struct GuideView: View {
 
     /// What the viewer is told when a RECORD item is refused while its programme is still on: the words its own failure
     /// would use (shown in the card's error line, or the On now menu's alert), or the cancellation's when one is under way.
-    static func refusal(_ item: ProgrammeMenuItem, _ subject: ProgrammeMenuSubject) -> String? {
+    package static func refusal(_ item: ProgrammeMenuItem, _ subject: ProgrammeMenuSubject) -> String? {
         if subject.cancelling { return PageWords.cancellingEarlierText }
         switch item {
         case .recordThis: return "The recording could not be scheduled."

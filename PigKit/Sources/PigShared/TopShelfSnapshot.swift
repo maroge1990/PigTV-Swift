@@ -8,57 +8,57 @@ import os
 // the server's /api/logo route, or the provider's own URL) and now/next
 // titles and times.
 
-nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
-    static let appGroup = AppGroupStorage.appGroup
-    static let fileName = "topshelf-snapshot.json"
-    static let limit = 12
+nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
+    public static let appGroup = AppGroupStorage.appGroup
+    public static let fileName = "topshelf-snapshot.json"
+    public static let limit = 12
 
     /// "favourites" or "channels" (the first rows of the lineup).
-    var kind: String
-    var channels: [Entry]
-    var savedAt: Date
+    public var kind: String
+    public var channels: [Entry]
+    public var savedAt: Date
     /// #232 (D-66): the live games, for the carousel the Top Shelf shows instead of the channels while any is live. Nil
     /// (absent in older snapshots) or empty: nothing live, the channels as before. Scores are written only when the
     /// household shows them and nobody is recording the game.
-    var games: [Game]? = nil
+    public var games: [Game]? = nil
     /// When the Sport front page answer the games came from was received; the extension shows them only while it is
     /// recent (`liveGames(at:)`), since a game's clock and score are as they were then.
-    var gamesAt: Date? = nil
+    public var gamesAt: Date? = nil
 
     /// #232: at most this many games on the carousel.
-    static let gameLimit = 10
+    public static let gameLimit = 10
     /// #232: how long after its answer a live game stays on the Top Shelf without a newer one (the app writes every
     /// minute while it is open, and once as it goes to the background).
-    static let gamesMaxAge: TimeInterval = 15 * 60
+    public static let gamesMaxAge: TimeInterval = 15 * 60
 
-    nonisolated struct Entry: Codable, Equatable, Sendable {
-        var id: String
-        var sourceId: Int
-        var name: String
-        var number: Int?
-        var logo: URL?
+    nonisolated public struct Entry: Codable, Equatable, Sendable {
+        public var id: String
+        public var sourceId: Int
+        public var name: String
+        public var number: Int?
+        public var logo: URL?
         /// Now, then next (either may be missing).
-        var programmes: [Slot]
+        public var programmes: [Slot]
         /// Build 32 (tvOS): card images the app rendered for this channel,
         /// in the App Group's `Library/Caches/topshelf/`. Absent in older
         /// snapshots and when rendering failed (the logo URL is used then).
-        var cards: [Card]? = nil
+        public var cards: [Card]? = nil
 
         /// The item's title: the channel name. Build 29 dropped the "503 · "
         /// prefix (Mark: channel numbers are not important to him); the number
         /// is still saved for the play link.
-        var title: String { name }
+        public var title: String { name }
 
         /// What is on at `date` among the saved slots.
-        func programme(at date: Date) -> Slot? {
+        public func programme(at date: Date) -> Slot? {
             programmes.first { $0.start <= date && date < $0.end }
         }
 
-        var playURL: URL { PigTVLink.playURL(sourceId: sourceId, id: id, name: name, number: number) }
+        public var playURL: URL { PigTVLink.playURL(sourceId: sourceId, id: id, name: name, number: number) }
 
         /// The card for `date`: the one drawn for the programme on then, or
         /// the channel's own card (no programme) when there is one.
-        func card(at date: Date) -> Card? {
+        public func card(at date: Date) -> Card? {
             cards?.first { card in
                 guard let start = card.start, let end = card.end else { return false }
                 return start <= date && date < end
@@ -68,111 +68,176 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
         /// What the Top Shelf item shows: the rendered card's file URL when
         /// one applies and exists, else the logo's URL (the pre-build-32
         /// behaviour).
-        func imageURL(at date: Date, container: URL? = AppGroupStorage.containerURL) -> URL? {
+        public func imageURL(at date: Date, container: URL? = AppGroupStorage.containerURL) -> URL? {
             if let card = card(at: date), let url = TopShelfCards.fileURL(card.file, in: container),
                FileManager.default.fileExists(atPath: url.path) {
                 return url
             }
             return logo
         }
+
+        public init(
+            id: String,
+            sourceId: Int,
+            name: String,
+            number: Int? = nil,
+            logo: URL? = nil,
+            programmes: [Slot],
+            cards: [Card]? = nil
+        ) {
+            self.id = id
+            self.sourceId = sourceId
+            self.name = name
+            self.number = number
+            self.logo = logo
+            self.programmes = programmes
+            self.cards = cards
+        }
     }
 
     /// A rendered card (build 32): its file name in the cards directory and
     /// the programme it shows (both nil for a channel-only card).
-    nonisolated struct Card: Codable, Equatable, Sendable {
-        var file: String
-        var start: Date?
-        var end: Date?
+    nonisolated public struct Card: Codable, Equatable, Sendable {
+        public var file: String
+        public var start: Date?
+        public var end: Date?
+
+        public init(file: String, start: Date? = nil, end: Date? = nil) {
+            self.file = file
+            self.start = start
+            self.end = end
+        }
     }
 
-    nonisolated struct Slot: Codable, Equatable, Sendable {
-        var title: String
-        var start: Date
-        var end: Date
+    nonisolated public struct Slot: Codable, Equatable, Sendable {
+        public var title: String
+        public var start: Date
+        public var end: Date
+
+        public init(title: String, start: Date, end: Date) {
+            self.title = title
+            self.start = start
+            self.end = end
+        }
     }
 
     /// #232 (D-66): one live game on the Top Shelf carousel, as the app drew it from the Sport front page's answer.
     /// Nothing secret: names, a same-server logo path, the league, the clock, the channel's identity for the play link.
-    nonisolated struct Game: Codable, Equatable, Sendable {
-        var id: String
+    nonisolated public struct Game: Codable, Equatable, Sendable {
+        public var id: String
         /// The game's own title ("Mexico City Grand Prix"), shown when it has no two sides.
-        var title: String
+        public var title: String
         /// The league as the app names it ("NFL", "Premier League").
-        var league: String
+        public var league: String
         /// Where the game is up to ("Q4 2:14", "2nd half 67'", "On air · starts 3:10 pm").
-        var clock: String
+        public var clock: String
         /// Both competitors in the server's order; nil for a game without two (a race).
-        var sides: [Side]?
+        public var sides: [Side]?
         /// One per side, only when the household shows scores and nobody is recording the game (D-66); else nil.
-        var scores: [String]?
+        public var scores: [String]?
         /// Someone in the household is recording it: "Recording" shows in place of the score.
-        var recording: Bool
+        public var recording: Bool
         /// The game's best channel (the server's first), for Play; nil without one (Play then opens the game).
-        var channel: Channel?
+        public var channel: Channel?
         /// The card image the app rendered (a file name in the cards directory), else nil.
-        var image: String? = nil
+        public var image: String? = nil
 
-        nonisolated struct Side: Codable, Equatable, Sendable {
-            var name: String
+        nonisolated public struct Side: Codable, Equatable, Sendable {
+            public var name: String
             /// The team's short code ("GB"), drawn in its badge when there is no logo.
-            var code: String
+            public var code: String
             /// A same-server logo path ("/api/logo/…"), for the app's render only.
-            var logo: String?
+            public var logo: String?
+
+            public init(name: String, code: String, logo: String? = nil) {
+                self.name = name
+                self.code = code
+                self.logo = logo
+            }
         }
 
-        nonisolated struct Channel: Codable, Equatable, Sendable {
-            var sourceId: Int
-            var id: String
-            var name: String
-            var number: Int?
+        nonisolated public struct Channel: Codable, Equatable, Sendable {
+            public var sourceId: Int
+            public var id: String
+            public var name: String
+            public var number: Int?
+
+            public init(sourceId: Int, id: String, name: String, number: Int? = nil) {
+                self.sourceId = sourceId
+                self.id = id
+                self.name = name
+                self.number = number
+            }
         }
 
         /// "Green Bay Packers v Chicago Bears", or the game's title.
-        var matchup: String {
+        public var matchup: String {
             guard let sides, sides.count == 2 else { return title }
             return "\(sides[0].name) v \(sides[1].name)"
         }
 
         /// The score between the names when it may be shown ("Green Bay Packers 21 – 17 Chicago Bears"), else the matchup.
-        var headline: String {
+        public var headline: String {
             guard !recording, let sides, sides.count == 2, let scores, scores.count == 2 else { return matchup }
             return "\(sides[0].name) \(scores[0]) – \(scores[1]) \(sides[1].name)"
         }
 
         /// The line over the title: the league, where the game is up to, and "Recording" for a game being recorded.
-        var context: String {
+        public var context: String {
             ([league, clock] + (recording ? ["Recording"] : [])).filter { !$0.isEmpty }.joined(separator: " · ")
         }
 
         /// Play: the best channel; without one, the game.
-        var playURL: URL {
+        public var playURL: URL {
             guard let channel else { return gameURL }
             return PigTVLink.playURL(sourceId: channel.sourceId, id: channel.id, name: channel.name, number: channel.number)
         }
 
         /// The game's card in the app.
-        var gameURL: URL { PigTVLink.gameURL(id: id) }
+        public var gameURL: URL { PigTVLink.gameURL(id: id) }
 
         /// The rendered card's file URL when it exists.
-        func imageURL(container: URL? = AppGroupStorage.containerURL) -> URL? {
+        public func imageURL(container: URL? = AppGroupStorage.containerURL) -> URL? {
             guard let image, let url = TopShelfCards.fileURL(image, in: container),
                   FileManager.default.fileExists(atPath: url.path) else { return nil }
             return url
         }
 
         /// The same game with no score (Hide scores switched on: the saved file must not keep one).
-        var withoutScores: Game {
+        public var withoutScores: Game {
             var game = self
             game.scores = nil
             return game
         }
+
+        public init(
+            id: String,
+            title: String,
+            league: String,
+            clock: String,
+            sides: [Side]? = nil,
+            scores: [String]? = nil,
+            recording: Bool,
+            channel: Channel? = nil,
+            image: String? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.league = league
+            self.clock = clock
+            self.sides = sides
+            self.scores = scores
+            self.recording = recording
+            self.channel = channel
+            self.image = image
+        }
     }
 
-    var sectionTitle: String { kind == "favourites" ? "Favourites" : "Channels" }
+    public var sectionTitle: String { kind == "favourites" ? "Favourites" : "Channels" }
 
     /// #232: the games the Top Shelf shows now: the saved ones while their answer is recent, at most `gameLimit`; none
     /// once it is older than `gamesMaxAge` (the channels show again).
-    func liveGames(at now: Date) -> [Game] {
+    public func liveGames(at now: Date) -> [Game] {
         guard let games, !games.isEmpty, let gamesAt else { return [] }
         let age = now.timeIntervalSince(gamesAt)
         guard age < Self.gamesMaxAge, age > -60 else { return [] }
@@ -180,14 +245,14 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
     }
 
     /// #232: this snapshot with every game's score removed (Hide scores switched on).
-    var withoutScores: TopShelfSnapshot {
+    public var withoutScores: TopShelfSnapshot {
         var snapshot = self
         snapshot.games = games?.map(\.withoutScores)
         return snapshot
     }
 
     /// Equal apart from when it was saved (so an unchanged list is not rewritten).
-    func sameContent(as other: TopShelfSnapshot?) -> Bool {
+    public func sameContent(as other: TopShelfSnapshot?) -> Bool {
         guard let other else { return false }
         return kind == other.kind && channels == other.channels && games == other.games && gamesAt == other.gamesAt
     }
@@ -196,24 +261,24 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
 
     /// The App Group container, or nil when this process is not entitled to
     /// it (a device build whose provisioning lacks the group).
-    static var containerURL: URL? { AppGroupStorage.containerURL }
+    public static var containerURL: URL? { AppGroupStorage.containerURL }
 
     /// The snapshot's path inside a container directory (the App Group's by
     /// default; tests pass a temporary one): `<container>/Library/Caches/`.
-    static func fileURL(in container: URL?) -> URL? {
+    public static func fileURL(in container: URL?) -> URL? {
         AppGroupStorage.fileURL(fileName, in: container)
     }
 
-    static var fileURL: URL? { fileURL(in: containerURL) }
+    public static var fileURL: URL? { fileURL(in: containerURL) }
 
-    func encoded() throws -> Data {
+    public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(self)
     }
 
-    static func decode(_ data: Data) -> TopShelfSnapshot? {
+    public static func decode(_ data: Data) -> TopShelfSnapshot? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
         do { return try decoder.decode(TopShelfSnapshot.self, from: data) }
@@ -225,7 +290,7 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
 
     /// Reads the snapshot, logging each step (Console: subsystem
     /// au.markrogers.PigTV.TopShelf) so a device shows why nothing appears.
-    static func read(container: URL? = containerURL) -> TopShelfSnapshot? {
+    public static func read(container: URL? = containerURL) -> TopShelfSnapshot? {
         guard let url = fileURL(in: container) else {
             TopShelfLog.logger.error("read: no App Group container for \(appGroup, privacy: .public) (entitlement or provisioning missing)")
             return nil
@@ -248,7 +313,7 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
     /// Writes atomically; false when the App Group container is unavailable
     /// (for example before the group is registered for a device build).
     @discardableResult
-    func write(container: URL? = TopShelfSnapshot.containerURL) -> Bool {
+    public func write(container: URL? = TopShelfSnapshot.containerURL) -> Bool {
         guard let url = Self.fileURL(in: container) else {
             TopShelfLog.logger.error("write: no App Group container for \(Self.appGroup, privacy: .public) (entitlement or provisioning missing)")
             return false
@@ -273,28 +338,28 @@ nonisolated struct TopShelfSnapshot: Codable, Equatable, Sendable {
 /// is fine: the snapshot and the channel directory are rewritten whenever
 /// the guide or favourites load. iOS uses the same place so both platforms
 /// share one path.
-nonisolated enum AppGroupStorage {
-    static let appGroup = "group.au.markrogers.PigTV"
+nonisolated public enum AppGroupStorage {
+    public static let appGroup = "group.au.markrogers.PigTV"
 
     /// The App Group container, or nil when this process is not entitled to it.
-    static var containerURL: URL? {
+    public static var containerURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
     }
 
     /// `<container>/Library/Caches`, the writable directory inside a container.
-    static func directory(in container: URL?) -> URL? {
+    public static func directory(in container: URL?) -> URL? {
         container?.appendingPathComponent("Library", isDirectory: true)
             .appendingPathComponent("Caches", isDirectory: true)
     }
 
     /// A shared file's path: `<container>/Library/Caches/<name>`.
-    static func fileURL(_ name: String, in container: URL?) -> URL? {
+    public static func fileURL(_ name: String, in container: URL?) -> URL? {
         directory(in: container)?.appendingPathComponent(name, isDirectory: false)
     }
 
     /// Creates the file's directory if needed (writers call this; a reader
     /// only looks, so a missing directory reads as "nothing written").
-    static func createDirectory(for file: URL) throws {
+    public static func createDirectory(for file: URL) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     }
 }
@@ -302,14 +367,14 @@ nonisolated enum AppGroupStorage {
 /// Build 32: the Top Shelf card images, `<container>/Library/Caches/topshelf/`.
 /// The app renders and writes them (TopShelfCards.swift); the extension
 /// only hands their file URLs to tvOS.
-nonisolated enum TopShelfCards {
-    static let directoryName = "topshelf"
+nonisolated public enum TopShelfCards {
+    public static let directoryName = "topshelf"
 
-    static func directory(in container: URL?) -> URL? {
+    public static func directory(in container: URL?) -> URL? {
         AppGroupStorage.directory(in: container)?.appendingPathComponent(directoryName, isDirectory: true)
     }
 
-    static func fileURL(_ name: String, in container: URL?) -> URL? {
+    public static func fileURL(_ name: String, in container: URL?) -> URL? {
         // Only plain file names (the app makes them); never a path.
         guard !name.isEmpty, !name.contains("/"), !name.hasPrefix(".") else { return nil }
         return directory(in: container)?.appendingPathComponent(name, isDirectory: false)
@@ -317,7 +382,7 @@ nonisolated enum TopShelfCards {
 
     /// Writes one card atomically, creating the directory.
     @discardableResult
-    static func write(_ data: Data, named name: String, in container: URL?) -> Bool {
+    public static func write(_ data: Data, named name: String, in container: URL?) -> Bool {
         guard let url = fileURL(name, in: container) else { return false }
         do {
             try AppGroupStorage.createDirectory(for: url)
@@ -329,13 +394,13 @@ nonisolated enum TopShelfCards {
         }
     }
 
-    static func exists(_ name: String, in container: URL?) -> Bool {
+    public static func exists(_ name: String, in container: URL?) -> Bool {
         fileURL(name, in: container).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
     /// Deletes every card not in `keeping`; returns how many were removed.
     @discardableResult
-    static func prune(keeping: Set<String>, in container: URL?) -> Int {
+    public static func prune(keeping: Set<String>, in container: URL?) -> Int {
         guard let directory = directory(in: container),
               let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return 0 }
         var removed = 0
@@ -346,13 +411,13 @@ nonisolated enum TopShelfCards {
     }
 
     /// Sign-out: every card goes.
-    static func removeAll(in container: URL?) {
+    public static func removeAll(in container: URL?) {
         guard let directory = directory(in: container) else { return }
         try? FileManager.default.removeItem(at: directory)
     }
 
     /// Cards the snapshot refers to that exist on disk.
-    static func renderedCount(for snapshot: TopShelfSnapshot?, in container: URL?) -> Int {
+    public static func renderedCount(for snapshot: TopShelfSnapshot?, in container: URL?) -> Int {
         (snapshot?.channels ?? []).flatMap { $0.cards ?? [] }.filter { exists($0.file, in: container) }.count
     }
 }
@@ -360,27 +425,27 @@ nonisolated enum TopShelfCards {
 /// Top Shelf diagnostics, in both the app and the extension. On a device:
 /// Console.app → the Apple TV → filter "subsystem:au.markrogers.PigTV.TopShelf"
 /// (the category is the process's bundle identifier).
-nonisolated enum TopShelfLog {
-    static let subsystem = "au.markrogers.PigTV.TopShelf"
-    static let logger = Logger(subsystem: subsystem, category: Bundle.main.bundleIdentifier ?? "unknown")
+nonisolated public enum TopShelfLog {
+    public static let subsystem = "au.markrogers.PigTV.TopShelf"
+    public static let logger = Logger(subsystem: subsystem, category: Bundle.main.bundleIdentifier ?? "unknown")
 }
 
 /// `pigtv://play?sourceId=…&id=…[&name=…&number=…]`: from Top Shelf items.
 /// Name and number let the app build a channel when
 /// the guide has not loaded yet.
-nonisolated enum PigTVLink {
-    static let scheme = "pigtv"
+nonisolated public enum PigTVLink {
+    public static let scheme = "pigtv"
 
-    struct Play: Equatable, Sendable {
-        var sourceId: Int
-        var id: String
-        var name: String?
-        var number: Int?
+    public struct Play: Equatable, Sendable {
+        public var sourceId: Int
+        public var id: String
+        public var name: String?
+        public var number: Int?
         /// The app's channel identity ("sourceId:id").
-        var channelKey: String { "\(sourceId):\(id)" }
+        public var channelKey: String { "\(sourceId):\(id)" }
     }
 
-    static func playURL(sourceId: Int, id: String, name: String? = nil, number: Int? = nil) -> URL {
+    public static func playURL(sourceId: Int, id: String, name: String? = nil, number: Int? = nil) -> URL {
         var parts = URLComponents()
         parts.scheme = scheme
         parts.host = "play"
@@ -394,7 +459,7 @@ nonisolated enum PigTVLink {
     }
 
     /// #232: `pigtv://game?id=…`: a live game's card on the Sport front page (the Top Shelf carousel's second button).
-    static func gameURL(id: String) -> URL {
+    public static func gameURL(id: String) -> URL {
         var parts = URLComponents()
         parts.scheme = scheme
         parts.host = "game"
@@ -404,7 +469,7 @@ nonisolated enum PigTVLink {
     }
 
     /// The game a `pigtv://game` link names, or nil.
-    static func parseGame(_ url: URL) -> String? {
+    public static func parseGame(_ url: URL) -> String? {
         guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == "game",
               let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
               !id.isEmpty else { return nil }
@@ -412,13 +477,13 @@ nonisolated enum PigTVLink {
     }
 
     /// `pigtv://home`: open the app on its opening tab (Home until #216, Apple 102; now Sport, or the TV Guide).
-    static let homeURL = URL(string: "\(scheme)://home")!
+    public static let homeURL = URL(string: "\(scheme)://home")!
 
-    static func isHome(_ url: URL) -> Bool {
+    public static func isHome(_ url: URL) -> Bool {
         url.scheme?.lowercased() == scheme && url.host?.lowercased() == "home"
     }
 
-    static func parse(_ url: URL) -> Play? {
+    public static func parse(_ url: URL) -> Play? {
         guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == "play",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func value(_ name: String) -> String? {
@@ -437,15 +502,15 @@ nonisolated enum PigTVLink {
 /// content, written by the extension next to the snapshot so the app's
 /// Settings can show whether tvOS is asking at all (build 31: tvOS never
 /// could: the extension exited as soon as it launched; see ContentProvider).
-nonisolated struct TopShelfExtensionStatus: Codable, Equatable, Sendable {
-    static let fileName = "topshelf-extension-status.json"
-    var askedAt: Date
+nonisolated public struct TopShelfExtensionStatus: Codable, Equatable, Sendable {
+    public static let fileName = "topshelf-extension-status.json"
+    public var askedAt: Date
     /// Items returned (0 with no snapshot: the static image is shown).
-    var items: Int
+    public var items: Int
     /// "returned 12 items", "no snapshot", "no App Group container"…
-    var note: String
+    public var note: String
 
-    static func read(container: URL? = AppGroupStorage.containerURL) -> TopShelfExtensionStatus? {
+    public static func read(container: URL? = AppGroupStorage.containerURL) -> TopShelfExtensionStatus? {
         guard let url = AppGroupStorage.fileURL(fileName, in: container), let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
@@ -453,7 +518,7 @@ nonisolated struct TopShelfExtensionStatus: Codable, Equatable, Sendable {
     }
 
     @discardableResult
-    func write(container: URL? = AppGroupStorage.containerURL) -> Bool {
+    public func write(container: URL? = AppGroupStorage.containerURL) -> Bool {
         guard let url = AppGroupStorage.fileURL(Self.fileName, in: container) else { return false }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
@@ -471,13 +536,13 @@ nonisolated struct TopShelfExtensionStatus: Codable, Equatable, Sendable {
 /// Settings → Diagnostics (tvOS): one line about the app's snapshot and one
 /// about the extension, read from the App Group (pure apart from the reads;
 /// tests pass a temporary container).
-nonisolated enum TopShelfDiagnostics {
-    struct Lines: Equatable, Sendable {
-        var snapshot: String
-        var extensionStatus: String
+nonisolated public enum TopShelfDiagnostics {
+    public struct Lines: Equatable, Sendable {
+        public var snapshot: String
+        public var extensionStatus: String
     }
 
-    static func lines(container: URL? = AppGroupStorage.containerURL,
+    public static func lines(container: URL? = AppGroupStorage.containerURL,
                       format: (Date) -> String = { $0.formatted(date: .abbreviated, time: .shortened) }) -> Lines {
         guard let container, let url = TopShelfSnapshot.fileURL(in: container) else {
             return Lines(snapshot: "Not written: no App Group (entitlement or provisioning missing)",
