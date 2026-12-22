@@ -51,27 +51,27 @@ enum SportSectionMetrics {
 /// offers the one menu's RECORD section (this game or Change recording, every <team> game, More options…) and, #345,
 /// Remind me.
 @MainActor
-final class SportRecordFlow: ObservableObject {
+final package class SportRecordFlow: ObservableObject {
     private weak var app: AppModel?
 
-    func attach(_ app: AppModel) { self.app = app }
+    package func attach(_ app: AppModel) { self.app = app }
 
     /// The record page (Change recording when one of its channels has it scheduled).
-    func record(_ event: SportEvent, game: SportsGame? = nil, team: String? = nil, card: String? = nil) {
+    package func record(_ event: SportEvent, game: SportsGame? = nil, team: String? = nil, card: String? = nil) {
         app?.record(event, game: game, team: team, card: card)
     }
 
     /// #345: the record page of a game the guide does not list yet (Record when it's listed).
-    func recordWhenListed(_ game: SportsGame, team: String? = nil, presenter: SportPresenter?) {
+    package func recordWhenListed(_ game: SportsGame, team: String? = nil, presenter: SportPresenter?) {
         app?.recordWhenListed(game, team: team, presenter: presenter)
     }
 
     /// #345: the hold menu's Remind me: watch the preferred channel when it starts.
-    func remind(_ event: SportEvent) { app?.watchWhenStarts(event, now: Date()) }
+    package func remind(_ event: SportEvent) { app?.watchWhenStarts(event, now: Date()) }
 
     /// The menu's RECORD items for a card: the same items as the Guide's (`ProgrammeMenu`), for its best channel.
     /// `team`: the follow the menu is for (#49), so "Record every <team> game" is that team's.
-    func menuItems(_ event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil,
+    package func menuItems(_ event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil,
                    now: Date = Date()) -> [ProgrammeMenuItem] {
         guard let browse = app?.browse else { return [] }
         let request = browse.recordRequest(event: event, game: game, team: team, now: now, card: card)
@@ -86,10 +86,10 @@ final class SportRecordFlow: ObservableObject {
     /// 1.12.0 (Codex R1 #10; SPEC-1.12.0 item 12, Q5 = A): "Record every <team> game" lives only in Settings › Sport on
     /// the Apple TV and the iPad, so their hold menu has no team rule; the iPhone keeps its own until its parity build.
     /// The programme's own actions (Record this game, Change recording, More options…) stay.
-    nonisolated static func offersTeamRule(tv: Bool, phone: Bool) -> Bool { !tv && phone }
+    nonisolated package static func offersTeamRule(tv: Bool, phone: Bool) -> Bool { !tv && phone }
 
     /// This device's answer (`offersTeamRule`).
-    static var holdMenuOffersTeamRule: Bool {
+    package static var holdMenuOffersTeamRule: Bool {
         #if os(tvOS)
         offersTeamRule(tv: true, phone: false)
         #else
@@ -99,7 +99,7 @@ final class SportRecordFlow: ObservableObject {
 
     /// Pure; tested (RecordPageTests, SportCardRulesTests). `teamRule`: the hold menu offers "Record every <team> game"
     /// (`holdMenuOffersTeamRule`: the iPhone only, Codex R1 #10).
-    nonisolated static func menuItems(_ request: RecordRequest?, now: Date, teamRule: Bool) -> [ProgrammeMenuItem] {
+    nonisolated package static func menuItems(_ request: RecordRequest?, now: Date, teamRule: Bool) -> [ProgrammeMenuItem] {
         guard let request, let first = request.airings.first else { return [] }
         let subject = ProgrammeMenuSubject(channelName: first.channel.name, programme: first.programme,
                                            recordingStatus: request.schedule?.statusWord,
@@ -112,7 +112,7 @@ final class SportRecordFlow: ObservableObject {
     /// `card` (#347): a sport page item's front card id, the recording's `gameId` when there is no `game`.
     /// `pages` (#452, Codex fix check): the screen's sport presenter (its channel picker), whose state at the press is
     /// kept with the app presenter's.
-    func run(_ item: ProgrammeMenuItem, event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil,
+    package func run(_ item: ProgrammeMenuItem, event: SportEvent, game: SportsGame?, team: String? = nil, card: String? = nil,
              pages: SportPresenter? = nil) {
         guard let app, let browse = app.browse,
               let request = browse.recordRequest(event: event, game: game, team: team, card: card),
@@ -160,7 +160,7 @@ final class SportRecordFlow: ObservableObject {
     /// Record card opened meanwhile, whose choices would be lost).
     /// #452 (Codex fix check): nor once the screen's sport presenter (`pages`) has opened, closed or replaced its channel
     /// picker since the press (`pagesPressed`, its `generation` then): the iPhone's Watch another channel, up now or gone.
-    static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
+    package static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
                                  pages: SportPresenter? = nil, pagesPressed: Int? = nil) -> Bool {
         guard !browse.isRetired, current === browse else { return false }
         guard pages?.generation == pagesPressed else { return false }
@@ -211,8 +211,8 @@ extension View {
 /// What pressing a game does, revalidated at the press (C-R, #345: `SportCardRules`): Watch while its channel airs it,
 /// the record page before (Record when it's listed without a listing), its recording once finished, else nothing.
 @MainActor
-enum SportGamePress {
-    static func select(_ game: SportsGame, app: AppModel, presenter: SportPresenter?) {
+package enum SportGamePress {
+    package static func select(_ game: SportsGame, app: AppModel, presenter: SportPresenter?) {
         let browse = app.browse
         // A finished game: its recording is chosen from a list at most a few seconds old (one may have finished, or
         // started, since the list was loaded).
@@ -238,14 +238,14 @@ enum SportGamePress {
     /// A finished game known by its C-R card id (an F1 session's tile, #345 review): its recording, from a fresh list,
     /// else nothing.
     @discardableResult
-    static func playFinished(gameId: String?, app: AppModel) -> Task<Void, Never>? {
+    package static func playFinished(gameId: String?, app: AppModel) -> Task<Void, Never>? {
         guard let gameId, let browse = app.browse else { return nil }
         return choose(from: browse, app: app) { SportCardRules.finished(gameId: gameId, recordings: $0) }
     }
 
     /// Validation (cricket tour chips): a finished game's press that reports what happened (`SportCardRules.FinishedResult`),
     /// so the caller can say it. Nil when the session changed meanwhile.
-    static func playFinishedReporting(gameId: String, app: AppModel) async -> SportCardRules.FinishedResult? {
+    package static func playFinishedReporting(gameId: String, app: AppModel) async -> SportCardRules.FinishedResult? {
         guard let browse = app.browse else { return .failed }
         let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge)
         guard app.browse === browse else { return nil }
@@ -267,7 +267,7 @@ enum SportGamePress {
     }
 
     /// How old the recordings list may be when a finished game's card is pressed.
-    static let recordingsMaxAge: TimeInterval = 5
+    package static let recordingsMaxAge: TimeInterval = 5
 
     /// A finished game's recording: a finished one as Recordings' Play does; one still recording (finishing late) from
     /// its start, never near its live edge (that is the coverage after the game: a spoiler).
@@ -287,7 +287,7 @@ enum SportGamePress {
     /// An answer drawn earlier (or kept after a failed refresh) may describe an airing that has ended, and the player
     /// would tune the channel whatever it shows now: then the record page instead, while there is an airing to record.
     /// #345 review: live on any of its channels, the best of those on air plays.
-    static func watch(_ game: SportsGame, event: SportEvent, app: AppModel, presenter: SportPresenter?) {
+    package static func watch(_ game: SportsGame, event: SportEvent, app: AppModel, presenter: SportPresenter?) {
         guard let live = SportFrontText.playable(game, at: Date()) else {
             if SportCardRules.select(event, now: Date()) == .record { app.record(event, game: game) }
             return

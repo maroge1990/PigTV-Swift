@@ -4,17 +4,17 @@ import CoreGraphics
 
 /// Decoded logo retained in the artwork cache. The guide owns its tile
 /// background, so artwork never creates a second app-provided backing.
-nonisolated struct DecodedLogo: Sendable {
-    let image: UIImage
+nonisolated package struct DecodedLogo: Sendable {
+    package let image: UIImage
     /// Decoded size in bytes: what the cache budget counts.
-    let cost: Int
+    package let cost: Int
 
-    init(image: UIImage, cost: Int? = nil) {
+    package init(image: UIImage, cost: Int? = nil) {
         self.image = image
         self.cost = cost ?? Int(image.size.width * image.scale * image.size.height * image.scale * 4)
     }
 
-    static func analyse(_ cgImage: CGImage) -> DecodedLogo {
+    package static func analyse(_ cgImage: CGImage) -> DecodedLogo {
         DecodedLogo(image: UIImage(cgImage: cgImage), cost: cgImage.bytesPerRow * cgImage.height)
     }
 }
@@ -26,9 +26,9 @@ nonisolated struct DecodedLogo: Sendable {
 /// guide tile never draws its placeholder first and the logo a frame later), and a fetch is cancelled, down to its
 /// URLSession task, once no view waits for it: the cell was reused for another channel, the view went away, or the guide
 /// tile left the screen (`ArtworkLifetime`).
-struct ChannelArtwork: View {
-    let logo: String?
-    let client: APIClient?
+package struct ChannelArtwork: View {
+    package let logo: String?
+    package let client: APIClient?
     /// The logo this view fetched (a cache entry can be evicted while it is shown).
     @State private var fetched: Fetched?
     /// The guide tile's cell, when there is one: whether it is on screen.
@@ -49,7 +49,7 @@ struct ChannelArtwork: View {
     // two servers' relative `/api/logo/1` never share an entry. Bounded by
     // decoded bytes, not count: a 320 px thumbnail is ~230 KB, so the budget holds about 140 of them, well over the
     // guide's visible tiles (about 12 rows) and the rows a fast scroll passes through before the first ones are reused.
-    static let decodedByteBudget = 32 * 1024 * 1024
+    package static let decodedByteBudget = 32 * 1024 * 1024
     @MainActor private static let cache: NSCache<NSString, LogoBox> = {
         let cache = NSCache<NSString, LogoBox>()
         cache.totalCostLimit = decodedByteBudget
@@ -57,38 +57,38 @@ struct ChannelArtwork: View {
     }()
     // One fetch + decode per key; every view showing that logo awaits it (#360: cancelled when none waits).
     private static let inflight = SharedFetches<DecodedLogo?>(onCancel: { Task { @MainActor in GuidePerf.logoFetchCancelled() } })
-    final class LogoBox: Sendable {
-        let value: DecodedLogo
-        init(_ value: DecodedLogo) { self.value = value }
+    final package class LogoBox: Sendable {
+        package let value: DecodedLogo
+        package init(_ value: DecodedLogo) { self.value = value }
     }
 
     /// Home's blurred wash: the logo filling its frame (no placeholder glyph).
-    var fill = false
+    package var fill = false
     /// C10 (the Guide's details panel): the image whole in its frame (fitted), and nothing while it loads.
-    var whole = false
+    package var whole = false
     /// Called with the logo string when it could not be fetched or decoded (never for a cancelled fetch).
-    var failed: (@MainActor (String) -> Void)? = nil
+    package var failed: (@MainActor (String) -> Void)? = nil
 
     /// The decoded thumbnail, if the guide has drawn this logo (build 32:
     /// the Top Shelf cards' last resort).
-    static func cachedImage(for logo: String, address: ServerAddress) -> UIImage? {
+    package static func cachedImage(for logo: String, address: ServerAddress) -> UIImage? {
         guard let key = ArtworkKey.key(logo: logo, address: address) else { return nil }
         return cache.object(forKey: key as NSString)?.value.image
     }
 
     #if DEBUG
     /// Fixture logos (PIGTV_UI_TEST_SCREEN=home) go straight into the cache.
-    static func preload(_ image: UIImage, for logo: String, address: ServerAddress) {
+    package static func preload(_ image: UIImage, for logo: String, address: ServerAddress) {
         guard let key = ArtworkKey.key(logo: logo, address: address) else { return }
         let value = DecodedLogo(image: image)
         cache.setObject(LogoBox(value), forKey: key as NSString, cost: value.cost)
     }
 
     /// Tests: forget every decoded logo.
-    static func clearCacheForTesting() { cache.removeAllObjects() }
+    package static func clearCacheForTesting() { cache.removeAllObjects() }
 
     /// Tests: per logo string, whether its view's latest body drew the logo (false: the placeholder).
-    @MainActor static var drawnForTesting: [String: Bool] = [:]
+    @MainActor package static var drawnForTesting: [String: Bool] = [:]
     #endif
 
     /// The cache key for `logo` on `client`'s server, remembered per logo string (the guide redraws the same few hundred
@@ -127,7 +127,7 @@ struct ChannelArtwork: View {
         return hit.value
     }
 
-    var body: some View {
+    package var body: some View {
         let decoded = shown
         #if DEBUG
         let _ = logo.map { Self.drawnForTesting[$0] = decoded != nil }
@@ -167,7 +167,7 @@ struct ChannelArtwork: View {
     /// Fetch and decode once per key. `cancellable`: the fetch stops (its URLSession task too) once every cancellable
     /// caller has been cancelled and no other caller waits; other callers (the Sport front's marks) keep it going.
     @MainActor
-    static func decodedLogo(key: String, logo: String, client: APIClient, cancellable: Bool = false) async -> DecodedLogo? {
+    package static func decodedLogo(key: String, logo: String, client: APIClient, cancellable: Bool = false) async -> DecodedLogo? {
         if let cached = cache.object(forKey: key as NSString) { return cached.value }
         let joined = inflight.join(key, cancellable: cancellable) {
             Task<DecodedLogo?, any Error> {
@@ -190,11 +190,27 @@ struct ChannelArtwork: View {
         if joined.started { GuidePerf.logoFetchStarted() }
         return (try? await inflight.wait(for: joined.entry, key: key, cancellable: cancellable)) ?? nil
     }
+
+    package init(
+        logo: String?,
+        client: APIClient?,
+        fill: Bool = false,
+        whole: Bool = false,
+        failed: (@MainActor (String) -> Void)? = nil
+    ) {
+        self.logo = logo
+        self.client = client
+        self.fill = fill
+        self.whole = whole
+        self.failed = failed
+    }
 }
 
 /// #360 (G4): whether a guide tile's cell is on screen (the grid sets it as cells start and end being displayed). A logo
 /// fetch runs only while it is: a tile that leaves the screen before its logo arrives cancels the fetch, and starts it
 /// again if it comes back. Views outside the guide have none and fetch while they exist.
-@MainActor @Observable final class ArtworkLifetime {
-    var isDisplayed = true
+@MainActor @Observable final package class ArtworkLifetime {
+    package var isDisplayed = true
+
+    package init() {}
 }

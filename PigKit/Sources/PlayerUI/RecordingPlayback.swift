@@ -747,7 +747,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 }
 
-struct RecordingPlayerScreen: View {
+package struct RecordingPlayerScreen: View {
     @StateObject private var model: RecordingPlayerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pigRecordingPlayerCover) private var cover
@@ -758,7 +758,7 @@ struct RecordingPlayerScreen: View {
 
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
-    init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
+    package init(recording: Recording, client: APIClient, fromStart: Bool = false, fromLive: Bool = false, noLive: Bool = false,
          fromBeginning: Bool = false, resumeAt: Double? = nil, download: RecordingOfflineMedia? = nil,
          onClose: (() -> Void)? = nil) {
         _model = StateObject(wrappedValue: RecordingPlayerModel(recording: recording, client: client, fromStart: fromStart,
@@ -767,7 +767,7 @@ struct RecordingPlayerScreen: View {
         self.onClose = onClose
     }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let error = model.error {
@@ -848,11 +848,17 @@ struct RecordingPlayerScreen: View {
 
 /// What the loaded Sport data says, for a recording's sport info card on the Apple TV: the games, the teams known by
 /// name, whether scores are hidden. Read when the card draws (the app root hands over a reader, `pigRecordingSport`).
-nonisolated struct RecordingSportContext: Sendable {
-    var games: [SportsGame] = []
-    var known: [RecordTeam] = []
+nonisolated package struct RecordingSportContext: Sendable {
+    package var games: [SportsGame] = []
+    package var known: [RecordTeam] = []
     /// The household hides scores; unknown counts as hidden (fail closed).
-    var hidesScores = true
+    package var hidesScores = true
+
+    package init(games: [SportsGame] = [], known: [RecordTeam] = [], hidesScores: Bool = true) {
+        self.games = games
+        self.known = known
+        self.hidesScores = hidesScores
+    }
 }
 
 private struct PigRecordingSportKey: EnvironmentKey {
@@ -861,7 +867,7 @@ private struct PigRecordingSportKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// #378: reads the Sport data for the recording player's sport card (set at the app root, `AppRootCover`).
-    var pigRecordingSport: @MainActor () -> RecordingSportContext {
+    package var pigRecordingSport: @MainActor () -> RecordingSportContext {
         get { self[PigRecordingSportKey.self] }
         set { self[PigRecordingSportKey.self] = newValue }
     }

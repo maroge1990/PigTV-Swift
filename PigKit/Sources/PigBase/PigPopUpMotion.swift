@@ -9,37 +9,37 @@ import Foundation
 // The SwiftUI animations are built from these in `PigMotion` (`popUp`). If animating the blur radius drops frames on an
 // older iPad, the fallback is a pre-blurred snapshot of the page cross-faded in (not built).
 
-nonisolated enum PigPopUpMotion {
+nonisolated package enum PigPopUpMotion {
     /// The page's blur when a pop-up is up (S16).
-    static let blurRadius: Double = 6
+    package static let blurRadius: Double = 6
     /// The scrim over the blurred page: `pigMediaCanvas` at 15 %.
-    static let dimOpacity: Double = 0.15
+    package static let dimOpacity: Double = 0.15
     /// Reduce Transparency: no blur, and the same scrim's colour at an opacity that reads as solid (90 %).
-    static let solidDimOpacity: Double = 0.9
+    package static let solidDimOpacity: Double = 0.9
 
     /// The backdrop's open and close (seconds, ease-out).
-    static let backdropOpenSeconds: Double = 0.2
-    static let backdropCloseSeconds: Double = 0.18
+    package static let backdropOpenSeconds: Double = 0.2
+    package static let backdropCloseSeconds: Double = 0.18
     /// The card's fade: opaque by 150 ms; gone over the 180 ms close (ease-out).
-    static let fadeInSeconds: Double = 0.15
-    static let fadeOutSeconds: Double = 0.18
+    package static let fadeInSeconds: Double = 0.15
+    package static let fadeOutSeconds: Double = 0.18
     /// Reduce Motion's fade (no scale).
-    static let reducedFadeInSeconds: Double = 0.2
-    static let reducedFadeOutSeconds: Double = 0.15
+    package static let reducedFadeInSeconds: Double = 0.2
+    package static let reducedFadeOutSeconds: Double = 0.15
 
     /// The card grows from here: 94 %, or 97 % for the widest card.
-    static let startScale: Double = 0.94
-    static let wideStartScale: Double = 0.97
+    package static let startScale: Double = 0.94
+    package static let wideStartScale: Double = 0.97
     /// The close shrinks it to 97 % over 180 ms (ease-out).
-    static let closeScale: Double = 0.97
-    static let scaleCloseSeconds: Double = 0.18
+    package static let closeScale: Double = 0.97
+    package static let scaleCloseSeconds: Double = 0.18
     /// The grow: a spring with no visible overshoot (6 % of the card's size overshoots by about 0.03 %).
-    static let springResponse: Double = 0.30
-    static let springDamping: Double = 0.86
+    package static let springResponse: Double = 0.30
+    package static let springDamping: Double = 0.86
 
     /// Where a pop-up's motion is. `held`: UI tests only (PIGTV_UI_TEST_POPUP_HOLD), the opening stopped that many
     /// milliseconds in, so a screenshot can show it mid-open.
-    enum Stage: Equatable, Sendable {
+    package enum Stage: Equatable, Sendable {
         /// Inserted, not yet drawn open: the start values, set with no animation.
         case before
         case open
@@ -49,7 +49,7 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The curve a change takes, named apart from SwiftUI so it can be tested (`PigMotion.popUp` builds the animation).
-    enum Curve: Equatable, Sendable {
+    package enum Curve: Equatable, Sendable {
         /// At once (the start values, a held frame).
         case instant
         /// Ease-out over the seconds given.
@@ -59,12 +59,12 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The start scale for a card of `width` (the widest card grows less: it is already near the screen's width).
-    static func startScale(for width: PadCardWidth) -> Double { width == .wide ? wideStartScale : startScale }
+    package static func startScale(for width: PadCardWidth) -> Double { width == .wide ? wideStartScale : startScale }
 
     // MARK: Values at each stage
 
     /// How much of the backdrop shows (the blur's and the scrim's fraction), 0...1.
-    static func backdrop(_ stage: Stage) -> Double {
+    package static func backdrop(_ stage: Stage) -> Double {
         switch stage {
         case .before, .after: 0
         case .open: 1
@@ -73,12 +73,12 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The page's blur radius.
-    static func blur(_ stage: Stage, reduceTransparency: Bool) -> Double {
+    package static func blur(_ stage: Stage, reduceTransparency: Bool) -> Double {
         reduceTransparency ? 0 : blurRadius * backdrop(stage)
     }
 
     /// The scrim's full opacity: 15 %, or solid under Reduce Transparency (with the same timings).
-    static func dim(reduceTransparency: Bool) -> Double {
+    package static func dim(reduceTransparency: Bool) -> Double {
         reduceTransparency ? solidDimOpacity : dimOpacity
     }
 
@@ -86,7 +86,7 @@ nonisolated enum PigPopUpMotion {
     /// page without a material (the frost Mark ruled out), so the cover draws a capture of the page taken as it opens,
     /// blurred 6 pt under the 15 % scrim. Reduce Transparency: no blur, the solid dim. No capture: the 15 % dim alone
     /// over the page (never the frost).
-    enum BackdropLook: Equatable, Sendable {
+    package enum BackdropLook: Equatable, Sendable {
         /// The page's capture, blurred `blurRadius`, under the `dimOpacity` scrim.
         case blurredCapture
         /// Reduce Transparency: the scrim at `solidDimOpacity`, no blur.
@@ -96,24 +96,24 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The TV backdrop's look for a capture there or not.
-    static func backdropLook(hasCapture: Bool, reduceTransparency: Bool) -> BackdropLook {
+    package static func backdropLook(hasCapture: Bool, reduceTransparency: Bool) -> BackdropLook {
         if reduceTransparency { return .solid }
         return hasCapture ? .blurredCapture : .dim
     }
 
     /// The scale a TV capture is drawn at: one pixel a point is plenty under a 6 pt blur (a quarter of a 4K capture's
     /// memory), and it is released when the cover closes.
-    static let captureScale: Double = 1
+    package static let captureScale: Double = 1
 
     /// #453 (1.20.1): after a switch of appearance with a TV pop-up up, how long its page is given to draw again in the
     /// new appearance before it is captured again, for each layer under the cover (a cover over a list waits for the
     /// list's backdrop to be captured first). The app's own window-style resync waits 400 ms the same way.
-    static func recaptureWait(layers: Int) -> Duration { .milliseconds(400 * max(1, layers)) }
+    package static func recaptureWait(layers: Int) -> Duration { .milliseconds(400 * max(1, layers)) }
 
     /// 1.12.0 (Codex R1 #5): a TV pop-up's page capture is kept only if every layer drew completely (`drawHierarchy`
     /// returned true for each); otherwise nil, and the backdrop is the plain dim (`backdropLook`). Before, an incomplete
     /// draw still gave an opaque image, which hid the fallback.
-    static func keptCapture<Image>(_ image: Image, drawn: [Bool]) -> Image? {
+    package static func keptCapture<Image>(_ image: Image, drawn: [Bool]) -> Image? {
         drawn.isEmpty || drawn.contains(false) ? nil : image
     }
 
@@ -124,8 +124,8 @@ nonisolated enum PigPopUpMotion {
     /// request is lost. Menu sets the site's request back only once its close has played, and only if the site still
     /// holds that request. Before, Menu cleared the site's request at once and the end of the close treated the cover
     /// as gone, so a request arriving before `onDismiss` opened while the old cover was still leaving.
-    struct CoverFlow: Equatable {
-        enum Phase: Equatable, Sendable {
+    package struct CoverFlow: Equatable {
+        package enum Phase: Equatable, Sendable {
             /// No cover.
             case idle
             /// The cover is up (opening or open).
@@ -136,7 +136,7 @@ nonisolated enum PigPopUpMotion {
             case dismissing
         }
 
-        enum Effect: Equatable {
+        package enum Effect: Equatable {
             /// Present the cover for this request (nothing is up).
             case present(AnyHashable)
             /// Play the close of the cover showing this request.
@@ -149,18 +149,18 @@ nonisolated enum PigPopUpMotion {
             case dismissed(AnyHashable)
         }
 
-        private(set) var phase: Phase = .idle
+        private(set) package var phase: Phase = .idle
         /// The request the cover holds (presented, closing or leaving).
-        private(set) var shown: AnyHashable?
+        private(set) package var shown: AnyHashable?
         /// The site's request now.
-        private(set) var requested: AnyHashable?
+        private(set) package var requested: AnyHashable?
         /// The close playing was Menu's: its end sets the site's request back (unless the site has spoken since).
-        private(set) var releasesOnClose = false
+        private(set) package var releasesOnClose = false
 
-        init() {}
+        package init() {}
 
         /// The site's request changed (nil: it let the pop-up go).
-        mutating func request(_ id: AnyHashable?) -> [Effect] {
+        mutating package func request(_ id: AnyHashable?) -> [Effect] {
             requested = id
             switch phase {
             case .idle:
@@ -183,7 +183,7 @@ nonisolated enum PigPopUpMotion {
         }
 
         /// Menu (the content let it): the close plays first; the site's request is set back once it has.
-        mutating func menu() -> [Effect] {
+        mutating package func menu() -> [Effect] {
             guard phase == .open, let shown else { return [] }
             phase = .closing
             releasesOnClose = true
@@ -191,7 +191,7 @@ nonisolated enum PigPopUpMotion {
         }
 
         /// The close of `id` has played: the cover is let go.
-        mutating func closePlayed(_ id: AnyHashable) -> [Effect] {
+        mutating package func closePlayed(_ id: AnyHashable) -> [Effect] {
             guard phase == .closing, shown == id else { return [] }
             phase = .dismissing
             var effects: [Effect] = []
@@ -205,7 +205,7 @@ nonisolated enum PigPopUpMotion {
         }
 
         /// The system took the cover of `id` down itself: the site lets it go too.
-        mutating func systemClosed(_ id: AnyHashable) -> [Effect] {
+        mutating package func systemClosed(_ id: AnyHashable) -> [Effect] {
             guard phase == .open || phase == .closing, shown == id else { return [] }
             phase = .dismissing
             var effects: [Effect] = []
@@ -220,7 +220,7 @@ nonisolated enum PigPopUpMotion {
 
         /// SwiftUI reports the cover of `id` gone (its `onDismiss`): the site's dismissal, then a request made meanwhile
         /// opens. A report for any other request (a stale one) changes nothing.
-        mutating func coverGone(_ id: AnyHashable) -> [Effect] {
+        mutating package func coverGone(_ id: AnyHashable) -> [Effect] {
             guard phase == .dismissing, shown == id else { return [] }
             shown = nil
             phase = .idle
@@ -235,7 +235,7 @@ nonisolated enum PigPopUpMotion {
 
         /// The cover for `id` was due but the site's request had moved on (its dismissal, just run, asked for another):
         /// it is never presented, and the flow takes the site's request `now`.
-        mutating func notPresented(_ id: AnyHashable, now: AnyHashable?) -> [Effect] {
+        mutating package func notPresented(_ id: AnyHashable, now: AnyHashable?) -> [Effect] {
             guard phase == .open, shown == id else { return [] }
             shown = nil
             phase = .idle
@@ -244,7 +244,7 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The card's opacity.
-    static func cardOpacity(_ stage: Stage, reduceMotion: Bool) -> Double {
+    package static func cardOpacity(_ stage: Stage, reduceMotion: Bool) -> Double {
         switch stage {
         case .before, .after: 0
         case .open: 1
@@ -253,7 +253,7 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The card's scale about its centre (1 throughout under Reduce Motion).
-    static func cardScale(_ stage: Stage, width: PadCardWidth, reduceMotion: Bool) -> Double {
+    package static func cardScale(_ stage: Stage, width: PadCardWidth, reduceMotion: Bool) -> Double {
         if reduceMotion { return 1 }
         let start = startScale(for: width)
         switch stage {
@@ -267,7 +267,7 @@ nonisolated enum PigPopUpMotion {
     // MARK: Curves into each stage
 
     /// The backdrop's curve into `stage` (Reduce Motion keeps it).
-    static func backdropCurve(into stage: Stage) -> Curve {
+    package static func backdropCurve(into stage: Stage) -> Curve {
         switch stage {
         case .open: .decelerate(seconds: backdropOpenSeconds)
         case .after: .decelerate(seconds: backdropCloseSeconds)
@@ -276,7 +276,7 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The card's fade into `stage`.
-    static func fadeCurve(into stage: Stage, reduceMotion: Bool) -> Curve {
+    package static func fadeCurve(into stage: Stage, reduceMotion: Bool) -> Curve {
         switch stage {
         case .open: .decelerate(seconds: reduceMotion ? reducedFadeInSeconds : fadeInSeconds)
         case .after: .decelerate(seconds: reduceMotion ? reducedFadeOutSeconds : fadeOutSeconds)
@@ -285,7 +285,7 @@ nonisolated enum PigPopUpMotion {
     }
 
     /// The card's scale into `stage` (none under Reduce Motion: it does not scale).
-    static func scaleCurve(into stage: Stage, reduceMotion: Bool) -> Curve {
+    package static func scaleCurve(into stage: Stage, reduceMotion: Bool) -> Curve {
         if reduceMotion { return .instant }
         switch stage {
         case .open: return .settle(response: springResponse, damping: springDamping)
@@ -296,19 +296,19 @@ nonisolated enum PigPopUpMotion {
 
     /// When a close has finished (the backdrop, the fade and the shrink all end by then): the pop-up leaves the host and
     /// its `onDismiss` runs.
-    static func closeSeconds(reduceMotion: Bool) -> Double {
+    package static func closeSeconds(reduceMotion: Bool) -> Double {
         max(backdropCloseSeconds, reduceMotion ? reducedFadeOutSeconds : max(fadeOutSeconds, scaleCloseSeconds))
     }
 
     /// When an open has settled (the spring by about its response).
-    static func openSeconds(reduceMotion: Bool) -> Double {
+    package static func openSeconds(reduceMotion: Bool) -> Double {
         max(backdropOpenSeconds, reduceMotion ? reducedFadeInSeconds : max(fadeInSeconds, springResponse))
     }
 
     // MARK: The curves themselves (for a held frame)
 
     /// The ease-out curve (cubic Bézier 0, 0, 0.58, 1, as Core Animation's and SwiftUI's) at `fraction` of its time.
-    static func decelerate(_ fraction: Double) -> Double {
+    package static func decelerate(_ fraction: Double) -> Double {
         let x = min(1, max(0, fraction))
         if x == 0 || x == 1 { return x }
         // x(s) = 3(1-s)s²·0.58 + s³ rises monotonically: bisect for the s that gives x, then y(s) = 3(1-s)²s·0 + 3(1-s)s² + s³.
@@ -323,7 +323,7 @@ nonisolated enum PigPopUpMotion {
 
     /// The spring's progress (0 at the start, 1 at rest) `seconds` in: an underdamped spring from rest, its undamped
     /// period `springResponse`, damped by `springDamping` (SwiftUI's `spring(response:dampingFraction:)`).
-    static func springProgress(seconds: Double) -> Double {
+    package static func springProgress(seconds: Double) -> Double {
         guard seconds > 0 else { return 0 }
         let natural = 2 * Double.pi / springResponse
         let decay = springDamping * natural

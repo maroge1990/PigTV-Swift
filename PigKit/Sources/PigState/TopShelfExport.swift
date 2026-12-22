@@ -14,8 +14,8 @@ import TVServices
 /// its generation immediately before it runs. A render, save or late guide/favourite export from
 /// the old session can therefore never recreate what the clear removed: a write queued before the
 /// clear finishes before it (and is then removed); one queued after it is dropped.
-nonisolated final class TopShelfPublication: @unchecked Sendable {
-    static let shared = TopShelfPublication()
+nonisolated final package class TopShelfPublication: @unchecked Sendable {
+    package static let shared = TopShelfPublication()
     private let lock = NSLock()
     private var generation = 0
     private let queue = DispatchQueue(label: "au.markrogers.PigTV.topshelf-files")
@@ -24,38 +24,38 @@ nonisolated final class TopShelfPublication: @unchecked Sendable {
     /// #232 (Codex high): moves with every snapshot save, in call order (on the main actor, before the save leaves it).
     private var saveRevision = 0
 
-    var current: Int { lock.withLock { generation } }
+    package var current: Int { lock.withLock { generation } }
 
     /// How many file changes are on the queue or have run (tests: counted once queued).
-    var queuedCount: Int { lock.withLock { queued } }
+    package var queuedCount: Int { lock.withLock { queued } }
 
     /// Tests only: awaited by `run` before it queues its work, so a test can choose an order the
     /// detached callers allow (a scheduling barrier). Nil in the app.
-    nonisolated(unsafe) static var beforeQueueing: (@Sendable (String) async -> Void)?
+    nonisolated(unsafe) package static var beforeQueueing: (@Sendable (String) async -> Void)?
 
     /// #232: the revision of a save being started now; every later save (Hide scores' scrub too) supersedes it.
-    func newSave() -> Int { lock.withLock { saveRevision += 1; return saveRevision } }
+    package func newSave() -> Int { lock.withLock { saveRevision += 1; return saveRevision } }
 
     /// #232: no save was started after the one with `revision`. Checked on the file queue right before writing, so a save
     /// whose detached task queued late never overwrites a newer one (a scored snapshot after Hide scores' scrub).
-    func isNewestSave(_ revision: Int) -> Bool { lock.withLock { saveRevision == revision } }
+    package func isNewestSave(_ revision: Int) -> Bool { lock.withLock { saveRevision == revision } }
 
     /// The session's files are no longer its to write. Returns the new generation.
     @discardableResult
-    func retire() -> Int { lock.withLock { generation += 1; return generation } }
+    package func retire() -> Int { lock.withLock { generation += 1; return generation } }
 
     /// A2-R (build 52): queues `work` now, before this returns, so anything the caller (or the next
     /// session) publishes afterwards runs after it. For the sign-out clear: the next session shares
     /// the generation the clear leaves, so only this order - never a generation check - keeps a
     /// clear from removing what that session has published.
-    func queueNow(_ work: @escaping @Sendable () -> Void) {
+    package func queueNow(_ work: @escaping @Sendable () -> Void) {
         queue.async(execute: work)
         lock.withLock { queued += 1 }
     }
 
     /// Runs `work` in order with every other Top Shelf file change - only while `generation` is
     /// still current (nil: always). Nil when it was dropped.
-    func run<T: Sendable>(ifCurrent generation: Int?, label: String = "", _ work: @escaping @Sendable () -> T) async -> T? {
+    package func run<T: Sendable>(ifCurrent generation: Int?, label: String = "", _ work: @escaping @Sendable () -> T) async -> T? {
         if let gate = Self.beforeQueueing { await gate(label) }
         return await withCheckedContinuation { continuation in
             queue.async {
@@ -67,7 +67,7 @@ nonisolated final class TopShelfPublication: @unchecked Sendable {
     }
 
     /// Every file change queued so far has run (tests).
-    func idle() async { _ = await run(ifCurrent: nil) { true } }
+    package func idle() async { _ = await run(ifCurrent: nil) { true } }
 }
 
 /// #232 (D-66): the live games the Top Shelf carousel shows, from the Sport front page's answer. Pure (`TopShelfGamesTests`).
@@ -76,10 +76,10 @@ nonisolated final class TopShelfPublication: @unchecked Sendable {
 /// holds only those), each group in the answer's order; at most `TopShelfSnapshot.gameLimit`. Scores follow D-66: written
 /// only when the household shows them (`hidden`: the account's Hide scores as the sport pages hold it, unknown counting
 /// as hidden; the answer's own switch also hides), with the scores feed, and when nobody is recording the game.
-nonisolated enum TopShelfGames {
+nonisolated package enum TopShelfGames {
     /// The games for an answer received at `answeredAt`; nil when there is none, it is too old to show
     /// (`TopShelfSnapshot.gamesMaxAge`) or no game is live.
-    static func games(_ front: SportFront?, answeredAt: Date?, hidden: Bool, labels: [String: String] = [:], now: Date,
+    package static func games(_ front: SportFront?, answeredAt: Date?, hidden: Bool, labels: [String: String] = [:], now: Date,
                       calendar: Calendar = .current) -> [TopShelfSnapshot.Game]? {
         guard let front, let answeredAt, now.timeIntervalSince(answeredAt) < TopShelfSnapshot.gamesMaxAge else { return nil }
         // Rule 48: the account's sport order, before the cap (the shelf keeps the household's first sports).
@@ -89,7 +89,7 @@ nonisolated enum TopShelfGames {
         return rows.isEmpty ? nil : rows.map { Self.game($0) }
     }
 
-    static func game(_ row: PlayerGame) -> TopShelfSnapshot.Game {
+    package static func game(_ row: PlayerGame) -> TopShelfSnapshot.Game {
         // PlayerGames already withholds a score that is hidden, recorded or not fresh; a game with only one side's score
         // shows none.
         let scores = row.sides.flatMap { sides -> [String]? in
@@ -107,7 +107,7 @@ nonisolated enum TopShelfGames {
 
 extension BrowseModel {
     /// The channels (favourites first, else the lineup's first rows) and, while any is live, the live games (#232).
-    func topShelfSnapshot(now: Date = Date()) -> TopShelfSnapshot? {
+    package func topShelfSnapshot(now: Date = Date()) -> TopShelfSnapshot? {
         guard var snapshot = topShelfChannels(now: now) else { return nil }
         if let games = topShelfGames(now: now) {
             snapshot.games = games
@@ -117,7 +117,7 @@ extension BrowseModel {
     }
 
     /// #232: the live games from the Sport front page's latest answer, scores as the household's Hide scores allows now.
-    func topShelfGames(now: Date = Date()) -> [TopShelfSnapshot.Game]? {
+    package func topShelfGames(now: Date = Date()) -> [TopShelfSnapshot.Game]? {
         let front = sportFront
         let hidden = SportSpoilers.hidden(preference: f1Page.hidesSpoilers, answer: front.front?.spoilerFree, page: false)
         return TopShelfGames.games(front.front, answeredAt: front.updatedAt, hidden: hidden,
@@ -174,7 +174,7 @@ extension BrowseModel {
 
     /// #313 item 1: the export, finished only once its snapshot is written (or there was nothing to write). The
     /// background export waits on this while it holds a background task, so the app is not suspended halfway.
-    func exportTopShelfUntilWritten() async {
+    package func exportTopShelfUntilWritten() async {
         exportTopShelf()
         #if os(tvOS)
         await TopShelfCardExport.finish()
@@ -184,7 +184,7 @@ extension BrowseModel {
     /// Saves the snapshot when its content changed, and tells the Top Shelf.
     /// Build 32, tvOS: first renders its card images (TopShelfCards.swift),
     /// so the saved snapshot points at them.
-    func exportTopShelf() {
+    package func exportTopShelf() {
         // The Top Shelf exists only on tvOS and only its extension reads the snapshot:
         // elsewhere this does nothing, so the guide scan below never runs.
         #if os(tvOS)
@@ -201,15 +201,15 @@ extension BrowseModel {
     }
 }
 
-enum TopShelfExport {
-    @MainActor static var lastWritten: TopShelfSnapshot?
+package enum TopShelfExport {
+    @MainActor package static var lastWritten: TopShelfSnapshot?
 
     /// Writes `snapshot` unless it is unchanged, then (build 32) deletes card
     /// images it no longer points at, and tells the Top Shelf.
     /// A2: only for the session `generation`, checked again on the file queue right before writing.
     /// #313: returns the write (nil when there is nothing to write), so a card run can finish only once it is on disk.
     @discardableResult
-    @MainActor static func save(_ snapshot: TopShelfSnapshot, pruneCardsIn cards: URL? = nil, generation: Int,
+    @MainActor package static func save(_ snapshot: TopShelfSnapshot, pruneCardsIn cards: URL? = nil, generation: Int,
                                 container: URL? = TopShelfSnapshot.containerURL) -> Task<Void, Never>? {
         guard generation == TopShelfPublication.shared.current else { return nil }
         guard !snapshot.sameContent(as: lastWritten) else { return nil }
@@ -244,7 +244,7 @@ enum TopShelfExport {
     /// cancelled, and the last snapshot written (else the one on disk) is written again without them. Nothing happens
     /// when it has none.
     @discardableResult
-    @MainActor static func hideScores(generation: Int, container: URL? = TopShelfSnapshot.containerURL) -> Task<Void, Never>? {
+    @MainActor package static func hideScores(generation: Int, container: URL? = TopShelfSnapshot.containerURL) -> Task<Void, Never>? {
         guard generation == TopShelfPublication.shared.current else { return nil }
         TopShelfCardExport.cancel()
         guard let saved = lastWritten ?? TopShelfSnapshot.read(container: container),
@@ -256,7 +256,7 @@ enum TopShelfExport {
     /// card render cancelled, so nothing it still has in flight is written after this. A2-R: the
     /// removal is queued before this returns, so the next session's first export (and the
     /// `lastWritten` it sets) always comes after it and is never removed by it.
-    @MainActor static func clear(container: URL? = AppGroupStorage.containerURL) {
+    @MainActor package static func clear(container: URL? = AppGroupStorage.containerURL) {
         TopShelfPublication.shared.retire()
         TopShelfCardExport.cancel()
         lastWritten = nil
@@ -268,7 +268,7 @@ enum TopShelfExport {
         }
     }
 
-    nonisolated static func contentChanged() {
+    nonisolated package static func contentChanged() {
         #if os(tvOS)
         TVTopShelfContentProvider.topShelfContentDidChange()
         TopShelfLog.logger.notice("export: topShelfContentDidChange posted")

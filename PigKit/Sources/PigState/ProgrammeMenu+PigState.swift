@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Programme details' recording action (`BrowseModel.programmeRecordAction`).
-enum ProgrammeRecordAction: Equatable { case change, record, cancelling, nothing }
+package enum ProgrammeRecordAction: Equatable { case change, record, cancelling, nothing }
 
 extension BrowseModel {
     /// The active schedule recording this programme, if any: at its start, on this channel by the server's identity
@@ -13,7 +13,7 @@ extension BrowseModel {
     /// `gameId` (Codex review of #347, high): the sport request's game. A row that names another game is never this
     /// one's (the guide may have put game B in the slot game A's schedule was made for); a row naming this game comes
     /// first; a row naming none binds by the guarded channel-and-start rule.
-    func activeSchedule(channel: GuideChannel, programme: GuideProgramme, gameId: String? = nil) -> ScheduledRecording? {
+    package func activeSchedule(channel: GuideChannel, programme: GuideProgramme, gameId: String? = nil) -> ScheduledRecording? {
         let start = Int64(programme.startTime)
         // A row whose cancellation the server has confirmed (tombstoned) is gone, though the list it is still in has not
         // been read again yet: it is never bound (Change recording would edit what no longer exists).
@@ -33,7 +33,7 @@ extension BrowseModel {
 
     /// The schedule names its channel by the server's identity (stable id where both have one, else its item), not only
     /// by the display name (`sameChannel`'s last resort).
-    nonisolated static func identifiesChannel(_ schedule: ScheduledRecording, _ channel: GuideChannel) -> Bool {
+    nonisolated package static func identifiesChannel(_ schedule: ScheduledRecording, _ channel: GuideChannel) -> Bool {
         guard let source = schedule.source_id, source == channel.sourceId else { return false }
         if let stable = schedule.channel_stable_id, !stable.isEmpty, let mine = channel.stableId, !mine.isEmpty {
             return stable == mine
@@ -44,17 +44,17 @@ extension BrowseModel {
 
     /// Every guide channel is loaded: no page in flight or to come (`guideHasMore` is also the cursor of a paging that
     /// stopped on a failure: the list is not whole then either).
-    var guideChannelsComplete: Bool { !guide.isEmpty && !guideHasMore && !guidePagingActive }
+    package var guideChannelsComplete: Bool { !guide.isEmpty && !guideHasMore && !guidePagingActive }
 
     /// A record page's bound schedule is still the one its airings bind to now (Codex sign-off of #347, high): checked
     /// again before Save changes or Cancel recording, so a binding made on a partial or since-changed guide is never acted on.
-    func stillBinds(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
+    package func stillBinds(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
         request.airings.contains { activeSchedule(channel: $0.channel, programme: $0.programme, gameId: request.gameId)?.id == schedule.id }
     }
 
     /// The active schedule a sport record request binds to (Change recording): never one whose cancellation is in
     /// progress (`cancellationInProgress`; its page shows Cancelling… instead, Mark, 19 Nov 2026).
-    func bindableSchedule(channel: GuideChannel, programme: GuideProgramme, gameId: String? = nil) -> ScheduledRecording? {
+    package func bindableSchedule(channel: GuideChannel, programme: GuideProgramme, gameId: String? = nil) -> ScheduledRecording? {
         activeSchedule(channel: channel, programme: programme, gameId: gameId).flatMap { cancellationInProgress($0) ? nil : $0 }
     }
 
@@ -65,7 +65,7 @@ extension BrowseModel {
     /// recording then).
     /// 1.12.0 (Codex R1 #2; item 1, fix 3): not this device's own cancel held by its open Undo (`exceptHeld`): Record,
     /// as the record pop-up it opens offers (its press commits that cancel first, `BrowseModel.record`).
-    func programmeRecordAction(channel: GuideChannel, programme: GuideProgramme, now: Date) -> ProgrammeRecordAction {
+    package func programmeRecordAction(channel: GuideChannel, programme: GuideProgramme, now: Date) -> ProgrammeRecordAction {
         let scheduled = changeableSchedule(channel: channel, programme: programme) != nil
         guard scheduled || programme.end > now else { return .nothing }
         if cancellingEarlier(gameId: nil, channel: channel, start: programme.startTime, end: programme.endTime,
@@ -75,12 +75,12 @@ extension BrowseModel {
 
     /// 1.12.0 (Codex R1 #2; item 1, fix 3): the active schedule a programme offers Change recording of (`activeSchedule`),
     /// never one whose cancel this device holds by its open Undo (`heldHere`): that programme offers Record instead.
-    func changeableSchedule(channel: GuideChannel, programme: GuideProgramme) -> ScheduledRecording? {
+    package func changeableSchedule(channel: GuideChannel, programme: GuideProgramme) -> ScheduledRecording? {
         activeSchedule(channel: channel, programme: programme).flatMap { heldHere($0) ? nil : $0 }
     }
 
     /// C-L: the recording this programme's schedule is making, when it can be watched from its start.
-    func recordingInProgress(channel: GuideChannel, programme: GuideProgramme) -> Recording? {
+    package func recordingInProgress(channel: GuideChannel, programme: GuideProgramme) -> Recording? {
         guard let schedule = activeSchedule(channel: channel, programme: programme), schedule.status == "recording" else { return nil }
         return recordings.first { item in
             item.canWatchFromStart && (schedule.recording_id.map { $0 == item.id }

@@ -12,81 +12,81 @@ import CoreGraphics
 // cards are the home's card family at Board F's fixed numbers (13-inch 416 x 190, 50 / 26 / 40; 11-inch 364 x 186,
 // 42 / 23 / 33), three across, 12 / 11 apart; a long list runs under the pop-up's bottom edge. The Apple TV's pop-up is
 // unchanged.
-nonisolated enum SportLiveGridRules {
-    enum Device: String, Equatable, Sendable, CaseIterable {
+nonisolated package enum SportLiveGridRules {
+    package enum Device: String, Equatable, Sendable, CaseIterable {
         case tv, pad13, pad11
     }
 
     /// A tile's fixed sizes (points). Only `badge`, `name` and `score` are Mark's (L2b); the rest is the tile's own
     /// fixed frame round them (the top line, the padding, the gaps), so no size follows the tile's width or height.
-    struct Sizes: Equatable, Sendable {
-        let badge: Double
-        let name: Double
-        let score: Double
+    package struct Sizes: Equatable, Sendable {
+        package let badge: Double
+        package let name: Double
+        package let score: Double
         /// The top line's text (competition, live status).
-        let topLine: Double
-        let padding: Double
+        package let topLine: Double
+        package let padding: Double
         /// Between the top line and the first side.
-        let topGap: Double
+        package let topGap: Double
         /// Between the two sides.
-        let sideGap: Double
+        package let sideGap: Double
         /// #448 (1.20.1, Board E2/F1): the card's padding at the sides and the foot (nil: `padding`, which is then the
         /// top's only), the cricket overs' type (nil: `topLine`), a single event's session line (nil: the card's own),
         /// the Catch up bar's height (edge to edge on the foot), the card's fixed height (nil: `tileHeight`'s sum), and
         /// `spread`: the top line, the two rows and the foot evenly spaced in the card's height (`topGap`/`sideGap`
         /// unused), so a device's Live now, Coming up and Catch up cards put their rows in the same places.
-        var side: Double? = nil
-        var bottom: Double? = nil
-        var overs: Double? = nil
-        var session: Double? = nil
-        var bar: Double = 0
-        var height: Double? = nil
-        var spread = false
+        package var side: Double? = nil
+        package var bottom: Double? = nil
+        package var overs: Double? = nil
+        package var session: Double? = nil
+        package var bar: Double = 0
+        package var height: Double? = nil
+        package var spread = false
 
         /// The top line's fixed height (its text with room for the line's leading).
-        var topLineHeight: Double { (topLine * 1.3).rounded() }
+        package var topLineHeight: Double { (topLine * 1.3).rounded() }
         /// A side row is as tall as its badge (the name and the score are shorter: `SportLiveGridRulesTests`).
-        var sideHeight: Double { badge }
+        package var sideHeight: Double { badge }
         /// The tile: padding, top line, gap, two sides with their gap, padding; or its fixed `height`.
-        var tileHeight: Double { height ?? (2 * padding + topLineHeight + topGap + 2 * sideHeight + sideGap) }
+        package var tileHeight: Double { height ?? (2 * padding + topLineHeight + topGap + 2 * sideHeight + sideGap) }
         /// The first side's badge top inside the tile.
-        var badgeTop: Double { padding + topLineHeight + (spread ? spreadGap : topGap) }
+        package var badgeTop: Double { padding + topLineHeight + (spread ? spreadGap : topGap) }
         /// #448: a spread card's three equal gaps (under the top line, between the rows, above the foot's padding).
-        var spreadGap: Double { max(0, (tileHeight - padding - topLineHeight - (bottom ?? padding) - 2 * badge) / 3) }
+        package var spreadGap: Double { max(0, (tileHeight - padding - topLineHeight - (bottom ?? padding) - 2 * badge) / 3) }
         /// How much of the next row shows below the last whole one: down to the middle of its first badge.
-        var cut: Double { badgeTop + badge / 2 }
+        package var cut: Double { badgeTop + badge / 2 }
 
         /// #448 (Codex R1, medium): the least height a card of this set holds its top line and both side rows in: the
         /// paddings, the top line and two badges, with `minimumSpreadGap` for each of a spread card's three gaps (else
         /// the set's own gaps). The Sport home never makes its cards shorter (an 11-inch iPad's 138 pt with no gaps:
         /// a short multitasking window gave them 120, which clipped the second row); the page scrolls instead.
-        var minimumHeight: Double {
+        package var minimumHeight: Double {
             padding + topLineHeight + 2 * badge + (bottom ?? padding) + (spread ? 3 * Self.minimumSpreadGap : topGap + sideGap)
         }
-        static let minimumSpreadGap: Double = 4
+        package static let minimumSpreadGap: Double = 4
 
         /// #448 (Codex R2, medium): the least width a card of this set keeps a usable team name in: the side paddings, the
         /// badge, its gap to the name (a quarter badge, as `SportHomeCardMetrics.rowGap`), `minimumName`, the least gap
         /// before the score and a two-figure score (1.2 of its type size). Below it a narrow iPad window (split view, Stage
         /// Manager) puts fewer cards across (`SportLiveGridRules.fittingColumns`); the type sizes never change. Every
         /// full-screen iPad layout is wider (the 11-inch's portrait pop-up's 238 pt is the closest, against 229).
-        var minimumWidth: Double {
+        package var minimumWidth: Double {
             2 * (side ?? padding) + badge + (badge * 0.25).rounded() + Self.minimumName + Self.scoreGap
                 + (score * 1.2).rounded(.up)
         }
         /// The least team name width (Mark, 20 Dec 2026: about 100 pt, so no full-screen layout changes).
-        static let minimumName: Double = 100
+        package static let minimumName: Double = 100
         /// The row's least gap before the score (`PigSpacing.xs` on the iPad).
-        static let scoreGap: Double = 4
+        package static let scoreGap: Double = 4
 
         /// #448 (Codex R1): whether a card `height` high shows both side rows whole (the top line, the two badges and
         /// the paddings, as `SportHomeCard` lays them out: a spread card's gaps shrink to nothing first).
-        func rowsFit(height: Double) -> Bool {
+        package func rowsFit(height: Double) -> Bool {
             height >= padding + topLineHeight + 2 * badge + (bottom ?? padding) + (spread ? 0 : topGap + sideGap)
         }
     }
 
-    static func sizes(_ device: Device) -> Sizes {
+    package static func sizes(_ device: Device) -> Sizes {
         switch device {
         case .tv: Sizes(badge: 52, name: 29, score: 40, topLine: 23, padding: 24, topGap: 10, sideGap: 10)
         // #454 (1.20.1, Board F, F1): the iPad's pop-up card is the home's family (`home`'s parts, spread) at Board F's
@@ -106,7 +106,7 @@ nonisolated enum SportLiveGridRules {
     /// 56 · 28 · 40 · 16.5, iPad 11 48 · 25 · 34 · 15.5; padding top / sides / foot 18/22/18, 12/18/12, 11/16/11; overs
     /// 20 / 14 / 13; a single event's session line 24 / 17.5 / 16.5; the Catch up bar 7 / 6 / 5 high on the card's foot.
     /// The rows are spread evenly in the card's height (the lane's, `SportHomeLayout`).
-    static func home(_ device: Device) -> Sizes {
+    package static func home(_ device: Device) -> Sizes {
         switch device {
         case .tv:
             Sizes(badge: 60, name: 31, score: 44, topLine: 23, padding: 18, topGap: 0, sideGap: 0, side: 22, bottom: 18,
@@ -121,17 +121,17 @@ nonisolated enum SportLiveGridRules {
     }
 
     /// The iPad's size from its window (`PadMetrics.size`: a longer side of 1300 pt or more is the 13-inch).
-    static func padDevice(width: Double, height: Double) -> Device {
+    package static func padDevice(width: Double, height: Double) -> Device {
         PadMetrics(width: width, height: height).size == .large ? .pad13 : .pad11
     }
 
     // MARK: The grid
 
-    static let columns = 3
+    package static let columns = 3
 
     /// #448 (Codex R2, medium): how many cards go across `width` (`most` at most, then fewer, at least one) with `gap`
     /// between them, each at least `minimum` wide (`Sizes.minimumWidth`).
-    static func fittingColumns(width: Double, gap: Double, minimum: Double, most: Int = 3) -> Int {
+    package static func fittingColumns(width: Double, gap: Double, minimum: Double, most: Int = 3) -> Int {
         // (Codex fix check: used only for a window narrower than the screen; a full screen keeps its columns.)
         for count in stride(from: most, to: 1, by: -1)
         where ((width - Double(count - 1) * gap) / Double(count)).rounded(.down) >= minimum {
@@ -142,7 +142,7 @@ nonisolated enum SportLiveGridRules {
 
     /// The Recordings Library's gap (`RecordedLayout.gap`) on the Apple TV, 40; #454 (F1) the iPad pop-up's 12 on the
     /// 13-inch and 11 on the 11-inch.
-    static func gap(_ device: Device) -> Double {
+    package static func gap(_ device: Device) -> Double {
         switch device {
         case .tv: 40
         case .pad13: 12
@@ -152,68 +152,100 @@ nonisolated enum SportLiveGridRules {
 
     /// Apple TV: the card is the full list's widest (1680) with its side and end padding; the header (title, count,
     /// pills) is 64 high, 24 above the grid; the card keeps 60 pt clear above and below on the 1080 pt screen.
-    static let tvCardWidth: Double = SportListCardRules.wideWidth
-    static let tvSidePadding: Double = SportListCardRules.sidePadding
-    static let tvEndPadding: Double = SportListCardRules.endPadding
-    static let tvHeader: Double = 64
-    static let tvHeaderGap: Double = 24
-    static let tvScreenHeight: Double = 1080
-    static let tvScreenMargin: Double = 60
+    package static let tvCardWidth: Double = SportListCardRules.wideWidth
+    package static let tvSidePadding: Double = SportListCardRules.sidePadding
+    package static let tvEndPadding: Double = SportListCardRules.endPadding
+    package static let tvHeader: Double = 64
+    package static let tvHeaderGap: Double = 24
+    package static let tvScreenHeight: Double = 1080
+    package static let tvScreenMargin: Double = 60
 
     /// iPad: the header is a touch target high (44), two grid gaps (16) above the grid.
-    static let padHeader: Double = PadMetrics.minTarget
-    static let padHeaderGap: Double = 2 * PadMetrics.gap
+    package static let padHeader: Double = PadMetrics.minTarget
+    package static let padHeaderGap: Double = 2 * PadMetrics.gap
 
     /// #454 (1.20.1, Board F, F1): the iPad pop-up grows to the screen less 24 pt a side (1328 x 984 on the 13-inch,
     /// 1162 x 786 on the 11-inch; a smaller window takes its own less the margin), corner 32 / 28, padding 28 / 24;
     /// its cards are 416 / 364 wide (narrower only where three would not fit, as in portrait).
-    static let padMargin: Double = 24
-    static func padPopUp(_ device: Device) -> (width: Double, height: Double) {
+    package static let padMargin: Double = 24
+    package static func padPopUp(_ device: Device) -> (width: Double, height: Double) {
         device == .pad11 ? (width: 1162, height: 786) : (width: 1328, height: 984)
     }
-    static func padPadding(_ device: Device) -> Double { device == .pad11 ? 24 : 28 }
-    static func padCorner(_ device: Device) -> Double { device == .pad11 ? 28 : 32 }
-    static func padCardWidth(_ device: Device) -> Double { device == .pad11 ? 364 : 416 }
+    package static func padPadding(_ device: Device) -> Double { device == .pad11 ? 24 : 28 }
+    package static func padCorner(_ device: Device) -> Double { device == .pad11 ? 28 : 32 }
+    package static func padCardWidth(_ device: Device) -> Double { device == .pad11 ? 364 : 416 }
 
-    struct Grid: Equatable, Sendable {
-        let device: Device
-        let sizes: Sizes
+    package struct Grid: Equatable, Sendable {
+        package let device: Device
+        package let sizes: Sizes
         /// The grid's width inside the card's padding.
-        let width: Double
-        let gap: Double
+        package let width: Double
+        package let gap: Double
         /// Apple TV: the focus room the scrolling grid keeps round its tiles (#422); none on the iPad.
-        let inset: Double
-        let columnWidth: Double
-        let rows: Int
+        package let inset: Double
+        package let columnWidth: Double
+        package let rows: Int
         /// The scroll view's height: every row, or the whole rows that fit and the next one down to its badges.
-        let visibleHeight: Double
-        let scrolls: Bool
+        package let visibleHeight: Double
+        package let scrolls: Bool
         /// #454 (iPad, F1): the pop-up's own card (its width and tallest height, padding and corner); 0 on the Apple TV.
-        var popUpWidth: Double = 0
-        var popUpHeight: Double = 0
-        var popUpPadding: Double = 0
-        var popUpCorner: Double = 0
+        package var popUpWidth: Double = 0
+        package var popUpHeight: Double = 0
+        package var popUpPadding: Double = 0
+        package var popUpCorner: Double = 0
         /// #448 (Codex R2, medium): cards across (3; fewer in a narrow iPad window: `fittingColumns`).
-        var columns: Int = 3
+        package var columns: Int = 3
+
+        package init(
+            device: Device,
+            sizes: Sizes,
+            width: Double,
+            gap: Double,
+            inset: Double,
+            columnWidth: Double,
+            rows: Int,
+            visibleHeight: Double,
+            scrolls: Bool,
+            popUpWidth: Double = 0,
+            popUpHeight: Double = 0,
+            popUpPadding: Double = 0,
+            popUpCorner: Double = 0,
+            columns: Int = 3
+        ) {
+            self.device = device
+            self.sizes = sizes
+            self.width = width
+            self.gap = gap
+            self.inset = inset
+            self.columnWidth = columnWidth
+            self.rows = rows
+            self.visibleHeight = visibleHeight
+            self.scrolls = scrolls
+            self.popUpWidth = popUpWidth
+            self.popUpHeight = popUpHeight
+            self.popUpPadding = popUpPadding
+            self.popUpCorner = popUpCorner
+            self.columns = columns
+        }
     }
 
     /// Rows of three, filled across.
-    static func rows(_ count: Int) -> Int { count <= 0 ? 0 : (count + columns - 1) / columns }
+    package static func rows(_ count: Int) -> Int { count <= 0 ? 0 : (count + columns - 1) / columns }
 
     /// Three even columns in `width` (less `inset` a side), `gap` between them, whole points.
-    static func columnWidth(width: Double, gap: Double, inset: Double = 0) -> Double {
+    package static func columnWidth(width: Double, gap: Double, inset: Double = 0) -> Double {
         max(0, ((width - 2 * inset - Double(columns - 1) * gap) / Double(columns)).rounded(.down))
     }
 
     /// Every row with the inset above and below.
-    static func fullHeight(rows: Int, sizes: Sizes, gap: Double, inset: Double = 0) -> Double {
+    package static func fullHeight(rows: Int, sizes: Sizes, gap: Double, inset: Double = 0) -> Double {
         guard rows > 0 else { return 0 }
         return 2 * inset + Double(rows) * sizes.tileHeight + Double(rows - 1) * gap
     }
 
     /// The grid's visible height in `room`: every row when they fit; else the inset, as many whole rows as fit (at
     /// least one) and the next row down to the middle of its first badges, so the cut runs through them.
-    static func visibleHeight(rows: Int, sizes: Sizes, gap: Double, room: Double, inset: Double = 0) -> Double {
+    package static func visibleHeight(rows: Int, sizes: Sizes, gap: Double, room: Double, inset: Double = 0) -> Double {
         let full = fullHeight(rows: rows, sizes: sizes, gap: gap, inset: inset)
         guard full > room, rows > 1 else { return full }
         let step = sizes.tileHeight + gap
@@ -222,7 +254,7 @@ nonisolated enum SportLiveGridRules {
         return inset + Double(whole) * step + sizes.cut
     }
 
-    static func grid(_ device: Device, width: Double, room: Double, count: Int) -> Grid {
+    package static func grid(_ device: Device, width: Double, room: Double, count: Int) -> Grid {
         let fixed = Self.sizes(device)
         let between = Self.gap(device)
         let inset = device == .tv
@@ -236,9 +268,9 @@ nonisolated enum SportLiveGridRules {
     }
 
     /// The Apple TV's grid: room is the screen less its clear margins, the card's end padding and the header.
-    static var tvRoom: Double { tvScreenHeight - 2 * tvScreenMargin - 2 * tvEndPadding - tvHeader - tvHeaderGap }
+    package static var tvRoom: Double { tvScreenHeight - 2 * tvScreenMargin - 2 * tvEndPadding - tvHeader - tvHeaderGap }
 
-    static func tv(count: Int) -> Grid {
+    package static func tv(count: Int) -> Grid {
         grid(.tv, width: tvCardWidth - 2 * tvSidePadding, room: tvRoom, count: count)
     }
 
@@ -248,7 +280,7 @@ nonisolated enum SportLiveGridRules {
     /// the pop-up gets shorter (the cards keep their height).
     /// `fillsScreen` (#448, Codex fix check): the window is the whole screen: three across, as today, on every iPad (a
     /// mini in portrait too); only a narrower window (split view, Stage Manager) puts fewer across.
-    static func pad(screenWidth width: Double, screenHeight height: Double, count: Int, fillsScreen: Bool = true) -> Grid {
+    package static func pad(screenWidth width: Double, screenHeight height: Double, count: Int, fillsScreen: Bool = true) -> Grid {
         let device = Self.padDevice(width: width, height: height)
         let fixed = Self.sizes(device)
         let between = Self.gap(device)
