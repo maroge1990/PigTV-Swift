@@ -7,8 +7,8 @@ import SwiftUI
 //   (still under Reduce Motion); VoiceOver hears one "Loading" for the page. The header, tabs and title stay real.
 // - Empty (E1): `PigEmptyState(title:text:action:)`: the small pig mark, a title, one sentence and the page's one action,
 //   centred; on Apple TV the action takes focus when the state appears.
-// - Error (R1): `PigErrorState(failure:retry:)`: the Offline screen's pig in its retry ring (`RetryRing`), what happened,
-//   what still works, the countdown to the automatic retry and "Try again" (focused on Apple TV).
+// - Error (R1): `PigErrorState(failure:retry:)`: the Offline screen's pig in its retry ring (`RetryRing`), what happened
+//   in one line, and "Try again" (focused on Apple TV); the ring is the countdown to the automatic retry (N11).
 // - Stale (R1, content on screen): `PigStaleNotice(since:retry:)`: a slim notice above the content, "Try again" beside it.
 // A page fills its scroll area with a whole-page state with `pigStateFillsPage()`.
 
@@ -22,7 +22,6 @@ nonisolated package enum PigStateMetrics {
     package static let textWidth: CGFloat = 1000
     package static let title: Font = .system(size: PigType.pageTitle, weight: .heavy)
     package static let text: Font = .system(size: PigType.body)
-    package static let countdown: Font = .system(size: PigType.body, weight: .medium)
     package static let notice: Font = .system(size: PigType.body, weight: .medium)
     package static let noticeIcon: Font = .system(size: PigType.cardTitle, weight: .semibold)
     #else
@@ -33,7 +32,6 @@ nonisolated package enum PigStateMetrics {
     package static let textWidth: CGFloat = 520
     package static let title: Font = .title2.bold()
     package static let text: Font = .body
-    package static let countdown: Font = .subheadline
     package static let notice: Font = .footnote.weight(.medium)
     package static let noticeIcon: Font = .subheadline.weight(.semibold)
     private static var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
@@ -73,14 +71,12 @@ package enum PigStateFocus {
 /// The page's one action in an empty state.
 package struct PigStateAction {
     package let label: String
-    package var systemImage: String? = nil
     /// The rose primary; false where the screen already has one (one rose per screen): the secondary style.
     package var prominent = true
     package let run: () -> Void
 
-    package init(label: String, systemImage: String? = nil, prominent: Bool = true, run: @escaping () -> Void) {
+    package init(label: String, prominent: Bool = true, run: @escaping () -> Void) {
         self.label = label
-        self.systemImage = systemImage
         self.prominent = prominent
         self.run = run
     }
@@ -128,9 +124,7 @@ package struct PigEmptyState: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let action {
-                Button(action: action.run) {
-                    if let image = action.systemImage { Label(action.label, systemImage: image) } else { Text(action.label) }
-                }
+                Button(action: action.run) { Text(action.label) }
                 .pigStateButton(prominent: action.prominent)
                 #if os(iOS)
                 .controlSize(.large)
@@ -176,7 +170,7 @@ package struct PigErrorState: View {
     /// Loads the page again; the countdown starts over when it returns.
     package let retry: () async -> Void
     package var identifier: String = "page.error"
-    /// The model's own next request (its polling): the ring and countdown follow it and the view keeps no timer of its
+    /// The model's own next request (its polling): the ring follows it (N11: the ring alone shows the wait) and the view keeps no timer of its
     /// own. Without one (a model that does not poll) the view retries every 20 s itself.
     package var schedule: RefreshSchedule? = nil
     /// When the countdown to the next automatic attempt began (the last attempt, or the state appearing).
@@ -195,19 +189,16 @@ package struct PigErrorState: View {
                     VStack(spacing: PigSpacing.s) {
                         Text(failure.title).font(PigStateMetrics.title).multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
-                        Text("\(failure.message) \(failure.stillWorks)").font(PigStateMetrics.text)
+                        Text(failure.message).font(PigStateMetrics.text)
                             .foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
                             .frame(maxWidth: PigStateMetrics.textWidth)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("\(identifier).message")
                     }
-                    Text(countdown(now: context.date))
-                        .font(PigStateMetrics.countdown).pigFigures()
-                        .foregroundStyle(Color.pigSecondary)
-                        .accessibilityIdentifier("\(identifier).countdown")
                 }
             }
-            Button { Task { await attempt() } } label: { Label(PageWords.tryAgain, systemImage: "arrow.clockwise") }
+            // The ring is hidden from VoiceOver, so the button says a try is under way, as the stale notice's does.
+            Button { Task { await attempt() } } label: { Text(trying ? PageWords.tryingAgain : PageWords.tryAgain) }
                 .pigPrimaryButton()
                 #if os(iOS)
                 .controlSize(.large)
@@ -239,11 +230,6 @@ package struct PigErrorState: View {
 
     private func fraction(now: Date) -> Double {
         schedule?.fraction(now: now) ?? RetryCountdown.fraction(from: started, now: now)
-    }
-
-    private func countdown(now: Date) -> String {
-        let seconds = schedule?.remaining(now: now) ?? RetryCountdown.remaining(from: started, now: now)
-        return trying || seconds == 0 ? PageWords.tryingAgain : RetryCountdown.text(seconds)
     }
 
     private func attempt() async {
@@ -278,7 +264,7 @@ package struct PigStaleNotice: View {
 
     package var body: some View {
         HStack(spacing: PigSpacing.m) {
-            Image(systemName: "exclamationmark.triangle").font(PigStateMetrics.noticeIcon).foregroundStyle(Color.pigWarning)
+            Image(systemName: "exclamationmark.triangle").font(PigStateMetrics.noticeIcon).foregroundStyle(Color.pigWarningText)
                 .accessibilityHidden(true)
             Text(PageWords.stale(since: since)).font(PigStateMetrics.notice).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("\(identifier).text")
@@ -290,7 +276,7 @@ package struct PigStaleNotice: View {
                     await retry()
                     trying = false
                 }
-            } label: { Label(trying ? PageWords.tryingAgain : PageWords.tryAgain, systemImage: "arrow.clockwise") }
+            } label: { Text(trying ? PageWords.tryingAgain : PageWords.tryAgain) }
                 .pigSecondaryButton()
                 .accessibilityIdentifier("\(identifier).retry")
         }
