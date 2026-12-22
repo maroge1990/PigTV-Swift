@@ -1,6 +1,8 @@
 import XCTest
+@testable import GuideCore
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SportCore
 
 /// maroge1990/PigTV#51: each Browse store is @Observable, so a view is re-evaluated by the properties it reads, not by

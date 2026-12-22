@@ -2,6 +2,7 @@ import XCTest
 @testable import GuideUI
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SportCore
 @testable import SportUI
 
