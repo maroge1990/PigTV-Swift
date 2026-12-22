@@ -8,8 +8,6 @@ you search the code**, then go straight to the file.
 
 - **Finding a file:** the pages name files, not folders: `git ls-files '*/GuideView.swift'`. Each area has its own
   folders in `PigKit/Sources` (`SportCore`, `SportUI`, …), and `X+Area.swift` is the part of `X.swift` that belongs to that area.
-  `GuideData`, `RecordingsData`, `SportData` and `AccountSession` come with the page data's split; until then that code is in
-  `BrowseModel.swift` (and `BrowseModelCrossingTests` does not exist).
 - The pages point; they hold no history and set no rules: a "Watch for" only reminds. The rules are in
   [`AGENTS.md`](../../AGENTS.md), which wins.
 - [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) is long (about 36,000 tokens): `grep -n '^##' docs/ARCHITECTURE.md`, then read the
