@@ -4,6 +4,7 @@ sys.dont_write_bytecode = True
 """Tests for Tools/test-impact.py (python3 Tools/test_impact_test.py; the fast tier runs them)."""
 import importlib.util
 import os
+import re
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -333,6 +334,7 @@ TABLE = {
                "SportUITests": {"areas": ["SportCore", "SportUI"], "asserts": "Sport"},
                "IPadSportUITests": {"areas": ["SportCore", "SportUI"], "asserts": "Sport on the iPad"},
                "SplashUITests": {"areas": [], "asserts": "the splash"}},
+    "skips": {"tvos": [], "iphone": [], "ipad": []},
 }
 MANIFEST = """let areas: [(name: String, uses: [String])] = [
     ("PigBase", []),
@@ -347,8 +349,8 @@ MANIFEST = """let areas: [(name: String, uses: [String])] = [
 def by_area(raw, table=TABLE, suites=SUITES, **kw):
     name = ti.area_name(table)
     since = kw.pop("since_state", None)
-    return ti.plan(None if raw is None else [name(f) for f in raw], ti.area_map(table, MAP), suites,
-                   since_state=None if since is None else [name(f) for f in since], **kw)
+    keys = lambda files: None if files is None else [k for x in map(name, files) for k in ([x] if isinstance(x, str) else x)]
+    return ti.plan(keys(raw), ti.area_map(table), suites, since_state=keys(since), **kw)
 
 
 class AreaTests(unittest.TestCase):
@@ -418,6 +420,85 @@ class AreaTests(unittest.TestCase):
                 for p in ("tvos", "ipad"):
                     self.assertTrue([s for s in gate[p] if {area, low} <= set(table["suites"][s]["areas"])],
                                     "%s uses %s, and no %s suite asserts both" % (area, low, p))
+
+    def real(self):
+        if not os.path.isdir(os.path.join(ti.ROOT, "PigKit", "Sources", "SportUI")):
+            self.skipTest("the package is not split yet")
+        table, problem = ti.load_areas(ti.DEFAULT_AREAS)
+        self.assertIsNone(problem)
+        sources = ti.package_sources()
+        return table, sources, ti.area_users(sources, table["uses"])
+
+    def test_a_file_used_on_another_areas_screen_runs_that_areas_suites(self):
+        sources = {"PigKit/Sources/SportUI/Field.swift": "import PigBase\nextension View {\n    package func pigField() -> some View { self }\n}\n",
+                   "PigKit/Sources/SportUI/Card.swift": "struct Card: View {\n    var body: some View { x } // pigThing\n}\n",
+                   "PigKit/Sources/SportCore/Low.swift": "let low = pigField\n",
+                   "PigKit/Sources/GuideUI/SignIn.swift": "struct SignIn: View {\n    var body: some View { name.pigField() }\n}\n"}
+        users = ti.area_users(sources, {"GuideUI": ["SportCore", "SportUI"], "SportUI": ["SportCore"], "SportCore": []})
+        self.assertEqual(users["PigKit/Sources/SportUI/Field.swift"], ["GuideUI"], "not SportCore, which cannot import it")
+        self.assertEqual(users["PigKit/Sources/SportUI/Card.swift"], [])
+        name = ti.area_name(TABLE, users)
+        self.assertEqual(ti.plan(name("PigKit/Sources/SportUI/Field.swift"), ti.area_map(TABLE), SUITES)["tvos"]["run"], ["GuideUITests", "SportUITests"])
+
+    def test_the_reviews_faults_choose_the_suites_that_assert_them(self):
+        """Opus review, 22 Dec 2026: each was skipped while a file counted for its own area only."""
+        table, _, users = self.real()
+        suites = ti.ui_suites()
+        for f, p, wanted in (("SportUI/DetailComponents+SportUI", "tvos", ["SignInUITests", "OfflineUITests"]),
+                             ("PlayerUI/SportSkeletonViews+PlayerUI", "tvos", ["SportFitUITests", "SportPagesUITests"]),
+                             ("PlayerUI/SportSkeletonViews+PlayerUI", "ipad", ["SportFitUITests", "SportTouchSkeletonUITests"]),
+                             ("SportUI/ProgrammeMenu+SportUI", "tvos", ["GuideGridNavigationUITests", "GuidePagesUITests"]),
+                             ("SportUI/ProgrammeMenu+SportUI", "iphone", ["PhoneGuideFilterUITests"]),
+                             ("SettingsUI/SettingsView", "iphone", ["ReturnFromBackgroundUITests"])):
+            keys = ti.area_name(table, users)("PigKit/Sources/%s.swift" % f)
+            r = ti.plan(keys, ti.area_map(table), suites, excluded=ti.plan_skipped_suites(suites))[p]
+            self.assertEqual([s for s in wanted if s not in r["run"]], [], "%s on %s" % (f, p))
+
+    def test_a_suite_names_the_area_of_every_identifier_it_looks_for(self):
+        """The area whose file gives a control its name, or one that uses that file: a suite that looks for Settings' menu asserts
+        Settings. A name given in several areas is satisfied by any of them; shared areas run every suite anyway."""
+        table, sources, users = self.real()
+        given = {}
+        for path, text in sources.items():
+            for line in text.splitlines():
+                if "dentifier" in line and not line.lstrip().startswith("//"):
+                    for word in re.findall(r'"([a-z]\w*(?:\.\w+)+)"', line):
+                        given.setdefault(word, set()).update([path.split("/")[2]] + users[path])
+        self.assertGreater(len(given), 150)
+        missing = []
+        for suite, v in ti.ui_suites().items():
+            if suite not in table["suites"]:
+                continue
+            with open(os.path.join(ti.ROOT, v["file"]), encoding="utf-8") as f:
+                body = re.split(r"\bclass (\w+): XCTestCase", f.read())
+            text = dict(zip(body[1::2], body[2::2])).get(suite, "")
+            named = set(table["suites"][suite]["areas"]) | set(table["shared"])
+            missing += ["%s: %s is in %s" % (suite, w, " ".join(sorted(given[w]))) for w in sorted(set(re.findall(r'"([a-z]\w*(?:\.\w+)+)"', text)))
+                        if w in given and not given[w] & named]
+        self.assertEqual(missing, [], "add the area in Tools/test-areas.json")
+
+    def test_a_suite_said_to_skip_a_device_still_can(self):
+        table, _, _ = self.real()
+        suites = ti.ui_suites()
+        for p, skipped in table["skips"].items():
+            for s in skipped:
+                with open(os.path.join(ti.ROOT, suites[s]["file"]), encoding="utf-8") as f:
+                    self.assertRegex(f.read(), r"XCTSkip|func setUp", "%s no longer skips: take it out of skips.%s" % (s, p))
+
+    def test_both_choices_run_every_suite_either_names(self):
+        a = by_area(["PigKit/Sources/SportUI/SportHomePage.swift"])
+        b = by_area(["PigKit/Sources/GuideUI/GuideView.swift"])
+        self.assertEqual(ti.both(a, b)["tvos"]["run"], ["GuideUITests", "SportUITests"])
+        self.assertEqual(ti.both(a, by_area(["PigKit/Package.swift"]))["tvos"]["mode"], "full")
+        self.assertEqual(ti.both(by_area(None), a)["tvos"]["mode"], "full")
+
+    def test_an_area_choice_without_a_tested_base_runs_everything_and_says_so(self):
+        import subprocess
+        self.real()
+        for extra in ([], ["--base", "0000000"]):
+            out = subprocess.run([sys.executable, os.path.join(ti.ROOT, "Tools", "test-impact.py"), "select", "--areas", *extra],
+                                 cwd=ti.ROOT, capture_output=True, text=True, check=True).stdout
+            self.assertIn("tvos: full (%s" % ("no usable list of changed files" if extra else "an area selection needs --base"), out)
 
     def test_a_moved_file_is_a_change_in_both_areas(self):
         import subprocess, tempfile

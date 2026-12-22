@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "The split by area: which areas' behaviour each UI suite asserts, not merely runs through (Tools/test-impact.py --areas). A change in an area runs every suite that names it; a change in a shared area runs every suite. A new suite always runs until it is named here.",
+ "about": "The split by area: which areas' behaviour each UI suite asserts, not merely runs through (Tools/test-impact.py --areas). A change in a file runs every suite that names its area or an area that uses something the file declares; a change in a shared area runs every suite. A new suite always runs until it is named here. skips: the suites that skip themselves whole on a device.",
  "shared": {
   "PigShared": "the Top Shelf's data, in the extension too",
   "PigBase": "shared looks, words and the server's models",
@@ -20,6 +20,41 @@
   "SportCore",
   "SportUI"
  ],
+ "skips": {
+  "ipad": [
+   "PhoneGuideFilterUITests",
+   "PhoneGuideOrientationUITests",
+   "SportHeaderPinUITests",
+   "StagingF1UITests"
+  ],
+  "iphone": [
+   "IPadGuideUITests",
+   "IPadPopUpMotionUITests",
+   "IPadRecordingsUITests",
+   "IPadSearchUITests",
+   "IPadSettingsSportPopUpsUITests",
+   "IPadSettingsUITests",
+   "IPadSportCardsUITests",
+   "IPadSportHomeUITests",
+   "IPadSportUpcomingPagedUITests",
+   "IPadSportUpcomingUITests",
+   "PadPlayerShotsUITests",
+   "PadPlayerUITests",
+   "StagingF1UITests"
+  ],
+  "tvos": [
+   "IPadGuideUITests",
+   "IPadParityUITests",
+   "IPadPopUpMotionUITests",
+   "IPadRecordingsUITests",
+   "IPadSearchUITests",
+   "IPadSettingsSportPopUpsUITests",
+   "IPadSettingsUITests",
+   "IPadSportCardsUITests",
+   "SportHeaderPinUITests",
+   "StagingSportTVUITests"
+  ]
+ },
  "suites": {
   "CricketPageUITests": {
    "areas": [
@@ -302,7 +337,8 @@
     "SportCore",
     "SportUI",
     "GuideCore",
-    "GuideUI"
+    "GuideUI",
+    "SettingsUI"
    ],
    "asserts": "the page kept behind the background"
   },
@@ -476,7 +512,8 @@
   "StagingSportTVUITests": {
    "areas": [
     "SportCore",
-    "SportUI"
+    "SportUI",
+    "SettingsUI"
    ],
    "asserts": "sport pages against the rig"
   },
