@@ -1,7 +1,9 @@
 import SwiftUI
 import UIKit
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
+@testable import SportUI
 
 /// 1.12.1 (FIXES.md item C, Mark 16 Dec): on the iPad the splash's pig flew to the window's very top corner, not onto the
 /// corner pig. The corner pig was moved into place with `.offset`, which only moves the drawing: the landing spot

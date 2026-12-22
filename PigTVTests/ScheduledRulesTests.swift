@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
+@testable import SportCore
 
 /// 1.18.0 (Mocks 20-22): Recordings › Scheduled and Recurring's pure rules (`ScheduledRules`): the bookings by date, what
 /// scheduled each one, the state a row keeps visible, the booking pop-up's one action and its Undo words, Recurring's

@@ -1,5 +1,11 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// #54: signing in with a password and pairing, driven against a local server with the real Keychain (each test's server
 /// has its own port, so its saved sign-in is its own and is removed afterwards; the saved server address is put back).

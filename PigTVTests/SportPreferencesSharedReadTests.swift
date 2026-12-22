@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
+@testable import SportCore
+@testable import SportUI
 
 /// A server that counts the preferences requests and can hold a preferences answer until the test releases it, with the
 /// front page's and the NFL page's own answers.

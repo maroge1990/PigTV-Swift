@@ -1,5 +1,15 @@
 import SwiftUI
 import AVKit
+import GuideUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import RecordingsUI
+import SettingsUI
+import SportCore
+import SportUI
 
 struct ContentView: View {
     @State private var model = AppModel()
@@ -220,26 +230,6 @@ private extension View {
     }
 }
 
-/// The next automatic retry of the Offline screen (pure, `OfflineRetryTests`): every 20 seconds from the last attempt.
-nonisolated enum RetryCountdown {
-    static let period: TimeInterval = 20
-    /// The ring advances once a second (its clock, not a transition).
-    static let tick: TimeInterval = 1
-
-    /// Whole seconds until the next attempt (20 … 0).
-    static func remaining(from start: Date, now: Date) -> Int {
-        let left = period - now.timeIntervalSince(start)
-        return max(0, Int(left.rounded(.up)))
-    }
-
-    /// How much of the ring is still drawn: 1 at the attempt, 0 when the next one is due.
-    static func fraction(from start: Date, now: Date) -> Double {
-        min(1, max(0, (period - now.timeIntervalSince(start)) / period))
-    }
-
-    static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
-}
-
 /// Offline (D-44 batch 6, R5-Offline-*): the pig inside a ring that empties over the 20 seconds to the next automatic
 /// retry, the server's address, Try now (the rose primary) and Use a different server.
 /// The Downloads page opened from the Offline screen (iPad and iPhone).
@@ -343,49 +333,6 @@ struct UnreachableView: View {
         if !model.authBusy { await model.restore() }
         started = Date()
     }
-}
-
-/// The pig mark inside the retry ring: the pink arc is the time left before the next attempt. The Offline screen draws it
-/// at its own size (the defaults); a page that failed to load draws the same ring smaller (`PigErrorState`, #280).
-struct RetryRing: View {
-    let fraction: Double
-    var ring: CGFloat = OfflineMetrics.ring
-    var ringWidth: CGFloat = OfflineMetrics.ringWidth
-    var mark: CGFloat = OfflineMetrics.mark
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.pigBorder, lineWidth: ringWidth)
-            Circle().trim(from: 0, to: fraction)
-                .stroke(Color.pigAccent, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: RetryCountdown.tick), value: fraction) // motion: the countdown's clock, not a transition
-            PigBrandMark(width: mark, height: mark * 797 / 1000)
-        }
-        .frame(width: ring, height: ring)
-        .accessibilityHidden(true)
-    }
-}
-
-nonisolated enum OfflineMetrics {
-    #if os(tvOS)
-    static let ring: CGFloat = 300
-    static let ringWidth: CGFloat = 10
-    static let mark: CGFloat = 180
-    static let spacing: CGFloat = PigSpacing.l
-    static let messageWidth: CGFloat = 1100
-    static let actionsGap: CGFloat = 16
-    static let padding: CGFloat = 96
-    #else
-    static var ring: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 180 : 220 }
-    static var ringWidth: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 7 : 8 }
-    static var mark: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 96 : 120 }
-    static let spacing: CGFloat = PigSpacing.l
-    static let messageWidth: CGFloat = 560
-    static let actionsGap: CGFloat = 8
-    static let padding: CGFloat = 24
-    #endif
 }
 
 nonisolated enum OfflineType {
@@ -737,87 +684,6 @@ nonisolated enum PlayerScreenLayers {
     static func showsTuningCard(ready: Bool, hasPlayed: Bool) -> Bool { !(ready && hasPlayed) }
 }
 
-#if os(iOS)
-// iPhone/iPad picture (live and recordings): a bare AVPlayerLayer view (PigTV's
-// controls are the only ones on screen). It replaces AVPlayerViewController (build 31) so PigTV's own
-// button can start Picture in Picture: AVPlayerViewController has no API for
-// that. The PiP controller starts by itself when the app is left (auto-PiP),
-// closing the PiP window ends playback (`onClosed`), and expanding it returns
-// to this still-presented full-screen player. Apple TV uses CustomPlayerView.
-struct NativePlayer: UIViewRepresentable {
-    let player: AVPlayer
-    var pip: PiPHandle?
-    /// The PiP window was closed (not expanded): end the playback.
-    var onClosed: () -> Void = {}
-
-    final class LayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onClosed: onClosed) }
-
-    func makeUIView(context: Context) -> LayerView {
-        let view = LayerView()
-        view.backgroundColor = .black
-        view.playerLayer.videoGravity = .resizeAspect
-        view.playerLayer.player = player
-        context.coordinator.attachPiP(to: view.playerLayer, handle: pip)
-        return view
-    }
-
-    func updateUIView(_ view: LayerView, context: Context) {
-        context.coordinator.onClosed = onClosed
-        context.coordinator.attachPiP(to: view.playerLayer, handle: pip) // early in a launch PiP may not be supported yet
-        if view.playerLayer.player !== player { view.playerLayer.player = player }
-    }
-
-    static func dismantleUIView(_ view: LayerView, coordinator: Coordinator) {
-        coordinator.controller?.delegate = nil
-        coordinator.controller = nil
-        PictureInPictureState.shared.set(active: false)
-        PictureInPictureState.shared.armed = false
-        view.playerLayer.player?.pause()
-        view.playerLayer.player = nil
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
-        var onClosed: () -> Void
-        var controller: AVPictureInPictureController?
-        private var restoring = false
-        init(onClosed: @escaping () -> Void) { self.onClosed = onClosed }
-
-        func attachPiP(to layer: AVPlayerLayer, handle: PiPHandle?) {
-            guard controller == nil, AVPictureInPictureController.isPictureInPictureSupported(),
-                  let made = AVPictureInPictureController(playerLayer: layer) else { return }
-            made.canStartPictureInPictureAutomaticallyFromInline = true
-            made.delegate = self
-            controller = made
-            handle?.controller = made
-            PictureInPictureState.shared.armed = true
-        }
-
-        func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
-            restoring = false
-            PictureInPictureState.shared.set(active: true)
-        }
-
-        func pictureInPictureController(_ controller: AVPictureInPictureController,
-                                        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-            // The full-screen player was never dismissed, so it is already there.
-            restoring = true
-            completionHandler(true)
-        }
-
-        func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
-            PictureInPictureState.shared.set(active: false)
-            if !restoring { onClosed() }
-            restoring = false
-        }
-    }
-}
-#endif
 
 /// #313 item 5: the app root's wiring of the player cover and the scene phase, apart from `ContentView` (which owns its
 /// own `AppModel`), so a test can host it with a model of its own (`PlayerCoverTests`).

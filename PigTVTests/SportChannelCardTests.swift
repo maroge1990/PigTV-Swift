@@ -1,6 +1,9 @@
 import XCTest
 import UIKit
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 // 1.6.0 item 18 (board CC1Chooser B): Choose a channel is a pop-up card over the page it came from, not a pushed page
 // (1.12.0 item 12: the iPad's; the TV has no channel choice outside the player). Rows of one height; the quality buttons are words only, one width, in columns; focus opens on the

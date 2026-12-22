@@ -1,0 +1,118 @@
+import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
+
+// C-R (#21, D-39): the Sport tab. The Apple TV and an iPad in landscape draw `SportFrontTVPage` (D-43, D-44: the iPad
+// follows the TV), the iPhone and an iPad in portrait `SportFrontPhonePage` (sport-followed-redesign, 8 Dec 2026); a
+// sport's page is pushed on the tab's stack
+// (`SportRoute`). Every play started here is recorded with origin "sport-front".
+
+struct SportFrontView: View {
+    static let origin = "sport-front"
+    #if DEBUG
+    @MainActor static var openedTestSport = false
+    #endif
+    let app: AppModel
+    let browse: BrowseModel
+    /// D-43: the sport pages pushed from the front page (a rail header, "Also in your sports", a follow). #214: the
+    /// session's, so the tab bar can return it to the front page.
+    @ObservedObject private var navigation: SportNavigation
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    init(app: AppModel, browse: BrowseModel) {
+        self.app = app
+        self.browse = browse
+        _navigation = ObservedObject(wrappedValue: browse.sportNavigation)
+    }
+
+    var body: some View {
+        #if os(iOS)
+        // D-44 (Apple 142): the sport pages stack their panels on a screen narrower than `SportColumns.narrowBelow`
+        // (an iPad in portrait); the width is the tab's, never the content's.
+        GeometryReader { proxy in
+            stack(layout: SportFrontBannerRules.layout(regular: sizeClass == .regular, width: proxy.size.width,
+                                                       height: proxy.size.height))
+                .environment(\.sportNarrow, proxy.size.width < SportColumns.narrowBelow)
+                // Round 50 phase 3: the sport skeleton's shape (iPad landscape, iPad portrait, iPhone).
+                .environment(\.sportShape, SportShape.of(regular: sizeClass == .regular, width: proxy.size.width,
+                                                          height: proxy.size.height))
+        }
+        #else
+        stack(layout: .tv)
+        #endif
+    }
+
+    private func stack(layout: SportFrontBannerRules.Layout) -> some View {
+        NavigationStack(path: $navigation.path) {
+            Group {
+                #if os(tvOS)
+                // 1.14.0 (SPEC-sport-home.md, Mock 4): the three-column Sport home (Catch up, Live now, Coming up).
+                SportHomePage(app: app, browse: browse)
+                #else
+                // sport-followed-redesign (8 Dec 2026): an iPad in landscape draws the Apple TV page (AgreedIPadL); the
+                // iPhone its own, and an iPad in portrait the iPhone's widened (AgreedPhone, AgreedIPadP).
+                if PadIdiom.isPad {
+                    // 1.14.0 (Mock 4): the three-column Sport home, its sections stacked in portrait.
+                    SportHomePage(app: app, browse: browse)
+                } else if layout == .tv {
+                    SportFrontTVPage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+                } else {
+                    SportFrontPhonePage(app: app, browse: browse, wide: layout == .padPortrait) { sport in
+                        navigation.path.append(SportRoute(sport: sport))
+                    }
+                }
+                #endif
+            }
+            .pigTabRootBackdrop() // A19: the canvas is pinned behind the tabs on the TV
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
+            .navigationDestination(for: SportRoute.self) { route in
+                #if os(iOS)
+                // D-44: the iPhone's sport pages follow its front page (R5-*-iPhone), the extra content a page of its own.
+                // Round 50 phase 3 (rule 29): the iPhone's sport page is the skeleton in one scrolling column.
+                if sizeClass != .regular, let league = route.league {
+                    SportPhoneLeaguePage(app: app, browse: browse, sport: route.sport, league: league)
+                } else {
+                    SportPageView(app: app, browse: browse, sport: route.sport, list: route.list)
+                }
+                #else
+                SportPageView(app: app, browse: browse, sport: route.sport, list: route.list)
+                #endif
+            }
+        }
+        #if os(iOS)
+        // 1.8.0 (A3, Mark 14 Dec: Sport screens only): no header row; the pig sits on the tab line, top-left.
+        .overlay(alignment: .topLeading) { if PadIdiom.isPad { SportPadPig() } }
+        #endif
+        // The event page and channel picker belong to the screen (SportPresenter), with the plays' origin.
+        .sportPages(app: app, browse: browse, clock: Date(), origin: Self.origin)
+        #if DEBUG
+        // UI tests (Apple 99): PIGTV_UI_TEST_OPEN_SPORT=<sport> opens that sport's page once the front page is up, once
+        // per launch (#214: the task runs again each time the tab reappears, and coming back to Sport shows the front page).
+        .task {
+            guard let sport = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_OPEN_SPORT"], navigation.path.isEmpty,
+                  !SportFrontView.openedTestSport else { return }
+            SportFrontView.openedTestSport = true
+            try? await Task.sleep(for: .milliseconds(800))
+            navigation.path.append(SportRoute(sport: sport))
+            // D-44 (Apple 142): PIGTV_UI_TEST_OPEN_LEAGUE=<league> also pushes that league's iPhone page (#177).
+            if let league = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_OPEN_LEAGUE"] {
+                try? await Task.sleep(for: .milliseconds(600))
+                navigation.path.append(SportRoute(sport: sport, league: league))
+            }
+            // Round 2 M5: PIGTV_UI_TEST_OPEN_LIST=<league>|<kind>[|<event>] opens that full list.
+            if let spec = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_OPEN_LIST"]?.components(separatedBy: "|"),
+               spec.count >= 2, let kind = SportListRoute.Kind(rawValue: spec[1]) {
+                try? await Task.sleep(for: .milliseconds(1200))
+                navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: spec[0], kind: kind,
+                                                                                    event: spec.count > 2 ? spec[2] : nil)))
+            }
+        }
+        #endif
+    }
+}

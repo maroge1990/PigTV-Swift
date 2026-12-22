@@ -1,5 +1,7 @@
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PigState
 
 /// #49 groundwork (Apple 105): the app-level presenter shows one thing at a time and closes what is open first; the
 /// Undo toast's action commits when its time runs out or the app goes to the background, never after Undo.
@@ -276,4 +278,14 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertTrue(AppPresentation.playRecording(try recording(1)).coversScreen)
         XCTAssertFalse(AppPresentation.recording(try recording(1)).coversScreen)
     }
+
+    #if os(tvOS)
+    /// The split by area: a full list's cover (All live games, Coming up) draws the app's pop-ups through this. Unset, Record
+    /// over a list would open nothing and say nothing.
+    func testTheAppSetsThePopUpsAListsCoverDraws() {
+        AppPopUpPages.page = nil
+        _ = PigTVApp()
+        XCTAssertNotNil(AppPopUpPages.page)
+    }
+    #endif
 }

@@ -1,6 +1,9 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import SportUI
 
 /// 1.11.1 (item 13): the iPad's pop-up host keeps one pop-up, closes it from wherever its open has got to, hands its
 /// site's binding back, runs its `onDismiss` once its close has finished, and opens a second only after the first has
