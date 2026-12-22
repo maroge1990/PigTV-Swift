@@ -439,7 +439,7 @@ private struct ScheduleRow: View {
 
     private func clashLine(_ text: String, id: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
-            .font(ScheduledMetrics.detail.weight(.semibold)).foregroundStyle(Color.pigWarning)
+            .font(ScheduledMetrics.detail.weight(.semibold)).foregroundStyle(Color.pigWarningText)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, compact ? 0 : ScheduledMetrics.dayWidth + PigSpacing.m)
             .accessibilityElement(children: .ignore)
@@ -481,7 +481,7 @@ struct ScheduledRulesList: View {
                 // #280: plain words and the one retry wording.
                 Text(error).font(ScheduledMetrics.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("rules.error")
-                Button(PageWords.tryAgain, systemImage: "arrow.clockwise") { Task { await model.reloadRules() } }
+                Button(PageWords.tryAgain) { Task { await model.reloadRules() } }
                     .pigSecondaryButton()
                     .accessibilityIdentifier("rules.retry")
             } else if !store.rulesLoaded {
@@ -562,7 +562,7 @@ struct ScheduledAttentionList: View {
                 let (kind, title, detail) = Self.text(item)
                 HStack(spacing: PigSpacing.m) {
                     // 1.11.0 (iPad): red is for live and Recording only; Failed is in the text colour.
-                    let tint = kind == "Missed" ? Color.pigWarning : PadIdiom.isPad ? Color.pigText : Color.pigDanger
+                    let tint = kind == "Missed" ? Color.pigWarningText : PadIdiom.isPad ? Color.pigText : Color.pigDanger
                     Text(kind).font(ScheduledMetrics.chip)
                         .foregroundStyle(tint)
                         .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
@@ -630,7 +630,7 @@ private struct ScheduledTile: View {
         NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Color.pigText)
-                Text(detail).font(.caption).foregroundStyle(warning ? Color.pigWarning : Color.pigSecondary)
+                Text(detail).font(.caption).foregroundStyle(warning ? Color.pigWarningText : Color.pigSecondary)
             }
             .padding(PigSpacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
