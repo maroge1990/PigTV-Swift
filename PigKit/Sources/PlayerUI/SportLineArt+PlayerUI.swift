@@ -1,4 +1,7 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import SportCore
 
 /// #448 item 3 (1.20.1, Board E): with no team or competition logo, our line art for the sport stands in the badge's
 /// slot: the whole drawing fitted to `badgeShare` of the badge, centred, in the text colour at 80 %, a stroke a badge

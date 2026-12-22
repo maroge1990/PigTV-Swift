@@ -1,3 +1,4 @@
+import PigBase
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif

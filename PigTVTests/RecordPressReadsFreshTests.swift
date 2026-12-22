@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
 
 // Codex sign-off of #347 (high): the press checked the same cached list the button drew from. Another device starting a
 // cancellation after the last poll passed both checks and the POST made a replacement while the original was still

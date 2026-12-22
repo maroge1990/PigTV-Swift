@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
 
 /// A4 (build 48): a guide correction with the same shape - same channels, same programme counts,
 /// same first start, the clock unchanged - but a new title and a later end. ba10988 made the store

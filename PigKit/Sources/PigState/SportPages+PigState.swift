@@ -1,5 +1,7 @@
 import SwiftUI
 import Combine
+import PigBase
+import SportCore
 
 // An event's channel picker and the screen-level presenter that owns it.
 // 1.12.0 (item 10, Mark): the event details page is gone (nothing in the app opened it).

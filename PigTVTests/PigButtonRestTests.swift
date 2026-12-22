@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SettingsUI
 
 /// D-85 S5, rule 33 and N10 (APP-STANDARDS-ROLLOUT.md §5): on the television every button rests on the translucent
 /// `pigFillSecondary` and only the focused one is rose; on touch the one primary stays rose at rest and secondaries are a

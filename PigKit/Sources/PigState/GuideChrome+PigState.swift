@@ -1,4 +1,5 @@
 import SwiftUI
+import PigBase
 
 // D-44 (Apple 106): the TV Guide's chrome above the grid (R5-Guide-TV, -iPad): a slim focus strip that reads the focused
 // programme, then one row of filter chips and the tools (Now, Earlier, Later, Search). The grid itself and its
@@ -24,7 +25,7 @@ nonisolated package enum GuideChips {
     /// All, Favourites, Sport (when the data has a sport category), then the other categories in the account's order. The
     /// Sport row stands for every sport category, so none of them is listed again (TV Guide categories, 12 Dec: the
     /// duplicate listing is gone).
-    package static func make(categories: [Category]) -> [GuideChip] {
+    package static func make(categories: [PigBase.Category]) -> [GuideChip] {
         let sport = categories.filter(\.sport)
         var chips = [GuideChip(id: "all", title: "All"), GuideChip(id: "favourites", title: "Favourites")]
         if !sport.isEmpty { chips.append(GuideChip(id: Self.sport, title: "Sport")) }
@@ -38,7 +39,7 @@ nonisolated package enum GuideChips {
     }
 
     /// The categories a filter shows (nil: no category filter, as for All and Favourites).
-    package static func categories(for filter: String, in categories: [Category]) -> [Category]? {
+    package static func categories(for filter: String, in categories: [PigBase.Category]) -> [PigBase.Category]? {
         // A stored filter naming one sport category (it has no row of its own) shows the Sport row's channels.
         if filter == sport || (groupsSport && categories.contains(where: { $0.sport && $0.id == filter })) {
             return categories.filter(\.sport)
@@ -47,7 +48,7 @@ nonisolated package enum GuideChips {
     }
 
     /// Whether `chip` is the selected one: a stored filter naming a sport category (no row of its own) selects Sport.
-    package static func isSelected(_ chip: GuideChip, filter: String, in categories: [Category]) -> Bool {
+    package static func isSelected(_ chip: GuideChip, filter: String, in categories: [PigBase.Category]) -> Bool {
         if chip.id == filter { return true }
         let sport = categories.filter(\.sport)
         guard chip.id == Self.sport else { return false }

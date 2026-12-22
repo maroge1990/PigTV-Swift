@@ -1,7 +1,10 @@
 import XCTest
 import AVFoundation
 import UIKit
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import PlayerUI
 
 // #35 (Apple 399): a channel change keeps the previous channel's display mode while the next one tunes (no drop to the
 // TV's default mode and back: two HDMI resyncs); an exit or an error clears it; an equal mode is not asked for again.

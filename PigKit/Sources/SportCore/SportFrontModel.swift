@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// C-R (#21, D-39): the Sport front page's data and its hero (the Sport tab). One per signed-in session, owned by
 /// BrowseModel. Loaded when the page opens, then every 20 s while a game is under way or

@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PlayerUI
+@testable import SportCore
+@testable import SportUI
 
 /// #433 (1.19.0, FIXES items 16 + 17): the All live games and Upcoming pop-ups drew two different filter drop-downs
 /// (`SportHomeListPills`: plain words, no ✓; Upcoming's own `filterMenu`: ✓, a capsule on the iPad), and the pop-up said

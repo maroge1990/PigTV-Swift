@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 /// #232 (D-66): the Top Shelf carousel of live games. The games come from the Sport front page's answer (followed
 /// teams' games first, then the other live games of the followed leagues, at most ten); scores follow the account's Hide

@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed boards "AgreedPhone", "AgreedPhoneF1", "AgreedPhoneCricket",
 // "AgreedIPadP"): the follow cards at the top of the iPhone's Sport front page (and of an iPad in portrait, widened). One

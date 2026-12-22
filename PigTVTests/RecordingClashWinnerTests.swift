@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 /// #12 (D-42, server 0410–0415), maroge1990/PigTV#200: who wins a recording clash. A schedule that loses carries
 /// `beatenBy` and says why it waits; the winner says it records; a `team` rule ("Record every game", 0414) reads with

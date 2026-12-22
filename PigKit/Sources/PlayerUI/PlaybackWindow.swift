@@ -1,5 +1,7 @@
 import SwiftUI
 import Combine
+import PigBase
+import RecordingsCore
 
 // iPhone/iPad full-screen playback support: forced landscape on iPhone and
 // Picture in Picture state. Nothing here exists on tvOS.

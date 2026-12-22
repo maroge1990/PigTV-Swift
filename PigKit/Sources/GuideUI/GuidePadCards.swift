@@ -1,4 +1,11 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import RecordingsCore
+import RecordingsUI
+import SportCore
+import SportUI
 
 // 1.9.0 (iPad parity, part 2; SPEC-1.9.0 G1, G2): the iPad's programme card and channel card, centred over the dimmed page
 // (A2, `PadCard`). The programme card is the one programme details pop-up on the iPad (the Guide, Search and the channel

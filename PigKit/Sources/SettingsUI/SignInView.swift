@@ -1,4 +1,11 @@
 import SwiftUI
+import GuideUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 // Sign in (D-44 batch 6, R5-SignIn-*): first the server, then two big tiles: Pair with browser (recommended) and
 // Username and password. Pairing shows its code; the password tile opens the two fields.
