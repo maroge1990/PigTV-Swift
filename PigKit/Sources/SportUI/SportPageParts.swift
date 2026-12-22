@@ -117,13 +117,17 @@ extension View {
 }
 
 /// The star before a followed name.
-struct SportFollowStar: View {
-    let followed: Bool
-    var body: some View {
+package struct SportFollowStar: View {
+    package let followed: Bool
+    package var body: some View {
         if followed {
             Image(systemName: "star.fill").font(SportPageMetrics.rowDetail).foregroundStyle(Color.pigAccentText)
                 .accessibilityLabel("Following")
         }
+    }
+
+    package init(followed: Bool) {
+        self.followed = followed
     }
 }
 

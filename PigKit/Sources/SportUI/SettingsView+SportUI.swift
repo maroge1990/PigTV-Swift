@@ -1,36 +1,36 @@
 import SwiftUI
 import Combine
 
-nonisolated enum SettingsMetrics {
+nonisolated package enum SettingsMetrics {
     #if os(tvOS)
-    static let menuWidth: CGFloat = 460
+    package static let menuWidth: CGFloat = 460
     /// What a focused first row may draw over the page's top (its lift and ring) before the fade under the tab bar.
-    static let barClearance: CGFloat = 22
-    static let columnSpacing: CGFloat = 40
-    static let menuSpacing: CGFloat = 10
-    static let menuPadding = EdgeInsets(top: 8, leading: 12, bottom: 24, trailing: 12)
-    static let rowPadding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
-    static let icon: CGFloat = 30
-    static let pageWidth: CGFloat = 1100
+    package static let barClearance: CGFloat = 22
+    package static let columnSpacing: CGFloat = 40
+    package static let menuSpacing: CGFloat = 10
+    package static let menuPadding = EdgeInsets(top: 8, leading: 12, bottom: 24, trailing: 12)
+    package static let rowPadding = EdgeInsets(top: 16, leading: 22, bottom: 16, trailing: 22)
+    package static let icon: CGFloat = 30
+    package static let pageWidth: CGFloat = 1100
     /// #447 (1.20.1): Settings › Sport's page (its tiles and favourites grids); on the Apple TV as wide as any page.
-    static let widePageWidth: CGFloat = pageWidth
-    static let pagePadding: CGFloat = 8
-    static let confirmSpacing: CGFloat = 18
-    static let confirmPadding = EdgeInsets(top: 26, leading: 28, bottom: 26, trailing: 28)
+    package static let widePageWidth: CGFloat = pageWidth
+    package static let pagePadding: CGFloat = 8
+    package static let confirmSpacing: CGFloat = 18
+    package static let confirmPadding = EdgeInsets(top: 26, leading: 28, bottom: 26, trailing: 28)
     #else
-    static let menuWidth: CGFloat = 280
-    static let columnSpacing: CGFloat = 12
-    static let menuSpacing: CGFloat = 8
-    static let menuPadding = EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 4)
-    static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-    static let icon: CGFloat = 20
-    static let pageWidth: CGFloat = 680
+    package static let menuWidth: CGFloat = 280
+    package static let columnSpacing: CGFloat = 12
+    package static let menuSpacing: CGFloat = 8
+    package static let menuPadding = EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 4)
+    package static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+    package static let icon: CGFloat = 20
+    package static let pageWidth: CGFloat = 680
     /// #447 (1.20.1): Settings › Sport (its tiles and favourites grids) fills the detail column up to this (a 13-inch
     /// landscape's is about 1060); pages of text rows (toggles) keep `pageWidth`.
-    static let widePageWidth: CGFloat = 1040
-    static let pagePadding: CGFloat = 20
-    static let confirmSpacing: CGFloat = 12
-    static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
+    package static let widePageWidth: CGFloat = 1040
+    package static let pagePadding: CGFloat = 20
+    package static let confirmSpacing: CGFloat = 12
+    package static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
     #endif
 }
 
@@ -38,21 +38,21 @@ private struct SettingsFocusIntoPageKey: EnvironmentKey { static let defaultValu
 
 /// #438 (1.20.0 Mac gate): an Apple TV Settings page holds the focus while true (a Sport tile lifted to move): the menu
 /// beside it takes none, so a direction the page does not use never moves focus to the menu, whose focus closes the page.
-struct SettingsFocusHold {
-    let hold: @MainActor (Bool) -> Void
+package struct SettingsFocusHold {
+    package let hold: @MainActor (Bool) -> Void
 }
 
 private struct SettingsFocusHoldKey: EnvironmentKey { static let defaultValue: SettingsFocusHold? = nil }
 
 extension EnvironmentValues {
     /// #279: non-zero while a press on the Apple TV's Settings menu asks the opened page to take focus.
-    var settingsFocusIntoPage: Int {
+    package var settingsFocusIntoPage: Int {
         get { self[SettingsFocusIntoPageKey.self] }
         set { self[SettingsFocusIntoPageKey.self] = newValue }
     }
 
     /// #438: set beside the Apple TV's Settings menu; nil elsewhere.
-    var settingsHoldFocus: SettingsFocusHold? {
+    package var settingsHoldFocus: SettingsFocusHold? {
         get { self[SettingsFocusHoldKey.self] }
         set { self[SettingsFocusHoldKey.self] = newValue }
     }
@@ -82,7 +82,7 @@ private struct SettingsFirstFocus: ViewModifier {
 extension View {
     /// Marks a Settings page's first control (#279): it takes focus when a press opens the page on the television.
     @ViewBuilder
-    func settingsFirstFocus(_ isFirst: Bool = true) -> some View {
+    package func settingsFirstFocus(_ isFirst: Bool = true) -> some View {
         #if os(tvOS)
         if isFirst { modifier(SettingsFirstFocus()) } else { self }
         #else
@@ -91,36 +91,36 @@ extension View {
     }
 }
 
-nonisolated enum SettingsType {
+nonisolated package enum SettingsType {
     #if os(tvOS)
-    static let menuTitle: Font = .system(size: PigType.body, weight: .bold)
-    static let menuSummary: Font = .system(size: PigType.caption)
-    static let pageTitle: Font = .system(size: PigType.display, weight: .heavy)
-    static let confirmTitle: Font = .system(size: PigType.cardTitle, weight: .bold)
-    static let confirmBody: Font = .system(size: PigType.secondary)
-    static let footnote: Font = .system(size: PigType.caption)
+    package static let menuTitle: Font = .system(size: PigType.body, weight: .bold)
+    package static let menuSummary: Font = .system(size: PigType.caption)
+    package static let pageTitle: Font = .system(size: PigType.display, weight: .heavy)
+    package static let confirmTitle: Font = .system(size: PigType.cardTitle, weight: .bold)
+    package static let confirmBody: Font = .system(size: PigType.secondary)
+    package static let footnote: Font = .system(size: PigType.caption)
     #else
-    static let menuTitle: Font = .headline
-    static let menuSummary: Font = .footnote
-    static let pageTitle: Font = .title2.bold()
-    static let confirmTitle: Font = .headline
-    static let confirmBody: Font = .subheadline
-    static let footnote: Font = .footnote
+    package static let menuTitle: Font = .headline
+    package static let menuSummary: Font = .footnote
+    package static let pageTitle: Font = .title2.bold()
+    package static let confirmTitle: Font = .headline
+    package static let confirmBody: Font = .subheadline
+    package static let footnote: Font = .footnote
     #endif
 }
 
-struct SettingsPageBody<Content: View>: View {
-    let title: String
-    var showsTitle = true
+package struct SettingsPageBody<Content: View>: View {
+    package let title: String
+    package var showsTitle = true
     /// The page's widest: `SettingsMetrics.pageWidth` (text rows); #447 (1.20.1) `widePageWidth` for Settings › Sport.
-    var maxWidth: CGFloat = SettingsMetrics.pageWidth
+    package var maxWidth: CGFloat = SettingsMetrics.pageWidth
     /// iPad: the room above the Form's first row, so its text sits level with the menu's first row's text (#227).
     /// #456 (1.20.1): 10 for a page that opens with a section heading (Settings › Sport), whose text is centred in a
     /// taller header than a row's.
-    var topMargin: CGFloat = 5
-    @ViewBuilder var content: Content
+    package var topMargin: CGFloat = 5
+    @ViewBuilder package var content: Content
 
-    var body: some View {
+    package var body: some View {
         #if os(tvOS)
         ScrollView {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
@@ -147,12 +147,26 @@ struct SettingsPageBody<Content: View>: View {
             .accessibilityIdentifier("settings.page")
         #endif
     }
+
+    package init(
+        title: String,
+        showsTitle: Bool = true,
+        maxWidth: CGFloat = SettingsMetrics.pageWidth,
+        topMargin: CGFloat = 5,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.showsTitle = showsTitle
+        self.maxWidth = maxWidth
+        self.topMargin = topMargin
+        self.content = content()
+    }
 }
 #if os(iOS)
 extension View {
     /// A page pushed inside Settings: on the iPhone the page canvas, like the menu's pages; on the iPad, beside the menu,
     /// clear over the one backdrop behind both columns (#317, Mark: the right-hand side has no background of its own).
-    func settingsPushedPage() -> some View { modifier(SettingsPushedPage()) }
+    package func settingsPushedPage() -> some View { modifier(SettingsPushedPage()) }
 }
 
 private struct SettingsPushedPage: ViewModifier {

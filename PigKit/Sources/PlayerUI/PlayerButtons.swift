@@ -347,9 +347,9 @@ extension BrowseModel {
 
 /// #308 fixture (PIGTV_UI_TEST_START_OVER, `PlayerButtonsTests`): the programme on `channel` at `now` is being recorded
 /// and can be watched from its start: its schedule (status "recording", naming the channel by its item) and the recording.
-@MainActor enum PlayerButtonsFixture {
+@MainActor package enum PlayerButtonsFixture {
     @discardableResult
-    static func recordNow(_ channel: Channel, in browse: BrowseModel, at now: Date = Date(), watchLive: Bool = true) -> Recording? {
+    package static func recordNow(_ channel: Channel, in browse: BrowseModel, at now: Date = Date(), watchLive: Bool = true) -> Recording? {
         guard let row = browse.guideRow(id: channel.id, identityKey: channel.identityKey),
               let programme = GuideNavigation.programme(in: row.programmes, at: now) else { return nil }
         let id = 731

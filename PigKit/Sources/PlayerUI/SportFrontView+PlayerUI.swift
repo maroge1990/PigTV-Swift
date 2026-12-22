@@ -3,25 +3,25 @@ import SwiftUI
 /// A team's badge: its logo (a logo-cache path, as channel logos, through the same cache) or a monogram disc in the
 /// league's colour: without a logo, while it loads, and when it fails (C-R, D-39), never an empty disc.
 /// `disc` (#205): a page's own fallback disc (the NFL page's team colour and abbreviation) in place of the monogram.
-struct SportBadge: View {
-    let name: String
-    let logo: String?
-    let league: String
-    let client: APIClient?
-    var size: CGFloat
-    var disc: (text: String, color: String?)? = nil
+package struct SportBadge: View {
+    package let name: String
+    package let logo: String?
+    package let league: String
+    package let client: APIClient?
+    package var size: CGFloat
+    package var disc: (text: String, color: String?)? = nil
     /// #334: the letters on the monogram disc in place of the name's initials (the player's live games: the team code).
-    var monogram: String? = nil
+    package var monogram: String? = nil
     /// #459 (1.21.0): what the badge sits on; a logo that would vanish there, in the current appearance, gets a subtle
     /// neutral backing (`PigLogoContrast`). Every badge is judged (#425 judged only the Sport home cards').
-    var ground: PigLogoContrast.Ground = .surface
+    package var ground: PigLogoContrast.Ground = .surface
     /// #425 (1.19.0 Codex R1, medium): the card's colour under the badge, as drawn (a team-tinted card's tint and shade
     /// there, `SportCardTint.surface`); nil: `ground`.
-    var surface: PigLogoContrast.RGB? = nil
+    package var surface: PigLogoContrast.RGB? = nil
     /// #448 item 3 (1.20.1): the Sport home cards' and My favourites' chain when there is no team logo (or it fails):
     /// the competition's logo, then our line art for the sport, never initials (`SportBadgeRules.choice`). nil: the
     /// disc or monogram as before (the sport pages).
-    var fallback: SportBadgeFallback? = nil
+    package var fallback: SportBadgeFallback? = nil
     @State private var decoded: DecodedLogo?
     /// The team logo could not be had (none, no address, or the load failed).
     @State private var failed = false
@@ -38,7 +38,7 @@ struct SportBadge: View {
         return fallback.competitionLogo
     }
 
-    var body: some View {
+    package var body: some View {
         let backing = Self.backing(sample, surface: surface, ground: ground, league: league, dark: scheme == .dark)
         let choice = SportBadgeRules.choice(logo: logo, decoded: decoded != nil, failed: failed, fallback: fallback,
                                             competitionDecoded: competition != nil, competitionFailed: competitionFailed)
@@ -107,7 +107,7 @@ struct SportBadge: View {
     /// #425, #459: the backing a badge (its `sample`) needs: against the card's colour under it (`surface`), else its
     /// ground in this appearance; a league-gradient card is estimated (`SportHomeCardSurface`: the raised surface, or the
     /// surface in light appearance, with the league's colour at about the strength it has beside the badge).
-    static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground,
+    package static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground,
                         league: String, dark: Bool) -> PigLogoContrast.Backing? {
         guard let sample else { return nil }
         if let surface { return PigLogoContrast.backing(sample: sample, card: surface) }
@@ -119,7 +119,7 @@ struct SportBadge: View {
     }
 
     /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).
-    static func leagueCard(_ league: String, dark: Bool) -> PigLogoContrast.RGB? {
+    package static func leagueCard(_ league: String, dark: Bool) -> PigLogoContrast.RGB? {
         let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
         func rgb(_ name: String) -> PigLogoContrast.RGB? {
             guard let colour = UIColor(named: name, in: .main, compatibleWith: traits) else { return nil }
@@ -130,16 +130,46 @@ struct SportBadge: View {
         guard let base = rgb(dark ? "PigRaised" : "PigSurface") else { return nil }
         return PigLogoContrast.leagueCard(rgb(SportFrontText.leagueColorName(league)), base: base)
     }
+
+    package init(
+        name: String,
+        logo: String?,
+        league: String,
+        client: APIClient?,
+        size: CGFloat,
+        disc: (text: String, color: String?)? = nil,
+        monogram: String? = nil,
+        ground: PigLogoContrast.Ground = .surface,
+        surface: PigLogoContrast.RGB? = nil,
+        fallback: SportBadgeFallback? = nil
+    ) {
+        self.name = name
+        self.logo = logo
+        self.league = league
+        self.client = client
+        self.size = size
+        self.disc = disc
+        self.monogram = monogram
+        self.ground = ground
+        self.surface = surface
+        self.fallback = fallback
+    }
 }
 
 /// #448 item 3 (1.20.1): what a badge with no team logo draws instead: the competition's logo (a logo-cache path, the
 /// league's `cachedCompetitionLogo`) up to `wide` badges wide, else our line art for `sport` (a sport with a drawing,
 /// `SportLineArtRules.sport`).
-nonisolated struct SportBadgeFallback: Equatable, Sendable {
-    var competitionLogo: String?
-    var sport: String?
+nonisolated package struct SportBadgeFallback: Equatable, Sendable {
+    package var competitionLogo: String?
+    package var sport: String?
     /// How many badges wide the competition's logo may be (Board E: 1.6 on a card; 1 where the slot is square).
-    var wide: Double = 1.6
+    package var wide: Double = 1.6
+
+    package init(competitionLogo: String? = nil, sport: String? = nil, wide: Double = 1.6) {
+        self.competitionLogo = competitionLogo
+        self.sport = sport
+        self.wide = wide
+    }
 }
 
 /// #448 item 3: the badge's one fallback chain, pure (SportHomeRulesTests): team logo, then the competition's logo,

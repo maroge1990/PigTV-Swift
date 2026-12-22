@@ -6,36 +6,36 @@ import Combine
 /// shared by every sport page. Loaded when the page opens and every 60 s while it is on screen (30 s while a game is
 /// on: the server keeps ESPN's answer 2 min then, so a reload moves the score and clock).
 @MainActor
-final class NFLPageModel: ObservableObject {
-    static let refreshInterval: Duration = .seconds(60)
-    static let liveRefreshInterval: Duration = .seconds(30)
+final package class NFLPageModel: ObservableObject {
+    package static let refreshInterval: Duration = .seconds(60)
+    package static let liveRefreshInterval: Duration = .seconds(30)
 
-    @Published private(set) var page: NFLPage?
-    @Published private(set) var loaded = false
-    @Published private(set) var error: String?
+    @Published private(set) package var page: NFLPage?
+    @Published private(set) package var loaded = false
+    @Published private(set) package var error: String?
     /// #280: the last refresh failed (or answered "not ready yet") while a page was on screen; when the page shown came.
-    @Published private(set) var stale = false
-    @Published private(set) var updatedAt: Date?
+    @Published private(set) package var stale = false
+    @Published private(set) package var updatedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) var schedule: RefreshSchedule?
+    @Published private(set) package var schedule: RefreshSchedule?
     /// Round 50: the strip's chosen period (`?period=<key>`); nil: the server's current one.
-    @Published private(set) var period: String?
+    @Published private(set) package var period: String?
     /// H2: the period of the page shown (nil: the server's current one), committed with the page.
-    @Published private(set) var shownPeriod: String?
+    @Published private(set) package var shownPeriod: String?
     /// Round 2 M1: the last request (in flight, failed), apart from the committed period.
-    @Published private(set) var request = SportPeriodRequest()
+    @Published private(set) package var request = SportPeriodRequest()
     private var generation = 0
-    var isFixture = false
-    let client: APIClient
+    package var isFixture = false
+    package let client: APIClient
     private var inFlight: Task<Void, Never>?
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
-    var hasLiveGame: Bool { page?.weeks.contains { $0.games.contains { $0.status == .live } } == true }
+    package var hasLiveGame: Bool { page?.weeks.contains { $0.games.contains { $0.status == .live } } == true }
 
     /// #280: what the page shows (`label`: its name on screen). `available: false` with nothing on screen is the honest
     /// "not available right now", never a spinner; empty is no weeks.
-    func state(label: String) -> PageState {
+    package func state(label: String) -> PageState {
         if let page {
             if !page.available { return .failed(PageWords.leagueNotAvailable(label)) }
             if page.weeks.isEmpty { return stale ? .emptyStale(since: updatedAt) : .empty }
@@ -45,7 +45,7 @@ final class NFLPageModel: ObservableObject {
                             failure: PageWords.leagueFailed(label))
     }
 
-    func load() async {
+    package func load() async {
         if let inFlight { await inFlight.value; return }
         #if DEBUG
         if holdsLoading { return }
@@ -68,7 +68,7 @@ final class NFLPageModel: ObservableObject {
     }
 
     /// Round 50: another strip period (the server answers that one period only); the page shown stays until it comes.
-    func select(period key: String?, preferences: F1PageModel?) async {
+    package func select(period key: String?, preferences: F1PageModel?) async {
         guard key != period else { return }
         period = key
         // A fixture answers at once with the page it holds (all its weeks): the period is committed with it.
@@ -78,13 +78,13 @@ final class NFLPageModel: ObservableObject {
 
     /// H2: a new request: the period it asks for and its generation. Only the newest request's answer publishes, so a
     /// late answer for an earlier week (or an earlier poll) never replaces a newer one.
-    func begin() -> SportRequestTicket {
+    package func begin() -> SportRequestTicket {
         generation += 1
         request = .asked(period)
         return SportRequestTicket(generation: generation, period: period)
     }
 
-    func publish(_ result: Result<NFLPage, Error>?, ticket: SportRequestTicket) {
+    package func publish(_ result: Result<NFLPage, Error>?, ticket: SportRequestTicket) {
         guard generation == ticket.generation else { return }
         request = request.answered(ok: SportPeriodRequest.outcome(result) { $0.available })
         switch result {
@@ -112,7 +112,7 @@ final class NFLPageModel: ObservableObject {
     /// The page and the household's preferences (#185: spoiler-free switched on elsewhere reaches an open page). Apple 90
     /// (Codex round 1, high): the answer is fetched alongside the preferences but published only once they have
     /// answered; a failed preferences request leaves the choice unknown, and the scores hidden.
-    func refresh(preferences: F1PageModel?) async {
+    package func refresh(preferences: F1PageModel?) async {
         #if DEBUG
         if holdsLoading { return }
         #endif
@@ -125,7 +125,7 @@ final class NFLPageModel: ObservableObject {
 
     /// Refreshes now, then again on the interval until the calling task is cancelled (the page went away). The page
     /// (re)appearing forgets the household's spoiler choice until it is answered again.
-    func keepFresh(preferences: F1PageModel? = nil) async {
+    package func keepFresh(preferences: F1PageModel? = nil) async {
         preferences?.invalidatePreferences()
         await refresh(preferences: preferences)
         while !Task.isCancelled {
@@ -138,11 +138,11 @@ final class NFLPageModel: ObservableObject {
 
     #if DEBUG
     /// #280: a fixture that stays loading.
-    var holdsLoading = false
+    package var holdsLoading = false
 
     /// #280 (`PIGTV_UI_TEST_LEAGUE_STATE`): the page in one of its states for the simulator and UI tests: `loading`,
     /// `failed`, `unavailable` (the server's `available: false`), `empty`, `stale` (the fixture's page, its refresh failed).
-    func setFixtureState(_ state: String) {
+    package func setFixtureState(_ state: String) {
         isFixture = true
         switch state {
         case "loading": holdsLoading = true; page = nil; loaded = false
@@ -154,7 +154,7 @@ final class NFLPageModel: ObservableObject {
         }
     }
 
-    func setFixture(_ page: NFLPage) {
+    package func setFixture(_ page: NFLPage) {
         isFixture = true
         self.page = page
         loaded = true

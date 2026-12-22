@@ -6,14 +6,14 @@ import Foundation
 /// the outside play is what happens next. Before, the step was held by the close's own task, so the outside play's
 /// close (already under way, so it did nothing) could not stop it opening a card or page over the new play.
 @MainActor
-final class ProgrammeMenuClose {
+final package class ProgrammeMenuClose {
     /// A close is playing (or has played): no other close and no other item.
-    private(set) var closing = false
+    private(set) package var closing = false
     private var next: (@MainActor () -> Void)?
 
     /// Starts the close with the step to run after it. False when a close is already playing (that one wins: `then`
     /// is not kept).
-    func begin(then: (@MainActor () -> Void)?) -> Bool {
+    package func begin(then: (@MainActor () -> Void)?) -> Bool {
         guard !closing else { return false }
         closing = true
         next = then
@@ -21,12 +21,12 @@ final class ProgrammeMenuClose {
     }
 
     /// An outside play: the queued step never runs.
-    func dropPending() {
+    package func dropPending() {
         next = nil
     }
 
     /// The close has played: the queued step, at most once.
-    func finish() -> (@MainActor () -> Void)? {
+    package func finish() -> (@MainActor () -> Void)? {
         defer { next = nil }
         return next
     }
