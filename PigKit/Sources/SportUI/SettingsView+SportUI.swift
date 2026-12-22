@@ -24,13 +24,17 @@ nonisolated package enum SettingsMetrics {
     package static let menuWidth: CGFloat = 280
     package static let columnSpacing: CGFloat = 12
     package static let menuSpacing: CGFloat = 8
-    package static let menuPadding = EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 4)
+    /// The top is the page's own (`SettingsPageBody`), so the list starts level with the content beside it. The leading edge
+    /// is `menuLeading`: the page's margin.
+    package static let menuPadding = EdgeInsets(top: 5, leading: 0, bottom: 20, trailing: 4)
+    /// The page's margin (`PadMetrics.margin`: 24 on a 13-inch iPad, where 20 left the list 4 pt off the page's edge).
+    package static func menuLeading(margin: Double) -> CGFloat { CGFloat(margin) }
     package static let rowPadding = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
     package static let icon: CGFloat = 20
-    package static let pageWidth: CGFloat = 680
-    /// #447 (1.20.1): Settings › Sport (its tiles and favourites grids) fills the detail column up to this (a 13-inch
-    /// landscape's is about 1060); pages of text rows (toggles) keep `pageWidth`.
-    package static let widePageWidth: CGFloat = 1040
+    /// Mark, 22 Dec 2026 ("Full width, short rows side by side"): every iPad page reaches TV Guide's right edge; short rows
+    /// go two across (`SettingsPadGrid`). They were three widths: 680, 1040 and the whole column.
+    package static let pageWidth: CGFloat = .infinity
+    package static let widePageWidth: CGFloat = pageWidth
     package static let pagePadding: CGFloat = 20
     package static let confirmSpacing: CGFloat = 12
     package static let confirmPadding = EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
@@ -131,7 +135,7 @@ package struct SettingsPageBody<Content: View>: View {
         #if os(tvOS)
         ScrollView {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
-                if showsTitle { Text(title).font(SettingsType.pageTitle).accessibilityAddTraits(.isHeader) }
+                // N12: no title drawn, as Settings › Sport and the summaries: the selected menu row already says it.
                 content
             }
             .frame(maxWidth: maxWidth, alignment: .leading)
@@ -170,7 +174,81 @@ package struct SettingsPageBody<Content: View>: View {
     }
 }
 #if os(iOS)
+/// Mark, 22 Dec 2026: iPad Settings' short rows, two side by side where the page is wide enough, one column on an upright
+/// iPad. One clear Form row: each cell draws its own card (`settingsPadCard`).
+package struct SettingsPadGrid<Content: View>: View {
+    @ViewBuilder package let content: Content
+    @State private var width: CGFloat = 0
+
+    package var body: some View {
+        let columns = SettingsPadColumns.count(width: Double(width))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SettingsPadColumns.gap, alignment: .top), count: columns),
+                  alignment: .leading, spacing: CGFloat(PadMetrics.gap)) { content }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+    }
+
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+}
+
+nonisolated package enum SettingsPadColumns {
+    /// Between the 13-inch iPad's upright page (about 690) and the smallest iPad's on its side (about 800).
+    package static let wide: Double = 740
+    /// TV Guide's columns' gap and row height.
+    package static let gap: CGFloat = 12
+    package static let rowHeight: CGFloat = 52
+    package static func count(width: Double) -> Int { width >= wide ? 2 : 1 }
+}
+
+/// A label and its value in a `SettingsPadGrid` card.
+package struct SettingsPadValueRow: View {
+    let title: String
+    let value: String
+    var monospaced = false
+
+    package var body: some View {
+        // A long server address or large text: the value goes under its label, whole.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PigSpacing.m) {
+                label
+                Spacer(minLength: PigSpacing.s)
+                worth.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                label
+                worth.fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PigSpacing.s)
+        }
+        .frame(minHeight: SettingsPadColumns.rowHeight)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var label: some View { Text(title).foregroundStyle(Color.pigText) }
+    private var worth: some View {
+        Text(value).fontDesign(monospaced ? .monospaced : nil).foregroundStyle(Color.pigSecondary)
+    }
+
+    package init(_ title: String, value: String, monospaced: Bool = false) {
+        self.title = title
+        self.value = value
+        self.monospaced = monospaced
+    }
+}
+
 extension View {
+    /// A `SettingsPadGrid` cell's card: TV Guide's row (its height, fill and corners).
+    package func settingsPadCard() -> some View {
+        padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: SettingsPadColumns.rowHeight, alignment: .leading)
+            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+    }
+
     /// A page pushed inside Settings: on the iPhone the page canvas, like the menu's pages; on the iPad, beside the menu,
     /// clear over the one backdrop behind both columns (#317, Mark: the right-hand side has no background of its own).
     package func settingsPushedPage() -> some View { modifier(SettingsPushedPage()) }
