@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PlayerCore
 
 /// Recordings on Apple TV and iPad: the featured recording (its art, the kicker, title, line and three buttons), then
 /// "Ready to watch" and its cards.

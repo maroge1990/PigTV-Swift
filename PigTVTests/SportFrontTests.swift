@@ -1,5 +1,9 @@
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 // C-R (#21, D-39, Apple 89): the Sport front page. `sport-front-0381.json` is the server's own answer (server 0381's
 // `/api/sports/front` over its fixtures: F1 next, one NFL game live (the followed Packers), one NBA game live, a guide

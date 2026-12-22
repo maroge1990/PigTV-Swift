@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 nonisolated package enum ChannelGrouping {
     /// The name with its quality words removed (UHD, FHD, HD, SD, HDR, 4K, 1080p50, 720p, 50fps, superscript ᵁᴴᴰ …),

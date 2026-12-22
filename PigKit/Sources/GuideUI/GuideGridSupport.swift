@@ -1,4 +1,7 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import SportUI
 
 // The guide grid's collection view and its scroll animator (split out of GuideGridView.swift in build 39).
 

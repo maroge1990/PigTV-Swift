@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import RecordingsCore
+@testable import SportCore
+@testable import SportUI
 
 /// #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season, paged. The page loader (first
 /// page, next by cursor, stop at null, dedupe across pages, a new query starts again, 404 or no flag keeps today's

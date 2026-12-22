@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import RecordingsUI
+import SportCore
+import SportUI
 
 /// 1.12.0 (Codex R1 #11 follow-up, S17 "Quality, not channel"): the Guide's "Watch on" chooser for a live event carried
 /// by several channels, as a pop-up card of the shared ✓-list rows (the Record pop-up's Quality page, the player's Quality

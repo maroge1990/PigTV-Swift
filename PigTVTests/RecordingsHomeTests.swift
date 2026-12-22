@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// D-44 batch 5 (Apple 119): what the Recordings tab draws: the featured recording, the cards, Coming up, and the
 /// teams of a game recording.

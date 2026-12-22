@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 // #280 (brand 1.8 §14), the pages after Sport: the TV Guide (and Search, which looks through it), Recordings, Scheduled,
 // Settings › Sport and Sign in. Each page model says which of its four states the page is in (`PageState`) and the page

@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // sport-followed-redesign (8 Dec 2026, agreed boards "AgreedPhone" and "AgreedIPadP"): the iPhone's Sport front page
 // (and an iPad's in portrait). Its follow cards say how far into a partly watched recording this login is, show the

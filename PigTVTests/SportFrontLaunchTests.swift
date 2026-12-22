@@ -1,6 +1,8 @@
 import Combine
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 /// A server whose preferences and front page answers each wait `delay` and answer `status`, recording when each request
 /// started and finished.

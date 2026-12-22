@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import SportCore
 
 // Resume position: server vs local source, the Resume / Start over question
 // and when a position is worth saving.

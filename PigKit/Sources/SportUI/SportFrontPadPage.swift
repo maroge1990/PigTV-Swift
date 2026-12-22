@@ -1,4 +1,7 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
 
 // 1.8.0 (iPad parity, SPEC-1.8.0 A3): the iPad's Sport tab has no header row; the pig is on the tab line (`SportPadPig`,
 // drawn by `SportFrontView`), centred on the tab bar the probe finds.

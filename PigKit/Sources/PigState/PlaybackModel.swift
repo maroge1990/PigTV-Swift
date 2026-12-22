@@ -1,6 +1,9 @@
 import Foundation
 import AVKit
 import Combine
+import PigBase
+import PlayerCore
+import SportCore
 
 @MainActor
 final package class PlaybackModel: ObservableObject, Identifiable {

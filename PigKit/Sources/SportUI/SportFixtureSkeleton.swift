@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
 
 /// The fixture skeleton's choices. Pure.
 nonisolated enum SportFixtureSkeletonRules {

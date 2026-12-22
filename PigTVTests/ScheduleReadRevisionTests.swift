@@ -1,6 +1,8 @@
 import XCTest
 import Combine
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // Codex sign-off of #347 (medium): the card still listed a cancellation the cached list had already dropped. The page
 // waits for a list read after it opened; an identical answer moved only an unpublished field, so the open page was not

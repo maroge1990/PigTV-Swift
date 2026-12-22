@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 // C-A: channel numbers are decoded when present and shown, and iOS "Go to
 // number" looks a number up in the zap list first, then the guide.

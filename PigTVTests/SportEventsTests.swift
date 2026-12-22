@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // D-43 (Apple 99, parts E and F): the C-V pages from `sport-pages-d43.json` (the server's golden answers, trimmed and
 // extended). UFC (V2-UFC-1): the main card and the prelims as two lists, each finished bout with its winner, round and

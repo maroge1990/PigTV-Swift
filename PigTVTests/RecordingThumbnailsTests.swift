@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PlayerCore
 
 // #378: the recording scrub previews' manifest (`GET recordings/{id}/thumbnails`) and where each still sits in its
 // sprite sheets.

@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // Round 50 (9 Dec 2026, boards R50TvTennis, R50TvGolf): tennis and golf in the sport skeleton, and the full-list screens of
 // the event pages (rule 51: golf's whole field, a fight night's bouts, a tennis event's matches). Tennis: the strip is
