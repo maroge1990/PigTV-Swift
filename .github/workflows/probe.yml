@@ -31,83 +31,37 @@ jobs:
             grep -E "error:" build.log | sort -u | head -20 || true
             python3 .github/scripts/test-times.py "$1" "$1.xcresult" || tail -40 build.log
           }
-          # Why the hosted tests' reader misses a name the tree holds: with and without the Undo toast over the page, read
-          # from the first moment or only once it has settled, each object's name read both ways.
-          IMPORTS="$(grep -hE '^(@testable )?import' PigTVTests/RecordingsJourneyRulesTests.swift PigTVTests/Support/HostedScreen.swift | sort -u)"
-          { echo "$IMPORTS"; cat <<'SWIFT'
-          @MainActor
-          final class ReaderTests: XCTestCase {
-              func testReader() async throws {
-                  for toast in [false, true] {
-                      for early in [false, true] {
-                          let app = AppModel()
-                          app.injectHomeFixture()
-                          let browse = try XCTUnwrap(app.browse)
-                          GuideFixtures.addSchedules(to: browse)
-                          browse.recordingsNavigation.section = .scheduled
-                          let page = RecordingsView(model: browse, presenter: app.presenter).buttonStyle(PigSecondaryButtonStyle())
-                          let screen = try toast
-                              ? HostedScreen(page.overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) })
-                              : HostedScreen(page)
-                          let what = "toast=\(toast) early=\(early)"
-                          var first: Double?
-                          let start = Date()
-                          if early {
-                              while Date().timeIntervalSince(start) < 4 {
-                                  if screen.exists("scheduled.section") { first = Date().timeIntervalSince(start); break }
-                                  try await Task.sleep(for: .milliseconds(50))
-                              }
-                          } else {
-                              try await Task.sleep(for: .seconds(4))
-                          }
-                          print("READER \(what) exists=\(screen.exists("scheduled.section")) after=\(first ?? -1)")
-                          // The reader as it was, letting go of the nodes, and as it is, keeping them.
-                          for keep in [false, true] {
-                              var seen = Set<ObjectIdentifier>(), kept: [NSObject] = [], again = 0, names: [String] = []
-                              func walk(_ object: NSObject) {
-                                  guard seen.insert(ObjectIdentifier(object)).inserted else { again += 1; return }
-                                  if keep { kept.append(object) }
-                                  names.append((object as? UIAccessibilityIdentification)?.accessibilityIdentifier
-                                      ?? (object.responds(to: Selector(("accessibilityIdentifier"))) ? object.value(forKey: "accessibilityIdentifier") as? String : nil) ?? "")
-                                  var children: [NSObject] = []
-                                  if let listed = object.accessibilityElements { children = listed.compactMap { $0 as? NSObject } }
-                                  else {
-                                      let count = object.accessibilityElementCount()
-                                      if count != NSNotFound, count > 0 { children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject } }
-                                  }
-                                  if let view = object as? UIView { children += view.subviews }
-                                  children.forEach(walk)
-                              }
-                              for round in 1...5 {
-                                  seen = []; again = 0; names = []
-                                  walk(screen.window)
-                                  print("READER \(what) keep=\(keep) round=\(round) objects=\(seen.count) again=\(again) section=\(names.contains("scheduled.section"))")
-                              }
-                              _ = kept
-                          }
-                          var seen = Set<ObjectIdentifier>()
-                          func dump(_ object: NSObject, _ depth: Int) {
-                              guard seen.insert(ObjectIdentifier(object)).inserted else { return }
-                              let cast = (object as? UIAccessibilityIdentification).map { $0.accessibilityIdentifier.map { "[" + $0 + "]" } ?? "nil" } ?? "no cast"
-                              let key = object.responds(to: Selector(("accessibilityIdentifier"))) ? object.value(forKey: "accessibilityIdentifier") as? String ?? "nil" : "none"
-                              let view = object as? UIView
-                              print("TREE \(what) \(String(repeating: "  ", count: depth))\(String(describing: type(of: object)).prefix(40)) cast=\(cast) key=\(key) hidden=\(object.accessibilityElementsHidden) view=\(view.map { "\($0.isHidden) \($0.alpha)" } ?? "-")")
-                              var children: [NSObject] = []
-                              if let listed = object.accessibilityElements { children = listed.compactMap { $0 as? NSObject } }
-                              else {
-                                  let count = object.accessibilityElementCount()
-                                  if count != NSNotFound, count > 0 { children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject } }
-                              }
-                              if let view { children += view.subviews }
-                              for child in children { dump(child, depth + 1) }
-                          }
-                          dump(screen.window, 0)
-                          screen.close()
+          # The eight tests themselves, with the reader's failure message carrying each object's class, name both ways and
+          # whether it is a view (changed in this checkout only).
+          python3 - <<'PY'
+          p = "PigTVTests/Support/HostedScreen.swift"
+          t = open(p).read()
+          a = "    var summary: String { "
+          assert a in t
+          t = t.replace(a, """    var tree: String {
+                  var lines: [String] = [], kept: [NSObject] = [], seen = Set<ObjectIdentifier>()
+                  func walk(_ object: NSObject, _ depth: Int) {
+                      guard seen.insert(ObjectIdentifier(object)).inserted else { lines.append("TREE " + String(repeating: "  ", count: depth) + "again \\(type(of: object))"); return }
+                      kept.append(object)
+                      let key = object.responds(to: Selector(("accessibilityIdentifier"))) ? object.value(forKey: "accessibilityIdentifier") as? String ?? "nil" : "none"
+                      let cast = object is UIAccessibilityIdentification
+                      let view = (object as? UIView).map { "hidden=\\($0.isHidden) alpha=\\($0.alpha)" } ?? "node"
+                      lines.append("TREE " + String(repeating: "  ", count: depth) + String(String(describing: type(of: object)).prefix(40)) + " key=\\(key) cast=\\(cast) axhidden=\\(object.accessibilityElementsHidden) \\(view) listed=\\(object.accessibilityElements?.count ?? -1)")
+                      var children: [NSObject] = []
+                      if let listed = object.accessibilityElements { children = listed.compactMap { $0 as? NSObject } }
+                      else {
+                          let count = object.accessibilityElementCount()
+                          if count != NSNotFound, count > 0 { children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject } }
                       }
+                      if let view = object as? UIView { children += view.subviews }
+                      for child in children { walk(child, depth + 1) }
                   }
+                  walk(window, 0)
+                  return withExtendedLifetime(kept) { lines.joined(separator: "\\n") }
               }
-          }
-          SWIFT
-          } > PigTVTests/ReaderTests.swift
-          run reader -only-testing:PigTVTests/ReaderTests
-          grep -oE "(READER|TREE) .*" build.log | cut -c1-260 || true
+
+              var summary: String { print(tree); return """, 1)
+          open(p, "w").write(t)
+          PY
+          run eight -only-testing:PigTVTests/RecordingsJourneyRulesTests
+          grep -oE "TREE .*" build.log | cut -c1-200 | head -160 || true
