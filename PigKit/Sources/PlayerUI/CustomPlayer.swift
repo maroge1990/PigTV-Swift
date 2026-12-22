@@ -610,7 +610,8 @@ package struct CustomPlayerView: View {
                             clock: game.live ? status : nil, caption: game.live ? nil : status,
                             grey: [game.league, game.game.session, channelWords].compactMap { $0 }.filter { !$0.isEmpty }
                                 .joined(separator: " · ")) {
-                qualityBadge
+                // N12: the Quality button beside it already says it.
+                if !buttons().row.contains(.quality) { qualityBadge }
             }
         } else {
             // C-E: once rewound, describe what is on screen, not what is live.
@@ -730,13 +731,13 @@ package struct CustomPlayerView: View {
 
     /// A button on the progress row, rose while the remote is on it.
     private func barPill(_ item: PlayerButton, _ shown: PlayerButtons) -> some View {
-        PlayerBarPill(icon: icon(item), label: label(item),
+        PlayerBarPill(label: label(item),
                       selected: buttonCursor.settled(in: shown).line == .bar && buttonCursor.current(in: shown) == item)
     }
 
     private func icon(_ item: PlayerButton) -> String {
         switch item {
-        case .favourite: return favourite ? "heart.fill" : "heart"
+        case .favourite: return favourite ? "star.fill" : "star"
         case .playPause: return paused ? "play.fill" : "pause.fill"
         default: return PlayerButtonText.icon(item)
         }
