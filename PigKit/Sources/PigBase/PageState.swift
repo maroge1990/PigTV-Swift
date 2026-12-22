@@ -218,6 +218,8 @@ nonisolated package enum PageWords {
     /// The front page with nothing followed. With per-account follows (C-U) the button opens Settings › Sport; an older
     /// server keeps its follows in the web app, so the page says where and has no button.
     package static let followTitle = "Follow a sport to start"
+    /// #489: the Sport home with sports followed and nothing in any column.
+    package static let nothingOnTitle = "Nothing on right now"
     package static let followAction = "Choose your sport"
     package static func followText(settings: Bool) -> String {
         settings ? "Choose the sports, leagues and teams you follow. Their games show here, on every device."

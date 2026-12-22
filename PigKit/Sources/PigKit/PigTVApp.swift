@@ -169,6 +169,33 @@ enum UITestGameLink {
     }
 }
 
+/// #489 (UI tests, DEBUG only): with PIGTV_UI_TEST_FRONT_NEXT_JSON (base64, a second `/front` answer) on the `front` screen,
+/// the Darwin notification `name` replaces the answer on screen with it, as a refresh does: a game goes live or ends while
+/// the page is in use. Without the variable nothing is observed.
+@MainActor
+enum UITestFrontNext {
+    nonisolated static let name = "au.markrogers.PigTV.uiTest.frontNext"
+    private static weak var model: SportFrontModel?
+    private static var observing = false
+
+    static func attach(_ model: SportFrontModel) {
+        guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FRONT_NEXT_JSON"] != nil else { return }
+        self.model = model
+        guard !observing else { return }
+        observing = true
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { UITestFrontNext.deliver() } }
+        }, name as CFString, nil, .deliverImmediately)
+    }
+
+    private static func deliver() {
+        guard let base64 = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FRONT_NEXT_JSON"],
+              let data = Data(base64Encoded: base64),
+              let front = try? JSONDecoder().decode(SportFront.self, from: data) else { return }
+        model?.setFixture(front)
+    }
+}
+
 /// #453 (1.20.1, UI tests, DEBUG only): the Sport fixture's appearance (PIGTV_UI_TEST_APPEARANCE), which the test runner
 /// switches (Dark to Light, and back) with each Darwin notification `name` it posts while PIGTV_UI_TEST_APPEARANCE_SWITCH=1,
 /// as Settings › Appearance switches the app's (`simctl ui appearance` is unsupported here), so a test can switch it with
@@ -227,6 +254,7 @@ private struct SportFrontTestScreen: View {
                       let data = Data(base64Encoded: base64),
                       let front = try? JSONDecoder().decode(SportFront.self, from: data) else { return }
                 browse.sportFront.setFixture(front)
+                UITestFrontNext.attach(browse.sportFront) // #489: PIGTV_UI_TEST_FRONT_NEXT_JSON
                 // C-Z: PIGTV_UI_TEST_BANNERS_JSON gives the front page the server's banners (else they are built from C-R).
                 if let banners = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_BANNERS_JSON"].flatMap({ Data(base64Encoded: $0) })
                     .flatMap({ try? JSONDecoder().decode(SportBanners.self, from: $0) }) {

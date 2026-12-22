@@ -514,41 +514,6 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertNil(query(SportScheduleRules.Filter(sport: nflRow.sport, league: nflRow.competition)), "no team chosen")
     }
 
-    // MARK: Codex R1 (high): Upcoming with an empty near window
-
-    /// Nothing coming up in the next 72 hours: the Sport home asks Following's first page for one item; with cards in
-    /// Coming up it asks nothing (the lane's button is there already).
-    func testAnEmptyNearWindowAsksUpcomingForOneItemOfFollowing() {
-        let probe = SportUpcomingPaging.probe(comingUp: 0)
-        XCTAssertEqual(probe, SportUpcomingQuery(scope: .following, limit: 1))
-        XCTAssertEqual(probe?.items(cursor: nil), [URLQueryItem(name: "scope", value: "following"),
-                                                   URLQueryItem(name: "limit", value: "1")])
-        XCTAssertNil(SportUpcomingPaging.probe(comingUp: 2), "Coming up has cards: nothing asked")
-        XCTAssertTrue(SportUpcomingPaging.holdsLater(Self.page([Self.schedule("a", start: Self.nowMs + 9 * Self.day)])))
-        XCTAssertFalse(SportUpcomingPaging.holdsLater(Self.page([])))
-    }
-
-    /// F1 between race weekends: games live, nothing in the near window, nothing to catch up on, but Upcoming holds the
-    /// season's later games: Coming up is not left out by the sparse layout (#426), keeps its empty words and its button.
-    func testAnEmptyComingUpStaysWithItsButtonWhenUpcomingHoldsLaterGames() {
-        typealias Lane = SportHomeRules.Lane
-        let lanes = SportHomeRules.lanes(catchUp: 0, live: 2, comingUp: 0, rows: 3, later: true)
-        XCTAssertEqual(lanes, [Lane(column: .liveNow, span: 2, limit: 6), Lane(column: .comingUp, span: 1, limit: 3)])
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 2, comingUp: 0, rows: 3),
-                       [Lane(column: .liveNow, span: 3, limit: 9)], "nothing later: Live now fills the page, as 1.19.0")
-        XCTAssertTrue(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 0, rows: 3, later: true).contains { $0.column == .comingUp })
-        XCTAssertTrue(SportHomeRules.lanes(catchUp: 1, live: 0, comingUp: 0, rows: 3, later: true).contains { $0.column == .comingUp })
-        XCTAssertTrue(SportHomeRules.opens(.comingUp, count: 0, later: true), "the empty lane's button opens Upcoming")
-        XCTAssertFalse(SportHomeRules.opens(.comingUp, count: 0, later: false), "nothing later: words only, as 1.19.0")
-        XCTAssertFalse(SportHomeRules.opens(.liveNow, count: 0, later: true))
-        XCTAssertFalse(SportHomeRules.opens(.catchUp, count: 0, later: true))
-        XCTAssertTrue(SportHomeRules.opens(.comingUp, count: 3, later: false))
-        XCTAssertEqual(SportHomeRules.Column.comingUp.emptyWords, "Nothing coming up", "the lane keeps its empty words")
-        XCTAssertFalse(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: true),
-                       "the lanes, not the page's empty state")
-        XCTAssertTrue(SportHomeRules.pageEmpty(frontEmpty: true, catchUp: 0, live: 0, comingUp: 0, later: false))
-    }
-
     // MARK: Codex R2 (medium): a refused cursor's restart outlives the footer's task
 
     /// A server whose first pages after the first one are answered late (and fail while `failRestart`).
@@ -622,54 +587,23 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertFalse(loader.moreFailed)
     }
 
-    // MARK: Codex R2 (high): a probe that failed never hides Upcoming
+    // MARK: Codex R2 (high): an ask that failed never hides Upcoming (the rest in SportHomeColumnsTests)
 
-    private static let probeQuery = SportUpcomingQuery(scope: .following, limit: 1)
-
-    private static func probe(_ fetch: @escaping SportUpcomingLoader.Fetch) async -> SportUpcomingPaging.ProbeAnswer? {
-        await SportUpcomingPaging.probeAnswer(probeQuery, fetch: fetch)
+    private static func ask(_ fetch: @escaping SportUpcomingLoader.Fetch) async -> SportUpcomingPaging.ProbeAnswer? {
+        await SportUpcomingPaging.probeAnswer(SportHomeTopUp.query, fetch: fetch)
     }
 
-    /// A timeout or a 503 says nothing about later games: Coming up and its "All coming up" button stay (R1 hid them,
-    /// and never asked again while the near window stayed empty).
-    func testAFailedProbeKeepsUpcomingsEntry() async {
-        let timedOut = await Self.probe { _, _ in throw URLError(.timedOut) }
+    func testTheHomesAskTellsAFailureFromNothing() async {
+        let timedOut = await Self.ask { _, _ in throw URLError(.timedOut) }
         XCTAssertEqual(timedOut, SportUpcomingPaging.ProbeAnswer.failed)
-        let busy = await Self.probe { _, _ in throw PigTVError.http(503) }
+        let busy = await Self.ask { _, _ in throw PigTVError.http(503) }
         XCTAssertEqual(busy, SportUpcomingPaging.ProbeAnswer.failed)
-        XCTAssertTrue(SportUpcomingPaging.keepsEntry(.failed), "a failure keeps the lane and its button")
-        let cancelled = await Self.probe { _, _ in throw CancellationError() }
-        XCTAssertNil(cancelled, "a cancelled ask leaves the answer to the next probe")
-    }
-
-    /// Only a definite "nothing" hides it: an empty page that is complete, or a 404 (an older server).
-    func testAnEmptyCompleteProbeOrA404HidesUpcomingsEntry() async throws {
-        let empty = await Self.probe { _, _ in Self.page([], complete: true) }
+        let gone = await Self.ask { _, _ in throw PigTVError.http(404) }
+        XCTAssertEqual(gone, SportUpcomingPaging.ProbeAnswer.missing, "an older server")
+        let empty = await Self.ask { _, _ in Self.page([], complete: true) }
         XCTAssertEqual(empty, SportUpcomingPaging.ProbeAnswer.page(Self.page([], complete: true)))
-        XCTAssertFalse(SportUpcomingPaging.keepsEntry(try XCTUnwrap(empty)), "nothing later, for certain")
-        let gone = await Self.probe { _, _ in throw PigTVError.http(404) }
-        XCTAssertEqual(gone, SportUpcomingPaging.ProbeAnswer.missing)
-        XCTAssertFalse(SportUpcomingPaging.keepsEntry(.missing))
-        let later = await Self.probe { _, _ in Self.page([Self.schedule("a", start: Self.nowMs + 9 * Self.day)]) }
-        XCTAssertTrue(SportUpcomingPaging.keepsEntry(try XCTUnwrap(later)))
-    }
-
-    /// An empty page with `complete: false` (a season could not be read): later games may be there, so the entry stays.
-    func testAnEmptyIncompleteProbeKeepsUpcomingsEntry() async throws {
-        let answer = await Self.probe { _, _ in Self.page([], complete: false) }
-        XCTAssertTrue(SportUpcomingPaging.keepsEntry(try XCTUnwrap(answer)))
-    }
-
-    /// Each successful /front refresh while the near window stays empty is a new probe (R1's never changed, so a failed
-    /// probe was never asked again); the same answer is the same probe; cards in Coming up: no probe.
-    func testEachFrontRefreshWithAnEmptyNearWindowProbesAgain() {
-        let first = Date(timeIntervalSince1970: 1_804_197_600)
-        let second = first.addingTimeInterval(60)
-        let before = SportUpcomingPaging.probe(comingUp: 0, refreshedAt: first)
-        XCTAssertEqual(before?.query, Self.probeQuery)
-        XCTAssertEqual(before, SportUpcomingPaging.probe(comingUp: 0, refreshedAt: first), "the same answer: not asked again")
-        XCTAssertNotEqual(before, SportUpcomingPaging.probe(comingUp: 0, refreshedAt: second), "a refresh asks again")
-        XCTAssertNil(SportUpcomingPaging.probe(comingUp: 2, refreshedAt: second), "Coming up has cards: nothing asked")
+        let cancelled = await Self.ask { _, _ in throw CancellationError() }
+        XCTAssertNil(cancelled, "a cancelled ask leaves the answer to the next one")
     }
 
     /// Inside the pop-up a failed first page (with no rows from the near window) offers Try again, which asks again.
