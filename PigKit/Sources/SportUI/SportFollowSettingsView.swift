@@ -196,7 +196,7 @@ package struct SportSettingsSection: View {
                     case .empty:
                         // #280 (E1): Add a sport is its one action.
                         PigEmptyState(title: PageWords.noSportsTitle, text: PageWords.noSportsText,
-                                      action: model.canEdit ? PigStateAction(label: PageWords.addSport, systemImage: "plus") { route = .addSport } : nil,
+                                      action: model.canEdit ? PigStateAction(label: PageWords.addSport) { route = .addSport } : nil,
                                       identifier: "settings.sport.empty")
                     // While a sport moves, only it takes focus (Up and Down move it, not the focus).
                     case .suggestions:

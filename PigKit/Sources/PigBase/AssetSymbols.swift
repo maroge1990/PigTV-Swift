@@ -45,11 +45,13 @@ extension ColorResource {
     nonisolated package static let pigSelection = ColorResource(name: "PigSelection", bundle: .main)
     nonisolated package static let pigShadow = ColorResource(name: "PigShadow", bundle: .main)
     nonisolated package static let pigSuccess = ColorResource(name: "PigSuccess", bundle: .main)
+    nonisolated package static let pigSuccessText = ColorResource(name: "PigSuccessText", bundle: .main)
     nonisolated package static let pigSurface = ColorResource(name: "PigSurface", bundle: .main)
     nonisolated package static let pigSwitchOffEdge = ColorResource(name: "PigSwitchOffEdge", bundle: .main)
     nonisolated package static let pigSwitchOffFill = ColorResource(name: "PigSwitchOffFill", bundle: .main)
     nonisolated package static let pigText = ColorResource(name: "PigText", bundle: .main)
     nonisolated package static let pigWarning = ColorResource(name: "PigWarning", bundle: .main)
+    nonisolated package static let pigWarningText = ColorResource(name: "PigWarningText", bundle: .main)
     nonisolated package static let sportLineArtStroke = ColorResource(name: "SportLineArtStroke", bundle: .main)
 }
 
@@ -90,11 +92,13 @@ extension Color {
     nonisolated package static var pigSelection: Color { Color(.pigSelection) }
     nonisolated package static var pigShadow: Color { Color(.pigShadow) }
     nonisolated package static var pigSuccess: Color { Color(.pigSuccess) }
+    nonisolated package static var pigSuccessText: Color { Color(.pigSuccessText) }
     nonisolated package static var pigSurface: Color { Color(.pigSurface) }
     nonisolated package static var pigSwitchOffEdge: Color { Color(.pigSwitchOffEdge) }
     nonisolated package static var pigSwitchOffFill: Color { Color(.pigSwitchOffFill) }
     nonisolated package static var pigText: Color { Color(.pigText) }
     nonisolated package static var pigWarning: Color { Color(.pigWarning) }
+    nonisolated package static var pigWarningText: Color { Color(.pigWarningText) }
     nonisolated package static var sportLineArtStroke: Color { Color(.sportLineArtStroke) }
 }
 
@@ -135,11 +139,13 @@ extension ShapeStyle where Self == Color {
     nonisolated package static var pigSelection: Color { Color(.pigSelection) }
     nonisolated package static var pigShadow: Color { Color(.pigShadow) }
     nonisolated package static var pigSuccess: Color { Color(.pigSuccess) }
+    nonisolated package static var pigSuccessText: Color { Color(.pigSuccessText) }
     nonisolated package static var pigSurface: Color { Color(.pigSurface) }
     nonisolated package static var pigSwitchOffEdge: Color { Color(.pigSwitchOffEdge) }
     nonisolated package static var pigSwitchOffFill: Color { Color(.pigSwitchOffFill) }
     nonisolated package static var pigText: Color { Color(.pigText) }
     nonisolated package static var pigWarning: Color { Color(.pigWarning) }
+    nonisolated package static var pigWarningText: Color { Color(.pigWarningText) }
     nonisolated package static var sportLineArtStroke: Color { Color(.sportLineArtStroke) }
 }
 
@@ -180,10 +186,12 @@ extension UIColor {
     nonisolated package static var pigSelection: UIColor { UIColor(resource: .pigSelection) }
     nonisolated package static var pigShadow: UIColor { UIColor(resource: .pigShadow) }
     nonisolated package static var pigSuccess: UIColor { UIColor(resource: .pigSuccess) }
+    nonisolated package static var pigSuccessText: UIColor { UIColor(resource: .pigSuccessText) }
     nonisolated package static var pigSurface: UIColor { UIColor(resource: .pigSurface) }
     nonisolated package static var pigSwitchOffEdge: UIColor { UIColor(resource: .pigSwitchOffEdge) }
     nonisolated package static var pigSwitchOffFill: UIColor { UIColor(resource: .pigSwitchOffFill) }
     nonisolated package static var pigText: UIColor { UIColor(resource: .pigText) }
     nonisolated package static var pigWarning: UIColor { UIColor(resource: .pigWarning) }
+    nonisolated package static var pigWarningText: UIColor { UIColor(resource: .pigWarningText) }
     nonisolated package static var sportLineArtStroke: UIColor { UIColor(resource: .sportLineArtStroke) }
 }
