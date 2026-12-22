@@ -205,9 +205,7 @@ nonisolated package enum PlayerGames {
 
     /// The competitor's abbreviation, else the first three letters (or digits) of its name in capitals.
     package static func code(_ team: SportsGame.Competitor) -> String {
-        if let abbreviation = team.abbreviation { return abbreviation }
-        let letters = String(team.name.filter { $0.isLetter || $0.isNumber }.prefix(3)).uppercased()
-        return letters.isEmpty ? "?" : letters
+        SportTeamCode.code(name: team.name, abbreviation: team.abbreviation)
     }
 
     /// A badge without a logo shows the team code ("GB"), as the row does, not the name's initials ("GP").
