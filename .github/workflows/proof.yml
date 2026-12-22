@@ -1,5 +1,5 @@
-# Advisory, on this branch only (never merged, never a gate): every open question about the new tests on one machine per
-# platform, one platform after the other, because GitHub cancels a job that waits 15 minutes for a Mac.
+# Advisory, on this branch only (never merged, never a gate): every open question about the new Apple TV tests on
+# one machine. GitHub cancels a job that waits 15 minutes for a Mac, so each try hands over to the next one then.
 name: Proof
 
 on:
@@ -18,17 +18,65 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
 jobs:
-  tvos:
+  try1:
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - run: bash .github/scripts/proof.sh tvos
-  ios:
-    needs: tvos
-    if: always()
+  try2:
+    needs: try1
+    if: always() && needs.try1.result == 'cancelled'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-      - run: bash .github/scripts/proof.sh ios
+      - run: bash .github/scripts/proof.sh tvos
+  try3:
+    needs: try2
+    if: always() && needs.try2.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  try4:
+    needs: try3
+    if: always() && needs.try3.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  try5:
+    needs: try4
+    if: always() && needs.try4.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  try6:
+    needs: try5
+    if: always() && needs.try5.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  try7:
+    needs: try6
+    if: always() && needs.try6.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  try8:
+    needs: try7
+    if: always() && needs.try7.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
