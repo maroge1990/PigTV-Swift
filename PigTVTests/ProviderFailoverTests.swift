@@ -1,6 +1,10 @@
 import XCTest
 import AVFoundation
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import PlayerUI
+@testable import SportCore
 
 /// Build 36 (multi-provider failover, client side): C-J provider on resolve,
 /// C-K licence reminders, and the renewed recovery allowance, all against

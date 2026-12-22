@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // The Sport front page's rules (sport-followed-redesign, 8 Dec 2026; agreed board "AgreedTV"): what a banner panel says
 // for an event or a session (kicker, title, meta line, its buttons), an event tile's corner dot, result chip and the

@@ -1,5 +1,11 @@
 import SwiftUI
 import Combine
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 /// The sport page's choices. Pure.
 nonisolated enum SportPageRules {

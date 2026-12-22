@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PlayerUI
 
 /// D-65: a sideways row of quality chips kept inside its card. When the chips overflow, the end with chips out of sight
 /// fades (the scroll cue). `inset` is room inside the clip for a focused chip's lift and ring (tvOS); the row gives it back

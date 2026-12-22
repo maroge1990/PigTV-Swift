@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 /// 1.19.0: Settings › Sport's layout metrics (Apple TV and iPad): the focus room of its grids and lists (#422).
 final class SettingsSportLayoutTests: XCTestCase {

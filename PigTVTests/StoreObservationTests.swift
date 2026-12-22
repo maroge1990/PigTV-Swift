@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 /// maroge1990/PigTV#51: each Browse store is @Observable, so a view is re-evaluated by the properties it reads, not by
 /// the rest of its store. Observing an ObservableObject store, every change to it re-evaluated every view holding it:

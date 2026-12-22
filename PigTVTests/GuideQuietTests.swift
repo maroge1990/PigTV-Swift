@@ -1,6 +1,11 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportUI
 
 /// maroge1990/PigTV#360 (speed programme, batch 2): the Guide's quiet paths, on the real views in a window. A focus move
 /// must not re-evaluate GuideView.body (G1); the 30 s clock tick must not either, nor reconfigure cells whose drawing did

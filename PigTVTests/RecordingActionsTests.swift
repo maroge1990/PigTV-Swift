@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SportCore
 
 /// 1.5.0 (recording actions, board RFinal): the words and choices of a recording's actions. Before this build none of
 /// these existed: the banner said Play / Resume with Start again beside it, the player asked where to carry on, nothing

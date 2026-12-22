@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
 
 // maroge1990/PigTV#293 (Codex, Apple 198–203, item 10): every focused control on the television lifts, carries the ring
 // and takes the pink focus fill (the owner's #279 pick, confirmed 14 Nov 2026). Before the fix a surface built with

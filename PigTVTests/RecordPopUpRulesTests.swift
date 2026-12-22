@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import RecordingsCore
+@testable import SportUI
 
 /// 1.12.0 (items 2 and 12, Mark 06:04Z): a game's Record pop-up on the Apple TV has no plan pills (it records this game;
 /// every game of a followed team lives in Settings › Sport), a show keeps its three choices in one row, never cut. Before

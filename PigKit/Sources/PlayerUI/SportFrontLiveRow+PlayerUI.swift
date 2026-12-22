@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
 
 /// 1.4.0 (T3 option A): the competition badge on a row tile: 34 pt tall, 19 pt heavy text, ~10 pt padding, ~8 pt
 /// corners, in the colour of that sport's button below.

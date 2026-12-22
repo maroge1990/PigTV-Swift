@@ -1,5 +1,11 @@
 import Combine
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 #if os(tvOS)
 nonisolated enum GuideCategoryMetrics {
@@ -226,12 +232,12 @@ package struct GuideCategoriesSettingsPage: View {
     }
 
     /// The rows in the order shown: the move's while a row is lifted, else the account's.
-    private func shown(_ categories: [Category]) -> [Category] {
+    private func shown(_ categories: [PigBase.Category]) -> [PigBase.Category] {
         guard let order = reorder?.order else { return categories }
         return GuideCategoryList.reordered(categories, shownOrder: order)
     }
 
-    private func row(_ category: Category, number: Int?) -> some View {
+    private func row(_ category: PigBase.Category, number: Int?) -> some View {
         let lifted = reorder?.moving == category.id
         return Button { press(category) } label: {
             HStack(spacing: PigSpacing.m) {
@@ -263,7 +269,7 @@ package struct GuideCategoriesSettingsPage: View {
         .accessibilityIdentifier("settings.categories.row.\(category.id)")
     }
 
-    private func lift(_ category: Category) {
+    private func lift(_ category: PigBase.Category) {
         guard reorder == nil, !category.hidden, let categories = model.categories else { return }
         let order = shown(categories).filter { !$0.hidden }.map(\.id)
         guard order.count > 1 else { return }
@@ -273,7 +279,7 @@ package struct GuideCategoriesSettingsPage: View {
         focusedRow = category.id
     }
 
-    private func press(_ category: Category) {
+    private func press(_ category: PigBase.Category) {
         guard var current = reorder else { model.toggle(category.id); return }
         switch current.press() {
         case .release:

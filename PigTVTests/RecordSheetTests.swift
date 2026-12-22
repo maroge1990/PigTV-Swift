@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
 
 /// #358 (Mark's final design, 20 Nov 2026; the web's Record window, server 0881–0882): the record page's two rows and the
 /// pages they open. Extra time's words ("Usual", else "2 min early, 8 min late"), its usual values (Finish late 0 for a game
