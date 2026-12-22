@@ -293,7 +293,7 @@ final class SettingsJourneyRulesTests: XCTestCase {
     func testAddFavouriteOpensItsSearch() async throws {
         let screen = try await open(.sport)
         try await press(screen, "settings.sport.favourite.add")
-        try await screen.find("settings.addFavourite.search")
+        try await screen.find(field: "settings.addFavourite.search", "Search")
         XCTAssertEqual(screen.element("settings.addFavourite.title")?.label, "Add favourite")
     }
 
@@ -304,7 +304,7 @@ final class SettingsJourneyRulesTests: XCTestCase {
         try await screen.find("settings.chooseSport.Football", "the sport choice did not open")
         XCTAssertTrue(screen.exists("settings.chooseSport.Cricket"))
         try await press(screen, "settings.chooseSport.Football")
-        try await screen.find("settings.sport.search.field", "Football's name picker did not open")
+        try await screen.find(field: "settings.sport.search.field", "Search teams", "Football's name picker did not open")
     }
 }
 #endif

@@ -121,6 +121,32 @@ final class HostedScreen {
     /// `text` is somewhere on screen, alone or inside a longer label.
     func says(_ text: String) -> Bool { words.contains { $0.contains(text) } }
 
+    /// A text field, by its identifier, or by its prompt or spoken label: tvOS 27.0 gives a test inside the app a text
+    /// field without its identifier (later versions, and UI automation on every version, give it).
+    struct Field { let isEnabled: Bool }
+    func field(_ identifier: String, _ prompt: String) -> Field? {
+        if let named = element(identifier) { return Field(isEnabled: named.isEnabled) }
+        var views: [UIView] = [window]
+        while let view = views.popLast() {
+            if view.isHidden || view.alpha < 0.01 { continue }
+            if let text = view as? UITextField,
+               [text.placeholder, text.attributedPlaceholder?.string, text.accessibilityLabel].contains(prompt) {
+                return Field(isEnabled: text.isEnabled)
+            }
+            views += view.subviews
+        }
+        return elements.first { !$0.isButton && $0.label == prompt }.map { Field(isEnabled: $0.isEnabled) }
+    }
+
+    @discardableResult
+    func find(field identifier: String, _ prompt: String, _ what: String = "", file: StaticString = #filePath,
+              line: UInt = #line) async throws -> Field {
+        try await until("\(what.isEmpty ? "no field" : what) (\(identifier), “\(prompt)”)", file: file, line: line) {
+            field(identifier, prompt) != nil
+        }
+        return try XCTUnwrap(field(identifier, prompt), file: file, line: line)
+    }
+
     func button(_ label: String) -> Element? { elements.first { $0.isButton && $0.label == label } }
 
     /// For a failure's message: what is on screen instead.

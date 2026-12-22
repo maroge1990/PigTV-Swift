@@ -77,19 +77,19 @@ cp -Rp PigKit "$G/PigKit.asis"
 python3 .github/scripts/faults.py plant > "$G/plant.txt" && restore && python3 .github/scripts/journey-faults.py plant >> "$G/plant.txt" && restore ||
   { say "the planted faults no longer fit this code"; cat "$G/plant.txt" | tail -3; FAILED=1; exit 1; }
 
-# 0. The shortest step first: the three simulators are there, the Apple TV build works and its quickest class passes.
+# 0. The shortest step first: the three simulators are there, the Apple TV build works and its unit tests pass once.
 SIMS="$(xcrun simctl list devices available)"
 for d in "$TV" "$PAD" "$PHONE"; do
   name="${d#*name=}"; name="${name%%,*}"
   case "$SIMS" in *"    $name ("*) true ;; *) false ;; esac || { say "NO SIMULATOR: $name"; echo "$SIMS"; FAILED=1; exit 1; }
 done
 build tv "$TV"
-tests trial "$TV" yes -only-testing:PigTVTests/ShellJourneyRulesTests
+tests tv-units-1 "$TV" yes "${UNITS[@]}"
 [ $FAILED = 0 ] || { say "the trial was not clean: stopped"; exit 1; }
 say "trial clean: going on"
 
 # 1. As the app is: the unit tests three times on each device, the journeys twice (the gate that adds them is the third).
-for n in 1 2 3; do tests "tv-units-$n" "$TV" yes "${UNITS[@]}"; done
+for n in 2 3; do tests "tv-units-$n" "$TV" yes "${UNITS[@]}"; done
 for n in 1 2; do tests "tv-journeys-$n" "$TV" yes "${JOURNEYS[@]}"; done
 xcrun simctl shutdown all
 build ios "$PAD"

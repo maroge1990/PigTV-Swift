@@ -39,9 +39,9 @@ final class ShellJourneyRulesTests: XCTestCase {
         let pair = try await screen.find("signin.pair"), password = try await screen.find("signin.password")
         XCTAssertEqual(pair.frame.midY, password.frame.midY, accuracy: 20, "side by side (the focused one is lifted)")
         XCTAssertLessThan(pair.frame.maxX, password.frame.minX, "Pair with browser first")
-        XCTAssertFalse(screen.exists("signin.address"), "the server is step 1, already done")
+        XCTAssertNil(screen.field("signin.address", "Server address"), "the server is step 1, already done")
         try await press(screen, "signin.server.change")
-        try await screen.find("signin.address")
+        try await screen.find(field: "signin.address", "Server address")
         XCTAssertTrue(screen.exists("signin.continue"))
         try await screen.until("the tiles stay") { !screen.exists("signin.pair") }
     }
@@ -50,17 +50,16 @@ final class ShellJourneyRulesTests: XCTestCase {
     func testUsernameAndPasswordOpensItsFields() async throws {
         let screen = try signIn()
         try await press(screen, "signin.password")
-        try await screen.find("signin.username")
-        XCTAssertTrue(screen.exists("signin.passwordField"))
-        for field in ["signin.username", "signin.passwordField"] { // the field style is another area's
-            XCTAssertEqual(screen.element(field)?.isEnabled, true, "\(field) takes no typing")
-        }
+        let username = try await screen.find(field: "signin.username", "Username")
+        let password = try await screen.find(field: "signin.passwordField", "Password")
+        XCTAssertTrue(username.isEnabled, "Username takes no typing") // the field style is another area's
+        XCTAssertTrue(password.isEnabled, "Password takes no typing")
     }
 
     /// SignInUITests.testADifferentServerStartsAtTheServer.
     func testADifferentServerStartsAtTheServer() async throws {
         let screen = try signIn(atServer: true)
-        try await screen.find("signin.address")
+        try await screen.find(field: "signin.address", "Server address")
         XCTAssertTrue(screen.exists("signin.continue"))
         XCTAssertFalse(screen.exists("signin.pair"))
     }
@@ -82,7 +81,7 @@ final class ShellJourneyRulesTests: XCTestCase {
         try await screen.until("the countdown never moved") { (seconds() ?? first) < first }
         XCTAssertTrue(screen.exists("offline.tryNow"))
         try await press(screen, "offline.otherServer")
-        try await screen.find("signin.address", "Sign in should open at the server")
+        try await screen.find(field: "signin.address", "Server address", "Sign in should open at the server")
     }
 }
 #endif
