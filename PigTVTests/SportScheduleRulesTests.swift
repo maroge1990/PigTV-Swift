@@ -234,41 +234,22 @@ final class SportScheduleRulesTests: XCTestCase {
 
     // MARK: Scopes, ordering and filters
 
-    func testFollowingIsTheCardsAndAllEventsAddsGuideEventsNoCardCovers() {
+    /// #458: every row of either scope is a fixture's card. All events also listed the guide's own events that no card
+    /// covered (replays, repeats and shows as games to come); the rules no longer take guide events at all, so the old
+    /// code does not compile against this test.
+    func testBothScopesListOnlyFixtureCards() {
         let start = Self.nowMs + 2 * Self.hour
-        let cards = [Self.game("g2", start: start + 5 * Self.hour, followed: true), Self.game("g1", start: start, followed: true,
-                                                                                               extra: [
-            "events": [["id": "ci-1", "start": start, "end": start + 2 * Self.hour]]])]
-        let events = [Self.event("ci-1", title: "Arsenal v Liverpool", league: "EPL", start: start),
-                      Self.event("ci-2", title: "Netball", league: "Netball", start: start + Self.hour),
-                      Self.event("ci-3", title: "Replay", league: "EPL", start: start + Self.hour, kind: "replay"),
-                      Self.event("ci-4", title: "Earlier", league: "AFL", start: Self.nowMs - Self.hour)]
-        let following = SportScheduleRules.rows(.following, cards: cards, allCards: cards, events: events, context: context,
-                                                mark: { _ in nil }, eventMark: { _ in nil })
-        XCTAssertEqual(following.map(\.id), ["g1", "g2"], "soonest first")
-        let all = SportScheduleRules.rows(.all, cards: cards, allCards: cards, events: events, context: context,
-                                          mark: { _ in nil }, eventMark: { _ in nil })
-        XCTAssertEqual(all.map(\.id), ["g1", "ci-2", "g2"], "the card's own airing once; no replay; nothing started")
-        XCTAssertEqual(all[1].art, .none)
-    }
-
-    /// #458: All events adds a guide event only in one of the household's followed competitions (the front page's
-    /// leagues). Fails before 1.21.0: every guide sport event no card covered was listed (the unfollowed NBA game).
-    func testAllEventsKeepsGuideEventsOnlyInFollowedCompetitions() {
-        let start = Self.nowMs + 2 * Self.hour
-        let cards = [Self.game("g1", start: start, followed: true)]
-        let events = [Self.event("ci-epl", title: "Chelsea v Spurs", league: "EPL", start: start + Self.hour),
-                      Self.event("ci-nba", title: "Lakers v Celtics", league: "NBA", start: start + 2 * Self.hour)]
-        var followedOnly = context
-        followedOnly.followedLeagues = ["EPL"]
-        let all = SportScheduleRules.rows(.all, cards: cards, allCards: cards, events: events, context: followedOnly,
-                                          mark: { _ in nil }, eventMark: { _ in nil })
-        XCTAssertEqual(all.map(\.id), ["g1", "ci-epl"], "the unfollowed competition's event is left out")
-        var none = context
-        none.followedLeagues = []
-        XCTAssertEqual(SportScheduleRules.rows(.all, cards: [], allCards: [], events: events, context: none,
-                                               mark: { _ in nil }, eventMark: { _ in nil }).map(\.id), [],
-                       "no followed competition: no guide event")
+        let cards = [Self.game("g2", start: start + 5 * Self.hour),
+                     Self.game("g1", start: start, followed: true,
+                               extra: ["events": [["id": "ci-1", "start": start, "end": start + 2 * Self.hour]]])]
+        func rows(_ scope: SportScheduleRules.Scope) -> [SportScheduleRules.Row] {
+            SportScheduleRules.rows(scope, cards: cards, context: context, mark: { _ in nil })
+        }
+        XCTAssertEqual(rows(.following).map(\.id), ["g1"], "the followed team's card")
+        XCTAssertEqual(rows(.all).map(\.id), ["g1", "g2"], "every card, soonest first")
+        XCTAssertTrue(rows(.all).allSatisfy { $0.game != nil }, "each row is a fixture's card")
+        XCTAssertTrue(SportScheduleRules.rows(.all, cards: [], context: context, mark: { _ in nil }).isEmpty,
+                      "no fixture: no row")
     }
 
     /// #423 (1.19.0, pack §5.1): Following is the followed teams', drivers' and players' games only; All events drops
@@ -284,16 +265,14 @@ final class SportScheduleRulesTests: XCTestCase {
         let unfollowedWeekend = [Self.f1("p1b", "Practice 1", start: start + 14 * 24 * Self.hour)]
         let cards = [other, mine] + weekend + unfollowedWeekend
         func rows(_ scope: SportScheduleRules.Scope) -> [SportScheduleRules.Row] {
-            SportScheduleRules.rows(scope, cards: cards, allCards: cards, events: [], context: context,
-                                    mark: { _ in nil }, eventMark: { _ in nil })
+            SportScheduleRules.rows(scope, cards: cards, context: context, mark: { _ in nil })
         }
         let following = rows(.following)
         XCTAssertEqual(following.map(\.id), ["g1", "p1"], "the followed team's game and the weekend with a followed driver")
         XCTAssertEqual(following.last?.sessions.map(\.name), ["Practice 1", "Qualifying"], "the weekend keeps every session")
         XCTAssertTrue(following.allSatisfy(\.followed), "each carries the star")
         XCTAssertEqual(rows(.all).map(\.id), ["g1", "g2", "p1", "p1b"], "All events: every card to come")
-        let none = SportScheduleRules.rows(.following, cards: [other], allCards: [other], events: [], context: context,
-                                           mark: { _ in nil }, eventMark: { _ in nil })
+        let none = SportScheduleRules.rows(.following, cards: [other], context: context, mark: { _ in nil })
         XCTAssertTrue(none.isEmpty, "nothing followed: an empty Following (the words and the All events switch)")
     }
 
