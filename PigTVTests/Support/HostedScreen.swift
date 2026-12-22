@@ -74,14 +74,17 @@ final class HostedScreen {
     /// Everything on the screen, front to back in the tree's order. Hidden views are left out.
     var elements: [Element] {
         var seen = Set<ObjectIdentifier>()
+        // SwiftUI makes its nodes as they are asked for: one let go during the walk can leave its address to the next, which
+        // would then count as seen. Each is kept until the walk ends.
+        var kept: [NSObject] = []
         var found: [Element] = []
         func visit(_ object: NSObject) {
             guard seen.insert(ObjectIdentifier(object)).inserted else { return }
+            kept.append(object)
             if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return }
             if object.accessibilityElementsHidden { return }
-            let identifier = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier
-                ?? (object.responds(to: Selector(("accessibilityIdentifier")))
-                    ? object.value(forKey: "accessibilityIdentifier") as? String : nil) ?? ""
+            let identifier = object.responds(to: Selector(("accessibilityIdentifier")))
+                ? object.value(forKey: "accessibilityIdentifier") as? String ?? "" : ""
             let label = object.accessibilityLabel ?? ""
             if !identifier.isEmpty || object.isAccessibilityElement {
                 let traits = object.accessibilityTraits
@@ -102,7 +105,7 @@ final class HostedScreen {
             children.forEach(visit)
         }
         visit(window)
-        return found
+        return withExtendedLifetime(kept) { found }
     }
 
     func element(_ identifier: String) -> Element? { elements.first { $0.identifier == identifier } }
