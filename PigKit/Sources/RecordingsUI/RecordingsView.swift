@@ -192,7 +192,7 @@ package struct RecordingsView: View {
         // Also when the downloads list could not be read (Codex round 8 of #374): its page says why.
         if let scope = RecordingDownloads.scope(model.client),
            RecordingDownloads.shared.manifestUnreadable || !RecordingDownloads.shared.list(scope: scope).isEmpty {
-            Button { path.append(.downloads) } label: { Label("Downloads", systemImage: "arrow.down.circle") }
+            Button { path.append(.downloads) } label: { Text("Downloads") }
                 .accessibilityIdentifier("recordings.downloads")
         }
         #endif
@@ -563,7 +563,7 @@ private struct ComingUpCard: View {
                     Spacer()
                     if clashes > 0 {
                         Text(clashes == 1 ? "1 clash" : "\(clashes) clashes").font(.footnote.weight(.bold))
-                            .foregroundStyle(Color.pigWarning)
+                            .foregroundStyle(Color.pigWarningText)
                     }
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
@@ -641,12 +641,12 @@ private struct RecordingStackCard: View {
                 HStack(spacing: PigSpacing.s) {
                     if item.playLabel != nil {
                         Button { play(false) } label: {
-                            Label(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill").frame(maxWidth: .infinity)
+                            Text(progress.fraction == nil ? "Play" : "Resume").frame(maxWidth: .infinity)
                         }
                         .pigPrimaryButton()
                     } else if canWatchFromStart {
                         Button { play(true) } label: {
-                            Label("Watch from start", systemImage: "play.fill").frame(maxWidth: .infinity)
+                            Text("Watch from start").frame(maxWidth: .infinity)
                         }
                         .pigPrimaryButton()
                     } else if item.isPreparingForPlayback {
