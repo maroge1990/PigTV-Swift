@@ -6,25 +6,25 @@ import Combine
 /// 60 s while it is on screen (the server keeps ESPN's answer 10 min on a race weekend, so a reload is cheap and
 /// moves a session's status and its channels as the guide gains them).
 @MainActor
-final class F1PageModel: ObservableObject {
-    static let refreshInterval: Duration = .seconds(60)
+final package class F1PageModel: ObservableObject {
+    package static let refreshInterval: Duration = .seconds(60)
 
-    @Published private(set) var page: F1Page?
-    @Published private(set) var preferences = SportPagePreferences()
+    @Published private(set) package var page: F1Page?
+    @Published private(set) package var preferences = SportPagePreferences()
     /// #162: false until the account's choice is known (a read answered).
-    @Published private(set) var preferencesKnown = false
+    @Published private(set) package var preferencesKnown = false
     /// What the page hides: spoiler-free, or not knowing yet whether it is on.
-    var hidesSpoilers: Bool { !preferencesKnown || preferences.spoilerFree }
+    package var hidesSpoilers: Bool { !preferencesKnown || preferences.spoilerFree }
     /// True once one load has finished.
-    @Published private(set) var loaded = false
-    @Published private(set) var error: String?
+    @Published private(set) package var loaded = false
+    @Published private(set) package var error: String?
     /// #280: the last refresh failed (or answered "not ready yet") while a page was on screen; when the page shown came.
-    @Published private(set) var stale = false
-    @Published private(set) var updatedAt: Date?
+    @Published private(set) package var stale = false
+    @Published private(set) package var updatedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) var schedule: RefreshSchedule?
-    var isFixture = false
-    let client: APIClient
+    @Published private(set) package var schedule: RefreshSchedule?
+    package var isFixture = false
+    package let client: APIClient
     private var inFlight: Task<Void, Never>?
     /// Apple 90 (Codex round 2, high): moves on every preferences read and every invalidation; only the latest read applies.
     private var readGeneration = 0
@@ -39,13 +39,13 @@ final class F1PageModel: ObservableObject {
     }
     private var sharedRead: SharedRead?
 
-    init(client: APIClient) {
+    package init(client: APIClient) {
         self.client = client
     }
 
     /// #280: what the Formula 1 page shows. `available: false` with nothing on screen is the honest "not available right
     /// now", never a spinner; empty is an answer with no weekend.
-    func state(label: String = "Formula 1") -> PageState {
+    package func state(label: String = "Formula 1") -> PageState {
         if let page {
             if !page.available { return .failed(PageWords.leagueNotAvailable(label)) }
             if page.weekend == nil { return stale ? .emptyStale(since: updatedAt) : .empty }
@@ -55,7 +55,7 @@ final class F1PageModel: ObservableObject {
                             failure: PageWords.leagueFailed(label))
     }
 
-    func load() async {
+    package func load() async {
         if let inFlight { await inFlight.value; return }
         #if DEBUG
         if holdsLoading { return }
@@ -90,7 +90,7 @@ final class F1PageModel: ObservableObject {
 
     /// Apple 90 (Codex round 1, high): the household's choice is forgotten (spoilers hidden) until a load answers it
     /// again: a sport page reappearing may have been switched to spoiler-free on another device meanwhile.
-    func invalidatePreferences() {
+    package func invalidatePreferences() {
         guard !isFixture else { return }
         readGeneration += 1
         preferencesKnown = false
@@ -98,12 +98,12 @@ final class F1PageModel: ObservableObject {
 
     /// Apple 90 (Codex round 1, high): the preferences again, for a page that publishes scores only after them; a request
     /// that fails leaves the choice unknown, so the scores stay hidden.
-    func revalidatePreferences() async {
+    package func revalidatePreferences() async {
         guard !isFixture else { return }
         if await loadPreferences() == .failed { preferencesKnown = false }
     }
 
-    enum PreferencesRead: Equatable { case answered, failed, superseded }
+    package enum PreferencesRead: Equatable { case answered, failed, superseded }
 
     /// Whether the server answered. Apple 90 (Codex round 2, high): only the latest read counts; one that began before a
     /// newer read or an `invalidatePreferences()` changes nothing when it answers (`superseded`), so a slow old answer
@@ -161,7 +161,7 @@ final class F1PageModel: ObservableObject {
 
     /// Loads now, then every 60 s until the calling task is cancelled (the page went away).
     /// Apple 90 (Codex round 1, high): the page (re)appearing forgets the spoiler choice until the first load answers it.
-    func keepFresh() async {
+    package func keepFresh() async {
         invalidatePreferences()
         await load()
         while !Task.isCancelled {
@@ -173,12 +173,12 @@ final class F1PageModel: ObservableObject {
 
     #if DEBUG
     /// #280: a fixture that stays loading.
-    var holdsLoading = false
+    package var holdsLoading = false
 
     /// #280 (`PIGTV_UI_TEST_LEAGUE_STATE`): the page in one of its states for the simulator and UI tests: `loading`,
     /// `failed`, `unavailable` (the server's `available: false`), `empty` (no weekend), `stale` (its refresh failed).
     /// The preferences stay as the fixture set them.
-    func setFixtureState(_ state: String) {
+    package func setFixtureState(_ state: String) {
         isFixture = true
         switch state {
         case "loading": holdsLoading = true; page = nil; loaded = false
@@ -190,7 +190,7 @@ final class F1PageModel: ObservableObject {
         }
     }
 
-    func setFixture(_ page: F1Page, preferences: SportPagePreferences = SportPagePreferences()) {
+    package func setFixture(_ page: F1Page, preferences: SportPagePreferences = SportPagePreferences()) {
         isFixture = true
         self.page = page
         self.preferences = preferences

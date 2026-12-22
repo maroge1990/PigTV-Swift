@@ -13,17 +13,17 @@ private struct PigOpenSearchKey: EnvironmentKey {
 extension EnvironmentValues {
     /// What the page header's magnifier does: opens Search. Set at the tab container (LibraryView) once signed in; nil
     /// hides the magnifier (before sign-in, and on the TV Guide, whose Search is in its own tools).
-    var pigOpenSearch: (@MainActor () -> Void)? {
+    package var pigOpenSearch: (@MainActor () -> Void)? {
         get { self[PigOpenSearchKey.self] }
         set { self[PigOpenSearchKey.self] = newValue }
     }
 }
 
 /// The page header's magnifier: an icon, "Search" to VoiceOver. Nothing when there is no Search to open.
-struct PigHeaderSearchButton: View {
+package struct PigHeaderSearchButton: View {
     @Environment(\.pigOpenSearch) private var openSearch
 
-    var body: some View {
+    package var body: some View {
         if let openSearch {
             Button { openSearch() } label: {
                 Label("Search", systemImage: "magnifyingglass").labelStyle(.iconOnly)

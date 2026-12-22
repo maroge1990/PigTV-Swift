@@ -145,23 +145,23 @@ struct RecordingStatusMark: View {
 
 /// Favourite toggle for detail screens: reads and writes BrowseModel's
 /// favourites (so the guide's Favourites filter and Home agree at once).
-struct FavouriteButton: View {
-    let model: BrowseModel
+package struct FavouriteButton: View {
+    package let model: BrowseModel
     private let library: LibraryStore
-    let channel: Channel
+    package let channel: Channel
     /// The words before the channel is a favourite (1.9.0: the iPad channel card says "Favourite").
-    let addTitle: String
+    package let addTitle: String
     @State private var busy = false
     @State private var failed = false
 
-    init(model: BrowseModel, channel: Channel, addTitle: String = "Add to favourites") {
+    package init(model: BrowseModel, channel: Channel, addTitle: String = "Add to favourites") {
         self.model = model
         self.library = model.library
         self.channel = channel
         self.addTitle = addTitle
     }
 
-    var body: some View {
+    package var body: some View {
         let saved = model.isFavourite(channel)
         Button {
             Task {
@@ -183,7 +183,7 @@ struct FavouriteButton: View {
 extension View {
     /// #179: a screen's own fullScreenCover or sheet (not a `detailCover`) closes for a play started from outside the
     /// screen too: `close` sets its presentation state back.
-    func closesForOutsidePlay(_ close: @escaping () -> Void) -> some View {
+    package func closesForOutsidePlay(_ close: @escaping () -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in close() }
     }
 }

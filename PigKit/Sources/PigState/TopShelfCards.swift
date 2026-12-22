@@ -33,21 +33,21 @@ import os
 //    the current time, else falls back to the logo URL.
 
 /// Pure sizing for the card (tested).
-nonisolated enum TopShelfCardLayout {
+nonisolated package enum TopShelfCardLayout {
     /// The card in points (Apple's 16:9 Top Shelf size at 1x).
-    static let size = CGSize(width: 908, height: 512)
+    package static let size = CGSize(width: 908, height: 512)
     /// Render scale: 1816×1024 px files.
-    static let scale: CGFloat = 2
+    package static let scale: CGFloat = 2
     /// The largest the logo may be drawn, in points.
-    static let logoBox = CGSize(width: 520, height: 210)
+    package static let logoBox = CGSize(width: 520, height: 210)
     /// Bumped whenever the design changes, so every card is redrawn.
     /// 2: D-85 (S1 live marker, S6 solid text): every cached card is drawn again.
-    static let version = 2
+    package static let version = 2
 
     /// The logo's drawn size in points: its native pixel size at the render
     /// scale (one logo pixel per card pixel), reduced to fit `box` keeping
     /// its aspect ratio, and never enlarged.
-    static func logoSize(pixelSize: CGSize, box: CGSize = logoBox, scale: CGFloat = scale) -> CGSize {
+    package static func logoSize(pixelSize: CGSize, box: CGSize = logoBox, scale: CGFloat = scale) -> CGSize {
         guard pixelSize.width > 0, pixelSize.height > 0, scale > 0 else { return .zero }
         let native = CGSize(width: pixelSize.width / scale, height: pixelSize.height / scale)
         let fit = min(1, box.width / native.width, box.height / native.height)
@@ -55,18 +55,18 @@ nonisolated enum TopShelfCardLayout {
     }
 
     /// Progress through a programme, 0…1 (nil outside it).
-    static func progress(start: Date, end: Date, at date: Date) -> Double? {
+    package static func progress(start: Date, end: Date, at date: Date) -> Double? {
         guard end > start, date >= start, date < end else { return nil }
         return date.timeIntervalSince(start) / end.timeIntervalSince(start)
     }
 
     /// #232: a live game's carousel card in points (1920×1080 px at `scale`, Apple's carousel image size).
-    static let gameSize = CGSize(width: 960, height: 540)
+    package static let gameSize = CGSize(width: 960, height: 540)
     /// #232: a team's badge on the game card, in points.
-    static let gameBadge: CGFloat = 180
+    package static let gameBadge: CGFloat = 180
 
     /// #232: a game card's file name: the game plus a hash of everything drawn.
-    static func gameFileName(id: String, content: String) -> String {
+    package static func gameFileName(id: String, content: String) -> String {
         let game = id.map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined().prefix(40)
         let digest = SHA256.hash(data: Data("game-v\(version)|\(content)".utf8))
         return "game-\(game)-\(digest.prefix(6).map { String(format: "%02x", $0) }.joined()).png"
@@ -74,7 +74,7 @@ nonisolated enum TopShelfCardLayout {
 
     /// A card's file name: the channel plus a hash of everything drawn, so
     /// different content never reuses a name (tvOS caches images by URL).
-    static func fileName(sourceId: Int, id: String, content: String) -> String {
+    package static func fileName(sourceId: Int, id: String, content: String) -> String {
         let channel = "\(sourceId)_\(id)".map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined().prefix(48)
         let digest = SHA256.hash(data: Data("v\(version)|\(content)".utf8))
         return "\(channel)-\(digest.prefix(6).map { String(format: "%02x", $0) }.joined()).png"
@@ -82,19 +82,19 @@ nonisolated enum TopShelfCardLayout {
 }
 
 /// What a logo looks like, for the card's wash and plate.
-nonisolated struct TopShelfLogoLook: Equatable, Sendable {
+nonisolated package struct TopShelfLogoLook: Equatable, Sendable {
     /// Saturation-weighted average colour of its visible pixels (0…1 RGB).
-    var tint: [Double]?
+    package var tint: [Double]?
     /// Mean brightness (HSB value: the brightest channel) of its visible
     /// pixels, so a deep red or blue mark does not count as dark.
-    var luminance: Double
+    package var luminance: Double
     /// Whether any part is transparent (a mark on a clear background).
-    var transparent: Bool
+    package var transparent: Bool
 
     /// A dark mark on a clear background would vanish on the dark card.
-    var needsPlate: Bool { transparent && luminance < 0.3 }
+    package var needsPlate: Bool { transparent && luminance < 0.3 }
 
-    static func analyse(_ image: CGImage) -> TopShelfLogoLook {
+    package static func analyse(_ image: CGImage) -> TopShelfLogoLook {
         let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
@@ -129,36 +129,36 @@ nonisolated struct TopShelfLogoLook: Equatable, Sendable {
 }
 
 /// What one card shows.
-nonisolated struct TopShelfCardContent: Equatable, Sendable {
-    var channel: String
+nonisolated package struct TopShelfCardContent: Equatable, Sendable {
+    package var channel: String
     /// The programme (nil: a channel card).
-    var title: String?
+    package var title: String?
     /// S1 (D-85): the red live dot and "Live" are drawn before this line when set.
-    var live: Bool
+    package var live: Bool
     /// "7:30 – 9:00 pm" (empty on a channel card).
-    var line: String
+    package var line: String
     /// Pink bar, 0…1 (nil: none).
-    var progress: Double?
+    package var progress: Double?
 
     /// Everything drawn except the logo image (for the file name).
-    var key: String {
+    package var key: String {
         [channel, title ?? "-", live ? "live" : "-", line, progress.map { String(Int(($0 * 20).rounded())) } ?? "-"]
             .joined(separator: "|")
     }
 }
 
 /// The card itself (also shown by the topshelf-cards fixture).
-struct TopShelfCardView: View {
-    let content: TopShelfCardContent
-    let logo: UIImage?
-    let look: TopShelfLogoLook?
+package struct TopShelfCardView: View {
+    package let content: TopShelfCardContent
+    package let logo: UIImage?
+    package let look: TopShelfLogoLook?
 
     private var tint: Color {
         guard let rgb = look?.tint else { return Color.pigAccent }
         return Color(artworkRGB: rgb)
     }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             LinearGradient(colors: [Color.pigMediaSolidPanel, Color.pigMediaCanvas], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [tint.opacity(look?.tint == nil && logo != nil ? 0.16 : 0.34), .clear],
@@ -242,29 +242,29 @@ struct TopShelfCardView: View {
 /// #232 (D-66): what a live game's carousel card shows: both teams' badges and names (or the game's title). No score
 /// and no clock: the Top Shelf's text carries them, so Hide scores clears a score without a redraw and the card is
 /// drawn once per game.
-nonisolated struct TopShelfGameCardContent: Equatable, Sendable {
-    var title: String
-    var sides: [TopShelfSnapshot.Game.Side]?
+nonisolated package struct TopShelfGameCardContent: Equatable, Sendable {
+    package var title: String
+    package var sides: [TopShelfSnapshot.Game.Side]?
 
-    init(_ game: TopShelfSnapshot.Game) {
+    package init(_ game: TopShelfSnapshot.Game) {
         title = game.title
         sides = game.sides?.count == 2 ? game.sides : nil
     }
 
     /// Everything drawn except the logo images (for the file name).
-    var key: String {
+    package var key: String {
         ([title] + (sides ?? []).flatMap { [$0.name, $0.code, $0.logo ?? "-"] }).joined(separator: "|")
     }
 }
 
 /// #232: the game card (the carousel slide's picture): the dark PigTV card with each team's badge (its logo on a light
 /// disc, else its code) above its name, "v" between them.
-struct TopShelfGameCardView: View {
-    let content: TopShelfGameCardContent
+package struct TopShelfGameCardView: View {
+    package let content: TopShelfGameCardContent
     /// One per side, nil where a logo could not be loaded.
-    let logos: [UIImage?]
+    package let logos: [UIImage?]
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             LinearGradient(colors: [Color.pigMediaSolidPanel, Color.pigMediaCanvas], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [Color.pigAccent.opacity(0.18), .clear],
@@ -332,17 +332,17 @@ struct TopShelfGameCardView: View {
 
 /// Renders the snapshot's cards and saves the snapshot pointing at them.
 @MainActor
-enum TopShelfCardExport {
+package enum TopShelfCardExport {
     private static var task: Task<Void, Never>?
     /// #313 (Codex medium): moves with every run scheduled, so `finish()` can tell a run replaced while it waited.
     private static var revision = 0
     /// The last run's result, for the fixture screen and tests.
-    private(set) static var lastRendered: TopShelfSnapshot?
+    private(set) package static var lastRendered: TopShelfSnapshot?
 
-    typealias LogoLoader = @MainActor (String) async -> UIImage?
+    package typealias LogoLoader = @MainActor (String) async -> UIImage?
 
     /// Replaces any run in progress with one for `snapshot`, published under `generation` (A2).
-    static func schedule(_ snapshot: TopShelfSnapshot, logoSources: [String: String], loader: @escaping LogoLoader,
+    package static func schedule(_ snapshot: TopShelfSnapshot, logoSources: [String: String], loader: @escaping LogoLoader,
                          container: URL? = AppGroupStorage.containerURL, generation: Int) {
         task?.cancel()
         revision += 1
@@ -356,7 +356,7 @@ enum TopShelfCardExport {
     }
 
     /// A2: sign-out stops the run in progress.
-    static func cancel() {
+    package static func cancel() {
         task?.cancel()
         task = nil
     }
@@ -364,7 +364,7 @@ enum TopShelfCardExport {
     /// Waits for the current run, its snapshot written (fixtures, tests and the background export). #313 (Codex medium):
     /// a run replaced while it waits (a guide or favourites load exports again) is followed to its replacement, so the
     /// background export's hold lasts until the latest run has written; sign-out (`cancel()`) ends the wait.
-    static func finish() async {
+    package static func finish() async {
         while let current = task {
             let waited = revision
             await current.value
@@ -374,7 +374,7 @@ enum TopShelfCardExport {
 
     /// The snapshot with each entry's cards, rendering only cards whose files
     /// do not exist yet.
-    static func render(_ snapshot: TopShelfSnapshot, logoSources: [String: String], loader: LogoLoader,
+    package static func render(_ snapshot: TopShelfSnapshot, logoSources: [String: String], loader: LogoLoader,
                        container: URL?, now: Date = Date(), generation: Int? = nil) async -> TopShelfSnapshot {
         guard container != nil else { return snapshot }
         var result = snapshot
@@ -436,7 +436,7 @@ enum TopShelfCardExport {
     }
 
     /// Now and next (or the channel alone without programme data).
-    static func contents(for entry: TopShelfSnapshot.Entry, now: Date) -> [(TopShelfCardContent, TopShelfSnapshot.Slot?)] {
+    package static func contents(for entry: TopShelfSnapshot.Entry, now: Date) -> [(TopShelfCardContent, TopShelfSnapshot.Slot?)] {
         let slots = entry.programmes.filter { $0.end > now }.prefix(2)
         guard !slots.isEmpty else {
             return [(TopShelfCardContent(channel: entry.name, title: nil, live: true, line: "", progress: nil), nil)]
@@ -450,12 +450,12 @@ enum TopShelfCardExport {
         }
     }
 
-    static func renderPNG(_ content: TopShelfCardContent, logo: UIImage?, look: TopShelfLogoLook?) -> Data? {
+    package static func renderPNG(_ content: TopShelfCardContent, logo: UIImage?, look: TopShelfLogoLook?) -> Data? {
         renderPNG(TopShelfCardView(content: content, logo: logo, look: look), name: content.channel)
     }
 
     /// #232: a live game's card.
-    static func renderGamePNG(_ content: TopShelfGameCardContent, logos: [UIImage?]) -> Data? {
+    package static func renderGamePNG(_ content: TopShelfGameCardContent, logos: [UIImage?]) -> Data? {
         renderPNG(TopShelfGameCardView(content: content, logos: logos), name: content.title)
     }
 
@@ -485,7 +485,7 @@ extension BrowseModel {
     /// Each snapshot entry's logo as the app knows it ("sourceId:id" →
     /// relative path, absolute URL or fixture key). Review of 386 (medium): never the launch's small first page's rows
     /// (`guideIsPreview`): a favourite then draws its own logo, as its entry uses its own slots.
-    func topShelfLogoSources(for snapshot: TopShelfSnapshot) -> [String: String] {
+    package func topShelfLogoSources(for snapshot: TopShelfSnapshot) -> [String: String] {
         var sources: [String: String] = [:]
         for entry in snapshot.channels {
             let key = "\(entry.sourceId):\(entry.id)"
@@ -497,7 +497,7 @@ extension BrowseModel {
 
     /// The server's full-size logo: `/api/logo/<key>?size=full` for its logo
     /// cache paths; nil for any other URL.
-    nonisolated static func fullSizeLogo(_ logo: String, relativeTo base: URL?) -> String? {
+    nonisolated package static func fullSizeLogo(_ logo: String, relativeTo base: URL?) -> String? {
         guard let url = URL(string: logo, relativeTo: base)?.absoluteURL, url.path.hasPrefix("/api/logo/"),
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         var items = (parts.queryItems ?? []).filter { $0.name != "size" }
@@ -508,7 +508,7 @@ extension BrowseModel {
 
     /// The logo at the best resolution available: full size, else the
     /// plain URL, else the thumbnail already decoded for the guide.
-    func topShelfLogoImage(_ logo: String) async -> UIImage? {
+    package func topShelfLogoImage(_ logo: String) async -> UIImage? {
         #if DEBUG
         if isFixture { return GuideFixtures.topShelfLogo(logo) ?? ChannelArtwork.cachedImage(for: logo, address: client.address) }
         #endif
@@ -524,7 +524,7 @@ extension BrowseModel {
     }
 
     /// Decodes at native size (capped at 2048 px, never enlarged).
-    nonisolated static func decodeLogo(_ data: Data) -> UIImage? {
+    nonisolated package static func decodeLogo(_ data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,

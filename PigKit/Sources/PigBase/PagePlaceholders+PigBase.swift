@@ -1,14 +1,14 @@
 import SwiftUI
 #if os(iOS)
 /// The iPhone's On now list (`OnNowList`): rows of a logo tile, the channel's line, the title and the progress bar.
-struct OnNowPlaceholder: View {
+package struct OnNowPlaceholder: View {
     /// The list's row insets (OnNowList: 6 above and below each row, 16 leading, 12 trailing).
     private static let rowGap: CGFloat = 12
     private static let leading: CGFloat = 16
     private static let trailing: CGFloat = 12
     private static let top: CGFloat = 6
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "guide.loading") {
             VStack(alignment: .leading, spacing: Self.rowGap) {
                 ForEach(0..<9, id: \.self) { row in
@@ -28,18 +28,20 @@ struct OnNowPlaceholder: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
+
+    package init() {}
 }
 #endif
 
 /// Search's results (`GuideSearchPage`): the section's line, then result rows (a logo tile, the title and its line).
-struct SearchResultsPlaceholder: View {
+package struct SearchResultsPlaceholder: View {
     #if os(tvOS)
     private let logo = CGSize(width: 136, height: 76)
     #else
     private let logo = CGSize(width: 72, height: 40)
     #endif
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "search.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 PigPlaceholderBar(width: 260).padding(.top, PigSpacing.xs)
@@ -58,13 +60,15 @@ struct SearchResultsPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }
 
 /// The Coming up strip (Apple TV, iPad) and card (iPhone) while the schedules load: a surface of their size, no
 /// "Nothing scheduled" before the answer.
-struct ComingUpPlaceholder: View {
-    var card = false
-    var body: some View {
+package struct ComingUpPlaceholder: View {
+    package var card = false
+    package var body: some View {
         PigLoadingPage(identifier: "recordings.comingUp.loading") {
             PigPlaceholderBlock(height: card ? RecordingsMetrics.comingUpCardHeight : RecordingsMetrics.comingUpStripHeight,
                                 radius: card ? PigRadius.hero : PigRadius.card) {
@@ -78,11 +82,15 @@ struct ComingUpPlaceholder: View {
             }
         }
     }
+
+    package init(card: Bool = false) {
+        self.card = card
+    }
 }
 #if os(iOS)
 /// The iPhone's recording card (`RecordingStackCard`): the art, the kicker and title, Play and More.
-struct RecordingsPhonePlaceholder: View {
-    var body: some View {
+package struct RecordingsPhonePlaceholder: View {
+    package var body: some View {
         PigLoadingPage(identifier: "recordings.loading") {
             VStack(alignment: .leading, spacing: 0) {
                 // The art gives way when the screen is short (an iPhone on its side), as the real card's does inside its
@@ -107,20 +115,22 @@ struct RecordingsPhonePlaceholder: View {
         }
         .layoutPriority(1) // its full height before the page's spacer below it, where the screen has room
     }
+
+    package init() {}
 }
 #endif
 
 /// Scheduled's Coming up (and the rules column): rows of the day and time, the title and its line, and the row's button.
-struct ScheduledRowsPlaceholder: View {
-    var rows = 4
-    var compact = false
+package struct ScheduledRowsPlaceholder: View {
+    package var rows = 4
+    package var compact = false
     #if os(tvOS)
     private let height: CGFloat = 96
     #else
     private let height: CGFloat = 66
     #endif
 
-    var body: some View {
+    package var body: some View {
         PigLoadingPage(identifier: "scheduled.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(0..<rows, id: \.self) { row in
@@ -145,11 +155,16 @@ struct ScheduledRowsPlaceholder: View {
             }
         }
     }
+
+    package init(rows: Int = 4, compact: Bool = false) {
+        self.rows = rows
+        self.compact = compact
+    }
 }
 
 /// Settings › Sport: Hide scores, the "Your sport" heading, then the sports' rows (#280: Score delay is one level down).
-struct SettingsSportPlaceholder: View {
-    var body: some View {
+package struct SettingsSportPlaceholder: View {
+    package var body: some View {
         PigLoadingPage(identifier: "settings.sport.loading") {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 #if os(tvOS)
@@ -170,4 +185,6 @@ struct SettingsSportPlaceholder: View {
             }
         }
     }
+
+    package init() {}
 }

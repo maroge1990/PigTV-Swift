@@ -12,116 +12,124 @@ import SwiftUI
 // columns of ten (C5). A table or a list splits into more columns before it would run past the screen's foot (C7, A1).
 
 /// 1.8.0 C: the iPad sport page's geometry, pure (tests `SportPadPageLayoutTests`). Points in window coordinates.
-nonisolated struct SportPadPageLayout: Equatable, Sendable {
+nonisolated package struct SportPadPageLayout: Equatable, Sendable {
     /// C1, A5: "‹ Sport", rose, 14 pt semibold, on its own line (20 high) 4 above the title line.
-    static let backHeight: Double = 20
-    static let backGap: Double = 4
+    package static let backHeight: Double = 20
+    package static let backGap: Double = 4
     /// C1: the title (30 pt heavy) and the league pills (36 high, the current one tinted) on one line.
-    static let titleSize: Double = 30
-    static let titleLine: Double = PadMetrics.pill
-    static let pillHeight: Double = PadMetrics.pill
+    package static let titleSize: Double = 30
+    package static let titleLine: Double = PadMetrics.pill
+    package static let pillHeight: Double = PadMetrics.pill
     /// C2: the strip 12 below the title line, five equal cells 48 high.
-    static let stripGap: Double = 12
-    static let chipHeight: Double = 48
+    package static let stripGap: Double = 12
+    package static let chipHeight: Double = 48
     /// F1 (Mark, 14 Dec, option A): the race weekend's name at the left of the strip's row, at most this wide.
-    static let stripTitleWidth: Double = 180
+    package static let stripTitleWidth: Double = 180
     /// C3: two columns of five 72 pt rows, 8 between rows and columns (A6's grid gap).
-    static let gameRow: Double = 72
-    static let rowsPerColumn = 5
-    static let gap: Double = PadMetrics.gap
+    package static let gameRow: Double = 72
+    package static let rowsPerColumn = 5
+    package static let gap: Double = PadMetrics.gap
     /// C4: the landscape table's width (13-inch, 11-inch) and its gap from the games.
-    static let tableWidthLarge: Double = 400
-    static let tableWidthSmall: Double = 340
-    static let tableGap: Double = 24
+    package static let tableWidthLarge: Double = 400
+    package static let tableWidthSmall: Double = 340
+    package static let tableGap: Double = 24
     /// The table card's padding above its head row and below its last row.
-    static let tablePad: Double = 4
+    package static let tablePad: Double = 4
     /// C4: a table row never shorter than this (12 pt type, A6, still fits) and never taller than the board's 34.
-    static let minTableRow: Double = 20
-    static let maxTableRow: Double = 34
+    package static let minTableRow: Double = 20
+    package static let maxTableRow: Double = 34
     /// C5, A6: between the games and the table below them.
-    static let sectionGap: Double = PadMetrics.labelAbove
+    package static let sectionGap: Double = PadMetrics.labelAbove
     /// C8: "All N games ›" (B4's link), 20 high, 8 below its section.
-    static let linkHeight: Double = 20
+    package static let linkHeight: Double = 20
     /// A one-line list row (golf, tennis's draw), as today.
-    static let listRow: Double = 44
+    package static let listRow: Double = 44
     /// The 1 pt line between rows in one card of rows (`SportRowLine`).
-    static let rowLine: Double = 1
+    package static let rowLine: Double = 1
     /// C7: the most columns a table or list splits into before it would scroll.
-    static let maxColumns = 3
+    package static let maxColumns = 3
 
-    let metrics: PadMetrics
-    let landscape: Bool
+    package let metrics: PadMetrics
+    package let landscape: Bool
 
     /// `landscape`: the shape's (`SportShape.padLandscape`); nil takes the window's own.
-    init(width: Double, height: Double, landscape: Bool? = nil) {
+    package init(width: Double, height: Double, landscape: Bool? = nil) {
         metrics = PadMetrics(width: width, height: height)
         self.landscape = landscape ?? metrics.landscape
     }
 
-    var width: Double { metrics.width }
-    var height: Double { metrics.height }
+    package var width: Double { metrics.width }
+    package var height: Double { metrics.height }
     /// A6: 24 pt on the 13-inch, 20 on the 11-inch.
-    var margin: Double { metrics.margin }
-    var contentWidth: Double { metrics.contentWidth }
+    package var margin: Double { metrics.margin }
+    package var contentWidth: Double { metrics.contentWidth }
     /// The screen's foot less its margin: nothing is drawn below it.
-    var foot: Double { height - margin }
+    package var foot: Double { height - margin }
 
     /// C7, A1: the golf leaderboard's rows above "All N players ›": ten, or nine on a screen under 900 pt tall (the
     /// 11-inch in landscape, where ten put the link 6 pt past the screen's foot in the 14 Dec simulator run).
-    var golfRows: Int { height < 900 ? 9 : 10 }
+    package var golfRows: Int { height < 900 ? 9 : 10 }
 
     // MARK: Vertical (window coordinates)
 
     /// A6: content starts at y 80, below the system tab bar (y 24–68).
-    var backTop: Double { PadMetrics.contentTop }
-    var titleTop: Double { backTop + Self.backHeight + Self.backGap }
-    var titleBottom: Double { titleTop + Self.titleLine }
-    var stripTop: Double { titleBottom + Self.stripGap }
-    var stripBottom: Double { stripTop + Self.chipHeight }
-    var gamesTop: Double { stripBottom + Self.gap }
-    var gamesHeight: Double { Double(Self.rowsPerColumn) * Self.gameRow + Double(Self.rowsPerColumn - 1) * Self.gap }
+    package var backTop: Double { PadMetrics.contentTop }
+    package var titleTop: Double { backTop + Self.backHeight + Self.backGap }
+    package var titleBottom: Double { titleTop + Self.titleLine }
+    package var stripTop: Double { titleBottom + Self.stripGap }
+    package var stripBottom: Double { stripTop + Self.chipHeight }
+    package var gamesTop: Double { stripBottom + Self.gap }
+    package var gamesHeight: Double { Double(Self.rowsPerColumn) * Self.gameRow + Double(Self.rowsPerColumn - 1) * Self.gap }
     /// C4: the left column's foot (strip and games), where the landscape table ends.
-    var gamesBottom: Double { gamesTop + gamesHeight }
+    package var gamesBottom: Double { gamesTop + gamesHeight }
 
     // MARK: Horizontal
 
     /// C4: the side column (the table) beside the games in landscape; the content's width below them in portrait.
-    var sideWidth: Double {
+    package var sideWidth: Double {
         guard landscape else { return contentWidth }
         return metrics.size == .large ? Self.tableWidthLarge : Self.tableWidthSmall
     }
-    var mainWidth: Double { landscape ? max(0, contentWidth - sideWidth - Self.tableGap) : contentWidth }
+    package var mainWidth: Double { landscape ? max(0, contentWidth - sideWidth - Self.tableGap) : contentWidth }
 
     // MARK: The side column
 
     /// Where the side column starts: beside the strip in landscape; in portrait 16 below the games (and their link).
-    func sideTop(link: Bool = false) -> Double {
+    package func sideTop(link: Bool = false) -> Double {
         if landscape { return stripTop }
         return gamesBottom + (link ? Self.gap + Self.linkHeight : 0) + Self.sectionGap
     }
 
     /// The side column's height: to the games' foot in landscape (C4), to the screen's foot in portrait (C5, C6).
-    func sideHeight(link: Bool = false) -> Double {
+    package func sideHeight(link: Bool = false) -> Double {
         landscape ? gamesBottom - sideTop(link: link) : max(0, foot - sideTop(link: link))
     }
 
     /// A table as drawn: its columns, rows per column, row height (the head row is one more), and one column's height.
-    struct Table: Equatable, Sendable {
-        let columns: Int
-        let perColumn: Int
-        let row: Double
-        let height: Double
+    package struct Table: Equatable, Sendable {
+        package let columns: Int
+        package let perColumn: Int
+        package let row: Double
+        package let height: Double
         /// It fits the height it was given (false only past `maxColumns`).
-        let fits: Bool
+        package let fits: Bool
         /// A6: the table's type, never below 12 pt: 15 when the rows are roomy, else 13.
-        var typeSize: Double { row >= 26 ? Double(PigPadType.table) : Double(PigPadType.meta) }
-        var headSize: Double { row >= 26 ? Double(PigPadType.meta) : Double(PigPadType.small) }
+        package var typeSize: Double { row >= 26 ? Double(PigPadType.table) : Double(PigPadType.meta) }
+        package var headSize: Double { row >= 26 ? Double(PigPadType.meta) : Double(PigPadType.small) }
+
+        package init(columns: Int, perColumn: Int, row: Double, height: Double, fits: Bool) {
+            self.columns = columns
+            self.perColumn = perColumn
+            self.row = row
+            self.height = height
+            self.fits = fits
+        }
     }
 
     /// C4, C5, C7: `rows` table rows (and a head row) in `height` points: one column (landscape) or two (portrait) at
     /// least, more before the rows would go below `minTableRow`; rows as tall as the height allows, up to `maxTableRow`.
     /// In landscape a full table's rows end exactly on the games' foot.
-    static func fit(rows: Int, height: Double, minColumns: Int = 1, maxColumns: Int = SportPadPageLayout.maxColumns) -> Table {
+    package static func fit(rows: Int, height: Double, minColumns: Int = 1, maxColumns: Int = SportPadPageLayout.maxColumns) -> Table {
         guard rows > 0 else { return Table(columns: 0, perColumn: 0, row: maxTableRow, height: 0, fits: true) }
         var columns = max(1, min(minColumns, rows))
         func per(_ columns: Int) -> Int { (rows + columns - 1) / columns }
@@ -134,37 +142,37 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
     }
 
     /// The side table: `rows` rows under `above` points of its own (a heading, the other group's button).
-    func table(rows: Int, above: Double = 0, link: Bool = false) -> Table {
+    package func table(rows: Int, above: Double = 0, link: Bool = false) -> Table {
         Self.fit(rows: rows, height: max(0, sideHeight(link: link) - above), minColumns: landscape ? 1 : 2)
     }
 
     /// What sits above a table in the side column: its heading line and the gap under it (`SportHeadingLine`), the other
     /// group's or conference's button and the gap under it (round 2 M5).
-    static func above(heading: Bool, button: Bool) -> Double {
+    package static func above(heading: Bool, button: Bool) -> Double {
         (heading ? Double(SportSkeletonMetrics.headingHeight + SportSkeletonMetrics.stripGap) : 0)
             + (button ? Double(SportSkeletonMetrics.listRow + PigSpacing.xs) : 0)
     }
 
     /// The table's foot (its last row's bottom edge) in window coordinates.
-    func tableBottom(_ table: Table, above: Double = 0, link: Bool = false) -> Double {
+    package func tableBottom(_ table: Table, above: Double = 0, link: Bool = false) -> Double {
         sideTop(link: link) + above + table.height
     }
 
     /// The NFL's percentage ("1.000") and the AFL's ("134.5") as wide as their text (#387: "1…", "13…"); points ("33"),
     /// played and goal difference ("+24", "−33") narrower, so the team's name keeps its room.
-    static func valueWidth(values: [String], size: Double) -> Double {
+    package static func valueWidth(values: [String], size: Double) -> Double {
         let longest = values.map(\.count).max() ?? 0
         return longest >= 4 ? 44 : 32
     }
 
     /// A rough text width for figures (rounded, semibold): 0.62 of the type size per character.
-    static func textWidth(_ text: String, size: Double) -> Double { Double(text.count) * 0.62 * size }
+    package static func textWidth(_ text: String, size: Double) -> Double { Double(text.count) * 0.62 * size }
 
     // MARK: Lists (C7) and the full-list card (C8, A2)
 
     /// C7: a list of `lines` rows of `row` points from `top` to the screen's foot: its columns (one at least, more before
     /// it would run past the foot).
-    func listColumns(lines: Int, row: Double, top: Double, minColumns: Int = 1) -> Int {
+    package func listColumns(lines: Int, row: Double, top: Double, minColumns: Int = 1) -> Int {
         guard lines > 0, row > 0 else { return 1 }
         let room = max(0, foot - top)
         var columns = max(1, minColumns)
@@ -174,7 +182,7 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
 
     /// C7: an event page's side column top (tennis): in landscape the strip heading's line; in portrait below the main
     /// area (the strip with its event heading, the round heading, the column title, five 72 pt rows, the link).
-    var eventSideTop: Double {
+    package var eventSideTop: Double {
         let heading = 24.0, headingGap = 6.0
         if landscape { return stripTop + heading + headingGap }
         // The rows sit in one card with a 1 pt line between them.
@@ -186,22 +194,29 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
 
     /// A2, C8: the full list's card: its columns (split before it would scroll), rows per column, width, and whether it
     /// still scrolls (only past three columns).
-    struct Card: Equatable, Sendable {
-        let columns: Int
-        let perColumn: Int
-        let width: Double
-        let scrolls: Bool
+    package struct Card: Equatable, Sendable {
+        package let columns: Int
+        package let perColumn: Int
+        package let width: Double
+        package let scrolls: Bool
+
+        package init(columns: Int, perColumn: Int, width: Double, scrolls: Bool) {
+            self.columns = columns
+            self.perColumn = perColumn
+            self.width = width
+            self.scrolls = scrolls
+        }
     }
 
     /// The card's padding, its title line and the gap under it.
-    static let cardPadding: Double = 24
-    static let cardTitle: Double = 28
-    static let cardTitleGap: Double = 12
+    package static let cardPadding: Double = 24
+    package static let cardTitle: Double = 28
+    package static let cardTitleGap: Double = 12
 
     /// `minColumn`: the narrowest a column's row reads at (Codex round 1: the golf field's five scores need more than a
     /// third of the wide card). Columns stop where the widest card can't give each one that, and the card widens to fit.
     /// `rowGap`: the space between rows as drawn (8 between tiles, a 1 pt line in one card of rows; Codex round 2).
-    func card(items: Int, row: Double, minColumn: Double = 0, rowGap: Double = SportPadPageLayout.gap) -> Card {
+    package func card(items: Int, row: Double, minColumn: Double = 0, rowGap: Double = SportPadPageLayout.gap) -> Card {
         let available = height - 2 * margin - 2 * Self.cardPadding - Self.cardTitle - Self.cardTitleGap
         let inner = { (kind: PadCardWidth) in kind.fitted(screen: self.width) - 2 * Self.cardPadding }
         let room = minColumn > 0 ? Int((inner(.wide) + Self.gap) / (minColumn + Self.gap)) : Self.maxColumns
@@ -217,7 +232,7 @@ nonisolated struct SportPadPageLayout: Equatable, Sendable {
     }
 
     /// C8: the shown items when the "All N ›" link sits below the section (never a slot): every slot an item.
-    static func trim<T>(_ items: [T], slots: Int, key: (T) -> SportSkeletonText.PickKey) -> SportSkeletonText.Trimmed<T> {
+    package static func trim<T>(_ items: [T], slots: Int, key: (T) -> SportSkeletonText.PickKey) -> SportSkeletonText.Trimmed<T> {
         SportSkeletonText.pick(items, slots: slots, link: true, key: key)
     }
 }
@@ -230,7 +245,7 @@ private struct SportPadPageKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// 1.8.0 C: the iPad sport page's layout (set by `SportPageView` on an iPad only; nil on the Apple TV and iPhone).
-    var sportPadPage: SportPadPageLayout? {
+    package var sportPadPage: SportPadPageLayout? {
         get { self[SportPadPageKey.self] }
         set { self[SportPadPageKey.self] = newValue }
     }
