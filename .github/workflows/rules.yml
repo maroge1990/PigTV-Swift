@@ -5,7 +5,7 @@ name: Journey rules
 on:
   push:
     branches: ['claude/project-thread-v3apv0']
-    paths: ['PigTVTests/**', 'PigKit/**', '.github/workflows/rules.yml', '.github/scripts/test-times.py']
+    paths: ['PigTVTests/**', 'PigKit/**', '.github/workflows/rules.yml', '.github/scripts/test-times.py', '.github/patches/**']
 
 permissions:
   contents: read
@@ -32,6 +32,9 @@ jobs:
       - name: Run the new rule tests
         run: |
           set -o pipefail
+          # Four Settings controls have no press action in their accessibility element. The app thread owns the source, so
+          # the change is applied here only, until it lands there.
+          git apply .github/patches/settings-press.patch
           ONLY=""
           for f in PigTVTests/*JourneyRulesTests.swift; do
             [ -e "$f" ] || continue

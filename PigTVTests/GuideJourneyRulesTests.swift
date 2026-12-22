@@ -36,8 +36,14 @@ final class GuideJourneyRulesTests: XCTestCase {
         case .channel:
             app.presenter.present(.channelCard(channel, origin: "test"))
         }
-        try await screen.find(card == .channel ? "guide.card.channel" : "guide.card.programme")
-        try await Task.sleep(for: .milliseconds(500)) // the card's appearance (it grows)
+        let id = card == .channel ? "guide.card.channel" : "guide.card.programme"
+        var last = try await screen.find(id).frame
+        for _ in 0..<40 { // the card grows as it opens: read it once it has stopped
+            try await Task.sleep(for: .milliseconds(150))
+            let now = screen.element(id)?.frame ?? .zero
+            if now == last { break }
+            last = now
+        }
         return screen
     }
 
