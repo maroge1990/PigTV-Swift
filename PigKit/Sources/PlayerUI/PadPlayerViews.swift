@@ -17,10 +17,11 @@ extension View {
     @ViewBuilder
     func padGlass(clear: Bool = false, interactive: Bool = false, in shape: some Shape) -> some View {
         if clear {
-            background(Color.pigMediaCanvas.opacity(0.2), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
+            background(Color.pigMediaCanvas.opacity(PlayerPlate.pill), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
                 .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
         } else {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            background(Color.pigMediaCanvas.opacity(PlayerPlate.panel), in: shape) // brand: scrim (the plate: words read over a bright picture)
+                .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         }
     }
 
@@ -270,14 +271,13 @@ struct PadArtworkSlot: View {
 /// A pill on the progress row (Go to live, Skip break): 15 semibold, 36 high (its touch target 44).
 struct PadBarPill: View {
     let title: String
-    let icon: String
     var red = false
     var white = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
+            Text(title)
                 .font(.system(size: PigType.secondary, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, PigSpacing.m).frame(height: 36)
                 .background(Capsule().fill(red ? Color.pigDanger : white ? Color.pigMediaText : PlayerButtonFill.prominent))
@@ -360,7 +360,7 @@ struct PadGlassPill: View {
                 if iconOnly {
                     Image(systemName: icon).frame(width: PadPlayerLayout.pillHeight)
                 } else {
-                    Label(title, systemImage: icon).padding(.horizontal, PigSpacing.l)
+                    Text(title).padding(.horizontal, PigSpacing.l)
                 }
             }
             .font(.system(size: PadPlayerLayout.pillText, weight: .semibold))
