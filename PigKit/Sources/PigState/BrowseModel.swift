@@ -2188,7 +2188,7 @@ final package class BrowseModel: ObservableObject {
 
     /// What a rules read came to: published (the one now held), superseded (one begun later was published first, so the rules
     /// held are newer), or failed.
-    package enum RulesRead { case published, superseded, failed }
+    nonisolated package enum RulesRead: Equatable, Sendable { case published, superseded, failed }
 
     package func readRules() async -> RulesRead {
         guard !isFixture else { return .failed }
