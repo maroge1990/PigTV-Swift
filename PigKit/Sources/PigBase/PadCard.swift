@@ -7,21 +7,21 @@ import SwiftUI
 // backdrop over the blurred page and the card fades and grows in (`pigPopUpCard`: from 97 % for the wide card, 94 % for
 // the others); the card sets no background of its own.
 
-struct PadCard<Content: View>: View {
-    let width: PadCardWidth
+package struct PadCard<Content: View>: View {
+    package let width: PadCardWidth
     /// false: the content draws its own card (the channel card shared with the Apple TV); only the centring, the dimmed
     /// page and the tap outside are this view's.
-    var chrome = true
+    package var chrome = true
     /// The card hugs its content's height; false: it takes the room it is given (a list that splits into columns, a page
     /// with its own scroll).
-    var hug = true
+    package var hug = true
     /// #454 (1.20.1): the tallest the content may be, when it sets its own (the All live games pop-up: the screen less
     /// 24 pt a side); nil: `PadCardMetrics.maxHeight`.
-    var maxHeight: Double? = nil
-    let close: () -> Void
-    @ViewBuilder let content: () -> Content
+    package var maxHeight: Double? = nil
+    package let close: () -> Void
+    @ViewBuilder package let content: () -> Content
 
-    var body: some View {
+    package var body: some View {
         GeometryReader { proxy in
             let screen = proxy.size
             let room = maxHeight ?? PadCardMetrics.maxHeight(screen: screen.height)
@@ -56,11 +56,27 @@ struct PadCard<Content: View>: View {
         .ignoresSafeArea(.container)
         .pigPopUpBackground()
     }
+
+    package init(
+        width: PadCardWidth,
+        chrome: Bool = true,
+        hug: Bool = true,
+        maxHeight: Double? = nil,
+        close: @escaping () -> Void,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.width = width
+        self.chrome = chrome
+        self.hug = hug
+        self.maxHeight = maxHeight
+        self.close = close
+        self.content = content
+    }
 }
 
-nonisolated enum PadCardMetrics {
-    static let padding: CGFloat = 24
+nonisolated package enum PadCardMetrics {
+    package static let padding: CGFloat = 24
 
     /// The tallest a card gets: the screen less the tab line's room above and as much below (A1: never past the screen).
-    static func maxHeight(screen height: Double) -> Double { max(0, height - 2 * PadMetrics.contentTop) }
+    package static func maxHeight(screen height: Double) -> Double { max(0, height - 2 * PadMetrics.contentTop) }
 }

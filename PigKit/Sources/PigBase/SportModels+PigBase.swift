@@ -10,12 +10,12 @@ import Foundation
 // tests `SportRowsTests`).
 
 /// "UHD" | "HD" | "SD"; anything else decodes as nil.
-nonisolated enum SportQuality: String, Sendable, Equatable {
+nonisolated package enum SportQuality: String, Sendable, Equatable {
     // #265 (server 0502): FHD is its own label (before, the server counted it as HD).
     case uhd = "UHD", fhd = "FHD", hd = "HD", sd = "SD"
 
     /// What VoiceOver says.
-    var spoken: String {
+    package var spoken: String {
         switch self {
         case .uhd: "Ultra HD"
         case .fhd: "Full HD"
@@ -25,38 +25,38 @@ nonisolated enum SportQuality: String, Sendable, Equatable {
     }
 
     /// C-X (#265): the label a guide or channel row carries, "UHD" / "FHD" / "HD" / "SD"; anything else is none.
-    init?(label: String?) {
+    package init?(label: String?) {
         guard let label, let value = SportQuality(rawValue: label.uppercased()) else { return nil }
         self = value
     }
 }
 
 /// One channel showing an event.
-nonisolated struct SportEventChannel: Decodable, Identifiable, Equatable, Sendable {
-    let sourceId: Int
-    let rawID: String
-    var stableId: String? = nil
-    let name: String
-    var number: Int? = nil
-    var logo: String? = nil
-    var quality: SportQuality? = nil
+nonisolated package struct SportEventChannel: Decodable, Identifiable, Equatable, Sendable {
+    package let sourceId: Int
+    package let rawID: String
+    package var stableId: String? = nil
+    package let name: String
+    package var number: Int? = nil
+    package var logo: String? = nil
+    package var quality: SportQuality? = nil
     /// D-65 (#265): what the server measured this stream to be; nil when it has not (the badge then falls back to `quality`).
-    var measured: MeasuredQuality? = nil
+    package var measured: MeasuredQuality? = nil
     /// D-65 (#266): the server's name key (the lower-cased name without its quality words); nil from an older server.
-    var nameKey: String? = nil
+    package var nameKey: String? = nil
     /// #20 (server 0337): when **this** channel airs the event, in ms; nil from an older server.
-    var startTime: Double? = nil
-    var endTime: Double? = nil
+    package var startTime: Double? = nil
+    package var endTime: Double? = nil
     /// C-R since #353 (server 0862+, additive): an overrunning airing's own guide end (ms); `endTime` is then rolled on for
     /// Watch. Nil otherwise (or from an older server): the guide end is `endTime`. Schedules match airings by guide bounds.
-    var guideEndTime: Double? = nil
+    package var guideEndTime: Double? = nil
 
-    var id: String { "\(sourceId):\(rawID)" }
-    var identityKey: String { stableId.map { "\(sourceId):s:\($0)" } ?? id }
+    package var id: String { "\(sourceId):\(rawID)" }
+    package var identityKey: String { stableId.map { "\(sourceId):s:\($0)" } ?? id }
 
-    enum CodingKeys: String, CodingKey { case sourceId, rawID = "id", stableId, name, number, logo, quality, measured, nameKey, start, end, guideEnd }
+    package enum CodingKeys: String, CodingKey { case sourceId, rawID = "id", stableId, name, number, logo, quality, measured, nameKey, start, end, guideEnd }
 
-    init(sourceId: Int, rawID: String, stableId: String? = nil, name: String, number: Int? = nil,
+    package init(sourceId: Int, rawID: String, stableId: String? = nil, name: String, number: Int? = nil,
          logo: String? = nil, quality: SportQuality? = nil, startTime: Double? = nil, endTime: Double? = nil,
          measured: MeasuredQuality? = nil, nameKey: String? = nil) {
         self.sourceId = sourceId; self.rawID = rawID; self.stableId = stableId; self.name = name
@@ -64,7 +64,7 @@ nonisolated struct SportEventChannel: Decodable, Identifiable, Equatable, Sendab
         self.startTime = startTime; self.endTime = endTime
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sourceId = try c.decode(Int.self, forKey: .sourceId)
         rawID = try c.decodeLenientString(.rawID)
@@ -84,7 +84,7 @@ nonisolated struct SportEventChannel: Decodable, Identifiable, Equatable, Sendab
 
 extension KeyedDecodingContainer {
     /// A string that may arrive as a number (ids).
-    nonisolated func decodeLenientString(_ key: Key) throws -> String {
+    nonisolated package func decodeLenientString(_ key: Key) throws -> String {
         if let text = try? decode(String.self, forKey: key) { return text }
         if let number = try? decode(Int.self, forKey: key) { return String(number) }
         throw DecodingError.keyNotFound(key, .init(codingPath: codingPath, debugDescription: "no string or number"))

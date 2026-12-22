@@ -5,29 +5,29 @@ import Foundation
 // its teams, score or kick-off, status, live situation and C-I channels; the teams on a bye; every team's names,
 // colour and logo; the eight divisions. Fields the feed lacks are null and decode as nil; nothing here throws on them.
 
-nonisolated struct NFLPage: Decodable, Equatable, Sendable {
-    var available: Bool
-    var updatedAt: Double?
-    var weeks: [NFLWeek]
-    var teams: [String: NFLTeam]
-    var standings: [NFLDivision]
+nonisolated package struct NFLPage: Decodable, Equatable, Sendable {
+    package var available: Bool
+    package var updatedAt: Double?
+    package var weeks: [NFLWeek]
+    package var teams: [String: NFLTeam]
+    package var standings: [NFLDivision]
     /// Round 50 (additive): the conferences by playoff seed, and the one to show (the followed team's, else NFC).
-    var conferences: [NFLConference] = []
-    var focus: String? = nil
-    var skeleton = SportSkeletonFields()
+    package var conferences: [NFLConference] = []
+    package var focus: String? = nil
+    package var skeleton = SportSkeletonFields()
     /// "Regular season 2026", for the strip's heading.
-    var seasonLabel: String? = nil
+    package var seasonLabel: String? = nil
 
-    enum CodingKeys: String, CodingKey { case available, updatedAt, weeks, teams, standings, season }
+    package enum CodingKeys: String, CodingKey { case available, updatedAt, weeks, teams, standings, season }
     private enum StandingsKeys: String, CodingKey { case divisions, conferences, focus }
     private enum SeasonKeys: String, CodingKey { case year, type }
 
-    init(available: Bool = true, updatedAt: Double? = nil, weeks: [NFLWeek] = [], teams: [String: NFLTeam] = [:],
+    package init(available: Bool = true, updatedAt: Double? = nil, weeks: [NFLWeek] = [], teams: [String: NFLTeam] = [:],
          standings: [NFLDivision] = []) {
         self.available = available; self.updatedAt = updatedAt; self.weeks = weeks; self.teams = teams; self.standings = standings
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         available = (try? c.decode(Bool.self, forKey: .available)) ?? false
         updatedAt = (try? c.decodeIfPresent(Double.self, forKey: .updatedAt)) ?? nil
@@ -52,45 +52,45 @@ nonisolated struct NFLPage: Decodable, Equatable, Sendable {
 }
 
 /// Round 50: a conference's teams sorted by seed (1–16, then the rest).
-nonisolated struct NFLConference: Decodable, Equatable, Sendable {
-    struct Team: Decodable, Equatable, Sendable {
-        var abbr: String
-        var name: String?
-        var wins: Int?
-        var losses: Int?
-        var ties: Int?
-        var pct: Double?
-        var seed: Int?
-        var followed: Bool?
+nonisolated package struct NFLConference: Decodable, Equatable, Sendable {
+    package struct Team: Decodable, Equatable, Sendable {
+        package var abbr: String
+        package var name: String?
+        package var wins: Int?
+        package var losses: Int?
+        package var ties: Int?
+        package var pct: Double?
+        package var seed: Int?
+        package var followed: Bool?
     }
-    var name: String
-    var teams: [Team]
+    package var name: String
+    package var teams: [Team]
 
-    init(name: String, teams: [Team]) { self.name = name; self.teams = teams }
+    package init(name: String, teams: [Team]) { self.name = name; self.teams = teams }
     private enum CodingKeys: String, CodingKey { case name, teams }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
         teams = ((try? c.decodeIfPresent(LossyList<Team>.self, forKey: .teams)) ?? nil)?.items ?? []
     }
 }
 
-nonisolated struct NFLWeek: Decodable, Equatable, Identifiable, Sendable {
-    var number: Int
+nonisolated package struct NFLWeek: Decodable, Equatable, Identifiable, Sendable {
+    package var number: Int
     /// Round 2 M1 (C-AA): the server's week key ("<season type>:<week>"), the strip period's key; nil from an older server.
-    var key: String? = nil
-    var label: String
-    var current: Bool
-    var byes: [String]
-    var games: [NFLGame]
-    var id: Int { number }
+    package var key: String? = nil
+    package var label: String
+    package var current: Bool
+    package var byes: [String]
+    package var games: [NFLGame]
+    package var id: Int { number }
 
-    init(number: Int, label: String, current: Bool, byes: [String] = [], games: [NFLGame] = []) {
+    package init(number: Int, label: String, current: Bool, byes: [String] = [], games: [NFLGame] = []) {
         self.number = number; self.label = label; self.current = current; self.byes = byes; self.games = games
     }
 
-    enum CodingKeys: String, CodingKey { case number, key, label, current, byes, games }
-    init(from decoder: Decoder) throws {
+    package enum CodingKeys: String, CodingKey { case number, key, label, current, byes, games }
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         number = try c.decode(Int.self, forKey: .number)
         key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? nil
@@ -101,44 +101,50 @@ nonisolated struct NFLWeek: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct NFLGame: Decodable, Equatable, Identifiable, Sendable {
-    enum Status: String, Sendable { case scheduled, live, done }
-    struct Side: Decodable, Equatable, Sendable {
-        var abbr: String
-        var score: Int?
-        var record: String?
+nonisolated package struct NFLGame: Decodable, Equatable, Identifiable, Sendable {
+    package enum Status: String, Sendable { case scheduled, live, done }
+    package struct Side: Decodable, Equatable, Sendable {
+        package var abbr: String
+        package var score: Int?
+        package var record: String?
+
+        package init(abbr: String, score: Int? = nil, record: String? = nil) {
+            self.abbr = abbr
+            self.score = score
+            self.record = record
+        }
     }
-    struct Situation: Decodable, Equatable, Sendable {
-        var downDistance: String?
-        var possession: String?
+    package struct Situation: Decodable, Equatable, Sendable {
+        package var downDistance: String?
+        package var possession: String?
     }
-    var id: String
+    package var id: String
     /// Milliseconds since 1970.
-    var startTime: Double
-    var status: Status
+    package var startTime: Double
+    package var status: Status
     /// "Q1 5:54", "Halftime", "Final", "Final · OT"; nil before kick-off.
-    var detail: String?
-    var home: Side
-    var away: Side
-    var situation: Situation?
-    var broadcasts: [String]
-    var channels: [SportEventChannel]
+    package var detail: String?
+    package var home: Side
+    package var away: Side
+    package var situation: Situation?
+    package var broadcasts: [String]
+    package var channels: [SportEventChannel]
     /// #347: the front page's card id for the same game (C-R; opaque), nil from an older server or without an ESPN id.
-    var card: String? = nil
+    package var card: String? = nil
     /// Round 50 (additive): this account's recording of the game.
-    var rec: SportRec? = nil
+    package var rec: SportRec? = nil
 
-    var start: Date { Date(timeIntervalSince1970: startTime / 1000) }
+    package var start: Date { Date(timeIntervalSince1970: startTime / 1000) }
 
-    enum CodingKeys: String, CodingKey { case id, start, status, detail, home, away, situation, broadcasts, channels, card }
+    package enum CodingKeys: String, CodingKey { case id, start, status, detail, home, away, situation, broadcasts, channels, card }
 
-    init(id: String, startTime: Double, status: Status, detail: String? = nil, home: Side, away: Side,
+    package init(id: String, startTime: Double, status: Status, detail: String? = nil, home: Side, away: Side,
          situation: Situation? = nil, broadcasts: [String] = [], channels: [SportEventChannel] = []) {
         self.id = id; self.startTime = startTime; self.status = status; self.detail = detail; self.home = home
         self.away = away; self.situation = situation; self.broadcasts = broadcasts; self.channels = channels
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let text = try? c.decode(String.self, forKey: .id) { id = text } else { id = String(try c.decode(Int.self, forKey: .id)) }
         startTime = try c.decode(Double.self, forKey: .start)
@@ -154,67 +160,105 @@ nonisolated struct NFLGame: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct NFLTeam: Decodable, Equatable, Sendable {
-    var abbr: String
-    var name: String?
-    var full: String?
-    var location: String?
-    var color: String?
-    var logo: String?
+nonisolated package struct NFLTeam: Decodable, Equatable, Sendable {
+    package var abbr: String
+    package var name: String?
+    package var full: String?
+    package var location: String?
+    package var color: String?
+    package var logo: String?
+
+    package init(
+        abbr: String,
+        name: String? = nil,
+        full: String? = nil,
+        location: String? = nil,
+        color: String? = nil,
+        logo: String? = nil
+    ) {
+        self.abbr = abbr
+        self.name = name
+        self.full = full
+        self.location = location
+        self.color = color
+        self.logo = logo
+    }
 }
 
-nonisolated struct NFLDivision: Decodable, Equatable, Identifiable, Sendable {
-    struct Row: Decodable, Equatable, Sendable {
-        var abbr: String
-        var wins: Int?
-        var losses: Int?
-        var ties: Int?
-        var record: String?
-        var seed: Int?
-        var streak: String?
-        var pointsFor: Int?
-        var pointsAgainst: Int?
+nonisolated package struct NFLDivision: Decodable, Equatable, Identifiable, Sendable {
+    package struct Row: Decodable, Equatable, Sendable {
+        package var abbr: String
+        package var wins: Int?
+        package var losses: Int?
+        package var ties: Int?
+        package var record: String?
+        package var seed: Int?
+        package var streak: String?
+        package var pointsFor: Int?
+        package var pointsAgainst: Int?
+
+        package init(
+            abbr: String,
+            wins: Int? = nil,
+            losses: Int? = nil,
+            ties: Int? = nil,
+            record: String? = nil,
+            seed: Int? = nil,
+            streak: String? = nil,
+            pointsFor: Int? = nil,
+            pointsAgainst: Int? = nil
+        ) {
+            self.abbr = abbr
+            self.wins = wins
+            self.losses = losses
+            self.ties = ties
+            self.record = record
+            self.seed = seed
+            self.streak = streak
+            self.pointsFor = pointsFor
+            self.pointsAgainst = pointsAgainst
+        }
     }
-    var name: String
-    var conference: String?
-    var teams: [Row]
-    var id: String { name }
+    package var name: String
+    package var conference: String?
+    package var teams: [Row]
+    package var id: String { name }
 }
 
 /// What the page says and orders, from the data, the clock and the preferences. Pure.
-nonisolated enum NFLPageText {
-    enum StandingsView: String, CaseIterable, Sendable { case division = "Division", conference = "Conference", overall = "Overall" }
+nonisolated package enum NFLPageText {
+    package enum StandingsView: String, CaseIterable, Sendable { case division = "Division", conference = "Conference", overall = "Overall" }
 
-    struct StandingsGroup: Equatable, Sendable {
-        var title: String
+    package struct StandingsGroup: Equatable, Sendable {
+        package var title: String
         /// (rank shown, row): the seed in the conference view, the place otherwise.
-        var rows: [(rank: Int, row: NFLDivision.Row)]
-        static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.rows.map(\.rank) == b.rows.map(\.rank) && a.rows.map(\.row) == b.rows.map(\.row) }
+        package var rows: [(rank: Int, row: NFLDivision.Row)]
+        package static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.rows.map(\.rank) == b.rows.map(\.rank) && a.rows.map(\.row) == b.rows.map(\.row) }
     }
 
     /// A team's short name ("Packers"), else its abbreviation.
-    static func name(_ abbr: String, in page: NFLPage) -> String { page.teams[abbr]?.name ?? abbr }
+    package static func name(_ abbr: String, in page: NFLPage) -> String { page.teams[abbr]?.name ?? abbr }
 
     /// #205 (D-39 point 4): the logo a team's badge draws, a same-server logo-cache path (as the front page's
     /// `cachedLogo`), else nil: the colour disc.
-    static func logo(_ abbr: String, in page: NFLPage) -> String? {
+    package static func logo(_ abbr: String, in page: NFLPage) -> String? {
         page.teams[abbr]?.logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
     }
 
     /// The disc's colour (hex) when a team has no logo, or while it loads; black is lifted to the brand's dark plum.
-    static func discColor(_ abbr: String, in page: NFLPage) -> String? {
+    package static func discColor(_ abbr: String, in page: NFLPage) -> String? {
         page.teams[abbr]?.color.flatMap { $0 == "000000" ? "3A3242" : $0 }
     }
 
     /// Wins plus half the ties over games played; 0 before any.
-    static func winShare(_ r: NFLDivision.Row) -> Double {
+    package static func winShare(_ r: NFLDivision.Row) -> Double {
         let w = Double(r.wins ?? 0), l = Double(r.losses ?? 0), t = Double(r.ties ?? 0)
         return w + l + t > 0 ? (w + t / 2) / (w + l + t) : 0
     }
 
     /// The standings as the chosen view shows them. Division: every division, the followed team's first. Conference:
     /// each conference by seed (the followed team's first). Overall: all 32 by win share, then point difference.
-    static func standings(_ page: NFLPage, view: StandingsView, following: String?) -> [StandingsGroup] {
+    package static func standings(_ page: NFLPage, view: StandingsView, following: String?) -> [StandingsGroup] {
         let divisions = page.standings
         switch view {
         case .division:
@@ -240,7 +284,7 @@ nonisolated enum NFLPageText {
     }
 
     /// The game as a C-I event, so Watch, Record, "Watch when it starts" and the channel picker are the Sport tab's own.
-    static func event(_ game: NFLGame, in page: NFLPage) -> SportEvent {
+    package static func event(_ game: NFLGame, in page: NFLPage) -> SportEvent {
         let start = game.channels.compactMap(\.startTime).min() ?? game.startTime
         let end = game.channels.compactMap(\.endTime).max() ?? (game.startTime + 3.5 * 3600 * 1000)
         return SportEvent(id: "nfl:\(game.id)", title: "\(name(game.away.abbr, in: page)) at \(name(game.home.abbr, in: page))",
@@ -248,7 +292,7 @@ nonisolated enum NFLPageText {
     }
 
     /// The line under a game: the status while live or after, the kick-off before; none of a result with spoilers hidden.
-    static func status(_ game: NFLGame, spoilerFree: Bool) -> String {
+    package static func status(_ game: NFLGame, spoilerFree: Bool) -> String {
         switch game.status {
         case .scheduled:
             return game.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
@@ -260,7 +304,7 @@ nonisolated enum NFLPageText {
     }
 
     /// The score to show beside a team, or nil (before kick-off, or with spoilers hidden).
-    static func score(_ side: NFLGame.Side, game: NFLGame, spoilerFree: Bool) -> String? {
+    package static func score(_ side: NFLGame.Side, game: NFLGame, spoilerFree: Bool) -> String? {
         guard game.status != .scheduled, !spoilerFree, let s = side.score else { return nil }
         return String(s)
     }

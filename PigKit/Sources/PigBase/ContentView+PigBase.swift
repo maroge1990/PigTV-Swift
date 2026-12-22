@@ -2,35 +2,35 @@ import SwiftUI
 import AVKit
 
 /// The next automatic retry of the Offline screen (pure, `OfflineRetryTests`): every 20 seconds from the last attempt.
-nonisolated enum RetryCountdown {
-    static let period: TimeInterval = 20
+nonisolated package enum RetryCountdown {
+    package static let period: TimeInterval = 20
     /// The ring advances once a second (its clock, not a transition).
-    static let tick: TimeInterval = 1
+    package static let tick: TimeInterval = 1
 
     /// Whole seconds until the next attempt (20 … 0).
-    static func remaining(from start: Date, now: Date) -> Int {
+    package static func remaining(from start: Date, now: Date) -> Int {
         let left = period - now.timeIntervalSince(start)
         return max(0, Int(left.rounded(.up)))
     }
 
     /// How much of the ring is still drawn: 1 at the attempt, 0 when the next one is due.
-    static func fraction(from start: Date, now: Date) -> Double {
+    package static func fraction(from start: Date, now: Date) -> Double {
         min(1, max(0, (period - now.timeIntervalSince(start)) / period))
     }
 
-    static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
+    package static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
 }
 
 /// The pig mark inside the retry ring: the pink arc is the time left before the next attempt. The Offline screen draws it
 /// at its own size (the defaults); a page that failed to load draws the same ring smaller (`PigErrorState`, #280).
-struct RetryRing: View {
-    let fraction: Double
-    var ring: CGFloat = OfflineMetrics.ring
-    var ringWidth: CGFloat = OfflineMetrics.ringWidth
-    var mark: CGFloat = OfflineMetrics.mark
+package struct RetryRing: View {
+    package let fraction: Double
+    package var ring: CGFloat = OfflineMetrics.ring
+    package var ringWidth: CGFloat = OfflineMetrics.ringWidth
+    package var mark: CGFloat = OfflineMetrics.mark
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             Circle().stroke(Color.pigBorder, lineWidth: ringWidth)
             Circle().trim(from: 0, to: fraction)
@@ -42,24 +42,36 @@ struct RetryRing: View {
         .frame(width: ring, height: ring)
         .accessibilityHidden(true)
     }
+
+    package init(
+        fraction: Double,
+        ring: CGFloat = OfflineMetrics.ring,
+        ringWidth: CGFloat = OfflineMetrics.ringWidth,
+        mark: CGFloat = OfflineMetrics.mark
+    ) {
+        self.fraction = fraction
+        self.ring = ring
+        self.ringWidth = ringWidth
+        self.mark = mark
+    }
 }
 
-nonisolated enum OfflineMetrics {
+nonisolated package enum OfflineMetrics {
     #if os(tvOS)
-    static let ring: CGFloat = 300
-    static let ringWidth: CGFloat = 10
-    static let mark: CGFloat = 180
-    static let spacing: CGFloat = PigSpacing.l
-    static let messageWidth: CGFloat = 1100
-    static let actionsGap: CGFloat = 16
-    static let padding: CGFloat = 96
+    package static let ring: CGFloat = 300
+    package static let ringWidth: CGFloat = 10
+    package static let mark: CGFloat = 180
+    package static let spacing: CGFloat = PigSpacing.l
+    package static let messageWidth: CGFloat = 1100
+    package static let actionsGap: CGFloat = 16
+    package static let padding: CGFloat = 96
     #else
-    static var ring: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 180 : 220 }
-    static var ringWidth: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 7 : 8 }
-    static var mark: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 96 : 120 }
-    static let spacing: CGFloat = PigSpacing.l
-    static let messageWidth: CGFloat = 560
-    static let actionsGap: CGFloat = 8
-    static let padding: CGFloat = 24
+    package static var ring: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 180 : 220 }
+    package static var ringWidth: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 7 : 8 }
+    package static var mark: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 96 : 120 }
+    package static let spacing: CGFloat = PigSpacing.l
+    package static let messageWidth: CGFloat = 560
+    package static let actionsGap: CGFloat = 8
+    package static let padding: CGFloat = 24
     #endif
 }

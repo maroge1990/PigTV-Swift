@@ -12,35 +12,35 @@ import Foundation
 /// rose "Record" kicker, the league leading the date line, pills, Quality not Channel, filled rows, one Record button of
 /// words only and no Cancel: a tap outside or Escape closes it); the iPhone's own (`phone`, Mark's iPhone design, until the
 /// iPhone parity build decides it). Pure, so tested without the view.
-nonisolated enum RecordPopUpLook: Equatable, Sendable {
+nonisolated package enum RecordPopUpLook: Equatable, Sendable {
     case tv, pad, phone
 
     /// The Apple TV's design (the TV itself, or the iPad's translation of it).
-    var tvDesign: Bool { self != .phone }
+    package var tvDesign: Bool { self != .phone }
     /// The rose "Record" kicker over the title (the iPhone's design has none).
-    var kicker: Bool { tvDesign }
+    package var kicker: Bool { tvDesign }
     /// A game's plan pills (This game / Every <team> game / Every <league> game): only the iPhone still has them (S17: a
     /// followed team's every game lives in Settings › Sport).
-    var gamePlanPills: Bool { self == .phone }
+    package var gamePlanPills: Bool { self == .phone }
     /// A show's choices as pills of one width (2 × 2 when four do not fit); the iPhone keeps its segmented switch.
-    var pills: Bool { tvDesign }
+    package var pills: Bool { tvDesign }
     /// S17 (Q6 A): the Quality row (the feed's quality over its channel's name) opening the ✓ list of feeds, not the
     /// Channel row and page.
-    var qualityRow: Bool { tvDesign }
+    package var qualityRow: Bool { tvDesign }
     /// The rows' group and the steppers outlined (the iPhone), else filled with no border.
-    var groupBorder: Bool { self == .phone }
+    package var groupBorder: Bool { self == .phone }
     /// Dividers between the Channel page's rows (the iPhone); the Quality list's rows are filled, none between them.
-    var listDividers: Bool { self == .phone }
+    package var listDividers: Bool { self == .phone }
     /// A Cancel button beside Record: the iPhone alone (Back on the TV; a tap outside or Escape on the iPad).
-    var cancelButton: Bool { self == .phone }
+    package var cancelButton: Bool { self == .phone }
     /// The record / checkmark symbol in the primary button: the iPhone alone (words only on the TV and iPad).
-    var buttonSymbols: Bool { self == .phone }
+    package var buttonSymbols: Bool { self == .phone }
 }
 
-nonisolated enum RecordPopUpRules {
+nonisolated package enum RecordPopUpRules {
     /// Whether the pop-up shows its plan choices at all: a show always (when it has more than one), a game only where
     /// `gamePills` (its look's `gamePlanPills`: the iPhone alone since 1.12.1).
-    static func offersPlans(isGame: Bool, choices: Int, gamePills: Bool) -> Bool {
+    package static func offersPlans(isGame: Bool, choices: Int, gamePills: Bool) -> Bool {
         choices > 1 && (!isGame || gamePills)
     }
 
@@ -48,7 +48,7 @@ nonisolated enum RecordPopUpRules {
     /// row (spec item 2; Codex R1 #14: never 2 + 1), the words shrinking to fit their share (`pillWidth`,
     /// `pillMinimumScale`). Four: all in a row when the widest label fits its share of `width` (with `spacing` between
     /// them), else 2 × 2. No width offered: one row. Half a point of slack so a row measured at its own width still fits.
-    static func pillsPerRow(widest: Double, width: Double?, count: Int, spacing: Double) -> Int {
+    package static func pillsPerRow(widest: Double, width: Double?, count: Int, spacing: Double) -> Int {
         guard count > 3, let width, width.isFinite else { return max(1, count) }
         let share = (width - spacing * Double(count - 1)) / Double(count)
         return widest <= share + 0.5 ? count : 2
@@ -56,28 +56,28 @@ nonisolated enum RecordPopUpRules {
 
     /// Every pill's one width in a row of `perRow`: the widest label's own, never more than its share of `width`, so the
     /// row never runs past the card (a label wider than its share shrinks its words, `pillMinimumScale`).
-    static func pillWidth(widest: Double, width: Double?, perRow: Int, spacing: Double) -> Double {
+    package static func pillWidth(widest: Double, width: Double?, perRow: Int, spacing: Double) -> Double {
         guard let width, width.isFinite, perRow > 0 else { return widest }
         let share = (width - spacing * Double(perRow - 1)) / Double(perRow)
         return max(0, min(widest, share))
     }
 
     /// How far a pill's words may shrink to fit its share (the brand's 23 pt TV floor still holds, `pigMinimumScale`).
-    static let pillMinimumScale: Double = 0.7
+    package static let pillMinimumScale: Double = 0.7
 
     /// Codex R1 #14 follow-up (spec item 2 "never cut"): the smallest size a pill's words shrink to before they wrap onto
     /// two lines (never "…"): `pillMinimumScale` of `size`, never under `floor` (the TV's 23 pt, `PigType.minimum`).
-    static func pillMinimumSize(size: Double, floor: Double) -> Double { max(size * pillMinimumScale, floor) }
+    package static func pillMinimumSize(size: Double, floor: Double) -> Double { max(size * pillMinimumScale, floor) }
 
     /// The UI tests' longer show-pill words (`PIGTV_UI_TEST_RECORD_LONG_PILLS=1`): a show's three are fixed and short,
     /// so these drive the shrink-then-wrap rule through the rendered pop-up (RecordPageUITests).
-    static let longFixtureSuffix = " of this series"
-    static func longFixturePillWords(_ words: String) -> String { words + longFixtureSuffix }
+    package static let longFixtureSuffix = " of this series"
+    package static func longFixturePillWords(_ words: String) -> String { words + longFixtureSuffix }
 
     /// 1.12.0 (Codex R2 #10, Q6 A "default = best feed airing"): a new game recording's Quality default among its airings
     /// (best first, none ended): the first airing the game now, else the first still to come, else the first. Before, the
     /// best of all won, so a better feed starting later beat the one on air. Nil when there are none.
-    static func defaultFeed(_ airings: [(start: Date, end: Date)], now: Date) -> Int? {
+    package static func defaultFeed(_ airings: [(start: Date, end: Date)], now: Date) -> Int? {
         airings.firstIndex { $0.start <= now && now < $0.end }
             ?? airings.firstIndex { $0.start > now }
             ?? (airings.isEmpty ? nil : 0)

@@ -13,25 +13,31 @@ import Combine
 // rules `SportPageRules` (tests `SportPageTests`).
 
 /// A sport page in the front page's navigation stack.
-struct SportRoute: Hashable, Sendable {
-    let sport: String
+package struct SportRoute: Hashable, Sendable {
+    package let sport: String
     /// The iPhone's league page (#177): the league's own content, pushed from its sport's page.
-    var league: String? = nil
+    package var league: String? = nil
     /// Round 50 (rule 51): the full-list screen an "All N ›" row opens: the same header, title and pills, one list.
-    var list: SportListRoute? = nil
+    package var list: SportListRoute? = nil
+
+    package init(sport: String, league: String? = nil, list: SportListRoute? = nil) {
+        self.sport = sport
+        self.league = league
+        self.list = list
+    }
 }
 
 /// #214 (Apple 103): the Sport tab's navigation path, held by the session (`BrowseModel.sportNavigation`) rather than
 /// by the view, so the tab bar can return it to the front page: selecting Sport again while on a sport page, or coming
 /// back to Sport from another tab, shows the front page (LibraryView's selection binding, `LibraryView.tabSelected`).
 @MainActor
-final class SportNavigation: ObservableObject {
-    @Published var path: [SportRoute] = []
+final package class SportNavigation: ObservableObject {
+    @Published package var path: [SportRoute] = []
     /// Round 50: each sport's chosen league pill (shared by its page and its full-list screen).
-    @Published var leagues: [String: String] = [:]
+    @Published package var leagues: [String: String] = [:]
     /// Round 50: each league's chosen strip period (shared by its page and its full-list screen).
-    @Published var periods: [String: String] = [:]
+    @Published package var periods: [String: String] = [:]
 
     /// Back to the front page (publishes nothing when already there).
-    func showFront() { if !path.isEmpty { path = [] } }
+    package func showFront() { if !path.isEmpty { path = [] } }
 }

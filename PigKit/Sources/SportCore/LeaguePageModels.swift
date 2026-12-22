@@ -18,33 +18,33 @@ private extension KeyedDecodingContainer {
     }
 }
 
-nonisolated struct LeaguePage: Decodable, Equatable, Sendable {
-    var available: Bool
-    var updatedAt: Double?
-    var league: String?
+nonisolated package struct LeaguePage: Decodable, Equatable, Sendable {
+    package var available: Bool
+    package var updatedAt: Double?
+    package var league: String?
     /// "australian-football" | "rugby-league" | "rugby" | "soccer" | "basketball" | "baseball" | "hockey".
-    var sport: String?
-    var rounds: [LeagueRound]
-    var teams: [String: LeagueTeam]
+    package var sport: String?
+    package var rounds: [LeagueRound]
+    package var teams: [String: LeagueTeam]
     /// The account's followed team's id, or nil.
-    var following: String?
-    var standings: [LeagueStandingsGroup]
+    package var following: String?
+    package var standings: [LeagueStandingsGroup]
     /// Round 50 (additive): the strip, counts, off-season and spoiler fields.
-    var skeleton = SportSkeletonFields()
+    package var skeleton = SportSkeletonFields()
     /// The season's own name ("2026–27", "2026"), for the strip's heading.
-    var seasonLabel: String? = nil
+    package var seasonLabel: String? = nil
 
-    enum CodingKeys: String, CodingKey { case available, updatedAt, league, sport, rounds, teams, following, standings, season }
+    package enum CodingKeys: String, CodingKey { case available, updatedAt, league, sport, rounds, teams, following, standings, season }
     private enum StandingsKeys: String, CodingKey { case groups }
     private enum SeasonKeys: String, CodingKey { case label }
 
-    init(available: Bool = true, league: String? = nil, rounds: [LeagueRound] = [], teams: [String: LeagueTeam] = [:],
+    package init(available: Bool = true, league: String? = nil, rounds: [LeagueRound] = [], teams: [String: LeagueTeam] = [:],
          following: String? = nil, standings: [LeagueStandingsGroup] = []) {
         self.available = available; self.league = league; self.rounds = rounds; self.teams = teams; self.following = following
         self.standings = standings
     }
 
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         available = c.leagueOptional(Bool.self, .available) ?? false
         updatedAt = c.leagueOptional(Double.self, .updatedAt)
@@ -65,23 +65,23 @@ nonisolated struct LeaguePage: Decodable, Equatable, Sendable {
 }
 
 /// A value that decodes to nil instead of failing its container.
-nonisolated struct LeagueLossy<T: Decodable & Sendable>: Decodable, Sendable {
-    let value: T?
-    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+nonisolated package struct LeagueLossy<T: Decodable & Sendable>: Decodable, Sendable {
+    package let value: T?
+    package init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }
 
-nonisolated struct LeagueRound: Decodable, Equatable, Identifiable, Sendable {
-    var key: String
-    var label: String
-    var current: Bool
-    var games: [LeagueGame]
-    var id: String { key }
+nonisolated package struct LeagueRound: Decodable, Equatable, Identifiable, Sendable {
+    package var key: String
+    package var label: String
+    package var current: Bool
+    package var games: [LeagueGame]
+    package var id: String { key }
 
-    enum CodingKeys: String, CodingKey { case key, label, current, games }
-    init(key: String, label: String, current: Bool, games: [LeagueGame]) {
+    package enum CodingKeys: String, CodingKey { case key, label, current, games }
+    package init(key: String, label: String, current: Bool, games: [LeagueGame]) {
         self.key = key; self.label = label; self.current = current; self.games = games
     }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let key = c.leagueText(.key) else {
             throw DecodingError.keyNotFound(CodingKeys.key, .init(codingPath: c.codingPath, debugDescription: "no key"))
@@ -93,45 +93,45 @@ nonisolated struct LeagueRound: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-nonisolated struct LeagueGame: Decodable, Equatable, Identifiable, Sendable {
-    struct Side: Decodable, Equatable, Sendable {
-        var id: String?
-        var abbr: String
-        var score: String?
+nonisolated package struct LeagueGame: Decodable, Equatable, Identifiable, Sendable {
+    package struct Side: Decodable, Equatable, Sendable {
+        package var id: String?
+        package var abbr: String
+        package var score: String?
 
-        enum CodingKeys: String, CodingKey { case id, abbr, score }
-        init(id: String?, abbr: String, score: String? = nil) { self.id = id; self.abbr = abbr; self.score = score }
-        init(from decoder: Decoder) throws {
+        package enum CodingKeys: String, CodingKey { case id, abbr, score }
+        package init(id: String?, abbr: String, score: String? = nil) { self.id = id; self.abbr = abbr; self.score = score }
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = c.leagueText(.id)
             abbr = c.leagueOptional(String.self, .abbr) ?? id ?? "?"
             score = c.leagueText(.score)
         }
     }
-    var id: String
-    var start: Double
+    package var id: String
+    package var start: Double
     /// scheduled | live | break | done | postponed | cancelled.
-    var status: String
-    var detail: String?
-    var home: Side
-    var away: Side
-    var venue: String?
-    var competition: String?
-    var channels: [SportEventChannel]
+    package var status: String
+    package var detail: String?
+    package var home: Side
+    package var away: Side
+    package var venue: String?
+    package var competition: String?
+    package var channels: [SportEventChannel]
     /// #347 (C-R card id, additive): the front page's card id for the same game, built from ESPN's ids, so the same
     /// whether or not the front page still shows it. Sent as `gameId` when recording; its recording is found by it. nil
     /// from an older server or when ESPN gives no id (then no gameId, as before).
-    var card: String? = nil
+    package var card: String? = nil
     /// Round 50 (additive): this account's recording of the game.
-    var rec: SportRec? = nil
+    package var rec: SportRec? = nil
 
-    enum CodingKeys: String, CodingKey { case id, start, status, detail, home, away, venue, competition, channels, card }
-    init(id: String, start: Double, status: String, detail: String? = nil, home: Side, away: Side, venue: String? = nil,
+    package enum CodingKeys: String, CodingKey { case id, start, status, detail, home, away, venue, competition, channels, card }
+    package init(id: String, start: Double, status: String, detail: String? = nil, home: Side, away: Side, venue: String? = nil,
          competition: String? = nil, channels: [SportEventChannel] = []) {
         self.id = id; self.start = start; self.status = status; self.detail = detail; self.home = home; self.away = away
         self.venue = venue; self.competition = competition; self.channels = channels
     }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let id = c.leagueText(.id) else {
             throw DecodingError.keyNotFound(CodingKeys.id, .init(codingPath: c.codingPath, debugDescription: "no id"))
@@ -151,28 +151,28 @@ nonisolated struct LeagueGame: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// #347: a sport page item's `card` (C-P, C-Q, C-S, C-T): a non-empty string, else nil (absent, null, another type).
-nonisolated enum SportCardID {
-    static func decode<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
+nonisolated package enum SportCardID {
+    package static func decode<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
         guard let text = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 }
 
-nonisolated struct LeagueTeam: Decodable, Equatable, Sendable {
-    var id: String?
-    var abbr: String
-    var name: String?
-    var full: String?
-    var location: String?
-    var color: String?
-    var logo: String?
+nonisolated package struct LeagueTeam: Decodable, Equatable, Sendable {
+    package var id: String?
+    package var abbr: String
+    package var name: String?
+    package var full: String?
+    package var location: String?
+    package var color: String?
+    package var logo: String?
 
-    enum CodingKeys: String, CodingKey { case id, abbr, name, full, location, color, logo }
-    init(id: String? = nil, abbr: String, name: String? = nil, full: String? = nil, color: String? = nil, logo: String? = nil) {
+    package enum CodingKeys: String, CodingKey { case id, abbr, name, full, location, color, logo }
+    package init(id: String? = nil, abbr: String, name: String? = nil, full: String? = nil, color: String? = nil, logo: String? = nil) {
         self.id = id; self.abbr = abbr; self.name = name; self.full = full; self.color = color; self.logo = logo
     }
-    init(from decoder: Decoder) throws {
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.leagueText(.id)
         abbr = c.leagueOptional(String.self, .abbr) ?? id ?? "?"
@@ -184,22 +184,22 @@ nonisolated struct LeagueTeam: Decodable, Equatable, Sendable {
     }
 }
 
-nonisolated struct LeagueStandingsGroup: Decodable, Equatable, Sendable {
-    struct Column: Decodable, Equatable, Sendable {
-        var key: String
-        var label: String
+nonisolated package struct LeagueStandingsGroup: Decodable, Equatable, Sendable {
+    package struct Column: Decodable, Equatable, Sendable {
+        package var key: String
+        package var label: String
     }
-    struct Row: Decodable, Equatable, Sendable {
-        var id: String?
-        var abbr: String
-        var rank: Int?
-        var values: [String: String?]
+    package struct Row: Decodable, Equatable, Sendable {
+        package var id: String?
+        package var abbr: String
+        package var rank: Int?
+        package var values: [String: String?]
 
-        enum CodingKeys: String, CodingKey { case id, abbr, rank, values }
-        init(id: String?, abbr: String, rank: Int?, values: [String: String?]) {
+        package enum CodingKeys: String, CodingKey { case id, abbr, rank, values }
+        package init(id: String?, abbr: String, rank: Int?, values: [String: String?]) {
             self.id = id; self.abbr = abbr; self.rank = rank; self.values = values
         }
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = c.leagueText(.id)
             abbr = c.leagueOptional(String.self, .abbr) ?? id ?? "?"
@@ -208,13 +208,13 @@ nonisolated struct LeagueStandingsGroup: Decodable, Equatable, Sendable {
         }
     }
     /// Nil for a single table; else the conference or competition.
-    var name: String?
-    var columns: [Column]
-    var rows: [Row]
+    package var name: String?
+    package var columns: [Column]
+    package var rows: [Row]
 
-    enum CodingKeys: String, CodingKey { case name, columns, rows }
-    init(name: String?, columns: [Column], rows: [Row]) { self.name = name; self.columns = columns; self.rows = rows }
-    init(from decoder: Decoder) throws {
+    package enum CodingKeys: String, CodingKey { case name, columns, rows }
+    package init(name: String?, columns: [Column], rows: [Row]) { self.name = name; self.columns = columns; self.rows = rows }
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = c.leagueOptional(String.self, .name)
         columns = c.leagueOptional(LossyList<Column>.self, .columns)?.items ?? []

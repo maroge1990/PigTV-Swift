@@ -8,29 +8,29 @@ import SwiftUI
 // PigPrimaryButtonStyle / GuideFilterStyle) and one type scale.
 
 /// Type scale for detail screens (tvOS sizes; iOS uses text styles).
-enum DetailType {
+package enum DetailType {
     #if os(tvOS)
-    static let title: Font = .system(size: PigType.hero, weight: .bold)
-    static let pageTitle: Font = .system(size: PigType.sectionTitle, weight: .bold)
-    static let channel: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let meta: Font = .system(size: PigType.body, weight: .medium)
-    static let body: Font = .system(size: PigType.cardTitle)
-    static let rowTitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    static let rowDetail: Font = .system(size: PigType.secondary)
-    static let eyebrow: Font = .system(size: PigType.secondary, weight: .bold)
-    static let section: Font = .system(size: PigType.body, weight: .semibold)
-    static let button: Font = .system(size: PigType.body, weight: .medium)
+    package static let title: Font = .system(size: PigType.hero, weight: .bold)
+    package static let pageTitle: Font = .system(size: PigType.sectionTitle, weight: .bold)
+    package static let channel: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let meta: Font = .system(size: PigType.body, weight: .medium)
+    package static let body: Font = .system(size: PigType.cardTitle)
+    package static let rowTitle: Font = .system(size: PigType.cardTitle, weight: .semibold)
+    package static let rowDetail: Font = .system(size: PigType.secondary)
+    package static let eyebrow: Font = .system(size: PigType.secondary, weight: .bold)
+    package static let section: Font = .system(size: PigType.body, weight: .semibold)
+    package static let button: Font = .system(size: PigType.body, weight: .medium)
     #else
-    static let title: Font = .title.bold()
-    static let pageTitle: Font = .title2.bold()
-    static let channel: Font = .headline
-    static let meta: Font = .subheadline
-    static let body: Font = .body
-    static let rowTitle: Font = .headline
-    static let rowDetail: Font = .subheadline
-    static let eyebrow: Font = .caption.bold()
-    static let section: Font = .headline
-    static let button: Font = .body
+    package static let title: Font = .title.bold()
+    package static let pageTitle: Font = .title2.bold()
+    package static let channel: Font = .headline
+    package static let meta: Font = .subheadline
+    package static let body: Font = .body
+    package static let rowTitle: Font = .headline
+    package static let rowDetail: Font = .subheadline
+    package static let eyebrow: Font = .caption.bold()
+    package static let section: Font = .headline
+    package static let button: Font = .body
     #endif
 }
 
@@ -49,18 +49,18 @@ private struct DetailPresentationBackground: ViewModifier {
 
 /// A full-screen detail page: the app's page background, a scroll view, and
 /// content at a comfortable width. iOS gets a Done button (tvOS uses Menu).
-struct DetailPage<Content: View>: View {
-    var title: String? = nil
+package struct DetailPage<Content: View>: View {
+    package var title: String? = nil
     /// D-44 (#49): pushed on a tab's NavigationStack (Back pops; the system back button on iOS, a "‹ TV Guide"
     /// caption on the TV) instead of presented over it.
-    var pushedFrom: String? = nil
-    @ViewBuilder var content: Content
+    package var pushedFrom: String? = nil
+    @ViewBuilder package var content: Content
     @Environment(\.dismiss) private var dismiss
     /// 1.11.1 (Codex round 2): in the iPad's pop-up host (the sport event card) Done closes the pop-up, which no SwiftUI
     /// presentation holds, and the page sets no presentation background of its own.
     @Environment(\.pigPopUpDismiss) private var closePopUp
 
-    var body: some View {
+    package var body: some View {
         if let pushedFrom {
             scroll(back: pushedFrom)
                 .background(PigPageBackground())
@@ -121,17 +121,23 @@ struct DetailPage<Content: View>: View {
             .buttonStyle(PigSecondaryButtonStyle())
             #endif
     }
+
+    package init(title: String? = nil, pushedFrom: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.pushedFrom = pushedFrom
+        self.content = content()
+    }
 }
 
 /// The channel's logo tile (the guide's neutral tile, adaptive).
-struct ChannelLogoTile: View {
-    let logo: String?
-    let client: APIClient?
-    let name: String
-    var size = DetailMetrics.logo
+package struct ChannelLogoTile: View {
+    package let logo: String?
+    package let client: APIClient?
+    package let name: String
+    package var size = DetailMetrics.logo
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous).fill(Color.logoTile(scheme))
             if logo != nil {
@@ -145,32 +151,48 @@ struct ChannelLogoTile: View {
         .frame(width: size.width, height: size.height)
         .accessibilityHidden(true)
     }
+
+    package init(logo: String?, client: APIClient?, name: String, size: CGSize = DetailMetrics.logo) {
+        self.logo = logo
+        self.client = client
+        self.name = name
+        self.size = size
+    }
 }
 
 /// Small uppercase label above a title ("ON NOW", "TOMORROW").
-struct Eyebrow: View {
-    let text: String
-    var colour: Color = .pigAccentText
-    var body: some View {
+package struct Eyebrow: View {
+    package let text: String
+    package var colour: Color = .pigAccentText
+    package var body: some View {
         Text(text.uppercased()).font(DetailType.eyebrow).tracking(2.5).foregroundStyle(colour)
+    }
+
+    package init(text: String, colour: Color = .pigAccentText) {
+        self.text = text
+        self.colour = colour
     }
 }
 
 /// A section heading on a detail page (Settings uses the same).
-struct PigSectionHeader: View {
-    let title: String
-    var body: some View {
+package struct PigSectionHeader: View {
+    package let title: String
+    package var body: some View {
         Text(title).font(DetailType.section).foregroundStyle(.secondary)
             .padding(.top, PigSpacing.s)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    package init(title: String) {
+        self.title = title
     }
 }
 
 /// The row of actions under a hero. On tvOS it is a focus section so Down
 /// from the hero lands in it.
-struct DetailActions<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
+package struct DetailActions<Content: View>: View {
+    @ViewBuilder package var content: Content
+    package var body: some View {
         #if os(tvOS)
         HStack(spacing: PigSpacing.l) { content }
             .font(DetailType.button)
@@ -183,12 +205,16 @@ struct DetailActions<Content: View>: View {
         .buttonStyle(PigSecondaryButtonStyle()) // #243: the one primary keeps its own style
         #endif
     }
+
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
 }
 
 extension View {
     /// Keep native field surfaces and focus rendering on both platforms.
     @ViewBuilder
-    func pigField() -> some View {
+    package func pigField() -> some View {
         #if os(tvOS)
         // Preserve the existing footprint without a second shape behind the native capsule.
         self.padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)
@@ -205,7 +231,7 @@ extension View {
     /// sheet is a narrow panel), a sheet on iOS. #14: every such page closes when playback is started from outside it
     /// (a Top Shelf channel, a "watch when it starts" timer): the player cannot present over a cover.
     @ViewBuilder
-    func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
+    package func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
         #if os(tvOS)
         fullScreenCover(item: item, content: page)
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
@@ -218,7 +244,7 @@ extension View {
     /// As above, with an action once the page has gone (play after a
     /// cover closes: the player cannot present over another cover).
     @ViewBuilder
-    func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, onDismiss: @escaping () -> Void,
+    package func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, onDismiss: @escaping () -> Void,
                                                      @ViewBuilder page: @escaping (Item) -> Page) -> some View {
         #if os(tvOS)
         fullScreenCover(item: item, onDismiss: onDismiss, content: page)
@@ -230,7 +256,7 @@ extension View {
     }
 
     @ViewBuilder
-    func detailCover<Page: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+    package func detailCover<Page: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                  @ViewBuilder page: @escaping () -> Page) -> some View {
         #if os(tvOS)
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: page)

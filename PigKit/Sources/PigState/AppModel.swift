@@ -4,67 +4,67 @@ import Observation
 /// #50: @Observable, so each view is re-evaluated only by the properties its body reads (it was an ObservableObject:
 /// any change re-evaluated every root that held it). Stored state that was never published is @ObservationIgnored.
 @MainActor @Observable
-final class AppModel: ChangeSuppressing {
+final package class AppModel: ChangeSuppressing {
     // Review of 205 (M3): editing the form starts a new attempt, so the last one's note goes.
-    var serverText = UserDefaults.standard.string(forKey: "pigtv.server") ?? "" {
+    package var serverText = UserDefaults.standard.string(forKey: "pigtv.server") ?? "" {
         didSet { if serverText != oldValue { formEdited() } }
     }
-    var username = "" { didSet { if username != oldValue { formEdited() } } }
-    var password = "" { didSet { if password != oldValue { formEdited() } } }
-    var error: String?
+    package var username = "" { didSet { if username != oldValue { formEdited() } } }
+    package var password = "" { didSet { if password != oldValue { formEdited() } } }
+    package var error: String?
     /// #280: why the last sign-in attempt (the server check, a password, pairing or the saved sign-in) did not work, in
     /// plain words; Sign in shows it on the form (never an alert) and keeps what was typed.
-    var signInError: SignInFailure? { didSet { if signInError == nil { signInRetry = nil } } }
+    package var signInError: SignInFailure? { didSet { if signInError == nil { signInRetry = nil } } }
     /// Review of 205 (M2): what the note's "Try again" retries: the attempt the note is about (the saved sign-in, the
     /// server check, the password or pairing), nil when trying the same again cannot help (a wrong password).
-    private(set) var signInRetry: SignInFailure.Step?
-    private(set) var authBusy = false
-    private(set) var canRestore = false
+    private(set) package var signInRetry: SignInFailure.Step?
+    private(set) package var authBusy = false
+    private(set) package var canRestore = false
     /// A saved sign-in exists but the restore could not finish: the Offline screen's title and sentence (the server could
     /// not be reached, or it answered that it could not sign in yet).
-    private(set) var unreachable: OfflineNotice?
-    private(set) var pairing: PairStart?
-    private(set) var user: User?
-    private(set) var serverInfo: ServerInfo? {
+    private(set) package var unreachable: OfflineNotice?
+    private(set) package var pairing: PairStart?
+    private(set) package var user: User?
+    private(set) package var serverInfo: ServerInfo? {
         // R11: warming is on only while the server both supports and enables it.
         didSet { warmer.setEnabled(serverInfo?.warmingActive == true) }
     }
     /// The Guide's categories: the account's shown ones in its order (C-AB; every one, the provider's order, before it).
-    private(set) var categories: [Category] = []
+    private(set) package var categories: [Category] = []
     /// C-AB: the categories the account hides from its Guide; All leaves their channels out (Favourites, Search and Sport
     /// do not). Empty on a server without `guideCategories`.
-    private(set) var hiddenCategories: [Category] = []
+    private(set) package var hiddenCategories: [Category] = []
     /// The categories have been read for this session (the Guide's stored filter falls back to All only after that).
-    private(set) var categoriesLoaded = false
+    private(set) package var categoriesLoaded = false
     /// C-AB: the categories are as the server last confirmed them (false while a change made here is being saved: the
     /// Guide's stored filter falls back to All only on a confirmed list).
-    private(set) var categoriesSettled = true
-    var playback: PlaybackModel? { didSet { change(\.hasPlayback, to: playback != nil) } }
+    private(set) package var categoriesSettled = true
+    package var playback: PlaybackModel? { didSet { change(\.hasPlayback, to: playback != nil) } }
     /// #50: whether a live play is on, changed only when that does (a channel change replaces `playback` and leaves this):
     /// what a page that only cares whether the player is up reads, so a zap does not re-evaluate it.
-    private(set) var hasPlayback = false
-    var playerPresented = false
+    private(set) package var hasPlayback = false
+    package var playerPresented = false
     /// #301: recording players on screen (each has its own cover); counted so one closing as another opens cannot clear it.
-    private(set) var recordingPlayers = 0
+    private(set) package var recordingPlayers = 0
     /// True while any full-screen player (live or a recording) covers the pages: they ask for nothing then (#278, #301).
-    var pagesCovered: Bool { playerPresented || recordingPlayers > 0 }
-    func recordingPlayer(presented: Bool) { recordingPlayers = max(0, recordingPlayers + (presented ? 1 : -1)) }
+    package var pagesCovered: Bool { playerPresented || recordingPlayers > 0 }
+    package func recordingPlayer(presented: Bool) { recordingPlayers = max(0, recordingPlayers + (presented ? 1 : -1)) }
     /// C-K: the licence reminder banner (shown by ContentView).
-    let providerReminders = ProviderReminderModel()
+    package let providerReminders = ProviderReminderModel()
     /// #49 groundwork (Apple 105): the app-level presentation layer and its Undo toast (hosted by LibraryView and ContentView).
-    let presenter = AppPresenter()
+    package let presenter = AppPresenter()
     /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
-    nonisolated static let homeLinkTab = "sport"
+    nonisolated package static let homeLinkTab = "sport"
     /// Build 31: a tab LibraryView should switch to ("guide" from the iOS
     /// player's TV Guide button, "sport" from a pigtv://home link);
     /// LibraryView applies it and clears it.
-    var requestedTab: String?
+    package var requestedTab: String?
     /// #280: a Settings page to open with it (the Sport page's empty state, "Choose your sport"); the Settings tab
     /// applies it and clears it.
-    var requestedSettingsPage: SettingsPage?
+    package var requestedSettingsPage: SettingsPage?
 
     /// #280: the Settings tab, on `page`.
-    func openSettings(_ page: SettingsPage) {
+    package func openSettings(_ page: SettingsPage) {
         requestedSettingsPage = page
         requestedTab = "settings"
     }
@@ -72,7 +72,7 @@ final class AppModel: ChangeSuppressing {
     // state here lets transport-bar actions open them without resolving media.
     /// A new session (or none) starts with no recording cover counted: one torn down with its session never reports
     /// its close, and would otherwise rest the next session's pages for good (Opus review of Apple 1).
-    private(set) var browse: BrowseModel? { didSet { if browse !== oldValue { recordingPlayers = 0; bindCategories() } } }
+    private(set) package var browse: BrowseModel? { didSet { if browse !== oldValue { recordingPlayers = 0; bindCategories() } } }
 
     /// C-AB: a change on Settings › TV Guide › Categories reaches the Guide at once, for every way a session starts
     /// (restore, sign-in, pairing, fixtures); a retired session's late answer never lands (Codex round 1 on 1.2.0).
@@ -84,18 +84,18 @@ final class AppModel: ChangeSuppressing {
             self.setCategories(all, confirmed: confirmed)
         }
     }
-    private(set) var playbackBusy = false
+    private(set) package var playbackBusy = false
     // Channels the guide was showing when playback started: the order used
     // for channel up/down inside the player. Falls back to the whole guide.
     /// #334: setting a list (a guide play, a Top Shelf channel, the end of a play) also leaves the live games list
     /// (`sportPlay`); a play from Sport sets its own after its list.
-    var zapList: [Channel] = [] { didSet { sportPlay = nil } }
+    package var zapList: [Channel] = [] { didSet { sportPlay = nil } }
 
     /// #372 (Codex review of 404): the channels channel up/down, the player's list, Go to number and the warmer go
     /// through: the zap list in its order without the channels the guide now draws as section headings (a row saved
     /// from the small first page can turn into one once the whole guide arrives), else the guide's own playable rows.
     /// The heading ids are found once per change of the guide (`BrowseModel.guideHeadingIDs`), never per press.
-    var playerZapList: [Channel] {
+    package var playerZapList: [Channel] {
         let headings = browse?.guideHeadingIDs ?? []
         let saved = headings.isEmpty ? zapList : zapList.filter { !headings.contains($0.id) }
         if !saved.isEmpty { return saved }
@@ -103,31 +103,31 @@ final class AppModel: ChangeSuppressing {
     }
     /// #334 (D-67): the live play began from Sport (a front card or a sport page), so the player's list shows the live
     /// games instead of the channels (`playerShowsGames`). Cleared with the play.
-    private(set) var sportPlay: SportPlay?
+    private(set) package var sportPlay: SportPlay?
     /// 1.12.0 (item 12, Q7 B): a feed chosen in the player's Quality list, kept for that game (`SportEvent.id` ->
     /// `SportEventChannel.id`): its next Watch plays it while it still airs, else the best (`SportFeeds.pick`).
-    var chosenFeeds: [String: String] = [:]
+    package var chosenFeeds: [String: String] = [:]
     /// #334: a notice for the player's capsule from something the model refused (a game no longer on air); the player
     /// shows it and clears it.
-    var playerNotice: String?
+    package var playerNotice: String?
     // Set by the player's transport-bar menu; the player screen presents the
     // channel list sheet and clears it.
     // A1.2: the channel switchPlayback(to:) most recently switched away from,
     // for "Last channel". Cleared implicitly by never being set to the current
     // channel; not touched by beginPlayback, so leaving and reopening the
     // player on the same channel keeps the previous memory.
-    private(set) var previousChannel: Channel?
+    private(set) package var previousChannel: Channel?
     /// 1.10.0 (Codex): the Sport game and channel list `previousChannel` was playing, for the iPad's Last channel
     /// (`returnToPreviousChannelWithItsGame`). `leavingContext` is the one a switch about to happen is leaving, when
     /// the caller has already replaced `sportPlay` and `zapList`. Apple TV and iPhone never read them.
     @ObservationIgnored private var previousContext: PlayContext?
     @ObservationIgnored private var leavingContext: PlayContext?
     // C-I: "Watch <channel> when it starts" on an upcoming sport event.
-    private(set) var pendingWatch: PendingWatch?
+    private(set) package var pendingWatch: PendingWatch?
     @ObservationIgnored private var pendingWatchTask: Task<Void, Never>?
 
     /// R11: predictive channel warming (the policy lives in `ChannelWarmer`).
-    @ObservationIgnored private(set) lazy var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
+    @ObservationIgnored private(set) lazy package var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
@@ -136,14 +136,14 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var authGeneration = UUID()
     @ObservationIgnored private var currentPlayback: PlaybackModel?
 
-    init() {
+    package init() {
         // 1.17.0 (Codex fix check 2, medium): a delete an ended session left with no answer is sent by the one signed in
         // now, for its own account only (`replayPendingRemovals` reads its scope), whenever that flight ends.
         BrowseModel.keptForReplay = { [weak self] in self?.browse?.replayPendingRemovals() }
     }
-    var loggedIn: Bool { user != nil }
+    package var loggedIn: Bool { user != nil }
 
-    func restore() async {
+    package func restore() async {
         // A link that is not played by this restore is dropped.
         defer { pendingLink = nil }
         guard !authBusy, !serverText.isEmpty, !loggedIn else { return }
@@ -206,7 +206,7 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// Where a restore that did not finish goes (pure, `SignInRestoreTests`).
-    enum RestoreOutcome: Equatable {
+    package enum RestoreOutcome: Equatable {
         /// The Offline screen, which retries every 20 s: the server could not be reached, or it answered with a server
         /// error (5xx). Nothing on the sign-in form can help with either; the saved sign-in is probably fine, and the
         /// next attempt finishes once the server is back (it may be starting up or updating).
@@ -216,7 +216,7 @@ final class AppModel: ChangeSuppressing {
         case signIn
     }
 
-    static func restoreOutcome(_ error: Error) -> RestoreOutcome {
+    package static func restoreOutcome(_ error: Error) -> RestoreOutcome {
         if let url = error as? URLError {
             return .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
                                           message: url.code == .timedOut ? "PigTV did not answer in time. It may be asleep or busy."
@@ -237,7 +237,7 @@ final class AppModel: ChangeSuppressing {
         if signInError != nil { signInError = nil }
     }
 
-    func login() async {
+    package func login() async {
         guard allowAuthAttempt(), !authBusy else { return }
         cancelPairing()
         signInError = nil
@@ -296,7 +296,7 @@ final class AppModel: ChangeSuppressing {
         await loadCategories()
     }
 
-    func startPairing() {
+    package func startPairing() {
         guard allowAuthAttempt(), !authBusy else { return }
         cancelPairing()
         signInError = nil
@@ -343,7 +343,7 @@ final class AppModel: ChangeSuppressing {
         }
     }
 
-    func cancelPairing() {
+    package func cancelPairing() {
         authGeneration = UUID()
         pairingTask?.cancel()
         pairingTask = nil
@@ -352,12 +352,12 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// D-44 batch 6: Sign in starts at its server step (not the two tiles) after "Use a different server".
-    var signInAtServer = false
+    package var signInAtServer = false
     /// Sign in's step 1: the address this session last reached.
-    private(set) var checkedServer: String?
+    private(set) package var checkedServer: String?
 
     /// Sign in's Continue: reaches the address's `/api/info` before offering the ways to sign in.
-    func checkServer() async -> Bool {
+    package func checkServer() async -> Bool {
         guard !authBusy else { return false }
         authBusy = true
         signInError = nil
@@ -378,12 +378,12 @@ final class AppModel: ChangeSuppressing {
     /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
     /// #374: the saved sign-in for the server in `serverText`, as a fingerprint (never the token): the Offline screen shows
     /// downloads only while it is the one their owner signed in with.
-    func savedCredentialFingerprint() -> String? {
+    package func savedCredentialFingerprint() -> String? {
         guard let address = try? ServerAddress(serverText), let token = try? keychain.token(for: address) else { return nil }
         return APIClient.fingerprint(token: token)
     }
 
-    func logout(chooseServer: Bool = false) async {
+    package func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
         guard !playbackBusy else { return }
         // 1.17.0 (Codex R2 medium; DESIGN: what waits on its Undo is sent before sign-out): a delete (or several) waiting
@@ -407,7 +407,7 @@ final class AppModel: ChangeSuppressing {
     /// The confirming call in flight (one at a time), and when the last one was made (at most one per 30 s).
     @ObservationIgnored private var refusalCheck: Task<Void, Never>?
     @ObservationIgnored private var refusalCheckedAt: Date?
-    static let refusalCheckInterval: TimeInterval = 30
+    package static let refusalCheckInterval: TimeInterval = 30
 
     /// The signed-in session's client tells this model of each 401 its token is answered.
     private func watchRefusals(_ client: APIClient) {
@@ -442,10 +442,10 @@ final class AppModel: ChangeSuppressing {
     /// play, switch or zap (`beginPlayback`, `switchPlayback`), no link (`open`, dropped, never kept for the next
     /// session), no play waiting for pages to close, no new page (`AppPresenter.refusing`), and its 401s are not checked
     /// again.
-    @ObservationIgnored private(set) var sessionEnding = false
+    @ObservationIgnored private(set) package var sessionEnding = false
     /// #54 (Codex sign-off of 395): counts the sessions that have ended (every `clearSession`): a link held across one is
     /// dropped (`LinkGate`).
-    @ObservationIgnored private(set) var sessionGeneration = 0
+    @ObservationIgnored private(set) package var sessionGeneration = 0
     /// #54: plays of a session whose refusal is being torn down: a release they fail is not shown, whichever caller's
     /// stop (the teardown's, or the trip to the background's, sharing it) finishes first. Kept until the next sign-in.
     @ObservationIgnored private var silencedPlaybacks: [PlaybackModel] = []
@@ -548,7 +548,7 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// Hidden categories leave the Guide (C1): the Apple TV since 1.2.0, the iPad since 1.9.0; the iPhone keeps them all.
-    nonisolated static var honoursHiddenCategories: Bool {
+    nonisolated package static var honoursHiddenCategories: Bool {
         #if os(tvOS)
         true
         #else
@@ -559,7 +559,7 @@ final class AppModel: ChangeSuppressing {
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
     /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
     /// out of All.
-    func setCategories(_ all: [Category], confirmed: Bool = true) {
+    package func setCategories(_ all: [Category], confirmed: Bool = true) {
         if Self.honoursHiddenCategories {
             categories = all.filter { !$0.hidden }
             hiddenCategories = all.filter(\.hidden)
@@ -574,7 +574,7 @@ final class AppModel: ChangeSuppressing {
 
     /// C-AB: read the account's categories again when the last read is older than `maxAge` (the Guide coming on screen:
     /// another device of the account may have changed them). Not while a read runs, nor for an offline fixture.
-    func reloadCategoriesIfStale(maxAge: TimeInterval = 60) {
+    package func reloadCategoriesIfStale(maxAge: TimeInterval = 60) {
         guard client != nil, browse?.isFixture != true, !categoriesReading,
               Date().timeIntervalSince(categoriesReadAt ?? .distantPast) > maxAge else { return }
         categoriesTask?.cancel()
@@ -587,7 +587,7 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var categoriesGeneration = 0
 
     /// Apple 163: a guide filter other than All and Favourites names categories (Sport, or one category).
-    nonisolated static func guideFilterNeedsCategories(_ filter: String?) -> Bool {
+    nonisolated package static func guideFilterNeedsCategories(_ filter: String?) -> Bool {
         guard let filter, !filter.isEmpty else { return false }
         return filter != "all" && filter != "favourites"
     }
@@ -605,7 +605,7 @@ final class AppModel: ChangeSuppressing {
     private enum PendingLink { case play(PigTVLink.Play), game(String) }
 
     /// `pigtv://play?…`: plays that channel when signed in; ignored otherwise.
-    func open(_ url: URL) {
+    package func open(_ url: URL) {
         guard !sessionEnding else { return } // #54: dropped, not kept for the next session
         // Build 31: pigtv://home showed Home. #216 (Apple 102): Home is retired; the link (still in older Top Shelf
         // snapshots) opens the opening tab: Sport, or the TV Guide where the server has no sport (LibraryView.tab(for:)).
@@ -631,7 +631,7 @@ final class AppModel: ChangeSuppressing {
     /// #232: the Sport tab's front page with the game as its hero (its card, with Watch and Record). Open pages close,
     /// and a player that is up is closed first the normal way (`endPlayback`, as its own close does). A game the next
     /// answer does not have leaves the hero as the server chose it.
-    func showGame(_ id: String) {
+    package func showGame(_ id: String) {
         guard let browse else { return }
         cancelHandoff() // a Top Shelf play still waiting for pages to close loses to this newer link
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
@@ -651,7 +651,7 @@ final class AppModel: ChangeSuppressing {
     /// (`cancelHandoff`); it presents only if it is still the current hand-off, nothing plays, and the session is the same,
     /// checked after the release and again once the covers have closed. A second press while one is under way does
     /// nothing. The release itself is never cancelled with it.
-    func startOver(_ playing: PlaybackModel, recording: Recording) {
+    package func startOver(_ playing: PlaybackModel, recording: Recording) {
         guard currentPlayback === playing, !sessionEnding else { return }
         if let pending = startOverHandoff, pending == handoffGeneration, pendingHandoff != nil { return }
         // Codex sign-off of 408: never again for a play whose Start over release is already in flight, whoever owns the
@@ -721,7 +721,7 @@ final class AppModel: ChangeSuppressing {
 
     /// The channel a link names: the guide's row when loaded, else one built
     /// from the link's own fields.
-    func channel(for link: PigTVLink.Play) -> Channel {
+    package func channel(for link: PigTVLink.Play) -> Channel {
         if let row = browse?.guideChannel(id: link.channelKey), let browse { return browse.asChannel(row) }
         if let favourite = browse?.favourites.first(where: { $0.id == link.channelKey }) { return favourite }
         return Channel(rawID: link.id, sourceId: link.sourceId, name: link.name ?? "Channel", logo: nil,
@@ -745,13 +745,13 @@ final class AppModel: ChangeSuppressing {
 
     /// #14: how long open pages get to close before a play started from outside them presents the player, and how
     /// long a started play may wait for its player to appear before it is given up.
-    static var coverCloseDelay: Duration = .milliseconds(700)
+    package static var coverCloseDelay: Duration = .milliseconds(700)
     /// Off in the unit-test host (PIGTV_SYNTHETIC_TESTS), where plays run with no player screen; tests set it.
-    static var playerAppearDeadline: Duration? = ProcessInfo.processInfo.environment["PIGTV_SYNTHETIC_TESTS"] == "1" ? nil : .seconds(6)
+    package static var playerAppearDeadline: Duration? = ProcessInfo.processInfo.environment["PIGTV_SYNTHETIC_TESTS"] == "1" ? nil : .seconds(6)
 
     /// #14: a play started from outside the screen (the Top Shelf, a "watch when it starts" timer) closes every open
     /// page first, since the player cannot present over a cover; it starts once they are gone.
-    func playOverCovers(_ start: @escaping @MainActor (AppModel) -> Void) {
+    package func playOverCovers(_ start: @escaping @MainActor (AppModel) -> Void) {
         guard !sessionEnding else { return } // #54
         // #178: one waiting at a time: a newer link replaces it; backgrounding, signing out and any play the user
         // starts cancel it (cancelHandoff).
@@ -771,14 +771,14 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
-    func cancelHandoff() {
+    package func cancelHandoff() {
         pendingHandoff?.cancel()
         pendingHandoff = nil
         handoffGeneration &+= 1
     }
 
     /// #14: the player screen appeared for this play (PlayerScreen.onAppear).
-    func playerAppeared(_ model: PlaybackModel) {
+    package func playerAppeared(_ model: PlaybackModel) {
         if currentPlayback === model { playerShown = true }
     }
 
@@ -786,7 +786,7 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var scopedPlayOrigin: String?
 
     /// D-39: runs `action` with plays it starts recorded as coming from `origin` (when they name none themselves).
-    func withPlayOrigin(_ origin: String?, _ action: () -> Void) {
+    package func withPlayOrigin(_ origin: String?, _ action: () -> Void) {
         let saved = scopedPlayOrigin
         scopedPlayOrigin = origin ?? saved
         defer { scopedPlayOrigin = saved }
@@ -798,7 +798,7 @@ final class AppModel: ChangeSuppressing {
     @ObservationIgnored private var scopedPressedAt: TimeInterval?
 
     /// #36: runs `action` with plays it starts timed from `pressedAt` (the outermost press wins).
-    func withPlayPress(_ pressedAt: TimeInterval, _ action: () -> Void) {
+    package func withPlayPress(_ pressedAt: TimeInterval, _ action: () -> Void) {
         let saved = scopedPressedAt
         scopedPressedAt = saved ?? pressedAt
         defer { scopedPressedAt = saved }
@@ -806,7 +806,7 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// #36: a Watch on a page: the page closes first (`presenter.dismiss(then:)`), and the play is timed from the press.
-    func playAfterClosingPages(_ play: @escaping () -> Void) {
+    package func playAfterClosingPages(_ play: @escaping () -> Void) {
         let pressed = ZapClock.now()
         presenter.dismiss { [weak self] in
             guard let self else { return }
@@ -817,7 +817,7 @@ final class AppModel: ChangeSuppressing {
     /// `origin`: the tab the play starts from (D-39), sent with the play-start event.
     /// `airing` (1.12.0 Codex V1, R2 #5): a feed of a game tuned only inside its airing of the game (checked just before
     /// the resolve, `PlaybackModel.feedAiring`); carried through a play that waits for a Start over's release.
-    func beginPlayback(_ channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) {
+    package func beginPlayback(_ channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) {
         // #372 (Codex sign-off of 405): never a channel the loaded guide draws as a section heading, whichever page asked
         // (the Guide's own Search host and its detail pages called this without the check).
         if browse?.isGuideHeading(id: channel.id) == true { return }
@@ -853,7 +853,7 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// #14: whether the current play's player screen has appeared.
-    @ObservationIgnored private(set) var playerShown = false
+    @ObservationIgnored private(set) package var playerShown = false
 
     // Change channel without leaving the player. The old session is released
     // first (the provider allows one stream), then the new one resolves.
@@ -863,7 +863,7 @@ final class AppModel: ChangeSuppressing {
     /// plays after the release (nothing newer came, the release was confirmed). A Quality choice is saved there, so a
     /// deferred choice that is cancelled or dropped is never kept. Before, it was saved as soon as the switch was queued.
     @discardableResult
-    func switchPlayback(to channel: Channel, origin: String? = nil, airing: FeedAiring? = nil,
+    package func switchPlayback(to channel: Channel, origin: String? = nil, airing: FeedAiring? = nil,
                         onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
         // #372 (Codex check of 412): a switch from an active player (a Top Shelf link, Last channel) refuses a heading too,
         // before anything changes: the current play goes on.
@@ -932,7 +932,7 @@ final class AppModel: ChangeSuppressing {
     /// channel typed in or zapped to from the guide is not the game's), and for a game known only by an event a page
     /// built (Codex review of 320: the server filters on `eventId` exactly, so a made-up one would lose its own
     /// inference).
-    static func fallbackEventID(sportPlay: SportPlay?, zapList: [Channel], channel: Channel) -> String? {
+    package static func fallbackEventID(sportPlay: SportPlay?, zapList: [Channel], channel: Channel) -> String? {
         guard let sportPlay, zapList.contains(where: { $0.id == channel.id || $0.identityKey == channel.identityKey })
         else { return nil }
         return sportPlay.serverEventID
@@ -944,7 +944,7 @@ final class AppModel: ChangeSuppressing {
     /// an entry with that stable id (Codex review of 320: a position id such as pos_11 can be reused by another channel
     /// after a reorder); without one, the same id and the same name. `to`'s stable id is kept exactly (nil stays nil:
     /// favourites and audio preferences key on it). Nil when neither has it.
-    func fallbackChannel(_ side: ResolveFallback.Side) -> (Channel, [GuideProgramme])? {
+    package func fallbackChannel(_ side: ResolveFallback.Side) -> (Channel, [GuideProgramme])? {
         guard let sourceId = side.sourceId, let id = side.id else { return nil }
         let key = "\(sourceId):\(id)"
         func same(_ entrySource: Int, _ entryID: String, _ entryStable: String?, _ entryName: String) -> Bool {
@@ -990,14 +990,14 @@ final class AppModel: ChangeSuppressing {
 
     // A1.2: swap back to the channel switchPlayback(to:) last switched away
     // from (the player's "Last channel" action / Select long-press).
-    func returnToPreviousChannel() {
+    package func returnToPreviousChannel() {
         guard let previousChannel else { return }
         switchPlayback(to: previousChannel)
     }
 
     /// 1.10.0 (Codex): the iPad's Last channel puts back the Sport game and its channels with the channel, so the card,
     /// Live games and Quality describe what plays again; without a saved context it is `returnToPreviousChannel`.
-    func returnToPreviousChannelWithItsGame() {
+    package func returnToPreviousChannelWithItsGame() {
         guard let previousChannel else { return }
         guard let context = previousContext, context.channelID == previousChannel.id, let current = currentPlayback else {
             returnToPreviousChannel()
@@ -1018,7 +1018,7 @@ final class AppModel: ChangeSuppressing {
 
     // C-A (iOS "Go to number"): the channel with this number, looked up in the
     // zap list first, then the whole guide.
-    func channel(number: Int) -> Channel? {
+    package func channel(number: Int) -> Channel? {
         if !zapList.isEmpty, let hit = playerZapList.first(where: { $0.number == number }) { return hit }
         guard let browse,
               let row = browse.guide.first(where: { $0.number == number && !browse.isGuideHeading(id: $0.id) }) else { return nil } // #372
@@ -1028,14 +1028,14 @@ final class AppModel: ChangeSuppressing {
     /// Parses typed digits and switches to that channel. False when the text
     /// is not a positive number or no channel has it.
     @discardableResult
-    func goToChannel(numberText: String) -> Bool {
+    package func goToChannel(numberText: String) -> Bool {
         guard let number = Int(numberText.trimmingCharacters(in: .whitespacesAndNewlines)), number > 0,
               let channel = channel(number: number) else { return false }
         if channel.id != currentPlayback?.channel.id { switchPlayback(to: channel) }
         return true
     }
 
-    func zap(_ step: Int) {
+    package func zap(_ step: Int) {
         guard let current = currentPlayback?.channel else { return }
         // #372: never onto a divider channel (the Guide's section headings).
         let list = playerZapList
@@ -1053,7 +1053,7 @@ final class AppModel: ChangeSuppressing {
     /// "Watch on" passes false: that play lists channels).
     /// `withinAiring` (1.12.0 Codex V1, R1 #11): the named channel too is tuned only inside its airing of the game (the
     /// Guide's Watch on, `playWatchOn`); "Watch when it starts" names its channel early and is not.
-    func playSportEvent(_ event: SportEvent, channel: SportEventChannel? = nil, origin: String? = nil,
+    package func playSportEvent(_ event: SportEvent, channel: SportEventChannel? = nil, origin: String? = nil,
                         fromSport: Bool = true, withinAiring: Bool = false) {
         guard let browse else { return }
         if afterStartOverRelease({
@@ -1112,21 +1112,21 @@ final class AppModel: ChangeSuppressing {
     /// only inside its airing, checked again just before its resolve. Before, the play named the channel with no airing
     /// constraint after a check made only at the press. Returns whether it played.
     @discardableResult
-    func playWatchOn(_ event: SportEvent, channel: SportEventChannel, now: Date = Date()) -> Bool {
+    package func playWatchOn(_ event: SportEvent, channel: SportEventChannel, now: Date = Date()) -> Bool {
         guard let current = WatchOn.play(event, on: channel, now: now) else { return false }
         playSportEvent(current, channel: channel, origin: "TV Guide", fromSport: false, withinAiring: true)
         return true
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
-    var playerShowsGames: Bool { sportPlay != nil && serverInfo?.features.sportFront == true }
+    package var playerShowsGames: Bool { sportPlay != nil && serverInfo?.features.sportFront == true }
 
     /// #334: a game chosen in the player's live games list plays on its preferred channel on air (#345: the first of
     /// its channels airing it now), with no channel picker, and the list stays the live games. The row may be from a cached answer: it is checked for a current
     /// airing at the press (`SportFrontText.playable`, as a Watch on a card is); one that is not on air is not played,
     /// and the player says so (`playerNotice`). Returns whether it played.
     @discardableResult
-    func playSportGame(_ game: PlayerGame, now: Date = Date()) -> Bool {
+    package func playSportGame(_ game: PlayerGame, now: Date = Date()) -> Bool {
         guard let event = SportFrontText.playable(game.game, at: now) else {
             playerNotice = PlayerGames.notOnAir(game.title)
             return false
@@ -1143,7 +1143,7 @@ final class AppModel: ChangeSuppressing {
     /// Codex V1 (R2 #5): the airing goes with the switch itself, so one that waits for a Start over's release keeps it.
     /// Codex V2: `onSwitch` as `switchPlayback`'s (the Quality list keeps the feed there).
     @discardableResult
-    func switchFeed(to channel: Channel, now: Date = Date(), onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
+    package func switchFeed(to channel: Channel, now: Date = Date(), onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
         let airing = sportPlay?.airings[channel.id]
         if let airing, !SportFeeds.airs(start: airing.start, end: airing.end, at: now) {
             playerNotice = PlayerQualityList.notAiring(channel.name)
@@ -1155,7 +1155,7 @@ final class AppModel: ChangeSuppressing {
     /// "Watch <channel> when it starts": plays at once when the event starts
     /// within five minutes (or is on), else waits for its start while the
     /// app stays in the foreground (backgrounding or signing out cancels).
-    func watchWhenStarts(_ event: SportEvent, channel: SportEventChannel? = nil, now: Date = Date()) {
+    package func watchWhenStarts(_ event: SportEvent, channel: SportEventChannel? = nil, now: Date = Date()) {
         guard let chosen = channel ?? event.best else { return }
         // Apple 89 (Codex round 2): an airing that has ended is never waited for (it would tune what follows).
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
@@ -1183,7 +1183,7 @@ final class AppModel: ChangeSuppressing {
         }
     }
 
-    func cancelPendingWatch() {
+    package func cancelPendingWatch() {
         pendingWatchTask?.cancel()
         pendingWatchTask = nil
         pendingWatch = nil
@@ -1192,7 +1192,7 @@ final class AppModel: ChangeSuppressing {
     /// `reportingFailure` false (#54, a refused session's teardown): a release the server did not confirm is not shown.
     /// 1.12.0 Codex V2 (R2 #6): returns whether the server confirmed the release (a switch waiting for it needs to know).
     @discardableResult
-    func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
+    package func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
         let message = await model.stop()
         if currentPlayback === model {
             currentPlayback = nil
@@ -1214,12 +1214,12 @@ final class AppModel: ChangeSuppressing {
     }
 
     /// C-K: launch, foreground and the end of playback. Never during playback.
-    func checkProviderReminders() async {
+    package func checkProviderReminders() async {
         guard loggedIn else { return }
         await providerReminders.check(client: client, playing: { [weak self] in self?.playerPresented ?? true })
     }
 
-    func background() async {
+    package func background() async {
         cancelPairing()
         // Returning to the foreground never starts playback by itself.
         cancelPendingWatch()
@@ -1242,7 +1242,7 @@ final class AppModel: ChangeSuppressing {
     // Test-only seam (A1.2): production code reaches `client` only through
     // login/restore/pairing, which also validate the server and touch the
     // keychain. Channel-switching tests need a client but not a real server.
-    func configureClientForTesting(_ client: APIClient, browse: BrowseModel? = nil) {
+    package func configureClientForTesting(_ client: APIClient, browse: BrowseModel? = nil) {
         self.client = client
         warmer.setEnabled(client.info?.warmingActive == true)
         if let browse { self.browse = browse }
@@ -1253,7 +1253,7 @@ final class AppModel: ChangeSuppressing {
     /// `sportFront`: the server also has the Sport front page (C-R; PIGTV_UI_TEST_SCREEN=front).
     /// `cricket`: and the Cricket page (C-S).
     /// `pageLeagues`, `events`: the C-T leagues and the C-V pages (D-43 sport pages, PIGTV_UI_TEST_PAGES_JSON).
-    func injectHomeFixture(sportFront: Bool = false, cricket: Bool = false, sportFollows: Bool = false,
+    package func injectHomeFixture(sportFront: Bool = false, cricket: Bool = false, sportFollows: Bool = false,
                            pageLeagues: [String] = [], events: Bool = false) {
         // #377: PIGTV_UI_TEST_GUIDE_FILTER starts the Guide on that filter, stored as a choice would be (a test that
         // chose a category through More left it chosen for the next test).
@@ -1310,7 +1310,7 @@ final class AppModel: ChangeSuppressing {
     /// #280 (`PIGTV_UI_TEST_SIGNIN_ERROR=server|password|pairing|saved`): Sign in showing why an attempt did not work, as
     /// the form draws it (the server's address unreachable, a refused password, a pairing code that expired, a refused
     /// saved sign-in with "Try again").
-    func injectSignInError(_ kind: String) {
+    package func injectSignInError(_ kind: String) {
         func note(_ error: Error, _ step: SignInFailure.Step) {
             noteSignInFailure(error, words: step, retry: step == .saved ? .saved : SignInFailure.retry(after: error, step: step))
         }
@@ -1325,18 +1325,18 @@ final class AppModel: ChangeSuppressing {
         }
     }
 
-    func injectPairingReview() {
+    package func injectPairingReview() {
         pairing = PairStart(code: "PIG482", expiresAt: Date().addingTimeInterval(600).timeIntervalSince1970 * 1000, expiresInSec: 600)
     }
 
     /// A documentation-only address that never answers (TEST-NET-1): the fixtures' unreachable server.
-    nonisolated static let unreachableFixtureServer = "http://192.0.2.1:3000"
+    nonisolated package static let unreachableFixtureServer = "http://192.0.2.1:3000"
 
     /// `sportFront` (#334): the server also has the Sport front page, so a play from Sport lists the live games.
     /// `measured` (D-67): every channel carries a measured quality (4K · 50, 1080 · 50, 720 · 25, SD · 25 in turn), the
     /// playing one 4K · 50.
     /// `lastChannel` false (#58, PIGTV_UI_TEST_NO_LAST): no last channel is remembered.
-    func injectPlayerFixture(media: URL?, sportFront: Bool = false, measured: Bool = false, lastChannel: Bool = true) {
+    package func injectPlayerFixture(media: URL?, sportFront: Bool = false, measured: Bool = false, lastChannel: Bool = true) {
         injectHomeFixture(sportFront: sportFront)
         guard let browse, browse.guide.count > 3 else { return }
         if media == nil, let address = try? ServerAddress(Self.unreachableFixtureServer) {
@@ -1367,7 +1367,7 @@ final class AppModel: ChangeSuppressing {
 
     /// #334 (PIGTV_UI_TEST_SCREEN=player-games): the player over a play from Sport (`playing`, a game of `front`), so its
     /// list shows the live games of `front`; the household shows scores.
-    func injectPlayerGamesFixture(_ front: SportFront, playing: String) {
+    package func injectPlayerGamesFixture(_ front: SportFront, playing: String) {
         guard let browse else { return }
         browse.sportFront.setFixture(front)
         browse.f1Page.setFixture(F1Page(available: false),
@@ -1376,7 +1376,7 @@ final class AppModel: ChangeSuppressing {
     }
 
     // Offline guide fixture for UI iteration (PIGTV_UI_TEST_SCREEN=guide).
-    func injectGuideFixture() {
+    package func injectGuideFixture() {
         // #362: PIGTV_UI_TEST_GUIDE_SHAPE=production is the speed tests' guide; without it nothing below changes.
         if ProductionGuideFixture.requested { injectProductionGuideFixture(); return }
         // 1.4.2: PIGTV_UI_TEST_GUIDE_FILTER here too (the Guide's filter is stored on the simulator: a suite that chose
@@ -1422,7 +1422,7 @@ final class AppModel: ChangeSuppressing {
     /// and 40 categories, served by `ProductionGuideServer` through the app's own client. Static: the rows in place as a
     /// finished load leaves them. PIGTV_UI_TEST_GUIDE_PAGED=1: nothing in place; the Guide's own first load pages it in.
     /// A fresh scratch folder per launch for the guide cache and the logos' disk store, so every launch starts cold.
-    func injectProductionGuideFixture() {
+    package func injectProductionGuideFixture() {
         guard let address = try? ServerAddress(ProductionGuideFixture.address) else { return }
         let count = ProductionGuideFixture.channelCount
         ProductionGuideServer.channelCount = count
@@ -1449,47 +1449,47 @@ final class AppModel: ChangeSuppressing {
 }
 
 /// 1.10.0 (Codex): what a channel was playing as: its Sport game and the channel list that went with it.
-struct PlayContext: Equatable {
-    let channelID: String
-    let sportPlay: SportPlay?
-    let zapList: [Channel]
+package struct PlayContext: Equatable {
+    package let channelID: String
+    package let sportPlay: SportPlay?
+    package let zapList: [Channel]
 }
 
 /// #334: a live play started from Sport: the event played (its id marks the playing game in the player's list).
-nonisolated struct SportPlay: Equatable, Sendable {
-    let eventID: String
+nonisolated package struct SportPlay: Equatable, Sendable {
+    package let eventID: String
     /// #348: the server's C-I event id of the game (the resolve's `eventId`), nil for a page-built event.
-    var serverEventID: String? = nil
+    package var serverEventID: String? = nil
     /// 1.12.0 Codex R2 #5: the game's own airing on each of its feeds (channel id), for a Quality choice
     /// (`AppModel.switchFeed`); empty for a play known only by its event id.
-    var airings: [String: FeedAiring] = [:]
+    package var airings: [String: FeedAiring] = [:]
 }
 
 /// 1.12.0 Codex R2 #5: when a feed airs its game (C-I's per-channel airing, else the game's).
-nonisolated struct FeedAiring: Equatable, Sendable {
-    let start: Date
-    let end: Date
+nonisolated package struct FeedAiring: Equatable, Sendable {
+    package let start: Date
+    package let end: Date
 }
 
 /// An upcoming event the user asked to watch when it starts.
-nonisolated struct PendingWatch: Equatable, Sendable {
-    let eventID: String
-    let title: String
-    let channelName: String
-    let at: Date
+nonisolated package struct PendingWatch: Equatable, Sendable {
+    package let eventID: String
+    package let title: String
+    package let channelName: String
+    package let at: Date
 }
 
 /// What the Offline screen says (review of 205, H1): its title and one sentence. It retries by itself every 20 s.
-nonisolated struct OfflineNotice: Equatable, Sendable {
-    let title: String
-    let message: String
+nonisolated package struct OfflineNotice: Equatable, Sendable {
+    package let title: String
+    package let message: String
 
-    static let unreachableTitle = "Can’t reach PigTV"
+    package static let unreachableTitle = "Can’t reach PigTV"
     /// The server could not be reached (the fixtures' Offline screen too).
-    static let unreachable = OfflineNotice(title: unreachableTitle, message: UserMessage.unreachable)
+    package static let unreachable = OfflineNotice(title: unreachableTitle, message: UserMessage.unreachable)
     /// The server answered with a server error (5xx): it is up but cannot sign this device in yet. The saved sign-in is
     /// kept and the screen keeps trying; nothing on the sign-in form would help.
-    static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
+    package static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
                                         message: "It answered but couldn’t sign this device in. It may be starting up or updating. Your sign-in is kept.")
 }
 
@@ -1497,16 +1497,16 @@ nonisolated struct OfflineNotice: Equatable, Sendable {
 /// no saved sign-in there is nothing to load: the app opens on sign-in, with no splash. With one, the splash plays its
 /// whole sequence (#342, about 3.2 s, longer only while the restore still runs) and hands over to Home's header
 /// (BrandSplash.swift). Before Apple 206 every launch drew the splash and cross-faded it away.
-nonisolated enum LaunchStep: Equatable, Sendable {
+nonisolated package enum LaunchStep: Equatable, Sendable {
     case splash, firstScreen
 
     /// `savedSignIn`: nil when it could not be read (the restore then says why, behind the splash).
-    static func opening(hasServerAddress: Bool, savedSignIn: Bool?) -> LaunchStep {
+    package static func opening(hasServerAddress: Bool, savedSignIn: Bool?) -> LaunchStep {
         hasServerAddress && savedSignIn != false ? .splash : .firstScreen
     }
 
     /// This launch's step, from the saved server address and the Keychain (read synchronously, before the first frame).
-    @MainActor static func current(defaults: UserDefaults = .standard) -> LaunchStep {
+    @MainActor package static func current(defaults: UserDefaults = .standard) -> LaunchStep {
         #if DEBUG
         LaunchFixture.applySavedSignIn(defaults: defaults)
         #endif
@@ -1524,11 +1524,11 @@ nonisolated enum LaunchStep: Equatable, Sendable {
 /// on the Home fixture after PIGTV_UI_TEST_LAUNCH_DELAY seconds (default 0.5; `restoreLaunchFixture`), =none opens with
 /// no saved address, and
 /// =clear (a launch that draws nothing) puts back the address there was before and removes the fixture's sign-in.
-@MainActor enum LaunchFixture {
+@MainActor package enum LaunchFixture {
     private static let backupKey = "pigtv.server.beforeLaunchFixture"
     private static let fixtureServerKey = "pigtv.server.launchFixture"
 
-    static func applySavedSignIn(defaults: UserDefaults) {
+    package static func applySavedSignIn(defaults: UserDefaults) {
         switch ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LAUNCH"] {
         case "saved", "home":
             // PIGTV_UI_TEST_LAUNCH_SERVER: a stub server the test runs instead (to watch a restore's answers).
@@ -1545,7 +1545,7 @@ nonisolated enum LaunchStep: Equatable, Sendable {
         }
     }
 
-    static func clear(defaults: UserDefaults = .standard) {
+    package static func clear(defaults: UserDefaults = .standard) {
         if let address = try? ServerAddress(AppModel.unreachableFixtureServer) { try? KeychainStore().remove(for: address) }
         if let server = defaults.string(forKey: fixtureServerKey), let address = try? ServerAddress(server) {
             try? KeychainStore().remove(for: address)

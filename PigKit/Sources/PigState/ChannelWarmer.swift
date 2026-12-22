@@ -19,25 +19,25 @@ import SwiftUI
 /// and the app's state (`setActive`, `beginStart`, ...); this type owns the
 /// single in-flight task and the policy. The clock and the request are
 /// injected so the policy is testable without waiting.
-struct WarmTarget: Equatable, Sendable {
-    let sourceId: Int
-    let channelId: String
+package struct WarmTarget: Equatable, Sendable {
+    package let sourceId: Int
+    package let channelId: String
     /// The channel's durable key, for the audio-encode memory resolve also reads.
-    let identityKey: String
+    package let identityKey: String
 }
 
 extension Channel {
-    var warmTarget: WarmTarget { WarmTarget(sourceId: sourceId, channelId: rawID, identityKey: identityKey) }
+    package var warmTarget: WarmTarget { WarmTarget(sourceId: sourceId, channelId: rawID, identityKey: identityKey) }
 }
 
 @MainActor
-final class ChannelWarmer {
-    typealias Sleep = @Sendable (Duration) async throws -> Void
+final package class ChannelWarmer {
+    package typealias Sleep = @Sendable (Duration) async throws -> Void
     /// Sends one warm request; true when the server warmed it (a 200).
-    typealias Send = @MainActor (WarmTarget) async -> Bool
+    package typealias Send = @MainActor (WarmTarget) async -> Bool
 
-    static let defaultDwell: Duration = .milliseconds(1500)
-    static let defaultRefresh: Duration = .seconds(60)
+    package static let defaultDwell: Duration = .milliseconds(1500)
+    package static let defaultRefresh: Duration = .seconds(60)
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "PigTV", category: "Warming")
 
     private let dwell: Duration
@@ -46,19 +46,19 @@ final class ChannelWarmer {
     private let send: Send
 
     /// The server supports warming and its admin turned it on.
-    private(set) var enabled = false
+    private(set) package var enabled = false
     /// The scene is active (not inactive or backgrounded).
-    private(set) var active = true
+    private(set) package var active = true
     /// The player is on screen: only then is anything warmed.
-    private(set) var playerOpen = false
+    private(set) package var playerOpen = false
     private var starting = Set<UUID>()
     private var playerTarget: WarmTarget?
 
     /// What the running task is for (nil: nothing scheduled).
-    private(set) var scheduled: WarmTarget?
+    private(set) package var scheduled: WarmTarget?
     private var task: Task<Void, Never>?
 
-    init(dwell: Duration = ChannelWarmer.defaultDwell, refresh: Duration = ChannelWarmer.defaultRefresh,
+    package init(dwell: Duration = ChannelWarmer.defaultDwell, refresh: Duration = ChannelWarmer.defaultRefresh,
          sleep: @escaping Sleep = { try await Task.sleep(for: $0) }, send: @escaping Send) {
         self.dwell = dwell
         self.refresh = refresh
@@ -67,14 +67,14 @@ final class ChannelWarmer {
     }
 
     /// A real play is resolving (a started play or a channel change).
-    var isStarting: Bool { !starting.isEmpty }
+    package var isStarting: Bool { !starting.isEmpty }
 
     private var eligible: Bool { enabled && active && !isStarting }
     private var wanted: WarmTarget? { playerOpen ? playerTarget : nil }
 
     // MARK: Inputs
 
-    func setEnabled(_ value: Bool) {
+    package func setEnabled(_ value: Bool) {
         guard enabled != value else { return }
         enabled = value
         if !value { playerTarget = nil }
@@ -83,7 +83,7 @@ final class ChannelWarmer {
 
     /// Backgrounding cancels everything and forgets the target: warming never
     /// starts again by itself.
-    func setActive(_ value: Bool) {
+    package func setActive(_ value: Bool) {
         guard active != value else { return }
         active = value
         if !value { playerTarget = nil }
@@ -92,13 +92,13 @@ final class ChannelWarmer {
 
     /// The player opened (or changed channel); `target` is the channel the
     /// remote's up/down or "Last channel" is most likely to go to.
-    func setPlayerTarget(_ target: WarmTarget?) {
+    package func setPlayerTarget(_ target: WarmTarget?) {
         playerOpen = true
         playerTarget = target
         reconcile()
     }
 
-    func playerClosed() {
+    package func playerClosed() {
         playerOpen = false
         playerTarget = nil
         starting.removeAll()
@@ -107,12 +107,12 @@ final class ChannelWarmer {
 
     /// A real play started resolving. Cancels any warm request at once: a warm
     /// must never get in a real play's way. `endStart` (or `playerClosed`) lifts it.
-    func beginStart(_ id: UUID) {
+    package func beginStart(_ id: UUID) {
         starting.insert(id)
         reconcile()
     }
 
-    func endStart(_ id: UUID) {
+    package func endStart(_ id: UUID) {
         guard starting.remove(id) != nil else { return }
         reconcile()
     }
@@ -155,7 +155,7 @@ final class ChannelWarmer {
     /// The channel the player's remote is most likely to go to: the previous
     /// channel when the viewer has just switched (they often flip back),
     /// otherwise the next one up, as `AppModel.zap(1)` would pick it.
-    static func likelyNext(current: Channel, previous: Channel?, justSwitched: Bool, list: [Channel]) -> Channel? {
+    package static func likelyNext(current: Channel, previous: Channel?, justSwitched: Bool, list: [Channel]) -> Channel? {
         if justSwitched, let previous, previous.id != current.id { return previous }
         guard !list.isEmpty else { return nil }
         let index = list.firstIndex { $0.id == current.id } ?? -1

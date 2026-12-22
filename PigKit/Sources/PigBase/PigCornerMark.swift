@@ -11,19 +11,19 @@ import UIKit
 // content starts at y 140 in window coordinates, under the bar (`pigTabRootTop`). iPhone and iPad keep `PigPageHeader`.
 
 /// Where the corner pig sits for a tab bar frame, and how visible it is (pure, `PigCornerMarkTests`).
-nonisolated enum PigCornerMarkLayout {
+nonisolated package enum PigCornerMarkLayout {
     /// From the screen's left edge (the pages' content edge).
-    static let x: CGFloat = 80
-    static let height: CGFloat = PigRootHeaderMetrics.markHeight
-    static let width: CGFloat = PigRootHeaderMetrics.markWidth
+    package static let x: CGFloat = 80
+    package static let height: CGFloat = PigRootHeaderMetrics.markHeight
+    package static let width: CGFloat = PigRootHeaderMetrics.markWidth
 
     /// The pig's frame (window coordinates) for the tab bar's frame: x 80, `height` high, centred on the bar's middle.
-    static func frame(bar: CGRect) -> CGRect {
+    package static func frame(bar: CGRect) -> CGRect {
         CGRect(x: x, y: (bar.midY - height / 2).rounded(), width: width, height: height)
     }
 
     /// The pig's opacity: the bar's own, 0 when the bar is hidden, has no size or lies wholly off `screen`.
-    static func opacity(bar: CGRect, hidden: Bool, alpha: CGFloat, screen: CGRect) -> CGFloat {
+    package static func opacity(bar: CGRect, hidden: Bool, alpha: CGFloat, screen: CGRect) -> CGFloat {
         guard !hidden, bar.width > 0, bar.height > 0, bar.maxY > screen.minY, bar.minY < screen.maxY else { return 0 }
         return min(max(alpha, 0), 1)
     }
@@ -31,25 +31,25 @@ nonisolated enum PigCornerMarkLayout {
 
 /// 1.14.0 (Q5 C): the Apple TV's clock, top right on every tab, centred on the tab bar and shown with it (as the pig).
 /// Pure (`PigTabClockTests`).
-nonisolated enum PigTabClockLayout {
+nonisolated package enum PigTabClockLayout {
     /// From the screen's right edge (the pages' content edge, as the pig's x 80 at the left).
-    static let trailing: CGFloat = 80
-    static let fontSize: CGFloat = 38
+    package static let trailing: CGFloat = 80
+    package static let fontSize: CGFloat = 38
 
     /// The clock's frame (window coordinates) for the bar's frame, the screen's width and the text's size.
-    static func frame(bar: CGRect, screenWidth: CGFloat, size: CGSize) -> CGRect {
+    package static func frame(bar: CGRect, screenWidth: CGFloat, size: CGSize) -> CGRect {
         let width = size.width.rounded(.up), height = size.height.rounded(.up)
         return CGRect(x: (screenWidth - trailing - width).rounded(), y: (bar.midY - height / 2).rounded(),
                       width: width, height: height)
     }
 
     /// "7:40 pm": the time as the app writes it, lower case, no seconds.
-    static func text(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    package static func text(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)).lowercased()
     }
 
     /// How long until the next minute begins (the clock changes then, never mid-minute).
-    static func untilNextMinute(_ date: Date) -> TimeInterval {
+    package static func untilNextMinute(_ date: Date) -> TimeInterval {
         max(0.5, 60 - date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60))
     }
 }
@@ -59,13 +59,13 @@ nonisolated enum PigTabClockLayout {
 /// its frame without the transform is then wrong by the glide (the pig landed 32 pt above the corner pig). So the frame
 /// seen before the glide counts and is kept; with none, the frame on screen, the transform included. (1.6.2: the glide
 /// is now an animation only, `SplashHandoff.glide`, and the tab view's transform stays put, so `glide` is 0.)
-nonisolated struct PigLandingBar: Equatable, Sendable {
-    private(set) var frame: CGRect?
+nonisolated package struct PigLandingBar: Equatable, Sendable {
+    private(set) package var frame: CGRect?
     private var seenStill = false
 
     /// `bar`: the bar's frame without the tab view's transform; `glide`: that transform's y; `opacity`: the corner pig's.
     /// A bar that is hidden, fading or partly above the screen has no settled place and changes nothing.
-    mutating func sample(bar: CGRect, glide: CGFloat, opacity: CGFloat) {
+    mutating package func sample(bar: CGRect, glide: CGFloat, opacity: CGFloat) {
         guard opacity >= 1, bar.minY >= 0 else { return }
         if glide == 0 {
             frame = bar
@@ -77,16 +77,16 @@ nonisolated struct PigLandingBar: Equatable, Sendable {
 }
 
 /// D2: where a tab root's content starts (pure, `PigCornerMarkTests`).
-nonisolated enum PigTabRootLayout {
+nonisolated package enum PigTabRootLayout {
     /// The content's top in window coordinates, under the tab bar (the M1 board's y 140).
-    static let contentTop: CGFloat = 140
+    package static let contentTop: CGFloat = 140
 
     /// The padding that puts the content's top at `contentTop` when the page's own frame starts at `pageMinY` (window
     /// coordinates). Negative when the page starts lower (the content then reaches up into the page's top inset).
-    static func topPadding(pageMinY: CGFloat) -> CGFloat { contentTop - pageMinY.rounded() }
+    package static func topPadding(pageMinY: CGFloat) -> CGFloat { contentTop - pageMinY.rounded() }
 
     /// 1.11.1 (R1): the same for another content top (the iPad's y 100, `PadMetrics.contentTop`).
-    static func topPadding(pageMinY: CGFloat, contentTop top: CGFloat) -> CGFloat { top - pageMinY.rounded() }
+    package static func topPadding(pageMinY: CGFloat, contentTop top: CGFloat) -> CGFloat { top - pageMinY.rounded() }
 }
 
 extension View {
@@ -94,7 +94,7 @@ extension View {
     /// window-sized page) starts its content at y 100 in window coordinates, under the tab line, as the TV's `pigTabRootTop`
     /// does at 140. Nothing on the iPhone or the Apple TV.
     @ViewBuilder
-    func padTabRootTop(_ name: String) -> some View {
+    package func padTabRootTop(_ name: String) -> some View {
         #if os(iOS)
         if PadIdiom.isPad { modifier(PadTabRootTop(name: name)) } else { self }
         #else
@@ -123,7 +123,7 @@ extension View {
     /// page's own top inset is. The page's outer frame is measured and the content padded inside it, so the padding never
     /// moves what is measured (no layout loop). `name` marks the content's top for the UI tests (DEBUG). Nothing elsewhere.
     @ViewBuilder
-    func pigTabRootTop(_ name: String, isTabRoot: Bool = true) -> some View {
+    package func pigTabRootTop(_ name: String, isTabRoot: Bool = true) -> some View {
         #if os(tvOS)
         if isTabRoot { modifier(PigTabRootTop(name: name)) } else { self }
         #else
@@ -158,27 +158,29 @@ private struct PigTabRootTop: ViewModifier {
 /// The system tab bar as the corner pig needs it: its frame in window coordinates (without the splash's glide, which is a
 /// transform on the tab view that SwiftUI's frames never include either) and its opacity.
 @Observable @MainActor
-final class PigTabBarState {
-    private(set) var bar: CGRect = .zero
-    private(set) var opacity: CGFloat = 0
+final package class PigTabBarState {
+    private(set) package var bar: CGRect = .zero
+    private(set) package var opacity: CGFloat = 0
 
     /// The pig's frame, once the bar has been found.
-    var markFrame: CGRect? { bar.isEmpty ? nil : PigCornerMarkLayout.frame(bar: bar) }
+    package var markFrame: CGRect? { bar.isEmpty ? nil : PigCornerMarkLayout.frame(bar: bar) }
 
     /// The shown tab's name (the pig's DEBUG stand-in names it) and whether the splash has landed (the pig shows only
     /// then). Read by the watcher, which draws the pig, never by a SwiftUI body.
-    @ObservationIgnored var title = "" { didSet { if title != oldValue { changed?() } } }
-    @ObservationIgnored var landed = true { didSet { if landed != oldValue { changed?() } } }
+    @ObservationIgnored package var title = "" { didSet { if title != oldValue { changed?() } } }
+    @ObservationIgnored package var landed = true { didSet { if landed != oldValue { changed?() } } }
     /// The watcher's redraw of the pig.
-    @ObservationIgnored var changed: (@MainActor () -> Void)?
+    @ObservationIgnored package var changed: (@MainActor () -> Void)?
 
-    func update(bar: CGRect, opacity: CGFloat) {
+    package func update(bar: CGRect, opacity: CGFloat) {
         // Rounded so presentation values that differ in the last bits never redraw the pig.
         let bar = CGRect(x: bar.minX.rounded(), y: bar.minY.rounded(), width: bar.width.rounded(), height: bar.height.rounded())
         let opacity = (opacity * 100).rounded() / 100
         if bar != self.bar { self.bar = bar }
         if opacity != self.opacity { self.opacity = opacity }
     }
+
+    package init() {}
 }
 
 /// D3/D4: the one corner pig, over the tab view. `title`: the shown tab's name, the splash's landing key.
@@ -186,13 +188,13 @@ final class PigTabBarState {
 /// SwiftUI in this overlay, reading the bar's state, it broke focus moves made in code inside the pages (Settings' press
 /// into its page and Menu back to its menu went to the tab bar). SwiftUI only reports the landing spot to the splash,
 /// until the splash's pig has landed there.
-struct PigCornerMark: View {
-    let title: String
+package struct PigCornerMark: View {
+    package let title: String
     /// Kept up to date by `pigTabBarProbe` on the tab view (LibraryView).
-    let state: PigTabBarState
+    package let state: PigTabBarState
     @Environment(SplashHandoff.self) private var splash: SplashHandoff?
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let splash, !splash.landed {
                 GeometryReader { geometry in
@@ -225,12 +227,17 @@ struct PigCornerMark: View {
         .onChange(of: title) { _, title in state.title = title }
         .onChange(of: splash?.landed ?? true) { _, landed in state.landed = landed }
     }
+
+    package init(title: String, state: PigTabBarState) {
+        self.title = title
+        self.state = state
+    }
 }
 
 extension View {
     /// D3/D4: finds the tab bar and keeps `state` (the corner pig's) up to date; on the tab view's background, never in
     /// its overlay.
-    func pigTabBarProbe(_ state: PigTabBarState) -> some View {
+    package func pigTabBarProbe(_ state: PigTabBarState) -> some View {
         background { PigTabBarProbe(state: state).frame(width: 0, height: 0).accessibilityHidden(true) }
     }
 }
@@ -238,7 +245,7 @@ extension View {
 extension UITabBarController {
     /// The tab view's controller under `window`: down its view controllers (the TabView's controller is a child of the
     /// hosting controller), else down its views (a view whose next responder is the controller), a few levels deep.
-    static func pigFind(in window: UIWindow?) -> UITabBarController? {
+    package static func pigFind(in window: UIWindow?) -> UITabBarController? {
         guard let window else { return nil }
         var controllers: [UIViewController] = window.rootViewController.map { [$0] } ?? []
         while !controllers.isEmpty {
@@ -295,7 +302,7 @@ private struct PigTabBarProbe: UIViewRepresentable {
 }
 
 @MainActor
-final class PigTabBarWatcher: NSObject {
+final package class PigTabBarWatcher: NSObject {
     private let state: PigTabBarState
     private weak var window: UIWindow?
     private weak var tabs: UITabBarController?
@@ -311,13 +318,13 @@ final class PigTabBarWatcher: NSObject {
     private var clock: UILabel?
     private var clockTimer: Timer?
 
-    init(state: PigTabBarState) {
+    package init(state: PigTabBarState) {
         self.state = state
         super.init()
         state.changed = { [weak self] in self?.read() }
     }
 
-    func start(in window: UIWindow) {
+    package func start(in window: UIWindow) {
         self.window = window
         if focusObserver == nil {
             focusObserver = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil,
@@ -329,7 +336,7 @@ final class PigTabBarWatcher: NSObject {
         find()
     }
 
-    func stop() {
+    package func stop() {
         link?.invalidate()
         link = nil
         pig?.removeFromSuperview()
@@ -377,7 +384,7 @@ final class PigTabBarWatcher: NSObject {
     /// SwiftUI's state follows the bar only until the splash has landed (its landing spot): the pig redrawn by SwiftUI on
     /// each frame of a focus change lost focus moves made in code (Settings' press into its page and Menu back to its
     /// menu went to the tab bar).
-    func sample(for seconds: CFTimeInterval) {
+    package func sample(for seconds: CFTimeInterval) {
         if tabs == nil { find() }
         if let tabs { TabPushCoordinator.shared.install(on: tabs) } // re-installed if SwiftUI replaced the delegate
         sampleUntil = max(sampleUntil, CACurrentMediaTime() + seconds)
