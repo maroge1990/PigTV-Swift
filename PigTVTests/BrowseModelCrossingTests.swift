@@ -1,0 +1,105 @@
+import XCTest
+@testable import PigBase
+@testable import PigState
+
+/// What the parts of `BrowseModel` (guide, recordings, sport) share, written before they became separate objects: one
+/// sign-out ends them all, one fixture flag quiets them all, and each keeps its own age. A part holding a copy of any of
+/// these instead of the one the others read fails here.
+@MainActor
+final class BrowseModelCrossingTests: XCTestCase {
+    private func model(_ handler: @escaping LocalHTTPServer.Handler) throws -> (BrowseModel, LocalHTTPServer) {
+        let http = try LocalHTTPServer(handler: handler)
+        let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        model.publishesTopShelf = false
+        return (model, http)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    func testARecordingsAnswerAfterSignOutAsksForNothingMore() async throws {
+        let log = Locked<[String]>([])
+        let held = Locked(true)
+        let (model, http) = try model { request in
+            log.value.append(request.path)
+            var answer = LocalHTTPServer.Response.json("[]")
+            if request.path == "/api/recordings" { answer.held = held }
+            return answer
+        }
+        defer { http.stop() }
+        let load = Task { await model.loadRecordings() }
+        await waitUntil { log.value.contains("/api/recordings") }
+        model.retirePrivateCaches()
+        held.value = false
+        await load.value
+        XCTAssertEqual(log.value, ["/api/recordings"], "the scheduled list is not asked for on a retired session's token")
+        XCTAssertFalse(model.recordingStore.loaded)
+        XCTAssertNil(model.recordingsError, "a sign-out is not a failure")
+    }
+
+    func testAfterSignOutNoPartStartsARequest() async throws {
+        let log = Locked<[String]>([])
+        let (model, http) = try model { request in log.value.append("\(request.method) \(request.path)"); return .json("[]") }
+        defer { http.stop() }
+        XCTAssertFalse(model.isRetired)
+        model.retirePrivateCaches()
+        XCTAssertTrue(model.isRetired)
+        await model.loadRecordings()
+        XCTAssertNil(model.startRecordingsLoadIfStale(maxAge: 0))
+        XCTAssertNil(model.loadRecordings(beganSince: Date()))
+        let defaults = await model.loadRecordDefaults()
+        XCTAssertNil(defaults)
+        let now = Date().timeIntervalSince1970 * 1000
+        let programme = GuideProgramme(title: "News", description: nil, startTime: now + 60_000, endTime: now + 3_600_000)
+        let channel = GuideChannel(rawID: "one", sourceId: 1, name: "One", logo: nil, category: nil, programmes: [programme])
+        let made = await model.schedule(channel: channel, programme: programme, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(log.value, [])
+    }
+
+    func testTheOfflineFixtureMakesNoRequestInAnyPart() async throws {
+        let log = Locked<[String]>([])
+        let (model, http) = try model { request in log.value.append("\(request.method) \(request.path)"); return .json("[]") }
+        defer { http.stop() }
+        model.isFixture = true
+        await model.loadRecordingsIfStale(maxAge: 0)
+        XCTAssertNil(model.startRecordingsLoadIfStale(maxAge: 0))
+        let fresh = await model.freshRecordings(maxAge: 0)
+        XCTAssertEqual(fresh?.count, 0, "the fixture's own list answers")
+        await model.reloadRules()
+        model.replayPendingRemovals()
+        let defaults = await model.loadRecordDefaults()
+        XCTAssertNil(defaults)
+        XCTAssertEqual(log.value, [])
+    }
+
+    func testRecordingsAndFavouritesAgeSeparately() async throws {
+        let log = Locked<[String]>([])
+        let (model, http) = try model { request in log.value.append(request.path); return .json("[]") }
+        defer { http.stop() }
+        await model.loadRecordings()
+        await model.loadFavouritesIfStale()
+        XCTAssertEqual(log.value.filter { $0 == "/api/library/favourites" }.count, 1, "a recordings load does not make the favourites fresh")
+        model.setFavouritesLoaded(at: .distantPast)
+        await model.loadRecordingsIfStale()
+        XCTAssertEqual(log.value.filter { $0 == "/api/recordings" }.count, 1, "old favourites do not make the recordings stale")
+        await model.loadFavouritesIfStale()
+        XCTAssertEqual(log.value.filter { $0 == "/api/library/favourites" }.count, 2)
+    }
+
+    /// An action's words and its busy flag are one state, whichever part's action set them.
+    func testARefusedScheduleSpeaksThroughTheSharedActionState() async throws {
+        let (model, http) = try model { _ in .json("[]") }
+        defer { http.stop() }
+        let past = GuideProgramme(title: "News", description: nil, startTime: 1, endTime: 2)
+        let channel = GuideChannel(rawID: "one", sourceId: 1, name: "One", logo: nil, category: nil, programmes: [past])
+        let made = await model.schedule(channel: channel, programme: past, before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertNotNil(model.actions.actionError)
+        XCTAssertEqual(model.actionError, model.actions.actionError)
+        model.actionError = nil
+        XCTAssertNil(model.actions.actionError)
+        XCTAssertFalse(model.actions.mutationBusy)
+    }
+}
