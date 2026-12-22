@@ -63,7 +63,7 @@ final class RecordingUndoTests: XCTestCase {
         model.recordings = [recording]
         let presenter = presenter()
         model.deleteWithUndo(recording, presenter: presenter)
-        XCTAssertEqual(presenter.pendingUndo?.message, "The Headlines deleted with its file")
+        XCTAssertEqual(presenter.pendingUndo?.message, "The Headlines deleted")
         XCTAssertTrue(RecordingsHome.shelf(model.recordings, hidden: model.recordingStore.pendingRemovals).isEmpty, "gone at once")
         presenter.undoPending()
         XCTAssertFalse(RecordingsHome.shelf(model.recordings, hidden: model.recordingStore.pendingRemovals).isEmpty, "back on Undo")

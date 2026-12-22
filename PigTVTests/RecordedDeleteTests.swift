@@ -169,7 +169,7 @@ final class RecordedDeleteTests: XCTestCase {
         model.recordings = try [40].map(recording)
         let presenter = presenter()
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
-        XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted with its file")
+        XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted")
     }
 }
 

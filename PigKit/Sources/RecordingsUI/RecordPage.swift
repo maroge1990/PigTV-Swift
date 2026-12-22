@@ -266,7 +266,7 @@ package struct RecordPage: View {
     @ViewBuilder
     private var errorText: some View {
         if let error {
-            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarning)
+            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarningText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("record.error")
         }
@@ -446,9 +446,14 @@ package struct RecordPage: View {
                     let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
                     row("Quality", id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing), focus: .channelRow,
                         label: "Quality, \(text.title), \(text.detail)") {
-                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                            Text(text.title).font(Metrics.rowValue).lineLimit(1)
-                            Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        // Look review: an unknown quality is left out of the row (the list, where it is a choice, still says it).
+                        if text.title == FeedQualityLabel.unknown {
+                            Text(text.detail).font(Metrics.rowValue).lineLimit(1)
+                        } else {
+                            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                                Text(text.title).font(Metrics.rowValue).lineLimit(1)
+                                Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                            }
                         }
                     } action: { show(.channel) }
                 } else if showsChannel, let shown = airing {
@@ -586,7 +591,7 @@ package struct RecordPage: View {
                     }
                     Spacer(minLength: 0)
                     if index == 0 {
-                        Text("BEST").font(Metrics.best).tracking(1).foregroundStyle(Color.pigSecondary)
+                        Text("Best").font(Metrics.best).foregroundStyle(Color.pigSecondary)
                     }
                     if !group.choosesQuality, let chip = option.chip { QualityBadge(chip: chip, font: Metrics.badgeFont) }
                 }
@@ -944,16 +949,18 @@ package struct RecordPage: View {
     @ViewBuilder
     private func secondaryButton(stretched: Bool) -> some View {
         if changing {
+            let onAir = live?.status == "recording"
             let button = Button {
                 guard let live else { return }
                 guard model.stillBinds(live, request) else { error = PageWords.bindingChangedText; return }
                 if live.status == "recording" { stopping = live } else { cancel(live) }
             } label: {
-                Text(live?.status == "recording" ? "Stop recording" : "Cancel recording")
+                Text(onAir ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)
                     .frame(maxWidth: stretched ? .infinity : nil)
             }
-            .foregroundStyle(Color.pigDanger)
+            // N7: red only while it is on air; cancelling a booking is an ordinary action.
+            .foregroundStyle(onAir ? Color.pigDanger : Color.pigText)
             .disabled(busy || gone)
             .opacity(gone ? 0.45 : 1)
             .focused($focus, equals: .cancel)
