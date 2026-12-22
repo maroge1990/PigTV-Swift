@@ -37,13 +37,8 @@ final class GuideJourneyRulesTests: XCTestCase {
             app.presenter.present(.channelCard(channel, origin: "test"))
         }
         let id = card == .channel ? "guide.card.channel" : "guide.card.programme"
-        var last = try await screen.find(id).frame
-        for _ in 0..<40 { // the card grows as it opens: read it once it has stopped
-            try await Task.sleep(for: .milliseconds(150))
-            let now = screen.element(id)?.frame ?? .zero
-            if now == last { break }
-            last = now
-        }
+        try await screen.find(id)
+        try await screen.until("the card opens to its full width, 1120") { abs((screen.element(id)?.frame.width ?? 0) - 1120) < 2 }
         return screen
     }
 

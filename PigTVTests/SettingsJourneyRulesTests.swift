@@ -230,7 +230,7 @@ final class SettingsJourneyRulesTests: XCTestCase {
         try await press(screen, following)
         try await reads(screen, cricket, "Off", "Following off did not stop Cricket")
         try await gone(screen, following, "the pop-up closes first")
-        XCTAssertTrue(screen.says("Stopped following Cricket"))
+        try await screen.until("the toast's words") { screen.says("Stopped following Cricket") }
         try await press(screen, undo)
         try await reads(screen, cricket, "On, International (men)", "Undo did not bring Cricket back")
     }
