@@ -29,11 +29,13 @@ by Tools/mac-gate.sh). A suite that passed there and that no change since that r
 that failed there runs again. Without a map nothing is reused (any change could touch any suite).
 """
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 
 # mac-gate.sh runs the commit's own copy of this file from a temporary folder and names the checkout.
 ROOT = os.environ.get("PIGTV_REPO_ROOT") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -345,7 +347,8 @@ def changed_files(base, worktree, head="HEAD", name=None):
     if worktree:
         files.update(x for x in git("diff", "--name-only", "--no-renames", "HEAD").splitlines() if x)
         files.update(x for x in git("ls-files", "--others", "--exclude-standard").splitlines() if x)
-    return sorted(set((name or canonical)(x) for x in files))
+    keys = [(name or canonical)(x) for x in files]
+    return sorted(set(k for x in keys for k in ([x] if isinstance(x, str) else x)))
 
 
 def load_areas(path, rev=None):
@@ -361,7 +364,10 @@ def load_areas(path, rev=None):
     except (OSError, ValueError, subprocess.CalledProcessError):
         return None, "the area table or the package's manifest cannot be read"
     problem = areas_problem(table, manifest)
-    return (None, problem) if problem else (table, None)
+    if problem:
+        return None, problem
+    table["uses"] = manifest_areas(manifest)
+    return table, None
 
 
 def manifest_areas(text):
@@ -374,7 +380,7 @@ def areas_problem(table, manifest):
     """Why this table can't choose suites for this package; None when it can."""
     if not isinstance(table, dict) or table.get("version") != AREAS_VERSION:
         return "the area table has another version"
-    if not isinstance(table.get("suites"), dict) or not isinstance(table.get("shared"), dict) or not isinstance(table.get("areas"), list):
+    if any(not isinstance(table.get(k), t) for k, t in (("suites", dict), ("shared", dict), ("skips", dict), ("areas", list))):
         return "the area table is damaged"
     areas, shared = set(table["areas"]), set(table["shared"])
     built = set(manifest_areas(manifest))
@@ -383,29 +389,102 @@ def areas_problem(table, manifest):
     for suite, v in table["suites"].items():
         if not isinstance(v, dict) or not isinstance(v.get("areas"), list) or not set(v["areas"]) <= areas:
             return "%s names an area the package does not have" % suite
+    for p, skipped in table["skips"].items():
+        if p not in PLATFORMS or not set(skipped) <= set(table["suites"]):
+            return "skips name a device or a suite that is not there"
     return None
 
 
-def area_name(table):
-    """A repository path -> its key in the area selection (`area_map`)."""
+def package_sources(rev=None):
+    """{path: text} of the package's Swift files, in the working tree or at rev."""
+    if rev is None:
+        out = {}
+        for folder, _, names in os.walk(os.path.join(ROOT, "PigKit", "Sources")):
+            for n in names:
+                if n.endswith(".swift"):
+                    with open(os.path.join(folder, n), encoding="utf-8") as f:
+                        out[os.path.relpath(os.path.join(folder, n), ROOT)] = f.read()
+        return out
+    packed = subprocess.run(["git", "-C", ROOT, "archive", "--format=tar", rev, "PigKit/Sources"], check=True, stdout=subprocess.PIPE).stdout
+    with tarfile.open(fileobj=io.BytesIO(packed)) as tar:
+        return {m.name: tar.extractfile(m).read().decode("utf-8") for m in tar if m.isfile() and m.name.endswith(".swift")}
+
+
+# Names every type has; a match on them says nothing.
+EVERYWHERE = {"body", "id", "init", "title", "label"}
+DECLARED = r"(?m)^%s(?:[\w@()]+ )*?(?:struct|class|enum|protocol|actor|typealias|func|let|var|case) (\w+)"
+
+
+MEMBER = r"(?m)^\s*(?:@\w+(?:\([^)]*\))? )*package (?:\w+(?:\(set\))? )*?(?:func|var|let|case) (\w+)"
+
+
+def area_users(sources, uses, shared=()):
+    """{path: [areas with a file that names something this file declares]}: the screens a view, a word or a rule is used on,
+    wherever its file lives (Opus review, 22 Dec 2026: sign-in's text field is in SportUI). By name, so it may add an area
+    that uses another thing of that name; only areas that can import the file's area. A type's own members count where no other
+    area's file declares that name: `browse.record(...)` names no type, and BrowseModel, in a shared area, only passes it on. What
+    BrowseModel declares too counts for every file that declares it, where it is asked of `browse` or `model`. Another member whose name
+    several files declare is not followed; `--with-map` covers that while the choice is proven."""
+    code = {p: re.sub(r"//.*", "", t) for p, t in sources.items()}
+    words = {p: set(re.findall(r"\b[A-Za-z_]\w*", t)) for p, t in code.items()}
+    area = lambda p: p.split("/")[2]
+    reached = {p: set(re.findall(r"\.(\w+)", t)) for p, t in code.items()}
+    asked = {p: set(re.findall(r"\b(?:browse|model)[?!]?\.(\w+)", t)) for p, t in code.items()}
+    declared, passed_on = {}, set()
+    for p, t in code.items():
+        if area(p) in shared and os.path.basename(p).startswith("BrowseModel"):
+            passed_on |= set(re.findall(MEMBER, t))
+        if area(p) not in shared:
+            for n in set(re.findall(r"\b(?:func|var|let|case) (\w+)", t)):
+                declared.setdefault(n, set()).add(p)
+    out = {}
+    for p, t in code.items():
+        names = set(re.findall(DECLARED % "", t))
+        for m in re.finditer(r"(?ms)^(?:[\w@()]+ )*?extension [\w.]+.*?^\}", t):
+            names |= set(re.findall(DECLARED % " {4}", m.group(0)))
+        names -= EVERYWHERE
+        own = set(re.findall(MEMBER, t)) - EVERYWHERE
+        members, forwarded = set(n for n in own if declared.get(n) == {p}), own & passed_on
+        out[p] = sorted(set(area(q) for q in code if area(p) in uses.get(area(q), []) and (names & words[q] or members & reached[q] or forwarded & asked[q])))
+    return out
+
+
+def area_name(table, users=None):
+    """A repository path -> its key, or keys, in the area selection (`area_map`): its own area and those that use it."""
     def name(path):
         m = re.match(r"^PigKit/Sources/(\w+)/.*\.swift$", path)
         if not m:
             return path  # anything else in the package runs every suite, as it does with the map
         area = m.group(1)
-        return "PigTV/@%s.swift" % area if area in table["areas"] else SHARED + area
+        if area not in table["areas"]:
+            return SHARED + area
+        return ["PigTV/@%s.swift" % a for a in [area] + (users or {}).get(path, []) if a in table["areas"]]
     return name
 
 
-def area_map(table, mapping):
-    """The table in the map's form, so both selections share one set of rules (fail open, new suites, resume). A suite that
-    skips itself whole on a device keeps the map's word for it."""
+def area_map(table):
+    """The table in the map's form, so both selections share one set of rules (fail open, new suites, resume). `skips`: the
+    suites that skip themselves whole on a device."""
     files = ["PigTV/@%s.swift" % a for a in table["areas"]]
     out = {"version": MAP_VERSION, "commit": "areas", "platforms": {}}
     for p in PLATFORMS:
-        old = (((mapping or {}).get("platforms") or {}).get(p) or {}).get("suites") or {}
         out["platforms"][p] = {"files": files, "suites": {
-            s: "skip" if old.get(s) == "skip" else ["PigTV/@%s.swift" % a for a in v["areas"]] for s, v in table["suites"].items()}}
+            s: "skip" if s in table["skips"].get(p, []) else ["PigTV/@%s.swift" % a for a in v["areas"]] for s, v in table["suites"].items()}}
+    return out
+
+
+def both(a, b):
+    """The union of two selections; every suite when either says so."""
+    out = {}
+    for p in PLATFORMS:
+        x, y = a[p], b[p]
+        if x["mode"] == "full" or y["mode"] == "full":
+            out[p] = dict(x if x["mode"] == "full" else y)
+            continue
+        why = {s: x["why"].get(s, []) + y["why"].get(s, []) for s in set(x["run"]) | set(y["run"])}
+        out[p] = {"mode": "selected" if why else "none", "reason": "by area, and %s" % x["reason"], "run": sorted(why), "why": why,
+                  "skip_ok": sorted(set(x["skip_ok"]) & set(y["skip_ok"])),
+                  "reused": sorted((set(x.get("reused") or []) | set(y.get("reused") or [])) - set(why))}
     return out
 
 
@@ -440,30 +519,43 @@ def cmd_select(a):
         suites = ui_suites(rev=rev)
     except subprocess.CalledProcessError:
         sys.exit("select: cannot read the UI tests at %s" % head)
-    table = no_table = name = None
-    if a.areas:
-        table, no_table = load_areas(a.areas_file, rev)
-        name = area_name(table) if table else None
-    changed, ok, since, state, state_bad = None, True, None, None, False
-    base = a.base or (mapping or {}).get("commit")
-    try:
-        if base:
-            git("merge-base", "--is-ancestor", base, head)
-            age = int(git("rev-list", "--count", "%s..%s" % (base, head)).strip())
-            if mapping and not a.base and age > MAX_MAP_AGE:
-                mapping = None  # too old: record again
-            else:
-                changed = changed_files(base, a.worktree, head, name)
-                ok = project_ok(base, a.worktree, head)
-    except (subprocess.CalledProcessError, ValueError):
-        changed = None
-    if a.state and os.path.exists(a.state):
-        state, since, state_bad = read_state(a.state, head, a.worktree, name)
     excluded = plan_skipped_suites(suites, rev)
     never = never_suites(rev)
+
+    def choose(mapping, base, name=None):
+        """(the selection against base, the last run could not be placed)."""
+        changed, ok, since, state, bad = None, True, None, None, False
+        try:
+            if base:
+                git("merge-base", "--is-ancestor", base, head)
+                changed = changed_files(base, a.worktree, head, name)
+                ok = project_ok(base, a.worktree, head)
+        except (subprocess.CalledProcessError, ValueError):
+            changed = None
+        if a.state and os.path.exists(a.state):
+            state, since, bad = read_state(a.state, head, a.worktree, name)
+        return plan(changed, mapping, suites, ok, state, since, excluded, never), bad
+
+    try:
+        if mapping and not a.base and int(git("rev-list", "--count", "%s..%s" % (mapping["commit"], head)).strip()) > MAX_MAP_AGE:
+            mapping = None  # too old: record again
+    except (subprocess.CalledProcessError, ValueError):
+        pass  # not an ancestor: choose() finds no usable list of changed files
+    no_table = None
     if a.areas:
-        mapping = area_map(table, mapping) if table and changed is not None else None
-    result = plan(changed, mapping, suites, ok, state, since, excluded, never)
+        table, no_table = load_areas(a.areas_file, rev)
+        if table and not a.base:
+            table, no_table = None, "an area selection needs --base, the last commit whose gate passed"
+    if a.areas and table:
+        with_users = area_name(table, area_users(package_sources(rev), table["uses"], table["shared"]))
+        result, state_bad = choose(area_map(table), a.base, with_users)
+        if a.with_map:
+            by_map, bad = choose(mapping, a.base)
+            result, state_bad = both(by_map, result), state_bad or bad
+    elif a.areas:
+        result, state_bad = choose(None, None)
+    else:
+        result, state_bad = choose(mapping, a.base or (mapping or {}).get("commit"))
     if no_table:
         for p in PLATFORMS:
             result[p]["reason"] = no_table
@@ -496,7 +588,7 @@ def compare(base, head, mapping, table, suites, excluded=None, never=None):
     """{platform: (suites the map runs, suites the areas run)} for the push base..head; None for a side that runs every suite."""
     ok = project_ok(base, False, head)
     by_map = plan(changed_files(base, False, head), mapping, suites, ok, excluded=excluded, never=never)
-    by_area = plan(changed_files(base, False, head, area_name(table)), area_map(table, mapping), suites, ok, excluded=excluded, never=never)
+    by_area = plan(changed_files(base, False, head, area_name(table, area_users(package_sources(head), table["uses"], table["shared"]))), area_map(table), suites, ok, excluded=excluded, never=never)
     side = lambda r: None if r["mode"] == "full" else set(r["run"])
     return {p: (side(by_map[p]), side(by_area[p])) for p in PLATFORMS}
 
@@ -609,6 +701,7 @@ def main(argv=None):
     s.add_argument("--head", default="HEAD", help="the commit to select for (mac-gate.sh passes the one it tests)")
     s.add_argument("--state")
     s.add_argument("--areas", action="store_true", help="choose by area (Tools/test-areas.json) instead of by the map")
+    s.add_argument("--with-map", action="store_true", help="with --areas: also every suite the map chooses (while the area choice is being proven)")
     s.add_argument("--areas-file", default=DEFAULT_AREAS)
     s.add_argument("--format", default="text", choices=["text", "env", "json"])
     s.add_argument("--env-out", help="also write the env lines of this same selection to this file")
