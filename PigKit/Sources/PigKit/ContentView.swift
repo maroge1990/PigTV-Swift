@@ -427,31 +427,29 @@ struct PlayerScreen: View {
                 // Keep the exit background instead of returning to tuning.
                 Color.clear
             } else if let message = playback.viewerConflict {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Another device is watching").font(.title2.bold())
-                    Text(message).multilineTextAlignment(.center)
-                    Button("Keep watching there") { dismiss() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                    Button("Stop the other stream and watch here", role: .destructive) { playback.confirmViewerStop() }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                PlayerStateCard(title: "Another device is watching", message: message, close: { dismiss() }) {
+                    Button { dismiss() } label: { PigOneWidthLabel("Keep watching there") }
+                        .pigPrimaryButton().playerStateFocus($stateFocus)
+                    Button(role: .destructive) { playback.confirmViewerStop() } label: { PigOneWidthLabel("Stop it and watch here") }
+                        .pigSecondaryButton()
+                }
             } else if let conflict = playback.recordingConflict {
-                VStack(spacing: PigSpacing.l) {
-                    Text("A recording is in progress").font(.title2.bold())
-                    Text("\(conflict.title) on \(conflict.channelName)")
-                    Text("Watching live TV will stop the recording. What has already been recorded will be kept.")
-                    Button("Keep recording") { dismiss() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                    Button("Stop recording and watch", role: .destructive) { playback.confirmRecordingStop() }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                PlayerStateCard(title: "A recording is in progress",
+                                message: "\(conflict.title) on \(conflict.channelName). Watching live TV stops it; what has been recorded is kept.",
+                                close: { dismiss() }) {
+                    Button { dismiss() } label: { PigOneWidthLabel("Keep recording") }
+                        .pigPrimaryButton().playerStateFocus($stateFocus)
+                    Button(role: .destructive) { playback.confirmRecordingStop() } label: { PigOneWidthLabel("Stop recording and watch") }
+                        .pigSecondaryButton()
+                }
             } else if let error = playback.error {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Unable to play \(playback.channel.name)").font(.title2)
-                    Text(error)
+                PlayerStateCard(title: "\(playback.channel.name) can’t play", message: error, hasActions: playback.canRetry,
+                                close: { dismiss() }) {
                     if playback.canRetry {
-                        Button(PageWords.tryAgain) { playback.retry() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                        Button(PageWords.closePlayer) { dismiss() }
-                    } else {
-                        Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                        Button { playback.retry() } label: { PigOneWidthLabel(PageWords.tryAgain) }
+                            .pigPrimaryButton().playerStateFocus($stateFocus)
                     }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                }
             } else if playback.reconnecting {
                 // Build 29: the tuning card on iOS too.
                 VStack(spacing: PigSpacing.l) {
