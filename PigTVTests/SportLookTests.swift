@@ -1,0 +1,38 @@
+import SwiftUI
+import XCTest
+@testable import PigBase
+@testable import PlayerUI
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
+
+/// The look review's Sport fixes (22 Dec 2026, app-review/FIXES-BY-SCREEN.md, "Sport").
+final class SportLookTests: XCTestCase {
+    /// A badge draws the drawing's main object alone: a ball is round, a wheel tall or round, never a wide pitch.
+    func testABadgeDrawsTheMainObjectOfTheLineArt() throws {
+        for (sport, chosen) in SportLineArtRules.badgeStrokes {
+            let all = SportLineArtRules.strokes(sport)
+            XCTAssertTrue(chosen.allSatisfy(all.indices.contains), "\(sport): every stroke exists")
+            XCTAssertEqual(Set(chosen).count, chosen.count, "\(sport): each once")
+            XCTAssertLessThan(chosen.count, all.count, "\(sport): not the whole drawing")
+        }
+        let ball = try XCTUnwrap(SportLineArtRules.bounds("Football"))
+        XCTAssertEqual(ball.width / ball.height, 1, accuracy: 0.1, "the ball, not the pitch")
+        XCTAssertEqual(SportLineArtRules.badgeArt("Golf").count, SportLineArtRules.strokes("Golf").count, "one object already: whole")
+    }
+
+    /// The star stands beside the event's name, not after its session line.
+    func testAFollowedEventsStarIsBesideItsName() throws {
+        let source = try SourceFiles.text("SportHomeCards.swift")
+        let start = try XCTUnwrap(source.range(of: "struct SportHomeEventLines"))
+        let lines = source[start.upperBound...]
+        let star = try XCTUnwrap(lines.range(of: "star.fill")), subtitle = try XCTUnwrap(lines.range(of: "if let subtitle"))
+        XCTAssertLessThan(star.lowerBound, subtitle.lowerBound)
+    }
+
+    /// The clash's question is the app's own pop-up on Apple TV and iPad.
+    func testRecordThisOneInsteadAsksInThePagesPopUp() throws {
+        let source = try SourceFiles.text("ScheduledSection.swift")
+        XCTAssertTrue(source.contains(".pigPopUp(item: $choosing"))
+    }
+}
