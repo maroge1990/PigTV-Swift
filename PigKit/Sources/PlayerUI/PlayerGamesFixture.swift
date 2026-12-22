@@ -4,10 +4,10 @@ import Foundation
 /// #334 (PIGTV_UI_TEST_SCREEN=player-games): the Sport front answer behind the player's live games list, for the
 /// simulators and UI tests: the game playing (followed, scored), another scored game, a game being recorded (its scores
 /// sent, so they must not show), a race (no two sides) and a game at its break.
-enum PlayerGamesFixture {
-    static let playing = "fixture:nfl-gb-chi"
+package enum PlayerGamesFixture {
+    package static let playing = "fixture:nfl-gb-chi"
 
-    static func front(now: Date = Date()) -> SportFront {
+    package static func front(now: Date = Date()) -> SportFront {
         let ms = now.timeIntervalSince1970 * 1000
         func channel(_ id: String, _ name: String) -> String {
             #"{"sourceId":1,"id":"\#(id)","name":"\#(name)","number":null,"logo":null,"quality":"HD","start":\#(ms - 3_600_000),"end":\#(ms + 3_600_000)}"#

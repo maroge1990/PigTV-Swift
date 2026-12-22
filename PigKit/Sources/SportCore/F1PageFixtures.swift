@@ -4,8 +4,8 @@ import Foundation
 // Offline F1 page (#21): PIGTV_UI_TEST_SCREEN=f1 (the weekend ahead: Mexico City, round 21), f1-live (Austin, the
 // race on now with the starting grid), f1-spoilers (f1 with spoiler-free on and a driver followed). The data is the
 // ESPN feed's own from 29–30 Oct 2026 (as the mock-ups), with session times moved around the simulator's clock.
-enum F1PageFixtures {
-    static func page(live: Bool, guide: [GuideChannel], now date: Date = Date()) -> F1Page {
+package enum F1PageFixtures {
+    package static func page(live: Bool, guide: [GuideChannel], now date: Date = Date()) -> F1Page {
         let now = (date.timeIntervalSince1970 / 300).rounded(.down) * 300_000
         let hour = 3_600_000.0
         func channel(_ index: Int, _ start: Double, _ end: Double) -> [SportEventChannel] {

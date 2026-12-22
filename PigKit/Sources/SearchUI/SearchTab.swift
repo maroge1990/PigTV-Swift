@@ -198,9 +198,9 @@ nonisolated enum SearchTabMetrics {
 
 /// The Apple TV's Search tab (D5, D8). 1.12.0 (item 8, Q1 B): a programme or channel result opens its card over the tab (the
 /// presentation layer's pop-up), so the tab no longer keeps a stack of pages.
-struct SearchTabPage: View {
-    let app: AppModel
-    let browse: BrowseModel
+package struct SearchTabPage: View {
+    package let app: AppModel
+    package let browse: BrowseModel
 
     @State private var query = ""
     @State private var filter: SearchTabFilter = .all
@@ -218,13 +218,13 @@ struct SearchTabPage: View {
     /// Why the last Follow or Unfollow pressed here was not saved (shown over the list until the next press).
     @State private var followNotes = SearchFollowNotes()
 
-    init(app: AppModel, browse: BrowseModel) {
+    package init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
         _runner = StateObject(wrappedValue: GuideSearchPage.runner(for: browse))
     }
 
-    var body: some View {
+    package var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: PigSpacing.m) {

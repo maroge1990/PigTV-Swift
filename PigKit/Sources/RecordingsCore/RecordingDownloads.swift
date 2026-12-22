@@ -14,17 +14,17 @@ import CryptoKit
 // late callback of an attempt that was removed or replaced never touches the current one (Codex review of 412, H1).
 
 /// What the player needs to play a downloaded recording.
-nonisolated struct RecordingOfflineMedia: Sendable, Equatable {
-    let file: URL
-    let markers: [CommercialBreak]
+nonisolated package struct RecordingOfflineMedia: Sendable, Equatable {
+    package let file: URL
+    package let markers: [CommercialBreak]
     /// Opened from the Offline screen: ask the server nothing (no position, no saves); the position is kept for the next
     /// signed-in play to send (`RecordingResume.offlineKey`).
-    var offline = false
+    package var offline = false
 }
 
 /// One downloaded (or downloading) recording, as saved in the manifest.
-nonisolated struct RecordingDownload: Codable, Equatable, Identifiable, Sendable {
-    enum State: String, Codable, Sendable {
+nonisolated package struct RecordingDownload: Codable, Equatable, Identifiable, Sendable {
+    package enum State: String, Codable, Sendable {
         /// The server is preparing the file (`recordings/{id}/playback?async=1`).
         case preparing
         case downloading
@@ -32,68 +32,68 @@ nonisolated struct RecordingDownload: Codable, Equatable, Identifiable, Sendable
         case done
     }
 
-    let recording: Recording
+    package let recording: Recording
     /// `RecordingDownloadRules.scope`: the server and account it belongs to.
-    let scope: String
-    var state: State
-    var received: Int64 = 0
-    var expected: Int64 = 0
-    var markers: [CommercialBreak] = []
+    package let scope: String
+    package var state: State
+    package var received: Int64 = 0
+    package var expected: Int64 = 0
+    package var markers: [CommercialBreak] = []
     /// The current attempt: only its callbacks change this entry, and its file is `RecordingDownloadRules.fileName(key:attempt:)`.
-    var attempt = UUID().uuidString
+    package var attempt = UUID().uuidString
     /// The file's name in the downloads folder once done.
-    var fileName: String?
+    package var fileName: String?
     /// Why it failed, in words for the viewer.
-    var problem: String?
+    package var problem: String?
     /// An interrupted transfer that can carry on where it stopped (its resume data is saved beside the manifest).
-    var resumable = false
-    var added = Date()
-    var finished: Date?
+    package var resumable = false
+    package var added = Date()
+    package var finished: Date?
 
-    var id: String { RecordingDownloadRules.key(scope: scope, id: recording.id) }
-    var fraction: Double? { expected > 0 ? min(1, max(0, Double(received) / Double(expected))) : nil }
+    package var id: String { RecordingDownloadRules.key(scope: scope, id: recording.id) }
+    package var fraction: Double? { expected > 0 ? min(1, max(0, Double(received) / Double(expected))) : nil }
 }
 
 /// The pure rules (`RecordingDownloadsTests`).
-nonisolated enum RecordingDownloadRules {
+nonisolated package enum RecordingDownloadRules {
     /// Space left on the device after a download, so it never fills the iPad.
-    static let reserveBytes: Int64 = 1_000_000_000
+    package static let reserveBytes: Int64 = 1_000_000_000
 
     /// A server and account: the same text whatever spelling of the address was typed (`ServerAddress` is canonical).
-    static func scope(address: ServerAddress, accountID: Int) -> String { "\(address.url.absoluteString)|\(accountID)" }
-    static func key(scope: String, id: Int) -> String { "\(scope)#\(id)" }
+    package static func scope(address: ServerAddress, accountID: Int) -> String { "\(address.url.absoluteString)|\(accountID)" }
+    package static func key(scope: String, id: Int) -> String { "\(scope)#\(id)" }
     /// The account scope a key names (everything before its last "#").
-    static func scope(key: String) -> String? { key.lastIndex(of: "#").map { String(key[..<$0]) } }
+    package static func scope(key: String) -> String? { key.lastIndex(of: "#").map { String(key[..<$0]) } }
     /// The account a scope names (the Offline screen's player keeps that account's saved positions).
-    static func accountID(scope: String) -> Int? { scope.split(separator: "|").last.flatMap { Int($0) } }
+    package static func accountID(scope: String) -> Int? { scope.split(separator: "|").last.flatMap { Int($0) } }
     /// Is `scope` one of this server's accounts?
-    static func scope(_ scope: String, isOn address: ServerAddress) -> Bool { scope.hasPrefix("\(address.url.absoluteString)|") }
+    package static func scope(_ scope: String, isOn address: ServerAddress) -> Bool { scope.hasPrefix("\(address.url.absoluteString)|") }
 
     /// A file name with nothing of the server or account in it, one per attempt.
-    static func fileName(key: String, attempt: String, ext: String = "mp4") -> String {
+    package static func fileName(key: String, attempt: String, ext: String = "mp4") -> String {
         let hash = SHA256.hash(data: Data("\(key)|\(attempt)".utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return "\(hash).\(ext)"
     }
 
     /// A task's description: which download and which attempt it is.
-    static func taskDescription(key: String, attempt: String) -> String { "\(attempt)\n\(key)" }
-    static func parse(taskDescription: String?) -> (key: String, attempt: String)? {
+    package static func taskDescription(key: String, attempt: String) -> String { "\(attempt)\n\(key)" }
+    package static func parse(taskDescription: String?) -> (key: String, attempt: String)? {
         guard let parts = taskDescription?.split(separator: "\n", maxSplits: 1), parts.count == 2 else { return nil }
         return (String(parts[1]), String(parts[0]))
     }
 
     /// Only a finished recording can be downloaded.
-    static func canDownload(_ recording: Recording) -> Bool { recording.status == "completed" }
+    package static func canDownload(_ recording: Recording) -> Bool { recording.status == "completed" }
 
     /// Room for `expected` bytes and the reserve. An unknown size (0) is allowed while the reserve is free.
-    static func hasRoom(expected: Int64, available: Int64?) -> Bool {
+    package static func hasRoom(expected: Int64, available: Int64?) -> Bool {
         guard let available else { return true }
         return available - max(0, expected) >= reserveBytes
     }
 
     /// A paused download carrying on: a new attempt, counted from zero until the transfer reports where it carried on, so
     /// the whole file stays reserved meanwhile (Codex round 8 of #374: the server may start it again from the beginning).
-    static func resumed(_ item: RecordingDownload) -> RecordingDownload {
+    package static func resumed(_ item: RecordingDownload) -> RecordingDownload {
         var item = item
         item.attempt = UUID().uuidString
         item.state = .downloading
@@ -105,17 +105,17 @@ nonisolated enum RecordingDownloadRules {
 
     /// The bytes the other downloads still to land will take (Codex round 5 of #374): what is being prepared or
     /// downloaded, less what has arrived. A new or resumed download needs room for these too.
-    static func committed(_ items: [RecordingDownload], excluding key: String) -> Int64 {
+    package static func committed(_ items: [RecordingDownload], excluding key: String) -> Int64 {
         items.filter { $0.id != key && ($0.state == .preparing || $0.state == .downloading) }
             .reduce(0) { $0 + max(0, $1.expected - $1.received) }
     }
 
     /// Only a whole file (200) or the rest of one (206) is kept.
-    static func accepts(status: Int) -> Bool { status == 200 || status == 206 }
+    package static func accepts(status: Int) -> Bool { status == 200 || status == 206 }
 
     /// The answer is the recording asked for (Codex review of 412, M5): a 200/206 from the very URL requested, query and all (redirects are
     /// refused; this checks again), an MP4 by its type, and an MP4 by its first box (`ftyp`). A proxy's sign-in page is not.
-    static func acceptsAnswer(status: Int, mimeType: String?, answered: URL?, requested: URL?, header: Data) -> Bool {
+    package static func acceptsAnswer(status: Int, mimeType: String?, answered: URL?, requested: URL?, header: Data) -> Bool {
         guard accepts(status: status), let answered, let requested,
               answered.scheme == requested.scheme, answered.host == requested.host, answered.port == requested.port,
               answered.path == requested.path, answered.query == requested.query, answered.user == requested.user
@@ -125,7 +125,7 @@ nonisolated enum RecordingDownloadRules {
     }
 
     /// The words for a refused answer.
-    static func problem(status: Int) -> String {
+    package static func problem(status: Int) -> String {
         switch status {
         case 401, 403: "The server refused the download. Sign in again, then try again."
         case 404: "This recording is no longer on the server."
@@ -136,16 +136,16 @@ nonisolated enum RecordingDownloadRules {
     }
 
     /// The break markers worth keeping: valid ad breaks in order (what the player skips).
-    static func adBreaks(_ markers: [CommercialBreak]) -> [CommercialBreak] {
+    package static func adBreaks(_ markers: [CommercialBreak]) -> [CommercialBreak] {
         markers.filter { $0.valid && $0.type == "ad" }.sorted { $0.startMs < $1.startMs }
     }
 
-    static func bytes(_ count: Int64) -> String {
+    package static func bytes(_ count: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
 
     /// The line under a download's title.
-    static func status(_ item: RecordingDownload) -> String {
+    package static func status(_ item: RecordingDownload) -> String {
         // A change that could not be saved (a removal: Codex round 6 of #374) says so, whatever the state.
         if item.state != .failed, let problem = item.problem { return problem }
         switch item.state {
@@ -159,7 +159,7 @@ nonisolated enum RecordingDownloadRules {
     }
 
     /// Newest first: in progress, then the downloaded ones by when they finished.
-    static func ordered(_ items: [RecordingDownload]) -> [RecordingDownload] {
+    package static func ordered(_ items: [RecordingDownload]) -> [RecordingDownload] {
         items.sorted { a, b in
             let aActive = a.state != .done, bActive = b.state != .done
             if aActive != bActive { return aActive }
@@ -170,7 +170,7 @@ nonisolated enum RecordingDownloadRules {
     /// After a relaunch: a download whose attempt's file is already in place finished (the manifest was not saved in
     /// time); one the system no longer has a task for stopped (resumable when its data was kept); one still being
     /// prepared lost its wait. Done and failed ones are as they were.
-    static func reconciled(_ item: RecordingDownload, hasTask: Bool, hasResumeData: Bool, fileSize: Int64? = nil) -> RecordingDownload {
+    package static func reconciled(_ item: RecordingDownload, hasTask: Bool, hasResumeData: Bool, fileSize: Int64? = nil) -> RecordingDownload {
         var item = item
         switch item.state {
         case .downloading where !hasTask, .preparing:
@@ -194,17 +194,17 @@ nonisolated enum RecordingDownloadRules {
 }
 
 /// The manifest and files on disk (no networking: `RecordingDownloadsTests` uses a temporary folder).
-nonisolated struct RecordingDownloadStore: Sendable {
-    let folder: URL
+nonisolated package struct RecordingDownloadStore: Sendable {
+    package let folder: URL
 
-    static var standard: RecordingDownloadStore {
+    package static var standard: RecordingDownloadStore {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return RecordingDownloadStore(folder: base.appendingPathComponent("Downloads", isDirectory: true))
     }
 
     private var manifest: URL { folder.appendingPathComponent("manifest.json") }
 
-    func prepare() {
+    package func prepare() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -212,11 +212,11 @@ nonisolated struct RecordingDownloadStore: Sendable {
         try? url.setResourceValues(values)
     }
 
-    func load() -> [RecordingDownload] { read() ?? [] }
+    package func load() -> [RecordingDownload] { read() ?? [] }
 
     /// The manifest: empty when there is none yet, nil when it is there but cannot be read (Codex round 7 of #374: then
     /// nothing may be reconciled, saved over or swept, or one bad read would delete every download).
-    func read() -> [RecordingDownload]? {
+    package func read() -> [RecordingDownload]? {
         let data: Data
         do { data = try Data(contentsOf: manifest) } catch {
             // Only a manifest that is surely not there is an empty list (Codex round 9 of #374): any other failure to read
@@ -229,7 +229,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
 
     /// True once the manifest is on disk (a transfer starts only then: Codex sign-off of 412, M3).
     @discardableResult
-    func save(_ items: [RecordingDownload]) -> Bool {
+    package func save(_ items: [RecordingDownload]) -> Bool {
         prepare()
         guard let data = try? JSONEncoder().encode(items) else { return false }
         do { try data.write(to: manifest, options: .atomic); return true } catch { return false }
@@ -237,7 +237,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
 
     /// Every file in the folder that no entry names (the manifest, its files, its attempts' files and resume data are
     /// kept): what a callback that landed after Sign out or a removal, or a crash between a move and the manifest, left.
-    func sweep(keeping items: [RecordingDownload]) {
+    package func sweep(keeping items: [RecordingDownload]) {
         var keep: Set<String> = ["manifest.json"]
         for item in items {
             if let name = item.fileName { keep.insert(name) }
@@ -248,15 +248,15 @@ nonisolated struct RecordingDownloadStore: Sendable {
         for name in names where !keep.contains(name) { try? FileManager.default.removeItem(at: file(name)) }
     }
 
-    func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
-    func resumeDataURL(key: String) -> URL { file(RecordingDownloadRules.fileName(key: key, attempt: "resume", ext: "resume")) }
+    package func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+    package func resumeDataURL(key: String) -> URL { file(RecordingDownloadRules.fileName(key: key, attempt: "resume", ext: "resume")) }
 
-    func size(_ name: String) -> Int64? {
+    package func size(_ name: String) -> Int64? {
         (try? FileManager.default.attributesOfItem(atPath: file(name).path)[.size] as? NSNumber)?.int64Value
     }
 
     /// The first bytes of a finished transfer (its MP4 check).
-    static func header(_ url: URL) -> Data {
+    package static func header(_ url: URL) -> Data {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return Data() }
         defer { try? handle.close() }
         return (try? handle.read(upToCount: 12)) ?? Data()
@@ -264,7 +264,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
 
     /// Moves a finished attempt's file into place under its own name (synchronously: the system deletes `location` when the
     /// delegate returns).
-    func adopt(_ location: URL, name: String) throws -> Int64 {
+    package func adopt(_ location: URL, name: String) throws -> Int64 {
         prepare()
         let target = file(name)
         try? FileManager.default.removeItem(at: target)
@@ -279,7 +279,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
     /// Deletes a download's files; true once none is left (Codex round 13 of #374: a deletion that fails is tried again).
     /// `keepResumeData`: a newer attempt of the same recording owns the resume data now.
     @discardableResult
-    func remove(_ item: RecordingDownload, keepResumeData: Bool = false) -> Bool {
+    package func remove(_ item: RecordingDownload, keepResumeData: Bool = false) -> Bool {
         var urls = [file(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt))]
         if let name = item.fileName { urls.append(file(name)) }
         if !keepResumeData { urls.append(resumeDataURL(key: item.id)) }
@@ -292,25 +292,25 @@ nonisolated struct RecordingDownloadStore: Sendable {
     }
 
     /// Sign out (Codex review of 412, M4): every file in the folder goes, the manifest too, whether it names them or not.
-    func removeEverything() {
+    package func removeEverything() {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names { try? FileManager.default.removeItem(at: file(name)) }
         clearOutcomes()
         try? FileManager.default.removeItem(at: leftoversFolder)
     }
 
-    func saveResumeData(_ data: Data, key: String) {
+    package func saveResumeData(_ data: Data, key: String) {
         prepare()
         try? data.write(to: resumeDataURL(key: key), options: .atomic)
     }
 
-    func resumeData(key: String) -> Data? { try? Data(contentsOf: resumeDataURL(key: key)) }
+    package func resumeData(key: String) -> Data? { try? Data(contentsOf: resumeDataURL(key: key)) }
 
     /// Outcomes the manifest missed (Codex sign-off of the #374 fixes, M3): one small file each, beside the downloads
     /// folder (not in it, so a sweep keeps them), written atomically so a true answer means it is on disk.
-    var outcomesFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).outcomes", isDirectory: true) }
+    package var outcomesFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).outcomes", isDirectory: true) }
 
-    func saveOutcome(_ item: RecordingDownload) -> Bool {
+    package func saveOutcome(_ item: RecordingDownload) -> Bool {
         guard let data = try? JSONEncoder().encode(item) else { return false }
         do {
             try FileManager.default.createDirectory(at: outcomesFolder, withIntermediateDirectories: true)
@@ -320,31 +320,31 @@ nonisolated struct RecordingDownloadStore: Sendable {
         } catch { return false }
     }
 
-    func outcomes() -> [RecordingDownload] {
+    package func outcomes() -> [RecordingDownload] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: outcomesFolder.path)) ?? []
         return names.filter { $0.hasSuffix(".json") }.compactMap { name in
             (try? Data(contentsOf: outcomesFolder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(RecordingDownload.self, from: $0) }
         }
     }
 
-    func clearOutcomes() { try? FileManager.default.removeItem(at: outcomesFolder) }
+    package func clearOutcomes() { try? FileManager.default.removeItem(at: outcomesFolder) }
 
     /// Files of a removed download still to delete (Codex round 15 of #374): one record each, beside the downloads folder
     /// (not cleared with the outcomes), until the files are gone, so a relaunch carries on deleting them.
-    var leftoversFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).leftovers", isDirectory: true) }
+    package var leftoversFolder: URL { folder.deletingLastPathComponent().appendingPathComponent("\(folder.lastPathComponent).leftovers", isDirectory: true) }
     private func leftoverURL(_ item: RecordingDownload) -> URL {
         leftoversFolder.appendingPathComponent(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt, ext: "leftover"))
     }
 
-    func saveLeftover(_ item: RecordingDownload) {
+    package func saveLeftover(_ item: RecordingDownload) {
         guard let data = try? JSONEncoder().encode(item) else { return }
         try? FileManager.default.createDirectory(at: leftoversFolder, withIntermediateDirectories: true)
         try? data.write(to: leftoverURL(item), options: .atomic)
     }
 
-    func clearLeftover(_ item: RecordingDownload) { try? FileManager.default.removeItem(at: leftoverURL(item)) }
+    package func clearLeftover(_ item: RecordingDownload) { try? FileManager.default.removeItem(at: leftoverURL(item)) }
 
-    func savedLeftovers() -> [RecordingDownload] {
+    package func savedLeftovers() -> [RecordingDownload] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: leftoversFolder.path)) ?? []
         return names.filter { $0.hasSuffix(".leftover") }.compactMap { name in
             (try? Data(contentsOf: leftoversFolder.appendingPathComponent(name))).flatMap { try? JSONDecoder().decode(RecordingDownload.self, from: $0) }
@@ -354,7 +354,7 @@ nonisolated struct RecordingDownloadStore: Sendable {
     /// A removal the manifest missed (Codex round 4 of #374): so a relaunch never brings back an attempt that was removed.
     private struct Removal: Codable { let key: String; let attempt: String }
 
-    func saveRemoval(key: String, attempt: String) -> Bool {
+    package func saveRemoval(key: String, attempt: String) -> Bool {
         guard let data = try? JSONEncoder().encode(Removal(key: key, attempt: attempt)) else { return false }
         do {
             try FileManager.default.createDirectory(at: outcomesFolder, withIntermediateDirectories: true)
@@ -364,17 +364,17 @@ nonisolated struct RecordingDownloadStore: Sendable {
         } catch { return false }
     }
 
-    func removals() -> [(key: String, attempt: String)] {
+    package func removals() -> [(key: String, attempt: String)] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: outcomesFolder.path)) ?? []
         return names.filter { $0.hasSuffix(".removed") }.compactMap { name in
             (try? Data(contentsOf: outcomesFolder.appendingPathComponent(name)))
                 .flatMap { try? JSONDecoder().decode(Removal.self, from: $0) }.map { ($0.key, $0.attempt) }
         }
     }
-    func clearResumeData(key: String) { try? FileManager.default.removeItem(at: resumeDataURL(key: key)) }
+    package func clearResumeData(key: String) { try? FileManager.default.removeItem(at: resumeDataURL(key: key)) }
 
     /// Free space for a download the viewer asked for (the "important" figure, which counts what iOS can clear).
-    func availableBytes() -> Int64? {
+    package func availableBytes() -> Int64? {
         #if os(iOS)
         prepare()
         return (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
@@ -388,15 +388,15 @@ nonisolated struct RecordingDownloadStore: Sendable {
 /// The app's downloads: one background URLSession for the life of the app (iOS reconnects it after a relaunch).
 @MainActor
 @Observable
-final class RecordingDownloads {
-    static let shared = RecordingDownloads()
-    static let sessionIdentifier = "au.markrogers.PigTV.recording-downloads"
+final package class RecordingDownloads {
+    package static let shared = RecordingDownloads()
+    package static let sessionIdentifier = "au.markrogers.PigTV.recording-downloads"
 
     /// By key (`RecordingDownloadRules.key`).
-    private(set) var items: [String: RecordingDownload] = [:]
+    private(set) package var items: [String: RecordingDownload] = [:]
     /// The scope of the account signed in last on this device, and the saved credential it signed in with (a hash): the
     /// only downloads shown, offline only while the saved sign-in is still that one (Codex review of 412, H2).
-    private(set) var owner: String?
+    private(set) package var owner: String?
     @ObservationIgnored private var ownerCredential: String?
 
     @ObservationIgnored private let store: RecordingDownloadStore
@@ -417,14 +417,14 @@ final class RecordingDownloads {
     /// Outcome files written since the last manifest save.
     @ObservationIgnored private var outcomesKept = false
     /// The manifest is there but could not be read: nothing is saved over it, reconciled or swept until Sign out.
-    private(set) var manifestUnreadable = false
+    private(set) package var manifestUnreadable = false
     /// 1.17.0 (Q4): the downloads whose Remove waits on its Undo, by key (`removeWithUndo`): hidden, not yet removed.
-    private(set) var removing: Set<String> = []
-    @ObservationIgnored var commitRetryDelay: Duration = .seconds(1)
-    static let ownerKey = "pigtv.downloads.owner"
-    static let ownerCredentialKey = "pigtv.downloads.owner.credential"
+    private(set) package var removing: Set<String> = []
+    @ObservationIgnored package var commitRetryDelay: Duration = .seconds(1)
+    package static let ownerKey = "pigtv.downloads.owner"
+    package static let ownerCredentialKey = "pigtv.downloads.owner.credential"
 
-    init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
+    package init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
         owner = defaults.string(forKey: Self.ownerKey)
@@ -465,7 +465,7 @@ final class RecordingDownloads {
     /// Codex round 10 of #374: an unreadable manifest is read again while the app runs. Once it reads, the session's tasks
     /// are matched to it again (reattach): a transfer that finished meanwhile was kept under its attempt's own name
     /// (`adopt`), and becomes the download only if that attempt is still the current one; any other is swept.
-    func retryManifest() {
+    package func retryManifest() {
         guard manifestUnreadable, loadManifest() else { return }
         // Another account signed in while the list could not be read (Codex sign-off of round 10): its sign-in removed
         // nothing then, so the recovered entries that are not this account's go now, before anything is matched to them.
@@ -482,7 +482,7 @@ final class RecordingDownloads {
         }
     }
 
-    @ObservationIgnored var manifestRetryDelay: Duration = .seconds(5)
+    @ObservationIgnored package var manifestRetryDelay: Duration = .seconds(5)
     @ObservationIgnored private var purging = false
 
     /// Is this entry the signed-in account's (or nobody signed in yet)?
@@ -490,7 +490,7 @@ final class RecordingDownloads {
 
     /// Removes every entry of another account; false while any removal could not be saved.
     @discardableResult
-    func purgeOthers() -> Bool {
+    package func purgeOthers() -> Bool {
         var all = true
         for item in Array(items.values) where !ours(item) {
             // Its transfer stops at once, whether or not the removal can be saved yet (Codex round 13 of #374): it ran on
@@ -562,7 +562,7 @@ final class RecordingDownloads {
     }
 
     /// Reconnects the background session and its running tasks (at launch, and when iOS wakes the app for it).
-    func activate() {
+    package func activate() {
         guard !activated else { return }
         activated = true
         let session = makeSession()
@@ -579,7 +579,7 @@ final class RecordingDownloads {
     }
 
     /// iOS woke the app for this session's events: `handler` is called once they are all handled and saved.
-    func handleBackgroundEvents(_ handler: @escaping () -> Void) {
+    package func handleBackgroundEvents(_ handler: @escaping () -> Void) {
         if eventsDrained {
             eventsDrained = false
             handler()
@@ -597,7 +597,7 @@ final class RecordingDownloads {
         return URLSession(configuration: configuration, delegate: RecordingDownloadDelegate(owner: self), delegateQueue: nil)
     }
 
-    func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
+    package func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
         // Another account's transfer stops whatever the list says, even while it cannot be read (Codex round 14 of #374):
         // its key names its account, and it ran on that account's sign-in.
         let theirs = { (key: String) in self.owner != nil && RecordingDownloadRules.scope(key: key) != self.owner }
@@ -626,25 +626,25 @@ final class RecordingDownloads {
 
     // MARK: Reading
 
-    func list(scope: String) -> [RecordingDownload] {
+    package func list(scope: String) -> [RecordingDownload] {
         RecordingDownloadRules.ordered(items.values.filter { $0.scope == scope && !removing.contains($0.id) })
     }
 
     /// The Offline screen: the downloads of the account signed in last, when it is on this server and the saved sign-in
     /// (`credential`: `APIClient.fingerprint` of the saved token) is still the one it signed in with; nobody else's.
-    func list(server address: ServerAddress, credential: String?) -> [RecordingDownload] {
+    package func list(server address: ServerAddress, credential: String?) -> [RecordingDownload] {
         guard let owner, RecordingDownloadRules.scope(owner, isOn: address), let credential, credential == ownerCredential else { return [] }
         return list(scope: owner)
     }
 
-    func item(_ recording: Recording, client: APIClient) -> RecordingDownload? {
+    package func item(_ recording: Recording, client: APIClient) -> RecordingDownload? {
         guard let scope = Self.scope(client) else { return nil }
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
         return removing.contains(key) ? nil : items[key]
     }
 
     /// The media for a finished download whose file is still there.
-    func media(_ item: RecordingDownload, offline: Bool = false) -> RecordingOfflineMedia? {
+    package func media(_ item: RecordingDownload, offline: Bool = false) -> RecordingOfflineMedia? {
         guard item.state == .done, let name = item.fileName else { return nil }
         let file = store.file(name)
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
@@ -653,7 +653,7 @@ final class RecordingDownloads {
 
     /// What Play uses for a finished recording downloaded to this device (nil: stream it as ever). Never on the Apple TV,
     /// which has no downloads.
-    func media(for recording: Recording, client: APIClient) -> RecordingOfflineMedia? {
+    package func media(for recording: Recording, client: APIClient) -> RecordingOfflineMedia? {
         #if os(iOS)
         item(recording, client: client).flatMap { media($0) }
         #else
@@ -661,7 +661,7 @@ final class RecordingDownloads {
         #endif
     }
 
-    static func scope(_ client: APIClient) -> String? {
+    package static func scope(_ client: APIClient) -> String? {
         client.accountID.map { RecordingDownloadRules.scope(address: client.address, accountID: $0) }
     }
 
@@ -669,7 +669,7 @@ final class RecordingDownloads {
 
     /// A sign-in finished (restored, typed or paired): its account owns the downloads from now on; any other account's
     /// (the saved sign-in was replaced without Sign out) are removed.
-    func signedIn(_ client: APIClient) {
+    package func signedIn(_ client: APIClient) {
         guard let scope = Self.scope(client) else { return }
         owner = scope
         ownerCredential = client.credentialFingerprint
@@ -690,7 +690,7 @@ final class RecordingDownloads {
 
     /// Cancels the tasks that name another account than the one signed in now (Codex round 15 of #374: read when the scan
     /// is applied, so an older scan never cancels a newer account's download).
-    func cancelTheirs(_ all: [URLSessionTask]) {
+    package func cancelTheirs(_ all: [URLSessionTask]) {
         guard let owner else { return }
         for task in all {
             guard let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription),
@@ -700,7 +700,7 @@ final class RecordingDownloads {
     }
 
     /// Starts (or restarts) a download: the server prepares the file, then the transfer runs in the background.
-    func download(_ recording: Recording, client: APIClient) {
+    package func download(_ recording: Recording, client: APIClient) {
         // An unreadable list takes no new download: nothing could be saved, so nothing is asked of the server either.
         guard !manifestUnreadable else { return }
         // 1.17.0 (Q4, Codex R1 medium): Download pressed while that download's Remove waits on its Undo is that Undo: the
@@ -803,7 +803,7 @@ final class RecordingDownloads {
     /// Stops and deletes a download. The removal is on disk before anything goes (Codex rounds 4 and 5 of #374): in the
     /// manifest, else in its own record; when neither can be written, nothing is removed and it says so (false).
     @discardableResult
-    func remove(_ item: RecordingDownload) -> Bool {
+    package func remove(_ item: RecordingDownload) -> Bool {
         let current = items[item.id] ?? item
         items[item.id] = nil
         if !save() {
@@ -828,7 +828,7 @@ final class RecordingDownloads {
     /// 1.17.0 (Q4, iPad): Remove download acts at once with Undo, no question. The download is hidden at once (from every
     /// list, its card's button and Play, which streams meanwhile) and removed when the toast ends (10 s, or the app goes
     /// to the background); Undo shows it again, file and all. Stopping a download in progress is not this (it is at once).
-    func removeWithUndo(_ item: RecordingDownload, presenter: AppPresenter) {
+    package func removeWithUndo(_ item: RecordingDownload, presenter: AppPresenter) {
         let key = item.id
         guard items[key] != nil, removing.insert(key).inserted else { return }
         undoPresenter = presenter
@@ -852,10 +852,10 @@ final class RecordingDownloads {
     }
 
     /// The Undo toast's words: "Download removed: The Chase".
-    nonisolated static func removedWords(_ item: RecordingDownload) -> String { "Download removed: \(item.recording.title)" }
+    nonisolated package static func removedWords(_ item: RecordingDownload) -> String { "Download removed: \(item.recording.title)" }
 
     /// Sign out: every download goes, and every file in the folder with them; the owner is forgotten.
-    func removeAll() {
+    package func removeAll() {
         removing = []
         for task in preparing.values { task.cancel() }
         for task in tasks.values { task.cancel() }
@@ -919,7 +919,7 @@ final class RecordingDownloads {
 
     // MARK: The session's delegate (on the main actor)
 
-    func progressed(_ key: String, attempt: String, received: Int64, expected: Int64) {
+    package func progressed(_ key: String, attempt: String, received: Int64, expected: Int64) {
         guard current(key, attempt), var item = items[key], item.state == .downloading else { return }
         let total = expected > 0 ? expected : item.expected
         // The real size, once the server says it: more than was allowed for, and no room for the rest, stops it.
@@ -940,7 +940,7 @@ final class RecordingDownloads {
     /// A finished transfer of the current attempt is moved into place and recorded in one step on the main actor, so it is
     /// never moved after Sign out or a removal (Codex sign-off of 412, M4); one no longer current is left for the system to
     /// delete. Synchronous: the system deletes `location` when the delegate returns.
-    func adopt(_ location: URL, key: String, attempt: String) {
+    package func adopt(_ location: URL, key: String, attempt: String) {
         // Codex round 10 of #374: the manifest could not be read, so no attempt can be told current yet. The checked file is
         // kept under its attempt's own name (the system would delete it); the next read of the manifest decides.
         if manifestUnreadable {
@@ -960,7 +960,7 @@ final class RecordingDownloads {
 
     /// The attempt's file is in place under its own name: it becomes the download, unless the attempt is no longer
     /// current (removed, replaced, signed out), when the file goes.
-    func finished(_ key: String, attempt: String, name: String, size: Int64) {
+    package func finished(_ key: String, attempt: String, name: String, size: Int64) {
         guard current(key, attempt), var item = items[key] else {
             try? FileManager.default.removeItem(at: store.file(name))
             return
@@ -978,13 +978,13 @@ final class RecordingDownloads {
         commit(key)
     }
 
-    func refused(_ key: String, attempt: String, status: Int) {
+    package func refused(_ key: String, attempt: String, status: Int) {
         guard current(key, attempt) else { return }
         tasks[key] = nil
         fail(key, RecordingDownloadRules.problem(status: status))
     }
 
-    func stopped(_ key: String, attempt: String, error: Error, resumeData: Data?) {
+    package func stopped(_ key: String, attempt: String, error: Error, resumeData: Data?) {
         guard current(key, attempt), items[key]?.state == .downloading else { return }
         tasks[key] = nil
         if let resumeData {
@@ -996,7 +996,7 @@ final class RecordingDownloads {
         }
     }
 
-    func eventsFinished(tries: Int = 5) {
+    package func eventsFinished(tries: Int = 5) {
         // Each outcome was committed as it came (manifest or defaults); one more manifest save folds any kept in the defaults.
         if uncommitted { writeAgain() } else if outcomesKept { save() }
         if uncommitted && tries > 0 {
@@ -1020,10 +1020,10 @@ final class RecordingDownloads {
 /// delivery are handled on the main actor before the call returns (`DispatchQueue.main.sync`), in the order they came, so
 /// iOS is told the events are handled only once each one's file and manifest are saved (Codex review of 412, M3). Progress
 /// goes asynchronously. The finished file is moved before returning, as the system deletes it then.
-nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+nonisolated final package class RecordingDownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private weak var owner: RecordingDownloads?
 
-    @MainActor init(owner: RecordingDownloads) {
+    @MainActor package init(owner: RecordingDownloads) {
         self.owner = owner
     }
 
@@ -1032,7 +1032,7 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
         DispatchQueue.main.sync { MainActor.assumeIsolated { if let owner { work(owner) } } }
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+    package func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let parsed = RecordingDownloadRules.parse(taskDescription: downloadTask.taskDescription) else { return }
         let key = parsed.key, attempt = parsed.attempt
@@ -1043,12 +1043,12 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
     }
 
     /// Redirects are refused: the recording comes from the URL asked for or not at all (Codex review of 412, M5).
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    package func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+    package func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let parsed = RecordingDownloadRules.parse(taskDescription: downloadTask.taskDescription) else { return }
         let key = parsed.key, attempt = parsed.attempt
         let response = downloadTask.response as? HTTPURLResponse
@@ -1062,7 +1062,7 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
         onMain { $0.adopt(location, key: key, attempt: attempt) }
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    package func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription) else { return }
         let key = parsed.key, attempt = parsed.attempt
         let nsError = error as NSError
@@ -1072,7 +1072,7 @@ nonisolated final class RecordingDownloadDelegate: NSObject, URLSessionDownloadD
         onMain { $0.stopped(key, attempt: attempt, error: error, resumeData: resumeData) }
     }
 
-    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+    package func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         onMain { $0.eventsFinished() }
     }
 }

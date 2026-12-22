@@ -36,12 +36,12 @@ enum PlayerChrome: Equatable {
     case hidden, info, channels, tracks, scrub, quality
 }
 
-struct CustomPlayerView: View {
+package struct CustomPlayerView: View {
     /// The switcher's rows: `PlayerSwitcherLayout.rowWidth`.
-    static let channelListWidth: CGFloat = PlayerSwitcherLayout.rowWidth
-    @ObservedObject var playback: PlaybackModel
-    let app: AppModel
-    let exit: () -> Void
+    package static let channelListWidth: CGFloat = PlayerSwitcherLayout.rowWidth
+    @ObservedObject package var playback: PlaybackModel
+    package let app: AppModel
+    package let exit: () -> Void
     @State private var chrome: PlayerChrome = .info
     /// Where the remote is in the row and on the progress row (#58).
     @State private var buttonCursor = PlayerCursor()
@@ -135,7 +135,7 @@ struct CustomPlayerView: View {
     @State private var trackCursor = 0
     private var allTracks: [PlaybackModel.MediaTrack] { playback.audioTracks + playback.subtitleTracks }
 
-    var body: some View {
+    package var body: some View {
         // A Button owns the primary (Select) action: on tvOS this fires on the first click, where `.onTapGesture` needed
         // a second press and felt slow. Held and swiped presses are read in UIKit (`PlayerRemoteInput`).
         Button(action: select) {
@@ -811,6 +811,12 @@ struct CustomPlayerView: View {
             PlayerPeek(lead: channel.name, detail: GuideNavigation.programme(in: programmes, at: now)?.title,
                        playing: channel.id == playback.channel.id)
         }
+    }
+
+    package init(playback: PlaybackModel, app: AppModel, exit: @escaping () -> Void) {
+        _playback = ObservedObject(wrappedValue: playback)
+        self.app = app
+        self.exit = exit
     }
 }
 

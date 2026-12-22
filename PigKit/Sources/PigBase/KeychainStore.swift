@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct KeychainStore {
+package struct KeychainStore {
     private let service = "au.markrogers.PigTV"
 
     private func query(for address: ServerAddress) -> [String: Any] {
@@ -10,7 +10,7 @@ struct KeychainStore {
          kSecAttrAccount as String: address.url.absoluteString]
     }
 
-    func token(for address: ServerAddress) throws -> String? {
+    package func token(for address: ServerAddress) throws -> String? {
         var query = query(for: address)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -23,7 +23,7 @@ struct KeychainStore {
         return token
     }
 
-    func save(token: String, for address: ServerAddress) throws {
+    package func save(token: String, for address: ServerAddress) throws {
         let query = query(for: address)
         let attributes: [String: Any] = [kSecValueData as String: Data(token.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
@@ -36,10 +36,12 @@ struct KeychainStore {
         }
     }
 
-    func remove(for address: ServerAddress) throws {
+    package func remove(for address: ServerAddress) throws {
         let status = SecItemDelete(query(for: address) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw PigTVError.message("PigTV couldn’t remove the sign-in saved on this device. Try again.")
         }
     }
+
+    package init() {}
 }
