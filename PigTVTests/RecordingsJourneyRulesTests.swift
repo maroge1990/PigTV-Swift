@@ -300,8 +300,8 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         XCTAssertEqual(count(screen, .scheduled), 0)
         XCTAssertNil(screen.button("Open the TV Guide"), "no button")
         try await press(screen, "recordings.section.recurring")
-        let emptyShown = try await screen.find("recurring.empty")
-        XCTAssertEqual(emptyShown.label, "No recurring recordings")
+        let recurringShown = try await screen.find("recurring.empty")
+        XCTAssertEqual(recurringShown.label, "No recurring recordings")
     }
 }
 #endif

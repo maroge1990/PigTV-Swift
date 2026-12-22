@@ -5,7 +5,7 @@ name: Journey rules
 on:
   push:
     branches: ['claude/project-thread-v3apv0']
-    paths: ['PigTVTests/**', 'PigKit/**', '.github/workflows/rules.yml', '.github/scripts/**']
+    paths: ['PigTVTests/**', 'PigKit/**', '.github/workflows/rules.yml', '.github/scripts/test-times.py']
 
 permissions:
   contents: read
