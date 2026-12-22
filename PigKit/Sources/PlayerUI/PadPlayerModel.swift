@@ -322,7 +322,7 @@ nonisolated package enum PadPlayerButton: String, Equatable, Hashable, Sendable 
     package var icon: String {
         switch self {
         case .tracks: return "captions.bubble"
-        case .favourite: return "heart"
+        case .favourite: return "star"
         case .record: return "record.circle"
         case .lastChannel: return "arrow.uturn.backward"
         case .liveGames: return "sportscourt"

@@ -26,9 +26,10 @@ extension View {
     func playerGlass(_ kind: PlayerGlass, in shape: some Shape) -> some View {
         switch kind {
         case .regular:
-            glassEffect(.regular, in: shape)
+            background(Color.pigMediaCanvas.opacity(PlayerPlate.panel), in: shape) // brand: scrim (the plate: words read over a bright picture)
+                .glassEffect(.regular, in: shape)
         case .clear:
-            background(Color.pigMediaCanvas.opacity(0.35), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
+            background(Color.pigMediaCanvas.opacity(PlayerPlate.pill), in: shape) // brand: scrim (the local dimming under clear glass, P-D4)
                 .glassEffect(.clear, in: shape)
         }
     }
@@ -36,7 +37,7 @@ extension View {
     /// Regular glass over a local dimming of `dimming`: the switcher's rows, from a peek (0.35) to the full row (0) as they
     /// move (1.4.1), without changing what the glass is.
     func playerGlass(dimming: Double, in shape: some Shape) -> some View {
-        background(Color.pigMediaCanvas.opacity(dimming), in: shape) // brand: scrim (a peek is darker than the full row)
+        background(Color.pigMediaCanvas.opacity(PlayerPlate.panel(dimming: dimming)), in: shape) // brand: scrim (a peek is darker than the full row)
             .glassEffect(.regular, in: shape)
     }
 
@@ -694,11 +695,10 @@ struct PlayerScrubPreview: View {
 /// A pill over the picture that Select acts on (K13: Skip break, "Back to …"): clear glass, rose with the ring because
 /// Select runs it; at the card's place (right 90, bottom 80).
 struct PlayerFloatingPill: View {
-    let icon: String
     let label: String
     var identifier = "player.floatingPill"
     var body: some View {
-        Label(label, systemImage: icon)
+        Text(label)
             .font(PigButtonType.tv).lineLimit(1).fixedSize().pigFigures()
             .padding(.horizontal, PigSpacing.l)
             .frame(minHeight: PigButtonType.tvMinHeight)
@@ -771,7 +771,8 @@ struct PlayerTracksCard: View {
                 .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
                 .background(lit ? Color.pigMediaText.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: PigRadius.compact))
                 .overlay { RoundedRectangle(cornerRadius: PigRadius.compact).strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: PigFocus.ringWidth) }
-                .scaleEffect(lit ? PlayerRowPanel.lift : 1, anchor: .leading)
+                // From the centre: grown from its left edge, the row's ✓ moved 17 pt as the focus came and went.
+                .scaleEffect(lit ? PlayerRowPanel.lift : 1)
             }
         }
     }
