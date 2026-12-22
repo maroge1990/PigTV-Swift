@@ -104,4 +104,51 @@ final class BrowseModelCrossingTests: XCTestCase {
         XCTAssertNil(model.actions.actionError)
         XCTAssertFalse(model.actions.mutationBusy)
     }
+
+    /// Sign-out reaches the guide's own part too: this account's saved guide goes.
+    func testSignOutDeletesTheSavedGuide() async throws {
+        let http = try LocalHTTPServer { _ in .json("[]") }
+        defer { http.stop() }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("crossing-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let address = try ServerAddress(http.baseURL)
+        let store = GuideCacheStore(scope: CacheScope(address: address, accountID: 1), directory: directory)
+        store.save(Data("{}".utf8))
+        XCTAssertNotNil(store.load())
+        let model = BrowseModel(client: APIClient(address: address, token: "fixture", accountID: 1), accountID: 1, guideCacheDirectory: directory)
+        model.publishesTopShelf = false
+        model.retirePrivateCaches()
+        XCTAssertNil(store.load())
+    }
+
+    /// Settings › Sport's "Record every game" is answered by the one set of rules, through this model.
+    func testSportsSettingsAskThisModelForTheRules() throws {
+        let (model, http) = try model { _ in .json("[]") }
+        defer { http.stop() }
+        XCTAssertTrue(model.sportFollows.ruleOwner === model)
+        XCTAssertTrue(model.sportFollows.ruleStore === model.recordingStore)
+        XCTAssertTrue(model.sportFront === model.sportFront, "a page's model is made once")
+    }
+
+    func testFavouritesJustLoadedAreNotAskedForAgain() async throws {
+        let log = Locked<[String]>([])
+        let (model, http) = try model { request in log.value.append(request.path); return .json("[]") }
+        defer { http.stop() }
+        await model.loadFavourites()
+        await model.loadFavouritesIfStale()
+        XCTAssertEqual(log.value, ["/api/library/favourites"])
+    }
+
+    /// The player's channels leave out the guide's divider rows.
+    func testThePlayersChannelsLeaveOutTheGuidesHeadings() throws {
+        let (model, http) = try model { _ in .json("[]") }
+        defer { http.stop() }
+        let now = Date().timeIntervalSince1970 * 1000
+        func row(_ id: String, _ name: String, _ title: String) -> GuideChannel {
+            GuideChannel(rawID: id, sourceId: 1, name: name, logo: nil, category: nil,
+                         programmes: [GuideProgramme(title: title, description: nil, startTime: now, endTime: now + 3_600_000)])
+        }
+        model.guide = [row("a", "### NEWS ###", "###"), row("b", "One", "News")]
+        XCTAssertEqual(model.playableChannels(model.guide).map(\.name), ["One"])
+    }
 }
