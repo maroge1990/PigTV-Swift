@@ -45,11 +45,11 @@ final package class RecordingsData {
     private var isFixture: Bool { session.isFixture }
     private var isRetired: Bool { session.isRetired }
     /// The loaded guide's row for a channel id (`BrowseModel`): a schedule's own guide slot is read from it.
-    private let guideChannel: @MainActor (String) -> GuideChannel?
+    private let loadedGuideRow: @MainActor (String) -> GuideChannel?
 
-    package init(session: AccountSession, guideChannel: @escaping @MainActor (String) -> GuideChannel?) {
+    package init(session: AccountSession, loadedGuideRow: @escaping @MainActor (String) -> GuideChannel?) {
         self.session = session
-        self.guideChannel = guideChannel
+        self.loadedGuideRow = loadedGuideRow
         marks = ScheduleMarks(following: recordingStore)
     }
 
@@ -864,7 +864,7 @@ final package class RecordingsData {
             return own.endTime
         }
         if let source = schedule.source_id, let item = schedule.channel_item_id, !item.isEmpty,
-           let listed = guideChannel( "\(source):\(item)"),
+           let listed = loadedGuideRow("\(source):\(item)"),
            let own = listed.programmes.first(where: { Int64($0.startTime) == start }) {
             return own.endTime
         }
