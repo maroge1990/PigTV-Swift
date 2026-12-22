@@ -883,6 +883,8 @@ final class PlaybackLifecycleTests: XCTestCase {
         XCTAssertEqual(json["rate"] as? Double, 0)
         XCTAssertEqual(json["stalls"] as? Int, 0)
         XCTAssertTrue(playback.markSoundOutOfStep(now: t0.addingTimeInterval(11)), "after 10 s, another")
+        // Sent before the test ends: left on its way, it reached the next test's server (#444).
+        try await eventually { server.captured.filter { $0.path == "/api/playback/client-event" }.count == 2 }
     }
 
     #if os(tvOS)
