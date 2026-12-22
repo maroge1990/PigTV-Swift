@@ -19,7 +19,7 @@ start)
   if ssh "$HOST" "rm -rf $WORK && mkdir -p $WORK/src" &&
      git -c core.autocrlf=false archive HEAD | ssh "$HOST" "tar -x -C $WORK/src" &&
      tar -C "$HERE" -c faults.py journey-faults.py test-times.py mac-proof.sh | ssh "$HOST" "mkdir -p $WORK/src/.github/scripts && tar -x -C $WORK/src/.github/scripts" &&
-     ssh "$HOST" "cd $WORK && nohup caffeinate -i bash src/.github/scripts/mac-proof.sh run \"\$PWD\" > run.log 2>&1 < /dev/null & sleep 3; test -s ~/$WORK/summary.txt"
+     ssh "$HOST" "cd $WORK && { nohup caffeinate -i bash src/.github/scripts/mac-proof.sh run \"\$PWD\" > run.log 2>&1 < /dev/null & } && sleep 5 && test -s summary.txt"
   then echo "started for $SHA"; else ssh "$HOST" "rm -rf pigtv-build/gate.lock"; echo "NOT started"; exit 1; fi
   exit ;;
 status) ssh -o BatchMode=yes "$HOST" "cat $WORK/summary.txt; tail -3 $WORK/run.log"; exit ;;
@@ -77,8 +77,18 @@ cp -Rp PigKit "$G/PigKit.asis"
 python3 .github/scripts/faults.py plant > "$G/plant.txt" && restore && python3 .github/scripts/journey-faults.py plant >> "$G/plant.txt" && restore ||
   { say "the planted faults no longer fit this code"; cat "$G/plant.txt" | tail -3; FAILED=1; exit 1; }
 
-# 1. As the app is: the unit tests three times on each device, the journeys twice (the gate that adds them is the third).
+# 0. The shortest step first: the three simulators are there, the Apple TV build works and its quickest class passes.
+SIMS="$(xcrun simctl list devices available)"
+for d in "$TV" "$PAD" "$PHONE"; do
+  name="${d#*name=}"; name="${name%%,*}"
+  case "$SIMS" in *"    $name ("*) true ;; *) false ;; esac || { say "NO SIMULATOR: $name"; echo "$SIMS"; FAILED=1; exit 1; }
+done
 build tv "$TV"
+tests trial "$TV" yes -only-testing:PigTVTests/ShellJourneyRulesTests
+[ $FAILED = 0 ] || { say "the trial was not clean: stopped"; exit 1; }
+say "trial clean: going on"
+
+# 1. As the app is: the unit tests three times on each device, the journeys twice (the gate that adds them is the third).
 for n in 1 2 3; do tests "tv-units-$n" "$TV" yes "${UNITS[@]}"; done
 for n in 1 2; do tests "tv-journeys-$n" "$TV" yes "${JOURNEYS[@]}"; done
 xcrun simctl shutdown all
