@@ -2,6 +2,7 @@ import SwiftUI
 import XCTest
 @testable import PigBase
 @testable import RecordingsUI
+@testable import SportCore
 
 #if os(tvOS)
 /// 1.6.2 (item 31, Mark 19:45Z): on Apple TV the Recordings hero is one exact height whatever is in it: the banner (with

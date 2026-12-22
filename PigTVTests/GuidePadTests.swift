@@ -3,6 +3,7 @@ import UIKit
 @testable import GuideCore
 @testable import GuideUI
 @testable import PigBase
+@testable import SportCore
 
 /// 1.9.0 (iPad parity, part 2: the TV Guide; SPEC-1.9.0 G1–G4). Before 1.9.0 the iPad Guide had a header row, a details
 /// strip, a line of category pills and Now / Earlier / Later / Search tools; a tap on a later programme or a
