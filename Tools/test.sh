@@ -269,6 +269,8 @@ changed_ui() {
         -resultBundlePath "build/changed-$P.xcresult" test "$@" || RC=$?
     RES="$(impact_results "$P" "build/changed-$P.xcresult" "$RC")"
     printf '%s\n' "$RES"
+    # how long each screen test took, one TIME line each (a report only, never a reason to fail)
+    /usr/bin/python3 Tools/test-times.py "$P" "build/changed-$P.xcresult" 2>/dev/null | grep "^TIME" || true
     if [ "$TIER" = release ]; then proven "changed-$P" "$ON" "$SOURCES" "$TARGETS" || RC=1; fi
     xcrun simctl shutdown all >/dev/null 2>&1 || true
     if [ "$SEL" != "*" ] && [ "$RC" = 0 ]; then
