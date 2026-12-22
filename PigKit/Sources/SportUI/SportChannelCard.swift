@@ -259,7 +259,7 @@ struct SportChannelCard: View {
             HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
                 Text(best.name).font(DetailType.rowTitle).lineLimit(1).layoutPriority(1)
                 if let number = best.number {
-                    ChannelNumberText(number: String(number), font: DetailType.rowDetail).fixedSize()
+                    SportChannelNumber(number: number)
                 }
                 if action == .ended {
                     Text("Not on now").font(DetailType.rowDetail).foregroundStyle(Color.pigSecondary).lineLimit(1)
