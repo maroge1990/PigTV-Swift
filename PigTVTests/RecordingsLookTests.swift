@@ -37,6 +37,13 @@ final class RecordingsLookTests: XCTestCase {
         XCTAssertFalse(downloads.contains("ContentUnavailableView"))
     }
 
+    /// The clash's question is the app's own pop-up on Apple TV and iPad.
+    func testRecordThisOneInsteadAsksInThePagesPopUp() throws {
+        let source = try SourceFiles.text("ScheduledSection.swift")
+        XCTAssertTrue(source.contains(".pigPopUp(item: $choosing"))
+        XCTAssertFalse(source.contains("after.choose { Task { await model.chooseWhenFree"), "a play from outside dropped the answer")
+    }
+
     // MARK: #416: missed and failed in the library
 
     private func recording(_ id: Int, _ title: String, at start: Double, status: String = "completed") throws -> Recording {
