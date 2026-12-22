@@ -477,7 +477,7 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(hub(group, sport: false).progress, 0.5, accuracy: 0.001, "one of two episodes watched")
         XCTAssertEqual(hub(group, sport: false).corner, .length("2 episodes"))
         let now = RecordedRules.Tile(id: "r:7", kind: .single, parts: [hubRec(7, status: "recording")])
-        XCTAssertEqual(hub(now).corner, .live(status: RecordedRules.recordingWord, mark: .recording))
+        XCTAssertEqual(hub(now).corner, .live(status: RecordedRules.recordingWord, mark: nil), "one dot, the red one")
         let show = hub(RecordedRules.Tile(id: "r:8", kind: .single, parts: [rec(8, "The Headlines", at: base, channel: "ABC")]),
                        sport: false)
         XCTAssertFalse(show.isSport)
@@ -497,7 +497,7 @@ final class RecordedRulesTests: XCTestCase {
     /// width high, the Apple TV's gap 40.
     func testTheLibraryIsThreeHubCardsAcrossAndContinueWatchingPeeksAFourth() {
         #if os(tvOS)
-        let layout = RecordedLayout(width: 1920, height: 893)
+        let layout = RecordedLayout(width: 1760, height: 893)
         #else
         let layout = RecordedLayout(width: 1376, height: 932)
         #endif
@@ -590,8 +590,8 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(tiny.cardWidth, tiny.content, "the library's one column too")
         XCTAssertEqual(tiny.columns, 1)
         #else
-        XCTAssertEqual(RecordedLayout(width: 1920, height: 893).columns, 3, "the Apple TV is always full screen")
-        XCTAssertEqual(RecordedLayout(width: 1920, height: 893).continueWhole, 3)
+        XCTAssertEqual(RecordedLayout(width: 1760, height: 893).columns, 3, "the Apple TV is always full screen")
+        XCTAssertEqual(RecordedLayout(width: 1760, height: 893).continueWhole, 3)
         #endif
     }
 }
