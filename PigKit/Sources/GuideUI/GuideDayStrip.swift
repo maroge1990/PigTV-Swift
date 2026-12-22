@@ -148,6 +148,8 @@ struct GuideFocusPanel: View {
         .overlay(alignment: .topTrailing) {
             if let mark = content.mark { PigRecordingMark(state: mark).padding(PigSpacing.m) }
         }
+        // Nothing focused yet: no empty grey block (the space stays).
+        .opacity(content.title.isEmpty ? 0 : 1)
         // Display only: never a focus stop.
         .focusable(false)
         .allowsHitTesting(false)
