@@ -48,6 +48,32 @@ final class SharedLookTests: XCTestCase {
         XCTAssertGreaterThan(PigLogoContrast.ratio(try colour("SportLineArtStroke", dark: true), try colour("PigRaised", dark: true)), 10)
     }
 
+    /// Mark, 13 Dec: buttons carry no icons. The shared pages and the setup pages draw words alone.
+    func testSharedButtonsAreWordsAlone() throws {
+        for file in ["PageStateViews.swift", "SportHomePage.swift", "SportGameCard.swift", "SportHoldMenu.swift", "ProgrammeMenu.swift",
+                     "OnNowList.swift", "RecordingView.swift", "SearchTab.swift"] {
+            let text = try SourceFiles.text(file)
+            for button in ["Button(", "Label("] {
+                let found = text.components(separatedBy: "\n").filter { $0.contains(button) && $0.contains("systemImage:") }
+                XCTAssertEqual(found, [], "\(file): a button with an icon")
+            }
+        }
+        for (file, words) in [("SignInView.swift", ["\"Continue\"", "\"Cancel pairing\"", "PageWords.tryAgain"]),
+                              ("ContentView.swift", ["PageWords.tryAgain", "\"Use a different server\"", "\"Watch downloads\""])] {
+            let text = try SourceFiles.text(file)
+            for word in words { XCTAssertFalse(text.contains("Button(\(word), systemImage:"), "\(file): \(word) has an icon") }
+        }
+    }
+
+    /// "Start again" is the one name for playing from the beginning.
+    func testPlayingFromTheBeginningHasOneName() throws {
+        XCTAssertEqual(RecordingActions.startAgain, "Start again")
+        for file in try SourceFiles.swiftFiles() {
+            let text = try SourceFiles.text(file)
+            for old in ["\"Start over\"", "\"From start\""] { XCTAssertFalse(text.contains(old), "\(file) says \(old)") }
+        }
+    }
+
     /// N11: a title, one line, one button; the ring alone shows the wait.
     func testAnErrorPageHasOneLine() throws {
         for failure in [PageWords.sportFailed, PageWords.guideFailed, PageWords.recordingsFailed, PageWords.leagueFailed("NFL")] {
