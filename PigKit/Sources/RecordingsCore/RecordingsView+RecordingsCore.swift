@@ -25,4 +25,6 @@ final package class RecordingsNavigation: ObservableObject {
         #endif
         return .recorded
     }
+
+    package init() {}
 }

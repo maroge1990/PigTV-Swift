@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import GuideCore
 import PigBase
 import PigShared
 import PlayerCore

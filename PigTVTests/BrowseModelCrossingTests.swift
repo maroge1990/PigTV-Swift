@@ -1,6 +1,7 @@
 import XCTest
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SportCore
 
 /// What the parts of `BrowseModel` (guide, recordings, sport) share, written before they became separate objects: one

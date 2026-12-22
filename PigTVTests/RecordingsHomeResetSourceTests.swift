@@ -1,4 +1,5 @@
 import XCTest
+@testable import RecordingsCore
 
 /// 1.12.0 (fix 4): the Recordings tab returns to its home page when you come back to it (like Sport, #214). The wiring is
 /// scanned here (runs off the Mac); the behaviour is RecordingsHomeResetTests.
