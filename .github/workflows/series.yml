@@ -1,0 +1,103 @@
+# Advisory, on this branch only (never merged, never a gate): the app and every test target still build with the quicker
+# tests added and the replaced screen tests removed (.github/series, on the 1.23.0 commit).
+name: Series builds
+
+on:
+  push:
+    branches: ['claude/project-thread-v3apv0']
+    paths: ['.github/workflows/series.yml', '.github/series/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: series-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+# A job that waits 15 minutes for a Mac is cancelled, so there are six tries; each runs only if no earlier one started.
+jobs:
+  try1:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
+  try2:
+    needs: [try1]
+    if: always() && needs.try1.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
+  try3:
+    needs: [try1, try2]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
+  try4:
+    needs: [try1, try2, try3]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
+  try5:
+    needs: [try1, try2, try3, try4]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
+  try6:
+    needs: [try1, try2, try3, try4, try5]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: bash .github/scripts/series-build.sh
