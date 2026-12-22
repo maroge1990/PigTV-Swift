@@ -107,14 +107,14 @@ final class SettingsSportLayoutTests: XCTestCase {
         #endif
     }
 
-    /// #447 (1.20.1): Settings › Sport fills the iPad's landscape detail column (up to 1040; pages of text rows keep 680),
+    /// #447 (1.20.1): Settings › Sport fills the iPad's landscape detail column (every page does since 22 Dec),
     /// its tiles stay four to a row (wider), and My favourites goes from three to four across when four cards fit. Fails
     /// before 1.20.1: every iPad Settings page was capped at 680 and the favourites were always three across
     /// (`widePageWidth` and `favouriteColumns` did not exist).
     func testTheSportPageFillsTheLandscapeWidthAndItsFavouritesGoFourAcross() {
         #if os(iOS)
-        XCTAssertEqual(SettingsMetrics.pageWidth, 680, "text-row pages keep 680")
-        XCTAssertEqual(SettingsMetrics.widePageWidth, 1040, "Settings › Sport fills a 13-inch landscape's detail column")
+        XCTAssertEqual(SettingsMetrics.pageWidth, .infinity, "every page reaches TV Guide's right edge (Mark, 22 Dec)")
+        XCTAssertEqual(SettingsMetrics.widePageWidth, SettingsMetrics.pageWidth)
         #else
         XCTAssertEqual(SettingsMetrics.widePageWidth, SettingsMetrics.pageWidth, "the Apple TV's page is unchanged")
         #endif
