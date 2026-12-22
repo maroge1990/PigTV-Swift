@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
 
 /// D-44 batch 6 (Apple 132): the Offline screen's ring counts down the 20 seconds to the next retry.
 final class OfflineRetryTests: XCTestCase {

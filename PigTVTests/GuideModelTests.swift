@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SportCore
 
 // A full guide load first asks `library/guide/version`; these fakes answer it 404 (no version) without using up a page.
 private func answerVersionCheck(_ loading: URLProtocol) -> Bool {

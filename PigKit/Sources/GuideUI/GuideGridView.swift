@@ -1,4 +1,10 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigShared
+import PigState
+import SportCore
+import SportUI
 
 /// A request from GuideView's header (Now, Earlier/Later, Jump to…) to show
 /// a time. A new `id` makes it apply again.

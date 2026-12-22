@@ -1,7 +1,14 @@
 import XCTest
 import AVFoundation
 import Combine
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// Real playback through the app's own code (build 28). Two crashes reached
 /// the TV because no test ever played a stream: the AVKit `externalMetadata`

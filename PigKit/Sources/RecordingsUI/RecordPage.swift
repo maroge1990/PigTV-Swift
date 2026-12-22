@@ -1,4 +1,12 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 // MARK: The page
 

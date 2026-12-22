@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // D-43 (1 Nov) and B2 (8 Dec 2026): a sport page's league pills, the league it opens on and what shows below, from C-R (`sport-front-0427.json`: Football with the
 // followed Liverpool live, Motorsport with F1 only and Piastri next, Basketball with nothing for the account, Tennis with

@@ -1,4 +1,12 @@
 import SwiftUI
+import GuideUI
+import PigBase
+import PigState
+import PlayerUI
+import RecordingsUI
+import SearchUI
+import SettingsUI
+import SportUI
 
 struct LibraryView: View {
     let model: AppModel

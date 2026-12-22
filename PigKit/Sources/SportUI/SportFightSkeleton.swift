@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
 
 // Round 50 (9 Dec 2026, board R50TvUFC): a fight league (UFC) in the sport skeleton. The strip: the week's events (the
 // server's `periods`, else the answer's events; the event shown selected). The main area: the event's main card and its

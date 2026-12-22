@@ -2,6 +2,7 @@ import Foundation
 import QuartzCore
 import SwiftUI
 import UIKit
+import PigBase
 
 #if DEBUG
 /// The probe's JSON as an (almost invisible) accessibility element (UI tests only). A plain UIView whose label is

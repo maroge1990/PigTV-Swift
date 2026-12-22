@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// Follow on a team row: the sport whose followed leagues include the team's league. Pure; tested.
 nonisolated package enum LibrarySearchFollow {

@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // D-43 (1 Nov): what every sport page's content under the banner shares: its type sizes, a list card (a title, a note
 // and rows), the "hidden while spoiler-free" note, and a followed name's pink tint and star (rows) or pink outline

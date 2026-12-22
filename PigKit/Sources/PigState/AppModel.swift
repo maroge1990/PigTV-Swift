@@ -1,5 +1,10 @@
 import Foundation
 import Observation
+import PigBase
+import PigShared
+import PlayerCore
+import RecordingsCore
+import SportCore
 
 /// #50: @Observable, so each view is re-evaluated only by the properties its body reads (it was an ObservableObject:
 /// any change re-evaluated every root that held it). Stored state that was never published is @ObservationIgnored.
@@ -30,10 +35,10 @@ final package class AppModel: ChangeSuppressing {
         didSet { warmer.setEnabled(serverInfo?.warmingActive == true) }
     }
     /// The Guide's categories: the account's shown ones in its order (C-AB; every one, the provider's order, before it).
-    private(set) package var categories: [Category] = []
+    private(set) package var categories: [PigBase.Category] = []
     /// C-AB: the categories the account hides from its Guide; All leaves their channels out (Favourites, Search and Sport
     /// do not). Empty on a server without `guideCategories`.
-    private(set) package var hiddenCategories: [Category] = []
+    private(set) package var hiddenCategories: [PigBase.Category] = []
     /// The categories have been read for this session (the Guide's stored filter falls back to All only after that).
     private(set) package var categoriesLoaded = false
     /// C-AB: the categories are as the server last confirmed them (false while a change made here is being saved: the
@@ -534,7 +539,7 @@ final package class AppModel: ChangeSuppressing {
             // feed stays whole: Favourites are filtered from it).
             // The Apple TV (1.2.0) and the iPad (1.9.0) leave hidden categories out of All; the iPhone keeps the plain list.
             let all = Self.honoursHiddenCategories && client.info?.features.guideCategories == true
-            let answer: [Category] = try await client.request("library/categories",
+            let answer: [PigBase.Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
             // A change made on Settings meanwhile wins (Codex round 2 on 1.2.0): this answer may predate its save.
@@ -559,7 +564,7 @@ final package class AppModel: ChangeSuppressing {
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
     /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
     /// out of All.
-    package func setCategories(_ all: [Category], confirmed: Bool = true) {
+    package func setCategories(_ all: [PigBase.Category], confirmed: Bool = true) {
         if Self.honoursHiddenCategories {
             categories = all.filter { !$0.hidden }
             hiddenCategories = all.filter(\.hidden)

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import PigBase
 
 // A2.1: the pure maths behind the UIKit guide grid (GuideGridLayout /
 // GuideGridView), kept free of UIKit so it is unit-tested directly.
@@ -534,7 +535,7 @@ nonisolated package struct GuideGridRowGeometry: Equatable, Sendable {
 // and a cross-listed channel is shown once in the Favourites filter (server
 // 0097 semantics).
 nonisolated package enum GuideRowFilter {
-    package static func rows(from guide: [GuideChannel], category: Category?, search: String,
+    package static func rows(from guide: [GuideChannel], category: PigBase.Category?, search: String,
                      onlyFavourites: Bool, favouriteKeys: Set<String>) -> [GuideChannel] {
         rows(from: guide, categories: category.map { [$0] }, search: search, onlyFavourites: onlyFavourites,
              favouriteKeys: favouriteKeys)
@@ -543,8 +544,8 @@ nonisolated package enum GuideRowFilter {
     /// D-44 (Apple 106): `categories` nil shows every channel; else a channel in any of them (the Sport chip is every
     /// sport category). C-AB: `hidden`, the account's hidden categories, leave All (no category, not Favourites): a
     /// listing in one of them is not shown; the same channel listed in a shown category still is.
-    package static func rows(from guide: [GuideChannel], categories: [Category]?, search: String,
-                     onlyFavourites: Bool, favouriteKeys: Set<String>, hidden: [Category] = []) -> [GuideChannel] {
+    package static func rows(from guide: [GuideChannel], categories: [PigBase.Category]?, search: String,
+                     onlyFavourites: Bool, favouriteKeys: Set<String>, hidden: [PigBase.Category] = []) -> [GuideChannel] {
         var shownFavourites = Set<String>()
         let leavesOut = categories == nil && !onlyFavourites && !hidden.isEmpty
         return guide.filter { channel in

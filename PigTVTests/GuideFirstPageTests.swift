@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 /// #360/#361 (C1, Apple 383): a launch with no usable saved guide asks first for a small page (the first 50 channels, the
 /// window's first 6 hours: about 30 KB on the real guide against about 975 KB for 500 channels and 24 hours), shows it,

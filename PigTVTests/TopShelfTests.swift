@@ -1,5 +1,9 @@
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportUI
 
 // A4.1: the Top Shelf snapshot (built by the app, read by the extension)
 // and the pigtv://play deep link.
