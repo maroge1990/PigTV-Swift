@@ -14,7 +14,7 @@ env:
 jobs:
   trial:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +23,7 @@ jobs:
           - { platform: iOS, match: 'iPhone 17' }
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
       - name: Fix, then fix switched off
         run: |
           ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m '${{ matrix.match }}' \
@@ -45,3 +46,7 @@ jobs:
           sed -i.bak 's|guard !hasPlayed, error == nil, player.timeControlStatus != .playing else { return }|return|' PigKit/Sources/PlayerUI/RecordingPlayback.swift
           cmp -s PigKit/Sources/PlayerUI/RecordingPlayback.swift PigKit/Sources/PlayerUI/RecordingPlayback.swift.bak && exit 1
           run off $NEW
+          # The second review's fixes against the version it reviewed: these four must fail there.
+          git show f1ca69b2d79cb733d77b936614f5074783f0705d:PigKit/Sources/PlayerUI/RecordingPlayback.swift > PigKit/Sources/PlayerUI/RecordingPlayback.swift
+          T=-only-testing:PigTVTests/RealPlaybackTests
+          run before $T/testARecordingThatNeverStartsOffersTryAgainAndCarriesOnThere $T/testTheStartWaitFollowsThePlayer $T/testWatchFromLiveHasOneWaitForItsFirstPicture $T/testALiveJoinThatNeverPlayedJoinsTheNewLivePoint
