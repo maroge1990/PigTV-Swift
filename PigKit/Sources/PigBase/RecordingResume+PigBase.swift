@@ -3,7 +3,7 @@ import Foundation
 // Where a recording resumes: the server's per-login position; when that
 // request fails, this device's saved position (build 47: keyed by server, account and
 // recording - Recording.localResumeKey; never the old `pigtv.resume.<id>`). Before
-// playback the viewer is asked: "Resume from H:MM:SS" or "Start over".
+// playback the viewer is asked: "Resume" or "Start again".
 
 /// `GET recordings/{id}/position`. `updated_at` is not needed.
 nonisolated package struct RecordingPosition: Decodable, Equatable, Sendable {
