@@ -363,13 +363,13 @@ extension View {
             get: { choosing.wrappedValue != nil }, set: { if !$0 { choosing.wrappedValue = nil } }
         ), titleVisibility: .visible, presenting: choosing.wrappedValue) { channel in
             if !browse.isScheduled(event, on: channel) {
-                Button("Record on \(channel.name)", systemImage: "record.circle") {
+                Button("Record on \(channel.name)") {
                     choosing.wrappedValue = nil
                     // Apple 114: the record page, on this channel (it lists the others too); this page closes first.
                     play { app.record(event, onChannel: channel.id, card: gameID) }
                 }
             }
-            Button("Watch \(channel.name) when it starts", systemImage: "alarm") {
+            Button("Watch \(channel.name) when it starts") {
                 choosing.wrappedValue = nil
                 play { app.watchWhenStarts(event, channel: channel, now: clock) }
             }
@@ -587,11 +587,11 @@ struct SportChannelPhoneRow: View {
                 }
                 if bestAction != .ended {
                     HStack(spacing: PigSpacing.m) {
-                        Button("Record…", systemImage: "record.circle") { open = false; record(best) }
+                        Button("Record…") { open = false; record(best) }
                             .pigSecondaryButton()
                             .accessibilityIdentifier("sport.channel.\(best.id).record")
                         if bestAction == .wait {
-                            Button("Watch at \(startText)", systemImage: "alarm") { open = false; watchAtStart(best) }
+                            Button("Watch at \(startText)") { open = false; watchAtStart(best) }
                                 .pigSecondaryButton()
                                 .accessibilityIdentifier("sport.channel.\(best.id).watchAt")
                         }
