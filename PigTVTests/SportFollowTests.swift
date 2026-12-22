@@ -243,6 +243,14 @@ final class SportFollowSettingsModelTests: XCTestCase {
         return ((json?["sports"] as? [[String: Any]])?.first?["leagues"] as? [String]) ?? []
     }
 
+    /// Until the server has the first change (its answer is still on the way): on a busy Mac a fixed wait let the second
+    /// change go first (#444).
+    private func firstPutSent(_ account: Account) async throws {
+        let end = Date().addingTimeInterval(10)
+        while account.puts.value.isEmpty && Date() < end { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(account.puts.value.count, 1, "the first change was sent")
+    }
+
     func testTwoQuickChangesAreSentInOrderAndTheSecondBuildsOnTheFirst() async throws {
         let account = Account()
         account.firstPutDelay.value = 0.6
@@ -252,7 +260,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
         await model.load()
         XCTAssertEqual(model.follows?.entry("Football")?.leagues, ["Premier League"])
         async let first: Void = model.addLeague("Football", "League Cup")
-        try await Task.sleep(for: .milliseconds(150))
+        try await firstPutSent(account)
         await model.addLeague("Football", "Europa League")
         await first
         XCTAssertEqual(account.puts.value.count, 2)
@@ -435,7 +443,7 @@ final class SportFollowSettingsModelTests: XCTestCase {
         account.commitThenFail.value = true
         account.firstPutDelay.value = 0.6
         async let first: Void = model.addLeague("Football", "League Cup")
-        try await Task.sleep(for: .milliseconds(150))
+        try await firstPutSent(account)
         await model.addLeague("Football", "Europa League")
         await first
         XCTAssertEqual(account.puts.value.count, 1, "the queued change was not sent from the old list")
