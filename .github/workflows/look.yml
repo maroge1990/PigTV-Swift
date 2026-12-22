@@ -1,0 +1,182 @@
+# Advisory, on compile/look-fixes-* only (never merged, not a gate).
+name: Look fixes
+on:
+  push:
+    branches: ['compile/look-fixes-*']
+permissions:
+  contents: read
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+  BASE: 6c172c954f64b5bdf92c8a9bddc805cb3f1e445e
+jobs:
+  units-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-2:
+    needs: units-1
+    if: always() && needs.units-1.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-3:
+    needs: units-2
+    if: always() && needs.units-2.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-4:
+    needs: units-3
+    if: always() && needs.units-3.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-5:
+    needs: units-4
+    if: always() && needs.units-4.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  units-6:
+    needs: units-5
+    if: always() && needs.units-5.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  each-tvos-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-2:
+    needs: each-tvos-1
+    if: always() && needs.each-tvos-1.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-3:
+    needs: each-tvos-2
+    if: always() && needs.each-tvos-2.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-4:
+    needs: each-tvos-3
+    if: always() && needs.each-tvos-3.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-5:
+    needs: each-tvos-4
+    if: always() && needs.each-tvos-4.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-tvos-6:
+    needs: each-tvos-5
+    if: always() && needs.each-tvos-5.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh tvOS
+  each-ios-1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-2:
+    needs: each-ios-1
+    if: always() && needs.each-ios-1.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-3:
+    needs: each-ios-2
+    if: always() && needs.each-ios-2.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-4:
+    needs: each-ios-3
+    if: always() && needs.each-ios-3.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-5:
+    needs: each-ios-4
+    if: always() && needs.each-ios-4.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
+  each-ios-6:
+    needs: each-ios-5
+    if: always() && needs.each-ios-5.result == 'cancelled'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - run: bash .github/scripts/each.sh iOS
