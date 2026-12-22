@@ -1,0 +1,4 @@
+# The PigTV main commit whose api/openapi.yaml PigAPI is generated from (Tools/generate-pigapi.sh) and whose goldens
+# Packages/PigAPI/Tests/PigAPITests/Fixtures copy (checked by --check). Move it to a newer PigTV main commit when the
+# contract changes, then regenerate and refresh the fixtures.
+f9913ef0266562dd2448da24a7e2d5df6a5f1413

@@ -1,0 +1,151 @@
+{
+  "available": true,
+  "counts": {
+    "finished": 0,
+    "live": 0,
+    "toCome": 1
+  },
+  "drivers": [
+    {
+      "name": "Pierre Gasly",
+      "team": "Alpine",
+      "teamColor": "FFF500"
+    },
+    {
+      "name": "Nico Hülkenberg",
+      "team": "Audi",
+      "teamColor": "FF2D00"
+    }
+  ],
+  "offSeason": null,
+  "periods": [
+    {
+      "end": 1793388600000,
+      "key": "practice 1",
+      "label": "FP1",
+      "live": 0,
+      "rec": null,
+      "selected": true,
+      "start": 1793385000000,
+      "state": "upcoming",
+      "sub": null
+    },
+    {
+      "end": 1793401200000,
+      "key": "practice 2",
+      "label": "FP2",
+      "live": 0,
+      "rec": null,
+      "selected": false,
+      "start": 1793397600000,
+      "state": "upcoming",
+      "sub": null
+    }
+  ],
+  "results": {
+    "date": 1792958400000,
+    "kind": "race",
+    "rows": [
+      {
+        "driver": "Kimi Antonelli",
+        "points": null,
+        "pos": 1,
+        "team": "Mercedes",
+        "teamColor": "00D2BE"
+      },
+      {
+        "driver": "Charles Leclerc",
+        "points": null,
+        "pos": 2,
+        "team": "Ferrari",
+        "teamColor": "DC0000"
+      }
+    ],
+    "title": "Last race · United States GP"
+  },
+  "standings": {
+    "afterRound": 20,
+    "constructors": [
+      {
+        "name": "Mercedes",
+        "points": 607,
+        "pos": 1,
+        "team": null,
+        "teamColor": "00D2BE"
+      },
+      {
+        "name": "Ferrari",
+        "points": 474,
+        "pos": 2,
+        "team": null,
+        "teamColor": "DC0000"
+      },
+      {
+        "name": "Haas",
+        "points": 30,
+        "pos": 7,
+        "team": null,
+        "teamColor": null
+      }
+    ],
+    "drivers": [
+      {
+        "name": "Kimi Antonelli",
+        "points": 365,
+        "pos": 1,
+        "team": "Mercedes",
+        "teamColor": "00D2BE"
+      },
+      {
+        "name": "George Russell",
+        "points": 242,
+        "pos": 2,
+        "team": "Mercedes",
+        "teamColor": "00D2BE"
+      }
+    ]
+  },
+  "updatedAt": 1793361600000,
+  "weekend": {
+    "circuit": "Autodromo Hermanos Rodriguez",
+    "city": "Mexico city",
+    "country": "Mexico",
+    "info": {
+      "lapRecord": "1:17.774",
+      "lapRecordYear": 2021,
+      "laps": 71,
+      "length": "4.304 km",
+      "map": "/api/logo/<key>?size=3840",
+      "mapDark": "/api/logo/<key>?size=3840",
+      "turns": 17
+    },
+    "name": "Mexico City Grand Prix",
+    "phase": "before",
+    "round": 21,
+    "rounds": 25,
+    "sessions": [
+      {
+        "card": "espn:racing/f1:401839123",
+        "channels": [],
+        "end": 1793388600000,
+        "id": "practice 1",
+        "name": "Practice 1",
+        "rec": null,
+        "start": 1793385000000,
+        "status": "scheduled",
+        "top": null
+      },
+      {
+        "card": "espn:racing/f1:401839124",
+        "channels": [],
+        "end": 1793401200000,
+        "id": "practice 2",
+        "name": "Practice 2",
+        "rec": null,
+        "start": 1793397600000,
+        "status": "scheduled",
+        "top": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "channels": [
+    {
+      "category": "101",
+      "health": null,
+      "id": "1001",
+      "logo": null,
+      "measured": {
+        "fps": 50,
+        "label": "1080"
+      },
+      "name": "##### SKY SPORTS #####",
+      "nameKey": "##### sky sports #####",
+      "number": 1,
+      "programmes": [],
+      "quality": null,
+      "sourceId": 1,
+      "stableId": "s1001",
+      "tvgId": null
+    },
+    {
+      "category": "105",
+      "health": null,
+      "id": "1019",
+      "logo": "/api/logo/<key>",
+      "measured": {
+        "fps": 50,
+        "label": "1080"
+      },
+      "name": "AU| ABC NEWS HD",
+      "nameKey": "au| abc news",
+      "number": 2,
+      "programmes": [
+        {
+          "description": "Business Today (S2E6) on ABC News.",
+          "endTime": 1793492700000,
+          "episode": "S2 E6",
+          "isNow": true,
+          "startTime": 1793490900000,
+          "title": "Business Today"
+        },
+        {
+          "description": "Morning News on ABC News.",
+          "endTime": 1793496300000,
+          "isNow": false,
+          "startTime": 1793492700000,
+          "title": "Morning News"
+        }
+      ],
+      "quality": "HD",
+      "sourceId": 1,
+      "stableId": "s1019",
+      "tvgId": "abcnews.au"
+    },
+    {
+      "category": "102",
+      "health": null,
+      "id": "1011",
+      "logo": "/api/logo/<key>",
+      "measured": {
+        "fps": 50,
+        "label": "1080"
+      },
+      "name": "AU| FOX CRICKET HD",
+      "nameKey": "au| fox cricket",
+      "number": 4,
+      "programmes": [
+        {
+          "description": "Australia v India - 1st Test, Day 2. A made-up listing from the fake provider.",
+          "endTime": 1793505300000,
+          "image": "/api/logo/<key>",
+          "isNow": true,
+          "live": true,
+          "startTime": 1793480100000,
+          "title": "Australia v India - 1st Test, Day 2"
+        }
+      ],
+      "quality": "HD",
+      "sourceId": 1,
+      "stableId": "s1011",
+      "tvgId": "foxcricket.au"
+    }
+  ],
+  "end": 1793501820000,
+  "limit": 4,
+  "nextCursor": "eyJzayI6OTk5OTk5OTk5LCJuYW1lIjoiQVV8IEZPWCBDUklDS0VUIEhEIiwiaWQiOiIxOjEwMTEifQ==",
+  "now": 1793491020000,
+  "offset": 0,
+  "start": 1793491020000,
+  "total": 27
+}
