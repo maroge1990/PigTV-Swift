@@ -1,0 +1,36 @@
+# Advisory, on this branch only (never merged): one question on the split, whether Recordings' Scheduled page still has its
+# "scheduled.section" name, asked of the UI test that reads it and of the hosted tests alone.
+name: Probe
+
+on:
+  push:
+    branches: ['claude/project-thread-v3apv0']
+    paths: ['.github/workflows/probe.yml']
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ask the UI test, then the hosted tests
+        run: |
+          git apply .github/patches/settings-press.patch
+          ID="$(xcrun simctl list devices available --json | jq -r '[.devices|to_entries[]|select(.key|contains("SimRuntime.tvOS"))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name|startswith("Apple TV 4K"))|.udid' | head -1)"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b > /dev/null
+          run() {
+            xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" -derivedDataPath build "${@:2}" \
+              -resultBundlePath "$1.xcresult" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > build.log 2>&1 || true
+            grep -E "error:" build.log | sort -u | head -20 || true
+            python3 .github/scripts/test-times.py "$1" "$1.xcresult" || tail -40 build.log
+          }
+          run ui -only-testing:PigTVUITests/RecordingsUITests/testRecordedPageHeaderContinueLibraryAndScheduledPill
+          run alone -only-testing:PigTVTests/RecordingsJourneyRulesTests
+          run after-crossing -only-testing:PigTVTests/CrossAreaJourneyRulesTests -only-testing:PigTVTests/RecordingsJourneyRulesTests

@@ -76,10 +76,11 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
             let button = try await screen.find("guide.category").frame // hidden from VoiceOver while the list is up
             try await press(screen, "guide.category")
             try await screen.find("guide.categories", "the list card")
-            try await Task.sleep(for: .milliseconds(500)) // the card's growth
+            try await screen.until("\(way): the card grows to its button's left edge") { // it grows from 94 %
+                abs((screen.element("guide.categories")?.frame.minX ?? .infinity) - button.minX) <= 1
+            }
             let list = try await screen.find("guide.categories").frame
             XCTAssertGreaterThanOrEqual(list.minY, button.maxY, "\(way): under its button")
-            XCTAssertEqual(list.minX, button.minX, accuracy: 1, "at its button's left edge")
             XCTAssertTrue(screen.exists("guide.filter.all") && screen.exists("guide.filter.favourites"), "All and Favourites")
         }
     }
