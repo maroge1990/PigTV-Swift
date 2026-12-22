@@ -308,7 +308,8 @@ private struct TuningSportRows: View {
 
     private func side(_ side: TuningSport.Side) -> some View {
         VStack(spacing: PigSpacing.xs) {
-            SportBadge(name: side.name, logo: side.logo, league: sport.league, client: client, size: TuningMetrics.logo)
+            SportBadge(name: side.name, logo: side.logo, league: sport.league, client: client, size: TuningMetrics.logo,
+                       monogram: side.code)
             Text(side.name).font(.system(size: TuningMetrics.teamName, weight: .semibold))
                 .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }

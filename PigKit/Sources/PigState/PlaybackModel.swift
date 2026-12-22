@@ -1345,7 +1345,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 } catch {
                     if Task.isCancelled || ended { return }
                     if error as? PigTVError == .http(404) { return } // older server
-                    coordinationWarning = "Recording notifications are temporarily unavailable."
+                    // Look review: a failed poll says nothing over the picture; the next one asks again.
                 }
                 do { try await Task.sleep(for: conflictInterval) }
                 catch { return }
