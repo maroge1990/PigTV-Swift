@@ -7,26 +7,26 @@ import SwiftUI
 
 // MARK: Programme
 
-struct ProgrammeDetails: View {
+package struct ProgrammeDetails: View {
     /// Not observed (audit R05): the page draws the recordings and schedules,
     /// the action state and the EPG logo fallback.
-    let model: BrowseModel
+    package let model: BrowseModel
     private let store: RecordingsStore
     private let actions: ActionState
     private let library: LibraryStore
     /// The app's presentation layer: the record page, Watch from start, Undo (#49).
-    let presenter: AppPresenter
-    let channel: GuideChannel
-    let programme: GuideProgramme
-    let watch: () -> Void
+    package let presenter: AppPresenter
+    package let channel: GuideChannel
+    package let programme: GuideProgramme
+    package let watch: () -> Void
     /// Opens the channel's page; nil hides the button (e.g. when already on it).
-    var openSchedule: (() -> Void)? = nil
+    package var openSchedule: (() -> Void)? = nil
     /// "Also on <channel> tonight": opens another programme's page; nil hides the list.
-    var openProgramme: ((GuideProgramme) -> Void)? = nil
+    package var openProgramme: ((GuideProgramme) -> Void)? = nil
     /// D-44 (#49): pushed on the TV Guide's NavigationStack (the tab it came from); nil when presented.
-    var pushedFrom: String? = nil
+    package var pushedFrom: String? = nil
 
-    init(model: BrowseModel, presenter: AppPresenter, channel: GuideChannel, programme: GuideProgramme,
+    package init(model: BrowseModel, presenter: AppPresenter, channel: GuideChannel, programme: GuideProgramme,
          watch: @escaping () -> Void, openSchedule: (() -> Void)? = nil,
          openProgramme: ((GuideProgramme) -> Void)? = nil, pushedFrom: String? = nil) {
         self.model = model
@@ -60,7 +60,7 @@ struct ProgrammeDetails: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         DetailPage(pushedFrom: pushedFrom) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let now = context.date
@@ -332,20 +332,20 @@ nonisolated enum ScheduleDays {
 /// hero (logo, name · number, ON NOW with REC as a word while it records, the title, times, what is left, progress,
 /// Watch live, Watch from start, the favourite) with UP NEXT beside it, then the days. Pushed on the TV Guide's
 /// NavigationStack; each programme opens its own page there.
-struct ChannelPageView: View {
+package struct ChannelPageView: View {
     /// Not observed (audit R05): the page marks scheduled programmes and the favourite.
-    let model: BrowseModel
+    package let model: BrowseModel
     private let marks: ScheduleMarks
     private let store: RecordingsStore
-    let presenter: AppPresenter
-    let channel: GuideChannel
-    let watch: () -> Void
+    package let presenter: AppPresenter
+    package let channel: GuideChannel
+    package let watch: () -> Void
     /// Opens a programme's page; nil (presented, not pushed) leaves the rows as a list to read.
-    var openProgramme: ((GuideProgramme) -> Void)? = nil
-    var pushedFrom: String? = nil
+    package var openProgramme: ((GuideProgramme) -> Void)? = nil
+    package var pushedFrom: String? = nil
     @FocusState private var watchFocused: Bool
 
-    init(model: BrowseModel, presenter: AppPresenter, channel: GuideChannel, watch: @escaping () -> Void,
+    package init(model: BrowseModel, presenter: AppPresenter, channel: GuideChannel, watch: @escaping () -> Void,
          openProgramme: ((GuideProgramme) -> Void)? = nil, pushedFrom: String? = nil) {
         self.model = model
         self.marks = model.marks
@@ -360,7 +360,7 @@ struct ChannelPageView: View {
     /// The loaded guide's copy (it extends and refreshes), else the one the page opened with.
     private var programmes: [GuideProgramme] { model.guideChannel(id: channel.id)?.programmes ?? channel.programmes }
 
-    var body: some View {
+    package var body: some View {
         DetailPage(pushedFrom: pushedFrom) {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let now = context.date

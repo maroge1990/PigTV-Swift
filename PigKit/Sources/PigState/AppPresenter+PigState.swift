@@ -6,15 +6,15 @@ extension View {
     /// recording, the Watch card) present over the list while it is up, so the list stays under their backdrop and Menu
     /// on them goes back to the row that opened them (a cover cannot present over another from under it). The Undo toast
     /// (Record's Cancel recording) is drawn here too: the root's is under the list's cover.
-    func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
+    package func appPopUpsOver(_ presenter: AppPresenter, app: AppModel, browse: BrowseModel?) -> some View {
         modifier(AppPopUpLayer(presenter: presenter, app: app, browse: browse))
     }
 }
 
 /// The split by area: the app's pop-ups are drawn by the root, which knows every area's pages (`AppPopUp`). A full list's
 /// cover is in an area below it, so `appPopUpsOver` draws them through this. `PigTVApp.init` sets it, before any view.
-enum AppPopUpPages {
-    static var page: ((AppPresentation, AppModel, BrowseModel, AppPresenter) -> AnyView)?
+package enum AppPopUpPages {
+    package static var page: ((AppPresentation, AppModel, BrowseModel, AppPresenter) -> AnyView)?
 }
 
 /// #452 (1.20.1): `appPopUpsOver`: claims the presenter's pop-ups while it is in the window.
@@ -39,8 +39,8 @@ private struct AppPopUpLayer: ViewModifier {
 
 /// The Undo toast (D-44 R5-Undo): what was done and the Undo button, gone after 10 s
 /// (AppPresenter). An overlay, never a cover. On the TV it takes focus when it appears, so Select undoes at once.
-struct UndoToast: View {
-    let presenter: AppPresenter
+package struct UndoToast: View {
+    package let presenter: AppPresenter
     @FocusState private var focused: Bool
     #if os(iOS)
     /// The iPhone's tab bar is at the bottom: the toast sits above it.
@@ -60,7 +60,7 @@ struct UndoToast: View {
     private static let bottom: CGFloat = 24
     #endif
 
-    var body: some View {
+    package var body: some View {
         if let pending = presenter.pendingUndo {
             HStack(spacing: PigSpacing.l) {
                 VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -97,5 +97,9 @@ struct UndoToast: View {
             }
             #endif
         }
+    }
+
+    package init(presenter: AppPresenter) {
+        self.presenter = presenter
     }
 }

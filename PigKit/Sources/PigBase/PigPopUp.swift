@@ -7,8 +7,8 @@ import UIKit
 
 /// A row of buttons of one width: each as wide as the widest one's own width, with `spacing` between them. A label that
 /// should fill its button gives itself `.frame(maxWidth: .infinity)` (`PigOneWidthLabel`).
-struct PigOneWidthRow: Layout {
-    var spacing: CGFloat = PigSpacing.m
+package struct PigOneWidthRow: Layout {
+    package var spacing: CGFloat = PigSpacing.m
 
     /// Each button's size: the widest one's own, never more than a share of a width offered (the words then shorten
     /// rather than the row running past its card).
@@ -26,13 +26,13 @@ struct PigOneWidthRow: Layout {
         return widest
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
         let size = widest(subviews, within: proposal.width)
         return CGSize(width: size.width * CGFloat(subviews.count) + spacing * CGFloat(subviews.count - 1), height: size.height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let size = widest(subviews, within: bounds.width)
         var x = bounds.minX
         for view in subviews {
@@ -41,14 +41,18 @@ struct PigOneWidthRow: Layout {
             x += size.width + spacing
         }
     }
+
+    package init(spacing: CGFloat = PigSpacing.m) {
+        self.spacing = spacing
+    }
 }
 
 /// A button's words, centred and filling the width `PigOneWidthRow` gives it.
-struct PigOneWidthLabel: View {
-    let title: String
-    var colour: Color? = nil
+package struct PigOneWidthLabel: View {
+    package let title: String
+    package var colour: Color? = nil
 
-    init(_ title: String, colour: Color? = nil) {
+    package init(_ title: String, colour: Color? = nil) {
         self.title = title
         self.colour = colour
     }
@@ -56,7 +60,7 @@ struct PigOneWidthLabel: View {
     /// Only a colour of its own is set here: otherwise the button style's (the focused rose's white words) applies.
     /// 1.6.2 (item 28): a label that toggles (Watched / Unwatched) is as wide as its longest words, unseen, so the row's
     /// one width never changes when it is pressed.
-    var body: some View {
+    package var body: some View {
         ZStack {
             ForEach(RecordingActions.sameWidthTitles(title).filter { $0 != title }, id: \.self) { other in
                 Text(other).lineLimit(1).hidden().accessibilityHidden(true)
@@ -82,18 +86,18 @@ struct PigOneWidthLabel: View {
 /// and released with the cover; before, it was taken as the cover's view joined the window. The capture is still: a
 /// video playing under the card shows frozen (or blank where the system will not draw it). Reduce Transparency: no
 /// blur, the solid dim; no capture (or an incomplete one): the 15 % dim alone (`PigPopUpMotion.backdropLook`).
-struct PigPopUpBackdrop: View {
+package struct PigPopUpBackdrop: View {
     /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
-    static let scrim = Color.pigMediaCanvas
+    package static let scrim = Color.pigMediaCanvas
 
     /// 1.12.0 (item 3): the pop-up's cover motion (`pigPopUp`): the blur and the dim come and go with it, over its
     /// capture; nil (a cover presented some other way) draws it open, dimmed.
-    var cover: PigPopUpCoverState? = nil
+    package var cover: PigPopUpCoverState? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// #453 (1.20.1): the appearance the cover is drawn in now.
     @Environment(\.colorScheme) private var colorScheme
 
-    var body: some View {
+    package var body: some View {
         let stage = cover?.stage ?? .open
         let capture = cover?.capture
         let look = PigPopUpMotion.backdropLook(hasCapture: capture != nil, reduceTransparency: reduceTransparency)
@@ -123,10 +127,10 @@ struct PigPopUpBackdrop: View {
 /// Nil with no window, or when any layer draws incompletely (`drawHierarchy` returns false: `keptCapture`), so the
 /// backdrop dims only rather than showing an opaque half-drawn page.
 @MainActor
-enum PigPopUpCapture {
+package enum PigPopUpCapture {
     /// #453 (1.20.1): `layers`: only the first so many (those under a cover, `layerCount` as it was requested), for a
     /// capture taken again while that cover is up; nil: every layer.
-    static func screen(layers limit: Int? = nil) -> UIImage? {
+    package static func screen(layers limit: Int? = nil) -> UIImage? {
         guard let found = windowLayers() else { return nil }
         let window = found.window
         let layers = limit.map { Array(found.layers.prefix($0)) } ?? found.layers
@@ -144,7 +148,7 @@ enum PigPopUpCapture {
     }
 
     /// #453 (1.20.1): how many layers a capture would draw now: taken as a cover is requested, the layers under it.
-    static func layerCount() -> Int { windowLayers()?.layers.count ?? 0 }
+    package static func layerCount() -> Int { windowLayers()?.layers.count ?? 0 }
 
     /// The key window's root view, then each presentation above it still in the window.
     private static func windowLayers() -> (window: UIWindow, layers: [UIView])? {
@@ -167,7 +171,7 @@ extension View {
     /// 1.12.0 (Codex R2 #11): the one pop-up backdrop (S16) under a pop-up drawn over its page, not in a cover (the
     /// Guide's long-press menu, anchored beside its programme). It draws `cover`'s capture of the page blurred 6 pt
     /// under the 15 % media-canvas scrim, solid under Reduce Transparency, and comes and goes with the cover's stage.
-    func pigPopUpOverlayBackground(_ cover: PigPopUpCoverState) -> some View {
+    package func pigPopUpOverlayBackground(_ cover: PigPopUpCoverState) -> some View {
         background { PigPopUpBackdrop(cover: cover) }
     }
 }
@@ -176,18 +180,18 @@ extension View {
 /// under it). 1.11.1 (item 14): the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it (the real page
 /// blurred 6 pt under a 15 % scrim, `PigPopUpHost`; under Reduce Transparency no blur and a solid scrim). The Apple TV
 /// draws S16 from a capture of the page (1.12.0, item 1, above).
-struct PigPopUpBackdrop: View {
+package struct PigPopUpBackdrop: View {
     /// How much the page behind is frosted.
-    enum Blur: Equatable { case ultraThin, regular }
+    package enum Blur: Equatable { case ultraThin, regular }
 
     /// 1.6.2 (item 26): the agreed board (RQ1Ask: a dark 42 % scrim over a 14 px blur), so the page stays readable behind
     /// the card. Before, a regular frost under the page colour at 35 % nearly hid the page in light mode.
-    static let blur: Blur = .ultraThin
+    package static let blur: Blur = .ultraThin
     /// A dark scrim in both appearances (the media canvas, never the page's own colour, which is light in light mode).
-    static let scrim = Color.pigMediaCanvas
-    static let scrimOpacity: Double = 0.4
+    package static let scrim = Color.pigMediaCanvas
+    package static let scrimOpacity: Double = 0.4
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             switch Self.blur {
             case .ultraThin: Rectangle().fill(.ultraThinMaterial)
@@ -205,13 +209,13 @@ extension View {
     /// The content of a pop-up's presentation: centred over the dimmed, blurred page it came from. 1.11.1 (items 13-14):
     /// hosted on the iPad (`PigPopUpHost`), the card grows from `width`'s start (nil: the content grows its own card,
     /// `pigPopUpCard`) and the host draws the one backdrop.
-    func pigPopUpPresentation(width: PadCardWidth? = .medium) -> some View {
+    package func pigPopUpPresentation(width: PadCardWidth? = .medium) -> some View {
         modifier(PigPopUpPresentation(width: width))
     }
 
     /// 1.11.1 (item 14): the one background a pop-up's presentation sets, `PigPopUpBackdrop`, where it is a cover (the
     /// Apple TV; the iPhone, "iPhone later"). Hosted on the iPad it sets none: the host's backdrop is the only one.
-    func pigPopUpBackground() -> some View {
+    package func pigPopUpBackground() -> some View {
         modifier(PigPopUpBackground())
     }
 }

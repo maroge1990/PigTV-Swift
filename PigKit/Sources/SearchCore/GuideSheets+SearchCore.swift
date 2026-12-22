@@ -8,21 +8,21 @@ import SwiftUI
 // an hour, then its button moves the grid there), as before 1.12.0.
 
 /// The search over the loaded guide. Pure; tested (GuidePagesTests).
-nonisolated enum GuideSearch {
-    struct Results: Equatable, Sendable {
-        var channels: [GuideChannel] = []
-        var programmes: [GuideSearchHit] = []
-        static func == (a: Results, b: Results) -> Bool {
+nonisolated package enum GuideSearch {
+    package struct Results: Equatable, Sendable {
+        package var channels: [GuideChannel] = []
+        package var programmes: [GuideSearchHit] = []
+        package static func == (a: Results, b: Results) -> Bool {
             a.channels.map(\.id) == b.channels.map(\.id) && a.programmes == b.programmes
         }
     }
 
     /// The window programmes are searched in.
-    static let horizon: TimeInterval = 24 * 3600
+    package static let horizon: TimeInterval = 24 * 3600
 
     /// Channels whose name contains `query` (each listing once, by its stable identity), and programmes whose title
     /// contains it that have not ended and start within the next 24 hours, soonest first. Two letters at least.
-    static func run(_ query: String, in guide: [GuideChannel], now: Date, channelLimit: Int = 12,
+    package static func run(_ query: String, in guide: [GuideChannel], now: Date, channelLimit: Int = 12,
                     programmeLimit: Int = 60) -> Results {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 2 else { return Results() }

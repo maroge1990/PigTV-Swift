@@ -6,65 +6,71 @@ import Combine
 /// a game is on) while it is on screen. The account's preferences (spoiler-free) are the F1 page model's, revalidated
 /// before each answer is published (Apple 90's rule: scores stay hidden until the choice is known).
 /// H2: one page request: the period it asked for and its generation (league, NFL and events pages).
-nonisolated struct SportRequestTicket: Equatable, Sendable {
-    let generation: Int
-    let period: String?
+nonisolated package struct SportRequestTicket: Equatable, Sendable {
+    package let generation: Int
+    package let period: String?
 }
 
 /// Codex round 2 M1 (validation): the last page request's own state, apart from the committed period: in flight, or
 /// failed (an error, or "not ready yet"); a cancelled one is neither.
-nonisolated struct SportPeriodRequest: Equatable, Sendable {
-    var key: String? = nil
-    var inFlight = false
-    var failed = false
+nonisolated package struct SportPeriodRequest: Equatable, Sendable {
+    package var key: String? = nil
+    package var inFlight = false
+    package var failed = false
 
-    static func asked(_ key: String?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: true) }
+    package static func asked(_ key: String?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: true) }
 
     /// Its answer came: `ok` true (a page published for it), false (failed or not ready), nil (cancelled, or none).
-    func answered(ok: Bool?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: false, failed: ok == false) }
+    package func answered(ok: Bool?) -> SportPeriodRequest { SportPeriodRequest(key: key, inFlight: false, failed: ok == false) }
 
-    static func outcome<T>(_ result: Result<T, Error>?, available: (T) -> Bool) -> Bool? {
+    package static func outcome<T>(_ result: Result<T, Error>?, available: (T) -> Bool) -> Bool? {
         switch result {
         case .success(let answer): return available(answer)
         case .failure(let failure): return UserMessage.isCancellation(failure) ? nil : false
         case nil: return nil
         }
     }
+
+    package init(key: String? = nil, inFlight: Bool = false, failed: Bool = false) {
+        self.key = key
+        self.inFlight = inFlight
+        self.failed = failed
+    }
 }
 
 @MainActor
-final class LeaguePageModel: ObservableObject {
-    static let refreshInterval: Duration = .seconds(60)
-    static let liveRefreshInterval: Duration = .seconds(30)
+final package class LeaguePageModel: ObservableObject {
+    package static let refreshInterval: Duration = .seconds(60)
+    package static let liveRefreshInterval: Duration = .seconds(30)
 
-    @Published private(set) var pages: [String: LeaguePage] = [:]
-    @Published private(set) var errors: [String: String] = [:]
-    @Published private(set) var loaded: Set<String> = []
+    @Published private(set) package var pages: [String: LeaguePage] = [:]
+    @Published private(set) package var errors: [String: String] = [:]
+    @Published private(set) package var loaded: Set<String> = []
     /// #280: leagues whose last refresh failed (or answered "not ready yet") while a page was on screen, and when each
     /// page shown was received.
-    @Published private(set) var stale: Set<String> = []
-    @Published private(set) var updatedAt: [String: Date] = [:]
+    @Published private(set) package var stale: Set<String> = []
+    @Published private(set) package var updatedAt: [String: Date] = [:]
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) var schedules: [String: RefreshSchedule] = [:]
+    @Published private(set) package var schedules: [String: RefreshSchedule] = [:]
     /// Round 50: each league's chosen strip period (`?period=<key>`); none: the server's current one.
-    @Published private(set) var periods: [String: String] = [:]
+    @Published private(set) package var periods: [String: String] = [:]
     /// H2: the period of each page shown (nil: the server's current one), committed with the page.
-    @Published private(set) var shownPeriods: [String: String] = [:]
+    @Published private(set) package var shownPeriods: [String: String] = [:]
     /// Round 2 M1: each league's last request (in flight, failed), apart from the committed period.
-    @Published private(set) var requests: [String: SportPeriodRequest] = [:]
+    @Published private(set) package var requests: [String: SportPeriodRequest] = [:]
     private var generations: [String: Int] = [:]
-    var isFixture = false
-    let client: APIClient
+    package var isFixture = false
+    package let client: APIClient
     private var inFlight: [String: Task<Void, Never>] = [:]
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
-    func hasLiveGame(_ league: String) -> Bool {
+    package func hasLiveGame(_ league: String) -> Bool {
         pages[league]?.rounds.contains { $0.games.contains { SportStatus.underWay($0.status) } } == true
     }
 
     /// How long to wait before the next refresh of `league`: the live interval while a game is under way.
-    func pollInterval(_ league: String) -> Duration { hasLiveGame(league) ? Self.liveRefreshInterval : Self.refreshInterval }
+    package func pollInterval(_ league: String) -> Duration { hasLiveGame(league) ? Self.liveRefreshInterval : Self.refreshInterval }
 
     private func fetch(_ league: String, period: String?) async -> Result<LeaguePage, Error>? {
         guard !isFixture else { return nil }
@@ -76,7 +82,7 @@ final class LeaguePageModel: ObservableObject {
 
     /// Round 50: another strip period for `league` (the server answers that one period only); the page shown stays
     /// until it comes.
-    func select(_ league: String, period key: String?, preferences: F1PageModel?) async {
+    package func select(_ league: String, period key: String?, preferences: F1PageModel?) async {
         guard key != periods[league] else { return }
         periods[league] = key
         // A fixture answers at once with the page it holds (all its rounds): the period is committed with it.
@@ -86,13 +92,13 @@ final class LeaguePageModel: ObservableObject {
 
     /// H2: a new request for `league`: the period it asks for and its generation. Only the newest request's answer
     /// publishes, so a late answer for an earlier period (or an earlier poll) never replaces a newer one.
-    func begin(_ league: String) -> SportRequestTicket {
+    package func begin(_ league: String) -> SportRequestTicket {
         generations[league, default: 0] += 1
         requests[league] = .asked(periods[league])
         return SportRequestTicket(generation: generations[league] ?? 0, period: periods[league])
     }
 
-    func publish(_ result: Result<LeaguePage, Error>?, league: String, ticket: SportRequestTicket) {
+    package func publish(_ result: Result<LeaguePage, Error>?, league: String, ticket: SportRequestTicket) {
         guard generations[league] == ticket.generation else { return }
         requests[league] = (requests[league] ?? .asked(ticket.period)).answered(ok: SportPeriodRequest.outcome(result) { $0.available })
         switch result {
@@ -120,7 +126,7 @@ final class LeaguePageModel: ObservableObject {
 
     /// #280: what the league's page shows (`label`: its name on screen). `available: false` with nothing on screen is
     /// the honest "not available right now", never a spinner; empty is no rounds.
-    func state(_ league: String, label: String) -> PageState {
+    package func state(_ league: String, label: String) -> PageState {
         if let page = pages[league] {
             if !page.available { return .failed(PageWords.leagueNotAvailable(label)) }
             if page.rounds.isEmpty { return stale.contains(league) ? .emptyStale(since: updatedAt[league]) : .empty }
@@ -130,7 +136,7 @@ final class LeaguePageModel: ObservableObject {
                             stale: false, since: nil, failure: PageWords.leagueFailed(label))
     }
 
-    func load(_ league: String) async {
+    package func load(_ league: String) async {
         if let running = inFlight[league] { await running.value; return }
         #if DEBUG
         if holdsLoading { return }
@@ -146,7 +152,7 @@ final class LeaguePageModel: ObservableObject {
         inFlight[league] = nil
     }
 
-    func refresh(_ league: String, preferences: F1PageModel?) async {
+    package func refresh(_ league: String, preferences: F1PageModel?) async {
         #if DEBUG
         if holdsLoading { return }
         #endif
@@ -158,7 +164,7 @@ final class LeaguePageModel: ObservableObject {
     }
 
     /// Refreshes now, then on the interval until the calling task is cancelled (the league went off screen).
-    func keepFresh(_ league: String, preferences: F1PageModel? = nil) async {
+    package func keepFresh(_ league: String, preferences: F1PageModel? = nil) async {
         await refresh(league, preferences: preferences)
         while !Task.isCancelled {
             let wait = pollInterval(league)
@@ -170,11 +176,11 @@ final class LeaguePageModel: ObservableObject {
 
     #if DEBUG
     /// #280: a fixture that stays loading.
-    var holdsLoading = false
+    package var holdsLoading = false
 
     /// #280 (`PIGTV_UI_TEST_LEAGUE_STATE`): `league` in one of its states for the simulator and UI tests: `loading`,
     /// `failed`, `unavailable` (the server's `available: false`), `stale` (the fixture's page, its refresh failed).
-    func setFixtureState(_ state: String, league: String) {
+    package func setFixtureState(_ state: String, league: String) {
         isFixture = true
         switch state {
         case "loading": holdsLoading = true; pages[league] = nil; loaded.remove(league)
@@ -189,7 +195,7 @@ final class LeaguePageModel: ObservableObject {
         }
     }
 
-    func setFixture(_ page: LeaguePage, league: String) {
+    package func setFixture(_ page: LeaguePage, league: String) {
         isFixture = true
         pages[league] = page
         loaded.insert(league)

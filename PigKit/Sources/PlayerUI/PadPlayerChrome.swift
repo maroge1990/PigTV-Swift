@@ -12,8 +12,8 @@ import AVFoundation
 
 /// The iPad player when the window is regular both ways (an iPad full screen or in a wide split); a narrow split keeps
 /// the touch chrome.
-enum PadPlayerGate {
-    @MainActor static func applies(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Bool {
+package enum PadPlayerGate {
+    @MainActor package static func applies(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .pad && horizontal == .regular && vertical == .regular
     }
 }
@@ -28,16 +28,16 @@ private struct PadScreen {
 
 // MARK: Live
 
-struct PadLivePlayerChrome: View {
-    @ObservedObject var playback: PlaybackModel
-    let app: AppModel
+package struct PadLivePlayerChrome: View {
+    @ObservedObject package var playback: PlaybackModel
+    package let app: AppModel
     /// Not observed (audit R05), as `TouchPlayerChrome`'s.
-    let browse: BrowseModel
-    let pip: PiPHandle?
-    @Binding var state: PadPlayerChromeState
-    let close: () -> Void
+    package let browse: BrowseModel
+    package let pip: PiPHandle?
+    @Binding package var state: PadPlayerChromeState
+    package let close: () -> Void
     /// Any interaction (keeps the chrome up).
-    let touch: () -> Void
+    package let touch: () -> Void
     @State private var dragFraction: Double?
     @State private var busy = false
     @State private var notice: String?
@@ -48,7 +48,7 @@ struct PadLivePlayerChrome: View {
     /// A play from Sport (P2): Live games and Quality.
     private var sportMode: Bool { app.playerShowsGames }
 
-    var body: some View {
+    package var body: some View {
         // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
         GeometryReader { safe in
             GeometryReader { geometry in
@@ -481,6 +481,24 @@ struct PadLivePlayerChrome: View {
             LogoTile(logo: browse.logo(for: channel) ?? channel.logo, client: browse.client, name: channel.name)
                 .frame(width: PadPlayerList.rowLogo.width, height: PadPlayerList.rowLogo.height)
         }
+    }
+
+    package init(
+        playback: PlaybackModel,
+        app: AppModel,
+        browse: BrowseModel,
+        pip: PiPHandle?,
+        state: Binding<PadPlayerChromeState>,
+        close: @escaping () -> Void,
+        touch: @escaping () -> Void
+    ) {
+        _playback = ObservedObject(wrappedValue: playback)
+        self.app = app
+        self.browse = browse
+        self.pip = pip
+        _state = state
+        self.close = close
+        self.touch = touch
     }
 }
 

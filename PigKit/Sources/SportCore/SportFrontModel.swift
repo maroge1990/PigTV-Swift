@@ -5,70 +5,70 @@ import Combine
 /// BrowseModel. Loaded when the page opens, then every 20 s while a game is under way or
 /// within an hour of its start (#261) and every 60 s otherwise, while the page is on screen.
 @MainActor
-final class SportFrontModel: ObservableObject {
-    static let refreshInterval: Duration = .seconds(60)
-    static let liveRefreshInterval: Duration = .seconds(20)
+final package class SportFrontModel: ObservableObject {
+    package static let refreshInterval: Duration = .seconds(60)
+    package static let liveRefreshInterval: Duration = .seconds(20)
 
-    @Published private(set) var front: SportFront?
+    @Published private(set) package var front: SportFront?
     /// C-Z (#21): the banner carousel's answer, asked with `front` while the Apple TV page (or the iPad's) is on screen
     /// and the server has `sportFrontBanners`. A failed read keeps the last answer without its results, scores and
     /// ladders (Codex round 1, high: `banners(previous:refreshed:)`), or none (the page builds its banners from C-R's
     /// follows); it never fails the page. C-Z's outcome is applied whatever C-R's read did (Codex sign-off, high).
-    @Published private(set) var banners: SportBanners?
+    @Published private(set) package var banners: SportBanners?
     /// The page that draws the carousel is on screen (`SportFrontTVPage`); the iPhone's page does not ask for it.
-    var bannersWanted = false
+    package var bannersWanted = false
     /// The server has C-Z (`features.sportFrontBanners`).
-    var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
-    @Published private(set) var loaded = false
-    @Published private(set) var error: String?
+    package var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
+    @Published private(set) package var loaded = false
+    @Published private(set) package var error: String?
     /// The last refresh failed: what is shown is an older answer (`updatedAt`).
-    @Published private(set) var stale = false
+    @Published private(set) package var stale = false
     /// When the answer shown was received.
-    @Published private(set) var updatedAt: Date?
+    @Published private(set) package var updatedAt: Date?
     /// 1.15.0 (Codex fix check, medium): when that answer arrived from the server, before the preferences and banners it
     /// was published with: a scheduled list asked for after this is newer than its recording marks (Upcoming's
     /// Cancelling…). Nil for a fixture.
-    private(set) var receivedAt: Date?
+    private(set) package var receivedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) var schedule: RefreshSchedule?
+    @Published private(set) package var schedule: RefreshSchedule?
     /// The game the hero band shows (`SportFrontHero`).
-    @Published private(set) var heroID: String?
+    @Published private(set) package var heroID: String?
     /// The follow the viewer flipped the hero to, by key (league and name), so a list reordered on another device keeps
     /// it (nil: the server's hero, kept while it is on).
-    @Published private(set) var selectedFollowKey: String?
+    @Published private(set) package var selectedFollowKey: String?
     /// Its index in the current answer.
-    var selectedFollow: Int? {
+    package var selectedFollow: Int? {
         guard let selectedFollowKey else { return nil }
         return front?.follows.firstIndex { $0.key == selectedFollowKey }
     }
     /// Codex round 1 (medium): where the Sport front page shows a game the Top Shelf asked for (`requestHero`): a banner's
     /// event or a tile in the row. The page clears it once shown (`revealed()`).
-    @Published private(set) var reveal: SportFrontBannerRules.Reveal?
+    @Published private(set) package var reveal: SportFrontBannerRules.Reveal?
     /// 1.14.0 (Codex R1): the game id the last Top Shelf link asked for, for the Sport home (its reveal names a banner).
-    private(set) var homeReveal: SportsGame.ID?
+    private(set) package var homeReveal: SportsGame.ID?
     /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
     private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
-    @Published private(set) var pinned: SportsGame.ID?
+    @Published private(set) package var pinned: SportsGame.ID?
     /// D-43: the catalogue's league labels ("EPL" → "Premier League"), read once per session with `sportFollows`.
-    @Published private(set) var labels: [String: String] = [:]
+    @Published private(set) package var labels: [String: String] = [:]
     private var labelsLoaded = false
-    var isFixture = false
-    let client: APIClient
+    package var isFixture = false
+    package let client: APIClient
     private var inFlight: Task<Void, Never>?
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
-    var heroGame: SportsGame? { front?.game(heroID) }
+    package var heroGame: SportsGame? { front?.game(heroID) }
 
     /// #280: what the front page and the sport pages show (they share this answer). A failed refresh keeps the answer
     /// on screen (`stale`); a first load that failed shows the error, with its automatic retry.
-    var state: PageState {
+    package var state: PageState {
         PageState.of(loaded: loaded, hasAnswer: front != nil, isEmpty: front?.isEmpty == true, failed: error != nil,
                      stale: stale, since: updatedAt, failure: PageWords.sportFailed)
     }
     /// The follow the hero belongs to, for the list's highlight.
-    var heroFollowIndex: Int? {
+    package var heroFollowIndex: Int? {
         guard let front, let heroID else { return nil }
         if let selectedFollow, front.follows.indices.contains(selectedFollow), front.follows[selectedFollow].gameId == heroID {
             return selectedFollow
@@ -79,14 +79,14 @@ final class SportFrontModel: ObservableObject {
         return front.follows.firstIndex { $0.gameId == heroID }
     }
 
-    var interval: Duration { interval(at: Date()) }
-    func interval(at now: Date) -> Duration {
+    package var interval: Duration { interval(at: Date()) }
+    package func interval(at now: Date) -> Duration {
         front?.wantsFastRefresh(at: now) == true ? Self.liveRefreshInterval : Self.refreshInterval
     }
 
     /// Takes a new answer: a follow that has gone live replaces a flip; a pinned card that left the page or finished is
     /// let go, and so is a flip whose game is no longer under way (a finished game does not stay the hero all day).
-    func apply(_ answer: SportFront) {
+    package func apply(_ answer: SportFront) {
         let wentLive = SportFrontHero.followsGoneLive(previous: front, front: answer)
         if !wentLive.isEmpty { selectedFollowKey = nil }
         // #232: a game the Top Shelf asked for is pinned once an answer has it (as a long press would).
@@ -113,12 +113,12 @@ final class SportFrontModel: ObservableObject {
     /// Codex round 1 (high): the banners after a refresh whose C-R read succeeded: C-Z's new answer, else (its read failed)
     /// the previous banners with every result, score and ladder removed (they may give away a game this login has since
     /// come to have unwatched, which the server would now hide); none before a first answer.
-    nonisolated static func banners(previous: SportBanners?, refreshed: SportBanners?) -> SportBanners? {
+    nonisolated package static func banners(previous: SportBanners?, refreshed: SportBanners?) -> SportBanners? {
         refreshed ?? previous?.withoutResults
     }
 
     /// The viewer flipped the hero to a follow (its live or next game).
-    func select(follow index: Int) {
+    package func select(follow index: Int) {
         guard let front, front.follows.indices.contains(index) else { return }
         pinned = nil
         selectedFollowKey = front.follows[index].key
@@ -126,11 +126,11 @@ final class SportFrontModel: ObservableObject {
     }
 
     /// #232: a game asked for from outside the page (the Top Shelf's game button) before the answer that has it.
-    private(set) var requestedHero: SportsGame.ID?
+    private(set) package var requestedHero: SportsGame.ID?
 
     /// #232: makes `id` the hero, as a long press would: now when the answer has it, else when the next answer does (an
     /// answer without it drops the request).
-    func requestHero(_ id: SportsGame.ID) {
+    package func requestHero(_ id: SportsGame.ID) {
         if front?.game(id) != nil {
             requestedHero = nil
             pin(id)
@@ -153,23 +153,23 @@ final class SportFrontModel: ObservableObject {
     }
 
     /// The page showed the game asked for.
-    func revealed() {
+    package func revealed() {
         if reveal != nil { reveal = nil }
     }
 
     /// Long press "Make this the hero".
-    func pin(_ id: SportsGame.ID) {
+    package func pin(_ id: SportsGame.ID) {
         guard let front, front.game(id) != nil else { return }
         selectedFollowKey = nil
         pinned = id
         heroID = id
     }
 
-    func load() async { await load(after: nil) }
+    package func load() async { await load(after: nil) }
 
     /// 1.5.0 (R3): after a write the banners show (Watched / Unwatched): a load that begins after it, never one in flight
     /// from before (it may have been read before the write).
-    func loadAfterWrite() async {
+    package func loadAfterWrite() async {
         if let earlier = inFlight {
             await earlier.value
             // Codex round 1 (medium): the caller that began it clears the slot only once it resumes; never rejoin it.
@@ -236,21 +236,21 @@ final class SportFrontModel: ObservableObject {
     }
 
     /// 1.4.2 (TestFlight 1.4.1 item 14): the reloads asked for by a change to the schedules or rules (tests read it).
-    private(set) var changeReloads = 0
+    private(set) package var changeReloads = 0
 
     /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a banner):
     /// the banner's record mark and the cards' come from this answer, which was reloaded only on appearing and on its
     /// 60 s timer, so the mark showed only after leaving Sport and coming back. A page loaded this session reloads now,
     /// and so does one whose first load is in flight (Codex round 1: that load may have read the state before the
     /// change); one never loaded loads when it opens.
-    func recordingsChanged() {
+    package func recordingsChanged() {
         guard !isFixture, front != nil || banners != nil || inFlight != nil else { return }
         changeReloads += 1
         Task { await reloadAfterChange() }
     }
 
     /// A fresh load, never one that began before the change: a load in flight is waited for, then a new one is made.
-    func reloadAfterChange() async {
+    package func reloadAfterChange() async {
         while let running = inFlight {
             await running.value
             if inFlight == running { inFlight = nil }
@@ -262,7 +262,7 @@ final class SportFrontModel: ObservableObject {
     /// The household's spoiler-free switch as the sport pages hold it (`preferences`) is revalidated before each load, so
     /// a change made elsewhere hides scores before the next answer arrives. Apple 90 (Codex round 2, high): the page
     /// (re)appearing forgets the choice first, so cached scores stay hidden until it is confirmed again.
-    func keepFresh(preferences: F1PageModel? = nil) async {
+    package func keepFresh(preferences: F1PageModel? = nil) async {
         preferences?.invalidatePreferences()
         await refresh(preferences: preferences)
         while !Task.isCancelled {
@@ -278,7 +278,7 @@ final class SportFrontModel: ObservableObject {
     /// time as the preferences, not after them (the first refresh is what the launch splash waits for on Sport), in the
     /// one shared load (`load(after:)`); it is still published only once they have answered, and a failure of either is
     /// handled as before.
-    func refresh(preferences: F1PageModel?) async {
+    package func refresh(preferences: F1PageModel?) async {
         guard let preferences else { await load(); return }
         // A load already running: as before 403, the preferences are asked again, then that load is joined.
         if inFlight != nil {
@@ -291,7 +291,7 @@ final class SportFrontModel: ObservableObject {
 
     /// The catalogue's labels, once per session (only when the server has per-account follows, C-U); a failed read is
     /// tried again the next time a page appears, and the codes show meanwhile.
-    func loadLabels(enabled: Bool) async {
+    package func loadLabels(enabled: Bool) async {
         guard enabled, !labelsLoaded, !isFixture else { return }
         labelsLoaded = true
         do {
@@ -307,15 +307,15 @@ final class SportFrontModel: ObservableObject {
     /// #280: a fixture that stays loading (`PIGTV_UI_TEST_SPORT_STATE=loading`).
     private var holdsLoading = false
 
-    func setLabels(_ labels: [String: String]) { self.labels = labels }
+    package func setLabels(_ labels: [String: String]) { self.labels = labels }
 
     /// C-Z for the simulator and UI tests (`PIGTV_UI_TEST_BANNERS_JSON`) and the unit tests.
-    func setFixtureBanners(_ banners: SportBanners?) { self.banners = banners }
+    package func setFixtureBanners(_ banners: SportBanners?) { self.banners = banners }
 
     /// #280 (`PIGTV_UI_TEST_SPORT_STATE`): the page in one of its states for the simulator and UI tests: `loading` (no
     /// answer, and none comes), `failed` (the first load failed), `empty` (nothing followed), `stale` (`front` on screen,
     /// its last refresh failed 25 minutes after it came).
-    func setFixtureState(_ state: String, front: SportFront?) {
+    package func setFixtureState(_ state: String, front: SportFront?) {
         isFixture = true
         switch state {
         case "loading":
@@ -338,7 +338,7 @@ final class SportFrontModel: ObservableObject {
     }
 
     /// `answeredAt`: when the answer came (#232 tests: the Top Shelf shows only a recent answer's games).
-    func setFixture(_ front: SportFront, answeredAt: Date? = nil) {
+    package func setFixture(_ front: SportFront, answeredAt: Date? = nil) {
         isFixture = true
         apply(front)
         loaded = true
