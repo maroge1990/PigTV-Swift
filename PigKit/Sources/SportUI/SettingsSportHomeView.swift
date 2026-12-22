@@ -53,6 +53,7 @@ nonisolated enum SettingsSportHomeMetrics {
     static let tileHeight: CGFloat = 164
     static let tilePadding: CGFloat = 18
     static let tileTitle: Font = .system(size: PigType.cardTitle, weight: .bold)
+    static let tileTitleScale: CGFloat = 1
     static let tileLine: Font = .system(size: PigType.secondary)
     static let small: Font = .system(size: PigType.caption)
     static let rowTitle: Font = .system(size: PigType.body, weight: .bold)
@@ -83,6 +84,8 @@ nonisolated enum SettingsSportHomeMetrics {
     static let tileHeight: CGFloat = 140
     static let tilePadding: CGFloat = 14
     static let tileTitle: Font = .system(size: PigPadType.cardTitle, weight: .bold)
+    /// An upright iPad's narrower tiles cut a long sport name mid-word: it shrinks a little first.
+    static let tileTitleScale: CGFloat = 0.8
     static let tileLine: Font = .system(size: PigPadType.label)
     static let small: Font = .footnote
     static let rowTitle: Font = .body.weight(.semibold)
@@ -106,8 +109,9 @@ nonisolated enum SettingsSportHomeMetrics {
     static let listRoom: CGFloat = 0
     #endif
 
-    /// #436: a sport tile not followed is drawn slightly muted (Board D2).
-    static let tileMuted: Double = 0.6
+    /// #436: a sport tile not followed is drawn slightly muted (Board D2). Look review: 0.6 left its name at 4.2:1 in light
+    /// mode, under the 4.5:1 that text needs.
+    static let tileMuted: Double = 0.7
     /// #438 (1.20.0, D1): while a followed tile is lifted, the tiles not followed dim further (they can't be passed).
     static let tileDimmed: Double = 0.3
 
@@ -458,9 +462,11 @@ package struct SettingsSportHomePage: View {
             } header: { heading("My favourites", id: "settings.sport.heading.favourites") }
         case .scores:
             Section {
-                spoilerRow(follows.spoilerFree)
-                // R9 (iPad): Score delay is edited here, in place.
-                if delay.shown { SportScoreDelayRow(delay: delay) }
+                SettingsPadGrid {
+                    spoilerRow(follows.spoilerFree).settingsPadCard()
+                    // R9 (iPad): Score delay is edited here, in place.
+                    if delay.shown { SportScoreDelayRow(delay: delay).settingsPadCard() }
+                }
             } header: { heading("Scores", id: "settings.sport.heading.scores") }
         }
         #endif
@@ -607,7 +613,7 @@ package struct SettingsSportHomePage: View {
     private func tileFace(_ tile: SettingsSportHome.SportTile, dimmed: Bool) -> some View {
         let look = M.tileFace(followed: tile.followed, dimmed: dimmed)
         return VStack(alignment: .leading, spacing: PigSpacing.xs) {
-            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2)
+            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2).minimumScaleFactor(M.tileTitleScale)
                 .multilineTextAlignment(.leading)
             if tile.followed, let names = tile.names, let count = tile.count {
                 ViewThatFits(in: .horizontal) {
@@ -1353,6 +1359,10 @@ struct SettingsCompetitionsPopUp: View {
                 .accessibilityIdentifier("settings.competitions.title")
             SettingsSwitchRow(title: "Following", on: model.entry(sport) != nil, enabled: model.canEdit,
                               id: "settings.competitions.following") { stopFollowing() }
+                #if os(iOS)
+                // As the rows below it (it was 4 pt wider each side).
+                .padding(.horizontal, M.listInset)
+                #endif
                 #if os(tvOS)
                 .focused($focus, equals: .following)
                 #endif
