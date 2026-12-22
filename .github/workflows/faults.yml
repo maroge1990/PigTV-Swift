@@ -1,0 +1,51 @@
+# Advisory, trial branches only (faults/**, never merged): one UI test on the unsplit code, to compare with the split's run.
+name: Split faults (base, one test)
+on:
+  push:
+    branches: ['faults/**']
+permissions:
+  contents: read
+concurrency:
+  group: faults-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  faults:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: tvos, platform: tvOS, match: 'Apple TV 4K' }
+    steps:
+      - uses: actions/checkout@v5
+      - name: The Record test, unsplit
+        run: |
+          ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m '${{ matrix.match }}' \
+            '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
+          [ -n "$ID" ] || { xcrun simctl list devices available; exit 1; }
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b > /dev/null
+          T=SportUpcomingUITests/testRecordOverUpcomingKeepsTheChosenFeed
+          xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" -only-testing:PigTVUITests/$T -derivedDataPath build \
+            -resultBundlePath clean.xcresult CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            > clean.log 2>&1 || true
+          [ -d clean.xcresult ] || { grep error: clean.log | sort -u | head; tail -30 clean.log; exit 1; }
+          xcrun xcresulttool get test-results tests --path clean.xcresult > tests.json
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          out = []
+          def visit(n):
+              if n.get("nodeType") == "Test Case":
+                  w = []
+                  def g(x):
+                      if x.get("nodeType") == "Failure Message": w.append(x.get("name", "").split("\n")[0][:220])
+                      for c in x.get("children", []): g(c)
+                  g(n); out.append("RECORD TEST base\t%s\t%s\t%s" % (n["name"], n.get("result"), "; ".join(w[:2])))
+                  return
+              for c in n.get("children", []): visit(c)
+          for n in json.load(open("tests.json")).get("testNodes", []): visit(n)
+          print("\n".join(out) or "RECORD TEST base\tabsent")
+          PY
