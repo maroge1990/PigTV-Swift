@@ -238,3 +238,10 @@ nonisolated enum SportCardTint {
         return mix(shade.channels.map(Double.init), colour, weight: shadeOpacity * min(1, max(0, y)))
     }
 }
+
+nonisolated extension PigLogoContrast {
+    /// A team tint's colour (`SportCardTint.surface`), as this rule reads colours.
+    static func rgb(_ tint: SportCardTint.RGB) -> RGB {
+        RGB(red: Double(tint.r) / 255, green: Double(tint.g) / 255, blue: Double(tint.b) / 255)
+    }
+}
