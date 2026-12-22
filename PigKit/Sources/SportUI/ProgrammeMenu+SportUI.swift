@@ -76,21 +76,6 @@ nonisolated package enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
         default: false
         }
     }
-
-    package var systemImage: String {
-        switch self {
-        case .cancelling: "hourglass"
-        case .recordThis: "record.circle"
-        case .changeRecording: "record.circle.fill"
-        case .recordEvery: "repeat.circle"
-        case .moreOptions: "slider.horizontal.3"
-        case .watchOn: "play.rectangle.on.rectangle"
-        case .watchFromStart: "backward.end.fill"
-        case .details: "info.circle"
-        case .schedule: "list.bullet.rectangle"
-        case .favourite(_, let isFavourite): isFavourite ? "heart.slash" : "heart"
-        }
-    }
 }
 
 /// What the menu is about.
