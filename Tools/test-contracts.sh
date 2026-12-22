@@ -15,16 +15,23 @@ mkdir -p "$BUILD_DIR"
 # Restructure (phase 2): each app source resolves from the old layout (PigTV/, Shared/) or the package's two targets
 # (PigKit/Sources/PigKit/, PigKit/Sources/PigShared/), from exactly one of them: a name in two, or in none, stops the checks.
 # Only these declared roots count (Codex R1: any other PigKit/Sources/<folder>, a generator's or a stray copy, is not app
-# source). Both layouts resolve until phase 6.
+# source). Both layouts resolve until phase 6. The split by area: a file whose parts went to several areas is X.swift in
+# one and X+<Area>.swift in <Area>'s folder; the parts are printed with it.
+AREAS="PigBase SportCore RecordingsCore PlayerCore GuideCore SearchCore PigState PlayerUI SportUI RecordingsUI GuideUI SearchUI SettingsUI"
 src() {
     found=""
-    for f in "PigTV/$1" "Shared/$1" "PigKit/Sources/PigKit/$1" "PigKit/Sources/PigShared/$1"; do
+    parts=""
+    for f in "PigTV/$1" "Shared/$1" $(for a in PigShared $AREAS PigKit; do echo "PigKit/Sources/$a/$1"; done); do
+        area="$(basename "$(dirname "$f")")"
+        part="$(dirname "$f")/${1%.swift}+$area.swift"
+        [ ! -f "$part" ] || parts="$parts
+$part"
         [ -f "$f" ] || continue
         [ -z "$found" ] || { echo "test-contracts: $1 is in more than one source folder ($found, $f)" >&2; return 1; }
         found="$f"
     done
     [ -n "$found" ] || { echo "test-contracts: $1 is in no source folder" >&2; return 1; }
-    printf '%s\n' "$found"
+    printf '%s%s\n' "$found" "$parts"
 }
 # Codex R1 + fix check: the golden decode checks skip (and pass) without the server's golden answers, so this run needs
 # them (PIGTV_GOLDEN_DIR, else ../PigTV/test/golden) and tells the checks they are required (PIGTV_GOLDEN_REQUIRED=1:
@@ -43,7 +50,7 @@ for name in Models.swift ChannelQuality.swift DVRModels.swift RecordingThumbnail
     SOURCES="$SOURCES $path"
 done
 # shellcheck disable=SC2086 # the paths hold no spaces (Swift file names)
-xcrun swiftc -parse-as-library -module-name PigTVContractTests \
+xcrun swiftc -parse-as-library -module-name PigTVContractTests -package-name pigkit \
   -module-cache-path "$BUILD_DIR/module-cache" \
   $SOURCES \
   PigTVTests/ContractChecks.swift PigTVTests/GoldenChecks.swift \
