@@ -41,19 +41,20 @@ package struct RecordingDownloadsPage: View {
     package var body: some View {
         List {
             if downloads.manifestUnreadable {
-                ContentUnavailableView("Downloads unavailable", systemImage: "exclamationmark.circle",
-                                       description: Text(RecordingDownloadsText.unreadable))
+                PigEmptyState(title: "Downloads unavailable", text: RecordingDownloadsText.unreadable, identifier: "downloads.unavailable")
+                    .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } else if rows.isEmpty {
-                ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
-                                       description: Text("Download a finished recording from its page to watch it without Wi-Fi."))
+                PigEmptyState(title: "No downloads", text: "Download a finished recording from its page to watch it without Wi-Fi.",
+                              identifier: "downloads.empty")
+                    .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             } else {
                 Section {
                     ForEach(rows) { item in
                         row(item)
                             .swipeActions {
-                                Button(role: .destructive) { downloads.remove(item) } label: { Label("Remove", systemImage: "trash") }
+                                Button(role: .destructive) { downloads.remove(item) } label: { Text("Remove") }
                             }
                     }
                 } footer: {
@@ -133,27 +134,27 @@ struct RecordingDownloadButton: View {
                 switch item?.state {
                 case nil:
                     Button { downloads.download(recording, client: client) } label: {
-                        Label("Download", systemImage: "arrow.down.circle").frame(maxWidth: fills ? .infinity : nil)
+                        Text("Download").frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityIdentifier("recording.download")
                     .disabled(downloads.manifestUnreadable) // its list could not be read: nothing new is saved
                 case .preparing, .downloading:
                     Button { if let item { downloads.remove(item) } } label: {
                         // 1.12.1 (item D): the words say what the press does ("Stop download · 42%"), not the progress alone.
-                        Label(RecordingDownloadsText.stopTitle(item), systemImage: "stop.circle").pigFigures()
+                        Text(RecordingDownloadsText.stopTitle(item)).pigFigures()
                             .frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityLabel("Stop downloading")
                     .accessibilityIdentifier("recording.download.stop")
                 case .failed:
                     Button { downloads.download(recording, client: client) } label: {
-                        Label(item?.resumable == true ? "Resume download" : "Download again", systemImage: "arrow.clockwise")
+                        Text(item?.resumable == true ? "Resume download" : "Download again")
                             .frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityIdentifier("recording.download.retry")
                 case .done:
                     Menu {
-                        Button("Remove download", systemImage: "trash", role: .destructive) { if let item { downloads.remove(item) } }
+                        Button("Remove download", role: .destructive) { if let item { downloads.remove(item) } }
                     } label: {
                         Label("Downloaded", systemImage: "checkmark.circle.fill").frame(maxWidth: fills ? .infinity : nil)
                     }
@@ -177,16 +178,16 @@ struct RecordingDownloadMenuItems: View {
             let item = downloads.item(recording, client: client)
             switch item?.state {
             case nil:
-                Button("Download", systemImage: "arrow.down.circle") { downloads.download(recording, client: client) }
+                Button("Download") { downloads.download(recording, client: client) }
                     .disabled(downloads.manifestUnreadable)
             case .preparing, .downloading:
-                Button("Stop downloading", systemImage: "stop.circle") { if let item { downloads.remove(item) } }
+                Button("Stop downloading") { if let item { downloads.remove(item) } }
             case .failed:
-                Button(item?.resumable == true ? "Resume download" : "Download again", systemImage: "arrow.clockwise") {
+                Button(item?.resumable == true ? "Resume download" : "Download again") {
                     downloads.download(recording, client: client)
                 }
             case .done:
-                Button("Remove download", systemImage: "trash", role: .destructive) { if let item { downloads.remove(item) } }
+                Button("Remove download", role: .destructive) { if let item { downloads.remove(item) } }
             }
         }
     }

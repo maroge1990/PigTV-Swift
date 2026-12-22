@@ -140,7 +140,7 @@ struct RecordingStatusMark: View {
     var body: some View {
         HStack(spacing: PigSpacing.s) {
             if let state { PigRecordingMark(state: state).accessibilityHidden(true) }
-            Text(words).foregroundStyle(state == nil ? Color.pigWarning : Color.pigSecondary)
+            Text(words).foregroundStyle(state == nil ? Color.pigWarningText : Color.pigSecondary)
         }
         .font(DetailType.eyebrow)
         .accessibilityElement(children: .combine)
