@@ -22,8 +22,6 @@ struct LibraryView: View {
     #else
     nonisolated static var hasSearchTab: Bool { PadIdiom.isPad }
     #endif
-    /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
-    nonisolated static let homeLinkTab = "sport"
     /// The tab a request lands on: itself when the bar has it, else the opening tab (`pigtv://home`'s Sport without
     /// sport, or the retired "home").
     nonisolated static func tab(for requested: String, sportEnabled: Bool) -> String {
