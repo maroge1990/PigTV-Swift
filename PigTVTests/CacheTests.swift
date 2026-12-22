@@ -222,13 +222,15 @@ final class CacheTests: XCTestCase {
     func testWritesPastTheCapArePrunedWithoutANewStoreAndPrunesAreCoalesced() async throws {
         let store = ArtworkDiskStore(directory: temp.appendingPathComponent("budget"), limit: 10_000)
         let release = DispatchSemaphore(value: 0)
-        // The hook is global: the app's own store prunes in the background once it is first used (any client made
-        // without a store, as in an earlier test), and a pass of it arriving here would take the hook's one hold. That
-        // prune finishes first (on a loaded simulator it ran late: this test failed on the iPad).
-        try await appStorePruned()
-        let once = OnceFlag()
-        ArtworkBudget.afterPass = { if once.take() { release.wait() } }
-        defer { ArtworkBudget.afterPass = nil }
+        // Held at the first file it removes. The hook is global, and the app's own store prunes in the background whenever the
+        // system gets to it: only a removal in this test's folder is held (#444).
+        let mine = temp.lastPathComponent
+        ArtworkDiskStore.beforeRemoving = { url in
+            guard url.pathComponents.contains(mine) else { return }
+            _ = release.wait(timeout: .now() + 60)
+            release.signal()
+        }
+        defer { ArtworkDiskStore.beforeRemoving = nil; release.signal() }
         for i in 0..<40 { store.write(Data(repeating: UInt8(i), count: 1_000), key: "logo\(i)") }
         release.signal()
         await store.budget.idle()
@@ -236,14 +238,6 @@ final class CacheTests: XCTestCase {
         XCTAssertNotNil(store.read(key: "logo39"), "the newest is kept")
         XCTAssertLessThanOrEqual(store.budget.prunes, 3, "the folder is listed per prune, not per image (\(store.budget.prunes))")
         XCTAssertEqual(store.budget.counted, folderBytes(store), "the running count matches the disk")
-    }
-
-    /// The app's own store's launch prune has run its pass and finished (polled: it starts in the background).
-    private func appStorePruned() async throws {
-        let shared = ArtworkDiskStore.shared
-        let end = Date().addingTimeInterval(10)
-        while shared.budget.prunes == 0 && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
-        await shared.budget.idle()
     }
 
     func testConcurrentWritesStayBoundedAndARecentlyReadLogoSurvives() async throws {
@@ -289,6 +283,9 @@ final class CacheTests: XCTestCase {
     }
 
     private nonisolated static func block(_ semaphore: DispatchSemaphore) { semaphore.wait() }
+    private nonisolated static func block(_ semaphore: DispatchSemaphore, atMost seconds: TimeInterval) -> Bool {
+        semaphore.wait(timeout: .now() + seconds) == .success
+    }
 
     private func wait(_ semaphore: DispatchSemaphore) async {
         await Task.detached { Self.block(semaphore) }.value
@@ -364,17 +361,20 @@ final class CacheTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 1_000).write(to: store.fileURL(forKey: "first")) // left by the previous launch
         let arrived = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
-        // The hook is global: the app's own store prunes in the background once it is first used (any client made
-        // without a store, as in an earlier test), and a pass of it arriving here would take the hook's one hold. That
-        // prune finishes first (on a loaded simulator it ran late: this test failed on the iPad).
-        try await appStorePruned()
-        let once = OnceFlag()
-        ArtworkBudget.afterPass = { if once.take() { arrived.signal(); resume.wait() } }
-        defer { ArtworkBudget.afterPass = nil }
+        // The hook is global, and the app's own store prunes in the background whenever the system gets to it: only the
+        // prune this test starts is held (#444).
+        ArtworkBudget.afterPass = {
+            guard PruneUnderTest.running else { return }
+            arrived.signal()
+            _ = resume.wait(timeout: .now() + 60)
+            resume.signal()
+        }
+        defer { ArtworkBudget.afterPass = nil; resume.signal() }
 
         XCTAssertTrue(store.budget.begin()) // the launch prune, as `shared` starts it
-        let pruning = Task.detached { store.pruneLoop() }
-        await wait(arrived) // its pass listed 1000 bytes and removed nothing; not yet finished
+        let pruning = Task.detached { PruneUnderTest.$running.withValue(true) { store.pruneLoop() } }
+        let held = await Task.detached { Self.block(arrived, atMost: 60) }.value
+        XCTAssertTrue(held, "its pass listed 1000 bytes and removed nothing; not yet finished")
         store.write(Data(repeating: 2, count: 1_000), key: "second") // crosses the cap; its own claim is refused
         XCTAssertEqual(store.budget.counted, 2_000)
         resume.signal()
@@ -460,6 +460,11 @@ final class CacheTests: XCTestCase {
         XCTAssertTrue(preparing.isPreparingForPlayback)
         XCTAssertFalse(ready.isPreparingForPlayback)
     }
+}
+
+/// Tests: true inside the prune a test started itself, whatever other store prunes meanwhile.
+private enum PruneUnderTest {
+    @TaskLocal static var running = false
 }
 
 /// Tests: true the first time only.
