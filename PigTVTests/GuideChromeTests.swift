@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // D-44 (Apple 106): the TV Guide's chips and focus strip.
 final class GuideChromeTests: XCTestCase {
@@ -11,8 +15,8 @@ final class GuideChromeTests: XCTestCase {
                        endTime: (now.timeIntervalSince1970 + end) * 1000)
     }
 
-    private let sports = Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 2, sport: true)
-    private let news = Category(rawID: "news", sourceId: 1, name: "News", channelCount: 1)
+    private let sports = PigBase.Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 2, sport: true)
+    private let news = PigBase.Category(rawID: "news", sourceId: 1, name: "News", channelCount: 1)
 
     func testAnIPhoneTurnedSidewaysShowsTheGrid() {
         XCTAssertTrue(GuideLayout.usesOnNowList(compactWidth: true, compactHeight: false), "iPhone upright: On now list")
@@ -25,7 +29,7 @@ final class GuideChromeTests: XCTestCase {
     func testChipsAreAllFavouritesSportThenTheCategories() {
         XCTAssertEqual(GuideChips.make(categories: [sports, news]).map(\.title), ["All", "Favourites", "Sport", "News"],
                        "a lone sport category is the Sport chip, not listed twice")
-        let espn = Category(rawID: "espn", sourceId: 1, name: "ESPN", channelCount: 1, sport: true)
+        let espn = PigBase.Category(rawID: "espn", sourceId: 1, name: "ESPN", channelCount: 1, sport: true)
         #if os(tvOS)
         XCTAssertEqual(GuideChips.make(categories: [sports, news, espn]).map(\.title), ["All", "Favourites", "Sport", "News"],
                        "1.2.0 (Apple TV): every sport category is the Sport row, never listed again")
@@ -38,7 +42,7 @@ final class GuideChromeTests: XCTestCase {
     }
 
     func testTheSportChipShowsEverySportCategory() {
-        let espn = Category(rawID: "espn", sourceId: 1, name: "ESPN", channelCount: 1, sport: true)
+        let espn = PigBase.Category(rawID: "espn", sourceId: 1, name: "ESPN", channelCount: 1, sport: true)
         let guide = [GuideChannel(rawID: "a", sourceId: 1, name: "Fox", logo: nil, category: "sports", programmes: []),
                      GuideChannel(rawID: "b", sourceId: 1, name: "ABC", logo: nil, category: "news", programmes: []),
                      GuideChannel(rawID: "c", sourceId: 1, name: "ESPN 2", logo: nil, category: "ESPN", programmes: [])]

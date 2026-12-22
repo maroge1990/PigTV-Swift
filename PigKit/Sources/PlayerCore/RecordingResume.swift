@@ -1,4 +1,6 @@
 import Foundation
+import PigBase
+import SportCore
 
 private nonisolated struct PositionBody: Encodable { let position_sec: Double }
 

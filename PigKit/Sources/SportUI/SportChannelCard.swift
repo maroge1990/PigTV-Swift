@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // 1.6.0 item 18 (board CC1Chooser, option B, Mark 13 Dec): Choose a channel on Apple TV is a pop-up card centred over
 // the page it came from (as the Record pop-up), not a full-screen page. Header: the two sides' discs, the kicker Watch

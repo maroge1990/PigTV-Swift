@@ -1,6 +1,9 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerCore
+@testable import PlayerUI
 
 /// D-85 rollout batch C (APP-STANDARDS-ROLLOUT.md §1, §5, §6, §7, §9): the players and the Top Shelf. Before build 464 the
 /// touch player drew the playing row with a rose tint and ring, the TV bar pills were solid white when the remote was on

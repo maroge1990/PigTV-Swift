@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import CryptoKit
+import PigBase
+import PigShared
+import SportCore
 
 // iPad (and iPhone) offline downloads: a finished recording's playback file (the same MP4 the player streams,
 // `recordings/{id}/playback` → `media.mp4`) downloaded to this device in a background URLSession, so it plays later with no

@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // D-43 (1 Nov): the Apple TV front page's layout from C-R. `sport-front-0427.json` follows Football (EPL two games live,
 // Champions League), Motorsport (F1 only), Basketball (NBA, NBL; nothing on for the account) and Tennis (ATP Tour,

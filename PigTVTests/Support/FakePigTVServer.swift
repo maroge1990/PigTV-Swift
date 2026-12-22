@@ -1,5 +1,9 @@
 import Foundation
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
 
 /// The bundled HLS fixture (PigTVTests/Fixtures/HLS): 6 s of testsrc2 + a
 /// 440 Hz tone, H.264 Main 320×180 25 fps + AAC-LC, three 2 s fMP4 segments,

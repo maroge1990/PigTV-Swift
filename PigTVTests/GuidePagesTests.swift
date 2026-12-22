@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import RecordingsUI
+@testable import SearchCore
+@testable import SportUI
 
 // D-44 (Apple 108–110): the TV Guide's pages.
 final class GuidePagesTests: XCTestCase {

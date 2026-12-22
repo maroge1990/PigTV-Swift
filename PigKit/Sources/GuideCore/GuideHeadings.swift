@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 /// maroge1990/PigTV#372: some providers put "divider" channels in their line-up (`### SPORTS ###`, programmes titled with
 /// rows of arrows). The TV Guide draws such a row as a slim section heading (Mark's option A, 23 Nov 2026), which never

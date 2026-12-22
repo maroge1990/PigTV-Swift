@@ -1,3 +1,6 @@
+import PigBase
+import SearchCore
+import SportCore
 #if DEBUG
 import Foundation
 import UIKit
@@ -5,23 +8,23 @@ import UIKit
 // Synthetic guide data for offline UI iteration (the R14 block-slide work has
 // no server in the simulator). Launch with PIGTV_UI_TEST_SCREEN=guide.
 package enum GuideFixtures {
-    package static func categories() -> [Category] {
-        let base = [Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 6, sport: true),
-         Category(rawID: "movies", sourceId: 1, name: "Movies", channelCount: 4),
-         Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3),
-         Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 1)]
+    package static func categories() -> [PigBase.Category] {
+        let base = [PigBase.Category(rawID: "sports", sourceId: 1, name: "Sports", channelCount: 6, sport: true),
+         PigBase.Category(rawID: "movies", sourceId: 1, name: "Movies", channelCount: 4),
+         PigBase.Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3),
+         PigBase.Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 1)]
         guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LONG_CATEGORIES"] == "1" else { return base }
         // #377: PIGTV_UI_TEST_CATEGORY_COUNT=n keeps the first n of them (two rows of pills with no More)
         let count = Int(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_CATEGORY_COUNT"] ?? "") ?? 16
-        let long = (1...16).prefix(count).map { Category(rawID: "review-\($0)", sourceId: 1, name: "Category \($0)", channelCount: 0) }
+        let long = (1...16).prefix(count).map { PigBase.Category(rawID: "review-\($0)", sourceId: 1, name: "PigBase.Category \($0)", channelCount: 0) }
         // #377: PIGTV_UI_TEST_VERY_LONG_CATEGORY=1 adds a name wider than the TV's header pill row, in the middle.
         guard ProcessInfo.processInfo.environment["PIGTV_UI_TEST_VERY_LONG_CATEGORY"] == "1" else { return base + long }
-        let wide = Category(rawID: "review-wide", sourceId: 1,
+        let wide = PigBase.Category(rawID: "review-wide", sourceId: 1,
                             name: "A Category Name From The Server So Long That It Is Wider Than The Whole Row Of Header Pills On The Television, Even With Nothing Else Beside It In That Row",
                             channelCount: 0)
         // #377: PIGTV_UI_TEST_MANY_CATEGORIES=1 adds sixty more, more rows than the screen has room for.
         let many = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_MANY_CATEGORIES"] == "1"
-            ? (1...60).map { Category(rawID: "extra-\($0)", sourceId: 1, name: "Extra Category \($0)", channelCount: 0) } : []
+            ? (1...60).map { PigBase.Category(rawID: "extra-\($0)", sourceId: 1, name: "Extra PigBase.Category \($0)", channelCount: 0) } : []
         return base + long.prefix(8) + [wide] + long.dropFirst(8) + many
     }
 

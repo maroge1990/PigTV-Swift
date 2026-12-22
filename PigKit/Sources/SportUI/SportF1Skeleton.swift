@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
 
 // Round 50 (9 Dec 2026, board R50TvF1): Formula 1 in the sport skeleton. The strip: the weekend's sessions (short names,
 // never cut: FP1, Quali, Sprint, Race), live as a red dot and "Live" (S1: no LIVE badge), done "Finished" (or its

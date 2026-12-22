@@ -1,5 +1,7 @@
 import SwiftUI
 import Observation
+import PigBase
+import PlayerCore
 #if os(tvOS)
 extension View {
     /// #452 (1.20.1, Apple TV): inside a full list's cover (All live games, Coming up): the app's pop-ups (Record, Change

@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsUI
 
 /// 1.6.2 (item 28, Mark 09:33Z): pressing Watched / Unwatched must move nothing. The one-width buttons were sized from the
 /// words on show ("Watched" vs "Unwatched"), and the progress bar was drawn only for a partly watched recording, so the
