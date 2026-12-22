@@ -61,7 +61,7 @@ private struct GuideCategoryButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(Color.pigText)
             .pigTarget()
-            .background(focused ? PigFocus.fill : Color.pigSurface,
+            .background(focused ? PigFocus.fill : Color.pigFillSecondary,
                         in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
             .pigFocus(focused, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous), lift: .control)
     }
@@ -71,6 +71,7 @@ private struct GuideCategoryButtonStyle: ButtonStyle {
 /// and the account's shown categories in its order; "Edit categories…" pinned at the foot. Focus opens on the chosen row;
 /// Up/Down move; Select chooses and closes; Menu closes with no change.
 struct GuideCategoryListCard: View {
+    @State private var moreAbove = false
     let chips: [GuideChip]
     let chosen: String?
     let choose: (String) -> Void
@@ -101,9 +102,14 @@ struct GuideCategoryListCard: View {
                         .padding(.vertical, PigSpacing.m).padding(.horizontal, PigSpacing.s)
                     }
                     .scrollIndicators(.hidden)
-                    // The soft bottom fade over the last rows (the list scrolls under it).
+                    // A soft fade at an end with more rows past it (the list scrolls under it).
+                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > PigSpacing.m } action: { _, more in
+                        moreAbove = more
+                    }
                     .mask {
                         VStack(spacing: 0) {
+                            LinearGradient(colors: [moreAbove ? .clear : Color.primary, Color.primary], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 64)
                             Color.primary
                             LinearGradient(colors: [Color.primary, .clear], startPoint: .top, endPoint: .bottom).frame(height: 64)
                         }
