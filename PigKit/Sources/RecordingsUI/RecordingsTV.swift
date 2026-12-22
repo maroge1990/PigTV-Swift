@@ -351,7 +351,7 @@ struct RecordingsTVComingUp: View {
                         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                             HStack(spacing: PigSpacing.s) {
                                 Text(RecordingsTV.time(item.start, now: now)).fontWeight(.semibold).pigFigures()
-                                if clash { Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarning) }
+                                if clash { Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarningText) }
                                 if item.isWaitingForChannel {
                                     Text(PendingGames.words).foregroundStyle(Color.pigSecondary).lineLimit(1)
                                 }
