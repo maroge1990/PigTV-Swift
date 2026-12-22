@@ -518,39 +518,39 @@ package struct SearchTabPage: View {
         case .team(let team):
             if canToggle(item) {
                 if isFollowed(item) {
-                    Button("Unfollow \(team.name)", systemImage: "minus") { toggleFollow(team) }
+                    Button("Unfollow \(team.name)") { toggleFollow(team) }
                 } else {
-                    Button("Follow \(team.name)", systemImage: "plus") { toggleFollow(team) }
+                    Button("Follow \(team.name)") { toggleFollow(team) }
                 }
             }
         case .game(let event):
             if SearchTabList.isLive(event, now: now) {
-                Button("Watch", systemImage: "play.fill") {
+                Button("Watch") {
                     // Only the channels airing it at the press, best first (never one whose airing has ended).
                     guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
                     remember(); actions.watchGame(onAir)
                 }
             }
             if event.end > now {
-                Button("Record", systemImage: "record.circle") { remember(); actions.recordGame(event) }
+                Button("Record") { remember(); actions.recordGame(event) }
             }
         case .programme(let hit):
-            Button("Programme details", systemImage: "info.circle") { remember(); open(hit.channel, hit.programme) }
+            Button("Programme details") { remember(); open(hit.channel, hit.programme) }
             if hit.programme.isLive(at: now) {
-                Button("Watch", systemImage: "play.fill") {
+                Button("Watch") {
                     guard hit.programme.isLive(at: Date()) else { return }
                     remember(); actions.watchChannel(hit.channel)
                 }
             }
             if hit.programme.end > now && !isScheduled(item) {
-                Button("Record", systemImage: "record.circle") { remember(); actions.recordProgramme(hit.channel, hit.programme) }
+                Button("Record") { remember(); actions.recordProgramme(hit.channel, hit.programme) }
             }
-            Button("Channel schedule", systemImage: "list.bullet") { remember(); open(hit.channel) }
+            Button("Channel schedule") { remember(); open(hit.channel) }
         case .channel(let channel):
-            Button("Watch", systemImage: "play.fill") { remember(); actions.watchChannel(channel) }
-            Button("Channel schedule", systemImage: "list.bullet") { remember(); open(channel) }
+            Button("Watch") { remember(); actions.watchChannel(channel) }
+            Button("Channel schedule") { remember(); open(channel) }
         case .recording(let recording):
-            Button("Play", systemImage: "play.fill") { remember(); actions.playRecording(recording) }
+            Button("Play") { remember(); actions.playRecording(recording) }
         }
     }
 
