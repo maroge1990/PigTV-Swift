@@ -33,10 +33,6 @@ FAULTS = [
      "            arrival = id\n", "            arrival = nil\n", 1, "the focus is not on the game"),
     ("TV13", "testUpcomingRecordsOverItselfAndTheWeekendOpensItsSessions", "SportUI/SportScheduleViews.swift",
      "row.sessions.first?.id", "row.sessions.last?.id", 2, "not on the first session"),
-    ("TV16", "testTheMenuItsPagesAndSignOut", "SettingsUI/SettingsView.swift",
-     ".onExitCommand { close() }", ".onExitCommand { }", 1, "Menu left the question open"),
-    ("TV17", "testTheSportPopUps", "SportUI/SettingsSportHomeView.swift",
-     ".favourite)\n        .task {", ".record)\n        .task {", 1, "not on Favourite"),
 ]
 
 

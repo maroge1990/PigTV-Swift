@@ -4,7 +4,7 @@ name: Journeys
 
 on:
   push:
-    branches: ['claude/project-thread-v3apv0']
+    branches: ['claude/journeys-run']
     paths: ['.github/workflows/journeys.yml', '.github/scripts/journey-faults.py', 'PigTVUITests/TVJourney.swift', 'PigTVUITests/*JourneysUITests.swift']
 
 permissions:
@@ -38,8 +38,8 @@ jobs:
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID" -b > /dev/null
           ONLY=""
-          # The other twelve ran in the run before this one; put their classes back to run all thirteen.
-          ONLY="-only-testing:PigTVUITests/SportJourneysUITests/testUpcomingRecordsOverItselfAndTheWeekendOpensItsSessions"
+          ONLY=""
+          for c in Guide Recordings Sport; do ONLY="$ONLY -only-testing:PigTVUITests/${c}JourneysUITests"; done
           RC=0
           xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" $ONLY -derivedDataPath build \
             -resultBundlePath journeys.xcresult CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
