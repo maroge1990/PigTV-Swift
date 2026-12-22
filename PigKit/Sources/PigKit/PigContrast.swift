@@ -45,11 +45,6 @@ nonisolated enum PigLogoContrast {
         var blue: Double
     }
 
-    /// A team tint's colour (`SportCardTint.surface`), as this rule reads colours.
-    static func rgb(_ tint: SportCardTint.RGB) -> RGB {
-        RGB(red: Double(tint.r) / 255, green: Double(tint.g) / 255, blue: Double(tint.b) / 255)
-    }
-
     /// A league-gradient card's estimate beside the badge (`SportHomeCardSurface`'s `.league` fill): the surface
     /// (`base`) with the league's colour at about the strength it has there; the surface alone with no league colour.
     static func leagueCard(_ league: RGB?, base: RGB) -> RGB {
