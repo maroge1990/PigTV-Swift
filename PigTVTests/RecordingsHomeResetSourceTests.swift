@@ -8,7 +8,7 @@ final class RecordingsHomeResetSourceTests: XCTestCase {
         let library = try SourceFiles.text("LibraryView.swift")
         XCTAssertTrue(library.contains("recordings: model.browse?.recordingsNavigation"), "the selection binding asks for the Recordings home")
         XCTAssertTrue(library.contains("recordings: browse.recordingsNavigation"), "a requested tab (Guide's Open Recordings etc.) too")
-        let browse = try SourceFiles.text("BrowseModel.swift")
+        let browse = try SourceFiles.text("RecordingsData.swift")
         XCTAssertTrue(browse.contains("recordingsNavigation = RecordingsNavigation()"))
         let view = try SourceFiles.text("RecordingsView.swift")
         XCTAssertTrue(view.contains("onChange(of: navigation.homeRequests"), "RecordingsView observes the request counter")
