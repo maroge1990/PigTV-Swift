@@ -41,4 +41,6 @@ final package class SportNavigation: ObservableObject {
 
     /// Back to the front page (publishes nothing when already there).
     package func showFront() { if !path.isEmpty { path = [] } }
+
+    package init() {}
 }
