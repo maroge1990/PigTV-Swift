@@ -8,16 +8,29 @@ import SportCore
 // game is not cached, draws the programme (channel, art and title, start, bar, end, the episode). No row says "Next".
 // Pure (`PlayerTuningCardTests`); `TuningCard` (PlayerShared.swift) draws it.
 
+/// A team's letters wherever a player draws one without a logo: its abbreviation, else the first three letters (or digits)
+/// of its name in capitals.
+nonisolated package enum SportTeamCode {
+    package static func code(name: String, abbreviation: String?) -> String {
+        if let abbreviation { return abbreviation }
+        let letters = String(name.filter { $0.isLetter || $0.isNumber }.prefix(3)).uppercased()
+        return letters.isEmpty ? "?" : letters
+    }
+}
+
 /// TC2: a play from Sport, its game from the cached Sport answer.
 nonisolated package struct TuningSport: Equatable, Sendable {
     package struct Side: Equatable, Sendable {
         package let name: String
         /// A same-server logo path, or nil (the sport pages' fallback disc).
         package let logo: String?
+        /// The letters on the badge without a logo: the team's code ("GB"), as the player's card and rows draw it.
+        package let code: String
 
-        package init(name: String, logo: String?) {
+        package init(name: String, logo: String?, code: String? = nil) {
             self.name = name
             self.logo = logo
+            self.code = SportTeamCode.code(name: name, abbreviation: code)
         }
     }
 
@@ -112,7 +125,7 @@ nonisolated package enum TuningCardContent: Equatable, Sendable {
         let session = game.session?.trimmingCharacters(in: .whitespacesAndNewlines)
         return TuningSport(competition: competition, badge: SportRowTile.badge(game),
                            badgeColor: SportRowTile.badgeColorName(game, in: front), league: game.league,
-                           sides: twoSides ? game.competitors.map { TuningSport.Side(name: $0.name, logo: $0.cachedLogo) } : nil,
+                           sides: twoSides ? game.competitors.map { TuningSport.Side(name: $0.name, logo: $0.cachedLogo, code: $0.abbreviation) } : nil,
                            score: score, event: game.title, session: session?.isEmpty == false ? session : nil,
                            timing: timing, live: isLive(status: game.status, onAirBeforePlay: game.isOnAir),
                            channel: channel)

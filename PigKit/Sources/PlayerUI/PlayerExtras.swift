@@ -601,7 +601,7 @@ package struct TouchPlayerChrome: View {
         let favourite = browse.isFavourite(playback.channel)
         let canRecord = playback.canRecord(at: now)
         return HStack(spacing: PigSpacing.m) {
-            PlayerPillButton(title: favourite ? "In favourites" : "Favourite", icon: favourite ? "heart.fill" : "heart",
+            PlayerPillButton(title: favourite ? "In favourites" : "Favourite", icon: favourite ? "star.fill" : "star",
                              iconOnly: !regular, accessibility: favourite ? "Remove from favourites" : "Add to favourites") {
                 touch(); busy = true
                 Task {
